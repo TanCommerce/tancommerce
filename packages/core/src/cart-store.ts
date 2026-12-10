@@ -1,0 +1,135 @@
+import { createHash } from "node:crypto";
+import { CmsError } from "@tanstack/cms-core";
+import {
+  commitDocument,
+  getAs,
+  isCmsError,
+  publicContext,
+  systemContext,
+} from "@tanstack/cms-core/server";
+import { z } from "zod";
+import { parseCatalogVariant } from "./catalog-variant.ts";
+import {
+  cartCollection,
+  catalogCurrencies,
+  productCollection,
+  productVariantCollection,
+} from "./collections/index.ts";
+import type { Cart, CartItem } from "./types.ts";
+
+const context = systemContext("access the cart of a verified TanCommerce shopper");
+const cartItemsSchema = z.array(
+  z.object({
+    variantId: z.string(),
+    productId: z.string(),
+    quantity: z.int().positive(),
+    unitAmount: z.int().nonnegative(),
+    currency: z.enum(catalogCurrencies),
+  }),
+);
+
+function cartId(name: string, owner: string) {
+  return `cart-${createHash("sha256")
+    .update(JSON.stringify([name, owner]))
+    .digest("hex")}`;
+}
+
+async function readCart(id: string): Promise<{ items: Array<CartItem>; revision: number }> {
+  const record = await getAs(context, {
+    collection: cartCollection.name,
+    id,
+    staged: false,
+    populate: false,
+  });
+  if (!record) {
+    return { items: [], revision: 0 };
+  }
+  const items = cartItemsSchema.safeParse(record.doc.items);
+  if (!items.success || typeof record.doc._revision !== "number") {
+    throw new CmsError("The cart could not be read.", "INTERNAL");
+  }
+  return { items: items.data, revision: record.doc._revision };
+}
+
+function cartView(items: Array<CartItem>): Cart {
+  return { items, currency: items[0]?.currency ?? null };
+}
+
+async function catalogItem(variantId: string, quantity: number): Promise<CartItem> {
+  const context = publicContext();
+  const record = await getAs(context, {
+    collection: productVariantCollection.name,
+    id: variantId,
+    populate: false,
+  });
+  const variant = record && parseCatalogVariant(record);
+  if (
+    !variant ||
+    !(await getAs(context, {
+      collection: productCollection.name,
+      id: variant.product,
+      populate: false,
+    }))
+  ) {
+    throw new CmsError("Product variant not found.", "NOT_FOUND");
+  }
+  if (quantity > variant.inventory) {
+    throw new CmsError("There is insufficient stock for that quantity.", "CONFLICT");
+  }
+  return {
+    variantId,
+    productId: variant.product,
+    quantity,
+    unitAmount: variant.amount,
+    currency: variant.currency,
+  };
+}
+
+export async function getCart(name: string, owner: string) {
+  const { items } = await readCart(cartId(name, owner));
+  return cartView(items);
+}
+
+export async function setCartItem(
+  name: string,
+  owner: string,
+  variantId: string,
+  quantity: number,
+) {
+  const id = cartId(name, owner);
+  const item = quantity === 0 ? null : await catalogItem(variantId, quantity);
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = await readCart(id);
+    const items = current.items.filter((line) => line.variantId !== variantId);
+    if (!item && items.length === current.items.length) {
+      return cartView(items);
+    }
+    if (item) {
+      if (items.length > 0 && items[0]?.currency !== item.currency) {
+        throw new CmsError("A cart can only contain one currency.", "CONFLICT");
+      }
+      items.push(item);
+    }
+
+    try {
+      await commitDocument(
+        cartCollection.name,
+        id,
+        { items, published: false },
+        {
+          actor: "tancommerce-cart",
+          expectedRevision: current.revision,
+          expectedPendingVersion: 0,
+          ctx: context,
+        },
+      );
+      return cartView(items);
+    } catch (error) {
+      if (!isCmsError(error) || error.code !== "CONFLICT") {
+        throw error;
+      }
+    }
+  }
+  throw new CmsError("The cart changed. Retry the operation.", "CONFLICT");
+}

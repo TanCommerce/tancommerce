@@ -20,10 +20,11 @@
  * ```
  *
  * Secrets: Stripe keys from env (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`).
- * Shopper auth: host BYO via `auth.getUser` — core stays auth-agnostic.
+ * Shopper auth: host BYO via `resolveCartOwner`. CMS staff auth stays separate.
  */
 
 import { definePlugin } from "@tanstack/cms-core";
+import { cartCollection } from "./collections/index.ts";
 import type { TanCommerceOptions } from "./types.ts";
 import {
   createTancommerceDefinition,
@@ -33,11 +34,20 @@ import {
 import { createTancommerceRuntime } from "./plugin/runtime.ts";
 
 export function tancommerce(options: TanCommerceOptions = {}) {
+  const definition =
+    options.definition ??
+    (options.id ? createTancommerceDefinition({ id: options.id }) : tancommerceDefinition);
+  const hasCart = definition.collections?.some(({ name }) => name === cartCollection.name) ?? false;
+  if (hasCart !== Boolean(options.resolveCartOwner)) {
+    throw new Error(
+      "Enable cart in the TanCommerce definition and provide resolveCartOwner together.",
+    );
+  }
   return definePlugin({
-    definition:
-      options.definition ??
-      (options.id ? createTancommerceDefinition({ id: options.id }) : tancommerceDefinition),
-    runtime: createTancommerceRuntime(),
+    definition,
+    runtime: createTancommerceRuntime(
+      options.resolveCartOwner && { name: definition.name, resolveOwner: options.resolveCartOwner },
+    ),
   });
 }
 
@@ -67,10 +77,12 @@ export {
 } from "./money.ts";
 
 export type {
+  Cart,
   CartItem,
   OrderStatus,
   PaymentStatus,
   ProductType,
+  ResolveCartOwner,
   SubscriptionStatus,
   TanCommerceOptions,
 } from "./types.ts";

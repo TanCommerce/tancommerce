@@ -1,10 +1,7 @@
 import type { ReadResult } from "@tanstack/cms-core";
 import { listAs, publicContext } from "@tanstack/cms-core/server";
-import {
-  catalogCurrencies,
-  productCollection,
-  productVariantCollection,
-} from "./collections/index.ts";
+import { parseCatalogVariant } from "./catalog-variant.ts";
+import { productCollection, productVariantCollection } from "./collections/index.ts";
 import type { Money } from "./money.ts";
 
 export interface CatalogVariant {
@@ -41,28 +38,17 @@ export async function readCatalog(): Promise<Array<CatalogProduct>> {
   ]);
 
   const variantsByProduct = new Map<string, Array<CatalogVariant>>();
-  for (const { id, doc } of variants) {
-    const { product, sku, priceCents, currency, inventory, isActive } = doc;
-    const supportedCurrency = catalogCurrencies.find((code) => code === currency);
-    if (
-      typeof product !== "string" ||
-      typeof sku !== "string" ||
-      !supportedCurrency ||
-      typeof priceCents !== "number" ||
-      !Number.isSafeInteger(priceCents) ||
-      priceCents < 0 ||
-      typeof inventory !== "number" ||
-      !Number.isSafeInteger(inventory) ||
-      inventory < 0 ||
-      isActive === false
-    ) {
+  for (const row of variants) {
+    const parsed = parseCatalogVariant(row);
+    if (!parsed) {
       continue;
     }
 
+    const { id, product, sku, amount, currency, inventory } = parsed;
     const variant = {
       id,
       sku,
-      price: { currency: supportedCurrency, amount: priceCents },
+      price: { currency, amount },
       inStock: inventory > 0,
     };
     const siblings = variantsByProduct.get(product);

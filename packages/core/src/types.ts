@@ -35,7 +35,12 @@ export type CartItem = {
   currency: string;
 };
 
-import type { tancommerceDefinition } from "./plugin/definition.ts";
+import type { createTancommerceDefinition } from "./plugin/definition.ts";
+
+/** Resolve a stable, namespaced shopper or guest identity from host-verified credentials. */
+export type ResolveCartOwner = (request: Request) => string | null | Promise<string | null>;
+
+export type Cart = { items: Array<CartItem>; currency: string | null };
 
 export type TanCommerceOptions = {
   /**
@@ -44,5 +49,7 @@ export type TanCommerceOptions = {
    */
   id?: string;
   /** Supply the same custom definition object used by the CMS host. */
-  definition?: typeof tancommerceDefinition;
+  definition?: ReturnType<typeof createTancommerceDefinition>;
+  /** Required when the supplied build-time definition enables cart operations. */
+  resolveCartOwner?: ResolveCartOwner;
 };

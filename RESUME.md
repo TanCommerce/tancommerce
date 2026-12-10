@@ -31,7 +31,7 @@ The [starter](./packages/starter/README.md) has an optional demo catalog, and th
 | ----------------------------------------------------------------- | ------------------- |
 | 1 Scaffold (monorepo, core shell, stubs, money, payment registry) | **done**            |
 | 2 Catalog                                                         | alpha               |
-| 3 Cart ops                                                        | todo                |
+| 3 Cart ops                                                        | private cart slice  |
 | 4 Pricing pipeline (coupons / shipping / tax)                     | todo                |
 | 5 Checkout + Stripe + raw-body webhooks + inventory decrement     | todo                |
 | 6 Customers + portal                                              | todo                |

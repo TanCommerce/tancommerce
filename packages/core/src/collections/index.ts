@@ -194,29 +194,24 @@ export const storeSettingsCollection = defineCollection({
 export const cartCollection = defineCollection({
   name: "cart",
   label: "Carts",
-  titleField: "customerEmail",
-  access: { ...privateCommerceAccess },
+  titleField: "items",
+  system: true,
+  access: { read: [], write: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Cart documents must remain unpublished.");
+      }
+    },
+  },
   fields: [
     {
-      name: "customerEmail",
-      label: "Customer Email",
-      type: "email",
+      name: "items",
+      label: "Cart Items",
+      type: "json",
       required: true,
+      access: { read: [], write: [] },
     },
-    {
-      name: "currency",
-      label: "Currency",
-      type: "text",
-      required: true,
-      defaultValue: "USD",
-    },
-    {
-      name: "itemsJson",
-      label: "Items JSON",
-      type: "textarea",
-      required: true,
-    },
-    { name: "couponCode", label: "Coupon", type: "text" },
   ],
 });
 

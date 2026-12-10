@@ -56,3 +56,15 @@ import { readCatalog } from "tancommerce/catalog";
 
 const products = await readCatalog();
 ```
+
+## Enable the private cart in the workspace build
+
+Create the build-time plugin with `createTancommerceDefinition({ cart: true })`. Reuse that definition
+when registering `tancommerce({ definition: commerceDefinition, resolveCartOwner })` on the server.
+The resolver verifies the host's shopper or guest session and returns a stable identity, or `null`
+for an anonymous caller. Include the tenant in that identity if the host serves multiple tenants.
+Keep the resolver independent of the CMS staff session.
+
+The CMS exposes `tancommerceGetCart` and `tancommerceSetCartItem` for the verified shopper's cart.
+See the [cart contract](../../specs/001-checkout-reliability/contracts/cart.md) for the request shapes
+and privacy behavior. The published catalog alpha continues to use the catalog-only definition.
