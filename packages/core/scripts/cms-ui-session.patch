@@ -1,0 +1,29 @@
+diff --git a/packages/ui-react/src/routes/__root.tsx b/packages/ui-react/src/routes/__root.tsx
+index 246d3aa..a736412 100644
+--- a/packages/ui-react/src/routes/__root.tsx
++++ b/packages/ui-react/src/routes/__root.tsx
+@@ -7,13 +7,14 @@ import {
+ import { WebMcpBadge } from '../lib/webmcp'
+ import { CmsAuthProvider } from '../lib/auth'
+ import { getTheme, themeCss } from '@tanstack/cms-core'
++import type { CmsSession } from '@tanstack/cms-core'
+ import { getAuthSession } from '@tanstack/cms-api/start'
+ import { adminThemeScript } from '../lib/admin-theme'
+ import appCss from '../styles.css?url'
+ import '../app-renderers'
+ 
+ export const Route = createRootRoute({
+-  beforeLoad: async () => ({ session: await getAuthSession() }),
++  beforeLoad: async (): Promise<{ session: CmsSession }> => ({ session: await getAuthSession() }),
+   loader: ({ context }) => context.session,
+   head: () => {
+     const theme = getTheme()
+@@ -46,7 +47,7 @@ function RootComponent() {
+ function RootDocument({ children }: { children: React.ReactNode }) {
+   const theme = getTheme()
+   return (
+-    <html lang="en">
++    <html lang="en" suppressHydrationWarning>
+       <head>
+         {/* Resolve & apply the admin light/dark theme before paint (no FOUC). */}
+         <script dangerouslySetInnerHTML={{ __html: adminThemeScript }} />

@@ -1,0 +1,16 @@
+# pnpm
+/db-core
+/meta-framework
+/migrate-from-nextjs
+/migrate-from-react-router
+/migrate-oxlint-config
+/react-db
+/react-router
+/react-start
+/router-core
+/router-plugin
+/router-query
+/start-core
+/start-server-core
+/virtual-file-routes
+# pnpm end

@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  ready:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
+        with:
+          node-version: "22"
+          run-install: false
+      - run: vp run cms:prepare
+      - run: vp install --frozen-lockfile
+      - run: vp run ready
+      - run: vp run --filter @tancommerce/create smoke

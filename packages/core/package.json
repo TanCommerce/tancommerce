@@ -1,0 +1,70 @@
+{
+  "name": "tancommerce",
+  "version": "0.1.0-alpha.0",
+  "description": "WooCommerce-class native commerce plugin for TanStack CMS — Stripe-first checkout, cart, orders, subscriptions, and admin.",
+  "keywords": [
+    "commerce",
+    "ecommerce",
+    "marketplace",
+    "stripe",
+    "subscriptions",
+    "tanstack",
+    "tanstack-cms",
+    "woocommerce"
+  ],
+  "homepage": "https://github.com/TanCommerce/tancommerce#readme",
+  "bugs": {
+    "url": "https://github.com/TanCommerce/tancommerce/issues"
+  },
+  "license": "MIT",
+  "author": "TanCommerce contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TanCommerce/tancommerce.git",
+    "directory": "packages/core"
+  },
+  "files": [
+    "dist",
+    "scripts",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "type": "module",
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./catalog": "./dist/catalog.mjs",
+    "./definition": "./dist/definition.mjs",
+    "./payment-provider": "./dist/payment-provider/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "dev": "vp pack --watch",
+    "test": "vp test",
+    "check": "vp check",
+    "prepublishOnly": "vp run build"
+  },
+  "devDependencies": {
+    "@tanstack/cms-core": "0.1.0",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "peerDependencies": {
+    "@tanstack/cms-core": "0.1.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  }
+}

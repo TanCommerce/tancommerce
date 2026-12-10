@@ -1,0 +1,32 @@
+{
+  "name": "tancommerce-workspace",
+  "version": "0.0.0",
+  "private": true,
+  "description": "TanCommerce — WooCommerce-class commerce plugin monorepo for TanStack CMS",
+  "type": "module",
+  "scripts": {
+    "cms:prepare": "node packages/core/scripts/prepare-cms.mjs",
+    "ready": "node scripts/build.mjs --ready",
+    "check": "vp check",
+    "test": "vp run -r test",
+    "build": "node scripts/build.mjs",
+    "changeset": "changeset",
+    "prepare": "vp config"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^3.1.0",
+    "@cloudflare/oxlint-config": "^0.2.0",
+    "vite-plus": "catalog:"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.28.0",
+      "onFail": "download"
+    }
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "packageManager": "pnpm@12.28.0"
+}

@@ -1,0 +1,58 @@
+{
+  "name": "@tancommerce/flutterwave",
+  "version": "0.0.0",
+  "description": "Flutterwave payment provider for tancommerce.",
+  "keywords": [
+    "flutterwave",
+    "payments",
+    "tancommerce"
+  ],
+  "homepage": "https://github.com/TanCommerce/tancommerce#readme",
+  "bugs": {
+    "url": "https://github.com/TanCommerce/tancommerce/issues"
+  },
+  "license": "MIT",
+  "author": "TanCommerce contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TanCommerce/tancommerce.git",
+    "directory": "packages/flutterwave"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "main": "./dist/index.mjs",
+    "types": "./dist/index.d.mts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs"
+      },
+      "./package.json": "./package.json"
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "dev": "vp pack --watch",
+    "test": "vp test",
+    "check": "vp check",
+    "prepublishOnly": "vp run build"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "tancommerce": "workspace:*",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "peerDependencies": {
+    "tancommerce": "workspace:*"
+  }
+}

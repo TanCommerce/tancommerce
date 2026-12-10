@@ -1,0 +1,98 @@
+# TanCommerce — Resume Guide
+
+Pick up where the last session stopped. Read this before continuing phase work.
+
+## What this is
+
+**TanCommerce** — WooCommerce-class **native commerce** for [TanStack CMS](https://github.com/TanStack/cms), structured like [DashCommerce](https://github.com/emdashCommerce/dashcommerce) for EmDash.
+
+- Install the CMS plugin as `tancommerce`. Companion packages use the `@tancommerce/*` scope.
+- Stripe-first; Paystack/Flutterwave as satellite providers
+- Full surface from day one (phased delivery, not a deferred MVP)
+- Tooling: **latest Vite+ (`vp`) + latest pnpm** — no Bun, no Biome, no GitTech
+
+## Working with TanStack CMS
+
+- **Reuse.** Check upstream `main`, its [ecommerce starter](https://github.com/TanStack/cms/tree/main/starters/ecommerce-storefront), and its [architecture](https://github.com/TanStack/cms/blob/main/docs/architecture/seams.md) before designing a feature. Use the CMS's public collection, operation, storage, media, and admin APIs. Use its route integration and public UI primitives for custom screens. Keep CMS staff and host-app shoppers as separate actors.
+- **Contribute upstream.** Check the [starter's scope](https://github.com/TanStack/cms/blob/main/docs/getting-started/starter-scope.md), roadmap, open issues, and open or draft PRs. Propose shared CMS fixes and starter improvements that benefit upstream users independently of TanCommerce. Keep changes small and include an acceptance test for the CMS behavior being exercised.
+- **Extend in TanCommerce.** Package the commerce behavior the CMS and starter leave to the application, including cart ownership, pricing, Stripe checkout, inventory, and order workflows. Let the host choose shopper auth, storage, and route placement. Keep integrations behind the plugin's definition and runtime boundaries.
+
+## Catalog milestone
+
+The catalog alpha builds TanStack CMS `main` at `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`. It uses upstream definition and runtime imports, the CMS admin for authoring, and PGlite for local storage. See the [starter instructions](./packages/starter/README.md) for the staff-to-storefront flow.
+
+The storefront reads published products and active, published variants. Transactional collections are outside the alpha registration. Before implementing cart and checkout, verify their privacy against the CMS's public read path, which can include published documents despite collection-level read rules.
+
+The [starter](./packages/starter/README.md) has an optional demo catalog, and the [create CLI](./packages/create/README.md) builds a standalone app pinned to the published catalog alpha. Use the [checkout reliability spec](./specs/001-checkout-reliability/spec.md) for payment, retry, and inventory acceptance cases.
+
+## Progress snapshot
+
+| Phase                                                             | State               |
+| ----------------------------------------------------------------- | ------------------- |
+| 1 Scaffold (monorepo, core shell, stubs, money, payment registry) | **done**            |
+| 2 Catalog                                                         | alpha               |
+| 3 Cart ops                                                        | todo                |
+| 4 Pricing pipeline (coupons / shipping / tax)                     | todo                |
+| 5 Checkout + Stripe + raw-body webhooks + inventory decrement     | todo                |
+| 6 Customers + portal                                              | todo                |
+| 7 Subscriptions + dunning                                         | todo                |
+| 8 Digital downloads                                               | todo                |
+| 9 Reviews                                                         | todo                |
+| 10 Stripe Connect                                                 | todo                |
+| 11 Abandoned cart                                                 | todo                |
+| 12 Admin UI (`adminRoutes` + primitives)                          | todo                |
+| 13 Storefront Start components                                    | todo                |
+| 14 Transactional email (injected mail adapter)                    | todo                |
+| 15 Reports                                                        | todo                |
+| 16 Install / seed DX                                              | catalog preview     |
+| 17 Tests (expand seam suite)                                      | todo                |
+| 18 Create CLI + starter app                                       | local catalog CLI   |
+| 19 Gateway packages (Paystack / Flutterwave)                      | stub packages exist |
+
+## Immutable rules
+
+1. Money is `{ currency, amount }` with **integer minor units**. Cross-currency arithmetic throws. No FX.
+2. Cart prices from the client are **never trusted** — re-price server-side at checkout.
+3. Webhooks: **raw body** → verify signature → idempotent upsert → side effects.
+4. Cart/checkout/refund writes are trusted server ops — **not** the agent review queue.
+5. Carts/orders/customers use **private** access — never anonymously `list`-able.
+6. Staff CMS auth ≠ shopper actors (`auth.getUser` BYO). Core stays auth-agnostic.
+7. Stripe secrets from **env**, not public CMS fields.
+8. Definition entry (`tancommerce/definition`) must stay free of server/engine imports.
+9. Use public CMS imports and update the tested upstream revision through `cms:prepare`.
+
+## Packages
+
+| Package                    | Role                                      |
+| -------------------------- | ----------------------------------------- |
+| `tancommerce`              | Catalog plugin and server read API        |
+| `@tancommerce/create`      | Standalone catalog scaffold (local build) |
+| `@tancommerce/starter`     | Catalog storefront reference              |
+| `@tancommerce/paystack`    | Provider stub                             |
+| `@tancommerce/flutterwave` | Provider stub                             |
+
+## Host install (target DX)
+
+```ts
+// cms.definition.ts
+import { defineCmsDefinition } from "@tanstack/cms-core/definition";
+import { tancommerceDefinition } from "tancommerce/definition";
+
+export const definition = defineCmsDefinition({
+  collections: [],
+  plugins: [tancommerceDefinition],
+});
+
+// cms.config.ts
+import { defineCms } from "@tanstack/cms-core";
+import { tancommerce } from "tancommerce";
+import { definition } from "./cms.definition";
+
+export const cms = defineCms(definition, {
+  blockTypes: [],
+  plugins: [tancommerce()],
+  // Configure auth.getUser for CMS staff. The host handles shopper auth.
+});
+```
+
+Env: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`.

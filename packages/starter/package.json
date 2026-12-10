@@ -1,0 +1,60 @@
+{
+  "name": "@tancommerce/starter",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Reference TanStack Start storefront for the TanCommerce catalog alpha.",
+  "homepage": "https://github.com/TanCommerce/tancommerce#readme",
+  "license": "MIT",
+  "author": "TanCommerce contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TanCommerce/tancommerce.git",
+    "directory": "packages/starter"
+  },
+  "files": [
+    "src",
+    "scripts",
+    "README.md",
+    "tsconfig.json",
+    "vite.config.ts"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "vp build && node ../../.tanstack-cms/copy-pglite-assets.mjs",
+    "dev": "vp dev --host 127.0.0.1",
+    "seed:demo": "node scripts/seed-demo.ts",
+    "test": "vp test",
+    "check": "vp check",
+    "start": "node .output/server/index.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@tanstack/cms-core": "0.1.0",
+    "@tanstack/cms-store-postgres": "0.1.0",
+    "@tanstack/cms-ui-react": "0.1.0",
+    "@tanstack/react-router": "catalog:",
+    "@tanstack/react-start": "catalog:",
+    "nitro": "3.0.260610-beta",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tancommerce": "workspace:*"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/db": "catalog:",
+    "@tanstack/react-db": "catalog:",
+    "@tanstack/router-core": "catalog:",
+    "@tanstack/router-plugin": "catalog:",
+    "@tanstack/start-client-core": "catalog:",
+    "@tanstack/start-server-core": "catalog:",
+    "@tanstack/virtual-file-routes": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.2.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}
