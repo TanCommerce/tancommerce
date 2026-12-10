@@ -42,6 +42,20 @@ export type ResolveCartOwner = (request: Request) => string | null | Promise<str
 
 export type Cart = { items: Array<CartItem>; currency: string | null };
 
+export type CheckoutQuote = {
+  /** Identifies the cart revision and catalog prices the shopper saw. */
+  version: string;
+  currency: string;
+  items: Array<CartItem & { lineSubtotal: number }>;
+  /** Merchandise subtotal in minor units, before tax, shipping, and discounts. */
+  subtotal: number;
+  priceChanges: Array<{
+    variantId: string;
+    previous: { unitAmount: number; currency: string };
+    current: { unitAmount: number; currency: string };
+  }>;
+};
+
 export type TanCommerceOptions = {
   /**
    * Plugin / definition name. Default `tancommerce`.

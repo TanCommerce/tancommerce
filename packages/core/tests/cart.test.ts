@@ -15,6 +15,7 @@ import {
 } from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
+import { z } from "zod";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 
 const owner = randomUUID();
@@ -28,6 +29,14 @@ const sessions = new Map<string, string>([
 ]);
 const origin = "https://store.example.test";
 const context = systemContext("inspect the persisted cart in the integration test");
+const variant = {
+  product: "mug",
+  currency: "USD",
+  priceCents: 2300,
+  inventory: 4,
+  isActive: true,
+  published: true,
+};
 let dataDir: string | undefined;
 
 function session(request?: Request) {
@@ -72,6 +81,10 @@ function setItem(token: string | undefined, variantId: string, quantity: number)
   return op("tancommerceSetCartItem", { token, method: "POST", input: { variantId, quantity } });
 }
 
+function writeVariant(id: string, overrides: Partial<typeof variant> = {}) {
+  return commitDocument("product_variant", id, { ...variant, sku: id.toUpperCase(), ...overrides });
+}
+
 beforeEach(async () => {
   dataDir = await mkdtemp(join(tmpdir(), "tancommerce-cart-test-"));
   const plugin = createTancommerceDefinition({ cart: true });
@@ -96,22 +109,11 @@ beforeEach(async () => {
   });
   await commitDocument("product", "mug", { title: "Mug", published: true });
   await commitDocument("product", "draft-mug", { title: "Draft mug", published: false });
-  const variant = {
-    product: "mug",
-    currency: "USD",
-    priceCents: 2300,
-    inventory: 4,
-    published: true,
-  };
-  await commitDocument("product_variant", "sand", { ...variant, sku: "SAND" });
-  await commitDocument("product_variant", "slate", { ...variant, sku: "SLATE" });
-  await commitDocument("product_variant", "eur", { ...variant, sku: "EUR", currency: "EUR" });
-  await commitDocument("product_variant", "draft", { ...variant, sku: "DRAFT", published: false });
-  await commitDocument("product_variant", "draft-parent", {
-    ...variant,
-    sku: "DRAFT-PARENT",
-    product: "draft-mug",
-  });
+  await writeVariant("sand");
+  await writeVariant("slate");
+  await writeVariant("eur", { currency: "EUR" });
+  await writeVariant("draft", { published: false });
+  await writeVariant("draft-parent", { product: "draft-mug" });
 });
 
 afterEach(async () => {
@@ -226,15 +228,120 @@ it("validates the catalog and applies concurrent quantity updates without losing
     },
   });
 
-  await commitDocument("product_variant", "sand", {
-    product: "mug",
-    sku: "SAND",
-    currency: "USD",
-    priceCents: 2300,
-    inventory: 4,
-    published: false,
-  });
+  await writeVariant("sand", { published: false });
   expect((await setItem(owner, "sand", 0)).status).toBe(200);
   const empty = await setItem(owner, "slate", 0);
   expect(await empty.json()).toEqual({ result: { items: [], currency: null } });
+}, 20_000);
+
+it("quotes current catalog prices for the verified shopper without changing their cart", async () => {
+  expect((await setItem(owner, "sand", 2)).status).toBe(200);
+  expect((await setItem(owner, "slate", 1)).status).toBe(200);
+
+  const quote = (token: string) => op("tancommerceGetCheckoutQuote", { token });
+  const versionSchema = z.object({ result: z.object({ version: z.hash("sha256") }) });
+  const quoteVersion = (body: unknown) => versionSchema.parse(body).result.version;
+  const original = await (await quote(owner)).json();
+  const cart = await (await op("tancommerceGetCart", { token: owner })).json();
+  await writeVariant("sand", { priceCents: 3100 });
+
+  const updated = await quote(owner);
+  expect(updated.status).toBe(200);
+  expect(updated.headers.get("cache-control")).toContain("no-store");
+  const body = await updated.json();
+  expect(body).toEqual({
+    result: {
+      version: expect.any(String),
+      currency: "USD",
+      items: [
+        {
+          variantId: "sand",
+          productId: "mug",
+          quantity: 2,
+          unitAmount: 3100,
+          currency: "USD",
+          lineSubtotal: 6200,
+        },
+        {
+          variantId: "slate",
+          productId: "mug",
+          quantity: 1,
+          unitAmount: 2300,
+          currency: "USD",
+          lineSubtotal: 2300,
+        },
+      ],
+      subtotal: 8500,
+      priceChanges: [
+        {
+          variantId: "sand",
+          previous: { unitAmount: 2300, currency: "USD" },
+          current: { unitAmount: 3100, currency: "USD" },
+        },
+      ],
+    },
+  });
+  expect(quoteVersion(body)).not.toBe(quoteVersion(original));
+  expect(await (await quote(owner)).json()).toEqual(body);
+  expect(await (await op("tancommerceGetCart", { token: owner })).json()).toEqual(cart);
+
+  expect((await quote(otherShopper)).status).toBe(409);
+  expect((await setItem(otherShopper, "sand", 2)).status).toBe(200);
+  expect((await setItem(otherShopper, "slate", 1)).status).toBe(200);
+  const other = await (await quote(otherShopper)).json();
+  expect(other).toMatchObject({ result: { subtotal: 8500, priceChanges: [] } });
+  expect(quoteVersion(other)).not.toBe(quoteVersion(body));
+
+  for (const token of [undefined, staff]) {
+    expect((await op("tancommerceGetCheckoutQuote", { token })).status).toBe(401);
+  }
+  const tampered = await op("tancommerceGetCheckoutQuote", {
+    token: otherShopper,
+    input: { ownerId: "shopper:first", subtotal: 1, currency: "EUR" },
+  });
+  expect(tampered.status).toBe(400);
+
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  const changedCart = await (await quote(owner)).json();
+  expect(quoteVersion(changedCart)).not.toBe(quoteVersion(body));
+  expect(changedCart).toMatchObject({ result: { subtotal: 5400 } });
+}, 20_000);
+
+it("refuses to quote withdrawn catalog items, depleted stock or incompatible amounts", async () => {
+  expect((await setItem(owner, "sand", 2)).status).toBe(200);
+  expect((await setItem(owner, "slate", 1)).status).toBe(200);
+  const quote = () => op("tancommerceGetCheckoutQuote", { token: owner });
+
+  await writeVariant("sand", { currency: "EUR" });
+  expect((await quote()).status).toBe(409);
+  await writeVariant("slate", { currency: "EUR" });
+  const repriced = await quote();
+  expect(repriced.status).toBe(200);
+  expect(await repriced.json()).toMatchObject({
+    result: {
+      currency: "EUR",
+      subtotal: 6900,
+      priceChanges: [
+        {
+          variantId: "sand",
+          previous: { currency: "USD", unitAmount: 2300 },
+          current: { currency: "EUR", unitAmount: 2300 },
+        },
+        {
+          variantId: "slate",
+          previous: { currency: "USD", unitAmount: 2300 },
+          current: { currency: "EUR", unitAmount: 2300 },
+        },
+      ],
+    },
+  });
+  await writeVariant("sand", { currency: "EUR", inventory: 1 });
+  expect((await quote()).status).toBe(409);
+  await writeVariant("sand", { currency: "EUR", priceCents: Number.MAX_SAFE_INTEGER });
+  expect((await quote()).status).toBe(409);
+  await writeVariant("sand", { currency: "EUR", isActive: false });
+  expect((await quote()).status).toBe(404);
+  await writeVariant("sand", { currency: "EUR" });
+  await commitDocument("product", "mug", { title: "Mug", published: false });
+  expect((await quote()).status).toBe(404);
 }, 20_000);

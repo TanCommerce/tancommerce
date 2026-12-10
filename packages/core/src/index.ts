@@ -79,6 +79,7 @@ export {
 export type {
   Cart,
   CartItem,
+  CheckoutQuote,
   OrderStatus,
   PaymentStatus,
   ProductType,

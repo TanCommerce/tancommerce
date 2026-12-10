@@ -40,5 +40,17 @@ export function createCartOps(name: string, resolveOwner: ResolveCartOwner) {
         return setCartItem(name, owner, variantId, quantity);
       },
     }),
+    defineOp({
+      name: "tancommerceGetCheckoutQuote",
+      method: "GET",
+      access: "public",
+      description: "Recalculate the current shopper's cart from the published catalog.",
+      input: z.strictObject({}),
+      async run(_input, { request }) {
+        const owner = await requireOwner(request);
+        const { getCheckoutQuote } = await import("./checkout-quote.ts");
+        return getCheckoutQuote(name, owner);
+      },
+    }),
   ];
 }

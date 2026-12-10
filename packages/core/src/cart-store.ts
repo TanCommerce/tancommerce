@@ -55,7 +55,7 @@ function cartView(items: Array<CartItem>): Cart {
   return { items, currency: items[0]?.currency ?? null };
 }
 
-async function catalogItem(variantId: string, quantity: number): Promise<CartItem> {
+export async function loadCatalogCartItem(variantId: string, quantity: number): Promise<CartItem> {
   const context = publicContext();
   const record = await getAs(context, {
     collection: productVariantCollection.name,
@@ -85,8 +85,12 @@ async function catalogItem(variantId: string, quantity: number): Promise<CartIte
   };
 }
 
+export function readOwnedCart(name: string, owner: string) {
+  return readCart(cartId(name, owner));
+}
+
 export async function getCart(name: string, owner: string) {
-  const { items } = await readCart(cartId(name, owner));
+  const { items } = await readOwnedCart(name, owner);
   return cartView(items);
 }
 
@@ -97,7 +101,7 @@ export async function setCartItem(
   quantity: number,
 ) {
   const id = cartId(name, owner);
-  const item = quantity === 0 ? null : await catalogItem(variantId, quantity);
+  const item = quantity === 0 ? null : await loadCatalogCartItem(variantId, quantity);
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const current = await readCart(id);
