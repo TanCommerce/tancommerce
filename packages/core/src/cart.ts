@@ -2,7 +2,7 @@ import { CmsError, defineOp } from "@tanstack/cms-core";
 import { z } from "zod";
 import type { ResolveCartOwner } from "./types.ts";
 
-export function createCartOps(name: string, resolveOwner: ResolveCartOwner) {
+export function createCartOps(name: string, resolveOwner: ResolveCartOwner, checkout = false) {
   async function requireOwner(request?: Request) {
     const owner = request && (await resolveOwner(request));
     if (!owner?.trim()) {
@@ -52,5 +52,24 @@ export function createCartOps(name: string, resolveOwner: ResolveCartOwner) {
         return getCheckoutQuote(name, owner);
       },
     }),
+    ...(checkout
+      ? [
+          defineOp({
+            name: "tancommerceConfirmCheckout",
+            method: "POST",
+            access: "public",
+            description: "Confirm a reviewed quote and reserve the current shopper's stock.",
+            input: z.strictObject({
+              quoteVersion: z.hash("sha256"),
+              requestId: z.uuid(),
+            }),
+            async run({ quoteVersion, requestId }, { request }) {
+              const owner = await requireOwner(request);
+              const { confirmCheckout } = await import("./checkout-store.ts");
+              return confirmCheckout(name, owner, quoteVersion, requestId);
+            },
+          }),
+        ]
+      : []),
   ];
 }

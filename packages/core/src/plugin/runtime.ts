@@ -10,9 +10,10 @@ import type { ResolveCartOwner } from "../types.ts";
 export function createTancommerceRuntime(cart?: {
   name: string;
   resolveOwner: ResolveCartOwner;
+  checkout?: boolean;
 }): CmsPluginRuntime {
   return {
-    ops: cart ? createCartOps(cart.name, cart.resolveOwner) : [],
+    ops: cart ? createCartOps(cart.name, cart.resolveOwner, cart.checkout) : [],
     eventHandlers: [],
     blockTypes: [],
     fieldTypes: [],

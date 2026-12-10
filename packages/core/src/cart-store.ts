@@ -28,7 +28,7 @@ const cartItemsSchema = z.array(
   }),
 );
 
-function cartId(name: string, owner: string) {
+export function cartId(name: string, owner: string) {
   return `cart-${createHash("sha256")
     .update(JSON.stringify([name, owner]))
     .digest("hex")}`;
@@ -55,7 +55,10 @@ function cartView(items: Array<CartItem>): Cart {
   return { items, currency: items[0]?.currency ?? null };
 }
 
-export async function loadCatalogCartItem(variantId: string, quantity: number): Promise<CartItem> {
+export async function loadCatalogSelection(
+  variantId: string,
+  quantity: number,
+): Promise<{ item: CartItem; inventory: number }> {
   const context = publicContext();
   const record = await getAs(context, {
     collection: productVariantCollection.name,
@@ -77,11 +80,14 @@ export async function loadCatalogCartItem(variantId: string, quantity: number): 
     throw new CmsError("There is insufficient stock for that quantity.", "CONFLICT");
   }
   return {
-    variantId,
-    productId: variant.product,
-    quantity,
-    unitAmount: variant.amount,
-    currency: variant.currency,
+    item: {
+      variantId,
+      productId: variant.product,
+      quantity,
+      unitAmount: variant.amount,
+      currency: variant.currency,
+    },
+    inventory: variant.inventory,
   };
 }
 
@@ -101,7 +107,7 @@ export async function setCartItem(
   quantity: number,
 ) {
   const id = cartId(name, owner);
-  const item = quantity === 0 ? null : await loadCatalogCartItem(variantId, quantity);
+  const item = quantity === 0 ? null : (await loadCatalogSelection(variantId, quantity)).item;
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const current = await readCart(id);

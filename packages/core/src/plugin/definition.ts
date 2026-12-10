@@ -1,5 +1,9 @@
 import { definePluginDefinition } from "@tanstack/cms-core/definition";
-import { cartCollection, tancommerceCollections } from "../collections/index.ts";
+import {
+  cartCollection,
+  checkoutAttemptCollection,
+  tancommerceCollections,
+} from "../collections/index.ts";
 
 export const TANCOMMERCE_PLUGIN_NAME = "tancommerce";
 
@@ -12,7 +16,7 @@ export function createTancommerceDefinition(options: { id?: string; cart?: boole
   return definePluginDefinition({
     name: options.id ?? TANCOMMERCE_PLUGIN_NAME,
     collections: options.cart
-      ? ([...tancommerceCollections, cartCollection] as const)
+      ? ([...tancommerceCollections, cartCollection, checkoutAttemptCollection] as const)
       : tancommerceCollections,
   });
 }

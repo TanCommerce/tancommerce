@@ -24,7 +24,7 @@
  */
 
 import { definePlugin } from "@tanstack/cms-core";
-import { cartCollection } from "./collections/index.ts";
+import { cartCollection, checkoutAttemptCollection } from "./collections/index.ts";
 import type { TanCommerceOptions } from "./types.ts";
 import {
   createTancommerceDefinition,
@@ -46,7 +46,13 @@ export function tancommerce(options: TanCommerceOptions = {}) {
   return definePlugin({
     definition,
     runtime: createTancommerceRuntime(
-      options.resolveCartOwner && { name: definition.name, resolveOwner: options.resolveCartOwner },
+      options.resolveCartOwner && {
+        name: definition.name,
+        resolveOwner: options.resolveCartOwner,
+        checkout: definition.collections?.some(
+          ({ name }) => name === checkoutAttemptCollection.name,
+        ),
+      },
     ),
   });
 }
@@ -80,6 +86,7 @@ export type {
   Cart,
   CartItem,
   CheckoutQuote,
+  ConfirmedCheckout,
   OrderStatus,
   PaymentStatus,
   ProductType,

@@ -23,11 +23,12 @@ compare each line to its cart snapshot. Keep the cart unchanged so another quote
 price change. The confirmation slice will revalidate the full review and reserve stock before
 starting Stripe.
 
-The pinned CMS exposes `StorageAdapter.transaction` and distinguishes atomic adapters from
-batch and composite adapters. The current cart uses the expected revision on a single
-`commitDocument`. Before storing reservations, verify how to preserve CMS document invariants
-while reserving every line and recording the attempt in one atomic boundary.
-[CMS storage contract](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/packages/core/src/storage/types.ts)
+The pinned CMS Postgres adapter joins core reads and writes to the current transaction. It locks
+documents across connections and uses savepoints for nested commits. Confirmation locks the
+shopper's cart and the sorted catalog document sets, then reads the current published prices
+and the overlapping stock holds. The attempt and all held quantities commit through a single
+`commitDocument`. PGlite runs the same adapter with an embedded connection.
+[CMS Postgres transaction contract](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/packages/store-postgres/README.md#transactions-and-outbox-primitives)
 
 ## Stripe Connect baseline
 

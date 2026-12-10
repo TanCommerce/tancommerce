@@ -1,16 +1,26 @@
 import { createHash } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
-import { loadCatalogCartItem, readOwnedCart } from "./cart-store.ts";
+import { loadCatalogSelection, readOwnedCart } from "./cart-store.ts";
 import type { CheckoutQuote } from "./types.ts";
 
 export async function getCheckoutQuote(name: string, owner: string): Promise<CheckoutQuote> {
   const cart = await readOwnedCart(name, owner);
-  const items = await Promise.all(
-    cart.items.map(async ({ variantId, quantity }) => {
-      const item = await loadCatalogCartItem(variantId, quantity);
-      return { ...item, lineSubtotal: item.unitAmount * item.quantity };
-    }),
+  const { quote } = await priceCheckoutCart(name, owner, cart);
+  return quote;
+}
+
+export async function priceCheckoutCart(
+  name: string,
+  owner: string,
+  cart: Awaited<ReturnType<typeof readOwnedCart>>,
+): Promise<{ quote: CheckoutQuote; inventory: Map<string, number> }> {
+  const selections = await Promise.all(
+    cart.items.map(({ variantId, quantity }) => loadCatalogSelection(variantId, quantity)),
   );
+  const items = selections.map(({ item }) => ({
+    ...item,
+    lineSubtotal: item.unitAmount * item.quantity,
+  }));
   const currency = items[0]?.currency;
   if (!currency) {
     throw new CmsError("Add an item before starting checkout.", "CONFLICT");
@@ -42,5 +52,8 @@ export async function getCheckoutQuote(name: string, owner: string): Promise<Che
   const version = createHash("sha256")
     .update(JSON.stringify([name, owner, cart.revision, items]))
     .digest("hex");
-  return { version, currency, items, subtotal, priceChanges };
+  return {
+    quote: { version, currency, items, subtotal, priceChanges },
+    inventory: new Map(selections.map(({ item, inventory }) => [item.variantId, inventory])),
+  };
 }

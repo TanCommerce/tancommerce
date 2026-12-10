@@ -9,12 +9,14 @@ import {
   closeStore,
   commitDocument,
   getAs,
+  getStorage,
   listAs,
   listPending,
   systemContext,
 } from "@tanstack/cms-core/server";
+import { createPostgresStorage } from "@tanstack/cms-store-postgres";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
-import { afterEach, beforeEach, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 
@@ -81,6 +83,29 @@ function setItem(token: string | undefined, variantId: string, quantity: number)
   return op("tancommerceSetCartItem", { token, method: "POST", input: { variantId, quantity } });
 }
 
+const quoteVersionSchema = z.object({ result: z.object({ version: z.hash("sha256") }) });
+const confirmedCheckoutSchema = z.object({
+  result: z.object({ id: z.string(), expiresAt: z.iso.datetime() }),
+});
+
+function quoteVersion(body: unknown) {
+  return quoteVersionSchema.parse(body).result.version;
+}
+
+async function getQuoteVersion(token: string) {
+  const response = await op("tancommerceGetCheckoutQuote", { token });
+  expect(response.status).toBe(200);
+  return quoteVersion(await response.json());
+}
+
+function confirm(token: string | undefined, version: string, requestId: string) {
+  return op("tancommerceConfirmCheckout", {
+    token,
+    method: "POST",
+    input: { quoteVersion: version, requestId },
+  });
+}
+
 function writeVariant(id: string, overrides: Partial<typeof variant> = {}) {
   return commitDocument("product_variant", id, { ...variant, sku: id.toUpperCase(), ...overrides });
 }
@@ -98,7 +123,12 @@ beforeEach(async () => {
         },
       }),
     ],
-    storage: createPgliteStorage,
+    storage: process.env.TANCOMMERCE_TEST_POSTGRES_URL
+      ? createPostgresStorage({
+          connectionString: process.env.TANCOMMERCE_TEST_POSTGRES_URL,
+          prefix: `tc_${randomUUID().replaceAll("-", "").slice(0, 16)}_`,
+        })
+      : createPgliteStorage,
     dataDir,
     auth: {
       getUser: ({ request }) =>
@@ -239,8 +269,6 @@ it("quotes current catalog prices for the verified shopper without changing thei
   expect((await setItem(owner, "slate", 1)).status).toBe(200);
 
   const quote = (token: string) => op("tancommerceGetCheckoutQuote", { token });
-  const versionSchema = z.object({ result: z.object({ version: z.hash("sha256") }) });
-  const quoteVersion = (body: unknown) => versionSchema.parse(body).result.version;
   const original = await (await quote(owner)).json();
   const cart = await (await op("tancommerceGetCart", { token: owner })).json();
   await writeVariant("sand", { priceCents: 3100 });
@@ -344,4 +372,159 @@ it("refuses to quote withdrawn catalog items, depleted stock or incompatible amo
   await writeVariant("sand", { currency: "EUR" });
   await commitDocument("product", "mug", { title: "Mug", published: false });
   expect((await quote()).status).toBe(404);
+}, 20_000);
+
+it("requires a fresh quote after catalog or cart changes and stores the accepted prices privately", async () => {
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  const oldPrice = await getQuoteVersion(owner);
+  const overwritePrice = await op("save", {
+    token: owner,
+    method: "POST",
+    input: {
+      collection: "product_variant",
+      id: "sand",
+      doc: { ...variant, sku: "SAND", priceCents: 1 },
+      publish: true,
+    },
+  });
+  expect(overwritePrice.status).toBe(401);
+  expect(
+    (await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.priceCents,
+  ).toBe(2300);
+  await writeVariant("sand", { priceCents: 3100 });
+
+  const requestId = randomUUID();
+  const stalePrice = await confirm(owner, oldPrice, requestId);
+  expect(stalePrice.status).toBe(409);
+  expect(await stalePrice.json()).toMatchObject({
+    error: { details: { reason: "QUOTE_CHANGED" } },
+  });
+  const oldQuantity = await getQuoteVersion(owner);
+  expect((await setItem(owner, "sand", 2)).status).toBe(200);
+  const staleQuantity = await confirm(owner, oldQuantity, requestId);
+  expect(staleQuantity.status).toBe(409);
+  expect(await staleQuantity.json()).toMatchObject({
+    error: { details: { reason: "QUOTE_CHANGED" } },
+  });
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
+
+  const version = await getQuoteVersion(owner);
+  const tampered = await op("tancommerceConfirmCheckout", {
+    token: owner,
+    method: "POST",
+    input: { quoteVersion: version, requestId, subtotal: 1 },
+  });
+  expect(tampered.status).toBe(400);
+  expect((await confirm(undefined, version, requestId)).status).toBe(401);
+  expect((await setItem(otherShopper, "sand", 2)).status).toBe(200);
+  expect((await confirm(otherShopper, version, requestId)).status).toBe(409);
+
+  const [accepted, retry] = await Promise.all([
+    confirm(owner, version, requestId),
+    confirm(owner, version, requestId),
+  ]);
+  expect(accepted.status).toBe(200);
+  expect(retry.status).toBe(200);
+  const body = await accepted.json();
+  expect(body).toMatchObject({
+    result: { status: "reserved", quoteVersion: version, currency: "USD", subtotal: 6200 },
+  });
+  expect(await retry.json()).toEqual(body);
+  const { id } = confirmedCheckoutSchema.parse(body).result;
+  const stored = await listAs(context, { collection: "checkout_attempt" });
+  expect(stored.items).toHaveLength(1);
+  expect(stored.items[0]).toMatchObject({
+    id,
+    doc: {
+      published: false,
+      quote: {
+        version,
+        items: [{ variantId: "sand", quantity: 2, unitAmount: 3100, lineSubtotal: 6200 }],
+      },
+    },
+  });
+  expect(await listPending()).toHaveLength(0);
+
+  await writeVariant("sand", { priceCents: 3800 });
+  expect(await (await confirm(owner, version, requestId)).json()).toEqual(body);
+  const changed = await getQuoteVersion(owner);
+  const reusedId = await confirm(owner, changed, requestId);
+  expect(reusedId.status).toBe(409);
+  expect(await reusedId.json()).toMatchObject({
+    error: { details: { reason: "REQUEST_ID_REUSED" } },
+  });
+  const existingHold = await confirm(owner, changed, randomUUID());
+  expect(existingHold.status).toBe(409);
+  expect(await existingHold.json()).toMatchObject({
+    error: { details: { reason: "CART_ALREADY_RESERVED" } },
+  });
+
+  for (const token of [undefined, otherShopper, staff]) {
+    const direct = await op("get", { token, input: { collection: "checkout_attempt", id } });
+    expect(await direct.json()).toEqual({ result: null });
+    const listed = await op("list", { token, input: { collection: "checkout_attempt" } });
+    expect(await listed.json()).toMatchObject({ result: { items: [], total: 0 } });
+  }
+  await expect(commitDocument("checkout_attempt", id, { published: true })).rejects.toThrow(
+    "must remain unpublished",
+  );
+}, 20_000);
+
+it("reserves the last unit once and frees it on expiration without changing catalog inventory", async () => {
+  await writeVariant("sand", { inventory: 1 });
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  expect((await setItem(otherShopper, "sand", 1)).status).toBe(200);
+  const shoppers = await Promise.all(
+    [owner, otherShopper].map(async (token) => ({
+      token,
+      version: await getQuoteVersion(token),
+      requestId: randomUUID(),
+    })),
+  );
+  const responses = await Promise.all(
+    shoppers.map(({ token, version, requestId }) => confirm(token, version, requestId)),
+  );
+  expect(responses.map(({ status }) => status).sort((a, b) => a - b)).toEqual([200, 409]);
+  const winnerIndex = responses.findIndex(({ status }) => status === 200);
+  const winner = shoppers[winnerIndex];
+  const loser = shoppers[1 - winnerIndex];
+  const { id, expiresAt } = confirmedCheckoutSchema.parse(
+    await responses[winnerIndex].json(),
+  ).result;
+  expect(await responses[1 - winnerIndex].json()).toMatchObject({
+    error: { details: { reason: "STOCK_UNAVAILABLE" } },
+  });
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(1);
+
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse(expiresAt));
+  try {
+    const expired = await confirm(winner.token, winner.version, winner.requestId);
+    expect(expired.status).toBe(409);
+    expect(await expired.json()).toMatchObject({
+      error: { details: { reason: "RESERVATION_EXPIRED" } },
+    });
+    const next = await confirm(loser.token, loser.version, loser.requestId);
+    expect(next.status).toBe(200);
+    expect(confirmedCheckoutSchema.parse(await next.json()).result.id).not.toBe(id);
+  } finally {
+    clock.mockRestore();
+  }
+  const catalog = await getAs(context, { collection: "product_variant", id: "sand" });
+  expect(catalog?.doc.inventory).toBe(1);
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(2);
+}, 20_000);
+
+it("rolls back a confirmed hold if the surrounding storage transaction fails", async () => {
+  await setItem(owner, "slate", 1);
+  const version = await getQuoteVersion(owner);
+  const requestId = randomUUID();
+  const storage = await getStorage();
+  await expect(
+    storage.transaction(async () => {
+      expect((await confirm(owner, version, requestId)).status).toBe(200);
+      throw new Error("Interrupted transaction");
+    }),
+  ).rejects.toThrow("Interrupted transaction");
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
+  expect((await confirm(owner, version, requestId)).status).toBe(200);
 }, 20_000);

@@ -1,4 +1,4 @@
-# Verify the Private Cart and Checkout Quote
+# Verify the Private Cart, Quote, and Stock Reservation
 
 Use Node 22.18+ with Vite+ and pnpm. From a fresh workspace, run:
 
@@ -21,5 +21,18 @@ one at USD 23.00 produce a merchandise subtotal of USD 85.00. The original cart 
 the amounts recorded when the items were added. The tests cover stale prices, quote versions,
 caller isolation, input validation, inventory changes, and mixed currencies.
 
-Stripe test mode is used once the confirmation and payment operations are implemented. The
-initial quote can be verified without Stripe credentials.
+Confirmation tests verify a stale quote writes no attempt, a repeat request returns the same
+confirmation, and only one of two concurrent shoppers can reserve the last unit. When the hold
+expires, the other shopper can reserve it while the physical inventory count remains unchanged.
+A rollback test verifies that the CMS write stays inside its enclosing transaction.
+
+To run the same scenarios against a PostgreSQL connection pool, pass a connection string for a
+disposable database. The tests create randomized table prefixes and require permission to run the
+CMS migrations and install `pg_trgm`.
+
+```sh
+TANCOMMERCE_TEST_POSTGRES_URL=postgresql://localhost/tancommerce_test \
+  vp run --filter tancommerce --no-cache test tests/cart.test.ts
+```
+
+Quote and reservation tests require no Stripe credentials.

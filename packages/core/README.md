@@ -69,7 +69,8 @@ The CMS exposes `tancommerceGetCart` and `tancommerceSetCartItem` for the verifi
 See the [cart contract](../../specs/001-checkout-reliability/contracts/cart.md) for the request shapes
 and privacy behavior. The published catalog alpha continues to use the catalog-only definition.
 
-The workspace also exposes `tancommerceGetCheckoutQuote` under the same configuration. It reads
-current catalog prices and returns a merchandise subtotal, any price changes, and a quote version.
-See the [checkout quote contract](../../specs/001-checkout-reliability/contracts/checkout-quote.md)
-for the response and error behavior.
+The workspace also exposes `tancommerceGetCheckoutQuote` and `tancommerceConfirmCheckout` under the
+same configuration. The quote returns a merchandise subtotal, any price changes, and a quote
+version. Posting an accepted version holds stock for 15 minutes on the CMS Postgres adapter or
+its PGlite development mode. See the [checkout contract](../../specs/001-checkout-reliability/contracts/checkout-quote.md)
+for request, retry, and error behavior.

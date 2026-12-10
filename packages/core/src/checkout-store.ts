@@ -1,0 +1,160 @@
+import { createHash } from "node:crypto";
+import { CmsError } from "@tanstack/cms-core";
+import { commitDocument, getStorage, systemContext } from "@tanstack/cms-core/server";
+import { z } from "zod";
+import { cartId, readOwnedCart } from "./cart-store.ts";
+import { priceCheckoutCart } from "./checkout-quote.ts";
+import {
+  catalogCurrencies,
+  checkoutAttemptCollection,
+  productCollection,
+  productVariantCollection,
+} from "./collections/index.ts";
+import type { CheckoutQuote, ConfirmedCheckout } from "./types.ts";
+
+const context = systemContext("reserve stock for a verified TanCommerce shopper");
+const reservationDuration = 15 * 60 * 1000;
+const collection = checkoutAttemptCollection.name;
+const reservationSchema = z.object({
+  cartKey: z.string(),
+  expiresAt: z.int().positive(),
+  quote: z.object({
+    version: z.hash("sha256"),
+    currency: z.enum(catalogCurrencies),
+    subtotal: z.int().nonnegative(),
+    items: z.array(z.object({ variantId: z.string(), quantity: z.int().positive() })),
+  }),
+});
+
+function readReservation(doc: unknown) {
+  const record = reservationSchema.safeParse(doc);
+  if (!record.success) {
+    throw new CmsError("The stock reservation could not be read.", "INTERNAL");
+  }
+  return record.data;
+}
+
+function confirmation(
+  id: string,
+  {
+    expiresAt,
+    quote,
+  }: { expiresAt: number; quote: Pick<CheckoutQuote, "version" | "currency" | "subtotal"> },
+): ConfirmedCheckout {
+  return {
+    id,
+    status: "reserved",
+    expiresAt: new Date(expiresAt).toISOString(),
+    quoteVersion: quote.version,
+    currency: quote.currency,
+    subtotal: quote.subtotal,
+  };
+}
+
+export async function confirmCheckout(
+  name: string,
+  owner: string,
+  quoteVersion: string,
+  requestId: string,
+): Promise<ConfirmedCheckout> {
+  const storage = await getStorage();
+  // The CMS Postgres adapter joins core reads and commits to this transaction
+  // and acquires document locks across connections, including in PGlite.
+  if (storage.name !== "postgres" || storage.transactionMode !== "atomic" || storage.readOnly) {
+    throw new CmsError("Checkout reservations require CMS Postgres storage.", "NOT_CONFIGURED");
+  }
+
+  const cartKey = cartId(name, owner);
+  const id = `checkout-${createHash("sha256")
+    .update(JSON.stringify([cartKey, requestId.toLowerCase()]))
+    .digest("hex")}`;
+  return storage.transaction(async (tx) => {
+    const cart = await readOwnedCart(name, owner);
+    const previous = await tx.getDocument(collection, id);
+    if (previous) {
+      const reservation = readReservation(previous.doc);
+      if (reservation.quote.version !== quoteVersion) {
+        throw new CmsError("Use a new request ID to confirm a different quote.", "CONFLICT", {
+          reason: "REQUEST_ID_REUSED",
+        });
+      }
+      if (previous.deletedAt || reservation.expiresAt <= Date.now()) {
+        throw new CmsError(
+          "The reservation expired. Review a new quote to try again.",
+          "CONFLICT",
+          {
+            reason: "RESERVATION_EXPIRED",
+          },
+        );
+      }
+      return confirmation(id, reservation);
+    }
+
+    // The adapter locks each set in document ID order. Read the public catalog
+    // again through the CMS while those locks are held.
+    const variantIds = cart.items.map(({ variantId }) => variantId);
+    const variants = await tx.getDocuments(productVariantCollection.name, variantIds);
+    const productIds = variants.flatMap(({ doc }) =>
+      typeof doc.product === "string" ? [doc.product] : [],
+    );
+    await tx.getDocuments(productCollection.name, productIds);
+    const { quote, inventory } = await priceCheckoutCart(name, owner, cart);
+    if (quote.version !== quoteVersion) {
+      throw new CmsError("Your cart or its prices changed. Review the current quote.", "CONFLICT", {
+        reason: "QUOTE_CHANGED",
+      });
+    }
+
+    const now = Date.now();
+    const active = await tx.queryDocuments({
+      collections: [collection],
+      where: [
+        { field: "expiresAt", op: "gt", value: now },
+        {
+          or: [
+            { field: "cartKey", value: cartKey, scalar: true },
+            { field: "variantIds", op: "in", value: variantIds },
+          ],
+        },
+      ],
+    });
+    for (const { doc } of active.items) {
+      const reservation = readReservation(doc);
+      if (reservation.cartKey === cartKey) {
+        throw new CmsError("This cart already has an active stock reservation.", "CONFLICT", {
+          reason: "CART_ALREADY_RESERVED",
+        });
+      }
+      for (const { variantId, quantity } of reservation.quote.items) {
+        const available = inventory.get(variantId);
+        if (available !== undefined) {
+          inventory.set(variantId, Math.max(0, available - quantity));
+        }
+      }
+    }
+    for (const { variantId, quantity } of quote.items) {
+      const available = inventory.get(variantId) ?? 0;
+      if (available < quantity) {
+        throw new CmsError("Some items are already reserved. Review your cart.", "CONFLICT", {
+          reason: "STOCK_UNAVAILABLE",
+        });
+      }
+      inventory.set(variantId, available - quantity);
+    }
+
+    const expiresAt = now + reservationDuration;
+    const attempt = { cartKey, expiresAt, variantIds, quote };
+    await commitDocument(
+      collection,
+      id,
+      { ...attempt, published: false },
+      {
+        actor: "tancommerce-checkout",
+        expectedRevision: 0,
+        expectedPendingVersion: 0,
+        ctx: context,
+      },
+    );
+    return confirmation(id, attempt);
+  });
+}

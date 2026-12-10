@@ -215,6 +215,27 @@ export const cartCollection = defineCollection({
   ],
 });
 
+export const checkoutAttemptCollection = defineCollection({
+  name: "checkout_attempt",
+  label: "Checkout Attempts",
+  titleField: "cartKey",
+  system: true,
+  access: { read: [], write: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Checkout attempts must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "cartKey", label: "Cart Key", type: "text", required: true, index: true },
+    { name: "expiresAt", label: "Reservation Expiry", type: "number", required: true },
+    { name: "variantIds", label: "Reserved Variants", type: "json", required: true },
+    { name: "quote", label: "Confirmed Quote", type: "json", required: true },
+  ],
+});
+
 export const orderCollection = defineCollection({
   name: "order",
   label: "Orders",

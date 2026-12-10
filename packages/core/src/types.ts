@@ -56,6 +56,16 @@ export type CheckoutQuote = {
   }>;
 };
 
+export type ConfirmedCheckout = {
+  id: string;
+  status: "reserved";
+  quoteVersion: string;
+  currency: string;
+  subtotal: number;
+  /** ISO timestamp when the stock hold expires. */
+  expiresAt: string;
+};
+
 export type TanCommerceOptions = {
   /**
    * Plugin / definition name. Default `tancommerce`.

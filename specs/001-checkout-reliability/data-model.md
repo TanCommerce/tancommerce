@@ -24,13 +24,28 @@ The cart stores no customer email, session token, or raw shopper identity.
 | `priceChanges` | Previous cart unit amount and currency alongside the corresponding current values for each changed variant |
 
 The quote is derived on read. The cart snapshot records the amounts shown when adding or updating
-items. The checkout attempt will record a separately confirmed payable total.
+items.
+
+## Checkout attempt and stock hold
+
+The `checkout_attempt` CMS document is unpublished. It holds all reserved quantities for a single
+confirmation, so the accepted quote and the complete hold commit together.
+
+| Field           | Meaning                                                               |
+| --------------- | --------------------------------------------------------------------- |
+| CMS document ID | Hash of the cart key and the shopper's confirmation request UUID      |
+| `cartKey`       | Derived private cart ID used to find the shopper's active hold        |
+| `quote`         | Snapshot of the confirmed merchandise pricing and reserved quantities |
+| `variantIds`    | IDs used to find holds that compete for the same variants             |
+| `expiresAt`     | Absolute expiry in milliseconds since the Unix epoch                  |
+
+Available stock is the on-hand catalog inventory less quantities in unexpired holds.
+Expired holds stop reducing availability and remain available for reconciliation.
 
 ## Planned persistent checkout records
 
-- **Checkout attempt** stores the owner, confirmed cart revision and version, confirmed lines and
-  adjustments, charge currency, payable amount, and Stripe account, reference, and retry key.
-- **Stock reservation** stores variant quantities, attempt, expiration, and allocation state.
+- **Checkout attempt** will also record the confirmed adjustments and payable amount, Stripe
+  reference, and payment and reservation settlement state.
 - **Payment confirmation and order** link the verified Stripe reference to the attempt. Record
   each completed settlement effect so later deliveries can resume remaining work.
 - **Seller allocation** stores seller identity and connected account, commission, proceeds,
