@@ -8,6 +8,7 @@ interface DemoEnv {
   TANCOMMERCE_RECOVERY_KEY: string;
   STRIPE_SECRET_KEY: string;
   STRIPE_WEBHOOK_SECRET: string;
+  TANCOMMERCE_DEMO_RESET_SECRET: string;
 }
 
 export class DemoContainer extends DurableObject<DemoEnv> {
@@ -44,6 +45,7 @@ export class DemoContainer extends DurableObject<DemoEnv> {
           TANCOMMERCE_RECOVERY_KEY: this.env.TANCOMMERCE_RECOVERY_KEY,
           STRIPE_SECRET_KEY: this.env.STRIPE_SECRET_KEY,
           STRIPE_WEBHOOK_SECRET: this.env.STRIPE_WEBHOOK_SECRET,
+          TANCOMMERCE_DEMO_RESET_SECRET: this.env.TANCOMMERCE_DEMO_RESET_SECRET,
         },
       });
     }
@@ -68,6 +70,20 @@ export class DemoContainer extends DurableObject<DemoEnv> {
 }
 export default {
   fetch(request: Request, env: DemoEnv): Promise<Response> {
+    if (new URL(request.url).pathname === "/internal/demo/reset") {
+      return Promise.resolve(new Response(null, { status: 404 }));
+    }
     return env.APP.getByName("store").fetch(request);
+  },
+  async scheduled(_controller: ScheduledController, env: DemoEnv): Promise<void> {
+    const response = await env.APP.getByName("store").fetch(
+      new Request("http://container/internal/demo/reset", {
+        method: "POST",
+        headers: { authorization: `Bearer ${env.TANCOMMERCE_DEMO_RESET_SECRET}` },
+      }),
+    );
+    if (!response.ok) {
+      throw new Error(`Demo inventory reset failed with status ${response.status}`);
+    }
   },
 };

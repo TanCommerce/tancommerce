@@ -10,4 +10,5 @@ export const checkoutRoutes = [
   route("/checkout/recovery/redeem", "./checkout.recovery.redeem.ts"),
   route("/checkout/recovery/order", "./checkout.recovery.order.tsx"),
   route("/api/stripe/webhook", "./api.stripe.webhook.ts"),
+  route("/internal/demo/reset", "./internal.demo.reset.ts"),
 ];

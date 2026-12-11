@@ -23,3 +23,10 @@ the starter, with the database environment variables loaded. Create a Stripe
 test webhook at `/api/stripe/webhook` for the checkout session completed,
 asynchronous success, asynchronous failure, and expired events. Do not reuse a
 live Stripe key.
+
+Cloudflare invokes the private reset hourly. It replenishes only the four seeded
+in-stock variants up to their initial quantities, while preserving higher stock
+and the intentionally sold-out mug variant. It uses the same Postgres document
+locks as checkout, so active reservations remain effective. The reset requires
+`TANCOMMERCE_DEMO_RESET_SECRET` and a Stripe test key; it is not a general store
+inventory policy.

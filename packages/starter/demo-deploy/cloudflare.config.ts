@@ -1,4 +1,4 @@
-import { bindings, defineConfig, defineContainer, exports } from "cf/config";
+import { bindings, defineConfig, defineContainer, exports, triggers } from "cf/config";
 // Cloudflare's configuration API requires the worker module namespace.
 // eslint-disable-next-line import/no-namespace
 import * as entrypoint from "./src/worker.ts" with { type: "cf-worker" };
@@ -21,7 +21,9 @@ export default defineConfig({
       TANCOMMERCE_RECOVERY_KEY: bindings.secret(),
       STRIPE_SECRET_KEY: bindings.secret(),
       STRIPE_WEBHOOK_SECRET: bindings.secret(),
+      TANCOMMERCE_DEMO_RESET_SECRET: bindings.secret(),
     },
+    triggers: [triggers.scheduled({ schedule: "0 * * * *" })],
     exports: { DemoContainer: exports.durableObject({ storage: "sqlite", container }) },
   },
   containers: [container],

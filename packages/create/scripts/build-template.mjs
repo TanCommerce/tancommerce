@@ -66,6 +66,8 @@ for (const name of [
           ".DS_Store",
           "shopper-session.ts",
           "staff-checkout.definition.ts",
+          "demo-inventory.ts",
+          "internal.demo.reset.ts",
           "api.stripe.webhook.ts",
           "admin.checkout-recovery.tsx",
         ].includes(file)
