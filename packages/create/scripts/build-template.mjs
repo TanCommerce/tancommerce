@@ -4,8 +4,10 @@ import { basename, join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "../../..");
 const starter = join(root, "packages/starter");
-const output = resolve(import.meta.dirname, "../template");
-const checkoutOutput = resolve(import.meta.dirname, "../template-checkout");
+const templateRoot =
+  process.env.TANCOMMERCE_TEMPLATE_OUTPUT_ROOT ?? resolve(import.meta.dirname, "..");
+const output = join(templateRoot, "template");
+const checkoutOutput = join(templateRoot, "template-checkout");
 const manifest = JSON.parse(readFileSync(join(starter, "package.json"), "utf8"));
 const { engines, packageManager } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const { dev, start, test, "seed:demo": seedDemo } = manifest.scripts;
