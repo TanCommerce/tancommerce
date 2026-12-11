@@ -2,6 +2,7 @@
 const realFetch = globalThis.fetch;
 let session;
 let sessionReads = 0;
+let captureUnavailable = true;
 
 globalThis.fetch = async (input, init) => {
   const request = new Request(input, init);
@@ -50,6 +51,13 @@ globalThis.fetch = async (input, init) => {
     });
   }
   if (url.pathname === "/v1/payment_intents/pi_generatedfixture" && request.method === "GET") {
+    if (captureUnavailable) {
+      captureUnavailable = false;
+      return Response.json(
+        { error: { message: "Temporary capture lookup failure" } },
+        { status: 503, headers: { "stripe-should-retry": "false" } },
+      );
+    }
     return Response.json({
       id: "pi_generatedfixture",
       status: "succeeded",

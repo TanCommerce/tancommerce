@@ -14,6 +14,7 @@ const createPackage = resolve(import.meta.dirname, "..");
 const corePackage = resolve(createPackage, "../core");
 const project = join(temp, "shop");
 const useCandidate = process.argv.includes("--candidate");
+const latePayment = process.argv.includes("--late-payment");
 const digest = (content) => createHash("sha256").update(content).digest("hex");
 const stripeFixture = join(temp, "stripe-smoke-fixture.mjs");
 if (useCandidate) {
@@ -110,7 +111,21 @@ try {
     temp,
   );
   assert.match(readFileSync(join(project, ".gitignore"), "utf8"), /\.tanstack-cms\//);
-  run(process.execPath, ["scripts/prepare-cms.mjs"]);
+  if (process.argv.includes("--reuse-cms")) {
+    const preparedCms = resolve(corePackage, "../../.tanstack-cms");
+    const revision = readFileSync(join(preparedCms, "revision"), "utf8").trim();
+    const preparation = readFileSync(join(corePackage, "scripts/prepare-cms.mjs"), "utf8");
+    assert.ok(
+      preparation.includes(`const commit = "${revision}";`),
+      "Prepared CMS revision differs",
+    );
+    cpSync(preparedCms, join(project, ".tanstack-cms"), { recursive: true });
+    process.stdout.write(
+      `Reusing locally prepared CMS ${revision}; this is not a clean preparation test.\n`,
+    );
+  } else {
+    run(process.execPath, ["scripts/prepare-cms.mjs"]);
+  }
   run("pnpm", ["install", "--no-frozen-lockfile"]);
   const expectedVersion = JSON.parse(readFileSync(join(project, "package.json"), "utf8"))
     .dependencies.tancommerce;
@@ -369,6 +384,15 @@ try {
       const firstSession = await start();
       const retriedSession = await start();
       assert.deepEqual(retriedSession, firstSession, "Checkout retries must reuse the session");
+      if (latePayment) {
+        const stockAdjustment = await operation("save", "cms_mock_role=admin", {
+          collection: "product_variant",
+          id: "demo-stoneware-mug-sand",
+          doc: { inventory: 0, published: true },
+          publish: true,
+        });
+        assert.equal(stockAdjustment.status, 200, "Staff can adjust stock before payment settles");
+      }
       const payload = JSON.stringify({
         id: "evt_generatedsettlement",
         type: "checkout.session.completed",
@@ -409,6 +433,15 @@ try {
           headers: { "stripe-signature": `t=${timestamp},v1=${signature}` },
           body: payload,
         });
+      const interrupted = await deliver();
+      assert.equal(interrupted.status, 503, "An interrupted settlement must remain retryable");
+      const afterInterruption = await operation(
+        "tancommerceGetCheckoutStatus",
+        winnerCookie,
+        { checkoutId: confirmed.result.id },
+        "GET",
+      );
+      assert.equal((await afterInterruption.json()).result.paymentStatus, "pending");
       const deliveries = await Promise.all([deliver(), deliver()]);
       assert.deepEqual(
         deliveries.map((response) => response.status),
@@ -423,7 +456,25 @@ try {
         "GET",
       );
       assert.equal(paid.status, 200);
-      assert.equal((await paid.json()).result.paymentStatus, "paid");
+      const paidResult = (await paid.json()).result;
+      assert.equal(paidResult.paymentStatus, "paid");
+      assert.equal(paidResult.fulfillmentStatus, latePayment ? "exception" : "ready");
+      if (latePayment) {
+        const recovery = await operation(
+          "tancommerceListCheckoutRecovery",
+          "cms_mock_role=admin",
+          { kind: "fulfillment" },
+          "GET",
+        );
+        assert.equal(recovery.status, 200);
+        assert.ok(
+          (await recovery.json()).result.items.some(
+            (item) =>
+              item.orderId === confirmed.result.id && item.fulfillmentStatus === "exception",
+          ),
+          "Staff must see the unfulfillable paid order",
+        );
+      }
       const otherPaid = await operation(
         "tancommerceGetCheckoutStatus",
         loserCookie,
@@ -431,6 +482,13 @@ try {
         "GET",
       );
       assert.equal(otherPaid.status, 404);
+      const anonymousPaid = await operation(
+        "tancommerceGetCheckoutStatus",
+        "cms_mock_role=unauthenticated",
+        { checkoutId: confirmed.result.id },
+        "GET",
+      );
+      assert.equal(anonymousPaid.status, 401);
       const inventoryAfter = await operation(
         "get",
         "cms_mock_role=admin",
