@@ -147,7 +147,7 @@ payment after another shopper claims the stock. Inspect stock, attempts, orders,
 
 - [x] T025 [P] [US3] Extend the last-unit reservation case in `packages/core/tests/cart.test.ts` through the CMS handler and run it with PGlite and with the disposable PostgreSQL option. Assert that only one shopper can hold the unit and that the hold can be reused after expiration.
 - [ ] T026 [P] [US3] Add late verified payment after reservation loss in `packages/core/tests/checkout-payment.test.ts` with a second shopper holding the last unit. For US3 scenario 4, confirm and start a multi-variant checkout through CMS HTTP, then lower one variant's stock with the staff session while the hold is still active. After a matching verified payment, assert the private order is paid with a fulfillment exception, the hold is released, and trusted PGlite reads show every variant at its post-edit stock count.
-- [ ] T027 [US3] Extend the definitive failure test from T014 in `packages/core/tests/checkout-payment.test.ts` to prove a second shopper can reserve released stock immediately and that a duplicate terminal outcome does not release another shopper's hold.
+- [x] T027 [US3] Extend the definitive failure test from T014 in `packages/core/tests/checkout-payment.test.ts` to prove a second shopper can reserve released stock immediately and that a duplicate terminal outcome does not release another shopper's hold.
 
 ### User Story 3 implementation scope
 
