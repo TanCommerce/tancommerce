@@ -4,7 +4,7 @@
 
 - [x] T001 Record the source-backed capability and open-PR inventory in `specs/parity-roadmap.md`.
 - [x] T002 Specify the first checkout delivery slice in `specs/002-checkout-delivery/spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/checkout-delivery.md` and `quickstart.md`.
-- [ ] T003 Confirm the artifact workflow and public CMS seam coverage against `specs/002-checkout-delivery/plan.md`; run consistency analysis before implementation.
+- [x] T003 Confirm the artifact workflow and public CMS seam coverage against `specs/002-checkout-delivery/plan.md`; run consistency analysis before implementation.
 
 ## Phase 2: Foundational artifact path
 
