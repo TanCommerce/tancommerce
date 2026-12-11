@@ -61,6 +61,22 @@ it("replenishes only the in-stock demo variants and preserves higher stock", asy
   expect(await stock("sand")).toBe(1);
 }, 30_000);
 
+it("does not change inventory on an untracked demo variant", async () => {
+  await commitDocument("product_variant", "demo-stoneware-mug-sand", {
+    product: "mug",
+    currency: "USD",
+    priceCents: 2400,
+    isActive: true,
+    published: true,
+    sku: "DEMO-MUG-SAND",
+    inventory: 0,
+    trackInventory: false,
+    stockStatus: "in_stock",
+  });
+  await resetDemoInventory();
+  expect(await stock("demo-stoneware-mug-sand")).toBe(0);
+}, 30_000);
+
 it("keeps an active reservation effective when demo inventory is replenished", async () => {
   await commitDocument("product_variant", "demo-stoneware-mug-sand", {
     product: "mug",

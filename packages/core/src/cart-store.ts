@@ -58,7 +58,7 @@ function cartView(items: Array<CartItem>): Cart {
 export async function loadCatalogSelection(
   variantId: string,
   quantity: number,
-): Promise<{ item: CartItem; inventory: number }> {
+): Promise<{ item: CartItem; inventory: number | null }> {
   const context = publicContext();
   const record = await getAs(context, {
     collection: productVariantCollection.name,
@@ -76,7 +76,7 @@ export async function loadCatalogSelection(
   ) {
     throw new CmsError("Product variant not found.", "NOT_FOUND");
   }
-  if (quantity > variant.inventory) {
+  if (!variant.inStock || (variant.trackInventory && quantity > variant.inventory)) {
     throw new CmsError("There is insufficient stock for that quantity.", "CONFLICT");
   }
   return {
@@ -87,7 +87,7 @@ export async function loadCatalogSelection(
       unitAmount: variant.amount,
       currency: variant.currency,
     },
-    inventory: variant.inventory,
+    inventory: variant.trackInventory ? variant.inventory : null,
   };
 }
 

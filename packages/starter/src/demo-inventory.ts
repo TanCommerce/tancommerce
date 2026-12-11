@@ -29,6 +29,7 @@ export async function resetDemoInventory(): Promise<void> {
       if (
         !target ||
         row.deletedAt ||
+        row.doc.trackInventory === false ||
         !parsed.success ||
         parsed.data.sku !== target.sku ||
         parsed.data.inventory >= target.inventory

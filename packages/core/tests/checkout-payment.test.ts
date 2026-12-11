@@ -10,6 +10,7 @@ import {
 } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
+import { readCatalog } from "../src/catalog.ts";
 import {
   owner,
   otherShopper,
@@ -36,6 +37,130 @@ import {
 function startWithEmail(input: { checkoutId: string; customerEmail: string }) {
   return op("tancommerceStartCheckout", { token: owner, method: "POST", input });
 }
+
+it("sells untracked available variants without reducing stock alongside tracked variants", async () => {
+  await commitDocument("product_variant", "sand", {
+    ...variant,
+    sku: "SAND",
+    inventory: 0,
+    trackInventory: false,
+    stockStatus: "in_stock",
+  });
+  expect((await setItem(owner, "sand", 10)).status).toBe(200);
+  expect((await setItem(owner, "slate", 1)).status).toBe(200);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  stripe.capture(session);
+  expect((await webhook(checkoutEvent("evt_untracked", session))).status).toBe(204);
+  expect(await (await checkoutStatus(owner, checkout.id)).json()).toMatchObject({
+    result: { paymentStatus: "paid", fulfillmentStatus: "ready" },
+  });
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    0,
+  );
+  expect(
+    (await getAs(context, { collection: "product_variant", id: "slate" }))?.doc.inventory,
+  ).toBe(3);
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  expect(attempt?.doc.completedEffects).toContain("inventory:slate");
+  expect(attempt?.doc.completedEffects).not.toContain("inventory:sand");
+}, 20_000);
+
+it("settles a checkout containing only untracked stock", async () => {
+  await commitDocument("product_variant", "sand", {
+    ...variant,
+    sku: "SAND",
+    inventory: 0,
+    trackInventory: false,
+    stockStatus: "in_stock",
+  });
+  expect((await setItem(owner, "sand", 5)).status).toBe(200);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  stripe.capture(session);
+  expect((await webhook(checkoutEvent("evt_untrackedonly", session))).status).toBe(204);
+  expect(await (await checkoutStatus(owner, checkout.id)).json()).toMatchObject({
+    result: { paymentStatus: "paid", fulfillmentStatus: "ready" },
+  });
+}, 20_000);
+
+it("shows untracked availability separately and prevents buying an unavailable variant", async () => {
+  await commitDocument("product_variant", "sand", {
+    ...variant,
+    sku: "SAND",
+    trackInventory: false,
+    stockStatus: "out_of_stock",
+  });
+  const catalog = await readCatalog();
+  expect(
+    catalog.flatMap((product) => product.variants).find((item) => item.id === "sand")?.inStock,
+  ).toBe(false);
+  expect((await setItem(owner, "sand", 1)).status).toBe(409);
+  await commitDocument("product_variant", "sand", {
+    ...variant,
+    sku: "SAND",
+    inventory: 0,
+    trackInventory: false,
+    stockStatus: "in_stock",
+  });
+  expect(
+    (await readCatalog()).flatMap((product) => product.variants).find((item) => item.id === "sand")
+      ?.inStock,
+  ).toBe(true);
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+}, 20_000);
+
+it("requires a fresh quote when inventory tracking changes", async () => {
+  await setItem(owner, "sand", 1);
+  const quote = await getQuoteVersion(owner);
+  await commitDocument("product_variant", "sand", {
+    ...variant,
+    sku: "SAND",
+    trackInventory: false,
+    stockStatus: "in_stock",
+  });
+  expect((await confirm(owner, quote, randomUUID())).status).toBe(409);
+  expect((await confirm(owner, await getQuoteVersion(owner), randomUUID())).status).toBe(200);
+}, 20_000);
+
+it("counts existing holds when an untracked variant becomes tracked", async () => {
+  await commitDocument("product_variant", "sand", {
+    ...variant,
+    sku: "SAND",
+    trackInventory: false,
+    stockStatus: "in_stock",
+  });
+  expect((await setItem(owner, "sand", 3)).status).toBe(200);
+  const first = await confirmShopper(owner);
+  await commitDocument("product_variant", "sand", {
+    ...variant,
+    sku: "SAND",
+    inventory: 4,
+    trackInventory: true,
+  });
+  expect((await setItem(otherShopper, "sand", 2)).status).toBe(200);
+  expect(
+    (await confirm(otherShopper, await getQuoteVersion(otherShopper), randomUUID())).status,
+  ).toBe(409);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, first.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  stripe.capture(session);
+  expect((await webhook(checkoutEvent("evt_trackafterhold", session))).status).toBe(204);
+  expect(await (await checkoutStatus(owner, first.id)).json()).toMatchObject({
+    result: { paymentStatus: "paid", fulfillmentStatus: "ready" },
+  });
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    1,
+  );
+}, 20_000);
 
 it("resumes a previously created session that did not have a prefilled email", async () => {
   await setItem(owner, "sand", 1);

@@ -70,6 +70,19 @@ export const productVariantCollection = defineCollection({
       defaultValue: "USD",
     },
     {
+      name: "trackInventory",
+      label: "Track inventory",
+      type: "boolean",
+      defaultValue: true,
+    },
+    {
+      name: "stockStatus",
+      label: "Stock status when inventory is not tracked",
+      type: "select",
+      options: ["in_stock", "out_of_stock"],
+      defaultValue: "in_stock",
+    },
+    {
       name: "inventory",
       label: "Inventory",
       type: "number",

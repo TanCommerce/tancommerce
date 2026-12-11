@@ -31,7 +31,7 @@ export async function priceCheckoutCart(
   owner: string,
   cart: Awaited<ReturnType<typeof readOwnedCart>>,
   { request, resolveAdjustments }: CheckoutPricing,
-): Promise<{ quote: CheckoutQuote; inventory: Map<string, number> }> {
+): Promise<{ quote: CheckoutQuote; inventory: Map<string, number | null> }> {
   const selections = await Promise.all(
     cart.items.map(({ variantId, quantity }) => loadCatalogSelection(variantId, quantity)),
   );
@@ -96,7 +96,17 @@ export async function priceCheckoutCart(
     throw new CmsError("The payable checkout amount is invalid.", "CONFLICT");
   }
   const version = createHash("sha256")
-    .update(JSON.stringify([name, owner, cart.revision, items, adjustments, payableAmount]))
+    .update(
+      JSON.stringify([
+        name,
+        owner,
+        cart.revision,
+        items,
+        adjustments,
+        payableAmount,
+        selections.map(({ inventory }) => inventory === null),
+      ]),
+    )
     .digest("hex");
   return {
     quote: { version, currency, items, subtotal, priceChanges, adjustments, payableAmount },

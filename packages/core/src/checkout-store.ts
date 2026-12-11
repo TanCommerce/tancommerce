@@ -156,13 +156,19 @@ export async function confirmCheckout(
       }
       for (const { variantId, quantity } of reservation.quote.items) {
         const available = inventory.get(variantId);
-        if (available !== undefined) {
+        if (available !== undefined && available !== null) {
           inventory.set(variantId, Math.max(0, available - quantity));
         }
       }
     }
     for (const { variantId, quantity } of quote.items) {
-      const available = inventory.get(variantId) ?? 0;
+      const available = inventory.get(variantId);
+      if (available === null) {
+        continue;
+      }
+      if (available === undefined) {
+        throw new CmsError("Stock could not be read.", "INTERNAL");
+      }
       if (available < quantity) {
         throw new CmsError("Some items are already reserved. Review your cart.", "CONFLICT", {
           reason: "STOCK_UNAVAILABLE",

@@ -45,12 +45,12 @@ export async function readCatalog(): Promise<Array<CatalogProduct>> {
       continue;
     }
 
-    const { id, product, sku, amount, currency, inventory } = parsed;
+    const { id, product, sku, amount, currency, inStock } = parsed;
     const variant = {
       id,
       sku,
       price: { currency, amount },
-      inStock: inventory > 0,
+      inStock,
     };
     const siblings = variantsByProduct.get(product);
     if (siblings) {

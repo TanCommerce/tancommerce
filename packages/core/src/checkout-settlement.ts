@@ -40,7 +40,7 @@ async function allocateStock(
   const ids = [...requested.keys()];
   const locked = await tx.getDocuments(variants, ids);
   if (locked.length !== ids.length || locked.some((row) => row.deletedAt)) {
-    return false;
+    return null;
   }
 
   // Variant locks serialize this check with confirmation and Session launch.
@@ -66,10 +66,16 @@ async function allocateStock(
   }
   const changes = [];
   for (const row of locked) {
+    if (row.doc.trackInventory === false) {
+      continue;
+    }
+    if (row.doc.trackInventory !== undefined && row.doc.trackInventory !== true) {
+      return null;
+    }
     const inventory = z.int().nonnegative().safeParse(row.doc.inventory);
     const quantity = requested.get(row.id) ?? 0;
     if (!inventory.success || inventory.data - (held.get(row.id) ?? 0) < quantity) {
-      return false;
+      return null;
     }
     changes.push({ row, inventory: inventory.data - quantity });
   }
@@ -81,7 +87,7 @@ async function allocateStock(
       writeOptions(revision.parse(row.doc._revision)),
     );
   }
-  return true;
+  return changes.map(({ row }) => row.id);
 }
 
 export async function settleStripeCheckout(
@@ -161,9 +167,7 @@ export async function settleStripeCheckout(
               "payment",
               "order",
               "reservation",
-              ...(allocated
-                ? reservation.quote.items.map(({ variantId }) => `inventory:${variantId}`)
-                : []),
+              ...(allocated ? allocated.map((variantId) => `inventory:${variantId}`) : []),
             ],
           },
           writeOptions(revision.parse(attempt.doc._revision)),
@@ -227,7 +231,8 @@ export async function retryFulfillment(id: string) {
       .array(z.object({ variantId: z.string(), quantity: z.int().positive() }))
       .nonempty()
       .parse(order.doc.items);
-    if (!(await allocateStock(tx, id, items))) {
+    const allocated = await allocateStock(tx, id, items);
+    if (!allocated) {
       return state;
     }
     await commitDocument(
@@ -246,7 +251,7 @@ export async function retryFulfillment(id: string) {
           "payment",
           "order",
           "reservation",
-          ...items.map(({ variantId }) => `inventory:${variantId}`),
+          ...allocated.map((variantId) => `inventory:${variantId}`),
         ],
       },
       writeOptions(revision.parse(attempt.doc._revision)),

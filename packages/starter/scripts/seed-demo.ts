@@ -50,12 +50,16 @@ try {
       sku: "DEMO-MUG-SAND",
       priceCents: 2400,
       inventory: 6,
+      trackInventory: false,
+      stockStatus: "in_stock",
     });
     await seedDocument("product_variant", `${product}-slate`, {
       ...fields,
       sku: "DEMO-MUG-SLATE",
       priceCents: 2600,
       inventory: 0,
+      trackInventory: false,
+      stockStatus: "out_of_stock",
     });
   }
   for (const item of [
@@ -96,6 +100,8 @@ try {
         priceCents: item.priceCents,
         currency: "USD",
         inventory: 8,
+        trackInventory: false,
+        stockStatus: "in_stock",
         isActive: true,
       });
     }
