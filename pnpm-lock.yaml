@@ -1056,11 +1056,6 @@ packages:
       '@tanstack/query-db-collection':
         optional: true
 
-  '@tanstack/cms-client@file:.tanstack-cms/client(@tanstack/cms-api@file:.tanstack-cms/api(@tanstack/react-start@1.170.1(@types/react@19.3.3)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.1-rc)(yaml@2.9.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)))(@tanstack/cms-core@file:.tanstack-cms/core)':
-    dependencies:
-      '@tanstack/cms-api': file:.tanstack-cms/api(@tanstack/react-start@1.170.1(@types/react@19.3.3)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.1-rc)(yaml@2.9.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
-      '@tanstack/cms-core': file:.tanstack-cms/core
-
   '@tanstack/cms-core@file:.tanstack-cms/core':
     resolution: {directory: .tanstack-cms/core, type: directory}
     engines: {node: '>=22.13'}
@@ -2972,6 +2967,11 @@ snapshots:
       - '@modelcontextprotocol/sdk'
       - '@tanstack/ai-isolate-quickjs'
       - sharp
+
+  '@tanstack/cms-client@file:.tanstack-cms/client(@tanstack/cms-api@file:.tanstack-cms/api(@tanstack/react-start@1.170.1(@types/react@19.3.3)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.1-rc)(yaml@2.9.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)))(@tanstack/cms-core@file:.tanstack-cms/core)':
+    dependencies:
+      '@tanstack/cms-api': file:.tanstack-cms/api(@tanstack/react-start@1.170.1(@types/react@19.3.3)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.1.1-rc)(yaml@2.9.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+      '@tanstack/cms-core': file:.tanstack-cms/core
 
   '@tanstack/cms-core@file:.tanstack-cms/core':
     dependencies:
