@@ -151,7 +151,7 @@ payment after another shopper claims the stock. Inspect stock, attempts, orders,
 
 ### User Story 3 implementation scope
 
-- [ ] T028 [US3] Apply reservation expiry, release, and verified payment reconciliation inside the same stock-locking boundary in `packages/core/src/checkout-store.ts` and `packages/core/src/checkout-settlement.ts`. Use [data-model.md](./data-model.md#checkout-attempt-and-stock-hold) fields `Checkout attempt and stock hold.expiresAt`, `Checkout attempt and stock hold.variantIds`, and `Checkout attempt and stock hold.quote`. Revalidate all held lines against current on-hand stock before any decrement, including when a staff edit makes an active hold unfulfillable. Release that hold with zero partial decrements.
+- [x] T028 [US3] Apply reservation expiry, release, and verified payment reconciliation inside the same stock-locking boundary in `packages/core/src/checkout-store.ts` and `packages/core/src/checkout-settlement.ts`. Use [data-model.md](./data-model.md#checkout-attempt-and-stock-hold) fields `Checkout attempt and stock hold.expiresAt`, `Checkout attempt and stock hold.variantIds`, and `Checkout attempt and stock hold.quote`. Revalidate all held lines against current on-hand stock before any decrement, including when a staff edit makes an active hold unfulfillable. Release that hold with zero partial decrements.
 - [ ] T029 [US3] Persist the fulfillment exception for verified payment when all lines cannot be allocated after expiry or a staff stock reduction in `packages/core/src/checkout-settlement.ts`. Make the stored exception visible through authorized responses in `packages/core/src/cart.ts` and `packages/starter/src/routes/checkout.result.tsx`.
 
 ### Fulfillment retry and cancellation for User Story 3
