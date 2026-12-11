@@ -39,6 +39,7 @@ routeTree.gen.ts
 .claude/worktrees/
 
 # Local Spec Kit setup and state
+/specs/
 /.specify/*
 !/.specify/memory/
 /.specify/memory/*
