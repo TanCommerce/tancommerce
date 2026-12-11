@@ -1,3 +1,5 @@
+import { StoreShell } from "../store-shell.tsx";
+import { Card, CardContent } from "../components/ui/card.tsx";
 import { Button } from "../components/ui/button.tsx";
 import "./storefront.css";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
@@ -91,59 +93,75 @@ function Result() {
     }
   }
   return (
-    <main className="storefront">
-      <a
-        href="/checkout"
-        onClick={() => {
-          if (
-            (result?.paymentStatus === "failed" || result?.paymentStatus === "expired") &&
-            readCheckoutBookmark()?.checkoutId === result.checkoutId
-          ) {
-            saveCheckoutBookmark();
-          }
-        }}
-      >
-        Back to checkout
-      </a>
-      <h1>Checkout status</h1>
-      {result ? (
-        <section>
-          <p role="status">
-            {checking ? "Confirming your payment…" : paymentMessages[result.paymentStatus]}
-          </p>
-          {result.fulfillmentStatus === "exception" && (
-            <p>
-              Your payment was received. The store needs to resolve a stock issue with your order.
-            </p>
-          )}
-          {result.fulfillmentStatus === "ready" && <p>Your order is ready for fulfillment.</p>}
-          {result.orderId && (
-            <p>
-              Order reference <strong>{result.orderId}</strong>
-            </p>
-          )}
-          {result.paymentStatus === "pending" && (
-            <form
-              method="post"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void cancel();
-              }}
-            >
-              <Button type="submit" disabled={busy}>
-                Cancel unpaid checkout
+    <StoreShell>
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 py-10 sm:py-16">
+        <a
+          href="/checkout"
+          onClick={() => {
+            if (
+              (result?.paymentStatus === "failed" || result?.paymentStatus === "expired") &&
+              readCheckoutBookmark()?.checkoutId === result.checkoutId
+            ) {
+              saveCheckoutBookmark();
+            }
+          }}
+        >
+          Back to checkout
+        </a>
+        <h1 className="m-0 text-3xl font-semibold tracking-tight sm:text-4xl">Checkout status</h1>
+        {result ? (
+          <Card>
+            <CardContent className="flex flex-col gap-4">
+              <p role="status">
+                {checking ? "Confirming your payment…" : paymentMessages[result.paymentStatus]}
+              </p>
+              {result.fulfillmentStatus === "exception" && (
+                <p>
+                  Your payment was received. The store needs to resolve a stock issue with your
+                  order.
+                </p>
+              )}
+              {result.fulfillmentStatus === "ready" && <p>Your order is ready for fulfillment.</p>}
+              {result.orderId && (
+                <p>
+                  Order reference <strong>{result.orderId}</strong>
+                </p>
+              )}
+              {result.paymentStatus === "pending" && (
+                <form
+                  className="flex flex-wrap gap-3"
+                  method="post"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void cancel();
+                  }}
+                >
+                  <Button type="submit" disabled={busy}>
+                    Cancel unpaid checkout
+                  </Button>
+                </form>
+              )}
+              <Button
+                variant="outline"
+                type="button"
+                disabled={busy}
+                onClick={() => void router.invalidate()}
+              >
+                Refresh status
               </Button>
-            </form>
-          )}
-          <Button type="button" disabled={busy} onClick={() => void router.invalidate()}>
-            Refresh status
-          </Button>
-        </section>
-      ) : (
-        <p>This checkout is unavailable in your current session.</p>
-      )}
-      <p role="status">{notice}</p>
-      <a href="/checkout/recovery">Recover a guest order</a>
-    </main>
+            </CardContent>
+          </Card>
+        ) : (
+          <Card>
+            <CardContent className="flex flex-col gap-4">
+              <h2 className="m-0 text-lg font-semibold">Checkout unavailable</h2>
+              <p>This checkout is unavailable in your current session.</p>
+            </CardContent>
+          </Card>
+        )}
+        <p role="status">{notice}</p>
+        <a href="/checkout/recovery">Recover a guest order</a>
+      </div>
+    </StoreShell>
   );
 }

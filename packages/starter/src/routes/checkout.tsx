@@ -1,3 +1,5 @@
+import { StoreShell } from "../store-shell.tsx";
+import { Card, CardContent } from "../components/ui/card.tsx";
 import { Button } from "../components/ui/button.tsx";
 import "./storefront.css";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
@@ -14,6 +16,7 @@ import {
   saveCheckoutBookmark,
 } from "../checkout-client.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
+import { CartAction } from "./cart-actions.tsx";
 
 const amount = z.int().nonnegative();
 const quote = z.object({
@@ -36,12 +39,29 @@ const quote = z.object({
 const load = createServerFn({ method: "GET" }).handler(async () => {
   const response = await cmsCheckoutRequest(getRequest(), "tancommerceGetCheckoutQuote", {});
   const body: unknown = await response.json();
-  return z.object({ result: quote }).safeParse(body).data?.result ?? null;
+  const result = z.object({ result: quote }).safeParse(body).data?.result;
+  if (!result) {
+    return null;
+  }
+  const { readCatalog } = await import("tancommerce/catalog");
+  const products = await readCatalog();
+  const titles = new Map(
+    products.flatMap((product) =>
+      product.variants.map((variant) => [variant.id, product.title] as const),
+    ),
+  );
+  return {
+    ...result,
+    items: result.items.map((item) => ({
+      ...item,
+      title: titles.get(item.variantId) ?? item.variantId,
+    })),
+  };
 });
 
 export const Route = createFileRoute("/checkout")({
   loader: () => load(),
-  headers: () => privateHeaders,
+  headers: () => ({ ...privateHeaders, "referrer-policy": "same-origin" }),
   head: () => ({ meta: [{ title: "Checkout · TanCommerce" }] }),
   component: Checkout,
 });
@@ -55,11 +75,23 @@ function Checkout() {
   const [confirmedId, setConfirmedId] = useState<string>();
   if (!review) {
     return (
-      <main className="storefront">
-        <h1>Checkout</h1>
-        <p>Your cart has no available quote.</p>
-        <a href="/">Browse the catalog</a> · <a href="/checkout/recovery">Recover a guest order</a>
-      </main>
+      <StoreShell>
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 py-10 sm:py-16">
+          <h1 className="m-0 text-3xl font-semibold tracking-tight sm:text-4xl">Checkout</h1>
+          <Card>
+            <CardContent className="flex flex-col gap-4">
+              <h2 className="m-0 text-lg font-semibold">Order review unavailable</h2>
+              <p>Your cart has no available quote. Browse the catalog or try again.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button render={<a href="/" />}>Browse the catalog</Button>
+                <Button variant="outline" render={<a href="/checkout/recovery" />}>
+                  Recover a guest order
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </StoreShell>
     );
   }
   const money = (amount: number, currency = review.currency) => formatMoney({ amount, currency });
@@ -107,64 +139,110 @@ function Checkout() {
   }
 
   return (
-    <main className="storefront">
-      <a href="/">Back to catalog</a>
-      <h1>Review your order</h1>
-      <ul>
-        {review.items.map((item) => (
-          <li key={item.variantId}>
-            {item.variantId} × {item.quantity} · {money(item.lineSubtotal)}
-          </li>
-        ))}
-      </ul>
-      {review.priceChanges.length > 0 && (
-        <section>
-          <h2>Updated prices</h2>
-          <ul>
-            {review.priceChanges.map((line) => (
-              <li key={line.variantId}>
-                {line.variantId} changed from{" "}
-                {money(line.previous.unitAmount, line.previous.currency)} to{" "}
-                {money(line.current.unitAmount, line.current.currency)}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <dl>
-        <dt>Subtotal</dt>
-        <dd>{money(review.subtotal)}</dd>
-        <dt>Shipping</dt>
-        <dd>{money(review.adjustments.shipping)}</dd>
-        <dt>Discount</dt>
-        <dd>{money(review.adjustments.discount)}</dd>
-        <dt>Tax</dt>
-        <dd>{money(review.adjustments.tax)}</dd>
-        <dt>Total</dt>
-        <dd>
-          <strong>{money(review.payableAmount)}</strong>
-        </dd>
-      </dl>
-      <form
-        method="post"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit();
-        }}
-      >
-        <Button type="submit" disabled={busy} data-agent-confirm="Starts payment for this order">
-          {busy ? "Preparing checkout…" : "Confirm and pay with Stripe"}
-        </Button>
-        <Button type="button" disabled={busy} onClick={() => void router.invalidate()}>
-          Refresh prices
-        </Button>
-      </form>
-      <p role="status">{notice}</p>
-      {notice && confirmedId && (
-        <a href={"/checkout/result?checkoutId=" + encodeURIComponent(confirmedId)}>
-          Check payment status
-        </a>
-      )}
-    </main>
+    <StoreShell>
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 py-10 sm:py-16">
+        <a href="/">Back to catalog</a>
+        <h1 className="m-0 text-3xl font-semibold tracking-tight sm:text-4xl">Review your order</h1>
+        <p className="m-0 text-muted-foreground">
+          Check your items and total before continuing to secure payment.
+        </p>
+        <Card aria-label="Order summary">
+          <CardContent className="flex flex-col gap-4">
+            <h2 className="m-0 text-lg font-semibold">Order summary</h2>
+            <ul className="m-0 flex list-none flex-col gap-5 p-0">
+              {review.items.map((item) => (
+                <li key={item.variantId}>
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <strong>{item.title}</strong>
+                    <strong>{money(item.lineSubtotal)}</strong>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    {money(item.unitAmount)} each · {item.variantId}
+                  </p>
+                  <div className="flex flex-wrap items-end gap-3">
+                    <CartAction
+                      variantId={item.variantId}
+                      showQuantity
+                      initialQuantity={item.quantity}
+                      editing
+                    />
+                    <form
+                      method="post"
+                      action="/checkout/cart"
+                      aria-label={`Remove ${item.title} from cart`}
+                    >
+                      <input type="hidden" name="quantity" value="0" />
+                      <Button
+                        variant="ghost"
+                        type="submit"
+                        name="variantId"
+                        value={item.variantId}
+                        aria-label={`Remove ${item.title}`}
+                      >
+                        Remove
+                      </Button>
+                    </form>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {review.priceChanges.length > 0 && (
+              <section>
+                <h2 className="m-0 text-lg font-semibold">Updated prices</h2>
+                <ul>
+                  {review.priceChanges.map((line) => (
+                    <li key={line.variantId}>
+                      {line.variantId} changed from{" "}
+                      {money(line.previous.unitAmount, line.previous.currency)} to{" "}
+                      {money(line.current.unitAmount, line.current.currency)}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <dl className="m-0 grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 border-t border-border pt-4 [&_dd]:m-0 [&_dd]:text-right">
+              <dt>Subtotal</dt>
+              <dd>{money(review.subtotal)}</dd>
+              <dt>Shipping</dt>
+              <dd>{money(review.adjustments.shipping)}</dd>
+              <dt>Discount</dt>
+              <dd>{money(review.adjustments.discount)}</dd>
+              <dt>Tax</dt>
+              <dd>{money(review.adjustments.tax)}</dd>
+              <dt>Total</dt>
+              <dd>
+                <strong>{money(review.payableAmount)}</strong>
+              </dd>
+            </dl>
+          </CardContent>
+        </Card>
+        <form
+          className="flex flex-wrap gap-3"
+          method="post"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <Button type="submit" disabled={busy} data-agent-confirm="Starts payment for this order">
+            {busy ? "Preparing checkout…" : "Confirm and pay with Stripe"}
+          </Button>
+          <Button
+            variant="outline"
+            type="button"
+            disabled={busy}
+            onClick={() => void router.invalidate()}
+          >
+            Refresh prices
+          </Button>
+        </form>
+        <p role="status">{notice}</p>
+        {notice && confirmedId && (
+          <a href={"/checkout/result?checkoutId=" + encodeURIComponent(confirmedId)}>
+            Check payment status
+          </a>
+        )}
+      </div>
+    </StoreShell>
   );
 }

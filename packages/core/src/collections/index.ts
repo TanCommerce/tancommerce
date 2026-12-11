@@ -19,11 +19,13 @@ export const productCollection = defineCollection({
   label: "Products",
   titleField: "title",
   summaryField: "description",
+  imageField: "image",
   access: { ...publicCatalogAccess },
   fields: [
     { name: "title", label: "Title", type: "text", required: true },
     { name: "slug", label: "Slug", type: "slug", from: "title" },
     { name: "description", label: "Description", type: "textarea" },
+    { name: "image", label: "Product image", type: "image" },
     {
       name: "productType",
       label: "Type",

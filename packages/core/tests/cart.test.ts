@@ -135,6 +135,35 @@ it("validates the catalog and applies concurrent quantity updates without losing
   expect(await empty.json()).toEqual({ result: { items: [], currency: null } });
 }, 20_000);
 
+it("keeps cart item order when quantities change and appends a removed item when re-added", async () => {
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  expect((await setItem(owner, "slate", 1)).status).toBe(200);
+  const updated = await setItem(owner, "sand", 2);
+  expect(updated.status).toBe(200);
+  expect(await updated.json()).toMatchObject({
+    result: {
+      items: [
+        { variantId: "sand", quantity: 2 },
+        { variantId: "slate", quantity: 1 },
+      ],
+    },
+  });
+  const read = await op("tancommerceGetCart", { token: owner });
+  expect(await read.json()).toMatchObject({
+    result: {
+      items: [
+        { variantId: "sand", quantity: 2 },
+        { variantId: "slate", quantity: 1 },
+      ],
+    },
+  });
+  expect((await setItem(owner, "sand", 0)).status).toBe(200);
+  const readded = await setItem(owner, "sand", 1);
+  expect(await readded.json()).toMatchObject({
+    result: { items: [{ variantId: "slate" }, { variantId: "sand" }] },
+  });
+}, 20_000);
+
 it("quotes current catalog prices for the verified shopper without changing their cart", async () => {
   expect((await setItem(owner, "sand", 2)).status).toBe(200);
   expect((await setItem(owner, "slate", 1)).status).toBe(200);

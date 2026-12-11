@@ -14,6 +14,8 @@ vp run --filter @tancommerce/starter dev
 
 With seed data, open `/` to see the Stoneware Mug with an in-stock variant and an out-of-stock variant. Under `/admin/content`, open **Product Variants** and change the price of `DEMO-MUG-SAND` from `2400` to `2900` cents. Keep **Published** checked, click **Publish changes**, and reload the storefront to see the new price.
 
+Add a product image using the **Product image** field in the CMS. Published images appear on the storefront; products without an image show a placeholder. The demo seed includes a locally bundled mug image for new demo records and does not overwrite existing products.
+
 For an empty catalog, use **Products** to create and publish a product, then **Product Variants** to link a published variant with a SKU, price, and inventory count. The demo seed preserves existing records when rerun. Stop the dev server before re-running it so the seed can open the local database.
 
 The starter uses local demo staff auth in development. Provide real staff authentication before hosting it for editors. CMS admins can open **Checkout recovery** in the admin to review recorded payment events and retry failed settlement or stock allocation.

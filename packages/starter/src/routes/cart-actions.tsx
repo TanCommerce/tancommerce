@@ -1,16 +1,75 @@
 import { Button } from "../components/ui/button.tsx";
+import { Input } from "../components/ui/input.tsx";
+import { Field, FieldLabel } from "../components/ui/field.tsx";
+import { useState } from "react";
 
-export function CartAction({ variantId }: { variantId: string }) {
+export function CartAction({
+  variantId,
+  showQuantity = false,
+  initialQuantity = 1,
+  editing = false,
+}: {
+  variantId: string;
+  showQuantity?: boolean;
+  initialQuantity?: number;
+  editing?: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   return (
-    <form method="post" action="/checkout/cart">
+    <form
+      method="post"
+      action="/checkout/cart"
+      className="flex flex-wrap items-end gap-3"
+      aria-label={editing ? `Update quantity for ${variantId}` : `Add ${variantId} to cart`}
+      onSubmit={(event) => {
+        if (editing || !document.querySelector("[data-cart-drawer]")) {
+          return;
+        }
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        form.set("variantId", variantId);
+        setBusy(true);
+        setError("");
+        void fetch("/checkout/cart", { method: "POST", body: form })
+          .then((response) => {
+            if (!response.ok) {
+              throw new Error("Could not add this item to your cart.");
+            }
+            window.dispatchEvent(new Event("tancommerce-cart-added"));
+          })
+          .catch(() => setError("Could not add this item to your cart. Please try again."))
+          .finally(() => setBusy(false));
+      }}
+    >
+      {showQuantity && (
+        <Field className="w-24">
+          <FieldLabel htmlFor={`quantity-${variantId}`}>Quantity</FieldLabel>
+          <Input
+            id={`quantity-${variantId}`}
+            name="quantity"
+            type="number"
+            min="1"
+            step="1"
+            defaultValue={String(initialQuantity)}
+            required
+          />
+        </Field>
+      )}
       <Button
         type="submit"
         name="variantId"
         value={variantId}
-        aria-label={`Add ${variantId} to cart`}
+        disabled={busy}
+        aria-label={editing ? `Update ${variantId} quantity` : `Add ${variantId} to cart`}
       >
-        Add to cart
+        {editing ? "Update" : "Add to cart"}
       </Button>
+      {error && (
+        <p role="status" className="text-destructive">
+          {error}
+        </p>
+      )}
     </form>
   );
 }

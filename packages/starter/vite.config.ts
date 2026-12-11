@@ -12,7 +12,10 @@ import { definition } from "./src/cms.definition.ts";
 export default defineConfig(({ mode }) =>
   mode === "test"
     ? {
-        test: { include: ["tests/**/*.test.ts"] },
+        test: {
+          include: ["tests/**/*.test.ts"],
+          server: { deps: { inline: ["@tanstack/cms-ui-react"] } },
+        },
       }
     : {
         resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
