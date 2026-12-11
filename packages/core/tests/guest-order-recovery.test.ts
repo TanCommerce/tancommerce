@@ -98,11 +98,20 @@ it("queues uniform requests and issues an expiring one-order grant for a verifie
     });
     const stored = (await listAs(context, { collection: "guest_order_recovery_request" })).items;
     expect(JSON.stringify(stored)).not.toContain("shopper@example.test");
-    expect(
-      await (
-        await op("get", { input: { collection: "guest_order_recovery_link", id: "any" } })
-      ).json(),
-    ).toEqual({ result: null });
+    for (const collection of [
+      "guest_order_recovery_request",
+      "guest_order_recovery_link",
+      "guest_order_recovery_grant",
+    ]) {
+      const records = await listAs(context, { collection });
+      expect(records.items.length).toBeGreaterThan(0);
+      for (const token of [undefined, guest, owner]) {
+        const response = await op("get", { token, input: { collection, id: records.items[0].id } });
+        expect(await response.json()).toEqual({ result: null });
+        const listed = await op("list", { token, input: { collection } });
+        expect(await listed.json()).toMatchObject({ result: { items: [], total: 0 } });
+      }
+    }
     expect((await getAs(context, { collection: "order", id: account.id }))?.doc.shopperKind).toBe(
       "account",
     );
