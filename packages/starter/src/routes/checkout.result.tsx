@@ -3,7 +3,7 @@ import "./storefront.css";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { z } from "zod";
 import {
   cancellationResult,
@@ -13,6 +13,7 @@ import {
   saveCheckoutBookmark,
 } from "../checkout-client.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
+import { useCheckoutStatusRefresh } from "../checkout-status-refresh.ts";
 
 const search = z.object({ checkoutId: z.string().optional() });
 const status = z.object({
@@ -41,6 +42,13 @@ const outcomes = {
   payment_detected: "Stripe reports a payment. Check the payment status before trying again.",
 };
 
+const paymentMessages = {
+  pending: "Your payment is still pending.",
+  paid: "Your payment was successful.",
+  failed: "Your payment failed.",
+  expired: "This checkout has expired.",
+};
+
 export const Route = createFileRoute("/checkout/result")({
   validateSearch: search,
   loaderDeps: ({ search }) => search,
@@ -53,6 +61,8 @@ export const Route = createFileRoute("/checkout/result")({
 function Result() {
   const result = Route.useLoaderData();
   const router = useRouter();
+  const refresh = useCallback(() => router.invalidate(), [router]);
+  const checking = useCheckoutStatusRefresh(result?.checkoutId, result?.paymentStatus, refresh);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   async function cancel() {
@@ -98,7 +108,9 @@ function Result() {
       <h1>Checkout status</h1>
       {result ? (
         <section>
-          <p>Payment {result.paymentStatus}.</p>
+          <p role="status">
+            {checking ? "Confirming your payment…" : paymentMessages[result.paymentStatus]}
+          </p>
           {result.fulfillmentStatus === "exception" && (
             <p>
               Your payment was received. The store needs to resolve a stock issue with your order.
