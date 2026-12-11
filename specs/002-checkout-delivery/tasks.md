@@ -38,7 +38,7 @@
 
 - [x] T014 [US3] Test missing configuration and representative host composition, including retained identity, routes, data, migrations, definition/runtime isolation and authorized/denied staff recovery UI, in `packages/create/tests/` and `packages/core/tests/`; fix evidenced failures while preserving public interfaces.
 - [x] T015 [US3] Update `packages/create/README.md`, `packages/starter/README.md` and `specs/002-checkout-delivery/quickstart.md` with artifact identity, configuration, storage, provider evidence and single-tenant limits.
-- [ ] T016 [US3] Exercise the typed CMS client and the generated starter's actual transport for validation, authorization, errors and effects in `packages/core/tests/` and `packages/create/tests/`.
+- [x] T016 [US3] Exercise the typed CMS client and the generated starter's actual transport for validation, authorization, errors and effects in `packages/core/tests/` and `packages/create/tests/`.
 
 ## Phase 6: Cross-cutting verification
 

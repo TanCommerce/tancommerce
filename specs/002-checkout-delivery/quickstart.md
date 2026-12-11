@@ -17,6 +17,7 @@ vp run --filter @tancommerce/create smoke --candidate
 vp run --filter @tancommerce/create smoke --candidate --late-payment
 vp run --filter @tancommerce/create smoke --candidate --guest-recovery
 vp run --filter @tancommerce/create smoke --candidate --missing-config
+vp run --filter @tancommerce/create smoke --candidate --transport-parity
 ```
 
 For iterative debugging, `--reuse-cms` copies already prepared packages after checking their pinned revision. Omit it for clean-preparation evidence. The guest-recovery case uses a synthetic canonical HTTPS origin, a captured-mail adapter and an adjustable clock; it does not test TLS or a real mail provider.
@@ -32,3 +33,5 @@ The `--candidate --guest-recovery --reuse-cms` run passed with a test-only mail 
 On 11 December 2026, a fresh generated candidate using independently prepared CMS packages was exercised against a Stripe test-mode account and Stripe CLI webhook forwarding. A USD 24.00 hosted card checkout settled through the real forwarded webhook; the owning shopper's persisted status showed `paid` and fulfillment `ready`. A second checkout with Stripe's insufficient-funds test card was declined: Stripe reported an open, unpaid Session and a PaymentIntent requiring a payment method, while TanCommerce reported `pending`. The unpaid test checkout was explicitly canceled afterward. No live funds were moved. Real email delivery and an actual HTTPS guest-recovery round trip were not part of this Stripe test.
 
 T014 verification used a representative existing host over local HTTP with its own shopper and staff sessions, route, data and migration history; those remained intact when the CMS plugin was composed. The packaged definition loaded with server and payment imports blocked. Missing or unsuitable storage failed before checkout writes, denied staff saw no recovery controls, and a production-built generated app returned an actionable error when the shopper secret was absent. In this test environment, Nitro could close its listener while a PGlite handle kept the Node process alive; the smoke harness bounds cleanup of its own process. Graceful production shutdown is not established by this check.
+
+T016 compared the pinned typed CMS client with the generated storefront's actual client over local HTTP for cart reads and writes, invalid input, anonymous authorization and denied staff recovery. The core transport suite also verified registered-operation types and parity across checkout and recovery operations. The generated test installs the client from the locally prepared CMS package because that pinned client was not available from the public registry.

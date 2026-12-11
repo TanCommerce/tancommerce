@@ -16,6 +16,7 @@ const project = join(temp, "shop");
 const useCandidate = process.argv.includes("--candidate");
 const latePayment = process.argv.includes("--late-payment");
 const guestRecovery = process.argv.includes("--guest-recovery");
+const transportParity = process.argv.includes("--transport-parity");
 const recoveryOrigin = "https://store.example.test";
 const mailbox = join(temp, "mailbox.jsonl");
 const mailFailure = join(temp, "mail-failure");
@@ -156,6 +157,14 @@ try {
     run(process.execPath, ["scripts/prepare-cms.mjs"]);
   }
   run("pnpm", ["install", "--no-frozen-lockfile"]);
+  if (transportParity) {
+    assert.ok(candidate, "Transport parity verification requires the local candidate");
+    run("pnpm", ["add", "--save-dev", "file:.tanstack-cms/client"]);
+    cpSync(
+      join(createPackage, "tests/fixtures/transport-parity.mjs"),
+      join(project, "scripts/transport-parity.mjs"),
+    );
+  }
   if (guestRecovery) {
     assert.ok(candidate, "Guest recovery verification requires the local candidate");
     cpSync(
@@ -251,6 +260,21 @@ try {
       const body = await quote.json();
       assert.equal(body.result.payableAmount, 2400);
       staleQuote = body.result.version;
+
+      if (transportParity) {
+        const { verifyTransportParity } = await import(
+          pathToFileURL(join(project, "scripts/transport-parity.mjs")).href
+        );
+        await verifyTransportParity(
+          origin,
+          `${shoppers[0]}; cms_mock_role=unauthenticated`,
+          "cms_mock_role=unauthenticated",
+          "demo-stoneware-mug-sand",
+        );
+        // Restoring the cart still changes its revision, so review it again.
+        const refreshed = await operation("tancommerceGetCheckoutQuote", shoppers[0], {}, "GET");
+        staleQuote = (await refreshed.json()).result.version;
+      }
 
       const guest = "cms_mock_role=unauthenticated";
       const owner = `${shoppers[0]}; ${guest}`;
