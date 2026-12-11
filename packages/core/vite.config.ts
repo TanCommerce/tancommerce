@@ -1,6 +1,15 @@
 import { defineConfig } from "vite-plus";
 
 export default defineConfig({
+  test: {
+    // Node 26's fork pool can lose Vitest's suite context when files run together.
+    pool: Number(process.versions.node.split(".")[0]) >= 26 ? "threads" : "forks",
+    typecheck: {
+      enabled: true,
+      include: ["tests/checkout-client-types.test.ts"],
+      tsconfig: "./tsconfig.type-tests.json",
+    },
+  },
   pack: {
     entry: {
       index: "src/index.ts",
