@@ -32,3 +32,26 @@ MCP, or WebMCP by default. The plugin currently offers no agent-enablement optio
 agent action requires an explicit host decision, a named and authorized agent, documented
 permissions and audit expectations, and unchanged server authorization and payment checks, as
 specified in [the checkout requirements](../spec.md#cms-integration-acceptance-details).
+
+## Review and trusted commerce effects
+
+Editorial proposals use the CMS review queue. Checkout operations commit immediate private
+commerce records through CMS storage with attributed actors and revisions. The following
+boundaries apply to the current single-tenant checkout.
+
+| Effect                               | Authorization and attribution                                                          | Transaction, retry and audit evidence                                                                                                                                          |
+| ------------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Cart mutation                        | Host-verified owner, recorded as `tancommerce-cart`                                    | Revision-checked cart write and CMS audit; repeated quantities converge on the same cart.                                                                                      |
+| Confirmation and hold                | Host-verified owner, recorded as `tancommerce-checkout`                                | Cart and variant locks, accepted review and full hold commit atomically; owner and request ID select a stable attempt.                                                         |
+| Stripe Session start                 | Owner and active hold, recorded as `tancommerce-checkout`                              | Attempt, account, expiry, options and stable Stripe idempotency key are persisted before the provider request.                                                                 |
+| Provider notification and settlement | Verified signature, account, session and capture, recorded as `tancommerce-stripe`     | The event ID deduplicates intake; order, inventory, hold and completion markers commit atomically under stock locks. CMS revisions retain the system actor.                    |
+| Cancellation                         | Owner and verified terminal unpaid Stripe evidence, recorded as `tancommerce-checkout` | The hold release and state commit under the stock transaction. Repeated requests return the existing outcome.                                                                  |
+| Staff payment or fulfillment retry   | CMS admin or explicit host-granted staff                                               | The staff actor, action, target and result are written to the CMS admin audit; settlement or allocation uses the same transaction and idempotent effects as the original path. |
+
+The pinned CMS documentation has an unresolved governance wording difference. Its
+[S3 seam](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/seams.md)
+says all writes enter review, while its
+[ecommerce integration](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/starters/ecommerce-storefront/CMS-INTEGRATION.md)
+describes trusted cart and order commits that bypass review. A focused upstream clarification
+could define the governance guarantees for immediate transactional operations alongside the
+editorial review path.
