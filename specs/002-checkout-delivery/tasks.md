@@ -19,7 +19,7 @@
 
 - [x] T007 [US1] Add a failing generated-project behavior test for the checkout routes and configuration in `packages/create/tests/`.
 - [x] T008 [US1] Include the required starter files, definition, runtime, routes and environment example in `packages/create/scripts/build-template.mjs` to pass T007 without changing the alpha catalog path.
-- [ ] T009 [US1] Add and pass a generated-app cart, pricing, stale-review, reservation-concurrency and idempotent session test through its public routes in `packages/create/scripts/` or `packages/create/tests/`.
+- [x] T009 [US1] Add and pass a generated-app cart, pricing, stale-review, reservation-concurrency and idempotent session test through its public routes in `packages/create/scripts/` or `packages/create/tests/`.
 
 ## Phase 4: User Story 2 — Privacy and payment outcomes
 

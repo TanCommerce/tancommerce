@@ -12,7 +12,7 @@ globalThis.fetch = async (input, init) => {
     throw new Error("Unexpected Stripe fixture credentials");
   }
   if (url.pathname === "/v1/account" && request.method === "GET") {
-    return Response.json({ id: "acct_generated_fixture", object: "account" });
+    return Response.json({ id: "acct_generatedfixture", object: "account" });
   }
   if (url.pathname === "/v1/checkout/sessions" && request.method === "POST") {
     if (session) {

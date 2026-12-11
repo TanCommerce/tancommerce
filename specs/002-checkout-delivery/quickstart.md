@@ -8,3 +8,5 @@ This guide describes the required evidence; commands for the candidate workflow 
 4. Verify anonymous and other-shopper access denial through each enabled CMS and app surface. Deliver valid, duplicate, interrupted and invalid provider events; check one intended effect and retry convergence.
 5. Capture and redeem a guest recovery link; verify expiry and ownership. Run a separate real Stripe test-mode flow when credentials are configured and report any unverified outcomes.
 6. Exercise an existing host without changing its existing identity, routes, data or migrations. Run `vp run ready` and retain the existing published-alpha catalog smoke as a separate result.
+
+On 2026-12-11, `vp run --filter @tancommerce/create smoke --candidate` passed against a fresh generated candidate: cart creation, server pricing, changed-price rejection, two shoppers competing for one unit and session reuse. Its isolated Stripe fixture checked the 2,900-cent server-reviewed total; it did not contact Stripe. A separate published-alpha catalog smoke also passed.
