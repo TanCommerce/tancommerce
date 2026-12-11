@@ -61,7 +61,7 @@ baseline checks T001–T004 and cross-cutting verification T030–T032 support t
 
 ## Phase 2: Foundation (Shared Test Setup and Storage)
 
-- [ ] T003 Share the existing setup from `packages/core/tests/cart.test.ts` with the payment and inventory suites through `packages/core/tests/checkout-fixture.ts`. Keep a fresh CMS instance and PGlite store per case, separate owner, other-shopper, guest and staff sessions, and the disposable PostgreSQL option.
+- [x] T003 Share the existing setup from `packages/core/tests/cart.test.ts` with the payment and inventory suites through `packages/core/tests/checkout-fixture.ts`. Keep a fresh CMS instance and PGlite store per case, separate owner, other-shopper, guest and staff sessions, and the disposable PostgreSQL option.
 - [x] T004 Verify the atomic checkout boundary and rollback through the existing reservation test in `packages/core/tests/cart.test.ts` and the pinned adapter behavior described in `specs/001-checkout-reliability/research.md`. Preserve the transaction and locking behavior in `packages/core/src/checkout-store.ts`.
 
 ## Phase 3: User Story 1 - Check out a private cart at the current price (P1)

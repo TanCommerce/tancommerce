@@ -1,0 +1,382 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createCmsApiHandler } from "@tanstack/cms-api/http";
+import { defineCms } from "@tanstack/cms-core";
+import { defineCmsDefinition } from "@tanstack/cms-core/definition";
+import { closeStore, commitDocument, systemContext } from "@tanstack/cms-core/server";
+import { createPostgresStorage } from "@tanstack/cms-store-postgres";
+import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
+import Stripe from "stripe";
+import type { Mock } from "vite-plus/test";
+import { afterEach, beforeEach, expect, vi } from "vite-plus/test";
+import { z } from "zod";
+import {
+  createTancommerceDefinition,
+  handleStripeCheckoutWebhook,
+  tancommerce,
+} from "../src/index.ts";
+import type { CheckoutAdjustments } from "../src/index.ts";
+
+export const owner = randomUUID();
+export const otherShopper = randomUUID();
+export const guest = randomUUID();
+export const staff = randomUUID();
+export const editor = randomUUID();
+export const grantedStaff = randomUUID();
+const sessions = new Map<string, string>([
+  [owner, "shopper:first"],
+  [otherShopper, "shopper:second"],
+  [guest, "guest:first"],
+]);
+export const origin = "https://store.example.test";
+export const recovery = { origin, lookupKey: "testing-".repeat(5) };
+export const context = systemContext("inspect the persisted cart in the integration test");
+export const variant = {
+  product: "mug",
+  currency: "USD",
+  priceCents: 2300,
+  inventory: 4,
+  isActive: true,
+  published: true,
+};
+let dataDir: string | undefined;
+export const noAdjustments = { shipping: 0, discount: 0, tax: 0 };
+let adjustments: CheckoutAdjustments | null;
+export const warn: Mock<(message: string, ...details: Array<unknown>) => void> = vi.fn();
+export const errors: typeof warn = vi.fn();
+
+function session(request?: Request) {
+  return request?.headers.get("cookie")?.match(/^test-session=([\w-]+)$/)?.[1];
+}
+
+export function op(
+  name: string,
+  args: {
+    token?: string;
+    input?: object;
+    method?: "GET" | "POST";
+    mode?: "live" | "edit";
+    requestOrigin?: string;
+  } = {},
+) {
+  const { token, input, method = "GET", mode, requestOrigin = origin } = args;
+  const url = new URL(`/api/cms/v1/ops/${name}`, origin);
+  const headers = new Headers();
+  if (token) {
+    headers.set("cookie", `test-session=${token}`);
+  }
+  if (mode) {
+    headers.set("x-cms-read-mode", mode);
+  }
+  if (method === "POST") {
+    headers.set("origin", requestOrigin);
+    headers.set("content-type", "application/json");
+  } else if (input) {
+    url.searchParams.set("input", JSON.stringify(input));
+  }
+  return createCmsApiHandler()(
+    new Request(url, {
+      method,
+      headers,
+      body: method === "POST" ? JSON.stringify(input ?? {}) : undefined,
+    }),
+  );
+}
+
+export function setItem(token: string | undefined, variantId: string, quantity: number) {
+  return op("tancommerceSetCartItem", { token, method: "POST", input: { variantId, quantity } });
+}
+
+const quoteVersionSchema = z.object({ result: z.object({ version: z.hash("sha256") }) });
+export const confirmedCheckoutSchema = z.object({
+  result: z.object({ id: z.string(), expiresAt: z.iso.datetime() }),
+});
+
+export function quoteVersion(body: unknown) {
+  return quoteVersionSchema.parse(body).result.version;
+}
+
+export async function getQuoteVersion(token: string) {
+  const response = await op("tancommerceGetCheckoutQuote", { token });
+  expect(response.status).toBe(200);
+  return quoteVersion(await response.json());
+}
+
+export function confirm(token: string | undefined, version: string, requestId: string) {
+  return op("tancommerceConfirmCheckout", {
+    token,
+    method: "POST",
+    input: { quoteVersion: version, requestId },
+  });
+}
+
+export function start(token: string | undefined, checkoutId: string) {
+  return op("tancommerceStartCheckout", { token, method: "POST", input: { checkoutId } });
+}
+
+export function checkoutStatus(token: string | undefined, checkoutId: string) {
+  return op("tancommerceGetCheckoutStatus", { token, input: { checkoutId } });
+}
+
+export async function confirmShopper(token: string) {
+  const response = await confirm(token, await getQuoteVersion(token), randomUUID());
+  expect(response.status).toBe(200);
+  return confirmedCheckoutSchema.parse(await response.json()).result;
+}
+
+function stripeSessionFixture(id: string, form: URLSearchParams) {
+  return {
+    id,
+    mode: form.get("mode"),
+    status: "open",
+    livemode: false,
+    expires_at: Number(form.get("expires_at")),
+    amount_total: Number(form.get("line_items[0][price_data][unit_amount]")),
+    currency: form.get("line_items[0][price_data][currency]"),
+    metadata: { checkoutAttemptId: form.get("metadata[checkoutAttemptId]") },
+    url: "https://checkout.stripe.com/c/pay/" + id,
+  };
+}
+
+type StripeFixtureSettings = {
+  account: string;
+  loseResponse: boolean;
+  expiration?: "timeout" | "paid";
+  customerEmail?: string | null;
+  beforeCreateResponse?: (session: ReturnType<typeof stripeSessionFixture>) => Promise<void>;
+};
+
+type StripeFixture = {
+  created: Map<string, ReturnType<typeof stripeSessionFixture>>;
+  creates: Array<{ key: string; form: URLSearchParams }>;
+  retrieved: Array<string>;
+  expirations: Array<string>;
+  settings: StripeFixtureSettings;
+  fetchStripe: Mock<(input: URL | Request | string, init?: RequestInit) => Promise<Response>>;
+  capture: (
+    session: ReturnType<typeof stripeSessionFixture>,
+    overrides?: { amount_received?: number; status?: string; currency?: string },
+  ) => void;
+};
+export function stripeFixture(): StripeFixture {
+  const created = new Map<string, ReturnType<typeof stripeSessionFixture>>();
+  const creates: Array<{ key: string; form: URLSearchParams }> = [];
+  const expirations: Array<string> = [];
+  const retrieved: Array<string> = [];
+  const captures = new Map<
+    string,
+    { id: string; status: string; amount_received?: number; currency: string; livemode: boolean }
+  >();
+  const settings: StripeFixtureSettings = { account: "acct_fixture", loseResponse: false };
+  const fetchStripe = vi.fn(async (input: URL | Request | string, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    expect(url.origin).toBe("https://api.stripe.com");
+    expect(request.headers.get("authorization")).toBe("Bearer sk_test_fixture");
+    if (url.pathname === "/v1/account" && request.method === "GET") {
+      return Response.json({ id: settings.account, object: "account" });
+    }
+    if (url.pathname === "/v1/checkout/sessions" && request.method === "POST") {
+      const key = z.string().min(1).parse(request.headers.get("idempotency-key"));
+      const form = new URLSearchParams(await request.text());
+      creates.push({ key, form });
+      let session = created.get(key);
+      if (!session) {
+        session = stripeSessionFixture("cs_test_" + (created.size + 1), form);
+        created.set(key, session);
+      }
+      if (settings.loseResponse) {
+        return Response.json(
+          { error: { message: "Response lost" } },
+          {
+            status: 502,
+            headers: { "stripe-should-retry": "false" },
+          },
+        );
+      }
+      await settings.beforeCreateResponse?.(session);
+      return Response.json(session);
+    }
+    if (url.pathname.endsWith("/expire") && request.method === "POST") {
+      const id = url.pathname.split("/").at(-2);
+      const session = [...created.values()].find((entry) => entry.id === id);
+      if (session) {
+        expirations.push(session.id);
+        if (settings.expiration === "paid") {
+          capture(session);
+        }
+        if (settings.expiration) {
+          return Response.json(
+            { error: { message: "Expiry unavailable" } },
+            { status: 502, headers: { "stripe-should-retry": "false" } },
+          );
+        }
+        session.status = "expired";
+        return Response.json({ ...session, payment_status: "unpaid", payment_intent: null });
+      }
+    }
+    if (url.pathname.startsWith("/v1/checkout/sessions/") && request.method === "GET") {
+      const id = url.pathname.split("/").at(-1);
+      const session = [...created.values()].find((entry) => entry.id === id);
+      if (session && id) {
+        retrieved.push(id);
+        const capture = captures.get(id);
+        return Response.json({
+          ...session,
+          payment_status: capture ? "paid" : "unpaid",
+          payment_intent: capture?.id ?? null,
+          customer_details: {
+            email:
+              settings.customerEmail === undefined
+                ? "shopper@example.test"
+                : settings.customerEmail,
+          },
+        });
+      }
+    }
+    if (url.pathname.startsWith("/v1/payment_intents/") && request.method === "GET") {
+      const id = url.pathname.split("/").at(-1);
+      const capture = [...captures.values()].find((entry) => entry.id === id);
+      return capture
+        ? Response.json(capture)
+        : Response.json({ error: { message: "Intent missing" } }, { status: 404 });
+    }
+    throw new Error("Unexpected Stripe request");
+  });
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  vi.stubGlobal("fetch", fetchStripe);
+  function capture(
+    session: ReturnType<typeof stripeSessionFixture>,
+    overrides?: {
+      amount_received?: number;
+      status?: string;
+      currency?: string;
+    },
+  ) {
+    captures.set(session.id, {
+      id: "pi_" + session.id,
+      status: "succeeded",
+      amount_received: session.amount_total,
+      currency: session.currency ?? "usd",
+      livemode: false,
+      ...overrides,
+    });
+  }
+  return { created, creates, retrieved, settings, fetchStripe, capture, expirations };
+}
+
+export const webhookSecret = "whsec_fixture";
+
+export function webhook(body: string, signedBody = body) {
+  const signature = Stripe.webhooks.generateTestHeaderString({
+    payload: signedBody,
+    secret: webhookSecret,
+  });
+  return handleStripeCheckoutWebhook(
+    new Request(origin + "/api/stripe/webhook", {
+      method: "POST",
+      body,
+      headers: { "stripe-signature": signature },
+    }),
+  );
+}
+
+export function checkoutEvent(
+  id: string,
+  checkout: ReturnType<typeof stripeSessionFixture>,
+  type = "checkout.session.completed",
+  paid = true,
+) {
+  return JSON.stringify(
+    {
+      id,
+      type,
+      livemode: false,
+      data: {
+        object: {
+          ...checkout,
+          object: "checkout.session",
+          payment_status: paid ? "paid" : "unpaid",
+          payment_intent: paid ? "pi_" + checkout.id : null,
+        },
+      },
+    },
+    null,
+    2,
+  );
+}
+
+export function writeVariant(id: string, overrides: Partial<typeof variant> = {}) {
+  return commitDocument("product_variant", id, { ...variant, sku: id.toUpperCase(), ...overrides });
+}
+
+beforeEach(async () => {
+  adjustments = noAdjustments;
+  warn.mockClear();
+  errors.mockClear();
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-cart-test-"));
+  const plugin = createTancommerceDefinition({ cart: true });
+  defineCms(defineCmsDefinition({ collections: [], plugins: [plugin] }), {
+    blockTypes: [],
+    logger: { warn, error: errors },
+    events: { dispatch: "manual" },
+    plugins: [
+      tancommerce({
+        definition: plugin,
+        resolveCartOwner(request) {
+          return sessions.get(session(request) ?? "") ?? null;
+        },
+        resolveShopperKind: (request) => (session(request) === guest ? "guest" : "account"),
+        authorizeCheckoutRecovery: (session) => session.user?.id === "grantedStaff",
+        guestOrderRecovery: recovery,
+        stripeCheckout: {
+          successUrl: origin + "/checkout/result",
+          cancelUrl: origin + "/checkout",
+          resolveAdjustments: () => adjustments,
+        },
+      }),
+    ],
+    storage: process.env.TANCOMMERCE_TEST_POSTGRES_URL
+      ? createPostgresStorage({
+          connectionString: process.env.TANCOMMERCE_TEST_POSTGRES_URL,
+          prefix: `tc_${randomUUID().replaceAll("-", "").slice(0, 16)}_`,
+        })
+      : createPgliteStorage,
+    dataDir,
+    auth: {
+      getUser: ({ request }) =>
+        session(request) === staff
+          ? { id: "staff", name: "Editor", email: "editor@example.test", role: "admin" }
+          : session(request) === editor || session(request) === grantedStaff
+            ? {
+                id: session(request) === editor ? "editor" : "grantedStaff",
+                name: "Editor",
+                email: "editor@example.test",
+                role: "editor",
+              }
+            : null,
+    },
+  });
+  await commitDocument("product", "mug", { title: "Mug", published: true });
+  await commitDocument("product", "draft-mug", { title: "Draft mug", published: false });
+  await writeVariant("sand");
+  await writeVariant("slate");
+  await writeVariant("eur", { currency: "EUR" });
+  await writeVariant("draft", { published: false });
+  await writeVariant("draft-parent", { product: "draft-mug" });
+});
+
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  await closeStore();
+  if (dataDir) {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+export function setAdjustments(value: CheckoutAdjustments | null) {
+  adjustments = value;
+}

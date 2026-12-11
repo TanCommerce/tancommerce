@@ -1,157 +1,28 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createCmsApiHandler } from "@tanstack/cms-api/http";
-import { defineCms } from "@tanstack/cms-core";
-import { defineCmsDefinition } from "@tanstack/cms-core/definition";
+import { commitDocument, getAs, getStorage, listAs, listPending } from "@tanstack/cms-core/server";
+import { expect, it, vi } from "vite-plus/test";
 import {
-  closeStore,
-  commitDocument,
-  getAs,
-  getStorage,
-  listAs,
-  listPending,
-  systemContext,
-} from "@tanstack/cms-core/server";
-import { createPostgresStorage } from "@tanstack/cms-store-postgres";
-import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
-import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import { z } from "zod";
-import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
+  confirmedCheckoutSchema,
+  owner,
+  otherShopper,
+  guest,
+  staff,
+  context,
+  variant,
+  noAdjustments,
+  op,
+  setItem,
+  quoteVersion,
+  getQuoteVersion,
+  confirm,
+  writeVariant,
+  setAdjustments,
+  stripeFixture,
+} from "./checkout-fixture.ts";
 
-const owner = randomUUID();
-const otherShopper = randomUUID();
-const guest = randomUUID();
-const staff = randomUUID();
-const sessions = new Map<string, string>([
-  [owner, "shopper:first"],
-  [otherShopper, "shopper:second"],
-  [guest, "guest:first"],
-]);
-const origin = "https://store.example.test";
-const context = systemContext("inspect the persisted cart in the integration test");
-const variant = {
-  product: "mug",
-  currency: "USD",
-  priceCents: 2300,
-  inventory: 4,
-  isActive: true,
-  published: true,
-};
-let dataDir: string | undefined;
-
-function session(request?: Request) {
-  return request?.headers.get("cookie")?.match(/^test-session=([\w-]+)$/)?.[1];
+function quote(token: string) {
+  return op("tancommerceGetCheckoutQuote", { token });
 }
-
-function op(
-  name: string,
-  args: {
-    token?: string;
-    input?: object;
-    method?: "GET" | "POST";
-    mode?: "live" | "edit";
-    requestOrigin?: string;
-  } = {},
-) {
-  const { token, input, method = "GET", mode, requestOrigin = origin } = args;
-  const url = new URL(`/api/cms/v1/ops/${name}`, origin);
-  const headers = new Headers();
-  if (token) {
-    headers.set("cookie", `test-session=${token}`);
-  }
-  if (mode) {
-    headers.set("x-cms-read-mode", mode);
-  }
-  if (method === "POST") {
-    headers.set("origin", requestOrigin);
-    headers.set("content-type", "application/json");
-  } else if (input) {
-    url.searchParams.set("input", JSON.stringify(input));
-  }
-  return createCmsApiHandler()(
-    new Request(url, {
-      method,
-      headers,
-      body: method === "POST" ? JSON.stringify(input ?? {}) : undefined,
-    }),
-  );
-}
-
-function setItem(token: string | undefined, variantId: string, quantity: number) {
-  return op("tancommerceSetCartItem", { token, method: "POST", input: { variantId, quantity } });
-}
-
-const quoteVersionSchema = z.object({ result: z.object({ version: z.hash("sha256") }) });
-const confirmedCheckoutSchema = z.object({
-  result: z.object({ id: z.string(), expiresAt: z.iso.datetime() }),
-});
-
-function quoteVersion(body: unknown) {
-  return quoteVersionSchema.parse(body).result.version;
-}
-
-async function getQuoteVersion(token: string) {
-  const response = await op("tancommerceGetCheckoutQuote", { token });
-  expect(response.status).toBe(200);
-  return quoteVersion(await response.json());
-}
-
-function confirm(token: string | undefined, version: string, requestId: string) {
-  return op("tancommerceConfirmCheckout", {
-    token,
-    method: "POST",
-    input: { quoteVersion: version, requestId },
-  });
-}
-
-function writeVariant(id: string, overrides: Partial<typeof variant> = {}) {
-  return commitDocument("product_variant", id, { ...variant, sku: id.toUpperCase(), ...overrides });
-}
-
-beforeEach(async () => {
-  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-cart-test-"));
-  const plugin = createTancommerceDefinition({ cart: true });
-  defineCms(defineCmsDefinition({ collections: [], plugins: [plugin] }), {
-    blockTypes: [],
-    plugins: [
-      tancommerce({
-        definition: plugin,
-        resolveCartOwner(request) {
-          return sessions.get(session(request) ?? "") ?? null;
-        },
-      }),
-    ],
-    storage: process.env.TANCOMMERCE_TEST_POSTGRES_URL
-      ? createPostgresStorage({
-          connectionString: process.env.TANCOMMERCE_TEST_POSTGRES_URL,
-          prefix: `tc_${randomUUID().replaceAll("-", "").slice(0, 16)}_`,
-        })
-      : createPgliteStorage,
-    dataDir,
-    auth: {
-      getUser: ({ request }) =>
-        session(request) === staff
-          ? { id: "staff", name: "Editor", email: "editor@example.test", role: "admin" }
-          : null,
-    },
-  });
-  await commitDocument("product", "mug", { title: "Mug", published: true });
-  await commitDocument("product", "draft-mug", { title: "Draft mug", published: false });
-  await writeVariant("sand");
-  await writeVariant("slate");
-  await writeVariant("eur", { currency: "EUR" });
-  await writeVariant("draft", { published: false });
-  await writeVariant("draft-parent", { product: "draft-mug" });
-});
-
-afterEach(async () => {
-  await closeStore();
-  if (dataDir) {
-    await rm(dataDir, { recursive: true, force: true });
-  }
-});
 
 it("keeps real cart records private across shopper, guest, staff, and anonymous CMS requests", async () => {
   const added = await setItem(owner, "sand", 2);
@@ -268,7 +139,6 @@ it("quotes current catalog prices for the verified shopper without changing thei
   expect((await setItem(owner, "sand", 2)).status).toBe(200);
   expect((await setItem(owner, "slate", 1)).status).toBe(200);
 
-  const quote = (token: string) => op("tancommerceGetCheckoutQuote", { token });
   const original = await (await quote(owner)).json();
   const cart = await (await op("tancommerceGetCart", { token: owner })).json();
   await writeVariant("sand", { priceCents: 3100 });
@@ -300,6 +170,8 @@ it("quotes current catalog prices for the verified shopper without changing thei
         },
       ],
       subtotal: 8500,
+      adjustments: noAdjustments,
+      payableAmount: 8500,
       priceChanges: [
         {
           variantId: "sand",
@@ -338,12 +210,11 @@ it("quotes current catalog prices for the verified shopper without changing thei
 it("refuses to quote withdrawn catalog items, depleted stock or incompatible amounts", async () => {
   expect((await setItem(owner, "sand", 2)).status).toBe(200);
   expect((await setItem(owner, "slate", 1)).status).toBe(200);
-  const quote = () => op("tancommerceGetCheckoutQuote", { token: owner });
 
   await writeVariant("sand", { currency: "EUR" });
-  expect((await quote()).status).toBe(409);
+  expect((await quote(owner)).status).toBe(409);
   await writeVariant("slate", { currency: "EUR" });
-  const repriced = await quote();
+  const repriced = await quote(owner);
   expect(repriced.status).toBe(200);
   expect(await repriced.json()).toMatchObject({
     result: {
@@ -364,14 +235,14 @@ it("refuses to quote withdrawn catalog items, depleted stock or incompatible amo
     },
   });
   await writeVariant("sand", { currency: "EUR", inventory: 1 });
-  expect((await quote()).status).toBe(409);
+  expect((await quote(owner)).status).toBe(409);
   await writeVariant("sand", { currency: "EUR", priceCents: Number.MAX_SAFE_INTEGER });
-  expect((await quote()).status).toBe(409);
+  expect((await quote(owner)).status).toBe(409);
   await writeVariant("sand", { currency: "EUR", isActive: false });
-  expect((await quote()).status).toBe(404);
+  expect((await quote(owner)).status).toBe(404);
   await writeVariant("sand", { currency: "EUR" });
   await commitDocument("product", "mug", { title: "Mug", published: false });
-  expect((await quote()).status).toBe(404);
+  expect((await quote(owner)).status).toBe(404);
 }, 20_000);
 
 it("requires a fresh quote after catalog or cart changes and stores the accepted prices privately", async () => {
@@ -528,3 +399,62 @@ it("rolls back a confirmed hold if the surrounding storage transaction fails", a
   expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
   expect((await confirm(owner, version, requestId)).status).toBe(200);
 }, 20_000);
+
+it("invalidates a review when its shipping selection or adjustments change without changing the total", async () => {
+  expect((await setItem(owner, "sand", 2)).status).toBe(200);
+  const adjustments = { shipping: 450, discount: 250, tax: 300, shippingMethodId: "standard" };
+  setAdjustments(adjustments);
+  const review = await (await op("tancommerceGetCheckoutQuote", { token: owner })).json();
+  expect(review).toMatchObject({
+    result: { currency: "USD", subtotal: 4600, adjustments, payableAmount: 5100 },
+  });
+  const requestId = randomUUID();
+  setAdjustments({ shipping: 500, discount: 300, tax: 300, shippingMethodId: "priority" });
+  const changed = await confirm(owner, quoteVersion(review), requestId);
+  expect(changed.status).toBe(409);
+  expect(await changed.json()).toMatchObject({ error: { details: { reason: "QUOTE_CHANGED" } } });
+  const fresh = await getQuoteVersion(owner);
+  const stripe = stripeFixture();
+  setAdjustments(null);
+  const unavailable = await confirm(owner, fresh, requestId);
+  expect(unavailable.status).toBe(409);
+  expect(await unavailable.json()).toMatchObject({
+    error: { details: { reason: "ADJUSTMENTS_UNAVAILABLE" } },
+  });
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
+  expect(stripe.creates).toHaveLength(0);
+
+  setAdjustments({ ...adjustments, shippingMethodId: "replacement" });
+  expect((await confirm(owner, fresh, requestId)).status).toBe(409);
+  expect(stripe.creates).toHaveLength(0);
+  const replacement = await getQuoteVersion(owner);
+  const accepted = await confirm(owner, replacement, requestId);
+  expect(accepted.status).toBe(200);
+  expect(await accepted.json()).toMatchObject({ result: { payableAmount: 5100 } });
+  expect(stripe.creates).toHaveLength(0);
+}, 20_000);
+
+it("records only the shopper classification verified by the confirmation host", async () => {
+  for (const [token, shopperKind] of [
+    [guest, "guest"],
+    [owner, "account"],
+  ]) {
+    await setItem(token, "sand", 1);
+    const quoteVersion = await getQuoteVersion(token);
+    const requestId = randomUUID();
+    for (const proposed of ["guest", "account"]) {
+      const response = await op("tancommerceConfirmCheckout", {
+        token,
+        method: "POST",
+        input: { quoteVersion, requestId, shopperKind: proposed },
+      });
+      expect(response.status).toBe(400);
+    }
+    const response = await confirm(token, quoteVersion, requestId);
+    const { id } = confirmedCheckoutSchema.parse(await response.json()).result;
+    expect((await getAs(context, { collection: "checkout_attempt", id }))?.doc.shopperKind).toBe(
+      shopperKind,
+    );
+  }
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(2);
+});
