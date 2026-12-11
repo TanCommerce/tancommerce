@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
 
+# Nested Git checkouts must not inherit the repository selected by Git's hook environment.
+for variable in $(git rev-parse --local-env-vars); do
+  unset "$variable"
+done
+
 # The Vite+ dispatcher prepends the project-local CLI, which has no `env`
 # command. Use the global CLI for runtime selection.
 case "$PATH" in
