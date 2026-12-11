@@ -54,6 +54,7 @@
   },
   "devDependencies": {
     "@tanstack/cms-api": "0.1.0",
+    "@tanstack/cms-client": "0.1.0",
     "@tanstack/cms-core": "0.1.0",
     "@tanstack/cms-store-postgres": "0.1.0",
     "@types/node": "catalog:",

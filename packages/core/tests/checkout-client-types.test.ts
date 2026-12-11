@@ -1,0 +1,48 @@
+import type { CmsClient } from "@tanstack/cms-client";
+import type { RegisteredOpName } from "@tanstack/cms-core";
+import { expectTypeOf, it } from "vite-plus/test";
+import type { CheckoutOps } from "../src/index.ts";
+
+declare module "@tanstack/cms-core" {
+  interface Register {
+    cms: { ops: CheckoutOps };
+  }
+}
+
+function verifyTypedCalls(client: CmsClient) {
+  const quote = client.call("tancommerceGetCheckoutQuote", {});
+  const confirmation = client.call("tancommerceConfirmCheckout", {
+    quoteVersion: "review",
+    requestId: "request",
+  });
+  const status = client.call("tancommerceGetCheckoutStatus", { checkoutId: "checkout" });
+  const retry = client.call("tancommerceRetryFulfillment", { orderId: "order" });
+  expectTypeOf(quote).resolves.toHaveProperty("payableAmount");
+  expectTypeOf(confirmation).resolves.toHaveProperty("id");
+  expectTypeOf(status).resolves.toHaveProperty("paymentStatus");
+  expectTypeOf(retry).resolves.toHaveProperty("fulfillmentStatus");
+  // @ts-expect-error Checkout confirmation does not accept a shopper-supplied total.
+  void client.call("tancommerceConfirmCheckout", {
+    quoteVersion: "review",
+    requestId: "request",
+    total: 1,
+  });
+  // @ts-expect-error Fulfillment retry requires an order ID.
+  void client.call("tancommerceRetryFulfillment", { checkoutId: "checkout" });
+}
+
+it("exposes compile-time checkout contracts through the CMS client registration", () => {
+  expectTypeOf(verifyTypedCalls).toBeFunction();
+  expectTypeOf<RegisteredOpName>().toEqualTypeOf<
+    | "tancommerceGetCart"
+    | "tancommerceSetCartItem"
+    | "tancommerceGetCheckoutQuote"
+    | "tancommerceConfirmCheckout"
+    | "tancommerceStartCheckout"
+    | "tancommerceGetCheckoutStatus"
+    | "tancommerceCancelCheckout"
+    | "tancommerceListCheckoutRecovery"
+    | "tancommerceRetryPaymentConfirmation"
+    | "tancommerceRetryFulfillment"
+  >();
+});

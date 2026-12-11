@@ -90,15 +90,15 @@ The owner can call `tancommerceCancelCheckout` to explicitly cancel an unpaid Se
 can list and retry recorded payments and fulfillment exceptions. Use `authorizeCheckoutRecovery`
 to grant that access to other staff.
 
-To type these operations in `@tanstack/cms-client`, include `CheckoutRecoveryOps` in the host's
+To type checkout operations in `@tanstack/cms-client`, include `CheckoutOps` in the host's
 CMS registration. For a definition named `definition`:
 
 ```ts
-import type { CheckoutRecoveryOps } from "tancommerce";
+import type { CheckoutOps } from "tancommerce";
 
 declare module "@tanstack/cms-core" {
   interface Register {
-    cms: typeof definition.config & { ops: CheckoutRecoveryOps };
+    cms: typeof definition.config & { ops: CheckoutOps };
   }
 }
 ```

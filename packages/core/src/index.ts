@@ -87,6 +87,7 @@ export {
 } from "./access.ts";
 
 export type { Money } from "./money.ts";
+export type { CheckoutOps } from "./cart.ts";
 export type { CheckoutRecoveryOps } from "./checkout-recovery-ops.ts";
 export {
   add,

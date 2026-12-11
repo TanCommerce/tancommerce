@@ -1,0 +1,233 @@
+import { createCmsApiHandler } from "@tanstack/cms-api/http";
+import { createCmsClient, CmsApiError } from "@tanstack/cms-client";
+import { getAs, listAs } from "@tanstack/cms-core/server";
+import { expect, expectTypeOf, it } from "vite-plus/test";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import {
+  context,
+  op,
+  origin,
+  owner,
+  otherShopper,
+  editor,
+  staff,
+  setItem,
+  getQuoteVersion,
+  confirmShopper,
+  stripeFixture,
+  webhookSecret,
+  webhook,
+  checkoutEvent,
+  writeVariant,
+} from "./checkout-fixture.ts";
+import { vi } from "vite-plus/test";
+import type { createCartOps } from "../src/cart.ts";
+
+type Operations = ReturnType<typeof createCartOps>[number];
+type ConfirmOperation = Extract<Operations, { name: "tancommerceConfirmCheckout" }>;
+type StatusOperation = Extract<Operations, { name: "tancommerceGetCheckoutStatus" }>;
+
+it("retains the operation input and output types at the runtime boundary", () => {
+  expectTypeOf<Parameters<ConfirmOperation["run"]>[0]>().toEqualTypeOf<{
+    quoteVersion: string;
+    requestId: string;
+  }>();
+  expectTypeOf<Awaited<ReturnType<StatusOperation["run"]>>>().toMatchTypeOf<{
+    checkoutId: string;
+    paymentStatus: "pending" | "paid" | "failed" | "expired";
+  }>();
+});
+
+const cases = [
+  ["tancommerceGetCart", "GET", {}],
+  ["tancommerceSetCartItem", "POST", { variantId: "sand", quantity: 1 }],
+  ["tancommerceGetCheckoutQuote", "GET", {}],
+  ["tancommerceConfirmCheckout", "POST", { quoteVersion: "a".repeat(64), requestId: randomUUID() }],
+  ["tancommerceStartCheckout", "POST", { checkoutId: "checkout-" + "a".repeat(64) }],
+  ["tancommerceGetCheckoutStatus", "GET", { checkoutId: "checkout-" + "a".repeat(64) }],
+  ["tancommerceCancelCheckout", "POST", { checkoutId: "checkout-" + "a".repeat(64) }],
+  ["tancommerceListCheckoutRecovery", "GET", { kind: "payment" }],
+  ["tancommerceRetryPaymentConfirmation", "POST", { confirmationId: "missing" }],
+  ["tancommerceRetryFulfillment", "POST", { orderId: "missing" }],
+] as const;
+
+function client(token?: string) {
+  return createCmsClient({
+    baseUrl: origin,
+    fetch: (input, init) => {
+      const request = new Request(input, init);
+      const headers = new Headers(request.headers);
+      headers.set("origin", origin);
+      if (token) {
+        headers.set("cookie", "test-session=" + token);
+      }
+      return createCmsApiHandler()(new Request(request, { headers }));
+    },
+  });
+}
+
+async function result(
+  operation: string,
+  method: "GET" | "POST",
+  input: Record<string, string | number | boolean>,
+  token?: string,
+) {
+  const response = await op(operation, { method, input, token });
+  const body = z
+    .object({ result: z.unknown().optional(), error: z.unknown().optional() })
+    .parse(await response.json());
+  return response.ok ? { result: body.result } : { error: body.error };
+}
+
+async function clientResult(
+  operation: string,
+  input: Record<string, string | number | boolean>,
+  token?: string,
+) {
+  try {
+    return { result: await client(token).call(operation, input) };
+  } catch (error) {
+    if (!(error instanceof CmsApiError)) {
+      throw error;
+    }
+    return { error: { code: error.code, message: error.message, details: error.details } };
+  }
+}
+
+it("matches validation and anonymous authorization for all checkout operations", async () => {
+  for (const [name, method, input] of cases) {
+    for (const data of [input, { ...input, unexpected: true }]) {
+      expect(await clientResult(name, data)).toEqual(await result(name, method, data));
+    }
+  }
+  for (const collection of ["cart", "checkout_attempt", "order", "payment_confirmation"]) {
+    expect((await listAs(context, { collection })).items).toHaveLength(0);
+  }
+}, 20_000);
+
+it("matches owner and staff operations on unchanged state through both transports", async () => {
+  await setItem(owner, "sand", 1);
+  const version = await getQuoteVersion(owner);
+  for (const [name, method, input] of cases) {
+    const token = name.includes("Recovery") || name.includes("Retry") ? staff : owner;
+    const data =
+      name === "tancommerceConfirmCheckout" ? { ...input, quoteVersion: version } : input;
+    if (name === "tancommerceSetCartItem" || name === "tancommerceConfirmCheckout") {
+      continue;
+    }
+    expect(await clientResult(name, data, token)).toEqual(await result(name, method, data, token));
+  }
+  const before = await getAs(context, { collection: "product_variant", id: "sand" });
+  expect(before?.doc.inventory).toBe(4);
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
+}, 20_000);
+
+it("matches denied staff recovery actions and preserves records", async () => {
+  for (const [name, method, input] of cases.slice(7)) {
+    for (const token of [owner, editor]) {
+      expect(await clientResult(name, input, token)).toEqual(
+        await result(name, method, input, token),
+      );
+    }
+  }
+  for (const collection of ["checkout_attempt", "order", "payment_confirmation"]) {
+    expect((await listAs(context, { collection })).items).toHaveLength(0);
+  }
+}, 20_000);
+
+it("matches invalid inputs for authenticated shoppers and staff", async () => {
+  for (const [name, method, input] of cases) {
+    const invalid = { ...input, unexpected: true };
+    for (const token of [owner, staff]) {
+      const direct = await result(name, method, invalid, token);
+      expect(direct).toHaveProperty("error");
+      expect(await clientResult(name, invalid, token)).toEqual(direct);
+    }
+  }
+  for (const collection of ["cart", "checkout_attempt", "order", "payment_confirmation"]) {
+    expect((await listAs(context, { collection })).items).toHaveLength(0);
+  }
+}, 20_000);
+
+it("matches idempotent cart writes and confirmation across transports", async () => {
+  const input = { variantId: "sand", quantity: 1 };
+  expect(await clientResult("tancommerceSetCartItem", input, owner)).toEqual(
+    await result("tancommerceSetCartItem", "POST", input, owner),
+  );
+  const confirmation = { quoteVersion: await getQuoteVersion(owner), requestId: randomUUID() };
+  const first = await result("tancommerceConfirmCheckout", "POST", confirmation, owner);
+  expect(first).toHaveProperty("result");
+  expect(await clientResult("tancommerceConfirmCheckout", confirmation, owner)).toEqual(first);
+  expect((await listAs(context, { collection: "cart" })).items).toHaveLength(1);
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(1);
+}, 20_000);
+
+it("matches Stripe start, status, and cancellation using the same held checkout", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  const input = { checkoutId: checkout.id };
+  for (const [name, method] of [
+    ["tancommerceStartCheckout", "POST"],
+    ["tancommerceGetCheckoutStatus", "GET"],
+    ["tancommerceCancelCheckout", "POST"],
+  ] as const) {
+    const direct = await result(name, method, input, otherShopper);
+    expect(direct).toHaveProperty("error");
+    expect(await clientResult(name, input, otherShopper)).toEqual(direct);
+  }
+  expect(
+    (await getAs(context, { collection: "checkout_attempt", id: checkout.id }))?.doc
+      .reservationState,
+  ).toBe("held");
+  expect(stripe.created.size).toBe(0);
+  const started = await result("tancommerceStartCheckout", "POST", input, owner);
+  expect(started).toHaveProperty("result");
+  expect(await clientResult("tancommerceStartCheckout", input, owner)).toEqual(started);
+  expect(stripe.created.size).toBe(1);
+  expect(await clientResult("tancommerceGetCheckoutStatus", input, owner)).toEqual(
+    await result("tancommerceGetCheckoutStatus", "GET", input, owner),
+  );
+  const cancelled = await result("tancommerceCancelCheckout", "POST", input, owner);
+  expect(cancelled).toMatchObject({ result: { outcome: "cancelled" } });
+  expect(await clientResult("tancommerceCancelCheckout", input, owner)).toEqual(cancelled);
+  expect(
+    (await getAs(context, { collection: "checkout_attempt", id: checkout.id }))?.doc
+      .reservationState,
+  ).toBe("released");
+}, 20_000);
+
+it("matches successful staff payment and fulfillment retries without duplicate effects", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect(
+    (
+      await op("tancommerceStartCheckout", {
+        token: owner,
+        method: "POST",
+        input: { checkoutId: checkout.id },
+      })
+    ).status,
+  ).toBe(200);
+  const [session] = stripe.created.values();
+  expect((await webhook(checkoutEvent("evt_parity", session))).status).toBe(503);
+  const receipt = (await listAs(context, { collection: "payment_confirmation" })).items[0];
+  stripe.capture(session);
+  await writeVariant("sand", { inventory: 0 });
+  const payment = { confirmationId: receipt.id };
+  const paid = await result("tancommerceRetryPaymentConfirmation", "POST", payment, staff);
+  expect(paid).toMatchObject({ result: { processingState: "processed" } });
+  expect(await clientResult("tancommerceRetryPaymentConfirmation", payment, staff)).toEqual(paid);
+  await writeVariant("sand", { inventory: 1 });
+  const order = { orderId: checkout.id };
+  const fulfilled = await result("tancommerceRetryFulfillment", "POST", order, staff);
+  expect(fulfilled).toMatchObject({ result: { fulfillmentStatus: "ready" } });
+  expect(await clientResult("tancommerceRetryFulfillment", order, staff)).toEqual(fulfilled);
+  expect((await listAs(context, { collection: "order" })).items).toHaveLength(1);
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    0,
+  );
+}, 20_000);

@@ -139,3 +139,6 @@ export function createCartOps(
       : []),
   ];
 }
+
+/** Operation types for a host's CMS client registration. */
+export type CheckoutOps = ReturnType<typeof createCartOps>;

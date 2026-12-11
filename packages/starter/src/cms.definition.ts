@@ -1,6 +1,6 @@
 import { defineCmsDefinition } from "@tanstack/cms-core/definition";
 import { createTancommerceDefinition } from "tancommerce/definition";
-import type { CheckoutRecoveryOps } from "tancommerce";
+import type { CheckoutOps } from "tancommerce";
 import { staffCheckoutDefinition } from "./staff-checkout.definition.ts";
 
 export const commerce = createTancommerceDefinition({ cart: true });
@@ -13,6 +13,6 @@ export { theme } from "./cms.catalog.ts";
 
 declare module "@tanstack/cms-core" {
   interface Register {
-    cms: typeof definition.config & { ops: CheckoutRecoveryOps };
+    cms: typeof definition.config & { ops: CheckoutOps };
   }
 }

@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 
 const source = "https://github.com/TanStack/cms.git";
 const commit = "41e86d5baadbfb75f15354a5ce45a790b9bb54e6";
-const packages = ["core", "api", "store-postgres", "ui-react"];
+const packages = ["core", "api", "store-postgres", "ui-react", "client"];
 const destination = resolve(".tanstack-cms");
 mkdirSync(destination, { recursive: true });
 const work = mkdtempSync(join(destination, ".build-"));
@@ -23,7 +23,14 @@ try {
   run("git", ["checkout", "--detach", "FETCH_HEAD"]);
   // This upstream revision needs an explicit public session type for its declaration build.
   run("git", ["apply", join(import.meta.dirname, "cms-ui-session.patch")]);
-  run("pnpm", ["--filter", "@tanstack/cms-ui-react...", "install", "--frozen-lockfile"]);
+  run("pnpm", [
+    "--filter",
+    "@tanstack/cms-ui-react...",
+    "--filter",
+    "@tanstack/cms-client...",
+    "install",
+    "--frozen-lockfile",
+  ]);
 
   for (const name of packages) {
     const directory = join(checkout, "packages", name);

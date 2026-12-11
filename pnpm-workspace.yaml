@@ -25,6 +25,7 @@ overrides:
   vite@*: "catalog:"
   "@tanstack/cms-core": file:.tanstack-cms/core
   "@tanstack/cms-api": file:.tanstack-cms/api
+  "@tanstack/cms-client": file:.tanstack-cms/client
   "@tanstack/cms-store-postgres": file:.tanstack-cms/store-postgres
   "@tanstack/cms-ui-react": file:.tanstack-cms/ui-react
 
