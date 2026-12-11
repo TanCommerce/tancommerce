@@ -2,6 +2,12 @@
   "name": "@tancommerce/min-max-quantity",
   "version": "0.0.0",
   "private": false,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TanCommerce/tancommerce.git",
+    "directory": "packages/min-max-quantity"
+  },
   "files": [
     "dist",
     "README.md"
