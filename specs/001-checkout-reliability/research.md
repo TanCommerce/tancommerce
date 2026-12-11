@@ -98,3 +98,22 @@ to one connected account. Separate charges and transfers support distributing on
 several connected accounts. Stripe holds the platform responsible for fees, refunds, and disputes
 on those charges, so mixed-seller support includes transfer reversals and reconciliation.
 [Checkout Sessions](https://docs.stripe.com/api/checkout/sessions/create) · [Destination charges](https://docs.stripe.com/connect/destination-charges) · [Separate charges and transfers](https://docs.stripe.com/connect/separate-charges-and-transfers) · [Payment fulfillment](https://docs.stripe.com/checkout/fulfillment)
+
+# Catalog read boundary
+
+At CMS revision `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`, the
+`tancommerce/catalog` entry exposes `readCatalog()`, `CatalogProduct`, and `CatalogVariant`.
+The implementation loads published product and variant pages through `listAs(publicContext(), …)`
+from `@tanstack/cms-core/server`, then joins and validates the variants locally. That entry
+therefore imports the CMS server engine and uses the host's registered CMS storage.
+
+The pinned CMS also exposes public reads through its HTTP operations and
+`@tanstack/cms-client`. Those surfaces can be used by a host that supplies a remote CMS
+transport. They do not make the existing server-backed `tancommerce/catalog` entry edge-safe.
+
+For an edge-safe follow-on, separate the pure catalog projection and validation from its data
+source, define a host-supplied public-read transport with the same pagination and publication
+semantics, and keep the existing server-backed API working. Add a build fixture for the target
+edge runtime that fails on Node-only imports or server-engine dependencies. Exercise publication,
+variant filtering, pagination, currency and inventory projection against both transports.
+Claim support only after that bundle and runtime test passes.
