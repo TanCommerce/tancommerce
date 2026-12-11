@@ -74,7 +74,7 @@ stock. Complete the order access portion of US1 scenario 2 with T018 when persis
 
 ### User Story 1 acceptance scenarios
 
-- [ ] T005 [US1] Verify the [private cart contract](./contracts/cart.md) through the existing ownership, persistence, anonymous access, and CMS read tests in `packages/core/tests/cart.test.ts`.
+- [x] T005 [US1] Verify the [private cart contract](./contracts/cart.md) through the existing ownership, persistence, anonymous access, and CMS read tests in `packages/core/tests/cart.test.ts`.
 - [ ] T006 [US1] Extend the [quote and confirmation contract](./contracts/checkout-quote.md) tests in `packages/core/tests/cart.test.ts`. Assert configured amounts appear in the payable review and stale confirmation creates no attempt. For US1 scenario 4, withdraw the selected shipping method with an equally priced alternative available. Assert CMS HTTP returns `409`, PGlite contains no new reservation, and Stripe receives no Session request. Verify confirmation succeeds only after the host supplies the new selection and the owner accepts its version. Retain the zero-default, adjustment-change with the same total, and identical-retry cases.
 - [ ] T007 [US1] Add the shopper catalog write denial acceptance test in `packages/core/tests/cart.test.ts` (US1 scenario 3). With the existing CMS HTTP and PGlite fixture, call the CMS `save` operation as a signed-in shopper and assert denial and the unchanged persisted variant price.
 
