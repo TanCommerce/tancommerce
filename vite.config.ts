@@ -19,6 +19,8 @@ export default defineConfig({
     },
   },
   run: {
-    cache: true,
+    // Verification and setup commands must run each time. Opt in to caching
+    // explicitly for individual invocations when their results are reusable.
+    cache: false,
   },
 });

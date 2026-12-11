@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+
+# The Vite+ dispatcher prepends the project-local CLI, which has no `env`
+# command. Use the global CLI for runtime selection.
+case "$PATH" in
+  "./node_modules/.bin:"*|"$PWD/node_modules/.bin:"*) PATH=${PATH#*:}; export PATH ;;
+esac
+
+# Match the Node.js major version and checks in .github/workflows/ci.yml.
+vp env exec --node 22 sh -eu -c '
+  vp run cms:prepare
+  vp install --frozen-lockfile
+  vp run ready
+  vp run --filter @tancommerce/create smoke
+'
