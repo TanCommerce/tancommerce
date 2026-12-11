@@ -420,6 +420,9 @@ it("releases an unpaid hold after definitive failure and keeps pending payments 
   vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
   expect((await start(owner, checkout.id)).status).toBe(200);
   const [session] = stripe.created.values();
+  expect(
+    (await getAs(context, { collection: "checkout_attempt", id: checkout.id }))?.doc,
+  ).toMatchObject({ stripeSessionId: session.id });
   const version = await getQuoteVersion(otherShopper);
   expect(
     (
@@ -445,6 +448,9 @@ it("releases an unpaid hold after definitive failure and keeps pending payments 
     result: { paymentStatus: "failed", orderId: null, fulfillmentStatus: null },
   });
   expect((await listAs(context, { collection: "order" })).items).toHaveLength(0);
+  expect(
+    (await getAs(context, { collection: "checkout_attempt", id: checkout.id }))?.doc,
+  ).toMatchObject({ paymentStatus: "failed", reservationState: "released" });
   expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
     1,
   );
