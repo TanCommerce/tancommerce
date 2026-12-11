@@ -12,10 +12,7 @@ case "$PATH" in
   "./node_modules/.bin:"*|"$PWD/node_modules/.bin:"*) PATH=${PATH#*:}; export PATH ;;
 esac
 
-# Match the Node.js major version and checks in .github/workflows/ci.yml.
-vp env exec --node 22 sh -eu -c '
-  vp run cms:prepare
-  vp install --frozen-lockfile
-  vp run ready
-  vp run --filter @tancommerce/create smoke
-'
+# Run the same verification as CI for each supported Node major.
+for node_version in 22 26; do
+  vp env exec --node "$node_version" sh scripts/verify.sh
+done

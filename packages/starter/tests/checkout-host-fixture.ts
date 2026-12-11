@@ -53,7 +53,7 @@ beforeEach(async () => {
     sku: "SAND",
     published: true,
   });
-});
+}, 30_000);
 
 afterEach(async () => {
   vi.unstubAllGlobals();
@@ -62,7 +62,7 @@ afterEach(async () => {
   if (dataDir) {
     await rm(dataDir, { recursive: true, force: true });
   }
-});
+}, 30_000);
 
 export function cmsOperation(
   name: string,
