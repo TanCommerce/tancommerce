@@ -11,4 +11,6 @@ This guide describes the required evidence; commands for the candidate workflow 
 
 On 2026-12-11, `vp run --filter @tancommerce/create smoke --candidate` passed against a fresh generated candidate: cart creation, server pricing, changed-price rejection, two shoppers competing for one unit and session reuse. Its isolated Stripe fixture checked the 2,900-cent server-reviewed total; it did not contact Stripe. A separate published-alpha catalog smoke also passed.
 
-The candidate smoke also verifies two isolated shopper carts, anonymous denial, generic CMS `get`/`list` privacy and denied writes against known private cart and order fixtures, permitted admin order access and denied editor recovery access. It verifies checkout-status ownership while payment is pending; paid-order ownership after provider settlement remains part of T011.
+The candidate smoke also verifies two isolated shopper carts, anonymous denial, generic CMS `get`/`list` privacy and denied writes against known private cart and order fixtures, permitted admin order access and denied editor recovery access. It verifies checkout-status ownership while payment is pending.
+
+The candidate smoke additionally uses simulated Stripe evidence to settle a signed event, reject an invalid signature, converge simultaneous deliveries and replay, decrement stock once, and deny another shopper access to the paid status. T011 remains open for interrupted settlement and late-payment stock-exception checks. These fixture results do not establish real Stripe behavior.

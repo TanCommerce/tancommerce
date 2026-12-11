@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
@@ -46,6 +46,7 @@ async function withServer(script, verify) {
   };
   if (useCandidate) {
     env.STRIPE_SECRET_KEY = "sk_test_generated_fixture";
+    env.STRIPE_WEBHOOK_SECRET = "whsec_generated_fixture";
     env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ""} --import=${pathToFileURL(stripeFixture).href}`;
   }
   const child = spawn("pnpm", args, {
@@ -368,6 +369,76 @@ try {
       const firstSession = await start();
       const retriedSession = await start();
       assert.deepEqual(retriedSession, firstSession, "Checkout retries must reuse the session");
+      const payload = JSON.stringify({
+        id: "evt_generatedsettlement",
+        type: "checkout.session.completed",
+        livemode: false,
+        data: {
+          object: {
+            object: "checkout.session",
+            id: "cs_test_generatedfixture",
+            mode: "payment",
+            metadata: { checkoutAttemptId: confirmed.result.id },
+            payment_status: "paid",
+            payment_intent: "pi_generatedfixture",
+            amount_total: 2900,
+            currency: "usd",
+          },
+        },
+      });
+      const timestamp = Math.floor(Date.now() / 1000);
+      const signature = createHmac("sha256", "whsec_generated_fixture")
+        .update(`${timestamp}.${payload}`)
+        .digest("hex");
+      const invalid = await fetch(`${origin}/api/stripe/webhook`, {
+        method: "POST",
+        headers: { "stripe-signature": `t=${timestamp},v1=${"0".repeat(64)}` },
+        body: payload,
+      });
+      assert.equal(invalid.status, 400, "An invalid webhook signature must be rejected");
+      const stillPending = await operation(
+        "tancommerceGetCheckoutStatus",
+        winnerCookie,
+        { checkoutId: confirmed.result.id },
+        "GET",
+      );
+      assert.equal((await stillPending.json()).result.paymentStatus, "pending");
+      const deliver = () =>
+        fetch(`${origin}/api/stripe/webhook`, {
+          method: "POST",
+          headers: { "stripe-signature": `t=${timestamp},v1=${signature}` },
+          body: payload,
+        });
+      const deliveries = await Promise.all([deliver(), deliver()]);
+      assert.deepEqual(
+        deliveries.map((response) => response.status),
+        [204, 204],
+        "Concurrent valid deliveries must converge",
+      );
+      assert.equal((await deliver()).status, 204, "A later replay must remain successful");
+      const paid = await operation(
+        "tancommerceGetCheckoutStatus",
+        winnerCookie,
+        { checkoutId: confirmed.result.id },
+        "GET",
+      );
+      assert.equal(paid.status, 200);
+      assert.equal((await paid.json()).result.paymentStatus, "paid");
+      const otherPaid = await operation(
+        "tancommerceGetCheckoutStatus",
+        loserCookie,
+        { checkoutId: confirmed.result.id },
+        "GET",
+      );
+      assert.equal(otherPaid.status, 404);
+      const inventoryAfter = await operation(
+        "get",
+        "cms_mock_role=admin",
+        { collection: "product_variant", id: "demo-stoneware-mug-sand" },
+        "GET",
+        "edit",
+      );
+      assert.equal((await inventoryAfter.json()).result.doc.inventory, 0);
     }
     const updated = await (await fetch(origin)).text();
     assert.ok(updated.includes("$29.00"), "The storefront did not show the published price.");

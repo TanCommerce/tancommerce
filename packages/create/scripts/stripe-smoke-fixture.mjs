@@ -1,6 +1,7 @@
 // Injected only into the disposable candidate smoke process; never included in generated apps.
 const realFetch = globalThis.fetch;
 let session;
+let sessionReads = 0;
 
 globalThis.fetch = async (input, init) => {
   const request = new Request(input, init);
@@ -36,7 +37,26 @@ globalThis.fetch = async (input, init) => {
     return Response.json(session);
   }
   if (url.pathname === `/v1/checkout/sessions/${session?.id}` && request.method === "GET") {
-    return Response.json(session);
+    sessionReads += 1;
+    if (sessionReads === 1) {
+      return Response.json(session);
+    }
+    return Response.json({
+      ...session,
+      status: "complete",
+      payment_status: "paid",
+      payment_intent: "pi_generatedfixture",
+      customer_details: { email: "shopper@example.test" },
+    });
+  }
+  if (url.pathname === "/v1/payment_intents/pi_generatedfixture" && request.method === "GET") {
+    return Response.json({
+      id: "pi_generatedfixture",
+      status: "succeeded",
+      amount_received: 2900,
+      currency: "usd",
+      livemode: false,
+    });
   }
   throw new Error(`Unexpected Stripe fixture request: ${request.method} ${url.pathname}`);
 };
