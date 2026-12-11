@@ -82,3 +82,36 @@ it("keeps recovery visible to granted staff without content read permission", as
   expect(html).toContain("There are no recovery targets.");
   expect(html.match(/<main\b/g)).toHaveLength(1);
 });
+
+it("shows no recovery records or retry controls when access is denied", async () => {
+  const { Route } = await import("../src/routes/admin.checkout-recovery.tsx");
+  const session = normalizeSession({
+    isAuthenticated: true,
+    isAdmin: false,
+    user: { id: "editor", role: "editor" },
+    role: "editor",
+    permissions: [],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue(null);
+  vi.spyOn(Route, "useSearch").mockReturnValue({ kind: "payment" });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Recovery route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+  const html = renderToStaticMarkup(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+  expect(html).toContain("Checkout recovery requires an authorized CMS session.");
+  expect(html).not.toContain("Retry payment");
+  expect(html).not.toContain("Checkout recovery targets");
+});

@@ -16,6 +16,7 @@ const project = join(temp, "shop");
 const useCandidate = process.argv.includes("--candidate");
 const latePayment = process.argv.includes("--late-payment");
 const guestRecovery = process.argv.includes("--guest-recovery");
+const transportParity = process.argv.includes("--transport-parity");
 const recoveryOrigin = "https://store.example.test";
 const mailbox = join(temp, "mailbox.jsonl");
 const mailFailure = join(temp, "mail-failure");
@@ -30,7 +31,7 @@ function run(command, args, cwd = project) {
   execFileSync(command, args, { cwd, stdio: "inherit" });
 }
 
-async function withServer(script, verify) {
+async function withServer(script, verify, overrides = {}) {
   const socket = createServer();
   socket.listen(0, "127.0.0.1");
   await once(socket, "listening");
@@ -39,8 +40,11 @@ async function withServer(script, verify) {
     socket.close(done);
   });
 
+  const command = script === "dev" ? "pnpm" : process.execPath;
   const args =
-    script === "dev" ? ["run", script, "--port", String(port), "--strictPort"] : ["run", script];
+    script === "dev"
+      ? ["run", script, "--port", String(port), "--strictPort"]
+      : [".output/server/index.mjs"];
   const group = process.platform !== "win32";
   const origin = `http://127.0.0.1:${port}`;
   const env = {
@@ -63,7 +67,8 @@ async function withServer(script, verify) {
       env.TANCOMMERCE_SMOKE_CLOCK = clock;
     }
   }
-  const child = spawn("pnpm", args, {
+  Object.assign(env, overrides);
+  const child = spawn(command, args, {
     cwd: project,
     detached: group,
     stdio: "inherit",
@@ -89,7 +94,19 @@ async function withServer(script, verify) {
         child.kill();
       }
     }
-    await exited;
+    // Nitro can close its listener while an open PGlite handle keeps Node alive.
+    // Bound cleanup to this test-owned process so it cannot be orphaned.
+    const forceStop = setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill("SIGKILL");
+      }
+    }, 8000);
+    forceStop.unref();
+    try {
+      await exited;
+    } finally {
+      clearTimeout(forceStop);
+    }
   }
 }
 
@@ -140,6 +157,14 @@ try {
     run(process.execPath, ["scripts/prepare-cms.mjs"]);
   }
   run("pnpm", ["install", "--no-frozen-lockfile"]);
+  if (transportParity) {
+    assert.ok(candidate, "Transport parity verification requires the local candidate");
+    run("pnpm", ["add", "--save-dev", "file:.tanstack-cms/client"]);
+    cpSync(
+      join(createPackage, "tests/fixtures/transport-parity.mjs"),
+      join(project, "scripts/transport-parity.mjs"),
+    );
+  }
   if (guestRecovery) {
     assert.ok(candidate, "Guest recovery verification requires the local candidate");
     cpSync(
@@ -181,6 +206,9 @@ try {
     assert.equal(installedVersion, expectedVersion);
   }
   run("pnpm", ["run", "seed:demo"]);
+  if (!candidate) {
+    run("pnpm", ["run", "test"]);
+  }
   if (candidate) {
     cpSync(
       join(createPackage, "tests/fixtures/privacy-seed.mjs"),
@@ -214,6 +242,12 @@ try {
       });
     }
     if (candidate) {
+      const detail = await fetch(`${origin}/products/demo-stoneware-mug`);
+      assert.equal(detail.status, 200, "The generated product detail route must be available");
+      assert.match(await detail.text(), /Stoneware Mug/);
+      const image = await fetch(`${origin}/demo-mug.png`);
+      assert.equal(image.status, 200, "The generated demo product image must be available");
+      assert.match(image.headers.get("content-type") ?? "", /^image\/png/);
       const checkout = await fetch(`${origin}/checkout`);
       assert.equal(checkout.status, 200, "The generated checkout route must be available");
       shoppers = await Promise.all(
@@ -235,6 +269,21 @@ try {
       const body = await quote.json();
       assert.equal(body.result.payableAmount, 2400);
       staleQuote = body.result.version;
+
+      if (transportParity) {
+        const { verifyTransportParity } = await import(
+          pathToFileURL(join(project, "scripts/transport-parity.mjs")).href
+        );
+        await verifyTransportParity(
+          origin,
+          `${shoppers[0]}; cms_mock_role=unauthenticated`,
+          "cms_mock_role=unauthenticated",
+          "demo-stoneware-mug-sand",
+        );
+        // Restoring the cart still changes its revision, so review it again.
+        const refreshed = await operation("tancommerceGetCheckoutQuote", shoppers[0], {}, "GET");
+        staleQuote = (await refreshed.json()).result.version;
+      }
 
       const guest = "cms_mock_role=unauthenticated";
       const owner = `${shoppers[0]}; ${guest}`;
@@ -497,6 +546,31 @@ try {
       const paidResult = (await paid.json()).result;
       assert.equal(paidResult.paymentStatus, "paid");
       assert.equal(paidResult.fulfillmentStatus, latePayment ? "exception" : "ready");
+      const staleEvent = JSON.parse(payload);
+      staleEvent.id = "evt_generatedstalefailure";
+      staleEvent.type = "checkout.session.async_payment_failed";
+      staleEvent.data.object.payment_status = "unpaid";
+      const stalePayload = JSON.stringify(staleEvent);
+      const staleSignature = createHmac("sha256", "whsec_generated_fixture")
+        .update(`${timestamp}.${stalePayload}`)
+        .digest("hex");
+      const staleDelivery = await fetch(`${origin}/api/stripe/webhook`, {
+        method: "POST",
+        headers: { "stripe-signature": `t=${timestamp},v1=${staleSignature}` },
+        body: stalePayload,
+      });
+      assert.equal(staleDelivery.status, 204, "An out-of-order failure must be acknowledged");
+      const afterStale = await operation(
+        "tancommerceGetCheckoutStatus",
+        winnerCookie,
+        { checkoutId: confirmed.result.id },
+        "GET",
+      );
+      assert.deepEqual(
+        (await afterStale.json()).result,
+        paidResult,
+        "Paid status must not regress",
+      );
       if (latePayment) {
         const recovery = await operation(
           "tancommerceListCheckoutRecovery",
@@ -645,6 +719,22 @@ try {
       assert.match(catalog, /\$29\.00/);
       assert.doesNotMatch(catalog, /\$24\.00/);
     });
+    if (candidate && process.argv.includes("--missing-config")) {
+      await withServer(
+        "start",
+        async (origin) => {
+          const response = await fetch(`${origin}/checkout/cart`, {
+            method: "POST",
+            headers: { origin },
+            body: new URLSearchParams({ variantId: "demo-stoneware-mug-sand" }),
+            redirect: "manual",
+          });
+          assert.equal(response.status, 503);
+          assert.equal(await response.text(), "Shopper sessions are unavailable.");
+        },
+        { TANCOMMERCE_SHOPPER_SECRET: "" },
+      );
+    }
   }
   process.stdout.write(
     `Standalone starter passed with ${candidate ? "local candidate" : "published"} tancommerce@${installedVersion}.\n`,

@@ -13,7 +13,7 @@ afterEach(() => {
 it("renders a CMS-managed product image with its accessible name", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response(new Blob(["image"], { type: "image/png" }))),
+    vi.fn(async () => ({ ok: true, blob: async () => new Blob(["image"], { type: "image/png" }) })),
   );
   Object.defineProperty(URL, "createObjectURL", {
     configurable: true,

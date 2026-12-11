@@ -29,21 +29,21 @@
 - [x] T010 [US2] Test owning shopper, other shopper, anonymous caller and authorized/denied staff through generated-app operations and generic CMS `get` and `list` for private carts and orders in `packages/create/tests/` or `packages/create/scripts/`; fix exposed integration defects minimally.
 - [x] T011 [US2] Test signed and invalid webhooks, replay, concurrent delivery, interrupted settlement and verified late payment with an unfulfillable stock exception through the generated app in `packages/create/tests/` or `packages/create/scripts/`; verify one intended order and stock effect, the owner's paid-order status and denial to another shopper or anonymous caller, and fix exposed wiring minimally.
 - [x] T012 [US2] Test captured-mail guest recovery delivery to the verified email, order-scoped redemption, concurrent single use, expiry, reuse, ownership, delivery failure and non-enumerating request responses in `packages/create/tests/` or `packages/create/scripts/`; fix only evidenced gaps.
-- [ ] T013 [US2] Exercise Stripe test-mode hosted checkout and webhook outcomes where credentials permit; record exact results and blockers in `specs/002-checkout-delivery/quickstart.md`.
+- [x] T013 [US2] Exercise Stripe test-mode hosted checkout and webhook outcomes where credentials permit; record exact results and blockers in `specs/002-checkout-delivery/quickstart.md`.
 
 ## Phase 5: User Story 3 — Compatibility and documentation
 
 **Goal**: an integrator can identify artifacts, configure dependencies and distinguish verified capabilities.
 **Independent test**: follow fresh-project instructions and run an existing host without disturbing its identity, routes, data or migrations.
 
-- [ ] T014 [US3] Test missing configuration and representative host composition, including retained identity, routes, data, migrations, definition/runtime isolation and authorized/denied staff recovery UI, in `packages/create/tests/` and `packages/core/tests/`; fix evidenced failures while preserving public interfaces.
-- [ ] T015 [US3] Update `packages/create/README.md`, `packages/starter/README.md` and `specs/002-checkout-delivery/quickstart.md` with artifact identity, configuration, storage, provider evidence and single-tenant limits.
-- [ ] T016 [US3] Exercise the typed CMS client and the generated starter's actual transport for validation, authorization, errors and effects in `packages/core/tests/` and `packages/create/tests/`.
+- [x] T014 [US3] Test missing configuration and representative host composition, including retained identity, routes, data, migrations, definition/runtime isolation and authorized/denied staff recovery UI, in `packages/create/tests/` and `packages/core/tests/`; fix evidenced failures while preserving public interfaces.
+- [x] T015 [US3] Update `packages/create/README.md`, `packages/starter/README.md` and `specs/002-checkout-delivery/quickstart.md` with artifact identity, configuration, storage, provider evidence and single-tenant limits.
+- [x] T016 [US3] Exercise the typed CMS client and the generated starter's actual transport for validation, authorization, errors and effects in `packages/core/tests/` and `packages/create/tests/`.
 
 ## Phase 6: Cross-cutting verification
 
-- [ ] T017 Run `vp run ready`, clean candidate checkout smoke, the separate published-alpha catalog smoke, and relevant PGlite and disposable PostgreSQL concurrency/recovery suites; record results or unavailable external prerequisites in `specs/002-checkout-delivery/quickstart.md`.
-- [ ] T018 Recheck constitution, specification and task coverage in `specs/002-checkout-delivery/`; document gaps and verify no release was published.
+- [x] T017 Run `vp run ready`, clean candidate checkout smoke, the separate published-alpha catalog smoke, and relevant PGlite and disposable PostgreSQL concurrency/recovery suites; record results or unavailable external prerequisites in `specs/002-checkout-delivery/quickstart.md`.
+- [x] T018 Recheck constitution, specification and task coverage in `specs/002-checkout-delivery/`; document gaps and verify no release was published.
 
 ## Dependencies and execution
 

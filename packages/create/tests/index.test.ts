@@ -35,6 +35,7 @@ test("generates checkout wiring and configuration for an explicitly selected cor
     expect(manifest.dependencies.tancommerce).toBe(`file:${candidate}`);
     expect(existsSync(join(project, "src/routes/checkout.tsx"))).toBe(true);
     expect(existsSync(join(project, "src/routes/api.stripe.webhook.ts"))).toBe(true);
+    expect(existsSync(join(project, "public/demo-mug.png"))).toBe(true);
     expect(readFileSync(join(project, ".env.example"), "utf8")).toContain("STRIPE_WEBHOOK_SECRET");
   } finally {
     rmSync(directory, { recursive: true, force: true });

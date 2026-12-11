@@ -53,6 +53,9 @@ for (const name of [
     recursive: true,
     filter: (source) => {
       const file = basename(source);
+      if (name === "tests") {
+        return file === "tests" || file === "index.test.ts";
+      }
       return (
         !file.startsWith("checkout") &&
         ![
@@ -75,8 +78,13 @@ cpSync(join(root, "packages/core/src/money.ts"), join(output, "src/money.ts"));
 const catalogRoute = join(output, "src/routes/index.tsx");
 writeFileSync(
   catalogRoute,
-  readFileSync(catalogRoute, "utf8").replace('"tancommerce/money"', '"../money.ts"'),
+  readFileSync(join(import.meta.dirname, "catalog-route.txt"), "utf8").replace(
+    '"tancommerce/money"',
+    '"../money.ts"',
+  ),
 );
+cpSync(join(import.meta.dirname, "catalog-seed.txt"), join(output, "scripts/seed-demo.ts"));
+cpSync(join(import.meta.dirname, "catalog-test.txt"), join(output, "tests/index.test.ts"));
 writeFileSync(
   join(output, "src/cms.definition.ts"),
   'export { definition, theme } from "./cms.catalog.ts";\n',
@@ -84,7 +92,7 @@ writeFileSync(
 writeFileSync(join(output, "src/checkout-routes.ts"), "export const checkoutRoutes = [];\n");
 writeFileSync(
   join(output, "src/routes/cart-actions.tsx"),
-  "export function CartAction(_props: { variantId: string }) { return null; }\n",
+  'export function CartAction(_props: { variantId: string }) { return null; }\nexport function CartLink(_props: { children: import("react").ReactNode }) { return null; }\n',
 );
 writeFileSync(
   join(output, "src/cms.server.ts"),
@@ -135,6 +143,7 @@ rmSync(checkoutOutput, { recursive: true, force: true });
 mkdirSync(checkoutOutput);
 for (const name of [
   "src",
+  "public",
   "scripts",
   "tests",
   "components.json",
@@ -153,9 +162,6 @@ cpSync(
   join(import.meta.dirname, "prepare-cms.mjs"),
   join(checkoutOutput, "scripts/prepare-cms.mjs"),
 );
-writeFileSync(
-  join(checkoutOutput, "README.md"),
-  "# TanCommerce checkout candidate\n\nThis generated app uses the explicitly supplied local checkout candidate. Run `node scripts/prepare-cms.mjs`, `pnpm install`, `pnpm run seed:demo`, and `pnpm run dev`. Configure the server-only values in `.env.example` before checkout. This candidate is single-tenant and is not a published release.\n",
-);
+cpSync(join(import.meta.dirname, "checkout-readme.md"), join(checkoutOutput, "README.md"));
 writeFileSync(join(checkoutOutput, "package.json"), `${JSON.stringify(standalone, null, 2)}\n`);
 writeFileSync(join(checkoutOutput, "pnpm-workspace.yaml"), workspace);

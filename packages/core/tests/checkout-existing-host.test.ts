@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
+import { createServer } from "node:http";
 import { promisify } from "node:util";
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
 import { defineCms } from "@tanstack/cms-core";
@@ -46,7 +47,7 @@ it("preserves host data, sessions, routes and both migration histories during ch
       connection.release();
     }
   };
-  const origin = "https://existing.example.test";
+  let origin = "";
   const shop = "host-shopper=verified";
   const staff = "host-staff=verified";
   await sql("CREATE TABLE host_migrations (version integer primary key)");
@@ -65,8 +66,44 @@ it("preserves host data, sessions, routes and both migration histories during ch
     }
     return createCmsApiHandler()(request);
   };
+  const server = createServer((request, response) => {
+    void (async () => {
+      try {
+        const chunks = [];
+        for await (const chunk of request) {
+          chunks.push(Buffer.from(chunk));
+        }
+        const body = Buffer.concat(chunks);
+        const result = await host(
+          new Request(origin + request.url, {
+            method: request.method,
+            headers: new Headers(
+              Object.entries(request.headers).flatMap(([name, value]) =>
+                value === undefined
+                  ? []
+                  : [[name, Array.isArray(value) ? value.join(", ") : value]],
+              ),
+            ),
+            body: body.length ? body : undefined,
+          }),
+        );
+        response.writeHead(result.status, Object.fromEntries(result.headers));
+        response.end(Buffer.from(await result.arrayBuffer()));
+      } catch {
+        response.writeHead(500).end();
+      }
+    })();
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    throw new Error("Host did not start");
+  }
+  origin = `http://127.0.0.1:${address.port}`;
   const readHost = async (cookie: string) =>
-    (await host(new Request(origin + "/host", { headers: { cookie } }))).json();
+    (await fetch(origin + "/host", { headers: { cookie } })).json();
   const before = await Promise.all([readHost(shop), readHost(staff)]);
   const storage = createPostgresStorage(
     postgresUrl
@@ -121,9 +158,9 @@ it("preserves host data, sessions, routes and both migration histories during ch
       const headers = { cookie: shop, origin, "content-type": "application/json" };
       if (method === "GET") {
         url.searchParams.set("input", JSON.stringify(input));
-        return host(new Request(url, { method, headers }));
+        return fetch(url, { method, headers });
       }
-      return host(new Request(url, { method: "POST", headers, body: JSON.stringify(input) }));
+      return fetch(url, { method: "POST", headers, body: JSON.stringify(input) });
     };
     expect(
       (await call("tancommerceSetCartItem", { variantId: "host-variant", quantity: 1 }, "POST"))
@@ -140,7 +177,7 @@ it("preserves host data, sessions, routes and both migration histories during ch
     expect(confirmation.status).toBe(200);
     const staffUrl = new URL("/api/cms/v1/ops/tancommerceListCheckoutRecovery", origin);
     staffUrl.searchParams.set("input", JSON.stringify({ kind: "payment" }));
-    const staffResponse = await host(new Request(staffUrl, { headers: { cookie: staff } }));
+    const staffResponse = await fetch(staffUrl, { headers: { cookie: staff } });
     expect(staffResponse.status).toBe(200);
     expect(await staffResponse.json()).toMatchObject({ result: { items: [] } });
     expect(await Promise.all([readHost(shop), readHost(staff)])).toEqual(before);
@@ -150,5 +187,14 @@ it("preserves host data, sessions, routes and both migration histories during ch
   } finally {
     await closeStore();
     await pool.end();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => {
+        if (error) {
+          reject(error);
+        } else {
+          resolve();
+        }
+      });
+    });
   }
 }, 30_000);

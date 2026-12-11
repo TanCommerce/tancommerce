@@ -28,6 +28,9 @@ it("provides shared shop navigation, cart access and footer around page content"
   ).toBeTruthy();
   expect(within(screen.getByRole("main")).getByRole("heading", { name: "Checkout" })).toBeTruthy();
   expect(
+    within(screen.getByRole("banner")).getByRole("link", { name: "Shop" }).getAttribute("href"),
+  ).toBe("/#shop");
+  expect(
     within(screen.getByRole("contentinfo"))
       .getByRole("link", { name: "Find an order" })
       .getAttribute("href"),

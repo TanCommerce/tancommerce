@@ -35,11 +35,11 @@ export function saveCheckoutBookmark(value?: CheckoutBookmark) {
 }
 
 export class CheckoutRequestError extends Error {
-  constructor(
-    message: string,
-    readonly reason?: string,
-  ) {
+  readonly reason?: string;
+
+  constructor(message: string, reason?: string) {
     super(message);
+    this.reason = reason;
   }
 }
 
