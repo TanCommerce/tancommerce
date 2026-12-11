@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -9,7 +10,10 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const temp = mkdtempSync(join(tmpdir(), "tancommerce-starter-"));
 const createPackage = resolve(import.meta.dirname, "..");
+const corePackage = resolve(createPackage, "../core");
 const project = join(temp, "shop");
+const useCandidate = process.argv.includes("--candidate");
+const digest = (content) => createHash("sha256").update(content).digest("hex");
 
 function run(command, args, cwd = project) {
   execFileSync(command, args, { cwd, stdio: "inherit" });
@@ -78,6 +82,20 @@ try {
     temp,
   );
   assert.match(readFileSync(join(project, ".gitignore"), "utf8"), /\.tanstack-cms\//);
+  let candidate;
+  if (useCandidate) {
+    const packedCore = JSON.parse(
+      execFileSync("pnpm", ["pack", "--ignore-scripts", "--pack-destination", temp, "--json"], {
+        cwd: corePackage,
+        encoding: "utf8",
+      }),
+    );
+    candidate = resolve(temp, packedCore.filename);
+    const manifestPath = join(project, "package.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    manifest.dependencies.tancommerce = `file:${candidate}`;
+    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  }
   run(process.execPath, ["scripts/prepare-cms.mjs"]);
   run("pnpm", ["install", "--no-frozen-lockfile"]);
   const expectedVersion = JSON.parse(readFileSync(join(project, "package.json"), "utf8"))
@@ -85,7 +103,17 @@ try {
   const installedVersion = JSON.parse(
     readFileSync(join(project, "node_modules/tancommerce/package.json"), "utf8"),
   ).version;
-  assert.equal(installedVersion, expectedVersion);
+  if (candidate) {
+    const expected = execFileSync("tar", ["-xOf", candidate, "package/dist/index.mjs"]);
+    const installed = readFileSync(join(project, "node_modules/tancommerce/dist/index.mjs"));
+    assert.equal(
+      digest(installed),
+      digest(expected),
+      "The installed core differs from the candidate",
+    );
+  } else {
+    assert.equal(installedVersion, expectedVersion);
+  }
   run("pnpm", ["run", "seed:demo"]);
 
   await withServer("dev", async (origin, catalog) => {
@@ -121,7 +149,9 @@ try {
     assert.match(catalog, /\$29\.00/);
     assert.doesNotMatch(catalog, /\$24\.00/);
   });
-  process.stdout.write(`Standalone starter passed with tancommerce@${installedVersion}.\n`);
+  process.stdout.write(
+    `Standalone starter passed with ${candidate ? "local candidate" : "published"} tancommerce@${installedVersion}.\n`,
+  );
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }

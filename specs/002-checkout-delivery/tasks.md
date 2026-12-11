@@ -10,7 +10,7 @@
 
 - [x] T004 Add a failing generator behavior test in `packages/create/tests/` proving that a fresh project can prepare the CMS from an explicitly selected local packed core candidate while retaining the registry-alpha path.
 - [x] T005 Implement the smallest candidate artifact and preparation change in `packages/create/scripts/prepare-cms.mjs` and relevant generator files to pass T004; verify exact artifact identity and reject invalid input.
-- [ ] T006 Add a fresh-project artifact integration check in `packages/create/scripts/` that uses no workspace links and distinguishes candidate from registry-alpha output.
+- [x] T006 Add a fresh-project artifact integration check in `packages/create/scripts/` that uses no workspace links and distinguishes candidate from registry-alpha output.
 
 ## Phase 3: User Story 1 — Checkout journey
 
