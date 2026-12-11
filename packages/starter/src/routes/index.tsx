@@ -1,11 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
-import { readCatalog } from "tancommerce/catalog";
-import { formatMoney } from "tancommerce";
+import { formatMoney } from "tancommerce/money";
 import "./storefront.css";
+import { Badge } from "../components/ui/badge.tsx";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "../components/ui/card.tsx";
 import { CartAction } from "./cart-actions.tsx";
 
-const loadCatalog = createServerFn({ method: "GET" }).handler(() => readCatalog());
+const loadCatalog = createServerFn({ method: "GET" }).handler(async () => {
+  const { readCatalog } = await import("tancommerce/catalog");
+  return readCatalog();
+});
 
 export const Route = createFileRoute("/")({
   loader: () => loadCatalog(),
@@ -27,18 +37,30 @@ function Catalog() {
           {products.map((product) => (
             <li key={product.id}>
               <article>
-                <h2>{product.title}</h2>
-                {product.description && <p>{product.description}</p>}
-                <ul className="storefront-variants">
-                  {product.variants.map((variant) => (
-                    <li key={variant.id}>
-                      <strong>{formatMoney(variant.price)}</strong>
-                      <span>{variant.sku}</span>
-                      <span>{variant.inStock ? "In stock" : "Out of stock"}</span>
-                      {variant.inStock && <CartAction variantId={variant.id} />}
-                    </li>
-                  ))}
-                </ul>
+                <Card>
+                  <CardHeader>
+                    <CardTitle>
+                      <h2>{product.title}</h2>
+                    </CardTitle>
+                    {product.description && (
+                      <CardDescription>{product.description}</CardDescription>
+                    )}
+                  </CardHeader>
+                  <CardContent>
+                    <ul className="storefront-variants">
+                      {product.variants.map((variant) => (
+                        <li key={variant.id}>
+                          <strong>{formatMoney(variant.price)}</strong>
+                          <span>{variant.sku}</span>
+                          <Badge variant={variant.inStock ? "secondary" : "outline"}>
+                            {variant.inStock ? "In stock" : "Out of stock"}
+                          </Badge>
+                          {variant.inStock && <CartAction variantId={variant.id} />}
+                        </li>
+                      ))}
+                    </ul>
+                  </CardContent>
+                </Card>
               </article>
             </li>
           ))}

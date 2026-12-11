@@ -1,3 +1,5 @@
+import { Button } from "../components/ui/button.tsx";
+import "./storefront.css";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
@@ -116,14 +118,14 @@ function Result() {
                 void cancel();
               }}
             >
-              <button type="submit" disabled={busy}>
+              <Button type="submit" disabled={busy}>
                 Cancel unpaid checkout
-              </button>
+              </Button>
             </form>
           )}
-          <button type="button" disabled={busy} onClick={() => void router.invalidate()}>
+          <Button type="button" disabled={busy} onClick={() => void router.invalidate()}>
             Refresh status
-          </button>
+          </Button>
         </section>
       ) : (
         <p>This checkout is unavailable in your current session.</p>

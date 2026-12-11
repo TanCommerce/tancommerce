@@ -12,5 +12,6 @@
 /router-query
 /start-core
 /start-server-core
+/ui-sdk
 /virtual-file-routes
 # pnpm end

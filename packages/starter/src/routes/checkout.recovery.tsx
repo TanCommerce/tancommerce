@@ -1,3 +1,7 @@
+import { Button } from "../components/ui/button.tsx";
+import { Field, FieldGroup, FieldLabel } from "../components/ui/field.tsx";
+import { Input } from "../components/ui/input.tsx";
+import "./storefront.css";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { privateHeaders } from "../checkout-client.ts";
@@ -79,9 +83,9 @@ function Recovery() {
             void send("redeem", { token });
           }}
         >
-          <button type="submit" disabled={busy}>
+          <Button type="submit" disabled={busy}>
             Open recovered order
-          </button>
+          </Button>
         </form>
       ) : (
         <form
@@ -96,13 +100,19 @@ function Recovery() {
             });
           }}
         >
-          <label htmlFor="reference">Order reference</label>
-          <input id="reference" name="orderReference" required maxLength={150} />
-          <label htmlFor="mail">Email used at checkout</label>
-          <input id="mail" name="email" type="email" autoComplete="email" required />
-          <button type="submit" disabled={busy}>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="reference">Order reference</FieldLabel>
+              <Input id="reference" name="orderReference" required maxLength={150} />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="mail">Email used at checkout</FieldLabel>
+              <Input id="mail" name="email" type="email" autoComplete="email" required />
+            </Field>
+          </FieldGroup>
+          <Button type="submit" disabled={busy}>
             Send recovery link
-          </button>
+          </Button>
         </form>
       )}
       <p role="status">{message}</p>

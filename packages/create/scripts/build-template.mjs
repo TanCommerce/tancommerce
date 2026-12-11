@@ -40,7 +40,14 @@ const workspace = [
 
 rmSync(output, { recursive: true, force: true });
 mkdirSync(output);
-for (const name of ["src", "scripts", "tests", "tsconfig.json", "vite.config.ts"]) {
+for (const name of [
+  "src",
+  "scripts",
+  "tests",
+  "components.json",
+  "tsconfig.json",
+  "vite.config.ts",
+]) {
   cpSync(join(starter, name), join(output, name), {
     recursive: true,
     filter: (source) => {
@@ -49,6 +56,8 @@ for (const name of ["src", "scripts", "tests", "tsconfig.json", "vite.config.ts"
         !file.startsWith("checkout") &&
         ![
           "routeTree.gen.ts",
+          "storefront-agent.test.ts",
+          "money-client.test.ts",
           ".DS_Store",
           "shopper-session.ts",
           "staff-checkout.definition.ts",
@@ -60,6 +69,13 @@ for (const name of ["src", "scripts", "tests", "tsconfig.json", "vite.config.ts"
   });
 }
 // The registry starter stays on the catalog API of the published alpha.
+// The published alpha predates the browser-safe money entry, so include the same utility locally.
+cpSync(join(root, "packages/core/src/money.ts"), join(output, "src/money.ts"));
+const catalogRoute = join(output, "src/routes/index.tsx");
+writeFileSync(
+  catalogRoute,
+  readFileSync(catalogRoute, "utf8").replace('"tancommerce/money"', '"../money.ts"'),
+);
 writeFileSync(
   join(output, "src/cms.definition.ts"),
   'export { definition, theme } from "./cms.catalog.ts";\n',

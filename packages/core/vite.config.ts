@@ -15,6 +15,7 @@ export default defineConfig({
       index: "src/index.ts",
       catalog: "src/catalog.ts",
       definition: "src/definition.ts",
+      money: "src/money.ts",
       "payment-provider/index": "src/payment-provider/index.ts",
     },
     deps: {

@@ -1,8 +1,10 @@
+import { Button } from "../components/ui/button.tsx";
+import "./storefront.css";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { useRef, useState } from "react";
-import { formatMoney } from "tancommerce";
+import { formatMoney } from "tancommerce/money";
 import { z } from "zod";
 import {
   checkoutCommand,
@@ -150,12 +152,12 @@ function Checkout() {
           void submit();
         }}
       >
-        <button type="submit" disabled={busy}>
+        <Button type="submit" disabled={busy} data-agent-confirm="Starts payment for this order">
           {busy ? "Preparing checkout…" : "Confirm and pay with Stripe"}
-        </button>
-        <button type="button" disabled={busy} onClick={() => void router.invalidate()}>
+        </Button>
+        <Button type="button" disabled={busy} onClick={() => void router.invalidate()}>
           Refresh prices
-        </button>
+        </Button>
       </form>
       <p role="status">{notice}</p>
       {notice && confirmedId && (

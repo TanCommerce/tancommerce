@@ -1,9 +1,16 @@
+import { Button } from "../components/ui/button.tsx";
+
 export function CartAction({ variantId }: { variantId: string }) {
   return (
     <form method="post" action="/checkout/cart">
-      <button type="submit" name="variantId" value={variantId}>
+      <Button
+        type="submit"
+        name="variantId"
+        value={variantId}
+        aria-label={`Add ${variantId} to cart`}
+      >
         Add to cart
-      </button>
+      </Button>
     </form>
   );
 }

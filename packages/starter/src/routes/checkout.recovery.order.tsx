@@ -1,7 +1,8 @@
+import "./storefront.css";
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
-import { formatMoney } from "tancommerce";
+import { formatMoney } from "tancommerce/money";
 import { z } from "zod";
 import { privateHeaders } from "../checkout-client.ts";
 import { guestRecoveryRequest } from "../checkout-host.ts";

@@ -36,7 +36,19 @@ seller payment allocation, transfers, and refunds need dedicated implementation 
 before a multi-tenant or marketplace host uses them. Future coverage must bind the tenant scope
 across shopper and staff sessions, CMS operations, storage, webhooks, recovery, and audit records.
 
-Set these variables in the server environment before starting the app.
+Copy the example file, fill in the values, and export them before starting the app.
+From the workspace root:
+
+```bash
+cp packages/starter/.env.example packages/starter/.env
+# Edit packages/starter/.env with your local origin and test credentials.
+set -a
+source packages/starter/.env
+set +a
+```
+
+The `.env` file is ignored by Git. Start the app from the same shell so the server receives the
+variables; the example file itself does not configure Stripe.
 
 | Variable                     | Purpose                                                                                          |
 | ---------------------------- | ------------------------------------------------------------------------------------------------ |

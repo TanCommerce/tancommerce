@@ -35,6 +35,7 @@
     ".": "./dist/index.mjs",
     "./catalog": "./dist/catalog.mjs",
     "./definition": "./dist/definition.mjs",
+    "./money": "./dist/money.mjs",
     "./payment-provider": "./dist/payment-provider/index.mjs",
     "./package.json": "./package.json"
   },

@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite-plus";
 import { tanstackCms } from "@tanstack/cms-ui-react/vite";
 import { createRoutes } from "@tanstack/cms-ui-react/virtual-routes";
@@ -14,6 +15,7 @@ export default defineConfig(({ mode }) =>
         test: { include: ["tests/**/*.test.ts"] },
       }
     : {
+        resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
         plugins: [
           tanstackCms(),
           tailwindcss(),
