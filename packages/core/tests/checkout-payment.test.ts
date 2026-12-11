@@ -237,6 +237,35 @@ it("ignores verified Checkout events whose account, Session, amount or currency 
   );
 }, 20_000);
 
+it("settles the first verified paid delivery using the confirmed order lines", async () => {
+  await setItem(owner, "sand", 2);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  expect(
+    (await getAs(context, { collection: "checkout_attempt", id: checkout.id }))?.doc,
+  ).toMatchObject({ stripeSessionId: session.id });
+  stripe.capture(session);
+
+  expect((await webhook(checkoutEvent("evt_firstdelivery", session))).status).toBe(204);
+  const orders = await listAs(context, { collection: "order" });
+  expect(orders.items).toHaveLength(1);
+  expect(orders.items[0]?.doc).toMatchObject({
+    checkoutAttemptId: checkout.id,
+    stripePaymentIntentId: "pi_cs_test_1",
+    amount: 4600,
+    currency: "USD",
+    paymentStatus: "paid",
+    published: false,
+    items: [expect.objectContaining({ variantId: "sand", quantity: 2, unitAmount: 2300 })],
+  });
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    2,
+  );
+}, 20_000);
+
 it("creates one private order and decrements stock once across concurrent paid deliveries", async () => {
   await setItem(owner, "sand", 2);
   await setItem(owner, "slate", 1);
