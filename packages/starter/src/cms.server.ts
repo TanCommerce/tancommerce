@@ -1,4 +1,5 @@
 import { createMockAuthConfig } from "@tanstack/cms-core";
+import { closeStore } from "@tanstack/cms-core/server";
 import { createStorefrontCms } from "./checkout-server.ts";
 
 const dev = import.meta.env?.DEV ?? false;
@@ -10,3 +11,7 @@ export const cms = createStorefrontCms({
   dev,
   auth: dev ? createMockAuthConfig() : undefined,
 });
+
+// Nitro and Start can bundle separate CMS copies. Close the instance used by
+// the storefront instead of importing a second instance in the Nitro plugin.
+globalThis.__tancommerceCloseCms = closeStore;

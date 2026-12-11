@@ -37,7 +37,7 @@ export default defineConfig(({ mode }) =>
               }),
             },
           }),
-          nitro(),
+          nitro({ plugins: [fileURLToPath(new URL("./src/nitro-close.ts", import.meta.url))] }),
           react(),
         ],
         // Load the installed plugin in the app's SSR graph so CMS reads and writes share PGlite.

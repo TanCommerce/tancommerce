@@ -36,7 +36,9 @@ globalThis.fetch = async (input, init) => {
     if (form.get("line_items[0][price_data][unit_amount]") !== "2900") {
       throw new Error("Stripe was not sent the server-reviewed total");
     }
-    if (form.get("customer_email") !== "shopper@example.test") {
+    if (
+      form.get("customer_email") !== (process.env.TANCOMMERCE_SMOKE_EMAIL || "shopper@example.test")
+    ) {
       throw new Error("Stripe was not sent the shopper email");
     }
     session = {
@@ -62,7 +64,7 @@ globalThis.fetch = async (input, init) => {
       status: "complete",
       payment_status: "paid",
       payment_intent: "pi_generatedfixture",
-      customer_details: { email: "shopper@example.test" },
+      customer_details: { email: process.env.TANCOMMERCE_SMOKE_EMAIL || "shopper@example.test" },
     });
   }
   if (url.pathname === "/v1/payment_intents/pi_generatedfixture" && request.method === "GET") {
