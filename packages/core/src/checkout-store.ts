@@ -70,7 +70,10 @@ export async function getCheckoutStorage() {
   // The CMS Postgres adapter joins core reads and commits to this transaction
   // and acquires document locks across connections, including in PGlite.
   if (storage.name !== "postgres" || storage.transactionMode !== "atomic" || storage.readOnly) {
-    throw new CmsError("Checkout reservations require CMS Postgres storage.", "NOT_CONFIGURED");
+    throw new CmsError(
+      "Configure writable CMS Postgres storage with atomic transactions and document locking for checkout.",
+      "NOT_CONFIGURED",
+    );
   }
   return storage;
 }

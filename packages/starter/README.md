@@ -20,6 +20,11 @@ The starter uses local demo staff auth in development. Provide real staff authen
 
 ## Enable checkout
 
+Checkout requires writable CMS PostgreSQL storage with atomic transactions and document locking.
+The starter uses PGlite for local development. For a hosted store, configure
+`createPostgresStorage({ connectionString })` with a PostgreSQL server and retain the host's
+shopper identity resolver and CMS staff authentication.
+
 Set these variables in the server environment before starting the app.
 
 | Variable                     | Purpose                                                                                          |
