@@ -1,5 +1,17 @@
 // Injected only into the disposable candidate smoke process; never included in generated apps.
+import { readFileSync } from "node:fs";
+
 const realFetch = globalThis.fetch;
+const realNow = Date.now;
+if (process.env.TANCOMMERCE_SMOKE_CLOCK) {
+  Date.now = () => {
+    try {
+      return realNow() + Number(readFileSync(process.env.TANCOMMERCE_SMOKE_CLOCK, "utf8"));
+    } catch {
+      return realNow();
+    }
+  };
+}
 let session;
 let sessionReads = 0;
 let captureUnavailable = true;

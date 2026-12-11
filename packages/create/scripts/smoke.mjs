@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -15,6 +15,11 @@ const corePackage = resolve(createPackage, "../core");
 const project = join(temp, "shop");
 const useCandidate = process.argv.includes("--candidate");
 const latePayment = process.argv.includes("--late-payment");
+const guestRecovery = process.argv.includes("--guest-recovery");
+const recoveryOrigin = "https://store.example.test";
+const mailbox = join(temp, "mailbox.jsonl");
+const mailFailure = join(temp, "mail-failure");
+const clock = join(temp, "clock-offset");
 const digest = (content) => createHash("sha256").update(content).digest("hex");
 const stripeFixture = join(temp, "stripe-smoke-fixture.mjs");
 if (useCandidate) {
@@ -42,13 +47,21 @@ async function withServer(script, verify) {
     ...process.env,
     HOST: "127.0.0.1",
     PORT: String(port),
-    TANCOMMERCE_SITE_ORIGIN: origin,
+    TANCOMMERCE_SITE_ORIGIN: guestRecovery ? recoveryOrigin : origin,
     TANCOMMERCE_SHOPPER_SECRET: "local-smoke-secret-not-for-production-1234",
   };
   if (useCandidate) {
     env.STRIPE_SECRET_KEY = "sk_test_generated_fixture";
     env.STRIPE_WEBHOOK_SECRET = "whsec_generated_fixture";
     env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ""} --import=${pathToFileURL(stripeFixture).href}`;
+  }
+  if (guestRecovery) {
+    env.TANCOMMERCE_RECOVERY_KEY = "local-recovery-secret-not-for-production-1234";
+    if (script === "dev") {
+      env.TANCOMMERCE_SMOKE_MAILBOX = mailbox;
+      env.TANCOMMERCE_SMOKE_MAIL_FAIL = mailFailure;
+      env.TANCOMMERCE_SMOKE_CLOCK = clock;
+    }
   }
   const child = spawn("pnpm", args, {
     cwd: project,
@@ -127,6 +140,30 @@ try {
     run(process.execPath, ["scripts/prepare-cms.mjs"]);
   }
   run("pnpm", ["install", "--no-frozen-lockfile"]);
+  if (guestRecovery) {
+    assert.ok(candidate, "Guest recovery verification requires the local candidate");
+    cpSync(
+      join(createPackage, "tests/fixtures/recovery-host.mjs"),
+      join(project, "scripts/recovery-host.mjs"),
+    );
+    const server = join(project, "src/cms.server.ts");
+    writeFileSync(
+      server,
+      `${readFileSync(server, "utf8")}\nimport "../scripts/recovery-host.mjs";\n`,
+    );
+    const checkoutServer = join(project, "src/checkout-server.ts");
+    const source = readFileSync(checkoutServer, "utf8");
+    assert.ok(source.includes("dataDir: options.dataDir,"));
+    writeFileSync(
+      checkoutServer,
+      source.replace(
+        "dataDir: options.dataDir,",
+        `dataDir: options.dataDir,\n    security: { allowedOrigins: ["${recoveryOrigin}"] },`,
+      ),
+    );
+    writeFileSync(clock, "0");
+    writeFileSync(mailFailure, "fail");
+  }
   const expectedVersion = JSON.parse(readFileSync(join(project, "package.json"), "utf8"))
     .dependencies.tancommerce;
   const installedVersion = JSON.parse(
@@ -153,6 +190,7 @@ try {
   }
 
   await withServer("dev", async (origin, catalog) => {
+    const requestOrigin = guestRecovery ? recoveryOrigin : origin;
     assert.match(catalog, /DEMO-MUG-SAND/);
     assert.match(catalog, /DEMO-MUG-SLATE/);
     assert.match(catalog, /\$24\.00/);
@@ -162,7 +200,7 @@ try {
     let staleQuote;
     async function operation(name, cookie, input, method = "POST", mode) {
       const url = new URL(`/api/cms/v1/ops/${name}`, origin);
-      const headers = { cookie, origin, "content-type": "application/json" };
+      const headers = { cookie, origin: requestOrigin, "content-type": "application/json" };
       if (mode) {
         headers["x-cms-read-mode"] = mode;
       }
@@ -182,7 +220,7 @@ try {
         [0, 1].map(async () => {
           const response = await fetch(`${origin}/checkout/cart`, {
             method: "POST",
-            headers: { origin },
+            headers: { origin: requestOrigin },
             body: new URLSearchParams({ variantId: "demo-stoneware-mug-sand" }),
             redirect: "manual",
           });
@@ -307,7 +345,7 @@ try {
 
     const save = await fetch(`${origin}/api/cms/v1/ops/save`, {
       method: "POST",
-      headers: { "content-type": "application/json", origin },
+      headers: { "content-type": "application/json", origin: requestOrigin },
       body: JSON.stringify({
         collection: "product_variant",
         id: "demo-stoneware-mug-sand",
@@ -497,6 +535,103 @@ try {
         "edit",
       );
       assert.equal((await inventoryAfter.json()).result.doc.inventory, 0);
+      if (guestRecovery) {
+        async function recoveryPost(path, input) {
+          return fetch(`${origin}/checkout/recovery/${path}`, {
+            method: "POST",
+            headers: { origin: requestOrigin, "content-type": "application/json" },
+            body: JSON.stringify(input),
+            redirect: "manual",
+          });
+        }
+        async function mailEntries(predicate) {
+          const deadline = Date.now() + 15_000;
+          while (Date.now() < deadline) {
+            const entries = existsSync(mailbox)
+              ? readFileSync(mailbox, "utf8")
+                  .trim()
+                  .split("\n")
+                  .filter(Boolean)
+                  .map((line) => JSON.parse(line))
+              : [];
+            if (predicate(entries)) {
+              return entries;
+            }
+            await delay(100);
+          }
+          throw new Error("The expected captured recovery email did not arrive");
+        }
+        const requests = await Promise.all([
+          recoveryPost("request", {
+            orderReference: confirmed.result.id,
+            email: "shopper@example.test",
+          }),
+          recoveryPost("request", {
+            orderReference: confirmed.result.id,
+            email: "wrong@example.test",
+          }),
+          recoveryPost("request", {
+            orderReference: "missing-order",
+            email: "shopper@example.test",
+          }),
+        ]);
+        assert.deepEqual(
+          requests.map((response) => response.status),
+          [202, 202, 202],
+        );
+        assert.equal(
+          new Set(await Promise.all(requests.map((response) => response.text()))).size,
+          1,
+        );
+        await mailEntries((entries) => entries.some((entry) => entry.failing));
+        rmSync(mailFailure);
+        writeFileSync(clock, "60000");
+        const sent = await mailEntries((entries) => entries.some((entry) => !entry.failing));
+        const delivered = sent.filter((entry) => !entry.failing);
+        assert.equal(delivered.length, 1);
+        assert.equal(delivered[0].to, "shopper@example.test");
+        const token = delivered[0].text.match(/#([A-Za-z0-9_-]{43})/)?.[1];
+        assert.ok(token, "The captured mail must contain the scoped recovery token");
+        const claims = await Promise.all([
+          recoveryPost("redeem", { token }),
+          recoveryPost("redeem", { token }),
+        ]);
+        const successes = claims.filter((response) => response.status === 303);
+        assert.equal(successes.length, 1, "A recovery link must be single-use under concurrency");
+        const grant = successes[0].headers.get("set-cookie");
+        assert.match(grant, /Secure/);
+        assert.match(grant, /HttpOnly/);
+        const order = await fetch(`${origin}/checkout/recovery/order?orderReference=other`, {
+          headers: { cookie: grant.split(";")[0] },
+        });
+        assert.equal(order.status, 200);
+        const recoveredPage = await order.text();
+        assert.ok(recoveredPage.includes(confirmed.result.id));
+        assert.ok(!recoveredPage.includes("privacy-order-probe"));
+        writeFileSync(clock, String(31 * 60_000));
+        const expiredGrant = await fetch(`${origin}/checkout/recovery/order`, {
+          headers: { cookie: grant.split(";")[0] },
+        });
+        assert.equal(expiredGrant.status, 200);
+        const expiredPage = await expiredGrant.text();
+        assert.ok(expiredPage.includes("No recovered order is available."));
+        assert.ok(!expiredPage.includes(confirmed.result.id));
+        const newRequest = await recoveryPost("request", {
+          orderReference: confirmed.result.id,
+          email: "shopper@example.test",
+        });
+        assert.equal(newRequest.status, 202);
+        const secondMail = await mailEntries(
+          (entries) => entries.filter((entry) => !entry.failing).length >= 2,
+        );
+        const secondToken = secondMail
+          .filter((entry) => !entry.failing)
+          .at(-1)
+          .text.match(/#([A-Za-z0-9_-]{43})/)?.[1];
+        assert.ok(secondToken);
+        writeFileSync(clock, String(47 * 60_000));
+        assert.equal((await recoveryPost("redeem", { token: secondToken })).status, 400);
+      }
     }
     const updated = await (await fetch(origin)).text();
     assert.ok(updated.includes("$29.00"), "The storefront did not show the published price.");
@@ -504,11 +639,13 @@ try {
 
   run("pnpm", ["run", "seed:demo"]);
   run("pnpm", ["run", "build"]);
-  await withServer("start", (_origin, catalog) => {
-    assert.match(catalog, /DEMO-MUG-SAND/);
-    assert.match(catalog, /\$29\.00/);
-    assert.doesNotMatch(catalog, /\$24\.00/);
-  });
+  if (!guestRecovery) {
+    await withServer("start", (_origin, catalog) => {
+      assert.match(catalog, /DEMO-MUG-SAND/);
+      assert.match(catalog, /\$29\.00/);
+      assert.doesNotMatch(catalog, /\$24\.00/);
+    });
+  }
   process.stdout.write(
     `Standalone starter passed with ${candidate ? "local candidate" : "published"} tancommerce@${installedVersion}.\n`,
   );
