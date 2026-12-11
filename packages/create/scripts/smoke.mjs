@@ -9,6 +9,9 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
+// The generated app must resolve its own dependencies, not the invoking workspace's.
+delete process.env.NODE_PATH;
+
 const temp = mkdtempSync(join(tmpdir(), "tancommerce-starter-"));
 const createPackage = resolve(import.meta.dirname, "..");
 const corePackage = resolve(createPackage, "../core");
@@ -224,6 +227,16 @@ try {
     assert.match(catalog, /\$24\.00/);
     assert.match(catalog, /In stock/);
     assert.match(catalog, /Out of stock/);
+    if (!candidate) {
+      assert.match(catalog, /\/products\/demo-stoneware-mug/);
+      const product = await fetch(`${origin}/products/demo-stoneware-mug`);
+      assert.equal(product.status, 200, "The published-alpha product page must be available");
+      assert.match(await product.text(), /Stoneware Mug/);
+      const image = await fetch(`${origin}/demo-mug.png`);
+      assert.match(image.headers.get("content-type") ?? "", /^image\/png/);
+      const missing = await fetch(`${origin}/products/not-a-product`);
+      assert.equal(missing.status, 404, "Unknown products must return 404");
+    }
     let shoppers;
     let staleQuote;
     async function operation(name, cookie, input, method = "POST", mode) {

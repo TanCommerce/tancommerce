@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { formatMoney } from "tancommerce/money";
 import { ShoppingBag } from "@phosphor-icons/react";
@@ -81,7 +81,7 @@ function Catalog() {
                       />
                     )}
                     <div className="shop-product-heading">
-                      <h3>{product.title}</h3>
+                      <h3><Link to="/products/$productId" params={{ productId: product.id }}>{product.title}</Link></h3>
                       {product.description && <p>{product.description}</p>}
                     </div>
                     <ul className="shop-variants">

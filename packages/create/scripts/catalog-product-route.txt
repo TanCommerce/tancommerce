@@ -1,0 +1,57 @@
+import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { formatMoney } from "../money.ts";
+import { Badge } from "../components/ui/badge.tsx";
+import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card.tsx";
+import { StoreShell } from "../store-shell.tsx";
+import "./storefront.css";
+
+const loadProduct = createServerFn({ method: "GET" })
+  .validator(z.object({ id: z.string() }))
+  .handler(async ({ data }) => {
+    const { readCatalog } = await import("tancommerce/catalog");
+    const products = await readCatalog();
+    const product = products.find((entry) => entry.id === data.id);
+    return product ? { product, products } : null;
+  });
+
+export const Route = createFileRoute("/products/$productId")({
+  loader: async ({ params }) => {
+    const result = await loadProduct({ data: { id: params.productId } });
+    if (!result) {
+      // oxlint-disable-next-line typescript/only-throw-error -- Router uses this signal for 404s.
+      throw notFound();
+    }
+    return result;
+  },
+  component: ProductDetail,
+});
+
+function ProductDetail() {
+  const { product, products } = Route.useLoaderData();
+  return (
+    <StoreShell products={products}>
+      <div className="grid gap-8 py-10 md:grid-cols-2">
+        {product.id === "demo-stoneware-mug" && (
+          <img src="/demo-mug.png" alt="" className="aspect-square w-full rounded-xl object-cover" />
+        )}
+        <section className="flex flex-col gap-5">
+          <h1>{product.title}</h1>
+          {product.description && <p>{product.description}</p>}
+          {product.variants.map((variant) => (
+            <Card key={variant.id}>
+              <CardHeader><CardTitle>{formatMoney(variant.price)}</CardTitle></CardHeader>
+              <CardContent className="flex flex-col items-start gap-4">
+                <span>{variant.sku}</span>
+                <Badge variant={variant.inStock ? "secondary" : "outline"}>
+                  {variant.inStock ? "In stock" : "Out of stock"}
+                </Badge>
+              </CardContent>
+            </Card>
+          ))}
+        </section>
+      </div>
+    </StoreShell>
+  );
+}

@@ -41,3 +41,28 @@ test("generates checkout wiring and configuration for an explicitly selected cor
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("generates a catalog starter compatible with the published alpha", () => {
+  const directory = mkdtempSync(join(tmpdir(), "tancommerce-create-catalog-"));
+  try {
+    const project = join(directory, "shop");
+    const cli = fileURLToPath(new URL("../src/index.ts", import.meta.url));
+    const result = spawnSync(process.execPath, [cli, project], { encoding: "utf8" });
+    expect(result.status).toBe(0);
+    expect(readFileSync(join(project, "src/routes/products.$productId.tsx"), "utf8")).not.toContain(
+      '"tancommerce/money"',
+    );
+    expect(readFileSync(join(project, "src/cart-drawer.tsx"), "utf8")).not.toContain(
+      '"tancommerce/money"',
+    );
+    expect(readFileSync(join(project, "src/checkout-routes.ts"), "utf8")).toContain(
+      "/products/$productId",
+    );
+    expect(readFileSync(join(project, "src/routes/index.tsx"), "utf8")).toContain(
+      "/products/$productId",
+    );
+    expect(existsSync(join(project, "public/demo-mug.png"))).toBe(true);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
