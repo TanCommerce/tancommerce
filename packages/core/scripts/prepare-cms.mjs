@@ -21,8 +21,8 @@ try {
   run("git", ["init", "-q"]);
   run("git", ["fetch", "--depth=1", source, commit]);
   run("git", ["checkout", "--detach", "FETCH_HEAD"]);
-  // This upstream revision needs an explicit public session type for its declaration build.
-  run("git", ["apply", join(import.meta.dirname, "cms-ui-session.patch")]);
+  // The pinned CMS needs portable types in its declaration build.
+  run("git", ["apply", "--unidiff-zero", join(import.meta.dirname, "cms-ui-session.patch")]);
   run("pnpm", [
     "--filter",
     "@tanstack/cms-ui-react...",

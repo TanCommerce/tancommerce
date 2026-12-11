@@ -27,3 +27,30 @@ index 246d3aa..a736412 100644
        <head>
          {/* Resolve & apply the admin light/dark theme before paint (no FOUC). */}
          <script dangerouslySetInnerHTML={{ __html: adminThemeScript }} />
+--- a/packages/api/src/start.ts
++++ b/packages/api/src/start.ts
+@@ -23,0 +24 @@
++import type { OpOutput } from './ops'
+@@ -133 +134,3 @@
+-  .handler(async ({ data }) => invokeOp('releasesList', data, await req()))
++  .handler(async ({ data }): Promise<OpOutput<'releasesList'>> =>
++    invokeOp('releasesList', data, await req()),
++  )
+@@ -137 +140,3 @@
+-  .handler(async ({ data }) => invokeOp('releasesGoLive', data, await req()))
++  .handler(async ({ data }): Promise<OpOutput<'releasesGoLive'>> =>
++    invokeOp('releasesGoLive', data, await req()),
++  )
+@@ -141 +146,3 @@
+-  .handler(async ({ data }) => invokeOp('releasesRollback', data, await req()))
++  .handler(async ({ data }): Promise<OpOutput<'releasesRollback'>> =>
++    invokeOp('releasesRollback', data, await req()),
++  )
+@@ -267 +274 @@
+-  .handler(async ({ data }) =>
++  .handler(async ({ data }): Promise<OpOutput<'listUserRoleMappings'>> =>
+@@ -273 +280,3 @@
+-  .handler(async ({ data }) => invokeOp('setUserRole', data, await req()))
++  .handler(async ({ data }): Promise<OpOutput<'setUserRole'>> =>
++    invokeOp('setUserRole', data, await req()),
++  )
