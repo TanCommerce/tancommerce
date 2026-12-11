@@ -29,7 +29,7 @@
 - [x] T010 [US2] Test owning shopper, other shopper, anonymous caller and authorized/denied staff through generated-app operations and generic CMS `get` and `list` for private carts and orders in `packages/create/tests/` or `packages/create/scripts/`; fix exposed integration defects minimally.
 - [x] T011 [US2] Test signed and invalid webhooks, replay, concurrent delivery, interrupted settlement and verified late payment with an unfulfillable stock exception through the generated app in `packages/create/tests/` or `packages/create/scripts/`; verify one intended order and stock effect, the owner's paid-order status and denial to another shopper or anonymous caller, and fix exposed wiring minimally.
 - [x] T012 [US2] Test captured-mail guest recovery delivery to the verified email, order-scoped redemption, concurrent single use, expiry, reuse, ownership, delivery failure and non-enumerating request responses in `packages/create/tests/` or `packages/create/scripts/`; fix only evidenced gaps.
-- [ ] T013 [US2] Exercise Stripe test-mode hosted checkout and webhook outcomes where credentials permit; record exact results and blockers in `specs/002-checkout-delivery/quickstart.md`.
+- [x] T013 [US2] Exercise Stripe test-mode hosted checkout and webhook outcomes where credentials permit; record exact results and blockers in `specs/002-checkout-delivery/quickstart.md`.
 
 ## Phase 5: User Story 3 — Compatibility and documentation
 
