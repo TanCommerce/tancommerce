@@ -58,7 +58,7 @@ baseline checks T001–T004 and cross-cutting verification T030–T032 support t
 
 ## Phase 1: Setup (Shared Infrastructure)
 
-- [ ] T001 Prepare pinned CMS packages with `vp run cms:prepare`, install with `vp install --frozen-lockfile`, and verify the current cart, quote, and reservation baseline using `packages/core/tests/cart.test.ts` and `specs/001-checkout-reliability/quickstart.md`.
+- [x] T001 Prepare pinned CMS packages with `vp run cms:prepare`, install with `vp install --frozen-lockfile`, and verify the current cart, quote, and reservation baseline using `packages/core/tests/cart.test.ts` and `specs/001-checkout-reliability/quickstart.md`.
 - [x] T002 Verify that the split CMS plugin entries register in a real host and that the definition loads without the server engine, using `packages/core/tests/plugin.test.ts` and `packages/starter/src/cms.definition.ts`.
 
 ## Phase 2: Foundation (Shared Test Setup and Storage)
