@@ -41,7 +41,7 @@ configurations expire unless used for a successful publish within two days.
 Do not publish placeholder packages merely to configure trust. GitHub Actions
 must also be permitted to create pull requests in repository settings.
 
-GitHub's default Actions token does not trigger another workflow when it opens
-the version PR. Review the generated diff and run its checks manually if they
-do not start; CI on the eventual merge to `main` remains required before
-publishing. A failed release workflow can be retried after resolving its cause.
+GitHub's default Actions token does not trigger ordinary PR events when it opens
+the version PR, so the version job dispatches CI for its branch explicitly.
+CI on the eventual merge to `main` remains required before publishing. A failed
+release workflow can be retried after resolving its cause.

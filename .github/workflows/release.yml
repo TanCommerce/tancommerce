@@ -45,6 +45,7 @@ jobs:
     if: needs.select.outputs.mode == 'version'
     runs-on: ubuntu-latest
     permissions:
+      actions: write
       contents: write
       pull-requests: write
     steps:
@@ -58,10 +59,16 @@ jobs:
           run-install: false
       - run: vp run cms:prepare
       - run: vp install --frozen-lockfile
-      - uses: changesets/action/version@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+      - id: version
+        uses: changesets/action/version@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
           pr-draft: create
           pr-base-branch: main
+      - name: Run CI for the generated version branch
+        if: steps.version.outputs.pr-number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --ref changeset-release/main
 
   pack:
     needs: select
