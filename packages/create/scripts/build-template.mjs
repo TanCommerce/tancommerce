@@ -43,6 +43,7 @@ rmSync(output, { recursive: true, force: true });
 mkdirSync(output);
 for (const name of [
   "src",
+  "public",
   "scripts",
   "tests",
   "components.json",
@@ -77,11 +78,31 @@ writeFileSync(
   catalogRoute,
   readFileSync(catalogRoute, "utf8").replace('"tancommerce/money"', '"../money.ts"'),
 );
+const productRoute = join(output, "src/routes/products.$productId.tsx");
+writeFileSync(
+  productRoute,
+  readFileSync(productRoute, "utf8").replace('"tancommerce/money"', '"../money.ts"'),
+);
+writeFileSync(
+  join(output, "src/cart-drawer.tsx"),
+  "export function CartDrawer(_props: { products: unknown }) { return null; }\n",
+);
+const shell = join(output, "src/store-shell.tsx");
+writeFileSync(
+  shell,
+  readFileSync(shell, "utf8")
+    .replace('<a href="/checkout">Cart</a>', '<a href="/#products">Shop</a>')
+    .replaceAll(/\s*<a href="\/checkout\/recovery">Find an order<\/a>/g, "")
+    .replaceAll(/\s*<a href="\/checkout">Checkout<\/a>/g, ""),
+);
 writeFileSync(
   join(output, "src/cms.definition.ts"),
   'export { definition, theme } from "./cms.catalog.ts";\n',
 );
-writeFileSync(join(output, "src/checkout-routes.ts"), "export const checkoutRoutes = [];\n");
+writeFileSync(
+  join(output, "src/checkout-routes.ts"),
+  'import { route } from "@tanstack/virtual-file-routes";\nexport const checkoutRoutes = [route("/products/$productId", "./products.$productId.tsx")];\n',
+);
 writeFileSync(
   join(output, "src/routes/cart-actions.tsx"),
   "export function CartAction(_props: { variantId: string }) { return null; }\n",
@@ -135,6 +156,7 @@ rmSync(checkoutOutput, { recursive: true, force: true });
 mkdirSync(checkoutOutput);
 for (const name of [
   "src",
+  "public",
   "scripts",
   "tests",
   "components.json",

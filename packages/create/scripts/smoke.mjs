@@ -9,6 +9,9 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
+// The generated app must resolve its own dependencies, not the invoking workspace's.
+delete process.env.NODE_PATH;
+
 const temp = mkdtempSync(join(tmpdir(), "tancommerce-starter-"));
 const createPackage = resolve(import.meta.dirname, "..");
 const corePackage = resolve(createPackage, "../core");

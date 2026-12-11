@@ -22,9 +22,9 @@
   ],
   "type": "module",
   "scripts": {
-    "build": "vp build && node ../../.tanstack-cms/copy-pglite-assets.mjs",
+    "build": "vp build && vpx ../../.tanstack-cms/copy-pglite-assets.mjs",
     "dev": "vp dev --host 127.0.0.1",
-    "seed:demo": "node scripts/seed-demo.ts",
+    "seed:demo": "vpx scripts/seed-demo.ts",
     "test": "vp test",
     "check": "vp check",
     "start": "node .output/server/index.mjs"

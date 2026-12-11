@@ -40,9 +40,9 @@
     "access": "public"
   },
   "scripts": {
-    "build": "vp pack && node scripts/build-template.mjs",
-    "dev": "node scripts/build-template.mjs && vp pack --watch",
-    "smoke": "node scripts/smoke.mjs",
+    "build": "vp pack && vpx scripts/build-template.mjs",
+    "dev": "vpx scripts/build-template.mjs && vp pack --watch",
+    "smoke": "vpx scripts/smoke.mjs",
     "test": "vp test",
     "check": "vp check",
     "prepublishOnly": "vp run build"

@@ -8,13 +8,26 @@ on:
 jobs:
   ready:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 26]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
         with:
-          node-version: "22"
+          node-version: ${{ matrix.node }}
+          cache: true
           run-install: false
       - run: vp run cms:prepare
       - run: vp install --frozen-lockfile
-      - run: vp run ready
-      - run: vp run --filter @tancommerce/create smoke
+      - name: Build core
+        run: vp run --filter tancommerce build
+      - name: Build remaining packages
+        run: vp run --filter './packages/*' --filter '!tancommerce' build
+      - name: Check formatting, lint, and types
+        run: vp check
+      - name: Test workspace
+        run: vp run -r test
+      - name: Smoke test generated starter
+        run: vp run --filter @tancommerce/create smoke
