@@ -216,6 +216,9 @@ catalogs:
     pg:
       specifier: ^8.23.1
       version: 8.23.1
+    stripe:
+      specifier: 23.3.0
+      version: 23.3.0
     typescript:
       specifier: ^7.1.1-rc
       version: 7.1.1-rc
@@ -255,6 +258,9 @@ importers:
       react-dom:
         specifier: ^19.0.0
         version: 19.3.1(react@19.3.1)
+      stripe:
+        specifier: 'catalog:'
+        version: 23.3.0(@types/node@26.6.12)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -2418,6 +2424,15 @@ packages:
   std-env@4.3.0:
     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
 
+  stripe@23.3.0:
+    resolution: {integrity: sha512-bRi5Ow6G0/d+S+lOhlLnpMUqg5j0ZmW/64/GO+Y37VuJghaRctpF0ypnUcC9WKlFczzyFOgZImZsEfR6PPXG6w==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@types/node': '>=20'
+    peerDependenciesMeta:
+      '@types/node':
+        optional: true
+
   tailwindcss@4.3.5:
     resolution: {integrity: sha512-FcQk9BuffmEHJP2G0XmB2SplU1aLTI7j07Kunk+U74Ny+XiWOtzXz9aujFZ/avntw1e2cOv/3PkgzflQ7gX2vQ==}
 
@@ -4370,6 +4385,10 @@ snapshots:
   srvx@1.0.8: {}
 
   std-env@4.3.0: {}
+
+  stripe@23.3.0(@types/node@26.6.12):
+    optionalDependencies:
+      '@types/node': 26.6.12
 
   tailwindcss@4.3.5: {}
 

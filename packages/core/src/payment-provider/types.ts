@@ -8,6 +8,9 @@ export type HostedCheckoutInput = {
   amount: Money;
   successUrl: string;
   cancelUrl: string;
+  idempotencyKey?: string;
+  /** Provider session expiry as epoch seconds. */
+  expiresAt?: number;
   lineItems?: Array<{
     name: string;
     quantity: number;

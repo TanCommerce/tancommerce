@@ -49,6 +49,7 @@
     "prepublishOnly": "vp run build"
   },
   "dependencies": {
+    "stripe": "catalog:",
     "zod": "^4.6.7"
   },
   "devDependencies": {
