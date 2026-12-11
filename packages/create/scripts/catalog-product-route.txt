@@ -7,6 +7,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card.
 import { StoreShell } from "../store-shell.tsx";
 import "./storefront.css";
 
+const demoImages: Record<string, string> = {
+  "demo-stoneware-mug": "/demo-mug.png",
+  "demo-coffee-dripper": "/demo-dripper.png",
+  "demo-linen-towel": "/demo-towel.png",
+  "demo-glass-carafe": "/demo-carafe.png",
+};
+
 const loadProduct = createServerFn({ method: "GET" })
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data }) => {
@@ -33,8 +40,8 @@ function ProductDetail() {
   return (
     <StoreShell products={products}>
       <div className="grid gap-8 py-10 md:grid-cols-2">
-        {product.id === "demo-stoneware-mug" && (
-          <img src="/demo-mug.png" alt="" className="aspect-square w-full rounded-xl object-cover" />
+        {demoImages[product.id] && (
+          <img src={demoImages[product.id]} alt={product.title} className="aspect-square w-full rounded-xl object-cover" />
         )}
         <section className="flex flex-col gap-5">
           <h1>{product.title}</h1>

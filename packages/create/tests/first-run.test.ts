@@ -1,0 +1,43 @@
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { expect, it } from "vite-plus/test";
+
+it("seeds only a fresh starter database and leaves an existing database alone", () => {
+  const root = mkdtempSync(join(tmpdir(), "tancommerce-first-run-"));
+  try {
+    const bin = join(root, "bin");
+    const fresh = join(root, "fresh");
+    const existing = join(root, "existing");
+    mkdirSync(bin);
+    mkdirSync(fresh);
+    mkdirSync(join(existing, ".data"), { recursive: true });
+    const pnpm = join(bin, "pnpm");
+    writeFileSync(pnpm, "#!/bin/sh\nmkdir .data\nprintf seeded > .data/proof\n");
+    chmodSync(pnpm, 0o755);
+    const script = fileURLToPath(new URL("../scripts/seed-if-fresh.mjs", import.meta.url));
+    const run = (cwd: string) =>
+      spawnSync(process.execPath, [script], {
+        cwd,
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      });
+    expect(run(fresh).status).toBe(0);
+    expect(readFileSync(join(fresh, ".data/proof"), "utf8")).toBe("seeded");
+    expect(run(fresh).status).toBe(0);
+    expect(run(existing).status).toBe(0);
+    expect(existsSync(join(existing, ".data/proof"))).toBe(false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

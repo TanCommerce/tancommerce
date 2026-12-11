@@ -5,11 +5,10 @@ This TanStack Start app uses the published TanCommerce catalog alpha with the Ta
 ```bash
 node scripts/prepare-cms.mjs
 pnpm install
-pnpm run seed:demo
 pnpm run dev
 ```
 
-The setup script builds TanStack CMS from the exact upstream commit used by the TanCommerce alpha. The demo seed is optional and preserves existing records when rerun. Run it while the dev server is stopped.
+The setup script builds TanStack CMS from the exact upstream commit used by the TanCommerce alpha. The first development start automatically seeds four demo products into a new local database. Existing databases are left alone. To run the seed manually, stop the server and run `pnpm run seed:demo`; existing records are preserved.
 
 1. Open `/` at the local URL printed by the dev server. The Stoneware Mug has one in-stock variant and one out-of-stock variant.
 2. Open `/admin/content`, select **Product Variants**, and open `DEMO-MUG-SAND`.

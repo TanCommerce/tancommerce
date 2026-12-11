@@ -208,11 +208,21 @@ try {
   } else {
     assert.equal(installedVersion, expectedVersion);
   }
-  run("pnpm", ["run", "seed:demo"]);
   if (!candidate) {
     run("pnpm", ["run", "test"]);
   }
   if (candidate) {
+    // Verify first-start initialization before adding private checkout fixtures.
+    await withServer("dev", (_origin, catalog) => {
+      for (const title of [
+        "Stoneware Mug",
+        "Ceramic Coffee Dripper",
+        "Linen Kitchen Towel",
+        "Amber Glass Carafe",
+      ]) {
+        assert.ok(catalog.includes(title), `Fresh starter is missing ${title}`);
+      }
+    });
     cpSync(
       join(createPackage, "tests/fixtures/privacy-seed.mjs"),
       join(project, "scripts/privacy-seed.mjs"),
@@ -222,12 +232,30 @@ try {
 
   await withServer("dev", async (origin, catalog) => {
     const requestOrigin = guestRecovery ? recoveryOrigin : origin;
+    for (const title of [
+      "Stoneware Mug",
+      "Ceramic Coffee Dripper",
+      "Linen Kitchen Towel",
+      "Amber Glass Carafe",
+    ]) {
+      assert.ok(catalog.includes(title), `Fresh starter is missing ${title}`);
+    }
     assert.match(catalog, /DEMO-MUG-SAND/);
     assert.match(catalog, /DEMO-MUG-SLATE/);
     assert.match(catalog, /\$24\.00/);
     assert.match(catalog, /In stock/);
     assert.match(catalog, /Out of stock/);
     if (!candidate) {
+      for (const image of [
+        "demo-mug.png",
+        "demo-dripper.png",
+        "demo-towel.png",
+        "demo-carafe.png",
+      ]) {
+        assert.ok(catalog.includes(`/${image}`), `Fresh starter is missing ${image}`);
+        const response = await fetch(`${origin}/${image}`);
+        assert.equal(response.status, 200, `${image} must be served`);
+      }
       assert.match(catalog, /\/products\/demo-stoneware-mug/);
       const product = await fetch(`${origin}/products/demo-stoneware-mug`);
       assert.equal(product.status, 200, "The published-alpha product page must be available");
@@ -730,6 +758,9 @@ try {
   if (!guestRecovery) {
     await withServer("start", (_origin, catalog) => {
       assert.match(catalog, /DEMO-MUG-SAND/);
+      assert.match(catalog, /Ceramic Coffee Dripper/);
+      assert.match(catalog, /Linen Kitchen Towel/);
+      assert.match(catalog, /Amber Glass Carafe/);
       assert.match(catalog, /\$29\.00/);
       assert.doesNotMatch(catalog, /\$24\.00/);
     });

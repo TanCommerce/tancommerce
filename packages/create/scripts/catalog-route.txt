@@ -3,9 +3,15 @@ import { createServerFn } from "@tanstack/react-start";
 import { formatMoney } from "tancommerce/money";
 import { ShoppingBag } from "@phosphor-icons/react";
 import heroImage from "../assets/ceramics-hero.jpg";
-import mugImage from "../assets/stoneware-mug.jpg";
 import { CartAction, CartLink } from "./cart-actions.tsx";
 import "./storefront.css";
+
+const demoImages: Record<string, string> = {
+  "demo-stoneware-mug": "/demo-mug.png",
+  "demo-coffee-dripper": "/demo-dripper.png",
+  "demo-linen-towel": "/demo-towel.png",
+  "demo-glass-carafe": "/demo-carafe.png",
+};
 
 const loadCatalog = createServerFn({ method: "GET" }).handler(async () => {
   const { readCatalog } = await import("tancommerce/catalog");
@@ -72,13 +78,15 @@ function Catalog() {
               {products.map((product) => (
                 <li key={product.id}>
                   <article className="shop-product">
-                    {product.id === "demo-stoneware-mug" && (
-                      <img
-                        className="shop-product-image"
-                        src={mugImage}
-                        alt="A speckled stoneware mug"
-                        loading="lazy"
-                      />
+                    {demoImages[product.id] && (
+                      <Link to="/products/$productId" params={{ productId: product.id }}>
+                        <img
+                          className="shop-product-image"
+                          src={demoImages[product.id]}
+                          alt={product.title}
+                          loading="lazy"
+                        />
+                      </Link>
                     )}
                     <div className="shop-product-heading">
                       <h3><Link to="/products/$productId" params={{ productId: product.id }}>{product.title}</Link></h3>

@@ -134,6 +134,7 @@ export const cms = defineCms(definition, {
 cpSync(join(root, "LICENSE"), join(output, "LICENSE"));
 cpSync(join(starter, ".gitignore"), join(output, "gitignore"));
 cpSync(join(import.meta.dirname, "prepare-cms.mjs"), join(output, "scripts/prepare-cms.mjs"));
+cpSync(join(import.meta.dirname, "seed-if-fresh.mjs"), join(output, "scripts/seed-if-fresh.mjs"));
 cpSync(join(import.meta.dirname, "starter-readme.md"), join(output, "README.md"));
 
 // Standalone installs use the last verified registry release, including its CMS source pin.
@@ -145,7 +146,7 @@ const standalone = {
   packageManager,
   scripts: {
     "seed:demo": seedDemo,
-    dev,
+    dev: `vpx scripts/seed-if-fresh.mjs && ${dev}`,
     build: "vp build && node .tanstack-cms/copy-pglite-assets.mjs",
     start,
     test,
@@ -179,6 +180,10 @@ cpSync(join(starter, ".gitignore"), join(checkoutOutput, "gitignore"));
 cpSync(
   join(import.meta.dirname, "prepare-cms.mjs"),
   join(checkoutOutput, "scripts/prepare-cms.mjs"),
+);
+cpSync(
+  join(import.meta.dirname, "seed-if-fresh.mjs"),
+  join(checkoutOutput, "scripts/seed-if-fresh.mjs"),
 );
 cpSync(join(import.meta.dirname, "checkout-readme.md"), join(checkoutOutput, "README.md"));
 writeFileSync(join(checkoutOutput, "package.json"), `${JSON.stringify(standalone, null, 2)}\n`);
