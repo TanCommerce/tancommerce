@@ -537,6 +537,31 @@ try {
       const paidResult = (await paid.json()).result;
       assert.equal(paidResult.paymentStatus, "paid");
       assert.equal(paidResult.fulfillmentStatus, latePayment ? "exception" : "ready");
+      const staleEvent = JSON.parse(payload);
+      staleEvent.id = "evt_generatedstalefailure";
+      staleEvent.type = "checkout.session.async_payment_failed";
+      staleEvent.data.object.payment_status = "unpaid";
+      const stalePayload = JSON.stringify(staleEvent);
+      const staleSignature = createHmac("sha256", "whsec_generated_fixture")
+        .update(`${timestamp}.${stalePayload}`)
+        .digest("hex");
+      const staleDelivery = await fetch(`${origin}/api/stripe/webhook`, {
+        method: "POST",
+        headers: { "stripe-signature": `t=${timestamp},v1=${staleSignature}` },
+        body: stalePayload,
+      });
+      assert.equal(staleDelivery.status, 204, "An out-of-order failure must be acknowledged");
+      const afterStale = await operation(
+        "tancommerceGetCheckoutStatus",
+        winnerCookie,
+        { checkoutId: confirmed.result.id },
+        "GET",
+      );
+      assert.deepEqual(
+        (await afterStale.json()).result,
+        paidResult,
+        "Paid status must not regress",
+      );
       if (latePayment) {
         const recovery = await operation(
           "tancommerceListCheckoutRecovery",

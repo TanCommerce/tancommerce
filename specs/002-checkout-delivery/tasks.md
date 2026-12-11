@@ -43,7 +43,7 @@
 ## Phase 6: Cross-cutting verification
 
 - [x] T017 Run `vp run ready`, clean candidate checkout smoke, the separate published-alpha catalog smoke, and relevant PGlite and disposable PostgreSQL concurrency/recovery suites; record results or unavailable external prerequisites in `specs/002-checkout-delivery/quickstart.md`.
-- [ ] T018 Recheck constitution, specification and task coverage in `specs/002-checkout-delivery/`; document gaps and verify no release was published.
+- [x] T018 Recheck constitution, specification and task coverage in `specs/002-checkout-delivery/`; document gaps and verify no release was published.
 
 ## Dependencies and execution
 
