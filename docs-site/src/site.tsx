@@ -11,7 +11,7 @@ export function Site() {
       <header className="header">
         <div className="wrap nav">
           <a className="brand" href="#top">
-            <span className="mark">{"T"}</span>
+            <img className="mark" src="/brand-mark.svg" width="38" height="38" alt="" />
             {" TanCommerce"}
           </a>
           <nav aria-label="Primary">

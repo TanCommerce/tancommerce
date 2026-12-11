@@ -1,5 +1,7 @@
 # TanCommerce
 
+<img src="docs-site/brand-mark.svg" width="96" height="96" alt="TanCommerce shopping bag logo" />
+
 **Commerce for [TanStack CMS](https://github.com/TanStack/cms).**
 
 [Documentation and starter screenshots](https://tancommerce-docs.gittech.workers.dev/)
