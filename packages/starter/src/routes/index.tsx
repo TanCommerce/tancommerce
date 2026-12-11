@@ -1,10 +1,21 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { formatMoney } from "tancommerce/money";
-import { ShoppingBag } from "@phosphor-icons/react";
 import heroImage from "../assets/ceramics-hero.jpg";
 import mugImage from "../assets/stoneware-mug.jpg";
-import { CartAction, CartLink } from "./cart-actions.tsx";
+import { CartAction } from "./cart-actions.tsx";
+import { CartDrawer } from "../cart-drawer.tsx";
+import { ProductImage } from "../product-image.tsx";
+import { Badge } from "../components/ui/badge.tsx";
+import { Button } from "../components/ui/button.tsx";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "../components/ui/card.tsx";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty.tsx";
 import "./storefront.css";
 
 const loadCatalog = createServerFn({ method: "GET" }).handler(async () => {
@@ -21,7 +32,7 @@ export const Route = createFileRoute("/")({
 function Catalog() {
   const products = Route.useLoaderData();
   return (
-    <div className="shop-page">
+    <div className="storefront shop-page">
       <a className="shop-skip" href="#shop">
         Skip to products
       </a>
@@ -32,10 +43,9 @@ function Catalog() {
         <nav aria-label="Store navigation">
           <a href="#shop">Shop</a>
           <a href="#about">About</a>
-          <CartLink>
-            <ShoppingBag size={21} aria-hidden="true" />
-            <span>Cart</span>
-          </CartLink>
+          <ClientOnly fallback={<a href="/checkout">Cart</a>}>
+            <CartDrawer products={products} />
+          </ClientOnly>
         </nav>
       </header>
       <main>
@@ -49,9 +59,9 @@ function Catalog() {
               in the everyday.
             </h1>
             <p>Thoughtfully chosen pieces for slower mornings and moments worth savoring.</p>
-            <a className="shop-primary" href="#shop">
+            <Button size="lg" className="mt-4" render={<a href="#shop" />}>
               Explore the collection <span aria-hidden="true">→</span>
-            </a>
+            </Button>
           </div>
         </section>
         <section className="shop-collection" id="shop">
@@ -63,43 +73,74 @@ function Catalog() {
             <p>Simple forms, made to be enjoyed.</p>
           </div>
           {products.length === 0 ? (
-            <div className="shop-empty">
-              <h3>The shelves are waiting.</h3>
-              <p>Products will appear here once they are published.</p>
-            </div>
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>
+                  <h3>The shelves are waiting.</h3>
+                </EmptyTitle>
+                <EmptyDescription>
+                  Products will appear here once they are published.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           ) : (
             <ul className="shop-products">
               {products.map((product) => (
                 <li key={product.id}>
                   <article className="shop-product">
-                    {product.id === "demo-stoneware-mug" && (
-                      <img
-                        className="shop-product-image"
-                        src={mugImage}
-                        alt="A speckled stoneware mug"
-                        loading="lazy"
-                      />
-                    )}
-                    <div className="shop-product-heading">
-                      <h3>{product.title}</h3>
-                      {product.description && <p>{product.description}</p>}
-                    </div>
-                    <ul className="shop-variants">
-                      {product.variants.map((variant) => (
-                        <li key={variant.id}>
-                          <div className="shop-variant-detail">
-                            <span>{variant.sku}</span>
-                            <strong>{formatMoney(variant.price)}</strong>
-                          </div>
-                          <div className="shop-variant-action">
-                            <span className="shop-stock">
-                              {variant.inStock ? "In stock" : "Out of stock"}
-                            </span>
-                            {variant.inStock && <CartAction variantId={variant.id} />}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
+                    <Card>
+                      <Link
+                        to="/products/$productId"
+                        params={{ productId: product.id }}
+                        aria-label={product.title}
+                      >
+                        {product.image ? (
+                          <ProductImage
+                            className="shop-product-image"
+                            src={product.image}
+                            alt=""
+                            sizes="(min-width: 700px) 50vw, 100vw"
+                          />
+                        ) : product.id === "demo-stoneware-mug" ? (
+                          <img
+                            className="shop-product-image"
+                            src={mugImage}
+                            alt=""
+                            loading="lazy"
+                          />
+                        ) : null}
+                      </Link>
+                      <CardHeader>
+                        <CardTitle>
+                          <h3>
+                            <Link to="/products/$productId" params={{ productId: product.id }}>
+                              {product.title}
+                            </Link>
+                          </h3>
+                        </CardTitle>
+                        {product.description && (
+                          <CardDescription>{product.description}</CardDescription>
+                        )}
+                      </CardHeader>
+                      <CardContent>
+                        <ul className="shop-variants">
+                          {product.variants.map((variant) => (
+                            <li key={variant.id}>
+                              <div className="shop-variant-detail">
+                                <span>{variant.sku}</span>
+                                <strong>{formatMoney(variant.price)}</strong>
+                              </div>
+                              <div className="shop-variant-action">
+                                <Badge variant={variant.inStock ? "secondary" : "outline"}>
+                                  {variant.inStock ? "In stock" : "Out of stock"}
+                                </Badge>
+                                {variant.inStock && <CartAction variantId={variant.id} />}
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </CardContent>
+                    </Card>
                   </article>
                 </li>
               ))}

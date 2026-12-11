@@ -3,7 +3,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineCms } from "@tanstack/cms-core";
-import { closeStore, commitDocument, listAs, publicContext } from "@tanstack/cms-core/server";
+import { handleMediaApi } from "@tanstack/cms-api";
+import {
+  closeStore,
+  commitDocument,
+  listAs,
+  publicContext,
+  saveMedia,
+} from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { tancommerce } from "tancommerce";
 import { readCatalog } from "tancommerce/catalog";
@@ -26,7 +33,11 @@ it("shows public variants with their stored prices and hides drafts and inactive
     storage: createPgliteStorage,
     dataDir,
   });
-  await commitDocument("product", "kettle", { title: "Pour-over kettle", published: true });
+  await commitDocument("product", "kettle", {
+    title: "Pour-over kettle",
+    image: "https://example.com/kettle.jpg",
+    published: true,
+  });
   await commitDocument("product", "hidden", { title: "Draft", published: false });
 
   const variant = { product: "kettle", priceCents: 8500, currency: "USD", inventory: 4 };
@@ -53,6 +64,7 @@ it("shows public variants with their stored prices and hides drafts and inactive
 
   const result = await readCatalog();
   expect(result.map(({ title }) => title)).toEqual(["Pour-over kettle"]);
+  expect(result[0]).toMatchObject({ image: "https://example.com/kettle.jpg" });
   expect(result[0]?.variants).toEqual(
     expect.arrayContaining([
       { id: "blue", sku: "BLUE", price: { amount: 8500, currency: "USD" }, inStock: true },
@@ -66,4 +78,34 @@ it("shows public variants with their stored prices and hides drafts and inactive
   await expect(listAs(publicContext(), { collection: "cart" })).resolves.toMatchObject({
     items: [],
   });
+}, 20_000);
+
+it("returns a published product's CMS media URL and serves its image", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-media-test-"));
+  defineCms(definition, {
+    blockTypes: [],
+    plugins: [tancommerce()],
+    storage: createPgliteStorage,
+    dataDir,
+  });
+  const bytes = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aN8AAAAASUVORK5CYII=",
+    "base64",
+  );
+  const media = await saveMedia(bytes, { filename: "mug.png", alt: "A mug" });
+  await commitDocument("product", "mug", { title: "Mug", image: media.url, published: true });
+  await commitDocument("product_variant", "sand", {
+    product: "mug",
+    sku: "SAND",
+    priceCents: 2300,
+    currency: "USD",
+    inventory: 2,
+    published: true,
+  });
+  const [product] = await readCatalog();
+  expect(product?.image).toBe(media.url);
+  const response = await handleMediaApi(new Request(`https://shop.example${media.url}`), media.id);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toBe("image/png");
+  expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array(bytes));
 }, 20_000);

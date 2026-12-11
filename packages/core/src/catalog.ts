@@ -15,6 +15,7 @@ export interface CatalogProduct {
   id: string;
   title: string;
   description: string;
+  image: string | null;
   variants: Array<CatalogVariant>;
 }
 
@@ -67,6 +68,7 @@ export async function readCatalog(): Promise<Array<CatalogProduct>> {
             id,
             title: doc.title,
             description: typeof doc.description === "string" ? doc.description : "",
+            image: typeof doc.image === "string" && doc.image ? doc.image : null,
             variants,
           },
         ]

@@ -1,3 +1,5 @@
+import { StoreShell } from "../store-shell.tsx";
+import { Card, CardContent } from "../components/ui/card.tsx";
 import "./storefront.css";
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
@@ -41,30 +43,39 @@ export const Route = createFileRoute("/checkout/recovery/order")({
 function RecoveredOrder() {
   const order = Route.useLoaderData();
   return (
-    <main className="storefront">
-      <a href="/checkout/recovery">Guest order recovery</a>
-      <h1>Recovered order</h1>
-      {order ? (
-        <section>
-          <p>{order.orderReference}</p>
-          <ul>
-            {order.items.map((item) => (
-              <li key={item.variantId}>
-                {item.variantId} × {item.quantity} ·{" "}
-                {formatMoney({ amount: item.unitAmount, currency: order.currency })} each
-              </li>
-            ))}
-          </ul>
-          <p>Total paid {formatMoney({ amount: order.amount, currency: order.currency })}</p>
-          <p>
-            {order.fulfillmentStatus === "ready"
-              ? "Your order is ready for fulfillment."
-              : "The store needs to resolve a stock issue with this order."}
-          </p>
-        </section>
-      ) : (
-        <p>No recovered order is available.</p>
-      )}
-    </main>
+    <StoreShell>
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 py-10 sm:py-16">
+        <a href="/checkout/recovery">Guest order recovery</a>
+        <h1 className="m-0 text-3xl font-semibold tracking-tight sm:text-4xl">Recovered order</h1>
+        {order ? (
+          <Card>
+            <CardContent className="flex flex-col gap-4">
+              <p>{order.orderReference}</p>
+              <ul>
+                {order.items.map((item) => (
+                  <li key={item.variantId}>
+                    {item.variantId} × {item.quantity} ·{" "}
+                    {formatMoney({ amount: item.unitAmount, currency: order.currency })} each
+                  </li>
+                ))}
+              </ul>
+              <p>Total paid {formatMoney({ amount: order.amount, currency: order.currency })}</p>
+              <p>
+                {order.fulfillmentStatus === "ready"
+                  ? "Your order is ready for fulfillment."
+                  : "The store needs to resolve a stock issue with this order."}
+              </p>
+            </CardContent>
+          </Card>
+        ) : (
+          <Card>
+            <CardContent className="flex flex-col gap-4">
+              <h2 className="m-0 text-lg font-semibold">No order available</h2>
+              <p>Request a new recovery link to access a guest order.</p>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </StoreShell>
   );
 }

@@ -235,6 +235,10 @@ h2 {
   grid-template-columns: repeat(3, 1fr);
   gap: 1.2rem;
 }
+.gallery-heading {
+  margin: 3rem 0 1.25rem;
+  font-size: 1.15rem;
+}
 .gallery figure {
   margin: 0;
   min-width: 0;
@@ -243,6 +247,7 @@ h2 {
   border: 1px solid #e4d9d0;
   background: #fff;
   border-radius: 6px;
+  object-fit: contain;
 }
 .gallery figcaption {
   display: flex;
@@ -410,8 +415,11 @@ a:focus-visible {
     padding-block: 5rem;
   }
   .docs-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 3rem;
+  }
+  .docs-grid > * {
+    min-width: 0;
   }
   .docs aside {
     position: static;

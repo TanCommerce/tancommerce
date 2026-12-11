@@ -1,0 +1,94 @@
+import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { formatMoney } from "tancommerce/money";
+import { Badge } from "../components/ui/badge.tsx";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "../components/ui/card.tsx";
+import { CartAction } from "./cart-actions.tsx";
+import { StoreShell } from "../store-shell.tsx";
+import { ProductImage } from "../product-image.tsx";
+import "./storefront.css";
+
+const loadProduct = createServerFn({ method: "GET" })
+  .validator(z.object({ id: z.string() }))
+  .handler(async ({ data }) => {
+    const { readCatalog } = await import("tancommerce/catalog");
+    const products = await readCatalog();
+    const product = products.find((entry) => entry.id === data.id);
+    return product ? { product, products } : null;
+  });
+
+export const Route = createFileRoute("/products/$productId")({
+  loader: async ({ params }) => {
+    const product = await loadProduct({ data: { id: params.productId } });
+    if (!product) {
+      // oxlint-disable-next-line typescript/only-throw-error -- Router uses this signal for 404s.
+      throw notFound();
+    }
+    return product;
+  },
+  head: ({ loaderData }) => ({
+    meta: [{ title: `${loaderData?.product.title ?? "Product"} · TanCommerce` }],
+  }),
+  component: ProductDetail,
+});
+
+function ProductDetail() {
+  const { product, products } = Route.useLoaderData();
+  return (
+    <StoreShell products={products}>
+      <div className="py-10">
+        <div className="grid gap-8 md:grid-cols-2 md:gap-12">
+          {product.image ? (
+            <ProductImage
+              className="aspect-square w-full rounded-xl object-cover"
+              src={product.image}
+              alt={product.title}
+              width={800}
+              sizes="(min-width: 768px) 50vw, 100vw"
+              priority
+            />
+          ) : (
+            <div
+              className="grid aspect-square w-full place-items-center rounded-xl bg-muted text-4xl text-muted-foreground"
+              aria-hidden="true"
+            >
+              {product.title.slice(0, 1)}
+            </div>
+          )}
+          <section className="flex flex-col gap-5">
+            <div className="flex flex-col gap-3">
+              <p className="m-0 text-sm text-muted-foreground">TanCommerce collection</p>
+              <h1 className="m-0 text-3xl font-semibold tracking-tight sm:text-4xl">
+                {product.title}
+              </h1>
+              {product.description && (
+                <p className="m-0 text-muted-foreground">{product.description}</p>
+              )}
+            </div>
+            {product.variants.map((variant) => (
+              <Card key={variant.id}>
+                <CardHeader>
+                  <CardTitle>{formatMoney(variant.price)}</CardTitle>
+                  <CardDescription>{variant.sku}</CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-col items-start gap-4">
+                  <Badge variant={variant.inStock ? "secondary" : "outline"}>
+                    {variant.inStock ? "In stock" : "Out of stock"}
+                  </Badge>
+                  {variant.inStock && <CartAction variantId={variant.id} showQuantity />}
+                </CardContent>
+              </Card>
+            ))}
+          </section>
+        </div>
+      </div>
+    </StoreShell>
+  );
+}

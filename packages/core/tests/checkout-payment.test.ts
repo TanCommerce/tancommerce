@@ -33,6 +33,64 @@ import {
   setAdjustments,
 } from "./checkout-fixture.ts";
 
+function startWithEmail(input: { checkoutId: string; customerEmail: string }) {
+  return op("tancommerceStartCheckout", { token: owner, method: "POST", input });
+}
+
+it("resumes a previously created session that did not have a prefilled email", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  const original = await start(owner, checkout.id);
+  expect(original.status).toBe(200);
+  const resumed = await startWithEmail({
+    checkoutId: checkout.id,
+    customerEmail: "shopper@example.com",
+  });
+  expect(resumed.status).toBe(200);
+  expect(await resumed.json()).toEqual(await original.json());
+  expect(stripe.creates).toHaveLength(1);
+}, 20_000);
+
+it("prefills Stripe with the shopper email and preserves it across retries", async () => {
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  const input = { checkoutId: checkout.id, customerEmail: "shopper@example.com" };
+  const first = await op("tancommerceStartCheckout", { token: owner, method: "POST", input });
+  expect(first.status).toBe(200);
+  expect(stripe.creates[0]?.form.get("customer_email")).toBe("shopper@example.com");
+  const retry = await op("tancommerceStartCheckout", { token: owner, method: "POST", input });
+  expect(retry.status).toBe(200);
+  expect(stripe.creates).toHaveLength(1);
+  const changed = await op("tancommerceStartCheckout", {
+    token: owner,
+    method: "POST",
+    input: { ...input, customerEmail: "other@example.com" },
+  });
+  expect(changed.status).toBe(409);
+  expect(stripe.creates).toHaveLength(1);
+}, 20_000);
+
+it("reuses the original email after an interrupted Stripe session creation", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  const input = { checkoutId: checkout.id, customerEmail: "shopper@example.com" };
+  expect((await startWithEmail({ ...input, customerEmail: "not an email" })).status).toBe(400);
+  stripe.settings.loseResponse = true;
+  expect((await startWithEmail(input)).status).toBe(500);
+  stripe.settings.loseResponse = false;
+  expect((await startWithEmail({ ...input, customerEmail: "other@example.com" })).status).toBe(409);
+  expect((await startWithEmail(input)).status).toBe(200);
+  expect(stripe.creates).toHaveLength(2);
+  expect(stripe.creates.map(({ form }) => form.get("customer_email"))).toEqual([
+    "shopper@example.com",
+    "shopper@example.com",
+  ]);
+  expect(new Set(stripe.creates.map(({ key }) => key)).size).toBe(1);
+}, 20_000);
+
 it("uses the accepted payable amount and recovers the same Stripe Session after a lost response", async () => {
   setAdjustments({ shipping: 450, discount: 250, tax: 300 });
   expect((await setItem(owner, "sand", 2)).status).toBe(200);

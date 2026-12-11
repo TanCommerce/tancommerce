@@ -111,6 +111,7 @@ export async function setCartItem(
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const current = await readCart(id);
+    const existingIndex = current.items.findIndex((line) => line.variantId === variantId);
     const items = current.items.filter((line) => line.variantId !== variantId);
     if (!item && items.length === current.items.length) {
       return cartView(items);
@@ -119,7 +120,11 @@ export async function setCartItem(
       if (items.length > 0 && items[0]?.currency !== item.currency) {
         throw new CmsError("A cart can only contain one currency.", "CONFLICT");
       }
-      items.push(item);
+      if (existingIndex < 0) {
+        items.push(item);
+      } else {
+        items.splice(existingIndex, 0, item);
+      }
     }
 
     try {

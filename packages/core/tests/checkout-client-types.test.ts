@@ -16,10 +16,15 @@ function verifyTypedCalls(client: CmsClient) {
     requestId: "request",
   });
   const status = client.call("tancommerceGetCheckoutStatus", { checkoutId: "checkout" });
+  const start = client.call("tancommerceStartCheckout", {
+    checkoutId: "checkout",
+    customerEmail: "shopper@example.com",
+  });
   const retry = client.call("tancommerceRetryFulfillment", { orderId: "order" });
   expectTypeOf(quote).resolves.toHaveProperty("payableAmount");
   expectTypeOf(confirmation).resolves.toHaveProperty("id");
   expectTypeOf(status).resolves.toHaveProperty("paymentStatus");
+  expectTypeOf(start).resolves.toHaveProperty("url");
   expectTypeOf(retry).resolves.toHaveProperty("fulfillmentStatus");
   // @ts-expect-error Checkout confirmation does not accept a shopper-supplied total.
   void client.call("tancommerceConfirmCheckout", {

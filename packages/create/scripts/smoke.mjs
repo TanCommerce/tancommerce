@@ -9,6 +9,9 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
+// The generated app must resolve its own dependencies, not the invoking workspace's.
+delete process.env.NODE_PATH;
+
 const temp = mkdtempSync(join(tmpdir(), "tancommerce-starter-"));
 const createPackage = resolve(import.meta.dirname, "..");
 const corePackage = resolve(createPackage, "../core");
@@ -206,6 +209,9 @@ try {
     assert.equal(installedVersion, expectedVersion);
   }
   run("pnpm", ["run", "seed:demo"]);
+  if (!candidate) {
+    run("pnpm", ["run", "test"]);
+  }
   if (candidate) {
     cpSync(
       join(createPackage, "tests/fixtures/privacy-seed.mjs"),
@@ -221,6 +227,16 @@ try {
     assert.match(catalog, /\$24\.00/);
     assert.match(catalog, /In stock/);
     assert.match(catalog, /Out of stock/);
+    if (!candidate) {
+      assert.match(catalog, /\/products\/demo-stoneware-mug/);
+      const product = await fetch(`${origin}/products/demo-stoneware-mug`);
+      assert.equal(product.status, 200, "The published-alpha product page must be available");
+      assert.match(await product.text(), /Stoneware Mug/);
+      const image = await fetch(`${origin}/demo-mug.png`);
+      assert.match(image.headers.get("content-type") ?? "", /^image\/png/);
+      const missing = await fetch(`${origin}/products/not-a-product`);
+      assert.equal(missing.status, 404, "Unknown products must return 404");
+    }
     let shoppers;
     let staleQuote;
     async function operation(name, cookie, input, method = "POST", mode) {
@@ -239,6 +255,12 @@ try {
       });
     }
     if (candidate) {
+      const detail = await fetch(`${origin}/products/demo-stoneware-mug`);
+      assert.equal(detail.status, 200, "The generated product detail route must be available");
+      assert.match(await detail.text(), /Stoneware Mug/);
+      const image = await fetch(`${origin}/demo-mug.png`);
+      assert.equal(image.status, 200, "The generated demo product image must be available");
+      assert.match(image.headers.get("content-type") ?? "", /^image\/png/);
       const checkout = await fetch(`${origin}/checkout`);
       assert.equal(checkout.status, 200, "The generated checkout route must be available");
       shoppers = await Promise.all(
@@ -454,6 +476,7 @@ try {
       const start = async () => {
         const response = await operation("tancommerceStartCheckout", shoppers[winner], {
           checkoutId: confirmed.result.id,
+          customerEmail: "shopper@example.test",
         });
         const body = await response.json();
         assert.equal(response.status, 200, JSON.stringify(body));

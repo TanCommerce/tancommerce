@@ -8,52 +8,6 @@
 
 @custom-variant dark (&:is(.dark *));
 
-.storefront {
-  width: min(100% - 2rem, 64rem);
-  margin-inline: auto;
-  padding-block: clamp(2rem, 6vw, 5rem);
-}
-
-.storefront h1 {
-  font-size: clamp(2rem, 6vw, 3.5rem);
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  margin-block-end: 1.5rem;
-}
-
-.storefront-products {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  gap: 1rem;
-  padding: 0;
-  list-style: none;
-}
-
-.storefront-products article,
-.storefront-products [data-slot="card"] {
-  height: 100%;
-}
-
-.storefront-products h2 {
-  font-size: 1.25rem;
-  font-weight: 650;
-}
-
-.storefront-variants {
-  list-style: none;
-  margin-block-start: 0.75rem;
-  padding: 0;
-}
-
-.storefront-variants li {
-  border-block-start: 1px solid color-mix(in srgb, currentColor 16%, transparent);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.75rem;
-  padding-block: 0.5rem;
-}
-
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: "Noto Sans Variable", sans-serif;
@@ -178,31 +132,28 @@
 
 /* The shop is deliberately scoped away from the CMS and checkout screens. */
 .shop-page {
-  --shop-ink: #25231f;
-  --shop-muted: #746e66;
+  --shop-ink: var(--foreground);
+  --shop-muted: var(--muted-foreground);
   color: var(--shop-ink);
-  background: #fffefa;
+  background: var(--background);
   font-family: "Noto Sans Variable", sans-serif;
   min-height: 100vh;
 }
 .shop-page * {
   box-sizing: border-box;
 }
-.shop-page a {
+.shop-header > a,
+.shop-header nav > a,
+.shop-footer > a {
   color: inherit;
   text-decoration: none;
-}
-.shop-page a:focus-visible,
-.shop-page button:focus-visible {
-  outline: 3px solid #9b5a32;
-  outline-offset: 4px;
 }
 .shop-skip {
   position: absolute;
   left: 1rem;
   top: -5rem;
   z-index: 5;
-  background: white;
+  background: var(--background);
   padding: 1rem;
 }
 .shop-skip:focus {
@@ -226,7 +177,7 @@
   white-space: nowrap;
 }
 .shop-brand span {
-  color: #a96e4c;
+  color: var(--primary);
 }
 .shop-header nav {
   display: flex;
@@ -235,9 +186,9 @@
   font-size: 0.85rem;
   font-weight: 600;
 }
-.shop-header nav a:hover,
-.shop-footer a:hover {
-  color: #9a6549;
+.shop-header nav > a:hover,
+.shop-footer > a:hover {
+  color: var(--primary);
 }
 .shop-cart-link {
   display: inline-flex;
@@ -344,28 +295,13 @@
   width: 100%;
   aspect-ratio: 1;
   object-fit: cover;
-  background: #ede8e1;
-}
-.shop-product-heading {
-  margin-top: 1.2rem;
-}
-.shop-product h3 {
-  font-family: Georgia, serif;
-  font-size: 1.45rem;
-  font-weight: 400;
-  margin: 0 0 0.4rem;
-}
-.shop-product-heading p {
-  color: var(--shop-muted);
-  font-size: 0.85rem;
-  line-height: 1.6;
-  margin: 0;
+  background: var(--muted);
 }
 .shop-variants {
   margin-top: 1.1rem;
 }
 .shop-variants li {
-  border-top: 1px solid #e7e0d7;
+  border-top: 1px solid var(--border);
   padding: 0.8rem 0;
 }
 .shop-variant-detail,
@@ -377,30 +313,15 @@
   gap: 0.7rem;
   font-size: 0.77rem;
 }
-.shop-variant-detail span,
-.shop-stock {
+.shop-variant-detail span {
   color: var(--shop-muted);
 }
 .shop-variant-action {
   margin-top: 0.65rem;
 }
-.shop-variant-action button {
-  background: #292722;
-  color: #fff;
-  border: 0;
-  border-radius: 0;
-  font: inherit;
-  font-weight: 700;
-  padding: 0.65rem 0.85rem;
-  cursor: pointer;
-  height: auto;
-}
-.shop-variant-action button:hover {
-  background: #6a4a35;
-}
 .shop-empty {
   padding: 3rem;
-  background: #f5f1ea;
+  background: var(--muted);
 }
 .shop-empty h3 {
   font-family: Georgia, serif;
@@ -408,7 +329,7 @@
   font-size: 1.6rem;
 }
 .shop-about {
-  background: #f2eee8;
+  background: var(--muted);
   padding: 5rem max(4%, calc((100% - 1320px) / 2));
   display: flex;
   justify-content: space-between;
@@ -417,7 +338,7 @@
 }
 .shop-about > p {
   max-width: 390px;
-  color: #6b6259;
+  color: var(--muted-foreground);
   line-height: 1.8;
   font-size: 0.95rem;
 }

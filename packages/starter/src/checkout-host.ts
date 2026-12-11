@@ -27,11 +27,11 @@ export function cmsCheckoutRequest(
   const url = new URL("/api/cms/v1/ops/" + operation, request.url);
   const headers = new Headers(request.headers);
   if (cookie) {
-    const existing = (headers.get("cookie") ?? "")
+    const previous = (headers.get("cookie") ?? "")
       .split(";")
       .map((part) => part.trim())
       .filter((part) => part && !part.startsWith("tancommerce-shopper="));
-    headers.set("cookie", [...existing, cookie].join("; "));
+    headers.set("cookie", [...previous, cookie].join("; "));
   }
   // Preserve the caller's cookies and Origin through the CMS API.
   const handler = createCmsApiHandler();
@@ -48,8 +48,17 @@ export async function addToCart(request: Request) {
   if (request.headers.get("origin") !== origin) {
     return new Response(null, { status: 403 });
   }
-  const variantId = (await request.formData()).get("variantId");
-  if (typeof variantId !== "string") {
+  const form = await request.formData();
+  const variantId = form.get("variantId");
+  const rawQuantity = form.get("quantity");
+  if (
+    typeof variantId !== "string" ||
+    (rawQuantity !== null && (typeof rawQuantity !== "string" || !/^\d+$/.test(rawQuantity)))
+  ) {
+    return new Response(null, { status: 400 });
+  }
+  const quantity = rawQuantity === null ? 1 : Number(rawQuantity);
+  if (!Number.isSafeInteger(quantity)) {
     return new Response(null, { status: 400 });
   }
   const cookie = createShopperCookie(request);
@@ -59,7 +68,7 @@ export async function addToCart(request: Request) {
   const response = await cmsCheckoutRequest(
     request,
     "tancommerceSetCartItem",
-    { variantId, quantity: 1 },
+    { variantId, quantity },
     "POST",
     cookie?.token,
   );

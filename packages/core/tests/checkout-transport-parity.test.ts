@@ -182,10 +182,16 @@ it("matches Stripe start, status, and cancellation using the same held checkout"
       .reservationState,
   ).toBe("held");
   expect(stripe.created.size).toBe(0);
-  const started = await result("tancommerceStartCheckout", "POST", input, owner);
+  const startInput = { ...input, customerEmail: "shopper@example.com" };
+  const invalidEmail = { ...input, customerEmail: "invalid email" };
+  expect(await clientResult("tancommerceStartCheckout", invalidEmail, owner)).toEqual(
+    await result("tancommerceStartCheckout", "POST", invalidEmail, owner),
+  );
+  const started = await result("tancommerceStartCheckout", "POST", startInput, owner);
   expect(started).toHaveProperty("result");
-  expect(await clientResult("tancommerceStartCheckout", input, owner)).toEqual(started);
+  expect(await clientResult("tancommerceStartCheckout", startInput, owner)).toEqual(started);
   expect(stripe.created.size).toBe(1);
+  expect(stripe.creates[0]?.form.get("customer_email")).toBe("shopper@example.com");
   expect(await clientResult("tancommerceGetCheckoutStatus", input, owner)).toEqual(
     await result("tancommerceGetCheckoutStatus", "GET", input, owner),
   );

@@ -13,6 +13,7 @@
   },
   "files": [
     "src",
+    "public",
     "scripts",
     "components.json",
     "README.md",
@@ -21,9 +22,9 @@
   ],
   "type": "module",
   "scripts": {
-    "build": "vp build && node ../../.tanstack-cms/copy-pglite-assets.mjs",
+    "build": "vp build && vpx ../../.tanstack-cms/copy-pglite-assets.mjs",
     "dev": "vp dev --host 127.0.0.1",
-    "seed:demo": "node scripts/seed-demo.ts",
+    "seed:demo": "vpx scripts/seed-demo.ts",
     "test": "vp test",
     "check": "vp check",
     "start": "node .output/server/index.mjs"
@@ -36,6 +37,9 @@
     "@tanstack/cms-core": "0.1.0",
     "@tanstack/cms-store-postgres": "0.1.0",
     "@tanstack/cms-ui-react": "0.1.0",
+    "@tanstack/query-core": "catalog:",
+    "@tanstack/query-db-collection": "catalog:",
+    "@tanstack/react-db": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
     "@ui-sdk/core": "catalog:",
@@ -53,7 +57,6 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/db": "catalog:",
-    "@tanstack/react-db": "catalog:",
     "@tanstack/router-core": "catalog:",
     "@tanstack/router-plugin": "catalog:",
     "@tanstack/start-client-core": "catalog:",
