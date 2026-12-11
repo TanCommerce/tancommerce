@@ -49,7 +49,8 @@ vp run --filter @tancommerce/starter test
 ```
 
 Repeat the core suite against a disposable PostgreSQL database to exercise row locks across
-connections.
+connections. The existing-host migration test also uses `psql` from `PATH` to run host-owned
+SQL against that database.
 
 ```sh
 TANCOMMERCE_TEST_POSTGRES_URL=postgresql://localhost/tancommerce_test \

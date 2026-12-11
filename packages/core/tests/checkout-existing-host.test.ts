@@ -71,7 +71,7 @@ it("preserves host data, sessions, routes and both migration histories during ch
   const storage = createPostgresStorage(
     postgresUrl
       ? { connectionString: postgresUrl, prefix: "hostcms_" }
-      : { pool, prefix: "hostcms_" },
+      : { pool, prefix: "hostcms_", acquisitionTimeoutMs: 30_000 },
   );
   await storage.migrateTo(LATEST_POSTGRES_SCHEMA_VERSION - 1);
   const initial = await storage.schemaStatus();

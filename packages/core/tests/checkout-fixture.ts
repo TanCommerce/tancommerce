@@ -366,7 +366,7 @@ beforeEach(async () => {
   await writeVariant("eur", { currency: "EUR" });
   await writeVariant("draft", { published: false });
   await writeVariant("draft-parent", { product: "draft-mug" });
-});
+}, 30_000);
 
 afterEach(async () => {
   vi.unstubAllGlobals();

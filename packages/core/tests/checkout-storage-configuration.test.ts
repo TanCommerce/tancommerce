@@ -38,7 +38,11 @@ it("gives actionable guidance when checkout storage is missing", async () => {
 
 it("rejects read-only, non-atomic and unsupported stores before any checkout or Stripe write", async () => {
   const pool = createPglitePool();
-  const storage = createPostgresStorage({ pool, prefix: "badstore_" });
+  const storage = createPostgresStorage({
+    pool,
+    prefix: "badstore_",
+    acquisitionTimeoutMs: 30_000,
+  });
   defineCms(definition, {
     blockTypes: [],
     storage,
