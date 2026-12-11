@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { CatalogProduct } from "tancommerce/catalog";
 import { CartDrawer } from "./cart-drawer.tsx";
+import { DemoBanner } from "./demo-banner.tsx";
 
 const loadNavigationCatalog = createServerFn({ method: "GET" }).handler(async () => {
   const { readCatalog } = await import("tancommerce/catalog");
@@ -37,6 +38,7 @@ export function StoreShell({
   }, [products]);
   return (
     <div className="storefront mx-auto flex min-h-screen w-full max-w-7xl flex-col px-5 sm:px-8">
+      <DemoBanner />
       <header className="flex min-h-16 items-center gap-6 border-b border-border">
         <a className="text-lg font-semibold tracking-tight text-foreground no-underline" href="/">
           TanCommerce

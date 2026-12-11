@@ -6,6 +6,7 @@ import mugImage from "../assets/stoneware-mug.jpg";
 import { CartAction } from "./cart-actions.tsx";
 import { CartDrawer } from "../cart-drawer.tsx";
 import { ProductImage } from "../product-image.tsx";
+import { DemoBanner } from "../demo-banner.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import {
@@ -36,6 +37,7 @@ function Catalog() {
       <a className="shop-skip" href="#shop">
         Skip to products
       </a>
+      <DemoBanner />
       <header className="shop-header">
         <a className="shop-brand" href="/">
           Ceramic Studio<span>.</span>
