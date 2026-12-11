@@ -162,7 +162,7 @@ payment after another shopper claims the stock. Inspect stock, attempts, orders,
 - [x] T040 [US3] Implement the owner-only cancellation operation and Stripe evidence handling in `packages/core/src/cart.ts`, `packages/core/src/checkout-store.ts`, and `packages/core/src/payment-provider/stripe-provider.ts` per `specs/001-checkout-reliability/contracts/checkout-payment.md`. Implement [data-model.md](./data-model.md#checkout-attempt-and-stock-hold) field `Checkout attempt and stock hold.releaseReason`.
 
 - [x] T049 [US3] Add starter checkout acceptance coverage in `packages/starter/tests/checkout-cancellation.test.ts` for the owning shopper’s explicit cancellation, returned pending, cancelled, and payment-detected statuses, and reopening without releasing the hold.
-- [ ] T050 [US3] Wire an explicit owner-only cancellation entry point and its outcome states into `packages/starter/src/routes/checkout.tsx` and `packages/starter/src/routes/checkout.result.tsx`, using the operation in `specs/001-checkout-reliability/contracts/checkout-payment.md`.
+- [x] T050 [US3] Wire an explicit owner-only cancellation entry point and its outcome states into `packages/starter/src/routes/checkout.tsx` and `packages/starter/src/routes/checkout.result.tsx`, using the operation in `specs/001-checkout-reliability/contracts/checkout-payment.md`.
 
 ## Phase 6: Cross-Cutting Verification
 
