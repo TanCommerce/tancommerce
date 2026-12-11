@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   changeset:
@@ -23,7 +24,7 @@ jobs:
       - run: vp install --frozen-lockfile
         if: github.event_name == 'pull_request'
       - name: Check changesets against the pull request base
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && !(startsWith(github.head_ref, 'changeset-release/') && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'github-actions[bot]')
         env:
           CHANGESET_BASE: ${{ github.event.pull_request.base.sha }}
         run: pnpm changeset status --since "$CHANGESET_BASE"
