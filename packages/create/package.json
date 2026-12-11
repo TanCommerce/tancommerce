@@ -19,6 +19,7 @@
   "files": [
     "dist",
     "template",
+    "template-checkout",
     "README.md"
   ],
   "type": "module",

@@ -5,18 +5,25 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   rmdirSync,
+  writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-const usage = "Usage: npm create @tancommerce@latest <directory>\n";
+const usage = "Usage: npm create @tancommerce@latest <directory> [--core-tarball <path>]\n";
 const [directory, ...extraArgs] = process.argv.slice(2);
+const candidate = extraArgs.length === 2 && extraArgs[0] === "--core-tarball" ? extraArgs[1] : null;
 
 if (directory === "--help" || directory === "-h") {
   process.stdout.write(usage);
-} else if (!directory?.trim() || directory.startsWith("-") || extraArgs.length > 0) {
+} else if (
+  !directory?.trim() ||
+  directory.startsWith("-") ||
+  (extraArgs.length > 0 && !candidate)
+) {
   process.stderr.write(usage);
   process.exitCode = 1;
 } else {
@@ -31,7 +38,33 @@ if (directory === "--help" || directory === "-h") {
     mkdirSync(parent, { recursive: true });
     const staged = mkdtempSync(join(parent, ".tancommerce-"));
     try {
-      cpSync(resolve(import.meta.dirname, "../template"), staged, { recursive: true });
+      const candidatePath = candidate ? resolve(candidate) : null;
+      if (candidatePath && !lstatSync(candidatePath, { throwIfNoEntry: false })?.isFile()) {
+        throw new Error(`Core candidate does not exist or is not a file: ${candidatePath}`);
+      }
+      cpSync(
+        resolve(import.meta.dirname, candidatePath ? "../template-checkout" : "../template"),
+        staged,
+        {
+          recursive: true,
+        },
+      );
+      if (candidatePath) {
+        const manifestPath = join(staged, "package.json");
+        const manifest: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
+        if (
+          !manifest ||
+          typeof manifest !== "object" ||
+          !("dependencies" in manifest) ||
+          !manifest.dependencies ||
+          typeof manifest.dependencies !== "object" ||
+          !("tancommerce" in manifest.dependencies)
+        ) {
+          throw new Error("The checkout template has an invalid package manifest.");
+        }
+        manifest.dependencies.tancommerce = `file:${candidatePath}`;
+        writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+      }
       renameSync(join(staged, "gitignore"), join(staged, ".gitignore"));
       if (existing) {
         rmdirSync(target);

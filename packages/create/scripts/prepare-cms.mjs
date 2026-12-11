@@ -1,22 +1,32 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const { dependencies } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const version = dependencies.tancommerce;
 const temp = mkdtempSync(join(tmpdir(), "tancommerce-cms-"));
 try {
-  execFileSync(
+  const source = version.startsWith("file:")
+    ? resolve(root, version.slice("file:".length))
+    : `tancommerce@${version}`;
+  const archive = execFileSync(
     "npm",
-    ["pack", `tancommerce@${version}`, "--ignore-scripts", "--registry=https://registry.npmjs.org"],
+    ["pack", source, "--ignore-scripts", "--registry=https://registry.npmjs.org"],
     {
       cwd: temp,
-      stdio: "inherit",
+      encoding: "utf8",
     },
-  );
-  execFileSync("tar", ["-xzf", `tancommerce-${version}.tgz`], { cwd: temp, stdio: "inherit" });
+  ).trim();
+  if (!archive || basename(archive) !== archive) {
+    throw new Error("npm pack did not return a valid package archive name");
+  }
+  execFileSync("tar", ["-xzf", archive], { cwd: temp, stdio: "inherit" });
+  const packedPackage = JSON.parse(readFileSync(join(temp, "package/package.json"), "utf8"));
+  if (packedPackage.name !== "tancommerce") {
+    throw new Error("The selected package must be named tancommerce");
+  }
   execFileSync(process.execPath, [join(temp, "package/scripts/prepare-cms.mjs")], {
     cwd: root,
     stdio: "inherit",

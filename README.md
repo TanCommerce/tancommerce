@@ -49,6 +49,10 @@ vp install
 vp run ready   # check + test + build
 ```
 
+Vite+ task caching is disabled by default so setup, tests, and smoke checks run on each
+invocation. The pre-push hook uses Node 22 and runs the same preparation, install,
+`ready`, and starter smoke commands as CI.
+
 ## Status
 
 The catalog alpha supports products, variants, prices, and availability on TanStack CMS. See [`RESUME.md`](./RESUME.md) for the remaining commerce phases.

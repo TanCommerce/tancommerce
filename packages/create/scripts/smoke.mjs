@@ -1,15 +1,30 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 
 const temp = mkdtempSync(join(tmpdir(), "tancommerce-starter-"));
 const createPackage = resolve(import.meta.dirname, "..");
+const corePackage = resolve(createPackage, "../core");
 const project = join(temp, "shop");
+const useCandidate = process.argv.includes("--candidate");
+const latePayment = process.argv.includes("--late-payment");
+const guestRecovery = process.argv.includes("--guest-recovery");
+const recoveryOrigin = "https://store.example.test";
+const mailbox = join(temp, "mailbox.jsonl");
+const mailFailure = join(temp, "mail-failure");
+const clock = join(temp, "clock-offset");
+const digest = (content) => createHash("sha256").update(content).digest("hex");
+const stripeFixture = join(temp, "stripe-smoke-fixture.mjs");
+if (useCandidate) {
+  cpSync(join(import.meta.dirname, "stripe-smoke-fixture.mjs"), stripeFixture);
+}
 
 function run(command, args, cwd = project) {
   execFileSync(command, args, { cwd, stdio: "inherit" });
@@ -27,14 +42,34 @@ async function withServer(script, verify) {
   const args =
     script === "dev" ? ["run", script, "--port", String(port), "--strictPort"] : ["run", script];
   const group = process.platform !== "win32";
+  const origin = `http://127.0.0.1:${port}`;
+  const env = {
+    ...process.env,
+    HOST: "127.0.0.1",
+    PORT: String(port),
+    TANCOMMERCE_SITE_ORIGIN: guestRecovery ? recoveryOrigin : origin,
+    TANCOMMERCE_SHOPPER_SECRET: "local-smoke-secret-not-for-production-1234",
+  };
+  if (useCandidate) {
+    env.STRIPE_SECRET_KEY = "sk_test_generated_fixture";
+    env.STRIPE_WEBHOOK_SECRET = "whsec_generated_fixture";
+    env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ""} --import=${pathToFileURL(stripeFixture).href}`;
+  }
+  if (guestRecovery) {
+    env.TANCOMMERCE_RECOVERY_KEY = "local-recovery-secret-not-for-production-1234";
+    if (script === "dev") {
+      env.TANCOMMERCE_SMOKE_MAILBOX = mailbox;
+      env.TANCOMMERCE_SMOKE_MAIL_FAIL = mailFailure;
+      env.TANCOMMERCE_SMOKE_CLOCK = clock;
+    }
+  }
   const child = spawn("pnpm", args, {
     cwd: project,
     detached: group,
     stdio: "inherit",
-    env: { ...process.env, HOST: "127.0.0.1", PORT: String(port) },
+    env,
   });
   const exited = once(child, "exit");
-  const origin = `http://127.0.0.1:${port}`;
   try {
     const deadline = Date.now() + 60_000;
     while (Date.now() < deadline && child.exitCode === null) {
@@ -59,6 +94,16 @@ async function withServer(script, verify) {
 }
 
 try {
+  let candidate;
+  if (useCandidate) {
+    const packedCore = JSON.parse(
+      execFileSync("pnpm", ["pack", "--ignore-scripts", "--pack-destination", temp, "--json"], {
+        cwd: corePackage,
+        encoding: "utf8",
+      }),
+    );
+    candidate = resolve(temp, packedCore.filename);
+  }
   const packed = JSON.parse(
     execFileSync("npm", ["pack", createPackage, "--ignore-scripts", "--json"], {
       cwd: temp,
@@ -74,54 +119,536 @@ try {
       "--",
       "create-tancommerce",
       "shop",
+      ...(candidate ? ["--core-tarball", candidate] : []),
     ],
     temp,
   );
   assert.match(readFileSync(join(project, ".gitignore"), "utf8"), /\.tanstack-cms\//);
-  run(process.execPath, ["scripts/prepare-cms.mjs"]);
+  if (process.argv.includes("--reuse-cms")) {
+    const preparedCms = resolve(corePackage, "../../.tanstack-cms");
+    const revision = readFileSync(join(preparedCms, "revision"), "utf8").trim();
+    const preparation = readFileSync(join(corePackage, "scripts/prepare-cms.mjs"), "utf8");
+    assert.ok(
+      preparation.includes(`const commit = "${revision}";`),
+      "Prepared CMS revision differs",
+    );
+    cpSync(preparedCms, join(project, ".tanstack-cms"), { recursive: true });
+    process.stdout.write(
+      `Reusing locally prepared CMS ${revision}; this is not a clean preparation test.\n`,
+    );
+  } else {
+    run(process.execPath, ["scripts/prepare-cms.mjs"]);
+  }
   run("pnpm", ["install", "--no-frozen-lockfile"]);
+  if (guestRecovery) {
+    assert.ok(candidate, "Guest recovery verification requires the local candidate");
+    cpSync(
+      join(createPackage, "tests/fixtures/recovery-host.mjs"),
+      join(project, "scripts/recovery-host.mjs"),
+    );
+    const server = join(project, "src/cms.server.ts");
+    writeFileSync(
+      server,
+      `${readFileSync(server, "utf8")}\nimport "../scripts/recovery-host.mjs";\n`,
+    );
+    const checkoutServer = join(project, "src/checkout-server.ts");
+    const source = readFileSync(checkoutServer, "utf8");
+    assert.ok(source.includes("dataDir: options.dataDir,"));
+    writeFileSync(
+      checkoutServer,
+      source.replace(
+        "dataDir: options.dataDir,",
+        `dataDir: options.dataDir,\n    security: { allowedOrigins: ["${recoveryOrigin}"] },`,
+      ),
+    );
+    writeFileSync(clock, "0");
+    writeFileSync(mailFailure, "fail");
+  }
   const expectedVersion = JSON.parse(readFileSync(join(project, "package.json"), "utf8"))
     .dependencies.tancommerce;
   const installedVersion = JSON.parse(
     readFileSync(join(project, "node_modules/tancommerce/package.json"), "utf8"),
   ).version;
-  assert.equal(installedVersion, expectedVersion);
+  if (candidate) {
+    const expected = execFileSync("tar", ["-xOf", candidate, "package/dist/index.mjs"]);
+    const installed = readFileSync(join(project, "node_modules/tancommerce/dist/index.mjs"));
+    assert.equal(
+      digest(installed),
+      digest(expected),
+      "The installed core differs from the candidate",
+    );
+  } else {
+    assert.equal(installedVersion, expectedVersion);
+  }
   run("pnpm", ["run", "seed:demo"]);
+  if (candidate) {
+    cpSync(
+      join(createPackage, "tests/fixtures/privacy-seed.mjs"),
+      join(project, "scripts/privacy-seed.mjs"),
+    );
+    run(process.execPath, ["scripts/privacy-seed.mjs"]);
+  }
 
   await withServer("dev", async (origin, catalog) => {
+    const requestOrigin = guestRecovery ? recoveryOrigin : origin;
     assert.match(catalog, /DEMO-MUG-SAND/);
     assert.match(catalog, /DEMO-MUG-SLATE/);
     assert.match(catalog, /\$24\.00/);
     assert.match(catalog, /In stock/);
     assert.match(catalog, /Out of stock/);
+    let shoppers;
+    let staleQuote;
+    async function operation(name, cookie, input, method = "POST", mode) {
+      const url = new URL(`/api/cms/v1/ops/${name}`, origin);
+      const headers = { cookie, origin: requestOrigin, "content-type": "application/json" };
+      if (mode) {
+        headers["x-cms-read-mode"] = mode;
+      }
+      if (method === "GET") {
+        url.searchParams.set("input", JSON.stringify(input));
+      }
+      return fetch(url, {
+        method,
+        headers,
+        body: method === "POST" ? JSON.stringify(input) : undefined,
+      });
+    }
+    if (candidate) {
+      const checkout = await fetch(`${origin}/checkout`);
+      assert.equal(checkout.status, 200, "The generated checkout route must be available");
+      shoppers = await Promise.all(
+        [0, 1].map(async () => {
+          const response = await fetch(`${origin}/checkout/cart`, {
+            method: "POST",
+            headers: { origin: requestOrigin },
+            body: new URLSearchParams({ variantId: "demo-stoneware-mug-sand" }),
+            redirect: "manual",
+          });
+          assert.equal(response.status, 303);
+          const cookie = response.headers.get("set-cookie");
+          assert.ok(cookie, "Adding to cart must set a shopper session");
+          return cookie.split(";")[0];
+        }),
+      );
+      const quote = await operation("tancommerceGetCheckoutQuote", shoppers[0], {}, "GET");
+      assert.equal(quote.status, 200);
+      const body = await quote.json();
+      assert.equal(body.result.payableAmount, 2400);
+      staleQuote = body.result.version;
+
+      const guest = "cms_mock_role=unauthenticated";
+      const owner = `${shoppers[0]}; ${guest}`;
+      const other = `${shoppers[1]}; cms_mock_role=customer`;
+      const staff = "cms_mock_role=admin";
+      const anonymousCart = await operation("tancommerceGetCart", guest, {}, "GET");
+      assert.equal(anonymousCart.status, 401);
+      const ownedCart = await operation("tancommerceGetCart", owner, {}, "GET");
+      assert.equal(ownedCart.status, 200);
+      assert.equal((await ownedCart.json()).result.items[0].quantity, 1);
+      const changeOther = await operation("tancommerceSetCartItem", other, {
+        variantId: "demo-stoneware-mug-sand",
+        quantity: 2,
+      });
+      assert.equal(changeOther.status, 200);
+      const ownerAfter = await operation("tancommerceGetCart", owner, {}, "GET");
+      assert.equal((await ownerAfter.json()).result.items[0].quantity, 1);
+      const resetOther = await operation("tancommerceSetCartItem", other, {
+        variantId: "demo-stoneware-mug-sand",
+        quantity: 1,
+      });
+      assert.equal(resetOther.status, 200);
+
+      for (const cookie of [guest, owner, other]) {
+        for (const collection of ["cart", "order"]) {
+          const id = `privacy-${collection}-probe`;
+          const read = await operation("get", cookie, { collection, id }, "GET", "edit");
+          assert.equal(read.status, 200);
+          assert.equal((await read.json()).result, null, `${collection} get must stay private`);
+          const list = await operation("list", cookie, { collection }, "GET", "edit");
+          assert.equal(list.status, 200);
+          const listed = (await list.json()).result;
+          assert.deepEqual(listed.items, [], `${collection} list must stay private`);
+          assert.equal(listed.total, 0);
+          const write = await operation("save", cookie, {
+            collection,
+            id,
+            doc: { published: true },
+            publish: true,
+          });
+          assert.ok([401, 403].includes(write.status), `${collection} writes must be denied`);
+        }
+        const denied = await operation(
+          "tancommerceListCheckoutRecovery",
+          cookie,
+          { kind: "fulfillment" },
+          "GET",
+        );
+        assert.ok([401, 403].includes(denied.status), "Non-staff recovery access must be denied");
+      }
+      const staffRecovery = await operation(
+        "tancommerceListCheckoutRecovery",
+        staff,
+        { kind: "fulfillment" },
+        "GET",
+      );
+      assert.equal(staffRecovery.status, 200);
+      const staffItems = (await staffRecovery.json()).result.items;
+      assert.ok(staffItems.some((item) => item.orderId === "privacy-order-probe"));
+      const staffCart = await operation(
+        "get",
+        staff,
+        { collection: "cart", id: "privacy-cart-probe" },
+        "GET",
+        "edit",
+      );
+      assert.equal(
+        (await staffCart.json()).result,
+        null,
+        "Private carts stay hidden from CMS staff",
+      );
+      const staffCartList = await operation("list", staff, { collection: "cart" }, "GET", "edit");
+      assert.deepEqual((await staffCartList.json()).result.items, []);
+      const staffOrder = await operation(
+        "get",
+        staff,
+        { collection: "order", id: "privacy-order-probe" },
+        "GET",
+        "edit",
+      );
+      assert.equal(staffOrder.status, 200);
+      assert.equal((await staffOrder.json()).result?.id, "privacy-order-probe");
+      const staffOrderList = await operation("list", staff, { collection: "order" }, "GET", "edit");
+      assert.ok(
+        (await staffOrderList.json()).result.items.some(
+          (item) => item.id === "privacy-order-probe",
+        ),
+      );
+      const editorRecovery = await operation(
+        "tancommerceListCheckoutRecovery",
+        "cms_mock_role=editor",
+        { kind: "fulfillment" },
+        "GET",
+      );
+      assert.equal(editorRecovery.status, 403, "Unapproved staff recovery access must be denied");
+      for (const collection of ["cart", "order"]) {
+        const write = await operation("save", staff, {
+          collection,
+          id: `privacy-${collection}-probe`,
+          doc: { published: true },
+          publish: true,
+        });
+        assert.equal(write.status, 403, "Generic staff writes to commerce records must be denied");
+      }
+    }
     const admin = await fetch(`${origin}/admin/content`);
     assert.equal(admin.status, 200);
 
     const save = await fetch(`${origin}/api/cms/v1/ops/save`, {
       method: "POST",
-      headers: { "content-type": "application/json", origin },
+      headers: { "content-type": "application/json", origin: requestOrigin },
       body: JSON.stringify({
         collection: "product_variant",
         id: "demo-stoneware-mug-sand",
-        doc: { priceCents: 2900, published: true },
+        doc: candidate
+          ? { priceCents: 2900, published: true, inventory: 1 }
+          : { priceCents: 2900, published: true },
         publish: true,
       }),
     });
     const result = await save.text();
     assert.equal(save.status, 200, result);
     assert.equal(JSON.parse(result).result.doc.priceCents, 2900);
+    if (candidate) {
+      const stale = await operation("tancommerceConfirmCheckout", shoppers[0], {
+        quoteVersion: staleQuote,
+        requestId: randomUUID(),
+      });
+      assert.equal(stale.status, 409, "A changed price must require a fresh review");
+      const reviews = await Promise.all(
+        shoppers.map(async (cookie) => {
+          const response = await operation("tancommerceGetCheckoutQuote", cookie, {}, "GET");
+          assert.equal(response.status, 200);
+          const body = await response.json();
+          assert.equal(body.result.payableAmount, 2900);
+          return body.result.version;
+        }),
+      );
+      const confirmations = await Promise.all(
+        shoppers.map((cookie, index) =>
+          operation("tancommerceConfirmCheckout", cookie, {
+            quoteVersion: reviews[index],
+            requestId: randomUUID(),
+          }),
+        ),
+      );
+      assert.deepEqual(
+        confirmations.map((response) => response.status).sort((a, b) => a - b),
+        [200, 409],
+        "Only one shopper may reserve the last unit",
+      );
+      const winner = confirmations.findIndex((response) => response.status === 200);
+      const confirmed = await confirmations[winner].json();
+      const winnerCookie = `${shoppers[winner]}; cms_mock_role=unauthenticated`;
+      const ownedStatus = await operation(
+        "tancommerceGetCheckoutStatus",
+        winnerCookie,
+        { checkoutId: confirmed.result.id },
+        "GET",
+      );
+      assert.equal(ownedStatus.status, 200, "The owning shopper can read checkout status");
+      const loserCookie = `${shoppers[1 - winner]}; cms_mock_role=customer`;
+      const deniedStatus = await operation(
+        "tancommerceGetCheckoutStatus",
+        loserCookie,
+        { checkoutId: confirmed.result.id },
+        "GET",
+      );
+      assert.equal(deniedStatus.status, 404, "Another shopper cannot access checkout status");
+      const anonymousStatus = await operation(
+        "tancommerceGetCheckoutStatus",
+        "cms_mock_role=unauthenticated",
+        { checkoutId: confirmed.result.id },
+        "GET",
+      );
+      assert.equal(anonymousStatus.status, 401);
+      const start = async () => {
+        const response = await operation("tancommerceStartCheckout", shoppers[winner], {
+          checkoutId: confirmed.result.id,
+        });
+        const body = await response.json();
+        assert.equal(response.status, 200, JSON.stringify(body));
+        return body.result;
+      };
+      const firstSession = await start();
+      const retriedSession = await start();
+      assert.deepEqual(retriedSession, firstSession, "Checkout retries must reuse the session");
+      if (latePayment) {
+        const stockAdjustment = await operation("save", "cms_mock_role=admin", {
+          collection: "product_variant",
+          id: "demo-stoneware-mug-sand",
+          doc: { inventory: 0, published: true },
+          publish: true,
+        });
+        assert.equal(stockAdjustment.status, 200, "Staff can adjust stock before payment settles");
+      }
+      const payload = JSON.stringify({
+        id: "evt_generatedsettlement",
+        type: "checkout.session.completed",
+        livemode: false,
+        data: {
+          object: {
+            object: "checkout.session",
+            id: "cs_test_generatedfixture",
+            mode: "payment",
+            metadata: { checkoutAttemptId: confirmed.result.id },
+            payment_status: "paid",
+            payment_intent: "pi_generatedfixture",
+            amount_total: 2900,
+            currency: "usd",
+          },
+        },
+      });
+      const timestamp = Math.floor(Date.now() / 1000);
+      const signature = createHmac("sha256", "whsec_generated_fixture")
+        .update(`${timestamp}.${payload}`)
+        .digest("hex");
+      const invalid = await fetch(`${origin}/api/stripe/webhook`, {
+        method: "POST",
+        headers: { "stripe-signature": `t=${timestamp},v1=${"0".repeat(64)}` },
+        body: payload,
+      });
+      assert.equal(invalid.status, 400, "An invalid webhook signature must be rejected");
+      const stillPending = await operation(
+        "tancommerceGetCheckoutStatus",
+        winnerCookie,
+        { checkoutId: confirmed.result.id },
+        "GET",
+      );
+      assert.equal((await stillPending.json()).result.paymentStatus, "pending");
+      const deliver = () =>
+        fetch(`${origin}/api/stripe/webhook`, {
+          method: "POST",
+          headers: { "stripe-signature": `t=${timestamp},v1=${signature}` },
+          body: payload,
+        });
+      const interrupted = await deliver();
+      assert.equal(interrupted.status, 503, "An interrupted settlement must remain retryable");
+      const afterInterruption = await operation(
+        "tancommerceGetCheckoutStatus",
+        winnerCookie,
+        { checkoutId: confirmed.result.id },
+        "GET",
+      );
+      assert.equal((await afterInterruption.json()).result.paymentStatus, "pending");
+      const deliveries = await Promise.all([deliver(), deliver()]);
+      assert.deepEqual(
+        deliveries.map((response) => response.status),
+        [204, 204],
+        "Concurrent valid deliveries must converge",
+      );
+      assert.equal((await deliver()).status, 204, "A later replay must remain successful");
+      const paid = await operation(
+        "tancommerceGetCheckoutStatus",
+        winnerCookie,
+        { checkoutId: confirmed.result.id },
+        "GET",
+      );
+      assert.equal(paid.status, 200);
+      const paidResult = (await paid.json()).result;
+      assert.equal(paidResult.paymentStatus, "paid");
+      assert.equal(paidResult.fulfillmentStatus, latePayment ? "exception" : "ready");
+      if (latePayment) {
+        const recovery = await operation(
+          "tancommerceListCheckoutRecovery",
+          "cms_mock_role=admin",
+          { kind: "fulfillment" },
+          "GET",
+        );
+        assert.equal(recovery.status, 200);
+        assert.ok(
+          (await recovery.json()).result.items.some(
+            (item) =>
+              item.orderId === confirmed.result.id && item.fulfillmentStatus === "exception",
+          ),
+          "Staff must see the unfulfillable paid order",
+        );
+      }
+      const otherPaid = await operation(
+        "tancommerceGetCheckoutStatus",
+        loserCookie,
+        { checkoutId: confirmed.result.id },
+        "GET",
+      );
+      assert.equal(otherPaid.status, 404);
+      const anonymousPaid = await operation(
+        "tancommerceGetCheckoutStatus",
+        "cms_mock_role=unauthenticated",
+        { checkoutId: confirmed.result.id },
+        "GET",
+      );
+      assert.equal(anonymousPaid.status, 401);
+      const inventoryAfter = await operation(
+        "get",
+        "cms_mock_role=admin",
+        { collection: "product_variant", id: "demo-stoneware-mug-sand" },
+        "GET",
+        "edit",
+      );
+      assert.equal((await inventoryAfter.json()).result.doc.inventory, 0);
+      if (guestRecovery) {
+        async function recoveryPost(path, input) {
+          return fetch(`${origin}/checkout/recovery/${path}`, {
+            method: "POST",
+            headers: { origin: requestOrigin, "content-type": "application/json" },
+            body: JSON.stringify(input),
+            redirect: "manual",
+          });
+        }
+        async function mailEntries(predicate) {
+          const deadline = Date.now() + 15_000;
+          while (Date.now() < deadline) {
+            const entries = existsSync(mailbox)
+              ? readFileSync(mailbox, "utf8")
+                  .trim()
+                  .split("\n")
+                  .filter(Boolean)
+                  .map((line) => JSON.parse(line))
+              : [];
+            if (predicate(entries)) {
+              return entries;
+            }
+            await delay(100);
+          }
+          throw new Error("The expected captured recovery email did not arrive");
+        }
+        const requests = await Promise.all([
+          recoveryPost("request", {
+            orderReference: confirmed.result.id,
+            email: "shopper@example.test",
+          }),
+          recoveryPost("request", {
+            orderReference: confirmed.result.id,
+            email: "wrong@example.test",
+          }),
+          recoveryPost("request", {
+            orderReference: "missing-order",
+            email: "shopper@example.test",
+          }),
+        ]);
+        assert.deepEqual(
+          requests.map((response) => response.status),
+          [202, 202, 202],
+        );
+        assert.equal(
+          new Set(await Promise.all(requests.map((response) => response.text()))).size,
+          1,
+        );
+        await mailEntries((entries) => entries.some((entry) => entry.failing));
+        rmSync(mailFailure);
+        writeFileSync(clock, "60000");
+        const sent = await mailEntries((entries) => entries.some((entry) => !entry.failing));
+        const delivered = sent.filter((entry) => !entry.failing);
+        assert.equal(delivered.length, 1);
+        assert.equal(delivered[0].to, "shopper@example.test");
+        const token = delivered[0].text.match(/#([A-Za-z0-9_-]{43})/)?.[1];
+        assert.ok(token, "The captured mail must contain the scoped recovery token");
+        const claims = await Promise.all([
+          recoveryPost("redeem", { token }),
+          recoveryPost("redeem", { token }),
+        ]);
+        const successes = claims.filter((response) => response.status === 303);
+        assert.equal(successes.length, 1, "A recovery link must be single-use under concurrency");
+        const grant = successes[0].headers.get("set-cookie");
+        assert.match(grant, /Secure/);
+        assert.match(grant, /HttpOnly/);
+        const order = await fetch(`${origin}/checkout/recovery/order?orderReference=other`, {
+          headers: { cookie: grant.split(";")[0] },
+        });
+        assert.equal(order.status, 200);
+        const recoveredPage = await order.text();
+        assert.ok(recoveredPage.includes(confirmed.result.id));
+        assert.ok(!recoveredPage.includes("privacy-order-probe"));
+        writeFileSync(clock, String(31 * 60_000));
+        const expiredGrant = await fetch(`${origin}/checkout/recovery/order`, {
+          headers: { cookie: grant.split(";")[0] },
+        });
+        assert.equal(expiredGrant.status, 200);
+        const expiredPage = await expiredGrant.text();
+        assert.ok(expiredPage.includes("No recovered order is available."));
+        assert.ok(!expiredPage.includes(confirmed.result.id));
+        const newRequest = await recoveryPost("request", {
+          orderReference: confirmed.result.id,
+          email: "shopper@example.test",
+        });
+        assert.equal(newRequest.status, 202);
+        const secondMail = await mailEntries(
+          (entries) => entries.filter((entry) => !entry.failing).length >= 2,
+        );
+        const secondToken = secondMail
+          .filter((entry) => !entry.failing)
+          .at(-1)
+          .text.match(/#([A-Za-z0-9_-]{43})/)?.[1];
+        assert.ok(secondToken);
+        writeFileSync(clock, String(47 * 60_000));
+        assert.equal((await recoveryPost("redeem", { token: secondToken })).status, 400);
+      }
+    }
     const updated = await (await fetch(origin)).text();
     assert.ok(updated.includes("$29.00"), "The storefront did not show the published price.");
   });
 
   run("pnpm", ["run", "seed:demo"]);
   run("pnpm", ["run", "build"]);
-  await withServer("start", (_origin, catalog) => {
-    assert.match(catalog, /DEMO-MUG-SAND/);
-    assert.match(catalog, /\$29\.00/);
-    assert.doesNotMatch(catalog, /\$24\.00/);
-  });
-  process.stdout.write(`Standalone starter passed with tancommerce@${installedVersion}.\n`);
+  if (!guestRecovery) {
+    await withServer("start", (_origin, catalog) => {
+      assert.match(catalog, /DEMO-MUG-SAND/);
+      assert.match(catalog, /\$29\.00/);
+      assert.doesNotMatch(catalog, /\$24\.00/);
+    });
+  }
+  process.stdout.write(
+    `Standalone starter passed with ${candidate ? "local candidate" : "published"} tancommerce@${installedVersion}.\n`,
+  );
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }

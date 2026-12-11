@@ -5,6 +5,7 @@ import { basename, join, resolve } from "node:path";
 const root = resolve(import.meta.dirname, "../../..");
 const starter = join(root, "packages/starter");
 const output = resolve(import.meta.dirname, "../template");
+const checkoutOutput = resolve(import.meta.dirname, "../template-checkout");
 const manifest = JSON.parse(readFileSync(join(starter, "package.json"), "utf8"));
 const { engines, packageManager } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const { dev, start, test, "seed:demo": seedDemo } = manifest.scripts;
@@ -128,3 +129,33 @@ const standalone = {
 };
 writeFileSync(join(output, "package.json"), `${JSON.stringify(standalone, null, 2)}\n`);
 writeFileSync(join(output, "pnpm-workspace.yaml"), workspace);
+
+// Keep the published-alpha template unchanged until checkout has a compatible release.
+rmSync(checkoutOutput, { recursive: true, force: true });
+mkdirSync(checkoutOutput);
+for (const name of [
+  "src",
+  "scripts",
+  "tests",
+  "components.json",
+  "tsconfig.json",
+  "vite.config.ts",
+  ".env.example",
+]) {
+  cpSync(join(starter, name), join(checkoutOutput, name), {
+    recursive: true,
+    filter: (source) => !["routeTree.gen.ts", ".DS_Store"].includes(basename(source)),
+  });
+}
+cpSync(join(root, "LICENSE"), join(checkoutOutput, "LICENSE"));
+cpSync(join(starter, ".gitignore"), join(checkoutOutput, "gitignore"));
+cpSync(
+  join(import.meta.dirname, "prepare-cms.mjs"),
+  join(checkoutOutput, "scripts/prepare-cms.mjs"),
+);
+writeFileSync(
+  join(checkoutOutput, "README.md"),
+  "# TanCommerce checkout candidate\n\nThis generated app uses the explicitly supplied local checkout candidate. Run `node scripts/prepare-cms.mjs`, `pnpm install`, `pnpm run seed:demo`, and `pnpm run dev`. Configure the server-only values in `.env.example` before checkout. This candidate is single-tenant and is not a published release.\n",
+);
+writeFileSync(join(checkoutOutput, "package.json"), `${JSON.stringify(standalone, null, 2)}\n`);
+writeFileSync(join(checkoutOutput, "pnpm-workspace.yaml"), workspace);
