@@ -36,11 +36,33 @@ export type CartItem = {
 };
 
 import type { createTancommerceDefinition } from "./plugin/definition.ts";
+import type { CmsSession } from "@tanstack/cms-core";
 
 /** Resolve a stable, namespaced shopper or guest identity from host-verified credentials. */
 export type ResolveCartOwner = (request: Request) => string | null | Promise<string | null>;
 
 export type Cart = { items: Array<CartItem>; currency: string | null };
+
+export type CheckoutAdjustments = {
+  shipping: number;
+  discount: number;
+  tax: number;
+  shippingMethodId?: string;
+};
+
+export type StripeCheckoutOptions = {
+  successUrl: string;
+  cancelUrl: string;
+  /** Return null when a configured adjustment or selected shipping method is unavailable. */
+  resolveAdjustments?: (input: {
+    request: Request;
+    items: ReadonlyArray<Readonly<CartItem>>;
+    currency: string;
+    subtotal: number;
+  }) => CheckoutAdjustments | null | Promise<CheckoutAdjustments | null>;
+};
+
+export type GuestOrderRecoveryOptions = { origin: string; lookupKey: string };
 
 export type CheckoutQuote = {
   /** Identifies the cart revision and catalog prices the shopper saw. */
@@ -49,6 +71,8 @@ export type CheckoutQuote = {
   items: Array<CartItem & { lineSubtotal: number }>;
   /** Merchandise subtotal in minor units, before tax, shipping, and discounts. */
   subtotal: number;
+  adjustments: CheckoutAdjustments;
+  payableAmount: number;
   priceChanges: Array<{
     variantId: string;
     previous: { unitAmount: number; currency: string };
@@ -64,7 +88,10 @@ export type ConfirmedCheckout = {
   subtotal: number;
   /** ISO timestamp when the stock hold expires. */
   expiresAt: string;
-};
+} & (
+  | Pick<CheckoutQuote, "adjustments" | "payableAmount">
+  | { adjustments?: never; payableAmount?: never }
+);
 
 export type TanCommerceOptions = {
   /**
@@ -76,4 +103,14 @@ export type TanCommerceOptions = {
   definition?: ReturnType<typeof createTancommerceDefinition>;
   /** Required when the supplied build-time definition enables cart operations. */
   resolveCartOwner?: ResolveCartOwner;
+  resolveShopperKind?: (
+    request: Request,
+  ) => "guest" | "account" | undefined | Promise<"guest" | "account" | undefined>;
+  authorizeCheckoutRecovery?: (
+    session: CmsSession,
+    request?: Request,
+  ) => boolean | Promise<boolean>;
+  /** Server-side URLs and optional adjustments for Stripe-hosted checkout. */
+  stripeCheckout?: StripeCheckoutOptions;
+  guestOrderRecovery?: GuestOrderRecoveryOptions;
 };

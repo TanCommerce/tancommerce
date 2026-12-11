@@ -1,11 +1,28 @@
 import { createHash } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
+import { z } from "zod";
 import { loadCatalogSelection, readOwnedCart } from "./cart-store.ts";
-import type { CheckoutQuote } from "./types.ts";
+import type { CheckoutQuote, StripeCheckoutOptions } from "./types.ts";
 
-export async function getCheckoutQuote(name: string, owner: string): Promise<CheckoutQuote> {
+export const checkoutAdjustmentsSchema = z.object({
+  shipping: z.int().nonnegative(),
+  discount: z.int().nonnegative(),
+  tax: z.int().nonnegative(),
+  shippingMethodId: z.string().min(1).optional(),
+});
+
+export type CheckoutPricing = {
+  request: Request;
+  resolveAdjustments?: StripeCheckoutOptions["resolveAdjustments"];
+};
+
+export async function getCheckoutQuote(
+  name: string,
+  owner: string,
+  pricing: CheckoutPricing,
+): Promise<CheckoutQuote> {
   const cart = await readOwnedCart(name, owner);
-  const { quote } = await priceCheckoutCart(name, owner, cart);
+  const { quote } = await priceCheckoutCart(name, owner, cart, pricing);
   return quote;
 }
 
@@ -13,6 +30,7 @@ export async function priceCheckoutCart(
   name: string,
   owner: string,
   cart: Awaited<ReturnType<typeof readOwnedCart>>,
+  { request, resolveAdjustments }: CheckoutPricing,
 ): Promise<{ quote: CheckoutQuote; inventory: Map<string, number> }> {
   const selections = await Promise.all(
     cart.items.map(({ variantId, quantity }) => loadCatalogSelection(variantId, quantity)),
@@ -49,11 +67,39 @@ export async function priceCheckoutCart(
     }
   }
 
+  const computed = resolveAdjustments
+    ? await resolveAdjustments({
+        request,
+        items: items.map((item) => ({ ...item })),
+        currency,
+        subtotal,
+      })
+    : { shipping: 0, discount: 0, tax: 0 };
+  const parsed = checkoutAdjustmentsSchema.safeParse(computed);
+  if (!parsed.success) {
+    throw new CmsError(
+      "Review your checkout options and select an available shipping method.",
+      "CONFLICT",
+      {
+        reason: "ADJUSTMENTS_UNAVAILABLE",
+      },
+    );
+  }
+  const adjustments = parsed.data;
+  const payableAmount = Number(
+    BigInt(subtotal) +
+      BigInt(adjustments.shipping) -
+      BigInt(adjustments.discount) +
+      BigInt(adjustments.tax),
+  );
+  if (!Number.isSafeInteger(payableAmount) || payableAmount <= 0) {
+    throw new CmsError("The payable checkout amount is invalid.", "CONFLICT");
+  }
   const version = createHash("sha256")
-    .update(JSON.stringify([name, owner, cart.revision, items]))
+    .update(JSON.stringify([name, owner, cart.revision, items, adjustments, payableAmount]))
     .digest("hex");
   return {
-    quote: { version, currency, items, subtotal, priceChanges },
+    quote: { version, currency, items, subtotal, priceChanges, adjustments, payableAmount },
     inventory: new Map(selections.map(({ item, inventory }) => [item.variantId, inventory])),
   };
 }
