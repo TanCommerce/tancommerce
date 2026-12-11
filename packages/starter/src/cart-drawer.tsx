@@ -76,7 +76,7 @@ export function CartDrawer({ products }: { products: Array<Product> }) {
             />
           }
         >
-          <ShoppingBagIcon aria-hidden="true" /> Cart ({count})
+          <ShoppingBagIcon data-icon="inline-start" aria-hidden="true" /> Cart ({count})
         </SheetTrigger>
         <SheetContent aria-label="Your cart">
           <SheetHeader>
