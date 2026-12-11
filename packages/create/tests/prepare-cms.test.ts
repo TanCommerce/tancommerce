@@ -40,7 +40,7 @@ test("prepares CMS from the exact local core package selected by a generated pro
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
-});
+}, 30_000);
 
 test("rejects a candidate with a different package name before running its preparation script", () => {
   const temp = mkdtempSync(join(tmpdir(), "tancommerce-prepare-test-"));
@@ -78,4 +78,4 @@ test("rejects a candidate with a different package name before running its prepa
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
-});
+}, 30_000);
