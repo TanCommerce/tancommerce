@@ -86,7 +86,7 @@ stock. Complete the order access portion of US1 scenario 2 with T018 when persis
 - [ ] T011 [US1] Expose the payable review and revalidate confirmation through the owner-bound CMS operations in `packages/core/src/cart.ts` using `specs/001-checkout-reliability/contracts/checkout-quote.md`.
 - [ ] T012 [US1] Show the authoritative payable review and price changes before confirmation in `packages/starter/src/routes/checkout.tsx`. Wire the route into the starter through `packages/starter/vite.config.ts` and keep its checkout rendering on the installed plugin's API.
 
-- [ ] T051 [US1] Cover confirmation-time guest and account classification derived from the verified host session in `packages/core/tests/cart.test.ts`, including rejection of client-supplied classification. Pair each failing public-operation test with the corresponding change in T010 before starting paid-order settlement.
+- [x] T051 [US1] Cover confirmation-time guest and account classification derived from the verified host session in `packages/core/tests/cart.test.ts`, including rejection of client-supplied classification. Pair each failing public-operation test with the corresponding change in T010 before starting paid-order settlement.
 
 ### Guest order recovery for User Story 1
 
