@@ -10,13 +10,35 @@ TanCommerce is an independent commerce plugin for TanStack CMS. It builds on the
 
 ## The starter
 
-The local reference app combines a catalog with the CMS admin. These screenshots show the current starter with demo data; the checkout screenshot shows an empty cart.
+The local reference app combines a catalog, shopper checkout and the CMS admin. These screenshots use demo data. The hosted payment is in Stripe test mode, and guest recovery uses captured test mail; no live payment or email was sent. Click a screenshot to open it at full size.
 
-![Starter catalog with demo products, prices and availability](docs-site/screenshots/catalog.jpg)
+### Shopping and payment
 
-| Checkout                                                           | Guest order recovery                                             |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| ![Checkout with an empty cart](docs-site/screenshots/checkout.jpg) | ![Guest order recovery form](docs-site/screenshots/recovery.jpg) |
+| Storefront                                                                                                                  | Catalog                                                                                                                                   |
+| --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| [![Storefront home with the featured collection](docs-site/screenshots/catalog.png)](docs-site/screenshots/catalog.png)     | [![Published products, prices and availability](docs-site/screenshots/catalog-products.png)](docs-site/screenshots/catalog-products.png)  |
+| Product detail                                                                                                              | Cart                                                                                                                                      |
+| [![Product details and variants](docs-site/screenshots/product.png)](docs-site/screenshots/product.png)                     | [![Cart drawer with a demo product](docs-site/screenshots/cart.png)](docs-site/screenshots/cart.png)                                      |
+| Empty checkout                                                                                                              | Checkout review                                                                                                                           |
+| [![Checkout without an available cart](docs-site/screenshots/checkout-empty.png)](docs-site/screenshots/checkout-empty.png) | [![Checkout review with product image, total and email](docs-site/screenshots/checkout.png)](docs-site/screenshots/checkout.png)          |
+| Stripe checkout in test mode                                                                                                | Order status                                                                                                                              |
+| [![Stripe-hosted test payment form](docs-site/screenshots/stripe-checkout.png)](docs-site/screenshots/stripe-checkout.png)  | [![Successful test payment and order status](docs-site/screenshots/order-confirmation.png)](docs-site/screenshots/order-confirmation.png) |
+
+### Guest order recovery
+
+| Request a recovery link                                                                                                   | Open a recovery link                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| [![Guest order recovery request](docs-site/screenshots/recovery.png)](docs-site/screenshots/recovery.png)                 | [![Recovery link confirmation](docs-site/screenshots/recovery-link.png)](docs-site/screenshots/recovery-link.png)               |
+| Recovered order                                                                                                           | No recovered order                                                                                                              |
+| [![Paid demo order after recovery](docs-site/screenshots/recovered-order.png)](docs-site/screenshots/recovered-order.png) | [![Recovery without a valid order grant](docs-site/screenshots/recovered-empty.png)](docs-site/screenshots/recovered-empty.png) |
+
+### Merchant screens
+
+| CMS collections                                                                                                              | Product variant                                                                                                                   |
+| ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| [![CMS products, variants and demo order](docs-site/screenshots/admin-catalog.png)](docs-site/screenshots/admin-catalog.png) | [![Product variant price and inventory editor](docs-site/screenshots/admin-variant.png)](docs-site/screenshots/admin-variant.png) |
+
+[![Staff checkout recovery screen](docs-site/screenshots/admin-recovery.png)](docs-site/screenshots/admin-recovery.png)
 
 For the catalog alpha, see the [installation guide](packages/core/README.md#install-the-alpha). To run the local reference app, see the [starter guide](packages/starter/README.md). The [scaffold CLI](packages/create/README.md) is available from a local build and is pending its first release.
 

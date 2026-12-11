@@ -44,9 +44,10 @@
             <span></span><span></span><span></span><small>Starter / catalog</small>
           </div>
           <img
-            src="screenshots/catalog.jpg"
-            width="1280"
-            height="720"
+            src="screenshots/catalog.png"
+            width="1440"
+            height="1000"
+            fetchpriority="high"
             alt="TanCommerce starter catalog with demo products and availability"
           />
         </figure>
@@ -82,42 +83,208 @@
             <h2>See the starter in action.</h2>
           </div>
           <p>
-            These are real screenshots from the local TanStack Start starter, using demo catalog
-            data. The starter is a reference app, not a hosted storefront.
+            These screenshots show the local reference app with demo data. Payment uses Stripe test
+            mode; guest recovery uses captured test mail. No live payment or email was sent. Select
+            an image to view it at full size.
           </p>
         </div>
+        <h3 class="gallery-heading">Shopping and payment</h3>
         <div class="gallery">
           <figure>
-            <img
-              loading="lazy"
-              src="screenshots/catalog.jpg"
-              width="1280"
-              height="720"
-              alt="Demo catalog listing products, prices, and availability"
-            />
-            <figcaption>
-              <b>01 / Catalog</b><span>Products, variants &amp; availability</span>
-            </figcaption>
+            <a href="screenshots/catalog.png" aria-label="Open full-size screenshot: Storefront"
+              ><img
+                loading="lazy"
+                src="screenshots/catalog.png"
+                width="1440"
+                height="1000"
+                alt="Ceramic Studio storefront and featured collection"
+            /></a>
+            <figcaption><b>Storefront</b></figcaption>
           </figure>
           <figure>
-            <img
-              loading="lazy"
-              src="screenshots/checkout.jpg"
-              width="1280"
-              height="720"
-              alt="Checkout page with an empty cart"
-            />
-            <figcaption><b>02 / Checkout</b><span>Empty cart state</span></figcaption>
+            <a
+              href="screenshots/catalog-products.png"
+              aria-label="Open full-size screenshot: Catalog"
+              ><img
+                loading="lazy"
+                src="screenshots/catalog-products.png"
+                width="1440"
+                height="1000"
+                alt="Published products, prices and availability"
+            /></a>
+            <figcaption><b>Catalog</b></figcaption>
           </figure>
           <figure>
-            <img
-              loading="lazy"
-              src="screenshots/recovery.jpg"
-              width="1280"
-              height="720"
-              alt="Guest order recovery form"
-            />
-            <figcaption><b>03 / Recovery</b><span>Guest order recovery</span></figcaption>
+            <a href="screenshots/product.png" aria-label="Open full-size screenshot: Product detail"
+              ><img
+                loading="lazy"
+                src="screenshots/product.png"
+                width="1440"
+                height="1000"
+                alt="Product image, variants and quantity"
+            /></a>
+            <figcaption><b>Product detail</b></figcaption>
+          </figure>
+          <figure>
+            <a href="screenshots/cart.png" aria-label="Open full-size screenshot: Cart"
+              ><img
+                loading="lazy"
+                src="screenshots/cart.png"
+                width="1440"
+                height="1000"
+                alt="Cart drawer with a demo product"
+            /></a>
+            <figcaption><b>Cart</b></figcaption>
+          </figure>
+          <figure>
+            <a
+              href="screenshots/checkout-empty.png"
+              aria-label="Open full-size screenshot: Empty checkout"
+              ><img
+                loading="lazy"
+                src="screenshots/checkout-empty.png"
+                width="1440"
+                height="1000"
+                alt="Checkout before a cart is available"
+            /></a>
+            <figcaption><b>Empty checkout</b></figcaption>
+          </figure>
+          <figure>
+            <a
+              href="screenshots/checkout.png"
+              aria-label="Open full-size screenshot: Checkout review"
+              ><img
+                loading="lazy"
+                src="screenshots/checkout.png"
+                width="1440"
+                height="1000"
+                alt="Order summary, product image, total and email"
+            /></a>
+            <figcaption><b>Checkout review</b></figcaption>
+          </figure>
+          <figure>
+            <a
+              href="screenshots/stripe-checkout.png"
+              aria-label="Open full-size screenshot: Stripe checkout"
+              ><img
+                class="gallery-portrait"
+                loading="lazy"
+                src="screenshots/stripe-checkout.png"
+                width="380"
+                height="938"
+                alt="Stripe-hosted payment form in test mode"
+            /></a>
+            <figcaption><b>Stripe checkout</b></figcaption>
+          </figure>
+          <figure>
+            <a
+              href="screenshots/order-confirmation.png"
+              aria-label="Open full-size screenshot: Order status"
+              ><img
+                loading="lazy"
+                src="screenshots/order-confirmation.png"
+                width="1440"
+                height="1000"
+                alt="Successful test payment and order status"
+            /></a>
+            <figcaption><b>Order status</b></figcaption>
+          </figure>
+        </div>
+        <h3 class="gallery-heading">Order recovery</h3>
+        <div class="gallery">
+          <figure>
+            <a
+              href="screenshots/recovery.png"
+              aria-label="Open full-size screenshot: Recovery request"
+              ><img
+                loading="lazy"
+                src="screenshots/recovery.png"
+                width="1440"
+                height="1000"
+                alt="Request a guest order recovery link"
+            /></a>
+            <figcaption><b>Recovery request</b></figcaption>
+          </figure>
+          <figure>
+            <a
+              href="screenshots/recovery-link.png"
+              aria-label="Open full-size screenshot: Recovery link"
+              ><img
+                loading="lazy"
+                src="screenshots/recovery-link.png"
+                width="1440"
+                height="1000"
+                alt="Confirm opening a guest recovery link"
+            /></a>
+            <figcaption><b>Recovery link</b></figcaption>
+          </figure>
+          <figure>
+            <a
+              href="screenshots/recovered-order.png"
+              aria-label="Open full-size screenshot: Recovered order"
+              ><img
+                loading="lazy"
+                src="screenshots/recovered-order.png"
+                width="1440"
+                height="1000"
+                alt="Paid demo order after recovery"
+            /></a>
+            <figcaption><b>Recovered order</b></figcaption>
+          </figure>
+          <figure>
+            <a
+              href="screenshots/recovered-empty.png"
+              aria-label="Open full-size screenshot: No recovered order"
+              ><img
+                loading="lazy"
+                src="screenshots/recovered-empty.png"
+                width="1440"
+                height="1000"
+                alt="Recovery without a valid order grant"
+            /></a>
+            <figcaption><b>No recovered order</b></figcaption>
+          </figure>
+        </div>
+        <h3 class="gallery-heading">Merchant screens</h3>
+        <div class="gallery">
+          <figure>
+            <a
+              href="screenshots/admin-catalog.png"
+              aria-label="Open full-size screenshot: CMS collections"
+              ><img
+                loading="lazy"
+                src="screenshots/admin-catalog.png"
+                width="1440"
+                height="1000"
+                alt="Products, variants and a demo order in CMS admin"
+            /></a>
+            <figcaption><b>CMS collections</b></figcaption>
+          </figure>
+          <figure>
+            <a
+              href="screenshots/admin-variant.png"
+              aria-label="Open full-size screenshot: Variant editor"
+              ><img
+                loading="lazy"
+                src="screenshots/admin-variant.png"
+                width="1440"
+                height="1000"
+                alt="Edit a product variant, price and inventory"
+            /></a>
+            <figcaption><b>Variant editor</b></figcaption>
+          </figure>
+          <figure>
+            <a
+              href="screenshots/admin-recovery.png"
+              aria-label="Open full-size screenshot: Staff recovery"
+              ><img
+                loading="lazy"
+                src="screenshots/admin-recovery.png"
+                width="1440"
+                height="1000"
+                alt="Checkout recovery screen with no recovery targets"
+            /></a>
+            <figcaption><b>Staff recovery</b></figcaption>
           </figure>
         </div>
       </section>
