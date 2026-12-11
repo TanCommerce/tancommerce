@@ -25,6 +25,7 @@ const stripeRequestSchema = z.object({
     livemode: z.boolean(),
     successUrl: z.url(),
     cancelUrl: z.url(),
+    customerEmail: z.email().max(254).optional(),
   }),
 });
 
@@ -121,6 +122,7 @@ export async function startCheckout(
   owner: string,
   id: string,
   options?: StripeCheckoutOptions,
+  customerEmail?: string,
 ) {
   const storage = await getCheckoutStorage();
   const cartKey = cartId(name, owner);
@@ -142,6 +144,16 @@ export async function startCheckout(
     const reservation = activeReservation(row.doc);
     const existing = readStripeRequest(row.doc);
     if (existing) {
+      if (
+        customerEmail &&
+        existing.stripeSessionOptions.customerEmail &&
+        customerEmail !== existing.stripeSessionOptions.customerEmail
+      ) {
+        throw new CmsError(
+          "This checkout uses a different email. Continue with the original email.",
+          "CONFLICT",
+        );
+      }
       if (
         existing.stripeAccountId !== stripeAccountId ||
         existing.stripeSessionOptions.livemode !== stripe.livemode
@@ -167,6 +179,7 @@ export async function startCheckout(
         livemode: stripe.livemode,
         successUrl: returnUrl(options.successUrl, id, stripe.livemode),
         cancelUrl: returnUrl(options.cancelUrl, id, stripe.livemode),
+        customerEmail,
       },
       expiresAt,
     };
@@ -186,6 +199,7 @@ export async function startCheckout(
           cancelUrl: prepared.stripeSessionOptions.cancelUrl,
           idempotencyKey: prepared.stripeIdempotencyKey,
           expiresAt,
+          customerEmail: prepared.stripeSessionOptions.customerEmail,
         }),
   );
   if (

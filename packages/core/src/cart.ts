@@ -95,11 +95,14 @@ export function createCartOps(
             method: "POST",
             access: "public",
             description: "Start or resume the verified shopper's confirmed Stripe checkout.",
-            input: z.strictObject({ checkoutId: z.string().regex(/^checkout-[a-f0-9]{64}$/) }),
-            async run({ checkoutId }, { request }) {
+            input: z.strictObject({
+              checkoutId: z.string().regex(/^checkout-[a-f0-9]{64}$/),
+              customerEmail: z.string().trim().max(254).pipe(z.email()).optional(),
+            }),
+            async run({ checkoutId, customerEmail }, { request }) {
               const { owner } = await requireOwner(request);
               const { startCheckout } = await import("./checkout-start.ts");
-              return startCheckout(name, owner, checkoutId, stripeCheckout);
+              return startCheckout(name, owner, checkoutId, stripeCheckout, customerEmail);
             },
           }),
           defineOp({

@@ -36,6 +36,9 @@ globalThis.fetch = async (input, init) => {
     if (form.get("line_items[0][price_data][unit_amount]") !== "2900") {
       throw new Error("Stripe was not sent the server-reviewed total");
     }
+    if (form.get("customer_email") !== "shopper@example.test") {
+      throw new Error("Stripe was not sent the shopper email");
+    }
     session = {
       id: "cs_test_generatedfixture",
       mode: form.get("mode"),

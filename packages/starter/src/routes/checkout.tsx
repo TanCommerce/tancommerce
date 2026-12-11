@@ -17,6 +17,9 @@ import {
 } from "../checkout-client.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { CartAction } from "./cart-actions.tsx";
+import { ProductImage } from "../product-image.tsx";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "../components/ui/field.tsx";
+import { Input } from "../components/ui/input.tsx";
 
 const amount = z.int().nonnegative();
 const quote = z.object({
@@ -45,16 +48,19 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
   }
   const { readCatalog } = await import("tancommerce/catalog");
   const products = await readCatalog();
-  const titles = new Map(
+  const productDetails = new Map(
     products.flatMap((product) =>
-      product.variants.map((variant) => [variant.id, product.title] as const),
+      product.variants.map(
+        (variant) => [variant.id, { title: product.title, image: product.image }] as const,
+      ),
     ),
   );
   return {
     ...result,
     items: result.items.map((item) => ({
       ...item,
-      title: titles.get(item.variantId) ?? item.variantId,
+      title: productDetails.get(item.variantId)?.title ?? item.variantId,
+      image: productDetails.get(item.variantId)?.image ?? null,
     })),
   };
 });
@@ -73,6 +79,7 @@ function Checkout() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [confirmedId, setConfirmedId] = useState<string>();
+  const [email, setEmail] = useState("");
   if (!review) {
     return (
       <StoreShell>
@@ -123,7 +130,7 @@ function Checkout() {
       setConfirmedId(checkoutId);
       const payment = await checkoutCommand(
         "tancommerceStartCheckout",
-        { checkoutId },
+        { checkoutId, customerEmail: email.trim() },
         z.object({ url: z.url() }),
       );
       window.location.assign(payment.url);
@@ -152,36 +159,54 @@ function Checkout() {
             <ul className="m-0 flex list-none flex-col gap-5 p-0">
               {review.items.map((item) => (
                 <li key={item.variantId}>
-                  <div className="flex flex-wrap justify-between gap-2">
-                    <strong>{item.title}</strong>
-                    <strong>{money(item.lineSubtotal)}</strong>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    {money(item.unitAmount)} each · {item.variantId}
-                  </p>
-                  <div className="flex flex-wrap items-end gap-3">
-                    <CartAction
-                      variantId={item.variantId}
-                      showQuantity
-                      initialQuantity={item.quantity}
-                      editing
-                    />
-                    <form
-                      method="post"
-                      action="/checkout/cart"
-                      aria-label={`Remove ${item.title} from cart`}
-                    >
-                      <input type="hidden" name="quantity" value="0" />
-                      <Button
-                        variant="ghost"
-                        type="submit"
-                        name="variantId"
-                        value={item.variantId}
-                        aria-label={`Remove ${item.title}`}
-                      >
-                        Remove
-                      </Button>
-                    </form>
+                  <div className="flex items-start gap-4">
+                    {item.image ? (
+                      <ProductImage
+                        src={item.image}
+                        alt=""
+                        width={96}
+                        sizes="96px"
+                        className="size-20 shrink-0 rounded-lg object-cover sm:size-24"
+                      />
+                    ) : (
+                      <div
+                        aria-hidden="true"
+                        className="size-20 shrink-0 rounded-lg bg-muted sm:size-24"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap justify-between gap-2">
+                        <strong>{item.title}</strong>
+                        <strong>{money(item.lineSubtotal)}</strong>
+                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        {money(item.unitAmount)} each · {item.variantId}
+                      </p>
+                      <div className="flex flex-wrap items-end gap-3">
+                        <CartAction
+                          variantId={item.variantId}
+                          showQuantity
+                          initialQuantity={item.quantity}
+                          editing
+                        />
+                        <form
+                          method="post"
+                          action="/checkout/cart"
+                          aria-label={`Remove ${item.title} from cart`}
+                        >
+                          <input type="hidden" name="quantity" value="0" />
+                          <Button
+                            variant="ghost"
+                            type="submit"
+                            name="variantId"
+                            value={item.variantId}
+                            aria-label={`Remove ${item.title}`}
+                          >
+                            Remove
+                          </Button>
+                        </form>
+                      </div>
+                    </div>
                   </div>
                 </li>
               ))}
@@ -217,24 +242,50 @@ function Checkout() {
           </CardContent>
         </Card>
         <form
-          className="flex flex-wrap gap-3"
+          className="flex flex-col items-start gap-4"
           method="post"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
           }}
         >
-          <Button type="submit" disabled={busy} data-agent-confirm="Starts payment for this order">
-            {busy ? "Preparing checkout…" : "Confirm and pay with Stripe"}
-          </Button>
-          <Button
-            variant="outline"
-            type="button"
-            disabled={busy}
-            onClick={() => void router.invalidate()}
-          >
-            Refresh prices
-          </Button>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="checkout-email">Email address</FieldLabel>
+              <Input
+                id="checkout-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                spellCheck={false}
+                required
+                maxLength={254}
+                aria-describedby="checkout-email-description"
+                value={email}
+                onChange={(event) => setEmail(event.currentTarget.value)}
+              />
+              <FieldDescription id="checkout-email-description">
+                This email will be prefilled on the secure Stripe checkout.
+              </FieldDescription>
+            </Field>
+          </FieldGroup>
+          <div className="flex flex-wrap gap-3">
+            <Button
+              type="submit"
+              disabled={busy}
+              data-agent-confirm="Starts payment for this order"
+            >
+              {busy ? "Preparing checkout…" : "Confirm and pay with Stripe"}
+            </Button>
+            <Button
+              variant="outline"
+              type="button"
+              disabled={busy}
+              onClick={() => void router.invalidate()}
+            >
+              Refresh prices
+            </Button>
+          </div>
         </form>
         <p role="status">{notice}</p>
         {notice && confirmedId && (

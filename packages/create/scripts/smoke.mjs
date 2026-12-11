@@ -463,6 +463,7 @@ try {
       const start = async () => {
         const response = await operation("tancommerceStartCheckout", shoppers[winner], {
           checkoutId: confirmed.result.id,
+          customerEmail: "shopper@example.test",
         });
         const body = await response.json();
         assert.equal(response.status, 200, JSON.stringify(body));
