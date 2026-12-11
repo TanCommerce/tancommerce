@@ -99,8 +99,18 @@ reads persisted status, browser navigation preserves an unpaid hold, and explici
 follows the verified Stripe outcome.
 
 The automated suites exercise hosted Session startup and retry, success and definitive decline
-settlement, retryable card failure, and persisted status refresh with controlled provider
-responses. Stripe test-mode hosted success, retryable card failure, and delayed-method decline
-remain unverified because the workspace has no Stripe test credentials or webhook signing secret.
+settlement, retryable card failure, and persisted status refresh with controlled provider responses.
+
+On 11 December 2026, the local starter was exercised against Stripe test mode with CLI webhook
+forwarding. A USD 24.00 test checkout completed and Stripe reported the Session paid; the recovery
+screen recorded its event as processed, and the result page showed the paid order ready for
+fulfillment. A later paid test checkout updated automatically after returning from Stripe.
+A separate insufficient-funds test card was declined; Stripe reported the Session open and unpaid
+with its PaymentIntent requiring a new payment method. The starter showed the checkout as pending
+after returning and after a full page refresh. No actual funds were moved.
+
+The definitive decline scenario for a delayed payment method has not been verified in Stripe test
+mode; its availability in the test account has not been confirmed. The guest-recovery delivery and
+redemption flow described above has not been verified in this Stripe test-mode exercise.
 
 Finish with `vp run ready`.
