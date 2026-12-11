@@ -42,3 +42,33 @@ jobs:
           run-install: false
       - name: Verify workspace and generated starter
         run: sh scripts/verify.sh
+  quantity-rule-concurrency:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: quantity-test
+          POSTGRES_DB: tancommerce_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tancommerce_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
+        with:
+          node-version: 22
+          cache: true
+          run-install: false
+      - run: vp run cms:prepare
+      - run: vp install --frozen-lockfile
+      - run: vp run --filter tancommerce build
+      - name: Verify concurrent rule edits against PostgreSQL
+        env:
+          TANCOMMERCE_TEST_POSTGRES_URL: postgresql://postgres:quantity-test@127.0.0.1:5432/tancommerce_test
+        run: vp run --filter tancommerce test -- min-max-integration.test.ts

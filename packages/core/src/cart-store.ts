@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { validateCommerce } from "./validation.ts";
+import type { CommerceValidationExtension } from "./types.ts";
 import { CmsError } from "@tanstack/cms-core";
 import {
   commitDocument,
@@ -105,6 +107,8 @@ export async function setCartItem(
   owner: string,
   variantId: string,
   quantity: number,
+  request: Request,
+  extensions?: Array<CommerceValidationExtension>,
 ) {
   const id = cartId(name, owner);
   const item = quantity === 0 ? null : (await loadCatalogSelection(variantId, quantity)).item;
@@ -127,6 +131,9 @@ export async function setCartItem(
       }
     }
 
+    if (quantity !== 0) {
+      await validateCommerce(extensions, "cart", items, request);
+    }
     try {
       await commitDocument(
         cartCollection.name,

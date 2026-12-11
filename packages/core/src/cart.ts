@@ -9,7 +9,10 @@ export function createCartOps(
   resolveOwner: ResolveCartOwner,
   checkout = false,
   stripeCheckout?: StripeCheckoutOptions,
-  options: Pick<TanCommerceOptions, "resolveShopperKind" | "authorizeCheckoutRecovery"> = {},
+  options: Pick<
+    TanCommerceOptions,
+    "resolveShopperKind" | "authorizeCheckoutRecovery" | "validationExtensions"
+  > = {},
 ) {
   async function requireOwner(request?: Request) {
     const owner = request && (await resolveOwner(request));
@@ -43,9 +46,16 @@ export function createCartOps(
         quantity: z.int().nonnegative(),
       }),
       async run({ variantId, quantity }, { request }) {
-        const { owner } = await requireOwner(request);
+        const { owner, request: shopperRequest } = await requireOwner(request);
         const { setCartItem } = await import("./cart-store.ts");
-        return setCartItem(name, owner, variantId, quantity);
+        return setCartItem(
+          name,
+          owner,
+          variantId,
+          quantity,
+          shopperRequest,
+          options.validationExtensions,
+        );
       },
     }),
     defineOp({
@@ -60,6 +70,7 @@ export function createCartOps(
         return getCheckoutQuote(name, shopper.owner, {
           request: shopper.request,
           resolveAdjustments: stripeCheckout?.resolveAdjustments,
+          validationExtensions: options.validationExtensions,
         });
       },
     }),
@@ -85,6 +96,7 @@ export function createCartOps(
                 {
                   request: shopper.request,
                   resolveAdjustments: stripeCheckout?.resolveAdjustments,
+                  validationExtensions: options.validationExtensions,
                 },
                 await options.resolveShopperKind?.(shopper.request),
               );

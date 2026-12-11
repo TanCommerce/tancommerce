@@ -124,6 +124,12 @@ export async function confirmCheckout(
       typeof doc.product === "string" ? [doc.product] : [],
     );
     await tx.getDocuments(productCollection.name, productIds);
+    const extensions = [...(pricing.validationExtensions ?? [])].sort((a, b) =>
+      a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+    );
+    for (const extension of extensions) {
+      await extension.lockForCheckout?.(tx);
+    }
     const { quote, inventory } = await priceCheckoutCart(name, owner, cart, pricing);
     if (quote.version !== quoteVersion) {
       throw new CmsError("Your cart or its prices changed. Review the current quote.", "CONFLICT", {
