@@ -29,9 +29,10 @@ content.
 ## Enable checkout
 
 Checkout requires writable CMS PostgreSQL storage with atomic transactions and document locking.
-The starter uses PGlite for local development. For a hosted store, configure
-`createPostgresStorage({ connectionString })` with a PostgreSQL server and retain the host's
-shopper identity resolver and CMS staff authentication.
+The starter uses PGlite when `DATABASE_URL` is unset. For a hosted store, set
+`DATABASE_URL` to a PostgreSQL connection string and `DATABASE_URL_UNPOOLED` to a
+direct connection for schema migrations. The starter will use the CMS PostgreSQL
+adapter. Retain the host's shopper identity resolver and configure CMS staff authentication.
 
 This checkout is single-tenant and supports platform-owned sales. Tenant and seller isolation,
 seller payment allocation, transfers, and refunds need dedicated implementation and verification
@@ -55,6 +56,8 @@ variables; the example file itself does not configure Stripe.
 | Variable                     | Purpose                                                                                          |
 | ---------------------------- | ------------------------------------------------------------------------------------------------ |
 | `TANCOMMERCE_SITE_ORIGIN`    | Canonical storefront origin for Stripe returns and recovery links. Use HTTPS for guest recovery. |
+| `DATABASE_URL`               | Optional PostgreSQL connection for hosted stores; leave unset to use local PGlite.               |
+| `DATABASE_URL_UNPOOLED`      | Direct PostgreSQL connection for CMS migrations when the runtime URL is pooled.                  |
 | `TANCOMMERCE_SHOPPER_SECRET` | Stable, randomly generated server secret of at least 32 characters for signed guest sessions.    |
 | `STRIPE_SECRET_KEY`          | Stripe server key for the platform account. Use a test key for verification.                     |
 | `STRIPE_WEBHOOK_SECRET`      | Signing secret for the same Stripe account's destination at `/api/stripe/webhook`.               |

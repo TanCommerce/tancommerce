@@ -24,7 +24,7 @@ export function cmsCheckoutRequest(
   method: "GET" | "POST" = "GET",
   cookie?: string,
 ) {
-  const url = new URL("/api/cms/v1/ops/" + operation, request.url);
+  const url = new URL("/api/cms/v1/ops/" + operation, siteOrigin() ?? request.url);
   const headers = new Headers(request.headers);
   if (cookie) {
     const previous = (headers.get("cookie") ?? "")

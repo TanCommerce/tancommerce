@@ -4,7 +4,10 @@ packages:
 catalogMode: prefer
 
 catalog:
+  "@cloudflare/vite-plugin": ^2.0.1
+  "@cloudflare/workers-types": ^5.20261208.1
   "@fontsource-variable/noto-sans": ^5.3.1
+  "@neon/config": ^1.14.18
   "@phosphor-icons/react": ^2.1.10
   "@tanstack/db": 1.0.0-rc.1.8
   "@tanstack/query-core": 5.108.7
@@ -22,6 +25,7 @@ catalog:
   "@types/node": ^26.6.12
   "@ui-sdk/core": 0.1.0-beta.25
   "@ui-sdk/react": 0.1.0-beta.25
+  cf: ^1.0.0
   class-variance-authority: ^0.7.1
   cn: ^0.5.2
   jsdom: ^31.0.1
@@ -66,6 +70,8 @@ permissions:
 
   "@ui-sdk/core":
     skills: true
+  workerd:
+    build: true
 minimumReleaseAgeExclude:
   - "@tanstack/db-ivm@1.0.0-rc.1.6"
   - "@tanstack/db@1.0.0-rc.1.8"

@@ -3,6 +3,11 @@ import {
   createStartHandler,
   defaultStreamHandler,
 } from "@tanstack/react-start/server";
-import "./cms.server.ts";
+const handleRequest = createStartHandler(defaultStreamHandler);
 
-export default createServerEntry({ fetch: createStartHandler(defaultStreamHandler) });
+export default createServerEntry({
+  async fetch(request) {
+    await import("./cms.server.ts");
+    return handleRequest(request);
+  },
+});

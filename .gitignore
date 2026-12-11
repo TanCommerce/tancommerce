@@ -44,3 +44,8 @@ routeTree.gen.ts
 /.specify/memory/*
 !/.specify/memory/constitution.md
 .agents/skills/speckit*
+.neon
+.cloudflare/
+.wrangler/
+.dev.vars*
+packages/starter/demo-deploy/output/

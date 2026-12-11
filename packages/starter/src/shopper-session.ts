@@ -2,13 +2,13 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 const name = "tancommerce-shopper";
 const maxAgeSeconds = 30 * 24 * 60 * 60;
-const developmentSecret = randomBytes(32);
+let developmentSecret: Uint8Array | undefined;
 function key() {
   const configured = process.env.TANCOMMERCE_SHOPPER_SECRET;
   return configured && configured.length >= 32
     ? configured
     : import.meta.env?.DEV
-      ? developmentSecret
+      ? (developmentSecret ??= randomBytes(32))
       : null;
 }
 function signature(payload: string, secret: string | Uint8Array) {
@@ -46,7 +46,7 @@ export function createShopperCookie(request: Request) {
     return null;
   }
   const id = randomBytes(32).toString("base64url");
-  const url = new URL(request.url);
+  const url = URL.parse(process.env.TANCOMMERCE_SITE_ORIGIN ?? "") ?? new URL(request.url);
   const secure = url.protocol === "https:";
   if (!secure && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
     return null;

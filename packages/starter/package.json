@@ -47,6 +47,7 @@
     "class-variance-authority": "catalog:",
     "cn": "catalog:",
     "nitro": "3.0.261103-rc",
+    "pg": "catalog:",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "shadcn": "catalog:",
@@ -55,6 +56,8 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "catalog:",
+    "@cloudflare/workers-types": "catalog:",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/db": "catalog:",
     "@tanstack/router-core": "catalog:",
@@ -68,6 +71,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "cf": "catalog:",
     "jsdom": "catalog:",
     "tailwindcss": "^4.3.5",
     "typescript": "catalog:",

@@ -10,6 +10,7 @@ it("shows visitor guidance only when the public demo is enabled", () => {
   const demo = renderToStaticMarkup(createElement(DemoBanner));
   expect(demo).toContain("Demo store");
   expect(demo).toContain("add items to your cart");
+  expect(demo).toContain("4242 4242 4242 4242");
   vi.stubEnv("VITE_TANCOMMERCE_DEMO", "false");
   expect(renderToStaticMarkup(createElement(DemoBanner))).toBe("");
 });
