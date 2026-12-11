@@ -1,4 +1,13 @@
+import type { ReactNode } from "react";
 import { Button } from "../components/ui/button.tsx";
+
+export function CartLink({ children }: { children: ReactNode }) {
+  return (
+    <a className="shop-cart-link" href="/checkout">
+      {children}
+    </a>
+  );
+}
 
 export function CartAction({ variantId }: { variantId: string }) {
   return (

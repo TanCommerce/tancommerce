@@ -1,16 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { formatMoney } from "tancommerce/money";
+import { ShoppingBag } from "@phosphor-icons/react";
+import heroImage from "../assets/ceramics-hero.jpg";
+import mugImage from "../assets/stoneware-mug.jpg";
+import { CartAction, CartLink } from "./cart-actions.tsx";
 import "./storefront.css";
-import { Badge } from "../components/ui/badge.tsx";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "../components/ui/card.tsx";
-import { CartAction } from "./cart-actions.tsx";
 
 const loadCatalog = createServerFn({ method: "GET" }).handler(async () => {
   const { readCatalog } = await import("tancommerce/catalog");
@@ -19,53 +14,120 @@ const loadCatalog = createServerFn({ method: "GET" }).handler(async () => {
 
 export const Route = createFileRoute("/")({
   loader: () => loadCatalog(),
-  head: () => ({ meta: [{ title: "Catalog · TanCommerce" }] }),
+  head: () => ({ meta: [{ title: "Ceramic Studio · TanCommerce" }] }),
   component: Catalog,
 });
 
 function Catalog() {
   const products = Route.useLoaderData();
   return (
-    <main className="storefront">
-      <header className="storefront-header">
-        <h1>Catalog</h1>
+    <div className="shop-page">
+      <a className="shop-skip" href="#shop">
+        Skip to products
+      </a>
+      <header className="shop-header">
+        <a className="shop-brand" href="/">
+          Ceramic Studio<span>.</span>
+        </a>
+        <nav aria-label="Store navigation">
+          <a href="#shop">Shop</a>
+          <a href="#about">About</a>
+          <CartLink>
+            <ShoppingBag size={21} aria-hidden="true" />
+            <span>Cart</span>
+          </CartLink>
+        </nav>
       </header>
-      {products.length === 0 ? (
-        <p>No products are available yet.</p>
-      ) : (
-        <ul className="storefront-products">
-          {products.map((product) => (
-            <li key={product.id}>
-              <article>
-                <Card>
-                  <CardHeader>
-                    <CardTitle>
-                      <h2>{product.title}</h2>
-                    </CardTitle>
-                    {product.description && (
-                      <CardDescription>{product.description}</CardDescription>
+      <main>
+        <section className="shop-hero" aria-labelledby="hero-title">
+          <img src={heroImage} alt="" fetchPriority="high" />
+          <div className="shop-hero-content">
+            <p className="shop-eyebrow">MADE FOR EVERYDAY MOMENTS</p>
+            <h1 id="hero-title">
+              A little beauty
+              <br />
+              in the everyday.
+            </h1>
+            <p>Thoughtfully chosen pieces for slower mornings and moments worth savoring.</p>
+            <a className="shop-primary" href="#shop">
+              Explore the collection <span aria-hidden="true">→</span>
+            </a>
+          </div>
+        </section>
+        <section className="shop-collection" id="shop">
+          <div className="shop-section-heading">
+            <div>
+              <p className="shop-eyebrow">THE COLLECTION</p>
+              <h2>Objects for everyday living.</h2>
+            </div>
+            <p>Simple forms, made to be enjoyed.</p>
+          </div>
+          {products.length === 0 ? (
+            <div className="shop-empty">
+              <h3>The shelves are waiting.</h3>
+              <p>Products will appear here once they are published.</p>
+            </div>
+          ) : (
+            <ul className="shop-products">
+              {products.map((product) => (
+                <li key={product.id}>
+                  <article className="shop-product">
+                    {product.id === "demo-stoneware-mug" && (
+                      <img
+                        className="shop-product-image"
+                        src={mugImage}
+                        alt="A speckled stoneware mug"
+                        loading="lazy"
+                      />
                     )}
-                  </CardHeader>
-                  <CardContent>
-                    <ul className="storefront-variants">
+                    <div className="shop-product-heading">
+                      <h3>{product.title}</h3>
+                      {product.description && <p>{product.description}</p>}
+                    </div>
+                    <ul className="shop-variants">
                       {product.variants.map((variant) => (
                         <li key={variant.id}>
-                          <strong>{formatMoney(variant.price)}</strong>
-                          <span>{variant.sku}</span>
-                          <Badge variant={variant.inStock ? "secondary" : "outline"}>
-                            {variant.inStock ? "In stock" : "Out of stock"}
-                          </Badge>
-                          {variant.inStock && <CartAction variantId={variant.id} />}
+                          <div className="shop-variant-detail">
+                            <span>{variant.sku}</span>
+                            <strong>{formatMoney(variant.price)}</strong>
+                          </div>
+                          <div className="shop-variant-action">
+                            <span className="shop-stock">
+                              {variant.inStock ? "In stock" : "Out of stock"}
+                            </span>
+                            {variant.inStock && <CartAction variantId={variant.id} />}
+                          </div>
                         </li>
                       ))}
                     </ul>
-                  </CardContent>
-                </Card>
-              </article>
-            </li>
-          ))}
-        </ul>
-      )}
-    </main>
+                  </article>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section className="shop-about" id="about">
+          <div>
+            <p className="shop-eyebrow">THE LITTLE THINGS</p>
+            <h2>
+              Made for the moments
+              <br />
+              you make your own.
+            </h2>
+          </div>
+          <p>
+            A good day can begin with a favorite mug. Explore the collection and find a little more
+            beauty in your daily rituals.
+          </p>
+        </section>
+      </main>
+      <footer className="shop-footer">
+        <a className="shop-brand" href="/">
+          Ceramic Studio<span>.</span>
+        </a>
+        <p>A TanCommerce starter storefront.</p>
+        <a href="#shop">Back to the collection ↑</a>
+      </footer>
+    </div>
   );
 }

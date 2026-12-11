@@ -84,7 +84,7 @@ writeFileSync(
 writeFileSync(join(output, "src/checkout-routes.ts"), "export const checkoutRoutes = [];\n");
 writeFileSync(
   join(output, "src/routes/cart-actions.tsx"),
-  "export function CartAction(_props: { variantId: string }) { return null; }\n",
+  'export function CartAction(_props: { variantId: string }) { return null; }\nexport function CartLink(_props: { children: import("react").ReactNode }) { return null; }\n',
 );
 writeFileSync(
   join(output, "src/cms.server.ts"),

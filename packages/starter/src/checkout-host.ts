@@ -27,7 +27,11 @@ export function cmsCheckoutRequest(
   const url = new URL("/api/cms/v1/ops/" + operation, request.url);
   const headers = new Headers(request.headers);
   if (cookie) {
-    headers.set("cookie", [headers.get("cookie"), cookie].filter(Boolean).join("; "));
+    const existing = (headers.get("cookie") ?? "")
+      .split(";")
+      .map((part) => part.trim())
+      .filter((part) => part && !part.startsWith("tancommerce-shopper="));
+    headers.set("cookie", [...existing, cookie].join("; "));
   }
   // Preserve the caller's cookies and Origin through the CMS API.
   const handler = createCmsApiHandler();
