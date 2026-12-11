@@ -128,6 +128,13 @@ try {
     assert.equal(installedVersion, expectedVersion);
   }
   run("pnpm", ["run", "seed:demo"]);
+  if (candidate) {
+    cpSync(
+      join(createPackage, "tests/fixtures/privacy-seed.mjs"),
+      join(project, "scripts/privacy-seed.mjs"),
+    );
+    run(process.execPath, ["scripts/privacy-seed.mjs"]);
+  }
 
   await withServer("dev", async (origin, catalog) => {
     assert.match(catalog, /DEMO-MUG-SAND/);
@@ -137,9 +144,12 @@ try {
     assert.match(catalog, /Out of stock/);
     let shoppers;
     let staleQuote;
-    async function operation(name, cookie, input, method = "POST") {
+    async function operation(name, cookie, input, method = "POST", mode) {
       const url = new URL(`/api/cms/v1/ops/${name}`, origin);
       const headers = { cookie, origin, "content-type": "application/json" };
+      if (mode) {
+        headers["x-cms-read-mode"] = mode;
+      }
       if (method === "GET") {
         url.searchParams.set("input", JSON.stringify(input));
       }
@@ -171,6 +181,110 @@ try {
       const body = await quote.json();
       assert.equal(body.result.payableAmount, 2400);
       staleQuote = body.result.version;
+
+      const guest = "cms_mock_role=unauthenticated";
+      const owner = `${shoppers[0]}; ${guest}`;
+      const other = `${shoppers[1]}; cms_mock_role=customer`;
+      const staff = "cms_mock_role=admin";
+      const anonymousCart = await operation("tancommerceGetCart", guest, {}, "GET");
+      assert.equal(anonymousCart.status, 401);
+      const ownedCart = await operation("tancommerceGetCart", owner, {}, "GET");
+      assert.equal(ownedCart.status, 200);
+      assert.equal((await ownedCart.json()).result.items[0].quantity, 1);
+      const changeOther = await operation("tancommerceSetCartItem", other, {
+        variantId: "demo-stoneware-mug-sand",
+        quantity: 2,
+      });
+      assert.equal(changeOther.status, 200);
+      const ownerAfter = await operation("tancommerceGetCart", owner, {}, "GET");
+      assert.equal((await ownerAfter.json()).result.items[0].quantity, 1);
+      const resetOther = await operation("tancommerceSetCartItem", other, {
+        variantId: "demo-stoneware-mug-sand",
+        quantity: 1,
+      });
+      assert.equal(resetOther.status, 200);
+
+      for (const cookie of [guest, owner, other]) {
+        for (const collection of ["cart", "order"]) {
+          const id = `privacy-${collection}-probe`;
+          const read = await operation("get", cookie, { collection, id }, "GET", "edit");
+          assert.equal(read.status, 200);
+          assert.equal((await read.json()).result, null, `${collection} get must stay private`);
+          const list = await operation("list", cookie, { collection }, "GET", "edit");
+          assert.equal(list.status, 200);
+          const listed = (await list.json()).result;
+          assert.deepEqual(listed.items, [], `${collection} list must stay private`);
+          assert.equal(listed.total, 0);
+          const write = await operation("save", cookie, {
+            collection,
+            id,
+            doc: { published: true },
+            publish: true,
+          });
+          assert.ok([401, 403].includes(write.status), `${collection} writes must be denied`);
+        }
+        const denied = await operation(
+          "tancommerceListCheckoutRecovery",
+          cookie,
+          { kind: "fulfillment" },
+          "GET",
+        );
+        assert.ok([401, 403].includes(denied.status), "Non-staff recovery access must be denied");
+      }
+      const staffRecovery = await operation(
+        "tancommerceListCheckoutRecovery",
+        staff,
+        { kind: "fulfillment" },
+        "GET",
+      );
+      assert.equal(staffRecovery.status, 200);
+      const staffItems = (await staffRecovery.json()).result.items;
+      assert.ok(staffItems.some((item) => item.orderId === "privacy-order-probe"));
+      const staffCart = await operation(
+        "get",
+        staff,
+        { collection: "cart", id: "privacy-cart-probe" },
+        "GET",
+        "edit",
+      );
+      assert.equal(
+        (await staffCart.json()).result,
+        null,
+        "Private carts stay hidden from CMS staff",
+      );
+      const staffCartList = await operation("list", staff, { collection: "cart" }, "GET", "edit");
+      assert.deepEqual((await staffCartList.json()).result.items, []);
+      const staffOrder = await operation(
+        "get",
+        staff,
+        { collection: "order", id: "privacy-order-probe" },
+        "GET",
+        "edit",
+      );
+      assert.equal(staffOrder.status, 200);
+      assert.equal((await staffOrder.json()).result?.id, "privacy-order-probe");
+      const staffOrderList = await operation("list", staff, { collection: "order" }, "GET", "edit");
+      assert.ok(
+        (await staffOrderList.json()).result.items.some(
+          (item) => item.id === "privacy-order-probe",
+        ),
+      );
+      const editorRecovery = await operation(
+        "tancommerceListCheckoutRecovery",
+        "cms_mock_role=editor",
+        { kind: "fulfillment" },
+        "GET",
+      );
+      assert.equal(editorRecovery.status, 403, "Unapproved staff recovery access must be denied");
+      for (const collection of ["cart", "order"]) {
+        const write = await operation("save", staff, {
+          collection,
+          id: `privacy-${collection}-probe`,
+          doc: { published: true },
+          publish: true,
+        });
+        assert.equal(write.status, 403, "Generic staff writes to commerce records must be denied");
+      }
     }
     const admin = await fetch(`${origin}/admin/content`);
     assert.equal(admin.status, 200);
@@ -220,6 +334,29 @@ try {
       );
       const winner = confirmations.findIndex((response) => response.status === 200);
       const confirmed = await confirmations[winner].json();
+      const winnerCookie = `${shoppers[winner]}; cms_mock_role=unauthenticated`;
+      const ownedStatus = await operation(
+        "tancommerceGetCheckoutStatus",
+        winnerCookie,
+        { checkoutId: confirmed.result.id },
+        "GET",
+      );
+      assert.equal(ownedStatus.status, 200, "The owning shopper can read checkout status");
+      const loserCookie = `${shoppers[1 - winner]}; cms_mock_role=customer`;
+      const deniedStatus = await operation(
+        "tancommerceGetCheckoutStatus",
+        loserCookie,
+        { checkoutId: confirmed.result.id },
+        "GET",
+      );
+      assert.equal(deniedStatus.status, 404, "Another shopper cannot access checkout status");
+      const anonymousStatus = await operation(
+        "tancommerceGetCheckoutStatus",
+        "cms_mock_role=unauthenticated",
+        { checkoutId: confirmed.result.id },
+        "GET",
+      );
+      assert.equal(anonymousStatus.status, 401);
       const start = async () => {
         const response = await operation("tancommerceStartCheckout", shoppers[winner], {
           checkoutId: confirmed.result.id,

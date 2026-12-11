@@ -10,3 +10,5 @@ This guide describes the required evidence; commands for the candidate workflow 
 6. Exercise an existing host without changing its existing identity, routes, data or migrations. Run `vp run ready`, the relevant PGlite and disposable PostgreSQL concurrency/recovery suites, and the separate published-alpha catalog smoke. Record unavailable prerequisites explicitly.
 
 On 2026-12-11, `vp run --filter @tancommerce/create smoke --candidate` passed against a fresh generated candidate: cart creation, server pricing, changed-price rejection, two shoppers competing for one unit and session reuse. Its isolated Stripe fixture checked the 2,900-cent server-reviewed total; it did not contact Stripe. A separate published-alpha catalog smoke also passed.
+
+The candidate smoke also verifies two isolated shopper carts, anonymous denial, generic CMS `get`/`list` privacy and denied writes against known private cart and order fixtures, permitted admin order access and denied editor recovery access. It verifies checkout-status ownership while payment is pending; paid-order ownership after provider settlement remains part of T011.
