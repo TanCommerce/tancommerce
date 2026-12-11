@@ -1,6 +1,6 @@
 # Validation Guide: Fresh Storefront Checkout Delivery
 
-This guide describes the required evidence; commands for the candidate workflow will be finalized as that workflow is implemented.
+Use the [checkout candidate instructions](../../packages/create/README.md#checkout-candidate) to build and identify an artifact and generate an independent project. These checks do not publish a package.
 
 1. Build and pack the current core and generator into isolated temporary artifacts. Record package name, version and artifact identity; do not publish.
 2. Generate a fresh project outside the monorepo and install that exact core artifact with no workspace links. Prepare its pinned CMS packages independently and configure isolated transaction-capable storage, shopper secret, webhook signing secret and a capture mail adapter.
@@ -8,6 +8,18 @@ This guide describes the required evidence; commands for the candidate workflow 
 4. Verify anonymous and other-shopper access denial, permitted staff access and generic CMS `get` and `list` through enabled surfaces. Deliver valid, duplicate, concurrent, interrupted and invalid provider events; verify one intended effect, retry convergence and the late-payment stock exception.
 5. Capture and redeem a guest recovery link; verify its paid-order scope, concurrent single use, expiry, non-enumerating requests and delivery failures. Run a separate real Stripe test-mode flow when credentials are configured and report any unverified outcomes.
 6. Exercise an existing host without changing its existing identity, routes, data or migrations. Run `vp run ready`, the relevant PGlite and disposable PostgreSQL concurrency/recovery suites, and the separate published-alpha catalog smoke. Record unavailable prerequisites explicitly.
+
+From the workspace, after building core and the create package, run:
+
+```bash
+vp run --filter @tancommerce/create smoke
+vp run --filter @tancommerce/create smoke --candidate
+vp run --filter @tancommerce/create smoke --candidate --late-payment
+vp run --filter @tancommerce/create smoke --candidate --guest-recovery
+vp run --filter @tancommerce/create smoke --candidate --missing-config
+```
+
+For iterative debugging, `--reuse-cms` copies already prepared packages after checking their pinned revision. Omit it for clean-preparation evidence. The guest-recovery case uses a synthetic canonical HTTPS origin, a captured-mail adapter and an adjustable clock; it does not test TLS or a real mail provider.
 
 On 2026-12-11, `vp run --filter @tancommerce/create smoke --candidate` passed against a fresh generated candidate: cart creation, server pricing, changed-price rejection, two shoppers competing for one unit and session reuse. Its isolated Stripe fixture checked the 2,900-cent server-reviewed total; it did not contact Stripe. A separate published-alpha catalog smoke also passed.
 

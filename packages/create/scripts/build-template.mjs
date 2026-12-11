@@ -153,9 +153,6 @@ cpSync(
   join(import.meta.dirname, "prepare-cms.mjs"),
   join(checkoutOutput, "scripts/prepare-cms.mjs"),
 );
-writeFileSync(
-  join(checkoutOutput, "README.md"),
-  "# TanCommerce checkout candidate\n\nThis generated app uses the explicitly supplied local checkout candidate. Run `node scripts/prepare-cms.mjs`, `pnpm install`, `pnpm run seed:demo`, and `pnpm run dev`. Configure the server-only values in `.env.example` before checkout. This candidate is single-tenant and is not a published release.\n",
-);
+cpSync(join(import.meta.dirname, "checkout-readme.md"), join(checkoutOutput, "README.md"));
 writeFileSync(join(checkoutOutput, "package.json"), `${JSON.stringify(standalone, null, 2)}\n`);
 writeFileSync(join(checkoutOutput, "pnpm-workspace.yaml"), workspace);

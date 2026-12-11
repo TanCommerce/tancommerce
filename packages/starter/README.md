@@ -72,3 +72,8 @@ setMailAdapter(mailAdapter);
 The adapter sends to the address verified by Stripe. Use an inbox-capturing adapter for local tests. See the [verification steps](../../specs/001-checkout-reliability/quickstart.md) for replay, stock, and recovery scenarios.
 
 For an app outside the monorepo, use the [scaffold CLI](../create/README.md).
+The CLI's default published-alpha template is catalog-only; its explicitly selected local
+candidate template includes checkout. The [candidate instructions](../create/README.md#checkout-candidate)
+describe artifact identity and independent installation. Real Stripe test-mode settlement and a
+retryable card decline have been verified in a fresh generated candidate; actual HTTPS guest
+recovery and external mail delivery remain separate verification steps.
