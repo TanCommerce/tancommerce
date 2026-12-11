@@ -56,6 +56,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         resolveShopperKind: options.resolveShopperKind,
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
         guestOrderRecovery: options.guestOrderRecovery,
+        validationExtensions: options.validationExtensions,
       },
     ),
   });
@@ -107,6 +108,7 @@ export type {
   CartItem,
   CheckoutQuote,
   CheckoutAdjustments,
+  CommerceValidationExtension,
   ConfirmedCheckout,
   GuestOrderRecoveryOptions,
   OrderStatus,

@@ -3,6 +3,8 @@ import { CmsError } from "@tanstack/cms-core";
 import { z } from "zod";
 import { loadCatalogSelection, readOwnedCart } from "./cart-store.ts";
 import type { CheckoutQuote, StripeCheckoutOptions } from "./types.ts";
+import type { CommerceValidationExtension } from "./types.ts";
+import { validateCommerce } from "./validation.ts";
 
 export const checkoutAdjustmentsSchema = z.object({
   shipping: z.int().nonnegative(),
@@ -14,6 +16,7 @@ export const checkoutAdjustmentsSchema = z.object({
 export type CheckoutPricing = {
   request: Request;
   resolveAdjustments?: StripeCheckoutOptions["resolveAdjustments"];
+  validationExtensions?: Array<CommerceValidationExtension>;
 };
 
 export async function getCheckoutQuote(
@@ -30,7 +33,7 @@ export async function priceCheckoutCart(
   name: string,
   owner: string,
   cart: Awaited<ReturnType<typeof readOwnedCart>>,
-  { request, resolveAdjustments }: CheckoutPricing,
+  { request, resolveAdjustments, validationExtensions }: CheckoutPricing,
 ): Promise<{ quote: CheckoutQuote; inventory: Map<string, number | null> }> {
   const selections = await Promise.all(
     cart.items.map(({ variantId, quantity }) => loadCatalogSelection(variantId, quantity)),
@@ -43,6 +46,12 @@ export async function priceCheckoutCart(
   if (!currency) {
     throw new CmsError("Add an item before starting checkout.", "CONFLICT");
   }
+  const validationVersions = await validateCommerce(
+    validationExtensions,
+    "checkout",
+    items,
+    request,
+  );
 
   let subtotal = 0;
   const priceChanges: CheckoutQuote["priceChanges"] = [];
@@ -105,6 +114,7 @@ export async function priceCheckoutCart(
         adjustments,
         payableAmount,
         selections.map(({ inventory }) => inventory === null),
+        validationVersions,
       ]),
     )
     .digest("hex");

@@ -37,11 +37,33 @@ export type CartItem = {
 
 import type { createTancommerceDefinition } from "./plugin/definition.ts";
 import type { CmsSession } from "@tanstack/cms-core";
+import type { StorageOps } from "@tanstack/cms-core/storage";
 
 /** Resolve a stable, namespaced shopper or guest identity from host-verified credentials. */
 export type ResolveCartOwner = (request: Request) => string | null | Promise<string | null>;
 
 export type Cart = { items: Array<CartItem>; currency: string | null };
+
+/** Extensions must return only shopper-safe issue details and a stable rule version. */
+export type CommerceValidationExtension = {
+  id: string;
+  /** Acquire locks held until checkout confirmation commits. */
+  lockForCheckout?: (transaction: StorageOps) => Promise<void>;
+  validate(input: {
+    stage: "cart" | "checkout";
+    items: ReadonlyArray<Readonly<CartItem>>;
+    request: Request;
+  }): Promise<{
+    version: string;
+    issues: Array<{
+      code: string;
+      message: string;
+      productId?: string;
+      variantId?: string;
+      limit?: number;
+    }>;
+  }>;
+};
 
 export type CheckoutAdjustments = {
   shipping: number;
@@ -94,6 +116,7 @@ export type ConfirmedCheckout = {
 );
 
 export type TanCommerceOptions = {
+  validationExtensions?: Array<CommerceValidationExtension>;
   /**
    * Plugin / definition name. Default `tancommerce`.
    * Useful if a host ever mounts multiple independent stores.

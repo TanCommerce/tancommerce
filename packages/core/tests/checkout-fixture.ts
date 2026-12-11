@@ -44,6 +44,13 @@ export const variant = {
 let dataDir: string | undefined;
 export const noAdjustments = { shipping: 0, discount: 0, tax: 0 };
 let adjustments: CheckoutAdjustments | null;
+export const validationExtensions: Array<{
+  id: string;
+  validate: (input: {
+    stage: "cart" | "checkout";
+    items: ReadonlyArray<{ variantId: string; quantity: number }>;
+  }) => Promise<{ version: string; issues: Array<{ code: string; message: string }> }>;
+}> = [];
 export const warn: Mock<(message: string, ...details: Array<unknown>) => void> = vi.fn();
 export const errors: typeof warn = vi.fn();
 
@@ -314,6 +321,7 @@ export function writeVariant(id: string, overrides: Partial<typeof variant> = {}
 
 beforeEach(async () => {
   adjustments = noAdjustments;
+  validationExtensions.length = 0;
   warn.mockClear();
   errors.mockClear();
   dataDir = await mkdtemp(join(tmpdir(), "tancommerce-cart-test-"));
@@ -325,6 +333,7 @@ beforeEach(async () => {
     plugins: [
       tancommerce({
         definition: plugin,
+        validationExtensions,
         resolveCartOwner(request) {
           return sessions.get(session(request) ?? "") ?? null;
         },

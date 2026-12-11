@@ -16,6 +16,7 @@ export function createTancommerceRuntime(cart?: {
   resolveShopperKind?: TanCommerceOptions["resolveShopperKind"];
   authorizeCheckoutRecovery?: TanCommerceOptions["authorizeCheckoutRecovery"];
   guestOrderRecovery?: TanCommerceOptions["guestOrderRecovery"];
+  validationExtensions?: TanCommerceOptions["validationExtensions"];
 }): CmsPluginRuntime {
   const recovery = cart?.guestOrderRecovery;
   return {

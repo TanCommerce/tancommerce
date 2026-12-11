@@ -1,0 +1,37 @@
+{
+  "name": "@tancommerce/min-max-quantity",
+  "version": "0.0.0",
+  "private": false,
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./definition": "./dist/definition.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "test": "vp test",
+    "check": "vp check"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tanstack/cms-core": "0.1.0",
+    "@types/node": "catalog:",
+    "tancommerce": "workspace:*",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "peerDependencies": {
+    "@tanstack/cms-core": "0.1.0",
+    "tancommerce": ">=0.1.0-alpha.1"
+  }
+}
