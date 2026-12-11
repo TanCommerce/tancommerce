@@ -10,7 +10,7 @@ TanCommerce is the commerce layer for TanStack CMS (DashCommerce : EmDash :: Tan
 
 ## Tooling
 
-- **Vite+** (`vp`) + **pnpm** — not Bun, not Biome, not GitTech
+- **Vite+** (`vp`) + **pnpm**
 - Check: `vp check`
 - Test: `vp run -r test`
 - Build: `vp run -r build`

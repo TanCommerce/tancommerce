@@ -1,5 +1,10 @@
 import { defineCollection } from "@tanstack/cms-core/definition";
-import { privateCommerceAccess, publicCatalogAccess, staffOnlyAccess } from "../access.ts";
+import {
+  privateCommerceAccess,
+  publicCatalogAccess,
+  staffOnlyAccess,
+  STAFF_ROLES,
+} from "../access.ts";
 
 export const catalogCurrencies = ["USD", "EUR", "GBP"] as const;
 
@@ -233,6 +238,73 @@ export const checkoutAttemptCollection = defineCollection({
     { name: "expiresAt", label: "Reservation Expiry", type: "number", required: true },
     { name: "variantIds", label: "Reserved Variants", type: "json", required: true },
     { name: "quote", label: "Confirmed Quote", type: "json", required: true },
+    { name: "stripeAccountId", label: "Stripe Account", type: "text" },
+    { name: "stripeIdempotencyKey", label: "Stripe Idempotency Key", type: "text" },
+    { name: "stripeSessionId", label: "Stripe Session", type: "text" },
+    { name: "stripeSessionOptions", label: "Stripe Session Options", type: "json" },
+    { name: "releaseReason", label: "Release Reason", type: "text" },
+    { name: "shopperKind", label: "Shopper Kind", type: "text" },
+    {
+      name: "paymentStatus",
+      label: "Payment Status",
+      type: "select",
+      options: ["pending", "paid", "failed", "expired"],
+      defaultValue: "pending",
+    },
+    {
+      name: "reservationState",
+      label: "Reservation State",
+      type: "select",
+      options: ["held", "released", "consumed"],
+      defaultValue: "held",
+    },
+    { name: "completedEffects", label: "Completed Settlement Effects", type: "json" },
+  ],
+});
+
+export const paymentConfirmationCollection = defineCollection({
+  name: "payment_confirmation",
+  label: "Payment Confirmations",
+  titleField: "stripeEventId",
+  system: true,
+  access: { read: [], write: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Payment confirmations must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "stripeEventId", label: "Stripe Event", type: "text", required: true },
+    { name: "stripeAccountId", label: "Stripe Account", type: "text", required: true },
+    {
+      name: "checkoutAttemptId",
+      label: "Checkout Attempt",
+      type: "text",
+      required: true,
+      index: true,
+    },
+    { name: "stripeSessionId", label: "Stripe Session", type: "text", required: true },
+    { name: "stripePaymentIntentId", label: "Stripe Payment Intent", type: "text" },
+    { name: "amount", label: "Amount", type: "number" },
+    { name: "currency", label: "Currency", type: "text" },
+    { name: "livemode", label: "Live Mode", type: "boolean" },
+    { name: "diagnostic", label: "Capture Diagnostic", type: "json" },
+    {
+      name: "outcome",
+      label: "Outcome",
+      type: "select",
+      options: ["pending", "paid", "failed", "expired"],
+      required: true,
+    },
+    {
+      name: "processingState",
+      label: "Processing State",
+      type: "select",
+      options: ["awaiting_session", "pending", "processed", "ignored"],
+      required: true,
+    },
   ],
 });
 
@@ -240,8 +312,16 @@ export const orderCollection = defineCollection({
   name: "order",
   label: "Orders",
   titleField: "orderNumber",
-  access: { ...privateCommerceAccess },
+  access: { read: STAFF_ROLES, write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Orders must remain unpublished.");
+      }
+    },
+  },
   fields: [
+    { name: "shopperKind", label: "Shopper Kind", type: "text" },
     {
       name: "orderNumber",
       label: "Order Number",
@@ -252,16 +332,31 @@ export const orderCollection = defineCollection({
       name: "customerEmail",
       label: "Customer Email",
       type: "email",
-      required: true,
     },
     {
-      name: "totalCents",
-      label: "Total (cents)",
-      type: "number",
+      name: "checkoutAttemptId",
+      label: "Checkout Attempt",
+      type: "text",
+      required: true,
+      unique: true,
+    },
+    { name: "amount", label: "Total (minor units)", type: "number", required: true },
+    { name: "currency", label: "Currency", type: "text", required: true },
+    {
+      name: "stripePaymentIntentId",
+      label: "Stripe Payment Intent",
+      type: "text",
+      required: true,
+      unique: true,
+    },
+    { name: "items", label: "Confirmed Items", type: "json", required: true },
+    {
+      name: "fulfillmentStatus",
+      label: "Fulfillment Status",
+      type: "select",
+      options: ["ready", "exception"],
       required: true,
     },
-    { name: "currency", label: "Currency", type: "text", required: true },
-    { name: "transactionId", label: "Transaction ID", type: "text" },
     {
       name: "status",
       label: "Status",
@@ -278,6 +373,30 @@ export const orderCollection = defineCollection({
     },
   ],
 });
+
+function privateRecoveryCollection(name: string, label: string) {
+  return defineCollection({
+    name,
+    label,
+    titleField: "recovery",
+    system: true,
+    access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+    hooks: {
+      preValidate({ doc }) {
+        if (doc.published || doc.publishAt) {
+          throw new Error("Recovery records must remain unpublished.");
+        }
+      },
+    },
+    fields: [{ name: "recovery", label: "Private Recovery State", type: "json", required: true }],
+  });
+}
+
+export const guestOrderRecoveryCollections = [
+  privateRecoveryCollection("guest_order_recovery_request", "Guest Recovery Requests"),
+  privateRecoveryCollection("guest_order_recovery_link", "Guest Recovery Links"),
+  privateRecoveryCollection("guest_order_recovery_grant", "Guest Recovery Grants"),
+] as const;
 
 export const orderItemCollection = defineCollection({
   name: "order_item",

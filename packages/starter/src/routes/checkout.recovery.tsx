@@ -1,0 +1,111 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { privateHeaders } from "../checkout-client.ts";
+
+export const Route = createFileRoute("/checkout/recovery")({
+  headers: () => privateHeaders,
+  head: () => ({
+    meta: [
+      { title: "Recover an order · TanCommerce" },
+      { name: "referrer", content: "no-referrer" },
+    ],
+  }),
+  component: Recovery,
+});
+
+function Recovery() {
+  const [token, setToken] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (active && window.location.hash) {
+        const fragment = window.location.hash.slice(1);
+        window.history.replaceState(
+          window.history.state,
+          "",
+          window.location.pathname + window.location.search,
+        );
+        setToken(fragment);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function send(path: "request" | "redeem", input: Record<string, string>) {
+    setBusy(true);
+    try {
+      const response = await fetch("/checkout/recovery/" + path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      if (
+        path === "redeem" &&
+        response.redirected &&
+        new URL(response.url).pathname === "/checkout/recovery/order"
+      ) {
+        setToken("");
+        window.location.assign("/checkout/recovery/order");
+        return;
+      }
+      setMessage(
+        response.ok
+          ? "If the order is eligible, a recovery link will be sent."
+          : path === "redeem"
+            ? "This recovery link is invalid or expired."
+            : "Recovery is currently unavailable.",
+      );
+    } catch {
+      setMessage("The request could not be completed. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="storefront">
+      <a href="/">Back to catalog</a>
+      <h1>Recover a guest order</h1>
+      {token ? (
+        <form
+          method="post"
+          action="/checkout/recovery/redeem"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void send("redeem", { token });
+          }}
+        >
+          <button type="submit" disabled={busy}>
+            Open recovered order
+          </button>
+        </form>
+      ) : (
+        <form
+          method="post"
+          action="/checkout/recovery/request"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            void send("request", {
+              orderReference: String(form.get("orderReference")),
+              email: String(form.get("email")),
+            });
+          }}
+        >
+          <label htmlFor="reference">Order reference</label>
+          <input id="reference" name="orderReference" required maxLength={150} />
+          <label htmlFor="mail">Email used at checkout</label>
+          <input id="mail" name="email" type="email" autoComplete="email" required />
+          <button type="submit" disabled={busy}>
+            Send recovery link
+          </button>
+        </form>
+      )}
+      <p role="status">{message}</p>
+    </main>
+  );
+}

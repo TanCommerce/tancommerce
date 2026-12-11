@@ -1,0 +1,70 @@
+import { createCmsApiHandler } from "@tanstack/cms-api/http";
+import { handleGuestOrderRecovery } from "tancommerce";
+import { createShopperCookie, shopperOwner } from "./shopper-session.ts";
+
+export function siteOrigin() {
+  return URL.parse(process.env.TANCOMMERCE_SITE_ORIGIN ?? "")?.origin;
+}
+
+export function recoveryOptions() {
+  const origin = siteOrigin();
+  const lookupKey = process.env.TANCOMMERCE_RECOVERY_KEY;
+  return origin?.startsWith("https://") && lookupKey ? { origin, lookupKey } : undefined;
+}
+
+export function guestRecoveryRequest(request: Request) {
+  const options = recoveryOptions();
+  return options ? handleGuestOrderRecovery(request, options) : new Response(null, { status: 503 });
+}
+
+export function cmsCheckoutRequest(
+  request: Request,
+  operation: string,
+  input: Readonly<Record<string, string | number | undefined>>,
+  method: "GET" | "POST" = "GET",
+  cookie?: string,
+) {
+  const url = new URL("/api/cms/v1/ops/" + operation, request.url);
+  const headers = new Headers(request.headers);
+  if (cookie) {
+    headers.set("cookie", [headers.get("cookie"), cookie].filter(Boolean).join("; "));
+  }
+  // Preserve the caller's cookies and Origin through the CMS API.
+  const handler = createCmsApiHandler();
+  if (method === "GET") {
+    url.searchParams.set("input", JSON.stringify(input));
+    return handler(new Request(url, { headers }));
+  }
+  headers.set("content-type", "application/json");
+  return handler(new Request(url, { method: "POST", headers, body: JSON.stringify(input) }));
+}
+
+export async function addToCart(request: Request) {
+  const origin = siteOrigin() ?? new URL(request.url).origin;
+  if (request.headers.get("origin") !== origin) {
+    return new Response(null, { status: 403 });
+  }
+  const variantId = (await request.formData()).get("variantId");
+  if (typeof variantId !== "string") {
+    return new Response(null, { status: 400 });
+  }
+  const cookie = createShopperCookie(request);
+  if (!shopperOwner(request) && !cookie) {
+    return new Response("Shopper sessions are unavailable.", { status: 503 });
+  }
+  const response = await cmsCheckoutRequest(
+    request,
+    "tancommerceSetCartItem",
+    { variantId, quantity: 1 },
+    "POST",
+    cookie?.token,
+  );
+  if (!response.ok) {
+    return response;
+  }
+  const headers = new Headers({ location: "/checkout", "cache-control": "private, no-store" });
+  if (cookie) {
+    headers.set("set-cookie", cookie.header);
+  }
+  return new Response(null, { status: 303, headers });
+}

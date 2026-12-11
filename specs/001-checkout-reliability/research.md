@@ -30,6 +30,59 @@ and the overlapping stock holds. The attempt and all held quantities commit thro
 `commitDocument`. PGlite runs the same adapter with an embedded connection.
 [CMS Postgres transaction contract](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/packages/store-postgres/README.md#transactions-and-outbox-primitives)
 
+## Staff payment and fulfillment retries (FR-004, FR-008, FR-009)
+
+- **Decision** Add two trusted CMS operations. Payment retry reads the stored verified event and
+  calls the same processor as Stripe redelivery under the original Stripe account and mode.
+  Fulfillment retry reads the paid order and checks all lines under the existing inventory locks
+  before allocating stock. Grant both actions to CMS admins by default and honor explicit
+  server-side host grants for other staff. Record the staff actor and target in the CMS audit
+  trail. Keep handleable checkout record IDs in staff-only views and diagnostics.
+- **Rationale** The current storage transactions and completed-effect records provide one boundary
+  for provider replay, staff replay, and concurrent fulfillment retries. The existing staff
+  status permission is a separate read capability.
+- **Alternatives considered** Stripe-dashboard-only replay depends on provider tooling. A separate
+  manual settlement function would duplicate payment evidence rules. Generic CMS edits would
+  bypass the stock checks and require wider write privileges.
+
+## Unpaid Stripe cancellation (FR-006, FR-010)
+
+- **Decision** A shopper explicitly cancels their own recorded Stripe Checkout Session through a
+  trusted POST. Use Stripe's Session expiration operation for an open Session. Retrieve the
+  canonical Session when the outcome is uncertain. Confirm the same account, mode, and Session
+  and require terminal unpaid evidence with no in-flight payment that can still succeed. Recheck
+  persisted payment state under lock before releasing stock.
+- **Rationale** Stripe expires open Sessions and prevents further completion after expiry.
+  A browser return or an ambiguous Stripe response carries insufficient payment evidence.
+  Any confirmed capture belongs to the existing verified settlement flow.
+- **Alternatives considered** Automatic cancellation on return could destroy a resumable checkout.
+  Waiting for natural expiry would keep inventory held after an explicit unpaid cancellation.
+  [Stripe Session expiration](https://docs.stripe.com/api/checkout/sessions/expire)
+
+## Guest order recovery (FR-001, FR-011)
+
+- **Decision** The host supplies the guest designation from its verified shopper session.
+  Bind it to the checkout and copy it to the paid order with the checkout email. Accept an order
+  reference and email on a generic recovery request. Enqueue the same private request shape for
+  eligible and ineligible submissions through the CMS outbox so the response does not wait on an
+  order lookup or mail send. Keep only an environment-keyed digest of the submitted email in the
+  request. Enqueue an app-defined CMS event containing the request reference in the same transaction.
+  Match it to the recorded email in the worker and send through `setMailAdapter`.
+  [Public CMS outbox](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/packages/core/src/server/outbox.ts)
+- **Decision** Issue a cryptographically random 32-byte token with a **15-minute** lifetime and
+  persist its digest. A recovery page opened from the email shows a confirmation action.
+  The action redeems the link via POST and atomically issues a separate **30-minute** read-only
+  grant for that order. Carry the grant in a secure, HttpOnly, same-site cookie.
+- **Rationale** A generic queued response prevents the order lookup or mail send from revealing
+  order existence. Digest storage limits exposure of recovery credentials. Explicit redemption
+  keeps email link previews from consuming the one-time link. A scoped grant lets guests reopen the
+  order while preserving existing cart and account authorization.
+- **Alternatives considered** Host-owned order recovery would vary by storefront. A reusable order
+  link would remain a transferable credential. Direct GET redemption would let a mail preview open
+  the one-time link. The initial lifetimes are planning defaults, with mail delivery and resend
+  policies exercised in the host integration test.
+  [OWASP recovery guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)
+
 ## Stripe Connect baseline
 
 DashCommerce main at `c6bfb500c94239e166183eb63fd0df2550a7525f` groups repriced items by

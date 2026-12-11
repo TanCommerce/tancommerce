@@ -28,16 +28,18 @@
     "start": "node .output/server/index.mjs"
   },
   "dependencies": {
-    "@electric-sql/pglite": "^0.6.1",
+    "@electric-sql/pglite": "^0.6.3",
+    "@tanstack/cms-api": "0.1.0",
     "@tanstack/cms-core": "0.1.0",
     "@tanstack/cms-store-postgres": "0.1.0",
     "@tanstack/cms-ui-react": "0.1.0",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
-    "nitro": "3.0.260610-beta",
+    "nitro": "3.0.261103-rc",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tancommerce": "workspace:*"
+    "tancommerce": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -49,9 +51,9 @@
     "@tanstack/start-server-core": "catalog:",
     "@tanstack/virtual-file-routes": "catalog:",
     "@types/node": "catalog:",
-    "@types/react": "^19.2.7",
-    "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^5.2.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "tailwindcss": "^4.3.5",
     "typescript": "catalog:",
     "vite": "catalog:",

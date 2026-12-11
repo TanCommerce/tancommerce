@@ -1,0 +1,288 @@
+import { createHash } from "node:crypto";
+import { CmsError, cmsLogger, isCmsError } from "@tanstack/cms-core";
+import { commitDocument, systemContext } from "@tanstack/cms-core/server";
+import type { StorageAdapter } from "@tanstack/cms-core/server";
+import { z } from "zod";
+import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
+import { settleStripeCheckout } from "./checkout-settlement.ts";
+import type { StripeCheckoutClient } from "./checkout-capture.ts";
+import { checkoutAttemptCollection, paymentConfirmationCollection } from "./collections/index.ts";
+import {
+  createStripeCheckoutClient,
+  verifyStripeEvent,
+} from "./payment-provider/stripe-provider.ts";
+
+const context = systemContext("record a verified Stripe checkout event");
+const attempts = checkoutAttemptCollection.name;
+const events = paymentConfirmationCollection.name;
+const sessionNotice = z.object({
+  object: z.literal("checkout.session"),
+  id: z.string().regex(/^cs_(?:test|live)_[a-zA-Z0-9]+$/),
+  mode: z.literal("payment"),
+  metadata: z.object({ checkoutAttemptId: z.string().regex(/^checkout-[a-f0-9]{64}$/) }),
+  payment_status: z.enum(["paid", "unpaid", "no_payment_required"]).optional(),
+  payment_intent: z.union([z.string(), z.object({ id: z.string() })]).nullish(),
+  amount_total: z.int().nonnegative().nullish(),
+  currency: z
+    .string()
+    .regex(/^[a-z]{3}$/i)
+    .nullish(),
+});
+const checkoutEventType = z.enum([
+  "checkout.session.completed",
+  "checkout.session.async_payment_succeeded",
+  "checkout.session.async_payment_failed",
+  "checkout.session.expired",
+]);
+const recordedNotice = z.object({
+  stripeEventId: z.string(),
+  stripeAccountId: z.string(),
+  checkoutAttemptId: z.string(),
+  stripeSessionId: z.string(),
+  stripePaymentIntentId: z.string().optional(),
+  amount: z.int().nonnegative().optional(),
+  currency: z.string().optional(),
+  livemode: z.boolean(),
+  outcome: z.enum(["pending", "paid", "failed", "expired"]),
+});
+const processingState = z.enum(["awaiting_session", "pending", "processed", "ignored"]);
+
+export type StripeCheckoutNotice = z.infer<typeof recordedNotice>;
+type Notice = StripeCheckoutNotice;
+type ProcessingState = z.infer<typeof processingState>;
+type StoredDocument = NonNullable<Awaited<ReturnType<StorageAdapter["getDocument"]>>>["doc"];
+type VerifiedEvent = NonNullable<Awaited<ReturnType<typeof verifyStripeEvent>>>;
+
+function outcome(
+  event: z.infer<typeof checkoutEventType>,
+  status: z.infer<typeof sessionNotice>["payment_status"],
+): Notice["outcome"] {
+  if (
+    status === "paid" &&
+    (event === "checkout.session.completed" || event === "checkout.session.async_payment_succeeded")
+  ) {
+    return "paid";
+  }
+  if (status === "unpaid" && event === "checkout.session.async_payment_failed") {
+    return "failed";
+  }
+  if (status === "unpaid" && event === "checkout.session.expired") {
+    return "expired";
+  }
+  return "pending";
+}
+
+function normalize(event: VerifiedEvent) {
+  const type = checkoutEventType.safeParse(event.type);
+  const session = sessionNotice.safeParse(event.data?.object);
+  if (
+    !type.success ||
+    !session.success ||
+    !/^evt_[a-zA-Z0-9]+$/.test(event.id) ||
+    typeof event.livemode !== "boolean"
+  ) {
+    return null;
+  }
+  const data = session.data;
+  return {
+    stripeEventId: event.id,
+    checkoutAttemptId: data.metadata.checkoutAttemptId,
+    stripeSessionId: data.id,
+    stripePaymentIntentId:
+      typeof data.payment_intent === "string" ? data.payment_intent : data.payment_intent?.id,
+    amount: data.amount_total ?? undefined,
+    currency: data.currency?.toUpperCase(),
+    livemode: event.livemode,
+    outcome: outcome(type.data, data.payment_status),
+  };
+}
+
+function classify(attempt: StoredDocument, notice: Notice): ProcessingState {
+  const mode = z.object({ livemode: z.boolean() }).safeParse(attempt.stripeSessionOptions);
+  if (
+    (attempt.stripeAccountId && attempt.stripeAccountId !== notice.stripeAccountId) ||
+    (mode.success && mode.data.livemode !== notice.livemode)
+  ) {
+    return "ignored";
+  }
+  if (!attempt.stripeSessionId) {
+    return "awaiting_session";
+  }
+  if (
+    !mode.success ||
+    attempt.stripeAccountId !== notice.stripeAccountId ||
+    attempt.stripeSessionId !== notice.stripeSessionId
+  ) {
+    return "ignored";
+  }
+  const { quote } = readReservation(attempt);
+  if (
+    (notice.amount !== undefined && notice.amount !== quote.payableAmount) ||
+    (notice.currency && notice.currency !== quote.currency)
+  ) {
+    return "ignored";
+  }
+  return "pending";
+}
+
+async function saveState(id: string, notice: Notice, state: ProcessingState, revision: number) {
+  const { amount, currency, stripePaymentIntentId, ...identity } = notice;
+  const document = { ...identity, processingState: state, published: false };
+  if (amount !== undefined) {
+    Object.assign(document, { amount });
+  }
+  if (currency !== undefined) {
+    Object.assign(document, { currency });
+  }
+  if (stripePaymentIntentId !== undefined) {
+    Object.assign(document, { stripePaymentIntentId });
+  }
+  await commitDocument(events, id, document, {
+    actor: "tancommerce-stripe",
+    ctx: context,
+    expectedRevision: revision,
+    expectedPendingVersion: 0,
+  });
+}
+
+async function recordDelivery(delivery: Notice, stripe: StripeCheckoutClient) {
+  const id = `stripe-event-${createHash("sha256")
+    .update(JSON.stringify([delivery.stripeAccountId, delivery.stripeEventId]))
+    .digest("hex")}`;
+  return processRecordedEvent(id, delivery.checkoutAttemptId, stripe, delivery);
+}
+
+async function stageRecordedEvent(
+  id: string,
+  attemptId: string,
+  delivery?: Notice,
+): Promise<ProcessingState> {
+  const storage = await getCheckoutStorage();
+  return storage.transaction(async (tx) => {
+    const attempt = await tx.getDocument(attempts, attemptId);
+    const previous = await tx.getDocument(events, id);
+    if (previous && !previous.deletedAt) {
+      const state = processingState.parse(previous.doc.processingState);
+      if (state === "ignored" || state === "processed") {
+        return state;
+      }
+      const notice = recordedNotice.parse(previous.doc);
+      if (notice.checkoutAttemptId !== attemptId) {
+        return "ignored";
+      }
+      const nextState = attempt && !attempt.deletedAt ? classify(attempt.doc, notice) : "ignored";
+      if (nextState !== state) {
+        await saveState(id, notice, nextState, z.int().positive().parse(previous.doc._revision));
+      }
+      return nextState;
+    }
+    if (!attempt || attempt.deletedAt || !delivery || previous) {
+      return "ignored";
+    }
+    const state = classify(attempt.doc, delivery);
+    await saveState(id, delivery, state, 0);
+    return state;
+  });
+}
+
+async function processRecordedEvent(
+  id: string,
+  attemptId: string,
+  stripe: StripeCheckoutClient,
+  delivery?: Notice,
+): Promise<ProcessingState> {
+  const state = await stageRecordedEvent(id, attemptId, delivery);
+  if (state !== "pending") {
+    return state;
+  }
+  const storage = await getCheckoutStorage();
+  const saved = await storage.getDocument(events, id);
+  return saved && !saved.deletedAt
+    ? settleStripeCheckout(id, recordedNotice.parse(saved.doc), stripe)
+    : "ignored";
+}
+
+export async function recheckStripeCheckoutEvents(attemptId: string, stripe: StripeCheckoutClient) {
+  const storage = await getCheckoutStorage();
+  // Only recheck deliveries that arrived before the Session ID was saved.
+  const { items } = await storage.queryDocuments({
+    collections: [events],
+    where: [
+      { field: "checkoutAttemptId", value: attemptId, scalar: true },
+      { field: "processingState", op: "in", value: ["awaiting_session", "pending"], scalar: true },
+    ],
+  });
+  for (const { id } of items) {
+    await processRecordedEvent(id, attemptId, stripe);
+  }
+}
+
+export async function retryRecordedStripeEvent(id: string): Promise<ProcessingState> {
+  const storage = await getCheckoutStorage();
+  const row = await storage.getDocument(events, id);
+  if (!row || row.deletedAt) {
+    throw new CmsError("Confirmation not found.", "NOT_FOUND");
+  }
+  const state = processingState.parse(row.doc.processingState);
+  if (state === "ignored" || state === "processed") {
+    return state;
+  }
+  const notice = recordedNotice.parse(row.doc);
+  const stripe = createStripeCheckoutClient();
+  if (
+    stripe.livemode !== notice.livemode ||
+    (await stripe.accountId()) !== notice.stripeAccountId
+  ) {
+    return state;
+  }
+  return processRecordedEvent(id, notice.checkoutAttemptId, stripe);
+}
+
+export async function handleStripeCheckoutWebhook(request: Request): Promise<Response> {
+  if (request.method !== "POST") {
+    return new Response(null, { status: 405, headers: { allow: "POST" } });
+  }
+  const secret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
+  if (!secret) {
+    return new Response(null, { status: 503 });
+  }
+  const signatureHeader = request.headers.get("stripe-signature");
+  if (!signatureHeader) {
+    return new Response(null, { status: 400 });
+  }
+  const rawBody = await request.arrayBuffer().catch(() => null);
+  if (rawBody === null) {
+    return new Response(null, { status: 400 });
+  }
+  const event = await verifyStripeEvent({
+    rawBody,
+    signatureHeader,
+    secret,
+  });
+  if (!event) {
+    return new Response(null, { status: 400 });
+  }
+  const notice = normalize(event);
+  if (!notice || event.account) {
+    return new Response(null, { status: 204 });
+  }
+  try {
+    const stripe = createStripeCheckoutClient();
+    if (stripe.livemode !== notice.livemode) {
+      return new Response(null, { status: 204 });
+    }
+    const stripeAccountId = await stripe.accountId();
+    if (!/^acct_[a-zA-Z0-9]+$/.test(stripeAccountId)) {
+      return new Response(null, { status: 503 });
+    }
+    const state = await recordDelivery({ ...notice, stripeAccountId }, stripe);
+    return new Response(null, { status: state === "ignored" || state === "processed" ? 204 : 503 });
+  } catch (error) {
+    cmsLogger().warn("[tancommerce] Stripe checkout event will be retried", {
+      checkoutAttemptId: notice.checkoutAttemptId,
+      stripeEventId: notice.stripeEventId,
+      reason: isCmsError(error) ? error.code : "INTERNAL",
+    });
+    return new Response(null, { status: 503 });
+  }
+}

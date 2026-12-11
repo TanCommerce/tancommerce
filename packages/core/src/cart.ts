@@ -1,14 +1,22 @@
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import { z } from "zod";
-import type { ResolveCartOwner } from "./types.ts";
+import { STAFF_ROLES } from "./access.ts";
+import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from "./types.ts";
+import { checkoutRecoveryOps } from "./checkout-recovery-ops.ts";
 
-export function createCartOps(name: string, resolveOwner: ResolveCartOwner, checkout = false) {
+export function createCartOps(
+  name: string,
+  resolveOwner: ResolveCartOwner,
+  checkout = false,
+  stripeCheckout?: StripeCheckoutOptions,
+  options: Pick<TanCommerceOptions, "resolveShopperKind" | "authorizeCheckoutRecovery"> = {},
+) {
   async function requireOwner(request?: Request) {
     const owner = request && (await resolveOwner(request));
-    if (!owner?.trim()) {
+    if (!request || !owner?.trim()) {
       throw new CmsError("A shopper session is required.", "UNAUTHORIZED");
     }
-    return owner;
+    return { owner, request };
   }
 
   return [
@@ -19,7 +27,7 @@ export function createCartOps(name: string, resolveOwner: ResolveCartOwner, chec
       description: "Read the current shopper's cart.",
       input: z.strictObject({}),
       async run(_input, { request }) {
-        const owner = await requireOwner(request);
+        const { owner } = await requireOwner(request);
         // Keep the storage module out of entry points consumed by the storefront browser.
         const { getCart } = await import("./cart-store.ts");
         return getCart(name, owner);
@@ -35,7 +43,7 @@ export function createCartOps(name: string, resolveOwner: ResolveCartOwner, chec
         quantity: z.int().nonnegative(),
       }),
       async run({ variantId, quantity }, { request }) {
-        const owner = await requireOwner(request);
+        const { owner } = await requireOwner(request);
         const { setCartItem } = await import("./cart-store.ts");
         return setCartItem(name, owner, variantId, quantity);
       },
@@ -47,9 +55,12 @@ export function createCartOps(name: string, resolveOwner: ResolveCartOwner, chec
       description: "Recalculate the current shopper's cart from the published catalog.",
       input: z.strictObject({}),
       async run(_input, { request }) {
-        const owner = await requireOwner(request);
+        const shopper = await requireOwner(request);
         const { getCheckoutQuote } = await import("./checkout-quote.ts");
-        return getCheckoutQuote(name, owner);
+        return getCheckoutQuote(name, shopper.owner, {
+          request: shopper.request,
+          resolveAdjustments: stripeCheckout?.resolveAdjustments,
+        });
       },
     }),
     ...(checkout
@@ -64,11 +75,66 @@ export function createCartOps(name: string, resolveOwner: ResolveCartOwner, chec
               requestId: z.uuid(),
             }),
             async run({ quoteVersion, requestId }, { request }) {
-              const owner = await requireOwner(request);
+              const shopper = await requireOwner(request);
               const { confirmCheckout } = await import("./checkout-store.ts");
-              return confirmCheckout(name, owner, quoteVersion, requestId);
+              return confirmCheckout(
+                name,
+                shopper.owner,
+                quoteVersion,
+                requestId,
+                {
+                  request: shopper.request,
+                  resolveAdjustments: stripeCheckout?.resolveAdjustments,
+                },
+                await options.resolveShopperKind?.(shopper.request),
+              );
             },
           }),
+          defineOp({
+            name: "tancommerceStartCheckout",
+            method: "POST",
+            access: "public",
+            description: "Start or resume the verified shopper's confirmed Stripe checkout.",
+            input: z.strictObject({ checkoutId: z.string().regex(/^checkout-[a-f0-9]{64}$/) }),
+            async run({ checkoutId }, { request }) {
+              const { owner } = await requireOwner(request);
+              const { startCheckout } = await import("./checkout-start.ts");
+              return startCheckout(name, owner, checkoutId, stripeCheckout);
+            },
+          }),
+          defineOp({
+            name: "tancommerceGetCheckoutStatus",
+            method: "GET",
+            access: "public",
+            description: "Read the persisted payment and order status for a checkout.",
+            input: z.strictObject({ checkoutId: z.string().regex(/^checkout-[a-f0-9]{64}$/) }),
+            async run({ checkoutId }, { request, session }) {
+              const staff =
+                session.isAuthenticated &&
+                !session.scope?.apiKeyId &&
+                (!session.scope?.collections || session.scope.collections.includes("order")) &&
+                STAFF_ROLES.some((role) => session.user?.role === role);
+              const owner = !staff && request ? await resolveOwner(request) : null;
+              if (!staff && !owner?.trim()) {
+                throw new CmsError("A shopper session is required.", "UNAUTHORIZED");
+              }
+              const { getCheckoutStatus } = await import("./checkout-settlement.ts");
+              return getCheckoutStatus(name, checkoutId, owner, staff);
+            },
+          }),
+          defineOp({
+            name: "tancommerceCancelCheckout",
+            method: "POST",
+            access: "public",
+            description: "Cancel an unpaid checkout owned by the current shopper.",
+            input: z.strictObject({ checkoutId: z.string().regex(/^checkout-[a-f0-9]{64}$/) }),
+            async run({ checkoutId }, { request }) {
+              const { owner } = await requireOwner(request);
+              const { cancelCheckout } = await import("./checkout-cancellation.ts");
+              return cancelCheckout(name, owner, checkoutId);
+            },
+          }),
+          ...checkoutRecoveryOps(options.authorizeCheckoutRecovery),
         ]
       : []),
   ];

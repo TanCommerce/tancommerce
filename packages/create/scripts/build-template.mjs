@@ -43,9 +43,51 @@ mkdirSync(output);
 for (const name of ["src", "scripts", "tests", "tsconfig.json", "vite.config.ts"]) {
   cpSync(join(starter, name), join(output, name), {
     recursive: true,
-    filter: (source) => !["routeTree.gen.ts", ".DS_Store"].includes(basename(source)),
+    filter: (source) => {
+      const file = basename(source);
+      return (
+        !file.startsWith("checkout") &&
+        ![
+          "routeTree.gen.ts",
+          ".DS_Store",
+          "shopper-session.ts",
+          "staff-checkout.definition.ts",
+          "api.stripe.webhook.ts",
+          "admin.checkout-recovery.tsx",
+        ].includes(file)
+      );
+    },
   });
 }
+// The registry starter stays on the catalog API of the published alpha.
+writeFileSync(
+  join(output, "src/cms.definition.ts"),
+  'export { definition, theme } from "./cms.catalog.ts";\n',
+);
+writeFileSync(join(output, "src/checkout-routes.ts"), "export const checkoutRoutes = [];\n");
+writeFileSync(
+  join(output, "src/routes/cart-actions.tsx"),
+  "export function CartAction(_props: { variantId: string }) { return null; }\n",
+);
+writeFileSync(
+  join(output, "src/cms.server.ts"),
+  `import { createMockAuthConfig, defineCms } from "@tanstack/cms-core";
+import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
+import { tancommerce } from "tancommerce";
+import { definition, theme } from "./cms.definition.ts";
+
+const dev = import.meta.env?.DEV ?? false;
+export const cms = defineCms(definition, {
+  blockTypes: [],
+  plugins: [tancommerce()],
+  storage: createPgliteStorage,
+  dataDir: ".data",
+  theme,
+  dev,
+  auth: dev ? createMockAuthConfig() : undefined,
+});
+`,
+);
 cpSync(join(root, "LICENSE"), join(output, "LICENSE"));
 cpSync(join(starter, ".gitignore"), join(output, "gitignore"));
 cpSync(join(import.meta.dirname, "prepare-cms.mjs"), join(output, "scripts/prepare-cms.mjs"));

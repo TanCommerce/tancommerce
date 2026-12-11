@@ -1,10 +1,18 @@
 import { defineCmsDefinition } from "@tanstack/cms-core/definition";
-import { tancommerceDefinition } from "tancommerce/definition";
+import { createTancommerceDefinition } from "tancommerce/definition";
+import type { CheckoutRecoveryOps } from "tancommerce";
+import { staffCheckoutDefinition } from "./staff-checkout.definition.ts";
 
+export const commerce = createTancommerceDefinition({ cart: true });
 export const definition = defineCmsDefinition({
   collections: [],
   admin: { basePath: "/admin" },
-  plugins: [tancommerceDefinition],
+  plugins: [commerce, staffCheckoutDefinition],
 });
+export { theme } from "./cms.catalog.ts";
 
-export const theme = { name: "TanCommerce" };
+declare module "@tanstack/cms-core" {
+  interface Register {
+    cms: typeof definition.config & { ops: CheckoutRecoveryOps };
+  }
+}

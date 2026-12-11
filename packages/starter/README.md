@@ -1,6 +1,6 @@
 # `@tancommerce/starter`
 
-Local TanStack Start reference app for the catalog alpha. It installs `tancommerce` with the upstream CMS admin and PGlite storage.
+Local TanStack Start reference app for the TanCommerce catalog and platform-owned Stripe checkout. It installs `tancommerce` with the upstream CMS admin and PGlite storage.
 
 From the workspace root, run with Node 22.18+, Vite+, Git, and pnpm.
 
@@ -16,6 +16,31 @@ With seed data, open `/` to see the Stoneware Mug with an in-stock variant and a
 
 For an empty catalog, use **Products** to create and publish a product, then **Product Variants** to link a published variant with a SKU, price, and inventory count. The demo seed preserves existing records when rerun. Stop the dev server before re-running it so the seed can open the local database.
 
-The starter uses local demo staff auth in development. Provide real staff authentication before hosting it for editors. The alpha only registers the product and variant collections.
+The starter uses local demo staff auth in development. Provide real staff authentication before hosting it for editors. CMS admins can open **Checkout recovery** in the admin to review recorded payment events and retry failed settlement or stock allocation.
+
+## Enable checkout
+
+Set these variables in the server environment before starting the app.
+
+| Variable                     | Purpose                                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------------------ |
+| `TANCOMMERCE_SITE_ORIGIN`    | Canonical storefront origin for Stripe returns and recovery links. Use HTTPS for guest recovery. |
+| `TANCOMMERCE_SHOPPER_SECRET` | Stable, randomly generated server secret of at least 32 characters for signed guest sessions.    |
+| `STRIPE_SECRET_KEY`          | Stripe server key for the platform account. Use a test key for verification.                     |
+| `STRIPE_WEBHOOK_SECRET`      | Signing secret for the same Stripe account's destination at `/api/stripe/webhook`.               |
+| `TANCOMMERCE_RECOVERY_KEY`   | Separate stable, randomly generated server secret of at least 32 characters for guest recovery.  |
+
+Subscribe the Stripe destination to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `checkout.session.expired`. After adding an item, review the server-priced total at `/checkout`. The Stripe return opens the persisted status at `/checkout/result`, where the owner can explicitly cancel an unpaid session.
+
+To enable delivery from `/checkout/recovery`, register your mail adapter in a server-only module loaded during CMS initialization.
+
+```ts
+import { setMailAdapter } from "tancommerce";
+import { mailAdapter } from "./mail.server.ts";
+
+setMailAdapter(mailAdapter);
+```
+
+The adapter sends to the address verified by Stripe. Use an inbox-capturing adapter for local tests. See the [verification steps](../../specs/001-checkout-reliability/quickstart.md) for replay, stock, and recovery scenarios.
 
 For an app outside the monorepo, use the [scaffold CLI](../create/README.md).

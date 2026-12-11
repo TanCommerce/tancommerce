@@ -70,7 +70,43 @@ See the [cart contract](../../specs/001-checkout-reliability/contracts/cart.md) 
 and privacy behavior. The published catalog alpha continues to use the catalog-only definition.
 
 The workspace also exposes `tancommerceGetCheckoutQuote` and `tancommerceConfirmCheckout` under the
-same configuration. The quote returns a merchandise subtotal, any price changes, and a quote
-version. Posting an accepted version holds stock for 15 minutes on the CMS Postgres adapter or
+same configuration. The quote returns a merchandise subtotal, any price changes, the itemized
+adjustments, the payable total, and a quote version. Posting an accepted version holds stock for
+15 minutes on the CMS Postgres adapter or
 its PGlite development mode. See the [checkout contract](../../specs/001-checkout-reliability/contracts/checkout-quote.md)
 for request, retry, and error behavior.
+
+To enable hosted checkout, pass `stripeCheckout: { successUrl, cancelUrl }` to the server plugin
+and set `STRIPE_SECRET_KEY` in the server environment. An optional `resolveAdjustments` callback
+calculates shipping, discounts, and tax from trusted server context during quote and confirmation.
+With an active confirmed hold, call `tancommerceStartCheckout` with the checkout ID to get the
+Stripe-hosted URL. Reuse that checkout ID to resume the same Session.
+
+Forward Stripe's original webhook request to `handleStripeCheckoutWebhook(request)` in the host's
+server route and set `STRIPE_WEBHOOK_SECRET` on the server. Query `tancommerceGetCheckoutStatus`
+with the checkout ID to read persisted payment and fulfillment status for the shopper or staff.
+
+The owner can call `tancommerceCancelCheckout` to explicitly cancel an unpaid Session. CMS admins
+can list and retry recorded payments and fulfillment exceptions. Use `authorizeCheckoutRecovery`
+to grant that access to other staff.
+
+To type these operations in `@tanstack/cms-client`, include `CheckoutRecoveryOps` in the host's
+CMS registration. For a definition named `definition`:
+
+```ts
+import type { CheckoutRecoveryOps } from "tancommerce";
+
+declare module "@tanstack/cms-core" {
+  interface Register {
+    cms: typeof definition.config & { ops: CheckoutRecoveryOps };
+  }
+}
+```
+
+Combine this with the host's existing `Register` declaration if it already has one.
+
+For guest order recovery, configure `resolveShopperKind` to classify the verified shopper,
+use `guestOrderRecovery` to register the outbox worker, and mount
+`handleGuestOrderRecovery(request, options)` on host routes. Supply an HTTPS origin, a server-only
+lookup key, and an injected mail adapter. The [starter setup](../starter/README.md#enable-checkout)
+shows how these pieces fit together.

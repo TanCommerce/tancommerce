@@ -8,22 +8,32 @@ Use the same CMS configuration and host-verified shopper session as the
 | `tancommerceGetCheckoutQuote` | GET    | Empty object                  | `CheckoutQuote`     |
 | `tancommerceConfirmCheckout`  | POST   | `{ quoteVersion, requestId }` | `ConfirmedCheckout` |
 
-Call `/api/cms/v1/ops/tancommerceGetCheckoutQuote`. The response contains `{ result }`
-with a version, currency, items with current prices and line subtotals, a merchandise subtotal,
-and the previous and current unit prices and currencies for changed lines. Amounts use integer
-minor units. Show changes to the shopper before they confirm.
+Call `/api/cms/v1/ops/tancommerceGetCheckoutQuote`. The result includes `currency`, `items`, the
+merchandise `subtotal`, and `priceChanges` with the previous and current unit amounts and currencies.
+It also includes `adjustments: { shipping, discount, tax }`, `payableAmount`, and the payable review's
+`version`. Show the item price changes, adjustment breakdown, and final amount before confirmation.
 
-The quote reads the caller's committed cart and currently published catalog. It checks on-hand
-stock at the time of the read. The confirmation checks active reservations. The quote excludes
-shipping, tax and discounts and has no effects on the cart, inventory, or payment state. Treat
-it as a private, non-cacheable response.
+The host supplies trusted pricing through `stripeCheckout.resolveAdjustments`. This server callback
+receives the verified request and repriced merchandise. It supplies zero for each unconfigured
+adjustment, includes `shippingMethodId` when a method was selected, and returns `null` when a
+configured adjustment or selected method is unavailable. In that case the quote fails with `409`
+and cannot be confirmed. Use nonnegative integer minor units in the cart currency for each
+adjustment. `payableAmount = subtotal + shipping - discount + tax` must be a positive safe integer
+for hosted checkout. The first release accepts only platform-owned sales. Seller allocation and
+Connect pricing belong to later slices.
 
-| Status | Condition                                                                             |
-| ------ | ------------------------------------------------------------------------------------- |
-| 400    | Unknown inputs, including cart IDs, shopper IDs, or amounts                           |
-| 401    | No verified shopper session                                                           |
-| 404    | Missing or withdrawn product or variant, or unavailable catalog pricing               |
-| 409    | Empty cart, insufficient stock, incompatible currencies, or unsupported subtotal size |
+The server binds `version` to the plugin, verified owner, cart revision, currency, exact priced
+lines, selected shipping method, and each adjustment and payable amount. A change to any of those inputs invalidates
+confirmation, even when the final amount stays the same. The quote checks current on-hand stock.
+Confirmation also checks active reservations. Reading the quote has no cart, stock, or payment
+effects. Treat the result as private and non-cacheable.
+
+| Status | Condition                                                                                                      |
+| ------ | -------------------------------------------------------------------------------------------------------------- |
+| 400    | Unknown inputs, including cart IDs, shopper IDs, or amounts                                                    |
+| 401    | No verified shopper session                                                                                    |
+| 404    | Missing or withdrawn product or variant, or unavailable catalog pricing                                        |
+| 409    | Empty cart, insufficient stock, incompatible currencies, unavailable adjustments, or an invalid payable amount |
 
 ## Confirm and reserve
 
@@ -32,13 +42,13 @@ After the shopper accepts the displayed quote, post its `version` as `quoteVersi
 and reuse it if the response is lost. The operation accepts those two fields. The CMS verifies
 the shopper and applies its same-origin policy for the write.
 
-TanCommerce recalculates the quote inside a PostgreSQL transaction and compares versions before
-holding stock. The response contains the checkout `id`, `status: "reserved"`, `quoteVersion`,
-`currency`, merchandise `subtotal`, and ISO `expiresAt`. The 15-minute hold and the accepted
-quote are stored together. Repeating the same successful request during the hold returns the
-original confirmation. At expiration the stock becomes available again. The stored amount is
-the confirmed merchandise subtotal. Stripe initiation, shipping, tax and discount calculation
-are subsequent work.
+TanCommerce recalculates the payable quote inside a PostgreSQL transaction and compares versions
+before holding stock. The response contains the checkout `id`, `status: "reserved"`, `quoteVersion`,
+`currency`, merchandise `subtotal`, `adjustments`, `payableAmount`, and ISO `expiresAt`.
+The 15-minute hold and the accepted payable snapshot are stored together. Repeating the same
+successful request during the hold returns the same checkout and confirmed prices. At expiration the stock
+becomes available again. The [separate payment operation](./checkout-payment.md#start-or-resume-checkout)
+uses that immutable snapshot to start Stripe.
 
 | Conflict reason         | Shop behavior                                             |
 | ----------------------- | --------------------------------------------------------- |

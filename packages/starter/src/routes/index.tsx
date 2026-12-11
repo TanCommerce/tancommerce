@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { readCatalog } from "tancommerce/catalog";
 import { formatMoney } from "tancommerce";
 import "./storefront.css";
+import { CartAction } from "./cart-actions.tsx";
 
 const loadCatalog = createServerFn({ method: "GET" }).handler(() => readCatalog());
 
@@ -34,6 +35,7 @@ function Catalog() {
                       <strong>{formatMoney(variant.price)}</strong>
                       <span>{variant.sku}</span>
                       <span>{variant.inStock ? "In stock" : "Out of stock"}</span>
+                      {variant.inStock && <CartAction variantId={variant.id} />}
                     </li>
                   ))}
                 </ul>

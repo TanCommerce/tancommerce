@@ -1,0 +1,135 @@
+import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
+import { useState } from "react";
+import { z } from "zod";
+import {
+  cancellationResult,
+  checkoutCommand,
+  privateHeaders,
+  readCheckoutBookmark,
+  saveCheckoutBookmark,
+} from "../checkout-client.ts";
+import { cmsCheckoutRequest } from "../checkout-host.ts";
+
+const search = z.object({ checkoutId: z.string().optional() });
+const status = z.object({
+  checkoutId: z.string(),
+  paymentStatus: z.enum(["pending", "paid", "failed", "expired"]),
+  fulfillmentStatus: z.enum(["ready", "exception"]).nullable(),
+  orderId: z.string().nullable(),
+});
+
+const load = createServerFn({ method: "GET" })
+  .validator(search)
+  .handler(async ({ data }) => {
+    if (!data.checkoutId) {
+      return null;
+    }
+    const response = await cmsCheckoutRequest(getRequest(), "tancommerceGetCheckoutStatus", {
+      checkoutId: data.checkoutId,
+    });
+    const body: unknown = await response.json();
+    return z.object({ result: status }).safeParse(body).data?.result ?? null;
+  });
+
+const outcomes = {
+  cancelled: "Checkout cancelled. The stock hold has been released.",
+  pending: "Stripe has not confirmed that this checkout can be cancelled. Check again shortly.",
+  payment_detected: "Stripe reports a payment. Check the payment status before trying again.",
+};
+
+export const Route = createFileRoute("/checkout/result")({
+  validateSearch: search,
+  loaderDeps: ({ search }) => search,
+  loader: ({ deps }) => load({ data: deps }),
+  headers: () => privateHeaders,
+  head: () => ({ meta: [{ title: "Checkout status · TanCommerce" }] }),
+  component: Result,
+});
+
+function Result() {
+  const result = Route.useLoaderData();
+  const router = useRouter();
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function cancel() {
+    if (!result) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const cancelled = await checkoutCommand(
+        "tancommerceCancelCheckout",
+        { checkoutId: result.checkoutId },
+        cancellationResult,
+      );
+      setNotice(outcomes[cancelled.outcome]);
+      if (
+        cancelled.outcome === "cancelled" &&
+        readCheckoutBookmark()?.checkoutId === result.checkoutId
+      ) {
+        saveCheckoutBookmark();
+      }
+      await router.invalidate();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Cancellation is unavailable.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <main className="storefront">
+      <a
+        href="/checkout"
+        onClick={() => {
+          if (
+            (result?.paymentStatus === "failed" || result?.paymentStatus === "expired") &&
+            readCheckoutBookmark()?.checkoutId === result.checkoutId
+          ) {
+            saveCheckoutBookmark();
+          }
+        }}
+      >
+        Back to checkout
+      </a>
+      <h1>Checkout status</h1>
+      {result ? (
+        <section>
+          <p>Payment {result.paymentStatus}.</p>
+          {result.fulfillmentStatus === "exception" && (
+            <p>
+              Your payment was received. The store needs to resolve a stock issue with your order.
+            </p>
+          )}
+          {result.fulfillmentStatus === "ready" && <p>Your order is ready for fulfillment.</p>}
+          {result.orderId && (
+            <p>
+              Order reference <strong>{result.orderId}</strong>
+            </p>
+          )}
+          {result.paymentStatus === "pending" && (
+            <form
+              method="post"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void cancel();
+              }}
+            >
+              <button type="submit" disabled={busy}>
+                Cancel unpaid checkout
+              </button>
+            </form>
+          )}
+          <button type="button" disabled={busy} onClick={() => void router.invalidate()}>
+            Refresh status
+          </button>
+        </section>
+      ) : (
+        <p>This checkout is unavailable in your current session.</p>
+      )}
+      <p role="status">{notice}</p>
+      <a href="/checkout/recovery">Recover a guest order</a>
+    </main>
+  );
+}

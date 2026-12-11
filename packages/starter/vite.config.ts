@@ -5,6 +5,7 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
+import { checkoutRoutes } from "./src/checkout-routes.ts";
 import { definition } from "./src/cms.definition.ts";
 
 export default defineConfig(({ mode }) =>
@@ -26,6 +27,7 @@ export default defineConfig(({ mode }) =>
                   preview: false,
                   sitemap: false,
                 },
+                custom: checkoutRoutes,
                 api: ["apiV1", "apiMedia", "apiMediaFile"],
               }),
             },

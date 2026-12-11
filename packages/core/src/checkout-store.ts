@@ -3,7 +3,8 @@ import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, getStorage, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { cartId, readOwnedCart } from "./cart-store.ts";
-import { priceCheckoutCart } from "./checkout-quote.ts";
+import { checkoutAdjustmentsSchema, priceCheckoutCart } from "./checkout-quote.ts";
+import type { CheckoutPricing } from "./checkout-quote.ts";
 import {
   catalogCurrencies,
   checkoutAttemptCollection,
@@ -18,15 +19,20 @@ const collection = checkoutAttemptCollection.name;
 const reservationSchema = z.object({
   cartKey: z.string(),
   expiresAt: z.int().positive(),
+  paymentStatus: z.enum(["pending", "paid", "failed", "expired"]).default("pending"),
+  reservationState: z.enum(["held", "released", "consumed"]).default("held"),
+  shopperKind: z.enum(["guest", "account"]).optional(),
   quote: z.object({
     version: z.hash("sha256"),
     currency: z.enum(catalogCurrencies),
     subtotal: z.int().nonnegative(),
     items: z.array(z.object({ variantId: z.string(), quantity: z.int().positive() })),
+    adjustments: checkoutAdjustmentsSchema.optional(),
+    payableAmount: z.int().positive().optional(),
   }),
 });
 
-function readReservation(doc: unknown) {
+export function readReservation(doc: unknown) {
   const record = reservationSchema.safeParse(doc);
   if (!record.success) {
     throw new CmsError("The stock reservation could not be read.", "INTERNAL");
@@ -39,16 +45,34 @@ function confirmation(
   {
     expiresAt,
     quote,
-  }: { expiresAt: number; quote: Pick<CheckoutQuote, "version" | "currency" | "subtotal"> },
+  }: {
+    expiresAt: number;
+    quote: Pick<CheckoutQuote, "version" | "currency" | "subtotal"> &
+      Partial<Pick<CheckoutQuote, "adjustments" | "payableAmount">>;
+  },
 ): ConfirmedCheckout {
-  return {
+  const base = {
     id,
-    status: "reserved",
+    status: "reserved" as const,
     expiresAt: new Date(expiresAt).toISOString(),
     quoteVersion: quote.version,
     currency: quote.currency,
     subtotal: quote.subtotal,
   };
+  if (quote.adjustments && quote.payableAmount !== undefined) {
+    return { ...base, adjustments: quote.adjustments, payableAmount: quote.payableAmount };
+  }
+  return base;
+}
+
+export async function getCheckoutStorage() {
+  const storage = await getStorage();
+  // The CMS Postgres adapter joins core reads and commits to this transaction
+  // and acquires document locks across connections, including in PGlite.
+  if (storage.name !== "postgres" || storage.transactionMode !== "atomic" || storage.readOnly) {
+    throw new CmsError("Checkout reservations require CMS Postgres storage.", "NOT_CONFIGURED");
+  }
+  return storage;
 }
 
 export async function confirmCheckout(
@@ -56,14 +80,10 @@ export async function confirmCheckout(
   owner: string,
   quoteVersion: string,
   requestId: string,
+  pricing: CheckoutPricing,
+  shopperKind?: "guest" | "account",
 ): Promise<ConfirmedCheckout> {
-  const storage = await getStorage();
-  // The CMS Postgres adapter joins core reads and commits to this transaction
-  // and acquires document locks across connections, including in PGlite.
-  if (storage.name !== "postgres" || storage.transactionMode !== "atomic" || storage.readOnly) {
-    throw new CmsError("Checkout reservations require CMS Postgres storage.", "NOT_CONFIGURED");
-  }
-
+  const storage = await getCheckoutStorage();
   const cartKey = cartId(name, owner);
   const id = `checkout-${createHash("sha256")
     .update(JSON.stringify([cartKey, requestId.toLowerCase()]))
@@ -87,6 +107,9 @@ export async function confirmCheckout(
           },
         );
       }
+      if (reservation.reservationState !== "held") {
+        throw new CmsError("This checkout has already finished.", "CONFLICT");
+      }
       return confirmation(id, reservation);
     }
 
@@ -98,7 +121,7 @@ export async function confirmCheckout(
       typeof doc.product === "string" ? [doc.product] : [],
     );
     await tx.getDocuments(productCollection.name, productIds);
-    const { quote, inventory } = await priceCheckoutCart(name, owner, cart);
+    const { quote, inventory } = await priceCheckoutCart(name, owner, cart, pricing);
     if (quote.version !== quoteVersion) {
       throw new CmsError("Your cart or its prices changed. Review the current quote.", "CONFLICT", {
         reason: "QUOTE_CHANGED",
@@ -120,6 +143,9 @@ export async function confirmCheckout(
     });
     for (const { doc } of active.items) {
       const reservation = readReservation(doc);
+      if (reservation.reservationState !== "held") {
+        continue;
+      }
       if (reservation.cartKey === cartKey) {
         throw new CmsError("This cart already has an active stock reservation.", "CONFLICT", {
           reason: "CART_ALREADY_RESERVED",
@@ -144,6 +170,9 @@ export async function confirmCheckout(
 
     const expiresAt = now + reservationDuration;
     const attempt = { cartKey, expiresAt, variantIds, quote };
+    if (shopperKind) {
+      Object.assign(attempt, { shopperKind });
+    }
     await commitDocument(
       collection,
       id,

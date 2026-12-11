@@ -7,7 +7,7 @@ import { closeStore, commitDocument, listAs, publicContext } from "@tanstack/cms
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { tancommerce } from "tancommerce";
 import { readCatalog } from "tancommerce/catalog";
-import { definition } from "../src/cms.definition.ts";
+import { definition } from "../src/cms.catalog.ts";
 
 let dataDir: string | undefined;
 

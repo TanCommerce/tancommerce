@@ -25,7 +25,7 @@
 
 import { definePlugin } from "@tanstack/cms-core";
 import { cartCollection, checkoutAttemptCollection } from "./collections/index.ts";
-import type { TanCommerceOptions } from "./types.ts";
+import type { GuestOrderRecoveryOptions, TanCommerceOptions } from "./types.ts";
 import {
   createTancommerceDefinition,
   tancommerceDefinition,
@@ -52,6 +52,10 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         checkout: definition.collections?.some(
           ({ name }) => name === checkoutAttemptCollection.name,
         ),
+        stripeCheckout: options.stripeCheckout,
+        resolveShopperKind: options.resolveShopperKind,
+        authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
+        guestOrderRecovery: options.guestOrderRecovery,
       },
     ),
   });
@@ -60,6 +64,20 @@ export function tancommerce(options: TanCommerceOptions = {}) {
 export { createTancommerceDefinition, tancommerceDefinition, TANCOMMERCE_PLUGIN_NAME };
 
 export { createTancommerceRuntime };
+
+/** Mount on a server route that forwards the original Stripe request body. */
+export async function handleStripeCheckoutWebhook(request: Request): Promise<Response> {
+  const { handleStripeCheckoutWebhook } = await import("./stripe-webhook.ts");
+  return handleStripeCheckoutWebhook(request);
+}
+
+export async function handleGuestOrderRecovery(
+  request: Request,
+  options: GuestOrderRecoveryOptions,
+): Promise<Response> {
+  const { handleGuestOrderRecovery } = await import("./guest-order-recovery.ts");
+  return handleGuestOrderRecovery(request, options);
+}
 export { tancommerceCollections } from "./collections/index.ts";
 export {
   privateCommerceAccess,
@@ -69,6 +87,7 @@ export {
 } from "./access.ts";
 
 export type { Money } from "./money.ts";
+export type { CheckoutRecoveryOps } from "./checkout-recovery-ops.ts";
 export {
   add,
   assertSameCurrency,
@@ -86,11 +105,14 @@ export type {
   Cart,
   CartItem,
   CheckoutQuote,
+  CheckoutAdjustments,
   ConfirmedCheckout,
+  GuestOrderRecoveryOptions,
   OrderStatus,
   PaymentStatus,
   ProductType,
   ResolveCartOwner,
+  StripeCheckoutOptions,
   SubscriptionStatus,
   TanCommerceOptions,
 } from "./types.ts";
