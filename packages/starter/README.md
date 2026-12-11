@@ -31,6 +31,11 @@ The starter uses PGlite for local development. For a hosted store, configure
 `createPostgresStorage({ connectionString })` with a PostgreSQL server and retain the host's
 shopper identity resolver and CMS staff authentication.
 
+This checkout is single-tenant and supports platform-owned sales. Tenant and seller isolation,
+seller payment allocation, transfers, and refunds need dedicated implementation and verification
+before a multi-tenant or marketplace host uses them. Future coverage must bind the tenant scope
+across shopper and staff sessions, CMS operations, storage, webhooks, recovery, and audit records.
+
 Set these variables in the server environment before starting the app.
 
 | Variable                     | Purpose                                                                                          |

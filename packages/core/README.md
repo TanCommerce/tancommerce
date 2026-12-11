@@ -59,6 +59,14 @@ const products = await readCatalog();
 
 ## Enable the private cart in the workspace build
 
+The current checkout deployment is single-tenant and processes platform-owned sales. Tenant and
+seller isolation are not implemented. Before extending it to multiple tenants or sellers, verify
+tenant identity and scope across storefront sessions, CMS operations, staff and agent access,
+provider webhooks, recovery credentials, and background work. Verify that every database query,
+unique key, reservation, order, event, audit entry, and migration uses the same tenant scope.
+For marketplace checkout, verify seller attribution, payment allocation, transfers, refunds,
+and cross-seller access before enabling those paths.
+
 Create the build-time plugin with `createTancommerceDefinition({ cart: true })`. Reuse that definition
 when registering `tancommerce({ definition: commerceDefinition, resolveCartOwner })` on the server.
 The resolver verifies the host's shopper or guest session and returns a stable identity, or `null`
