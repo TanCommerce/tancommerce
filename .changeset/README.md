@@ -31,6 +31,9 @@ by this workflow. Exiting prerelease mode and promoting a stable version is a
 separate release decision. Paystack and Flutterwave remain excluded while they
 are stubs; remove them from the Changesets ignore list and add release notes
 when they are ready. The starter application is private and is not published.
+The creator and quantity extension are also temporarily ignored for the first
+core release; their notes and restoration steps are in
+[`docs/release/deferred-scoped-changesets.md`](../docs/release/deferred-scoped-changesets.md).
 
 The release workflow is `.github/workflows/release.yml`; trusted publisher
 settings must identify GitHub owner `TanCommerce`, repository `tancommerce`,
