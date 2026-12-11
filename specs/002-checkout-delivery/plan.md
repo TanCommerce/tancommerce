@@ -11,7 +11,7 @@ Deliver the existing checkout in a generated storefront and prove it using a loc
 - Storage must support atomic transactions for checkout state in the same adapter; test PGlite and the existing disposable PostgreSQL option.
 - Stripe test-mode hosted Checkout and signed raw-body webhook; deterministic provider fixtures for repeatable error, retry and concurrency tests.
 - Host-managed shopper identity and injected mail; CMS staff identity is distinct. Local secret configuration stays server-side.
-- Candidate artifact must work without registry publication. CMS preparation currently assumes a registry version and must support the chosen local artifact path.
+- Candidate artifacts must work without registry publication. CMS preparation supports a local packed artifact; verify that the generated project installs that artifact independently.
 
 ## Constitution Check
 
@@ -34,9 +34,9 @@ I: Use public CMS definitions and operations; exercise transport authorization, 
 
 1. Add a deterministic local candidate path that accepts an exact packed core artifact without rewriting the published registry version or relying on workspace links. Verify artifact identity and CMS preparation in an isolated project.
 2. In vertical red-green slices, make generated checkout include necessary files, routes, definition/runtime wiring, environment example and server configuration. Keep a distinct published-alpha catalog smoke until a checkout-capable package is intentionally released.
-3. Exercise generated app via public interfaces for identity isolation, pricing, reservations, retry, webhook and guest recovery. Reuse existing behavior rather than duplicating commerce logic in the starter.
+3. Exercise generated app via public interfaces for shopper and staff isolation, generic CMS `get` and `list`, pricing, reservations, retry, concurrent webhooks, late-payment exceptions and single-use guest recovery. Reuse existing behavior rather than duplicating commerce logic in the starter.
 4. Verify a representative existing host, typed CMS client and actual generated starter transport; include real test-mode Stripe and captured mail where configured. Record blockers honestly.
-5. Run `vp run ready` and relevant clean-artifact smoke, then review task markers and document exact evidence. No publishing or remote deployment is authorized.
+5. Run `vp run ready`, clean-artifact smoke, and PGlite and disposable PostgreSQL concurrency/recovery checks. Record unavailable dependencies as explicit gaps. No publishing or remote deployment is authorized.
 
 ## Complexity Tracking
 

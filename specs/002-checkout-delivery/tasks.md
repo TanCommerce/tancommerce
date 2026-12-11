@@ -26,9 +26,9 @@
 **Goal**: ownership and payment settlement remain correct in the generated application.
 **Independent test**: two shoppers, anonymous CMS calls, replayed and invalid signed events, interruption and guest recovery.
 
-- [ ] T010 [US2] Add failing generated-app ownership tests for both shopper and generic CMS surfaces in `packages/create/tests/`; fix exposed integration defects minimally.
-- [ ] T011 [US2] Add failing signed webhook, replay and interrupted-settlement behavior tests in `packages/create/tests/`; fix generated wiring minimally.
-- [ ] T012 [US2] Add failing captured-mail guest recovery delivery, redemption, expiry and ownership tests in `packages/create/tests/`; fix only evidenced gaps.
+- [ ] T010 [US2] Test owning shopper, other shopper, anonymous caller and authorized/denied staff through generated-app operations and generic CMS `get` and `list` for private carts and orders in `packages/create/tests/` or `packages/create/scripts/`; fix exposed integration defects minimally.
+- [ ] T011 [US2] Test signed and invalid webhooks, replay, concurrent delivery, interrupted settlement and verified late payment with an unfulfillable stock exception through the generated app in `packages/create/tests/` or `packages/create/scripts/`; verify one intended order and stock effect and fix exposed wiring minimally.
+- [ ] T012 [US2] Test captured-mail guest recovery delivery to the verified email, order-scoped redemption, concurrent single use, expiry, reuse, ownership, delivery failure and non-enumerating request responses in `packages/create/tests/` or `packages/create/scripts/`; fix only evidenced gaps.
 - [ ] T013 [US2] Exercise Stripe test-mode hosted checkout and webhook outcomes where credentials permit; record exact results and blockers in `specs/002-checkout-delivery/quickstart.md`.
 
 ## Phase 5: User Story 3 — Compatibility and documentation
@@ -36,13 +36,13 @@
 **Goal**: an integrator can identify artifacts, configure dependencies and distinguish verified capabilities.
 **Independent test**: follow fresh-project instructions and run an existing host without disturbing its identity, routes, data or migrations.
 
-- [ ] T014 [US3] Add failing configuration and host-composition behavior tests in `packages/create/tests/` and `packages/core/tests/`; fix evidenced failures while preserving public interfaces.
+- [ ] T014 [US3] Test missing configuration and representative host composition, including retained identity, routes, data, migrations, definition/runtime isolation and authorized/denied staff recovery UI, in `packages/create/tests/` and `packages/core/tests/`; fix evidenced failures while preserving public interfaces.
 - [ ] T015 [US3] Update `packages/create/README.md`, `packages/starter/README.md` and `specs/002-checkout-delivery/quickstart.md` with artifact identity, configuration, storage, provider evidence and single-tenant limits.
 - [ ] T016 [US3] Exercise the typed CMS client and the generated starter's actual transport for validation, authorization, errors and effects in `packages/core/tests/` and `packages/create/tests/`.
 
 ## Phase 6: Cross-cutting verification
 
-- [ ] T017 Run `vp run ready`, clean candidate checkout smoke and the separate published-alpha catalog smoke; record results in `specs/002-checkout-delivery/quickstart.md`.
+- [ ] T017 Run `vp run ready`, clean candidate checkout smoke, the separate published-alpha catalog smoke, and relevant PGlite and disposable PostgreSQL concurrency/recovery suites; record results or unavailable external prerequisites in `specs/002-checkout-delivery/quickstart.md`.
 - [ ] T018 Recheck constitution, specification and task coverage in `specs/002-checkout-delivery/`; document gaps and verify no release was published.
 
 ## Dependencies and execution
