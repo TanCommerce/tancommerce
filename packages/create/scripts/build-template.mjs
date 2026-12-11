@@ -154,7 +154,11 @@ const standalone = {
     test,
   },
   dependencies: { ...manifest.dependencies, tancommerce: "0.1.0-alpha.0" },
-  devDependencies: manifest.devDependencies,
+  devDependencies: Object.fromEntries(
+    Object.entries(manifest.devDependencies).filter(
+      ([name]) => !["@cloudflare/vite-plugin", "@cloudflare/workers-types", "cf"].includes(name),
+    ),
+  ),
 };
 writeFileSync(join(output, "package.json"), `${JSON.stringify(standalone, null, 2)}\n`);
 writeFileSync(join(output, "pnpm-workspace.yaml"), workspace);

@@ -13,6 +13,21 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vite-plus/test";
 
+it("keeps demo hosting tools out of generated starter dependencies", () => {
+  const script = fileURLToPath(new URL("../scripts/build-template.mjs", import.meta.url));
+  const result = spawnSync(process.execPath, [script], { encoding: "utf8" });
+  expect(result.status, result.stderr).toBe(0);
+  for (const template of ["template", "template-checkout"]) {
+    const file = fileURLToPath(new URL(`../${template}/package.json`, import.meta.url));
+    const manifest: { devDependencies: Record<string, string> } = JSON.parse(
+      readFileSync(file, "utf8"),
+    );
+    expect(manifest.devDependencies).not.toHaveProperty("@cloudflare/vite-plugin");
+    expect(manifest.devDependencies).not.toHaveProperty("cf");
+    expect(manifest.devDependencies).not.toHaveProperty("@cloudflare/workers-types");
+  }
+});
+
 it("seeds only a fresh starter database and leaves an existing database alone", () => {
   const root = mkdtempSync(join(tmpdir(), "tancommerce-first-run-"));
   try {
