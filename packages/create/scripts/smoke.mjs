@@ -3,6 +3,8 @@ import { execFileSync, spawn } from "node:child_process";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -19,8 +21,36 @@ const project = join(temp, "shop");
 const useCandidate = process.argv.includes("--candidate");
 const latePayment = process.argv.includes("--late-payment");
 const guestRecovery = process.argv.includes("--guest-recovery");
+const tlsRecovery = process.argv.includes("--tls-recovery");
+const liveMail = process.argv.includes("--live-mail");
+const shopperEmail = process.env.TANCOMMERCE_SMOKE_EMAIL || "shopper@example.test";
+const verifyShutdown = process.argv.includes("--verify-shutdown");
 const transportParity = process.argv.includes("--transport-parity");
-const recoveryOrigin = "https://store.example.test";
+if (tlsRecovery && !guestRecovery) {
+  throw new Error("--tls-recovery requires --guest-recovery");
+}
+if (
+  liveMail &&
+  (!tlsRecovery ||
+    !process.env.TANCOMMERCE_SMOKE_EMAIL ||
+    !process.env.TANCOMMERCE_SMOKE_FROM ||
+    !process.env.TANCOMMERCE_SMOKE_INBOX_PROOF)
+) {
+  throw new Error("Live mail requires TLS, a sender, a test inbox, and an inbox proof file");
+}
+let tlsPort;
+if (tlsRecovery) {
+  assert.ok(process.env.TANCOMMERCE_TEST_TLS_CERT && process.env.TANCOMMERCE_TEST_TLS_KEY);
+  assert.ok(process.env.NODE_EXTRA_CA_CERTS, "Trust the test certificate with NODE_EXTRA_CA_CERTS");
+  const socket = createServer();
+  socket.listen(0, "127.0.0.1");
+  await once(socket, "listening");
+  tlsPort = socket.address().port;
+  await new Promise((done) => {
+    socket.close(done);
+  });
+}
+const recoveryOrigin = tlsRecovery ? `https://127.0.0.1:${tlsPort}` : "https://store.example.test";
 const mailbox = join(temp, "mailbox.jsonl");
 const mailFailure = join(temp, "mail-failure");
 const clock = join(temp, "clock-offset");
@@ -49,7 +79,43 @@ async function withServer(script, verify, overrides = {}) {
       ? ["run", script, "--port", String(port), "--strictPort"]
       : [".output/server/index.mjs"];
   const group = process.platform !== "win32";
-  const origin = `http://127.0.0.1:${port}`;
+  const upstreamOrigin = `http://127.0.0.1:${port}`;
+  const origin = tlsRecovery && script === "dev" ? recoveryOrigin : upstreamOrigin;
+  let proxy;
+  if (tlsRecovery && script === "dev") {
+    proxy = createHttpsServer(
+      {
+        key: readFileSync(process.env.TANCOMMERCE_TEST_TLS_KEY),
+        cert: readFileSync(process.env.TANCOMMERCE_TEST_TLS_CERT),
+      },
+      (req, res) => {
+        const upstream = httpRequest(
+          `${upstreamOrigin}${req.url}`,
+          {
+            method: req.method,
+            headers: {
+              ...req.headers,
+              "x-forwarded-proto": "https",
+              "x-forwarded-host": req.headers.host,
+            },
+          },
+          (response) => {
+            res.writeHead(response.statusCode, response.headers);
+            response.pipe(res);
+          },
+        );
+        upstream.on("error", () => {
+          if (!res.headersSent) {
+            res.writeHead(502);
+          }
+          res.end();
+        });
+        req.pipe(upstream);
+      },
+    );
+    proxy.listen(tlsPort, "127.0.0.1");
+    await once(proxy, "listening");
+  }
   const env = {
     ...process.env,
     HOST: "127.0.0.1",
@@ -64,6 +130,7 @@ async function withServer(script, verify, overrides = {}) {
   }
   if (guestRecovery) {
     env.TANCOMMERCE_RECOVERY_KEY = "local-recovery-secret-not-for-production-1234";
+    env.TANCOMMERCE_SMOKE_LIVE_MAIL = liveMail ? "1" : "";
     if (script === "dev") {
       env.TANCOMMERCE_SMOKE_MAILBOX = mailbox;
       env.TANCOMMERCE_SMOKE_MAIL_FAIL = mailFailure;
@@ -99,8 +166,10 @@ async function withServer(script, verify, overrides = {}) {
     }
     // Nitro can close its listener while an open PGlite handle keeps Node alive.
     // Bound cleanup to this test-owned process so it cannot be orphaned.
+    let forced = false;
     const forceStop = setTimeout(() => {
       if (child.exitCode === null && child.signalCode === null) {
+        forced = true;
         child.kill("SIGKILL");
       }
     }, 8000);
@@ -109,6 +178,16 @@ async function withServer(script, verify, overrides = {}) {
       await exited;
     } finally {
       clearTimeout(forceStop);
+      if (proxy) {
+        proxy.closeAllConnections();
+        await new Promise((done) => {
+          proxy.close(done);
+        });
+      }
+    }
+    if (verifyShutdown && script === "start") {
+      assert.equal(forced, false, "Production server did not exit after SIGTERM");
+      process.stdout.write("Production server exited after SIGTERM without forced termination.\n");
     }
   }
 }
@@ -440,7 +519,7 @@ try {
         collection: "product_variant",
         id: "demo-stoneware-mug-sand",
         doc: candidate
-          ? { priceCents: 2900, published: true, inventory: 1 }
+          ? { priceCents: 2900, published: true, inventory: 1, trackInventory: true }
           : { priceCents: 2900, published: true },
         publish: true,
       }),
@@ -504,7 +583,7 @@ try {
       const start = async () => {
         const response = await operation("tancommerceStartCheckout", shoppers[winner], {
           checkoutId: confirmed.result.id,
-          customerEmail: "shopper@example.test",
+          customerEmail: shopperEmail,
         });
         const body = await response.json();
         assert.equal(response.status, 200, JSON.stringify(body));
@@ -680,7 +759,7 @@ try {
         const requests = await Promise.all([
           recoveryPost("request", {
             orderReference: confirmed.result.id,
-            email: "shopper@example.test",
+            email: shopperEmail,
           }),
           recoveryPost("request", {
             orderReference: confirmed.result.id,
@@ -688,7 +767,7 @@ try {
           }),
           recoveryPost("request", {
             orderReference: "missing-order",
-            email: "shopper@example.test",
+            email: shopperEmail,
           }),
         ]);
         assert.deepEqual(
@@ -705,7 +784,31 @@ try {
         const sent = await mailEntries((entries) => entries.some((entry) => !entry.failing));
         const delivered = sent.filter((entry) => !entry.failing);
         assert.equal(delivered.length, 1);
-        assert.equal(delivered[0].to, "shopper@example.test");
+        assert.equal(delivered[0].to, shopperEmail);
+        if (liveMail) {
+          const deadline = Date.now() + 120_000;
+          process.stdout.write(
+            "Waiting for the controlled inbox to receive the recovery message.\n",
+          );
+          while (!existsSync(process.env.TANCOMMERCE_SMOKE_INBOX_PROOF) && Date.now() < deadline) {
+            await delay(250);
+          }
+          assert.ok(
+            existsSync(process.env.TANCOMMERCE_SMOKE_INBOX_PROOF),
+            "Recovery email was not confirmed in the controlled inbox",
+          );
+          assert.ok(
+            readFileSync(process.env.TANCOMMERCE_SMOKE_INBOX_PROOF, "utf8").trim() ===
+              delivered[0].text.trim(),
+            "Received email must match the recovery message",
+          );
+        }
+        if (tlsRecovery) {
+          const link = delivered[0].text.match(/https:\/\/\S+/)?.[0];
+          assert.ok(link, "Recovery email must contain an HTTPS link");
+          assert.equal(new URL(link).origin, origin);
+          assert.equal((await fetch(link)).status, 200, "Recovery link must load over TLS");
+        }
         const token = delivered[0].text.match(/#([A-Za-z0-9_-]{43})/)?.[1];
         assert.ok(token, "The captured mail must contain the scoped recovery token");
         const claims = await Promise.all([
@@ -724,17 +827,19 @@ try {
         const recoveredPage = await order.text();
         assert.ok(recoveredPage.includes(confirmed.result.id));
         assert.ok(!recoveredPage.includes("privacy-order-probe"));
-        writeFileSync(clock, String(31 * 60_000));
+        // The grant was issued after advancing the clock by one minute; move
+        // past its 30-minute lifetime instead of testing the boundary instant.
+        writeFileSync(clock, String(32 * 60_000));
         const expiredGrant = await fetch(`${origin}/checkout/recovery/order`, {
           headers: { cookie: grant.split(";")[0] },
         });
         assert.equal(expiredGrant.status, 200);
         const expiredPage = await expiredGrant.text();
-        assert.ok(expiredPage.includes("No recovered order is available."));
+        assert.ok(expiredPage.includes("No order available"));
         assert.ok(!expiredPage.includes(confirmed.result.id));
         const newRequest = await recoveryPost("request", {
           orderReference: confirmed.result.id,
-          email: "shopper@example.test",
+          email: shopperEmail,
         });
         assert.equal(newRequest.status, 202);
         const secondMail = await mailEntries(
@@ -745,7 +850,7 @@ try {
           .at(-1)
           .text.match(/#([A-Za-z0-9_-]{43})/)?.[1];
         assert.ok(secondToken);
-        writeFileSync(clock, String(47 * 60_000));
+        writeFileSync(clock, String(48 * 60_000));
         assert.equal((await recoveryPost("redeem", { token: secondToken })).status, 400);
       }
     }

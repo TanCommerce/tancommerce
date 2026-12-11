@@ -24,7 +24,7 @@ function Recovery() {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
-    queueMicrotask(() => {
+    const consumeFragment = () => {
       if (active && window.location.hash) {
         const fragment = window.location.hash.slice(1);
         window.history.replaceState(
@@ -34,9 +34,12 @@ function Recovery() {
         );
         setToken(fragment);
       }
-    });
+    };
+    window.addEventListener("hashchange", consumeFragment);
+    queueMicrotask(consumeFragment);
     return () => {
       active = false;
+      window.removeEventListener("hashchange", consumeFragment);
     };
   }, []);
 
