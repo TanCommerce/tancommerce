@@ -109,8 +109,16 @@ A separate insufficient-funds test card was declined; Stripe reported the Sessio
 with its PaymentIntent requiring a new payment method. The starter showed the checkout as pending
 after returning and after a full page refresh. No actual funds were moved.
 
-The definitive decline scenario for a delayed payment method has not been verified in Stripe test
-mode; its availability in the test account has not been confirmed. The guest-recovery delivery and
-redemption flow described above has not been verified in this Stripe test-mode exercise.
+The definitive delayed-payment decline was also verified in Stripe test mode using ACH Direct
+Debit. The account's ACH capability was active but its default test Checkout configuration was
+off; ACH was enabled temporarily to create the test Session and restored to off afterward. After
+the test microdeposit was verified, Stripe emitted an unpaid
+`checkout.session.async_payment_failed` for insufficient funds. The recovery screen showed the
+event as processed, and the result page showed the payment as failed after a full refresh. A
+system-context read confirmed the reservation was released for `definitive_failure`, payment and
+reservation effects were recorded, and no order was created.
+
+The guest-recovery delivery and redemption flow described above has not been verified in this
+Stripe test-mode exercise.
 
 Finish with `vp run ready`.
