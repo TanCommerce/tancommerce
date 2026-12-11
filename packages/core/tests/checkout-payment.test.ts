@@ -402,6 +402,32 @@ it("keeps missing capture evidence retryable and ignores incorrect captured mone
       }),
     );
   }
+  const recoveryList = await op("tancommerceListCheckoutRecovery", {
+    token: staff,
+    input: { kind: "payment" },
+  });
+  expect(await recoveryList.json()).toMatchObject({
+    result: {
+      items: expect.arrayContaining([
+        expect.objectContaining({
+          checkoutId: checkout.id,
+          stripeEventId: "evt_underpaid",
+          diagnosticCode: "payment_mismatch",
+          expectedAmount: 2300,
+          observedAmount: 2299,
+          observedCurrency: "usd",
+        }),
+        expect.objectContaining({
+          checkoutId: checkout.id,
+          stripeEventId: "evt_missingcapture",
+          diagnosticCode: "missing_evidence",
+        }),
+      ]),
+    },
+  });
+  expect(await (await checkoutStatus(owner, checkout.id)).json()).toMatchObject({
+    result: { paymentStatus: "pending" },
+  });
   expect((await listAs(context, { collection: "order" })).items).toHaveLength(0);
   expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
     4,
