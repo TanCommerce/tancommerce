@@ -18,6 +18,12 @@ For an empty catalog, use **Products** to create and publish a product, then **P
 
 The starter uses local demo staff auth in development. Provide real staff authentication before hosting it for editors. CMS admins can open **Checkout recovery** in the admin to review recorded payment events and retry failed settlement or stock allocation.
 
+The host can pass `authorizeCheckoutRecovery` and CMS `roles` to `createStorefrontCms` to
+grant recovery access to other staff. The pinned CMS admin navigation filters plugin links by
+`content.read`, so granted staff without that permission can open `/admin/checkout-recovery`
+directly. The recovery screen renders for that staff member without granting access to other CMS
+content.
+
 ## Enable checkout
 
 Checkout requires writable CMS PostgreSQL storage with atomic transactions and document locking.

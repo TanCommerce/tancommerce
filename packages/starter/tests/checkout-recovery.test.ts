@@ -50,15 +50,25 @@ it("registers staff recovery and exposes both private retry workflows to authori
   });
   const admin = "test-staff=admin";
   const editor = "test-staff=editor";
+  const granted = "test-staff=granted";
   const fulfillment = (cookie: string) =>
     cmsOperation("tancommerceRetryFulfillment", { orderId: checkoutId }, cookie, "POST");
   expect((await list("payment", editor)).status).toBe(403);
   expect((await list("fulfillment", editor)).status).toBe(403);
   expect((await payment(editor)).status).toBe(403);
   expect((await fulfillment(editor)).status).toBe(403);
+  expect((await list("payment", "")).status).toBe(401);
+  expect((await list("payment", await createCart())).status).toBe(403);
   expect(await (await list("payment", admin)).json()).toMatchObject({
     result: { items: [{ confirmationId: "payment", processingState: "processed" }] },
   });
+  expect(await (await list("payment", granted)).json()).toMatchObject({
+    result: { items: [{ confirmationId: "payment", processingState: "processed" }] },
+  });
+  expect(
+    (await cmsOperation("listDocumentSummaries", { collection: "product" }, granted, "POST"))
+      .status,
+  ).toBeGreaterThanOrEqual(400);
   const projected = await (await list("fulfillment", admin)).json();
   expect(projected).toEqual({
     result: {
@@ -79,13 +89,16 @@ it("registers staff recovery and exposes both private retry workflows to authori
   expect(await (await payment(admin)).json()).toMatchObject({
     result: { processingState: "processed" },
   });
-  expect(await (await fulfillment(admin)).json()).toMatchObject({
+  expect(await (await payment(granted)).json()).toMatchObject({
+    result: { processingState: "processed" },
+  });
+  expect(await (await fulfillment(granted)).json()).toMatchObject({
     result: { fulfillmentStatus: "ready" },
   });
   expect(await listAudit()).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ actor: "admin", action: "tancommerce.retry-payment.processed" }),
-      expect.objectContaining({ actor: "admin", action: "tancommerce.retry-fulfillment.ready" }),
+      expect.objectContaining({ actor: "granted", action: "tancommerce.retry-fulfillment.ready" }),
     ]),
   );
 });

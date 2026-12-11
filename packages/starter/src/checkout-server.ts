@@ -1,7 +1,8 @@
 import { defineCms, definePlugin } from "@tanstack/cms-core";
-import type { CmsAuthConfig } from "@tanstack/cms-core";
+import type { CmsAuthConfig, CmsConfig } from "@tanstack/cms-core";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { tancommerce } from "tancommerce";
+import type { TanCommerceOptions } from "tancommerce";
 import { commerce, definition, theme } from "./cms.definition.ts";
 import { recoveryOptions, siteOrigin } from "./checkout-host.ts";
 import { shopperOwner } from "./shopper-session.ts";
@@ -11,16 +12,22 @@ export function createStorefrontCms(options: {
   dataDir: string;
   auth?: CmsAuthConfig;
   dev?: boolean;
+  roles?: CmsConfig["roles"];
+  authorizeCheckoutRecovery?: TanCommerceOptions["authorizeCheckoutRecovery"];
 }) {
   const origin = siteOrigin();
   return defineCms(definition, {
-    ...options,
+    dataDir: options.dataDir,
+    auth: options.auth,
+    dev: options.dev,
+    roles: options.roles,
     blockTypes: [],
     plugins: [
       tancommerce({
         definition: commerce,
         resolveCartOwner: shopperOwner,
         resolveShopperKind: (request) => (shopperOwner(request) ? "guest" : undefined),
+        authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
         stripeCheckout: origin
           ? {
               successUrl: origin + "/checkout/result",

@@ -18,17 +18,28 @@ beforeEach(async () => {
   dataDir = await mkdtemp(join(tmpdir(), "tancommerce-starter-checkout-"));
   createStorefrontCms({
     dataDir,
+    roles: { recovery: [] },
+    authorizeCheckoutRecovery: (session) => session.user?.id === "granted",
     auth: {
       getUser: ({ request }) => {
         const cookie = request?.headers.get("cookie");
-        if (cookie !== "test-staff=admin" && cookie !== "test-staff=editor") {
+        if (
+          cookie !== "test-staff=admin" &&
+          cookie !== "test-staff=editor" &&
+          cookie !== "test-staff=granted"
+        ) {
           return null;
         }
         return {
           id: cookie.slice("test-staff=".length),
           name: "Staff",
           email: "staff@example.test",
-          role: cookie === "test-staff=admin" ? "admin" : "editor",
+          role:
+            cookie === "test-staff=admin"
+              ? "admin"
+              : cookie === "test-staff=granted"
+                ? "recovery"
+                : "editor",
         };
       },
     },
