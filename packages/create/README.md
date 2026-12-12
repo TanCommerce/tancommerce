@@ -2,7 +2,19 @@
 
 Scaffold a standalone TanStack Start storefront using the published TanCommerce catalog alpha. The CLI bundles the template built from `packages/starter`. Use Node 22.18+, Git, npm, and pnpm.
 
-The create package is pending its first npm release. To use the local build, run these commands from the TanCommerce workspace root and choose a new or empty directory outside the workspace.
+Use the published alpha to create a checkout starter pinned to a compatible published core:
+
+```bash
+npm exec --yes --package=@tancommerce/create@alpha -- create-tancommerce my-store --checkout
+cd my-store
+node scripts/prepare-cms.mjs
+pnpm install
+cp .env.example .env
+# Fill in .env using the generated README, then load it into your shell.
+pnpm run dev
+```
+
+Omit `--checkout` for the catalog-only starter. For local development of the creator, run these commands from the TanCommerce workspace root and choose a new or empty directory outside the workspace.
 
 ```bash
 vp run --filter @tancommerce/create build
@@ -14,13 +26,13 @@ pnpm run seed:demo  # optional
 pnpm run dev
 ```
 
-The intended registry entry point is `npm create @tancommerce@latest my-store`. The generated project includes its own setup guide and scripts.
+The generated project includes its own setup guide and scripts.
 
 Run `vp run --filter @tancommerce/create smoke` from the workspace after building the CLI to test its packed binary, standalone installation, and storefront.
 
-## Checkout candidate
+## Local checkout candidate
 
-The published `tancommerce@0.1.0-alpha.0` and the default template are catalog-only. To test the current checkout without publishing, build and pack the local core with pnpm, then explicitly select that tarball:
+The default template is catalog-only. To test a local core build instead of the published checkout version, build and pack the local core with pnpm, then explicitly select that tarball:
 
 ```bash
 vp run --filter tancommerce build
@@ -36,6 +48,10 @@ pnpm install
 The generated `package.json` identifies the selected absolute `file:` artifact. Keep the tarball for reinstalling and use a digest such as `shasum -a 256 "$CANDIDATE_DIR/tancommerce.tgz"` to record its identity. Follow the generated README and `.env.example` for the server-only secrets, storage, Stripe test-mode webhook and mail adapter. The candidate is single-tenant and supports platform-owned payments; it is not a published release or a marketplace.
 
 After building, `vp run --filter @tancommerce/create smoke --candidate` tests a fresh generated candidate. Add `--late-payment` for the stock exception, `--guest-recovery` for captured-mail recovery, `--missing-config` for the production secret check, or `--transport-parity` for the typed CMS client comparison. `--reuse-cms` speeds local debugging by copying prepared packages at the pinned revision; omit it when verifying clean CMS preparation. By default, the recovery fixture simulates a canonical HTTPS origin and mail delivery rather than testing real TLS or an email provider.
+
+Run `vp run --filter @tancommerce/create smoke --registry-checkout` to test the local creator against the published core, or `vp run --filter @tancommerce/create smoke --published` to test the published creator and its checkout starter after a release. Both use a Stripe fixture and do not make a real payment.
+
+The `Published starter smoke` GitHub Actions workflow runs the latter check on demand. Run it after npm makes the new creator version available under the `alpha` tag.
 
 For a local TLS recovery check, add `--guest-recovery --tls-recovery` and set `TANCOMMERCE_TEST_TLS_CERT`, `TANCOMMERCE_TEST_TLS_KEY`, and `NODE_EXTRA_CA_CERTS` to a locally trusted test certificate for `127.0.0.1` and its key. The test terminates TLS at a local proxy; it does not verify a public deployment or public certificate.
 

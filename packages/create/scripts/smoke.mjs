@@ -18,7 +18,12 @@ const temp = mkdtempSync(join(tmpdir(), "tancommerce-starter-"));
 const createPackage = resolve(import.meta.dirname, "..");
 const corePackage = resolve(createPackage, "../core");
 const project = join(temp, "shop");
-const useCandidate = process.argv.includes("--candidate");
+const publishedCreator = process.argv.includes("--published");
+const registryCheckout = publishedCreator || process.argv.includes("--registry-checkout");
+const useCandidate = process.argv.includes("--candidate") || registryCheckout;
+if (registryCheckout && process.argv.includes("--candidate")) {
+  throw new Error("Choose either a local candidate or the registry checkout");
+}
 const latePayment = process.argv.includes("--late-payment");
 const guestRecovery = process.argv.includes("--guest-recovery");
 const tlsRecovery = process.argv.includes("--tls-recovery");
@@ -194,7 +199,9 @@ async function withServer(script, verify, overrides = {}) {
 
 try {
   let candidate;
-  if (useCandidate) {
+  if (registryCheckout) {
+    candidate = "registry";
+  } else if (useCandidate) {
     const packedCore = JSON.parse(
       execFileSync("pnpm", ["pack", "--ignore-scripts", "--pack-destination", temp, "--json"], {
         cwd: corePackage,
@@ -204,10 +211,19 @@ try {
     candidate = resolve(temp, packedCore.filename);
   }
   const packed = JSON.parse(
-    execFileSync("npm", ["pack", createPackage, "--ignore-scripts", "--json"], {
-      cwd: temp,
-      encoding: "utf8",
-    }),
+    execFileSync(
+      "npm",
+      [
+        "pack",
+        publishedCreator ? "@tancommerce/create@alpha" : createPackage,
+        "--ignore-scripts",
+        "--json",
+      ],
+      {
+        cwd: temp,
+        encoding: "utf8",
+      },
+    ),
   );
   run(
     "npm",
@@ -218,7 +234,7 @@ try {
       "--",
       "create-tancommerce",
       "shop",
-      ...(candidate ? ["--core-tarball", candidate] : []),
+      ...(registryCheckout ? ["--checkout"] : candidate ? ["--core-tarball", candidate] : []),
     ],
     temp,
   );
@@ -276,7 +292,7 @@ try {
   const installedVersion = JSON.parse(
     readFileSync(join(project, "node_modules/tancommerce/package.json"), "utf8"),
   ).version;
-  if (candidate) {
+  if (candidate && !registryCheckout) {
     const expected = execFileSync("tar", ["-xOf", candidate, "package/dist/index.mjs"]);
     const installed = readFileSync(join(project, "node_modules/tancommerce/dist/index.mjs"));
     assert.equal(
@@ -887,7 +903,7 @@ try {
     }
   }
   process.stdout.write(
-    `Standalone starter passed with ${candidate ? "local candidate" : "published"} tancommerce@${installedVersion}.\n`,
+    `Standalone starter passed with ${registryCheckout ? "registry checkout" : candidate ? "local candidate" : "published"} tancommerce@${installedVersion}.\n`,
   );
 } finally {
   rmSync(temp, { recursive: true, force: true });

@@ -5,6 +5,22 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vite-plus/test";
 
+test("generates a checkout starter using the published TanCommerce release", () => {
+  const directory = mkdtempSync(join(tmpdir(), "tancommerce-create-registry-"));
+  try {
+    const project = join(directory, "shop");
+    const cli = fileURLToPath(new URL("../src/index.ts", import.meta.url));
+    const result = spawnSync(process.execPath, [cli, project, "--checkout"], { encoding: "utf8" });
+    expect(result.status).toBe(0);
+    const manifest = JSON.parse(readFileSync(join(project, "package.json"), "utf8"));
+    expect(manifest.dependencies.tancommerce).toBe("0.1.0-alpha.1");
+    expect(existsSync(join(project, "src/routes/checkout.tsx"))).toBe(true);
+    expect(existsSync(join(project, "src/routes/api.stripe.webhook.ts"))).toBe(true);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("refuses to scaffold into a directory containing a user's file", () => {
   const directory = mkdtempSync(join(tmpdir(), "tancommerce-create-test-"));
   try {

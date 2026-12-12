@@ -10,3 +10,4 @@ pnpm --dir docs-site --ignore-workspace run build
 vp run ready
 node scripts/check-packed-consumer.mjs
 vp run --filter @tancommerce/create smoke
+vp run --filter @tancommerce/create smoke --registry-checkout
