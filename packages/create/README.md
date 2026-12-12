@@ -14,7 +14,7 @@ cp .env.example .env
 pnpm run dev
 ```
 
-Omit `--checkout` for the catalog-only starter. For local development of the creator, run these commands from the TanCommerce workspace root and choose a new or empty directory outside the workspace.
+The `--checkout` option is available after the next creator alpha is published; the existing `latest` tag still points to an earlier catalog-only version. Check npm tags before installing. Omit `--checkout` for the catalog-only starter. For local development of the creator, run these commands from the TanCommerce workspace root and choose a new or empty directory outside the workspace.
 
 ```bash
 vp run --filter @tancommerce/create build
