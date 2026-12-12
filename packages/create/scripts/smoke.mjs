@@ -225,6 +225,7 @@ try {
       },
     ),
   );
+  process.stdout.write(`Testing creator ${packed[0].name}@${packed[0].version}.\n`);
   run(
     "npm",
     [
@@ -901,6 +902,13 @@ try {
         { TANCOMMERCE_SHOPPER_SECRET: "" },
       );
     }
+  }
+  if (candidate) {
+    cpSync(
+      join(createPackage, "tests/fixtures/no-secret-probe.mjs"),
+      join(project, "scripts/no-secret-probe.mjs"),
+    );
+    run(process.execPath, ["scripts/no-secret-probe.mjs"]);
   }
   process.stdout.write(
     `Standalone starter passed with ${registryCheckout ? "registry checkout" : candidate ? "local candidate" : "published"} tancommerce@${installedVersion}.\n`,
