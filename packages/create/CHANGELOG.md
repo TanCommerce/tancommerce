@@ -1,5 +1,11 @@
 # @tancommerce/create
 
+## 0.1.0-alpha.2
+
+### Minor Changes
+
+- a4b5df5: Add a checkout starter option pinned to a compatible published TanCommerce alpha.
+
 ## 0.1.0-alpha.1
 
 ### Patch Changes
