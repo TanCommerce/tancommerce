@@ -1,0 +1,13 @@
+{
+  "include": ["README.md"],
+  "fixtures": {
+    "hostDefinition": {
+      "type": "prepend",
+      "content": "import type { defineCmsDefinition } from '@tanstack/cms-core/definition'; declare const definition: ReturnType<typeof defineCmsDefinition>;"
+    },
+    "shopperResolver": {
+      "type": "prepend",
+      "content": "declare const resolveYourVerifiedShopper: (request: Request) => Promise<string | null>;"
+    }
+  }
+}

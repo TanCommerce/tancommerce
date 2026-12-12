@@ -76,15 +76,13 @@ for an anonymous caller. Include the tenant in that identity if the host serves 
 Keep the resolver independent of the CMS staff session.
 
 The CMS exposes `tancommerceGetCart` and `tancommerceSetCartItem` for the verified shopper's cart.
-See the [cart contract](../../specs/001-checkout-reliability/contracts/cart.md) for the request shapes
-and privacy behavior. The published catalog alpha continues to use the catalog-only definition.
+See the [cart tests](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/tests/cart.test.ts) for request and privacy examples. The published catalog alpha continues to use the catalog-only definition.
 
 The workspace also exposes `tancommerceGetCheckoutQuote` and `tancommerceConfirmCheckout` under the
 same configuration. The quote returns a merchandise subtotal, any price changes, the itemized
 adjustments, the payable total, and a quote version. Posting an accepted version holds stock for
 15 minutes on the CMS Postgres adapter or
-its PGlite development mode. See the [checkout contract](../../specs/001-checkout-reliability/contracts/checkout-quote.md)
-for request, retry, and error behavior.
+its PGlite development mode. See the [checkout operation tests](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/tests/checkout-operation-contract.test.ts) for request, retry, and error examples.
 
 To enable hosted checkout, pass `stripeCheckout: { successUrl, cancelUrl }` to the server plugin
 and set `STRIPE_SECRET_KEY` in the server environment. An optional `resolveAdjustments` callback
@@ -103,7 +101,7 @@ to grant that access to other staff.
 To type checkout operations in `@tanstack/cms-client`, include `CheckoutOps` in the host's
 CMS registration. For a definition named `definition`:
 
-```ts
+```ts fixture=hostDefinition
 import type { CheckoutOps } from "tancommerce";
 
 declare module "@tanstack/cms-core" {

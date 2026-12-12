@@ -1,9 +1,14 @@
 # pnpm
+/authoring-and-debugging-fences
+/ci-integration
 /db-core
+/editor-vscode
+/getting-started
 /meta-framework
 /migrate-from-nextjs
 /migrate-from-react-router
 /migrate-oxlint-config
+/monorepo-and-frameworks
 /react-db
 /react-router
 /react-start
