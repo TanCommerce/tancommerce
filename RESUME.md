@@ -36,33 +36,43 @@ for later changes, and record the exact revision used for compatibility evidence
 
 The catalog alpha builds TanStack CMS `main` at `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`. It uses upstream definition and runtime imports, the CMS admin for authoring, and PGlite for local storage. See the [starter instructions](./packages/starter/README.md) for the staff-to-storefront flow.
 
-The storefront reads published products and active, published variants. Transactional collections are outside the alpha registration. Before implementing cart and checkout, verify their privacy against the CMS's public read path, which can include published documents despite collection-level read rules.
+The storefront reads published products and active, published variants. The catalog-only definition excludes transactional collections; the workspace checkout opts into private cart and checkout operations. Keep verifying privacy against the CMS public read path, which can include published documents despite collection-level read rules.
 
 The [starter](./packages/starter/README.md) has an optional demo catalog, and the [create CLI](./packages/create/README.md) builds a standalone app pinned to the published catalog alpha. Use the [checkout reliability spec](./specs/001-checkout-reliability/spec.md) for payment, retry, and inventory acceptance cases.
 
+## Checkout and recovery milestone
+
+The workspace implements owner-scoped carts, server-priced quotes and stock holds, Stripe-hosted checkout, signed raw-body webhooks, payment settlement and inventory updates. Shoppers can check persisted status and explicitly cancel an unpaid checkout; authorized staff can inspect and retry settlement or fulfillment exceptions. Shipping, tax, and discount adjustments can be supplied by trusted host code; a complete pricing pipeline is still pending. See the [core checkout guide](./packages/core/README.md#enable-the-private-cart-in-the-workspace-build) and [starter setup](./packages/starter/README.md#enable-checkout).
+
+Guest order recovery uses a host-provided mail adapter, HTTPS origin, and separate server secret. The workspace starter includes a request and one-order redemption flow. A production-built generated candidate was verified in a browser through a temporary public HTTPS tunnel with real email delivery and simulated payment evidence; replay was rejected. Separately, Stripe test-mode hosted checkout, webhook settlement, and a retryable card decline were exercised. Neither check proves a live payment or deployed storefront recovery flow.
+
+Checkout currently supports single-tenant, platform-owned sales. Marketplace isolation, seller allocation, transfers, and refunds require separate implementation and verification. Hosted use requires transactional PostgreSQL storage and host-provided staff and shopper authentication; PGlite supports local development.
+
+The local create CLI can build a checkout candidate using a local core tarball; its default published-alpha template remains catalog-only. As of 12 December 2026, npm lists `tancommerce@0.1.0-alpha.1` under the `alpha` tag and `0.1.0-alpha.0` under `latest`; `@tancommerce/create` is not published. Do not infer that a published generator or live deployment includes the workspace checkout.
+
 ## Progress snapshot
 
-| Phase                                                             | State               |
-| ----------------------------------------------------------------- | ------------------- |
-| 1 Scaffold (monorepo, core shell, stubs, money, payment registry) | **done**            |
-| 2 Catalog                                                         | alpha               |
-| 3 Cart ops                                                        | private cart slice  |
-| 4 Pricing pipeline (coupons / shipping / tax)                     | todo                |
-| 5 Checkout + Stripe + raw-body webhooks + inventory decrement     | todo                |
-| 6 Customers + portal                                              | todo                |
-| 7 Subscriptions + dunning                                         | todo                |
-| 8 Digital downloads                                               | todo                |
-| 9 Reviews                                                         | todo                |
-| 10 Stripe Connect                                                 | todo                |
-| 11 Abandoned cart                                                 | todo                |
-| 12 Admin UI (`adminRoutes` + primitives)                          | todo                |
-| 13 Storefront Start components                                    | todo                |
-| 14 Transactional email (injected mail adapter)                    | todo                |
-| 15 Reports                                                        | todo                |
-| 16 Install / seed DX                                              | catalog preview     |
-| 17 Tests (expand seam suite)                                      | todo                |
-| 18 Create CLI + starter app                                       | local catalog CLI   |
-| 19 Gateway packages (Paystack / Flutterwave)                      | stub packages exist |
+| Phase                                                             | State                                                  |
+| ----------------------------------------------------------------- | ------------------------------------------------------ |
+| 1 Scaffold (monorepo, core shell, stubs, money, payment registry) | **done**                                               |
+| 2 Catalog                                                         | alpha                                                  |
+| 3 Cart ops                                                        | private cart slice                                     |
+| 4 Pricing pipeline (coupons / shipping / tax)                     | trusted adjustment hook; complete pipeline pending     |
+| 5 Checkout + Stripe + raw-body webhooks + inventory decrement     | workspace single-tenant checkout; test-mode verified   |
+| 6 Customers + portal                                              | todo                                                   |
+| 7 Subscriptions + dunning                                         | todo                                                   |
+| 8 Digital downloads                                               | todo                                                   |
+| 9 Reviews                                                         | todo                                                   |
+| 10 Stripe Connect                                                 | todo                                                   |
+| 11 Abandoned cart                                                 | todo; paid guest order recovery implemented separately |
+| 12 Admin UI (`adminRoutes` + primitives)                          | todo                                                   |
+| 13 Storefront Start components                                    | todo                                                   |
+| 14 Transactional email (injected mail adapter)                    | todo                                                   |
+| 15 Reports                                                        | todo                                                   |
+| 16 Install / seed DX                                              | catalog preview                                        |
+| 17 Tests (expand seam suite)                                      | todo                                                   |
+| 18 Create CLI + starter app                                       | local catalog CLI                                      |
+| 19 Gateway packages (Paystack / Flutterwave)                      | stub packages exist                                    |
 
 ## Immutable rules
 
