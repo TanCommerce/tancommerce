@@ -48,7 +48,7 @@ Guest order recovery uses a host-provided mail adapter, HTTPS origin, and separa
 
 Checkout currently supports single-tenant, platform-owned sales. Marketplace isolation, seller allocation, transfers, and refunds require separate implementation and verification. Hosted use requires transactional PostgreSQL storage and host-provided staff and shopper authentication; PGlite supports local development.
 
-The local create CLI can build a checkout candidate using a local core tarball; its default published-alpha template remains catalog-only. As of 12 December 2026, npm lists `tancommerce@0.1.0-alpha.1` under the `alpha` tag and `0.1.0-alpha.0` under `latest`; `@tancommerce/create` is not published. Do not infer that a published generator or live deployment includes the workspace checkout.
+The create CLI can build a checkout candidate using an explicitly selected local core tarball; its default template pins the catalog-only `tancommerce@0.1.0-alpha.0`. As verified on 12 December 2026, npm publishes `tancommerce`, `@tancommerce/create`, and `@tancommerce/min-max-quantity` with `0.1.0-alpha.1` tagged `alpha` and `0.1.0-alpha.0` tagged `latest`. The published core `alpha.1` contains checkout code, but the published create `alpha.1` default template still uses the catalog-only core. Publishing an artifact does not verify a deployed checkout. Recheck npm tags and artifacts before release or installation decisions.
 
 ## Progress snapshot
 
@@ -56,7 +56,7 @@ The local create CLI can build a checkout candidate using a local core tarball; 
 | ----------------------------------------------------------------- | ------------------------------------------------------ |
 | 1 Scaffold (monorepo, core shell, stubs, money, payment registry) | **done**                                               |
 | 2 Catalog                                                         | alpha                                                  |
-| 3 Cart ops                                                        | private cart slice                                     |
+| 3 Cart ops                                                        | private cart and optional quantity rules               |
 | 4 Pricing pipeline (coupons / shipping / tax)                     | trusted adjustment hook; complete pipeline pending     |
 | 5 Checkout + Stripe + raw-body webhooks + inventory decrement     | workspace single-tenant checkout; test-mode verified   |
 | 6 Customers + portal                                              | todo                                                   |
@@ -70,9 +70,11 @@ The local create CLI can build a checkout candidate using a local core tarball; 
 | 14 Transactional email (injected mail adapter)                    | todo                                                   |
 | 15 Reports                                                        | todo                                                   |
 | 16 Install / seed DX                                              | catalog preview                                        |
-| 17 Tests (expand seam suite)                                      | todo                                                   |
-| 18 Create CLI + starter app                                       | local catalog CLI                                      |
+| 17 Tests (expand seam suite)                                      | workspace, package consumer and PostgreSQL coverage    |
+| 18 Create CLI + starter app                                       | published catalog CLI; local checkout candidate        |
 | 19 Gateway packages (Paystack / Flutterwave)                      | stub packages exist                                    |
+
+The quantity extension validates product and variant minimums, maximums and purchase multiples. Checkout confirmation coordinates with CMS rule edits using PostgreSQL transaction and collection locks; unsupported storage fails closed. Its published versions require `tancommerce >=0.1.0-alpha.1`, so npm’s current `latest` tag on core (`alpha.0`) does not satisfy that peer requirement. See the [extension guide](./packages/min-max-quantity/README.md).
 
 ## Immutable rules
 
@@ -88,13 +90,14 @@ The local create CLI can build a checkout candidate using a local core tarball; 
 
 ## Packages
 
-| Package                    | Role                                      |
-| -------------------------- | ----------------------------------------- |
-| `tancommerce`              | Catalog plugin and server read API        |
-| `@tancommerce/create`      | Standalone catalog scaffold (local build) |
-| `@tancommerce/starter`     | Catalog storefront reference              |
-| `@tancommerce/paystack`    | Provider stub                             |
-| `@tancommerce/flutterwave` | Provider stub                             |
+| Package                         | Role                                               |
+| ------------------------------- | -------------------------------------------------- |
+| `tancommerce`                   | Catalog and private checkout runtime               |
+| `@tancommerce/create`           | Published catalog scaffold and local candidate CLI |
+| `@tancommerce/starter`          | Private reference storefront with checkout         |
+| `@tancommerce/min-max-quantity` | Optional product and variant quantity rules        |
+| `@tancommerce/paystack`         | Provider stub                                      |
+| `@tancommerce/flutterwave`      | Provider stub                                      |
 
 ## Host install (target DX)
 
