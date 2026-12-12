@@ -2,7 +2,20 @@
 
 Scaffold a standalone TanStack Start storefront using the published TanCommerce catalog alpha. The CLI bundles the template built from `packages/starter`. Use Node 22.18+, Git, npm, and pnpm.
 
-The create package is pending its first npm release. To use the local build, run these commands from the TanCommerce workspace root and choose a new or empty directory outside the workspace.
+The package is published on npm. Create a storefront in a new or empty directory:
+
+```bash
+npm create @tancommerce@latest my-store
+cd my-store
+node scripts/prepare-cms.mjs
+pnpm install
+pnpm run seed:demo  # optional
+pnpm run dev
+```
+
+As of 12 December 2026, `latest` points to `0.1.0-alpha.0` and `alpha` to `0.1.0-alpha.1`. Both published generator versions use a catalog-only template pinned to `tancommerce@0.1.0-alpha.0`. The generated project includes its own setup guide and scripts. Check npm tags before installing.
+
+To use the local build, run these commands from the TanCommerce workspace root and choose a new or empty directory outside the workspace.
 
 ```bash
 vp run --filter @tancommerce/create build
@@ -13,8 +26,6 @@ pnpm install
 pnpm run seed:demo  # optional
 pnpm run dev
 ```
-
-The intended registry entry point is `npm create @tancommerce@latest my-store`. The generated project includes its own setup guide and scripts.
 
 Run `vp run --filter @tancommerce/create smoke` from the workspace after building the CLI to test its packed binary, standalone installation, and storefront.
 
