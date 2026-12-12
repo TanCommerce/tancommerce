@@ -38,7 +38,7 @@ The catalog alpha builds TanStack CMS `main` at `41e86d5baadbfb75f15354a5ce45a79
 
 The storefront reads published products and active, published variants. The catalog-only definition excludes transactional collections; the workspace checkout opts into private cart and checkout operations. Keep verifying privacy against the CMS public read path, which can include published documents despite collection-level read rules.
 
-The [starter](./packages/starter/README.md) has an optional demo catalog, and the [create CLI](./packages/create/README.md) builds a standalone app pinned to the published catalog alpha. Use the [checkout reliability spec](./specs/001-checkout-reliability/spec.md) for payment, retry, and inventory acceptance cases.
+The [starter](./packages/starter/README.md) has an optional demo catalog, and the [create CLI](./packages/create/README.md) builds a standalone app pinned to the published catalog alpha. See the [checkout guide](./packages/core/README.md#enable-the-private-cart-in-the-workspace-build) for payment, retry, and inventory behavior.
 
 ## Checkout and recovery milestone
 

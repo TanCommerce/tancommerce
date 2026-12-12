@@ -19,7 +19,7 @@ export const definition = defineCmsDefinition({
 });
 ```
 
-```ts
+```ts fixture=shopperResolver
 import { defineCms } from "@tanstack/cms-core";
 import { tancommerce } from "tancommerce";
 import { minMaxQuantity, minMaxQuantityCms } from "@tancommerce/min-max-quantity";

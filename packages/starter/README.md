@@ -76,7 +76,7 @@ import { mailAdapter } from "./mail.server.ts";
 setMailAdapter(mailAdapter);
 ```
 
-The adapter sends to the address verified by Stripe. Use an inbox-capturing adapter for local tests. See the [verification steps](../../specs/001-checkout-reliability/quickstart.md) for replay, stock, and recovery scenarios.
+The adapter sends to the address verified by Stripe. Use an inbox-capturing adapter for local tests. See the [checkout smoke test](https://github.com/TanCommerce/tancommerce/blob/main/packages/create/scripts/smoke.mjs) for replay, stock, and recovery scenarios.
 
 For an app outside the monorepo, use the [scaffold CLI](../create/README.md).
 The CLI's default published-alpha template is catalog-only; its explicitly selected local

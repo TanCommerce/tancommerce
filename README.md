@@ -96,7 +96,7 @@ pnpm --dir docs-site --ignore-workspace install --frozen-lockfile
 vp run ready
 ```
 
-The documentation site has its own lockfile and is outside the pnpm workspace; its dependencies are needed by the repository-wide checks. `ready` runs the repository's checks, tests and build. To run the same full verification as CI, including documentation checks and standalone package smoke tests, run `sh scripts/verify.sh`. See the [starter guide](packages/starter/README.md) for demo data and Stripe test configuration. Vite+ task caching is disabled by default so setup, tests and smoke checks run on each invocation.
+The documentation site has its own lockfile and is outside the pnpm workspace; its dependencies are needed by the repository-wide checks. `ready` runs the repository's checks, tests and build. To run the same full verification as CI, including documentation checks and standalone package smoke tests, run `sh scripts/verify.sh`. See the [starter guide](packages/starter/README.md) for demo data and Stripe test configuration. Vite+ task caching is disabled by default so setup, tests and smoke checks run on each invocation. See the [tooling evaluation](docs/tooling-evaluation.md) for package checks and advisory workspace audits.
 
 ## Documentation site
 
