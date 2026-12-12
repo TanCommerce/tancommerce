@@ -46,3 +46,14 @@ anchor and did not inspect TSX website links, so it is not a CI gate. A separate
 literal check found all nine static fragment links in `docs-site/src/site.tsx`
 had matching IDs; dynamic and external links were not verified. Use a checker
 with tested anchor and TSX support before treating link coverage as complete.
+
+## Intermittent verification failures
+
+Two failures were observed during local verification on 12 December 2026:
+
+- The starter catalog integration test timed out at 20 seconds while `vp run -r test` was running the workspace tests. The same test passed on retry. Its cause was not established.
+- Freshly generated catalog and checkout stores intermittently failed while building the pinned TanStack CMS API with TypeScript `TS2742` errors for release and user-role operations. The catalog core `0.1.0-alpha.0` and checkout core `0.1.0-alpha.1` both exhibited this symptom in separate runs. Its cause was not established.
+
+A follow-up on the same day passed three isolated starter test runs, three full recursive test runs, ten repeated pinned CMS API builds, six fresh checkout CMS preparations and four fresh catalog CMS preparations. It also passed the complete `scripts/verify.sh` command twice each under Node 22 and 26, including both generated starter smokes. These successful runs do not prove the intermittent failures are fixed.
+
+If either failure recurs, retain the failing command, Node and pnpm versions, and the relevant redacted error output. Reproduce the original path before changing timeouts, CMS patches, or verification coverage. Keep both Node versions and both starter smokes enabled; do not treat a retry as evidence of a root-cause fix.
