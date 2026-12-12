@@ -8,4 +8,5 @@ pnpm --dir docs-site --ignore-workspace run typecheck
 pnpm --dir docs-site --ignore-workspace run test
 pnpm --dir docs-site --ignore-workspace run build
 vp run ready
+node scripts/check-packed-consumer.mjs
 vp run --filter @tancommerce/create smoke
