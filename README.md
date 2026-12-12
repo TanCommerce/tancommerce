@@ -42,7 +42,7 @@ The local reference app combines a catalog, shopper checkout and the CMS admin. 
 
 [![Staff checkout recovery screen](docs-site/screenshots/admin-recovery.png)](docs-site/screenshots/admin-recovery.png)
 
-For the catalog alpha, see the [installation guide](packages/core/README.md#install-the-alpha). To run the local reference app, see the [starter guide](packages/starter/README.md). The [scaffold CLI](packages/create/README.md) is available from a local build and is pending its first release.
+For the catalog alpha, see the [installation guide](packages/core/README.md#install-the-alpha). To run the local reference app, see the [starter guide](packages/starter/README.md). The [scaffold CLI](packages/create/README.md) is available on npm as `@tancommerce/create`.
 
 ## Add the catalog plugin
 
@@ -76,7 +76,7 @@ In an existing app, add these plugins to your existing configuration and retain 
 | Package                                            | Description                                                       |
 | -------------------------------------------------- | ----------------------------------------------------------------- |
 | [`tancommerce`](packages/core)                     | Commerce plugin, catalog, payment provider registry and mail seam |
-| [`@tancommerce/create`](packages/create)           | Standalone storefront scaffold, available from a local build      |
+| [`@tancommerce/create`](packages/create)           | Standalone storefront scaffold                                    |
 | [`@tancommerce/starter`](packages/starter)         | Local TanStack Start reference app                                |
 | [`@tancommerce/paystack`](packages/paystack)       | Paystack provider stub                                            |
 | [`@tancommerce/flutterwave`](packages/flutterwave) | Flutterwave provider stub                                         |
@@ -91,11 +91,12 @@ Requires Node `>=22.18`, Git, [Vite+](https://viteplus.dev) (`vp`) and pnpm:
 
 ```bash
 vp run cms:prepare
-vp install
+vp install --frozen-lockfile
+pnpm --dir docs-site --ignore-workspace install --frozen-lockfile
 vp run ready
 ```
 
-`ready` runs the repository's checks, tests and build. See the [starter guide](packages/starter/README.md) for demo data and Stripe test configuration. Vite+ task caching is disabled by default so setup, tests and smoke checks run on each invocation.
+The documentation site has its own lockfile and is outside the pnpm workspace; its dependencies are needed by the repository-wide checks. `ready` runs the repository's checks, tests and build. To run the same full verification as CI, including documentation checks and standalone package smoke tests, run `sh scripts/verify.sh`. See the [starter guide](packages/starter/README.md) for demo data and Stripe test configuration. Vite+ task caching is disabled by default so setup, tests and smoke checks run on each invocation.
 
 ## Documentation site
 

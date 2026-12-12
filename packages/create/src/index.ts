@@ -13,16 +13,18 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-const usage = "Usage: npm create @tancommerce@latest <directory> [--core-tarball <path>]\n";
+const usage =
+  "Usage: npm create @tancommerce@latest <directory> [--checkout | --core-tarball <path>]\n";
 const [directory, ...extraArgs] = process.argv.slice(2);
 const candidate = extraArgs.length === 2 && extraArgs[0] === "--core-tarball" ? extraArgs[1] : null;
+const checkout = extraArgs.length === 1 && extraArgs[0] === "--checkout";
 
 if (directory === "--help" || directory === "-h") {
   process.stdout.write(usage);
 } else if (
   !directory?.trim() ||
   directory.startsWith("-") ||
-  (extraArgs.length > 0 && !candidate)
+  (extraArgs.length > 0 && !candidate && !checkout)
 ) {
   process.stderr.write(usage);
   process.exitCode = 1;
@@ -43,7 +45,10 @@ if (directory === "--help" || directory === "-h") {
         throw new Error(`Core candidate does not exist or is not a file: ${candidatePath}`);
       }
       cpSync(
-        resolve(import.meta.dirname, candidatePath ? "../template-checkout" : "../template"),
+        resolve(
+          import.meta.dirname,
+          candidatePath || checkout ? "../template-checkout" : "../template",
+        ),
         staged,
         {
           recursive: true,

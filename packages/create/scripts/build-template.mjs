@@ -194,5 +194,8 @@ cpSync(
   join(checkoutOutput, "scripts/seed-if-fresh.mjs"),
 );
 cpSync(join(import.meta.dirname, "checkout-readme.md"), join(checkoutOutput, "README.md"));
-writeFileSync(join(checkoutOutput, "package.json"), `${JSON.stringify(standalone, null, 2)}\n`);
+writeFileSync(
+  join(checkoutOutput, "package.json"),
+  `${JSON.stringify({ ...standalone, dependencies: { ...standalone.dependencies, tancommerce: "0.1.0-alpha.1" } }, null, 2)}\n`,
+);
 writeFileSync(join(checkoutOutput, "pnpm-workspace.yaml"), workspace);
