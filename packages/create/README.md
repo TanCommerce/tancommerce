@@ -1,6 +1,6 @@
 # `@tancommerce/create`
 
-Scaffold a standalone TanStack Start storefront using the published TanCommerce catalog alpha. The CLI bundles the template built from `packages/starter`. Use Node 22.18+, Git, npm, and pnpm.
+Scaffold a standalone TanStack Start storefront using the published TanCommerce alpha. The CLI bundles catalog-only and checkout templates built from `packages/starter`. Use Node 22.18+, Git, npm, and pnpm.
 
 Use the published alpha to create a checkout starter pinned to a compatible published core:
 

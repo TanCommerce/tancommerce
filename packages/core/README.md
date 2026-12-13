@@ -2,11 +2,11 @@
 
 TanCommerce adds a product catalog to a TanStack CMS app. Staff publish products and variants in the CMS admin. Storefronts can read their SKUs, prices in minor units, and stock availability through `tancommerce/catalog`.
 
-The catalog alpha supports USD, EUR, and GBP. Cart, checkout, payments, and orders are planned for later releases.
+The catalog supports USD, EUR, and GBP. Version `0.1.0-alpha.0` is catalog-only. The published `0.1.0-alpha.1` adds private carts, platform-owned Stripe checkout, stock reservations, payment settlement and recovery. The npm `latest` and `alpha` tags can point to different versions; check them before installing.
 
 ## Install the alpha
 
-Use Node 22.18+ with Git and pnpm. This alpha uses TanStack CMS `main` at `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`. The CMS packages are still pre-release, so the included script builds them locally from that revision. Run these commands from your app directory.
+Use Node 22.18+ with Git and pnpm. These commands install the catalog-only `0.1.0-alpha.0`, which uses TanStack CMS `main` at `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`. The CMS packages are still pre-release, so the included script builds them locally from that revision. Run these commands from your app directory. For a published checkout starter pinned to `0.1.0-alpha.1`, follow the [creator guide](../create/README.md).
 
 ```bash
 build_dir=$(mktemp -d)
@@ -51,7 +51,7 @@ export const cms = defineCms(definition, {
 
 Call `readCatalog()` inside a server loader after registering the CMS. The result includes published products with published, active variants. The catalog offers price and availability for display. Use your app's existing routing and rendering to present it.
 
-Each variant tracks inventory by default, including existing variants without an explicit setting. To sell without a quantity limit, turn off **Track inventory** and set **Stock status when inventory is not tracked** to `in_stock`. Set it to `out_of_stock` to make the variant unavailable. Untracked variants do not consume stock at payment; tracked variants continue to use checkout reservations. If tracking is enabled during an existing checkout, its hold counts against the newly tracked quantity and fulfillment may require staff attention if there is insufficient stock.
+In `0.1.0-alpha.1` and the current workspace, each variant tracks inventory by default, including existing variants without an explicit setting. To sell without a quantity limit, turn off **Track inventory** and set **Stock status when inventory is not tracked** to `in_stock`. Set it to `out_of_stock` to make the variant unavailable. Untracked variants do not consume stock at payment; tracked variants continue to use checkout reservations. If tracking is enabled during an existing checkout, its hold counts against the newly tracked quantity and fulfillment may require staff attention if there is insufficient stock. The catalog-only `0.1.0-alpha.0` does not include these settings.
 
 ```ts
 import { readCatalog } from "tancommerce/catalog";
@@ -59,7 +59,9 @@ import { readCatalog } from "tancommerce/catalog";
 const products = await readCatalog();
 ```
 
-## Enable the private cart in the workspace build
+## Enable the private cart and checkout
+
+The following APIs are available in `0.1.0-alpha.1` and the current workspace; they are not included in the catalog-only `0.1.0-alpha.0`.
 
 The current checkout deployment is single-tenant and processes platform-owned sales. Tenant and
 seller isolation are not implemented. Before extending it to multiple tenants or sellers, verify
