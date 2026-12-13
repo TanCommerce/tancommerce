@@ -73,14 +73,14 @@ In an existing app, add these plugins to your existing configuration and retain 
 
 ## Packages
 
-| Package                                            | Description                                                       |
-| -------------------------------------------------- | ----------------------------------------------------------------- |
-| [`tancommerce`](packages/core)                     | Commerce plugin, catalog, payment provider registry and mail seam |
-| [`@tancommerce/create`](packages/create)           | Standalone storefront scaffold                                    |
-| [`@tancommerce/starter`](packages/starter)         | Local TanStack Start reference app                                |
-| [`@tancommerce/min-max-quantity`](packages/min-max-quantity) | Optional product and variant quantity rules              |
-| [`@tancommerce/paystack`](packages/paystack)       | Paystack provider stub                                            |
-| [`@tancommerce/flutterwave`](packages/flutterwave) | Flutterwave provider stub                                         |
+| Package                                                      | Description                                                       |
+| ------------------------------------------------------------ | ----------------------------------------------------------------- |
+| [`tancommerce`](packages/core)                               | Commerce plugin, catalog, payment provider registry and mail seam |
+| [`@tancommerce/create`](packages/create)                     | Standalone storefront scaffold                                    |
+| [`@tancommerce/starter`](packages/starter)                   | Local TanStack Start reference app                                |
+| [`@tancommerce/min-max-quantity`](packages/min-max-quantity) | Optional product and variant quantity rules                       |
+| [`@tancommerce/paystack`](packages/paystack)                 | Paystack provider stub                                            |
+| [`@tancommerce/flutterwave`](packages/flutterwave)           | Flutterwave provider stub                                         |
 
 ## Contributing
 
