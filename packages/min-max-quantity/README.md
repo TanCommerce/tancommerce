@@ -4,6 +4,18 @@ An optional TanCommerce extension for product and variant minimums, maximums,
 and purchase multiples. It requires a TanCommerce version with the commerce
 validation extension API.
 
+Install the published alpha with a compatible core version and the CMS core
+peer dependency. Version `0.1.0-alpha.1` requires `tancommerce` version
+`0.1.0-alpha.1` or later and `@tanstack/cms-core@0.1.0`:
+
+```bash
+pnpm add @tancommerce/min-max-quantity@0.1.0-alpha.1 tancommerce@0.1.0-alpha.1
+```
+
+Prepare and install the compatible CMS packages as described in the
+[core installation guide](../core/README.md#install-the-alpha), preserving the
+same CMS runtime across the host and extension.
+
 Register its definition in your CMS definition alongside your TanCommerce
 definition, then register its CMS runtime and validator in your CMS config:
 
