@@ -29,7 +29,7 @@ export type {
   FlutterwaveHostedProviderOptions,
 } from "./hosted-provider.ts";
 
-/** Only signature verification is implemented; payment capabilities remain disabled. */
+/** Safe registration default. Use the explicitly configured v4 factories to enable supported flows. */
 export const flutterwavePaymentProvider: PaymentProvider = {
   id: "flutterwave",
   label: "Flutterwave",
@@ -42,7 +42,7 @@ export const flutterwavePaymentProvider: PaymentProvider = {
     splits: false,
   },
   charge: async () => {
-    throw new Error("@tancommerce/flutterwave charge is not implemented yet");
+    throw new Error("@tancommerce/flutterwave default provider does not support on-page charges");
   },
   verifyWebhook: verifyFlutterwaveWebhook,
 };
