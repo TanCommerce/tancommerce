@@ -2,11 +2,17 @@
 
 TanCommerce adds a product catalog to a TanStack CMS app. Staff publish products and variants in the CMS admin. Storefronts can read their SKUs, prices in minor units, and stock availability through `tancommerce/catalog`.
 
-The catalog supports USD, EUR, GBP, NGN, GHS, KES, and ZAR. Payment availability depends on the selected provider and account; marketplace routing remains under development.
+The workspace catalog supports USD, EUR, GBP, NGN, GHS, KES, and ZAR. The published
+`tancommerce@0.1.0-alpha.1` adds private carts and single-tenant, platform-owned Stripe checkout;
+marketplace support in this workspace is experimental and is not part of that published version.
+Stripe two-seller checkout has passed a test-mode acceptance flow. Paystack seller splitting and
+Flutterwave v4 seller transfers remain gated on provider account evidence. Payment availability
+depends on the selected provider and account. The npm `latest` and `alpha` tags can point to
+different versions; check them before installing.
 
 ## Install the alpha
 
-Use Node 22.18+ with Git and pnpm. This alpha uses TanStack CMS `main` at `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`. The CMS packages are still pre-release, so the included script builds them locally from that revision. Run these commands from your app directory.
+Use Node 22.18+ with Git and pnpm. These commands install the catalog-only `0.1.0-alpha.0`, which uses TanStack CMS `main` at `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`. The CMS packages are still pre-release, so the included script builds them locally from that revision. Run these commands from your app directory. For a published checkout starter pinned to `0.1.0-alpha.1`, follow the [creator guide](../create/README.md).
 
 ```bash
 build_dir=$(mktemp -d)
@@ -51,7 +57,7 @@ export const cms = defineCms(definition, {
 
 Call `readCatalog()` inside a server loader after registering the CMS. The result includes published products with published, active variants. The catalog offers price and availability for display. Use your app's existing routing and rendering to present it.
 
-Each variant tracks inventory by default, including existing variants without an explicit setting. To sell without a quantity limit, turn off **Track inventory** and set **Stock status when inventory is not tracked** to `in_stock`. Set it to `out_of_stock` to make the variant unavailable. Untracked variants do not consume stock at payment; tracked variants continue to use checkout reservations. If tracking is enabled during an existing checkout, its hold counts against the newly tracked quantity and fulfillment may require staff attention if there is insufficient stock.
+In `0.1.0-alpha.1` and the current workspace, each variant tracks inventory by default, including existing variants without an explicit setting. To sell without a quantity limit, turn off **Track inventory** and set **Stock status when inventory is not tracked** to `in_stock`. Set it to `out_of_stock` to make the variant unavailable. Untracked variants do not consume stock at payment; tracked variants continue to use checkout reservations. If tracking is enabled during an existing checkout, its hold counts against the newly tracked quantity and fulfillment may require staff attention if there is insufficient stock. The catalog-only `0.1.0-alpha.0` does not include these settings.
 
 ```ts
 import { readCatalog } from "tancommerce/catalog";
@@ -59,10 +65,13 @@ import { readCatalog } from "tancommerce/catalog";
 const products = await readCatalog();
 ```
 
-## Enable the private cart in the workspace build
+## Enable the private cart and checkout
 
-The existing checkout deployment is single-tenant. Marketplace support is experimental and is not
-yet a complete seller-isolated deployment. Before enabling multiple tenants or sellers, verify
+The following APIs are available in `0.1.0-alpha.1` and the current workspace; they are not included in the catalog-only `0.1.0-alpha.0`.
+
+The existing default checkout deployment is single-tenant. The workspace implements experimental
+seller-scoped marketplace flows, but does not yet provide a production-ready seller-isolated
+deployment. Before enabling multiple tenants or sellers, verify
 tenant identity and scope across storefront sessions, CMS operations, staff and agent access,
 provider webhooks, recovery credentials, and background work. Verify that every database query,
 unique key, reservation, order, event, audit entry, and migration uses the same tenant scope.
@@ -146,15 +155,13 @@ The CMS exposes `tancommerceGetCart` and `tancommerceSetCartItem` for the verifi
 Checkout quote review also checks that writable atomic Postgres storage and its required unique
 indexes are ready. If index preparation fails or times out, checkout remains unavailable until
 storage is ready; catalog reads remain separate.
-See the [cart contract](../../specs/001-checkout-reliability/contracts/cart.md) for the request shapes
-and privacy behavior. The published catalog alpha continues to use the catalog-only definition.
+See the [cart tests](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/tests/cart.test.ts) for request and privacy examples. The published catalog alpha continues to use the catalog-only definition.
 
 The workspace also exposes `tancommerceGetCheckoutQuote` and `tancommerceConfirmCheckout` under the
 same configuration. The quote returns a merchandise subtotal, any price changes, the itemized
 adjustments, the payable total, and a quote version. Posting an accepted version holds stock for
 15 minutes on the CMS Postgres adapter or
-its PGlite development mode. See the [checkout contract](../../specs/001-checkout-reliability/contracts/checkout-quote.md)
-for request, retry, and error behavior.
+its PGlite development mode. See the [checkout operation tests](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/tests/checkout-operation-contract.test.ts) for request, retry, and error examples.
 
 To enable hosted checkout, pass `stripeCheckout: { successUrl, cancelUrl }` to the server plugin
 and set `STRIPE_SECRET_KEY` in the server environment. An optional `resolveAdjustments` callback
@@ -194,15 +201,17 @@ provider destinations, refund recovery, or proof that a payout occurred. For dis
 `listAuthorizedOrders` to return only that seller's order IDs and a cursor bound to their verified
 seller and marketplace identity. Each result is reauthorized before it is returned. Stripe orders
 also show the seller's recorded transfer state and, when independently observed, the reversed
-amount. A transfer observation is not a payout or a refund-specific recovery. Paystack orders
-show the seller's original authenticated split observation; it does not establish settlement,
-current funds, or payout. Other provider settlement and payout views remain to be implemented.
+amount. Flutterwave orders can include the recorded fulfillment-transfer observation. Paystack
+orders show the seller's original authenticated split observation. These provider observations do
+not prove bank settlement, current funds, or refund-specific seller recovery. The starter seller
+page currently shows allocations and line items; it does not display provider movement details.
 An authenticated Stripe delivery whose checkout attempt is unavailable is recorded as
 `awaiting_attempt` and receives a retryable response. Staff can inspect and retry the event;
 the handler does not treat the browser return or the event alone as payment evidence.
 
 The experimental `handleProviderPaymentWebhook` and `recoverProviderPaymentEvents` server APIs
-provide scoped event intake and recovery for provider integrations under development. Configure
+provide scoped event intake and recovery for the workspace Paystack and Flutterwave adapters.
+Configure
 the registry, account and environment, signature header and secret, accepted event types, and
 independent payment verifier entirely on the server. Forward the original request unchanged; the
 optional admission callback must not consume its body. The handler limits bodies to 1 MiB and
@@ -374,7 +383,7 @@ other payment, refund, dispute and seller-recovery incident types still require 
 To type checkout operations in `@tanstack/cms-client`, include `CheckoutOps` in the host's
 CMS registration. For a definition named `definition`:
 
-```ts
+```ts fixture=hostDefinition
 import type { CheckoutOps } from "tancommerce";
 
 declare module "@tanstack/cms-core" {

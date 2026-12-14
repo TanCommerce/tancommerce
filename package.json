@@ -11,7 +11,9 @@
     "changeset": "changeset",
     "prepare": "vp config",
     "ready": "vpx scripts/build.mjs --ready",
-    "build": "vpx scripts/build.mjs"
+    "build": "vpx scripts/build.mjs",
+    "audit:knip": "pnpm dlx knip@6.55.0 --config knip.json --no-progress",
+    "audit:sherif": "pnpm dlx sherif@1.13.0 --ignore-rule root-package-dependencies"
   },
   "dependencies": {
     "@neon/config": "catalog:"
@@ -19,6 +21,8 @@
   "devDependencies": {
     "@changesets/cli": "^3.1.0",
     "@cloudflare/oxlint-config": "^0.2.0",
+    "kiira": "catalog:",
+    "publint": "catalog:",
     "vite-plus": "catalog:"
   },
   "devEngines": {

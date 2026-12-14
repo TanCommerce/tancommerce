@@ -14,7 +14,7 @@ vp run --filter @tancommerce/starter dev
 
 With seed data, open `/` to see the Stoneware Mug with an in-stock variant and an out-of-stock variant. Under `/admin/content`, open **Product Variants** and change the price of `DEMO-MUG-SAND` from `2400` to `2900` cents. Keep **Published** checked, click **Publish changes**, and reload the storefront to see the new price.
 
-With the current workspace version of TanCommerce, new demo variants are seeded with inventory tracking disabled; the slate mug is marked out of stock. Existing catalog records are preserved by the seed script and can be updated in the CMS admin. Generated starters pinned to the published catalog alpha need a release containing this feature before they support these settings.
+With the current workspace version of TanCommerce, new demo variants are seeded with inventory tracking disabled; the slate mug is marked out of stock. Existing catalog records are preserved by the seed script and can be updated in the CMS admin. These inventory settings are available in `tancommerce@0.1.0-alpha.1`, not the catalog-only `0.1.0-alpha.0`.
 
 Add a product image using the **Product image** field in the CMS. Published images appear on the storefront; products without an image show a placeholder. The demo seed includes a locally bundled mug image for new demo records and does not overwrite existing products.
 
@@ -128,7 +128,7 @@ import { mailAdapter } from "./mail.server.ts";
 setMailAdapter(mailAdapter);
 ```
 
-The adapter sends to the address verified by Stripe. Use an inbox-capturing adapter for local tests. See the [verification steps](../../specs/001-checkout-reliability/quickstart.md) for replay, stock, and recovery scenarios.
+The adapter sends to the address verified by Stripe. Use an inbox-capturing adapter for local tests. See the [checkout smoke test](https://github.com/TanCommerce/tancommerce/blob/main/packages/create/scripts/smoke.mjs) for replay, stock, and recovery scenarios.
 
 ### Local Paystack checkout acceptance
 
@@ -153,12 +153,11 @@ node packages/starter/scripts/paystack-acceptance-local.mts
 The runner refuses a non-test API key and requires a `whsec_` webhook signing secret. It verifies
 the integration scope from Paystack account readbacks and polls the persisted order status after
 payment. This one-item checkout does not establish seller split or payout acceptance; keep those
-claims gated on verified seller accounts and the two-seller scenarios in the marketplace payment
-acceptance guide.
+claims gated until same-account two-seller checkout, notification, payout, refund, and recovery
+scenarios have passed with eligible test sellers.
 
 For an app outside the monorepo, use the [scaffold CLI](../create/README.md).
-The CLI's default published-alpha template is catalog-only; its explicitly selected local
-candidate template includes checkout. The [candidate instructions](../create/README.md#checkout-candidate)
+The CLI's default template is catalog-only. Use `--checkout` with the published creator alpha for checkout, or select a local candidate tarball. The [candidate instructions](../create/README.md#local-checkout-candidate)
 describe artifact identity and independent installation. Real Stripe test-mode settlement and a
 retryable card decline have been verified in a fresh generated candidate; actual HTTPS guest
 recovery and external mail delivery remain separate verification steps.

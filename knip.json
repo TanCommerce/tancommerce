@@ -1,0 +1,26 @@
+{
+  "ignore": ["docs-site/**", "packages/create/tests/fixtures/**"],
+  "workspaces": {
+    ".": {
+      "entry": ["neon.ts", "scripts/*.mjs", "vite.config.ts"],
+      "ignoreDependencies": ["kiira", "publint"]
+    },
+    "packages/*": {
+      "entry": [
+        "src/index.ts",
+        "src/definition.ts",
+        "scripts/**/*.{ts,mjs}",
+        "tests/**/*.{ts,tsx,mjs}"
+      ]
+    },
+    "packages/starter": {
+      "entry": [
+        "src/**/*.{ts,tsx}",
+        "scripts/**/*.ts",
+        "demo-deploy/**/*.{ts,tsx}",
+        "tests/**/*.{ts,tsx}",
+        "vite.config.ts"
+      ]
+    }
+  }
+}

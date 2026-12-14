@@ -8,7 +8,7 @@
 
 TanCommerce is an independent commerce plugin for TanStack CMS. It builds on the CMS's schema, admin and runtime so developers can add a product catalog to a TanStack Start application and extend it with commerce workflows.
 
-> **Early development:** `tancommerce@0.1.0-alpha.0` is a catalog alpha. Cart, Stripe checkout, order recovery and related workflows exist in the current workspace and are not part of that published alpha. TanCommerce is not an official TanStack product.
+> **Early development:** `tancommerce@0.1.0-alpha.0` is catalog-only. The `alpha` tag currently points to `0.1.0-alpha.1`, which adds private carts, platform-owned Stripe checkout and order recovery. TanCommerce is not an official TanStack product.
 
 ## The starter
 
@@ -42,7 +42,7 @@ The local reference app combines a catalog, shopper checkout and the CMS admin. 
 
 [![Staff checkout recovery screen](docs-site/screenshots/admin-recovery.png)](docs-site/screenshots/admin-recovery.png)
 
-For the catalog alpha, see the [installation guide](packages/core/README.md#install-the-alpha). To run the local reference app, see the [starter guide](packages/starter/README.md). The [scaffold CLI](packages/create/README.md) is available from a local build and is pending its first release.
+For the catalog alpha, see the [installation guide](packages/core/README.md#install-the-alpha). To run the local reference app, see the [starter guide](packages/starter/README.md). The [scaffold CLI](packages/create/README.md) is available on npm as `@tancommerce/create`.
 
 ## Add the catalog plugin
 
@@ -73,13 +73,14 @@ In an existing app, add these plugins to your existing configuration and retain 
 
 ## Packages
 
-| Package                                            | Description                                                       |
-| -------------------------------------------------- | ----------------------------------------------------------------- |
-| [`tancommerce`](packages/core)                     | Commerce plugin, catalog, payment provider registry and mail seam |
-| [`@tancommerce/create`](packages/create)           | Standalone storefront scaffold, available from a local build      |
-| [`@tancommerce/starter`](packages/starter)         | Local TanStack Start reference app                                |
-| [`@tancommerce/paystack`](packages/paystack)       | Paystack provider stub                                            |
-| [`@tancommerce/flutterwave`](packages/flutterwave) | Flutterwave provider stub                                         |
+| Package                                                      | Description                                                       |
+| ------------------------------------------------------------ | ----------------------------------------------------------------- |
+| [`tancommerce`](packages/core)                               | Commerce plugin, catalog, payment provider registry and mail seam |
+| [`@tancommerce/create`](packages/create)                     | Standalone storefront scaffold                                    |
+| [`@tancommerce/starter`](packages/starter)                   | Local TanStack Start reference app                                |
+| [`@tancommerce/min-max-quantity`](packages/min-max-quantity) | Optional product and variant quantity rules                       |
+| [`@tancommerce/paystack`](packages/paystack)                 | Paystack provider stub                                            |
+| [`@tancommerce/flutterwave`](packages/flutterwave)           | Flutterwave provider stub                                         |
 
 ## Contributing
 
@@ -91,15 +92,16 @@ Requires Node `>=22.18`, Git, [Vite+](https://viteplus.dev) (`vp`) and pnpm:
 
 ```bash
 vp run cms:prepare
-vp install
+vp install --frozen-lockfile
+pnpm --dir docs-site --ignore-workspace install --frozen-lockfile
 vp run ready
 ```
 
-`ready` runs the repository's checks, tests and build. See the [starter guide](packages/starter/README.md) for demo data and Stripe test configuration. Vite+ task caching is disabled by default so setup, tests and smoke checks run on each invocation.
+The documentation site has its own lockfile and is outside the pnpm workspace; its dependencies are needed by the repository-wide checks. `ready` runs the repository's checks, tests and build. To run the same full verification as CI, including documentation checks and standalone package smoke tests, run `sh scripts/verify.sh`. See the [starter guide](packages/starter/README.md) for demo data and Stripe test configuration. Vite+ task caching is disabled by default so setup, tests and smoke checks run on each invocation. See the [tooling evaluation](docs/tooling-evaluation.md) for package checks and advisory workspace audits.
 
 ## Documentation site
 
-The static site lives in [`docs-site`](docs-site). To deploy it to the `tancommerce-docs` Cloudflare Worker, run `cf deploy .` from that directory.
+The static site lives in [`docs-site`](docs-site). Build it and deploy the `dist` directory as described in the [site guide](docs-site/README.md).
 
 ## License
 
