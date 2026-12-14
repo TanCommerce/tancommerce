@@ -8,6 +8,7 @@ import {
 import { z } from "zod";
 import type { JsonValue } from "@tanstack/cms-core";
 import { getCheckoutStorage } from "./checkout-store.ts";
+import { hasCapturedOrderPayment } from "./order-payment-state.ts";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
 import { createStripeCheckoutClient } from "./payment-provider/stripe-provider.ts";
 import type { GuestOrderRecoveryOptions } from "./types.ts";
@@ -121,7 +122,7 @@ async function verifiedGuestEmail(orderReference: string) {
     !order ||
     order.deletedAt ||
     order.doc.shopperKind !== "guest" ||
-    order.doc.paymentStatus !== "paid"
+    !hasCapturedOrderPayment(order.doc.paymentStatus)
   ) {
     return null;
   }
@@ -174,7 +175,7 @@ async function verifiedGuestEmail(orderReference: string) {
       !latest ||
       latest.deletedAt ||
       latest.doc.shopperKind !== "guest" ||
-      latest.doc.paymentStatus !== "paid"
+      !hasCapturedOrderPayment(latest.doc.paymentStatus)
     ) {
       return;
     }
@@ -346,7 +347,7 @@ async function readOrder(request: Request, options: GuestOrderRecoveryOptions) {
   if (
     !order ||
     order.deletedAt ||
-    order.doc.paymentStatus !== "paid" ||
+    !hasCapturedOrderPayment(order.doc.paymentStatus) ||
     order.doc.shopperKind !== "guest"
   ) {
     return missing();

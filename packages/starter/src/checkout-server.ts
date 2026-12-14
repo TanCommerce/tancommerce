@@ -8,6 +8,8 @@ import { commerce, definition, theme } from "./cms.definition.ts";
 import { recoveryOptions, siteOrigin } from "./checkout-host.ts";
 import { shopperOwner } from "./shopper-session.ts";
 import { staffCheckoutDefinition } from "./staff-checkout.definition.ts";
+import { configureProviderWebhooks } from "./provider-webhooks.server.ts";
+import type { StarterProviderWebhooks } from "./provider-webhooks.server.ts";
 
 export function createStorefrontCms(options: {
   dataDir: string;
@@ -17,7 +19,23 @@ export function createStorefrontCms(options: {
   dev?: boolean;
   roles?: CmsConfig["roles"];
   authorizeCheckoutRecovery?: TanCommerceOptions["authorizeCheckoutRecovery"];
+  /** Optional server-only provider routes. Never populate this from shopper input. */
+  providerCheckout?: TanCommerceOptions["providerCheckout"];
+  /** Optional server-only connection probes; each request requires the host staff grant. */
+  providerConnectionChecks?: TanCommerceOptions["providerConnectionChecks"];
+  /** Optional host-owned marketplace policy and seller account checks. */
+  marketplace?: TanCommerceOptions["marketplace"];
+  marketplaceAudit?: TanCommerceOptions["marketplaceAudit"];
+  marketplaceOnboarding?: TanCommerceOptions["marketplaceOnboarding"];
+  marketplaceFulfillment?: TanCommerceOptions["marketplaceFulfillment"];
+  marketplaceRefund?: TanCommerceOptions["marketplaceRefund"];
+  marketplaceRecovery?: TanCommerceOptions["marketplaceRecovery"];
+  marketplaceSellerView?: TanCommerceOptions["marketplaceSellerView"];
+  stripeMarketplace?: TanCommerceOptions["stripeMarketplace"];
+  paymentException?: TanCommerceOptions["paymentException"];
+  providerWebhooks?: StarterProviderWebhooks;
 }) {
+  configureProviderWebhooks(options.providerWebhooks);
   const origin = siteOrigin();
   return defineCms(definition, {
     dataDir: options.dataDir,
@@ -32,6 +50,17 @@ export function createStorefrontCms(options: {
         resolveCartOwner: shopperOwner,
         resolveShopperKind: (request) => (shopperOwner(request) ? "guest" : undefined),
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
+        providerCheckout: options.providerCheckout,
+        providerConnectionChecks: options.providerConnectionChecks,
+        marketplace: options.marketplace,
+        marketplaceAudit: options.marketplaceAudit,
+        marketplaceOnboarding: options.marketplaceOnboarding,
+        marketplaceFulfillment: options.marketplaceFulfillment,
+        marketplaceRefund: options.marketplaceRefund,
+        marketplaceRecovery: options.marketplaceRecovery,
+        marketplaceSellerView: options.marketplaceSellerView,
+        stripeMarketplace: options.stripeMarketplace,
+        paymentException: options.paymentException,
         stripeCheckout: origin
           ? {
               successUrl: origin + "/checkout/result",

@@ -17,7 +17,17 @@ import {
   handleStripeCheckoutWebhook,
   tancommerce,
 } from "../src/index.ts";
-import type { CheckoutAdjustments } from "../src/index.ts";
+import type {
+  CheckoutAdjustments,
+  MarketplaceFulfillmentConfig,
+  MarketplaceRefundConfig,
+  MarketplaceOnboardingConfig,
+  StripeWebhookOptions,
+  ProviderCheckoutOptions,
+  StripeMarketplaceOptions,
+} from "../src/index.ts";
+import { createScopedPaymentProviderRegistry } from "../src/payment-provider/registry.ts";
+import type { HostedCheckoutInput } from "../src/payment-provider/types.ts";
 
 export const owner = randomUUID();
 export const otherShopper = randomUUID();
@@ -52,7 +62,71 @@ export const validationExtensions: Array<{
   }) => Promise<{ version: string; issues: Array<{ code: string; message: string }> }>;
 }> = [];
 export const warn: Mock<(message: string, ...details: Array<unknown>) => void> = vi.fn();
+export const providerInitialize = vi.fn(async (_input: HostedCheckoutInput) => ({
+  provider: "fixture",
+  url: "https://checkout.example/session",
+  sessionId: "session-1",
+}));
+export const providerVerify = vi.fn(
+  async (
+    input: Parameters<ProviderCheckoutOptions["verify"]>[0],
+  ): ReturnType<ProviderCheckoutOptions["verify"]> => ({
+    status: "verified_paid",
+    reference: input.reference,
+    paymentId: "payment-123",
+    amount: { ...input.amount },
+  }),
+);
+const providerScope = { marketplace: "shop", account: "merchant", environment: "test" } as const;
+const providerRegistry = createScopedPaymentProviderRegistry();
+providerRegistry.register(providerScope, {
+  id: "fixture",
+  label: "Fixture",
+  scope: providerScope,
+  capabilities: { hostedCheckout: true },
+  checkoutSupport: { currencies: ["USD"], paymentMethods: [], features: [] },
+  initHostedCheckout: providerInitialize,
+  verifyWebhook: async () => null,
+});
+export const providerCheckoutConfig: ProviderCheckoutOptions = {
+  registry: providerRegistry,
+  scope: providerScope,
+  providerId: "fixture",
+  requirements: { style: "hosted", currency: "USD", paymentMethods: [], features: [] },
+  successUrl: "https://shop.example/return",
+  cancelUrl: "https://shop.example/cancel",
+  verify: providerVerify,
+};
 export const errors: typeof warn = vi.fn();
+export const refundGrant = vi.fn(
+  async (_input: Parameters<MarketplaceRefundConfig["authorize"]>[0]) => false,
+);
+export const onboardingGrant = vi.fn(
+  async (
+    _input: Parameters<MarketplaceOnboardingConfig["authorizeAndResolve"]>[0],
+  ): ReturnType<MarketplaceOnboardingConfig["authorizeAndResolve"]> => null,
+);
+export const onboardingVerifier = vi.fn(
+  async (
+    _input: Parameters<MarketplaceOnboardingConfig["verify"]>[0],
+  ): ReturnType<MarketplaceOnboardingConfig["verify"]> => null,
+);
+export const fulfillmentGrant = vi.fn(
+  async (_input: Parameters<MarketplaceFulfillmentConfig["authorize"]>[0]) => false,
+);
+export const fulfillmentEvidence = vi.fn(
+  async (
+    _input: Parameters<MarketplaceFulfillmentConfig["resolveEvidence"]>[0],
+  ): Promise<null | {
+    evidenceRevision: string;
+    units: Array<{ lineId: string; quantity: number }>;
+  }> => null,
+);
+export const stripeMarketplaceSubjects = vi.fn(
+  async (
+    _input: Parameters<StripeMarketplaceOptions["resolveSellerSubjects"]>[0],
+  ): ReturnType<StripeMarketplaceOptions["resolveSellerSubjects"]> => [],
+);
 
 function session(request?: Request) {
   return request?.headers.get("cookie")?.match(/^test-session=([\w-]+)$/)?.[1];
@@ -143,16 +217,21 @@ function stripeSessionFixture(id: string, form: URLSearchParams) {
     amount_total: Number(form.get("line_items[0][price_data][unit_amount]")),
     currency: form.get("line_items[0][price_data][currency]"),
     metadata: { checkoutAttemptId: form.get("metadata[checkoutAttemptId]") },
+    payment_method_types: [form.get("allowed_payment_method_types[0]") ?? "card"],
+    transferGroup: form.get("payment_intent_data[transfer_group]"),
     url: "https://checkout.stripe.com/c/pay/" + id,
   };
 }
 
 type StripeFixtureSettings = {
   account: string;
+  recipientStatus?: "active" | "restricted";
   loseResponse: boolean;
   expiration?: "timeout" | "paid";
   customerEmail?: string | null;
   beforeCreateResponse?: (session: ReturnType<typeof stripeSessionFixture>) => Promise<void>;
+  beforeRetrieveSession?: () => Promise<void>;
+  fixedSessionId?: string;
 };
 
 type StripeFixture = {
@@ -164,7 +243,12 @@ type StripeFixture = {
   fetchStripe: Mock<(input: URL | Request | string, init?: RequestInit) => Promise<Response>>;
   capture: (
     session: ReturnType<typeof stripeSessionFixture>,
-    overrides?: { amount_received?: number; status?: string; currency?: string },
+    overrides?: {
+      amount_received?: number;
+      status?: string;
+      currency?: string;
+      transfer_group?: string | null;
+    },
   ) => void;
 };
 export function stripeFixture(): StripeFixture {
@@ -174,7 +258,14 @@ export function stripeFixture(): StripeFixture {
   const retrieved: Array<string> = [];
   const captures = new Map<
     string,
-    { id: string; status: string; amount_received?: number; currency: string; livemode: boolean }
+    {
+      id: string;
+      status: string;
+      amount_received?: number;
+      currency: string;
+      livemode: boolean;
+      transfer_group: string | null;
+    }
   >();
   const settings: StripeFixtureSettings = { account: "acct_fixture", loseResponse: false };
   const fetchStripe = vi.fn(async (input: URL | Request | string, init?: RequestInit) => {
@@ -185,13 +276,37 @@ export function stripeFixture(): StripeFixture {
     if (url.pathname === "/v1/account" && request.method === "GET") {
       return Response.json({ id: settings.account, object: "account" });
     }
+    if (url.pathname.startsWith("/v2/core/accounts/") && request.method === "GET") {
+      return Response.json({
+        id: url.pathname.split("/").at(-1),
+        object: "v2.core.account",
+        livemode: false,
+        closed: false,
+        applied_configurations: ["recipient"],
+        identity: { country: "US" },
+        defaults: { currency: "usd" },
+        configuration: {
+          recipient: {
+            applied: true,
+            capabilities: {
+              stripe_balance: {
+                stripe_transfers: { status: settings.recipientStatus ?? "active" },
+              },
+            },
+          },
+        },
+      });
+    }
     if (url.pathname === "/v1/checkout/sessions" && request.method === "POST") {
       const key = z.string().min(1).parse(request.headers.get("idempotency-key"));
       const form = new URLSearchParams(await request.text());
       creates.push({ key, form });
       let session = created.get(key);
       if (!session) {
-        session = stripeSessionFixture("cs_test_" + (created.size + 1), form);
+        session = stripeSessionFixture(
+          settings.fixedSessionId ?? "cs_test_" + (created.size + 1),
+          form,
+        );
         created.set(key, session);
       }
       if (settings.loseResponse) {
@@ -228,6 +343,7 @@ export function stripeFixture(): StripeFixture {
       const id = url.pathname.split("/").at(-1);
       const session = [...created.values()].find((entry) => entry.id === id);
       if (session && id) {
+        await settings.beforeRetrieveSession?.();
         retrieved.push(id);
         const capture = captures.get(id);
         return Response.json({
@@ -260,6 +376,7 @@ export function stripeFixture(): StripeFixture {
       amount_received?: number;
       status?: string;
       currency?: string;
+      transfer_group?: string | null;
     },
   ) {
     captures.set(session.id, {
@@ -268,6 +385,7 @@ export function stripeFixture(): StripeFixture {
       amount_received: session.amount_total,
       currency: session.currency ?? "usd",
       livemode: false,
+      transfer_group: session.transferGroup,
       ...overrides,
     });
   }
@@ -276,7 +394,7 @@ export function stripeFixture(): StripeFixture {
 
 export const webhookSecret = "whsec_fixture";
 
-export function webhook(body: string, signedBody = body) {
+export function webhook(body: string, signedBody = body, options?: StripeWebhookOptions) {
   const signature = Stripe.webhooks.generateTestHeaderString({
     payload: signedBody,
     secret: webhookSecret,
@@ -287,6 +405,7 @@ export function webhook(body: string, signedBody = body) {
       body,
       headers: { "stripe-signature": signature },
     }),
+    options,
   );
 }
 
@@ -324,6 +443,23 @@ beforeEach(async () => {
   validationExtensions.length = 0;
   warn.mockClear();
   errors.mockClear();
+  providerInitialize.mockReset().mockResolvedValue({
+    provider: "fixture",
+    url: "https://checkout.example/session",
+    sessionId: "session-1",
+  });
+  providerVerify.mockReset().mockImplementation(async (input) => ({
+    status: "verified_paid",
+    reference: input.reference,
+    paymentId: "payment-123",
+    amount: { ...input.amount },
+  }));
+  refundGrant.mockReset().mockResolvedValue(false);
+  onboardingGrant.mockReset().mockResolvedValue(null);
+  onboardingVerifier.mockReset().mockResolvedValue(null);
+  fulfillmentGrant.mockReset().mockResolvedValue(false);
+  fulfillmentEvidence.mockReset().mockResolvedValue(null);
+  stripeMarketplaceSubjects.mockReset().mockResolvedValue([]);
   dataDir = await mkdtemp(join(tmpdir(), "tancommerce-cart-test-"));
   const plugin = createTancommerceDefinition({ cart: true });
   defineCms(defineCmsDefinition({ collections: [], plugins: [plugin] }), {
@@ -339,6 +475,20 @@ beforeEach(async () => {
         },
         resolveShopperKind: (request) => (session(request) === guest ? "guest" : "account"),
         authorizeCheckoutRecovery: (session) => session.user?.id === "grantedStaff",
+        authorizeGlobalMarketplaceRecovery: (session) =>
+          session.isAdmin || session.user?.id === "grantedStaff",
+        marketplaceRefund: { authorize: refundGrant },
+        marketplaceOnboarding: { authorizeAndResolve: onboardingGrant, verify: onboardingVerifier },
+        stripeMarketplace: {
+          scope: { marketplace: "market-a", account: "acct_platform", environment: "test" },
+          resolveSellerSubjects: stripeMarketplaceSubjects,
+          recoveryScheduled: true,
+        },
+        providerCheckout: providerCheckoutConfig,
+        marketplaceFulfillment: {
+          authorize: fulfillmentGrant,
+          resolveEvidence: fulfillmentEvidence,
+        },
         guestOrderRecovery: recovery,
         stripeCheckout: {
           successUrl: origin + "/checkout/result",

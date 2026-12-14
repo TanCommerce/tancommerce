@@ -7,6 +7,7 @@ import { createPostgresStorage } from "@tanstack/cms-store-postgres";
 import { createPglitePool } from "@tanstack/cms-store-postgres/pglite";
 import { expect, it, vi } from "vite-plus/test";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
+import { getCheckoutStorage } from "../src/checkout-store.ts";
 
 const origin = "https://host.example.test";
 const plugin = createTancommerceDefinition({ cart: true });
@@ -78,6 +79,70 @@ it("rejects read-only, non-atomic and unsupported stores before any checkout or 
     ).toHaveLength(0);
     expect(fetch).not.toHaveBeenCalled();
   } finally {
+    vi.unstubAllGlobals();
+    await closeStore();
+    await pool.end();
+  }
+}, 20_000);
+
+it("fails closed when uniqueness readiness does not complete", async () => {
+  const pool = createPglitePool();
+  const storage = createPostgresStorage({ pool, prefix: "stuckunique_" });
+  defineCms(definition, {
+    blockTypes: [],
+    storage,
+    events: { dispatch: "manual" },
+    plugins: [runtime()],
+  });
+  try {
+    await getStorage();
+    vi.spyOn(storage, "ensureUniqueIndexes").mockImplementation(() => new Promise(() => {}));
+    vi.useFakeTimers();
+    const result = expect(getCheckoutStorage()).rejects.toThrow("unique indexes");
+    await vi.advanceTimersByTimeAsync(10_001);
+    await result;
+  } finally {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    await closeStore();
+    await pool.end();
+  }
+}, 20_000);
+
+it("rejects checkout if database uniqueness cannot be guaranteed", async () => {
+  const pool = createPglitePool();
+  const storage = createPostgresStorage({
+    pool,
+    prefix: "failedunique_",
+    acquisitionTimeoutMs: 30_000,
+  });
+  defineCms(definition, {
+    blockTypes: [],
+    storage,
+    events: { dispatch: "manual" },
+    plugins: [runtime()],
+  });
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  try {
+    await getStorage();
+    const ensure = vi
+      .spyOn(storage, "ensureUniqueIndexes")
+      .mockRejectedValue(new Error("database refused index"));
+    const response = await confirm();
+    expect(await response.json()).toMatchObject({
+      error: { code: "NOT_CONFIGURED", message: expect.stringContaining("unique") },
+    });
+    expect(ensure).toHaveBeenCalled();
+    expect(
+      (await storage.queryDocuments({ collections: ["checkout_attempt"] })).items,
+    ).toHaveLength(0);
+    expect(fetch).not.toHaveBeenCalled();
+    ensure.mockRestore();
+    const retried = await confirm();
+    expect(await retried.json()).toMatchObject({ error: { code: "CONFLICT" } });
+  } finally {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     await closeStore();
     await pool.end();

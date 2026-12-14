@@ -5,11 +5,65 @@ import { join } from "node:path";
 import { closeStore, commitDocument, systemContext } from "@tanstack/cms-core/server";
 import { afterEach, beforeEach, expect, vi } from "vite-plus/test";
 import { z } from "zod";
+import { createScopedPaymentProviderRegistry } from "tancommerce/payment-provider";
+import type { WebhookVerifyInput } from "tancommerce/payment-provider";
+import type { ProviderCheckoutOptions, ProviderPaymentWebhookOptions } from "tancommerce";
 import { addToCart, cmsCheckoutRequest } from "../src/checkout-host.ts";
 import { createStorefrontCms } from "../src/checkout-server.ts";
 
 export const origin = "https://store.example.test";
 export const context = systemContext("inspect checkout through the starter CMS host");
+const providerScope = {
+  marketplace: "starter-test",
+  account: "private-merchant-account",
+  environment: "test",
+} as const;
+const providerRegistry = createScopedPaymentProviderRegistry();
+providerRegistry.register(providerScope, {
+  id: "fixture-provider",
+  label: "Fixture payment",
+  scope: providerScope,
+  capabilities: { hostedCheckout: true },
+  checkoutSupport: { currencies: ["USD"], paymentMethods: [], features: [] },
+  initHostedCheckout: async () => ({
+    provider: "fixture-provider",
+    url: "https://pay.example.test",
+  }),
+  verifyWebhook: async () => null,
+});
+const providerCheckout: ProviderCheckoutOptions = {
+  registry: providerRegistry,
+  scope: providerScope,
+  providerId: "fixture-provider",
+  requirements: { style: "hosted", currency: "USD", paymentMethods: [], features: [] },
+  successUrl: "https://store.example.test/checkout/result",
+  cancelUrl: "https://store.example.test/checkout/result",
+  verify: async () => ({ status: "unresolved" }),
+};
+const webhookScope = {
+  marketplace: "starter-test",
+  account: "private-paystack-account",
+  environment: "test",
+} as const;
+const webhookRegistry = createScopedPaymentProviderRegistry();
+export const providerWebhookVerifier = vi.fn(async (_input: WebhookVerifyInput) => null);
+webhookRegistry.register(webhookScope, {
+  id: "paystack",
+  label: "Paystack",
+  scope: webhookScope,
+  capabilities: {},
+  verifyWebhook: providerWebhookVerifier,
+});
+const providerWebhook: ProviderPaymentWebhookOptions = {
+  registry: webhookRegistry,
+  scope: webhookScope,
+  providerId: "paystack",
+  signatureHeaderName: "x-paystack-signature",
+  secret: "fixture-webhook-secret",
+  eventTypes: ["charge.success"],
+  verify: async () => ({ status: "unresolved" }),
+};
+export const providerConnectionCheck = vi.fn(async () => ({ status: "authenticated" as const }));
 let dataDir: string | undefined;
 
 beforeEach(async () => {
@@ -20,6 +74,19 @@ beforeEach(async () => {
     dataDir,
     roles: { recovery: [] },
     authorizeCheckoutRecovery: (session) => session.user?.id === "granted",
+    providerCheckout,
+    providerConnectionChecks: {
+      checks: [
+        {
+          providerId: "fixture-provider",
+          label: "Fixture payment",
+          checkConnection: providerConnectionCheck,
+        },
+      ],
+      authorize: ({ session, providerId }) =>
+        session.user?.id === "granted" && providerId === "fixture-provider",
+    },
+    providerWebhooks: { paystack: providerWebhook },
     auth: {
       getUser: ({ request }) => {
         const cookie = request?.headers.get("cookie");

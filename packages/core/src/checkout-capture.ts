@@ -14,6 +14,7 @@ const sessionEvidence = z.object({
   currency: z.string().min(1),
   payment_status: z.enum(["paid", "unpaid", "no_payment_required"]),
   payment_intent: z.union([z.string(), z.object({ id: z.string() })]).nullable(),
+  payment_method_types: z.array(z.string()).optional(),
   customer_details: z.object({ email: z.string().nullish() }).nullish(),
 });
 const intentEvidence = z.object({
@@ -22,6 +23,7 @@ const intentEvidence = z.object({
   status: z.string(),
   amount_received: z.int().nonnegative(),
   currency: z.string().min(1),
+  transfer_group: z.string().nullish(),
 });
 
 export async function verifyCheckoutCapture(
@@ -29,6 +31,7 @@ export async function verifyCheckoutCapture(
   notice: StripeCheckoutNotice,
   amount: number,
   currency: string,
+  transferGroup?: string,
 ) {
   const { checkoutAttemptId, stripeAccountId, stripeEventId, stripeSessionId } = notice;
   function diagnostic(
@@ -64,6 +67,15 @@ export async function verifyCheckoutCapture(
       return diagnostic("pending", "session_evidence_unavailable");
     }
     const data = session.data;
+    if (transferGroup !== undefined && !data.payment_method_types) {
+      return diagnostic("pending", "payment_methods_unavailable");
+    }
+    if (
+      transferGroup !== undefined &&
+      (data.payment_method_types?.length !== 1 || data.payment_method_types[0] !== "card")
+    ) {
+      return diagnostic("ignored", "payment_methods_mismatch");
+    }
     if (
       data.id !== stripeSessionId ||
       data.livemode !== notice.livemode ||
@@ -98,11 +110,15 @@ export async function verifyCheckoutCapture(
       return diagnostic("pending", "capture_unavailable");
     }
     const capture = intent.data;
+    if (transferGroup !== undefined && !capture.transfer_group) {
+      return diagnostic("pending", "transfer_group_unavailable");
+    }
     if (
       capture.id !== intentId ||
       capture.livemode !== notice.livemode ||
       capture.amount_received !== amount ||
-      capture.currency.toUpperCase() !== currency
+      capture.currency.toUpperCase() !== currency ||
+      (transferGroup !== undefined && capture.transfer_group !== transferGroup)
     ) {
       return diagnostic("ignored", "capture_mismatch", {
         amount: capture.amount_received,

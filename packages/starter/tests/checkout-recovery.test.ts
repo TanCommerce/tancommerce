@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { commitDocument, getAs, listAudit } from "@tanstack/cms-core/server";
 import { createRoutes } from "@tanstack/cms-ui-react/virtual-routes";
 import { expect, it } from "vite-plus/test";
@@ -7,17 +8,20 @@ import { cmsOperation, confirmCart, context, createCart } from "./checkout-host-
 
 const list = (kind: string, cookie: string) =>
   cmsOperation("tancommerceListCheckoutRecovery", { kind }, cookie);
+const confirmationId = `stripe-event-${createHash("sha256")
+  .update(JSON.stringify(["stripe", "acct_starter", false, "evt_starter"]))
+  .digest("hex")}`;
 const payment = (cookie: string) =>
-  cmsOperation(
-    "tancommerceRetryPaymentConfirmation",
-    { confirmationId: "payment" },
-    cookie,
-    "POST",
-  );
+  cmsOperation("tancommerceRetryPaymentConfirmation", { confirmationId }, cookie, "POST");
 
 it("registers staff recovery and exposes both private retry workflows to authorized staff", async () => {
   const routes = createRoutes(definition, { custom: checkoutRoutes });
   expect(JSON.stringify(routes)).toContain("admin.checkout-recovery.tsx");
+  expect(JSON.stringify(routes)).toContain("admin.marketplace-recovery.tsx");
+  expect(JSON.stringify(routes)).toContain("seller.orders.tsx");
+  expect(JSON.stringify(routes)).toContain("admin.payment-providers.tsx");
+  expect(JSON.stringify(routes)).toContain("api.paystack.webhook.ts");
+  expect(JSON.stringify(routes)).toContain("api.flutterwave.webhook.ts");
   const checkoutId = await confirmCart(await createCart());
   const attempt = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
   await commitDocument("checkout_attempt", checkoutId, {
@@ -25,9 +29,16 @@ it("registers staff recovery and exposes both private retry workflows to authori
     paymentStatus: "paid",
     reservationState: "released",
   });
-  await commitDocument("payment_confirmation", "payment", {
+  await commitDocument("payment_confirmation", confirmationId, {
     stripeEventId: "evt_starter",
     stripeAccountId: "acct_starter",
+    livemode: false,
+    providerEventIdentity: {
+      provider: "stripe",
+      account: "acct_starter",
+      environment: "test",
+      deliveryId: "evt_starter",
+    },
     checkoutAttemptId: checkoutId,
     stripeSessionId: "cs_test_starter",
     stripePaymentIntentId: "pi_starter",
@@ -60,10 +71,10 @@ it("registers staff recovery and exposes both private retry workflows to authori
   expect((await list("payment", "")).status).toBe(401);
   expect((await list("payment", await createCart())).status).toBe(403);
   expect(await (await list("payment", admin)).json()).toMatchObject({
-    result: { items: [{ confirmationId: "payment", processingState: "processed" }] },
+    result: { items: [{ confirmationId, processingState: "processed" }] },
   });
   expect(await (await list("payment", granted)).json()).toMatchObject({
-    result: { items: [{ confirmationId: "payment", processingState: "processed" }] },
+    result: { items: [{ confirmationId, processingState: "processed" }] },
   });
   expect(
     (await cmsOperation("listDocumentSummaries", { collection: "product" }, granted, "POST"))

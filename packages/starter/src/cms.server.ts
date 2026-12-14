@@ -5,7 +5,7 @@ import { createStorefrontCms } from "./checkout-server.ts";
 const dev = import.meta.env?.DEV ?? false;
 
 export const cms = createStorefrontCms({
-  dataDir: ".data",
+  dataDir: process.env.TANCOMMERCE_DATA_DIR ?? ".data",
   connectionString: process.env.DATABASE_URL,
   migrationConnectionString: process.env.DATABASE_URL_UNPOOLED,
   dev,

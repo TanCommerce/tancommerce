@@ -10,8 +10,20 @@ import {
   productVariantCollection,
 } from "./collections/index.ts";
 import { createStripeCheckoutClient } from "./payment-provider/stripe-provider.ts";
+import {
+  assertStripeIdentity,
+  hasProviderIdentity,
+  stripeIdentityKey,
+} from "./payment-provider/stripe-identity.ts";
 import { recheckStripeCheckoutEvents } from "./stripe-webhook.ts";
-import type { StripeCheckoutOptions } from "./types.ts";
+import { hasMarketplaceState } from "./marketplace-state.ts";
+import {
+  bindStripeMarketplaceDestinations,
+  prepareStripeMarketplaceDestinations,
+  readStripeMarketplaceRouting,
+} from "./marketplace-onboarding.ts";
+import { inspectStripeRecipient } from "./payment-provider/stripe-recipient.ts";
+import type { StripeCheckoutOptions, StripeMarketplaceOptions } from "./types.ts";
 
 const context = systemContext("start the verified shopper's confirmed Stripe checkout");
 const collection = checkoutAttemptCollection.name;
@@ -30,6 +42,28 @@ const stripeRequestSchema = z.object({
 });
 
 type CheckoutDocument = NonNullable<Awaited<ReturnType<StorageAdapter["getDocument"]>>>["doc"];
+type CheckoutTransaction = Parameters<Parameters<StorageAdapter["transaction"]>[0]>[0];
+
+async function assertLegacyStripeReferenceAvailable(
+  tx: CheckoutTransaction,
+  attemptId: string,
+  account: string,
+  field: "stripeIdempotencyKey" | "stripeSessionId",
+  value: string,
+) {
+  const matches = await tx.queryDocuments({
+    collections: [collection],
+    includeDeleted: true,
+    where: [
+      { field: "stripeAccountId", value: account, scalar: true },
+      { field, value, scalar: true },
+    ],
+    limit: 2,
+  });
+  if (matches.items.some((item) => item.id !== attemptId)) {
+    throw new CmsError("The Stripe payment reference belongs to another checkout.", "CONFLICT");
+  }
+}
 
 function ownedAttempt(row: Awaited<ReturnType<StorageAdapter["getDocument"]>>, cartKey: string) {
   if (!row || row.deletedAt || row.doc.cartKey !== cartKey) {
@@ -38,7 +72,22 @@ function ownedAttempt(row: Awaited<ReturnType<StorageAdapter["getDocument"]>>, c
   return row;
 }
 
-function activeReservation(doc: CheckoutDocument) {
+type MarketplaceStart = Parameters<typeof bindStripeMarketplaceDestinations>[0];
+function activeReservation(doc: CheckoutDocument, marketplace?: MarketplaceStart) {
+  let transferGroup: string | undefined;
+  if (marketplace) {
+    try {
+      transferGroup = readStripeMarketplaceRouting(
+        doc,
+        marketplace.checkoutId,
+        marketplace.scope,
+      ).transferGroup;
+    } catch {
+      throw new CmsError("Marketplace payment routing is unavailable.", "NOT_CONFIGURED");
+    }
+  } else if (hasMarketplaceState(doc)) {
+    throw new CmsError("Marketplace payment routing is not configured.", "NOT_CONFIGURED");
+  }
   const reservation = readReservation(doc);
   requireActive(reservation.expiresAt);
   if (reservation.reservationState !== "held") {
@@ -50,7 +99,7 @@ function activeReservation(doc: CheckoutDocument) {
       reason: "REVIEW_REQUIRED",
     });
   }
-  return { payableAmount, currency, items, expiresAt: reservation.expiresAt };
+  return { payableAmount, currency, items, expiresAt: reservation.expiresAt, transferGroup };
 }
 
 function requireActive(expiresAt: number) {
@@ -73,7 +122,11 @@ function returnUrl(value: string, checkoutId: string, livemode: boolean) {
 }
 
 function readStripeRequest(doc: CheckoutDocument) {
+  assertStripeIdentity(doc);
   if (!doc.stripeAccountId && !doc.stripeIdempotencyKey && !doc.stripeSessionId) {
+    if (hasProviderIdentity(doc.providerIdentity)) {
+      throw new CmsError("This checkout belongs to another payment request.", "CONFLICT");
+    }
     return null;
   }
   const stored = stripeRequestSchema.safeParse({
@@ -89,7 +142,18 @@ function readStripeRequest(doc: CheckoutDocument) {
 async function saveAttempt(
   id: string,
   current: CheckoutDocument,
-  changes: Partial<z.infer<typeof stripeRequestSchema>> & { expiresAt?: number },
+  changes: Partial<z.infer<typeof stripeRequestSchema>> & {
+    expiresAt?: number;
+    providerReferenceKey?: string;
+    providerSessionKey?: string;
+    providerIdentity?: {
+      provider: "stripe";
+      account: string;
+      environment: "test" | "live";
+      reference: string;
+      session?: string;
+    };
+  },
 ) {
   if (typeof current._revision !== "number") {
     throw new CmsError("The checkout revision could not be read.", "INTERNAL");
@@ -123,11 +187,15 @@ export async function startCheckout(
   id: string,
   options?: StripeCheckoutOptions,
   customerEmail?: string,
+  marketplace?: MarketplaceStart,
 ) {
+  const marketplaceConfig = marketplace
+    ? { ...marketplace, scope: { ...marketplace.scope } }
+    : undefined;
   const storage = await getCheckoutStorage();
   const cartKey = cartId(name, owner);
   const initial = ownedAttempt(await storage.getDocument(collection, id), cartKey);
-  activeReservation(initial.doc);
+  activeReservation(initial.doc, marketplaceConfig);
   if (!options) {
     throw new CmsError("Stripe checkout is not configured.", "NOT_CONFIGURED");
   }
@@ -136,12 +204,26 @@ export async function startCheckout(
   if (!stripeRequestSchema.shape.stripeAccountId.safeParse(stripeAccountId).success) {
     throw new CmsError("Stripe did not return a platform account.", "INTERNAL");
   }
+  if (
+    marketplaceConfig &&
+    (marketplaceConfig.checkoutId !== id ||
+      marketplaceConfig.scope.account !== stripeAccountId ||
+      (marketplaceConfig.scope.environment === "live") !== stripe.livemode)
+  ) {
+    throw new CmsError("Marketplace provider account is unavailable.", "NOT_CONFIGURED");
+  }
 
   const prepared = await storage.transaction(async (tx) => {
     // Match confirmation's lock order and share its inventory locks when extending a hold.
     await tx.getDocument(cartCollection.name, cartKey);
     const row = ownedAttempt(await tx.getDocument(collection, id), cartKey);
-    const reservation = activeReservation(row.doc);
+    if (
+      marketplaceConfig &&
+      (await bindStripeMarketplaceDestinations(marketplaceConfig)).status !== "bound"
+    ) {
+      throw new CmsError("Marketplace payment routing is unavailable.", "NOT_CONFIGURED");
+    }
+    const reservation = activeReservation(row.doc, marketplaceConfig);
     const existing = readStripeRequest(row.doc);
     if (existing) {
       if (
@@ -163,6 +245,56 @@ export async function startCheckout(
           "CONFLICT",
         );
       }
+      if (
+        !hasProviderIdentity(row.doc.providerIdentity) ||
+        !row.doc.providerReferenceKey ||
+        (existing.stripeSessionId && !row.doc.providerSessionKey)
+      ) {
+        await assertLegacyStripeReferenceAvailable(
+          tx,
+          id,
+          existing.stripeAccountId,
+          "stripeIdempotencyKey",
+          existing.stripeIdempotencyKey,
+        );
+        if (existing.stripeSessionId) {
+          await assertLegacyStripeReferenceAvailable(
+            tx,
+            id,
+            existing.stripeAccountId,
+            "stripeSessionId",
+            existing.stripeSessionId,
+          );
+        }
+        const environment = existing.stripeSessionOptions.livemode ? "live" : "test";
+        const sessionKey = existing.stripeSessionId
+          ? stripeIdentityKey(
+              "session",
+              existing.stripeAccountId,
+              environment,
+              existing.stripeSessionId,
+            )
+          : undefined;
+        const changes: Parameters<typeof saveAttempt>[2] = {
+          providerReferenceKey: stripeIdentityKey(
+            "reference",
+            existing.stripeAccountId,
+            environment,
+            existing.stripeIdempotencyKey,
+          ),
+          providerIdentity: {
+            provider: "stripe",
+            account: existing.stripeAccountId,
+            environment,
+            reference: existing.stripeIdempotencyKey,
+            session: existing.stripeSessionId ?? undefined,
+          },
+        };
+        if (sessionKey) {
+          changes.providerSessionKey = sessionKey;
+        }
+        await saveAttempt(id, row.doc, changes);
+      }
       return { ...existing, ...reservation };
     }
 
@@ -175,6 +307,18 @@ export async function startCheckout(
     const checkout = {
       stripeAccountId,
       stripeIdempotencyKey: `tancommerce-${id}`,
+      providerReferenceKey: stripeIdentityKey(
+        "reference",
+        stripeAccountId,
+        stripe.livemode ? "live" : "test",
+        `tancommerce-${id}`,
+      ),
+      providerIdentity: {
+        provider: "stripe" as const,
+        account: stripeAccountId,
+        environment: stripe.livemode ? ("live" as const) : ("test" as const),
+        reference: `tancommerce-${id}`,
+      },
       stripeSessionOptions: {
         livemode: stripe.livemode,
         successUrl: returnUrl(options.successUrl, id, stripe.livemode),
@@ -183,6 +327,13 @@ export async function startCheckout(
       },
       expiresAt,
     };
+    await assertLegacyStripeReferenceAvailable(
+      tx,
+      id,
+      stripeAccountId,
+      "stripeIdempotencyKey",
+      checkout.stripeIdempotencyKey,
+    );
     await saveAttempt(id, row.doc, checkout);
     return { ...reservation, ...checkout, stripeSessionId: undefined };
   });
@@ -200,16 +351,22 @@ export async function startCheckout(
           idempotencyKey: prepared.stripeIdempotencyKey,
           expiresAt,
           customerEmail: prepared.stripeSessionOptions.customerEmail,
+          transferGroup: prepared.transferGroup,
         }),
   );
   if (
     !sessionIdSchema.safeParse(session.id).success ||
+    !session.id.startsWith(prepared.stripeSessionOptions.livemode ? "cs_live_" : "cs_test_") ||
     (prepared.stripeSessionId && session.id !== prepared.stripeSessionId) ||
     session.livemode !== prepared.stripeSessionOptions.livemode ||
     session.mode !== "payment" ||
     session.metadata?.checkoutAttemptId !== id ||
     session.amount_total !== prepared.payableAmount ||
     session.currency?.toUpperCase() !== prepared.currency ||
+    (marketplaceConfig &&
+      (!Array.isArray(session.payment_method_types) ||
+        session.payment_method_types.length !== 1 ||
+        session.payment_method_types[0] !== "card")) ||
     session.expires_at !== expiresAt
   ) {
     throw new CmsError(
@@ -221,6 +378,7 @@ export async function startCheckout(
   if (!prepared.stripeSessionId) {
     await storage.transaction(async (tx) => {
       const row = ownedAttempt(await tx.getDocument(collection, id), cartKey);
+      activeReservation(row.doc, marketplaceConfig);
       const existing = readStripeRequest(row.doc);
       if (
         existing?.stripeIdempotencyKey !== prepared.stripeIdempotencyKey ||
@@ -229,14 +387,46 @@ export async function startCheckout(
         throw new CmsError("The Stripe checkout reference changed.", "CONFLICT");
       }
       if (!existing.stripeSessionId) {
-        await saveAttempt(id, row.doc, { stripeSessionId: session.id });
+        await assertLegacyStripeReferenceAvailable(
+          tx,
+          id,
+          existing.stripeAccountId,
+          "stripeSessionId",
+          session.id,
+        );
+        await saveAttempt(id, row.doc, {
+          stripeSessionId: session.id,
+          providerSessionKey: stripeIdentityKey(
+            "session",
+            existing.stripeAccountId,
+            existing.stripeSessionOptions.livemode ? "live" : "test",
+            session.id,
+          ),
+          providerIdentity: {
+            provider: "stripe",
+            account: existing.stripeAccountId,
+            environment: existing.stripeSessionOptions.livemode ? "live" : "test",
+            reference: existing.stripeIdempotencyKey,
+            session: session.id,
+          },
+        });
       }
     });
     await recheckStripeCheckoutEvents(id, stripe);
   }
 
   const refreshed = ownedAttempt(await storage.getDocument(collection, id), cartKey);
-  activeReservation(refreshed.doc);
+  activeReservation(refreshed.doc, marketplaceConfig);
+  const finalRequest = readStripeRequest(refreshed.doc);
+  if (
+    !finalRequest ||
+    finalRequest.stripeAccountId !== prepared.stripeAccountId ||
+    finalRequest.stripeIdempotencyKey !== prepared.stripeIdempotencyKey ||
+    finalRequest.stripeSessionId !== session.id ||
+    finalRequest.stripeSessionOptions.livemode !== prepared.stripeSessionOptions.livemode
+  ) {
+    throw new CmsError("The checkout payment identity changed.", "CONFLICT");
+  }
   if (session.status !== "open" || !session.url) {
     throw new CmsError("The Stripe session is no longer open.", "CONFLICT", {
       reason: "SESSION_NOT_OPEN",
@@ -247,4 +437,93 @@ export async function startCheckout(
     throw new CmsError("Stripe did not return a valid checkout URL.", "INTERNAL");
   }
   return { checkoutId: id, url: session.url };
+}
+
+/** Server-selected marketplace routing, bound before the provider request. */
+export async function startStripeMarketplaceCheckout(
+  name: string,
+  owner: string,
+  id: string,
+  options: StripeCheckoutOptions,
+  marketplace: MarketplaceStart,
+  customerEmail?: string,
+) {
+  const binding = { ...marketplace, scope: { ...marketplace.scope } };
+  if (binding.checkoutId !== id) {
+    throw new CmsError("Checkout not found.", "NOT_FOUND");
+  }
+  const storage = await getCheckoutStorage();
+  ownedAttempt(await storage.getDocument(collection, id), cartId(name, owner));
+  const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+  const prepared = await prepareStripeMarketplaceDestinations(binding);
+  if (!secretKey || prepared.status !== "ready") {
+    throw new CmsError("Marketplace payment routing is unavailable.", "NOT_CONFIGURED");
+  }
+  for (const seller of prepared.sellers) {
+    const capability = await inspectStripeRecipient({
+      scope: binding.scope,
+      secretKey,
+      recipientId: seller.recipientId,
+      country: seller.country,
+      currency: prepared.currency,
+    });
+    if (capability.status !== "capability_active") {
+      throw new CmsError(
+        "A seller cannot currently receive marketplace payments.",
+        "NOT_CONFIGURED",
+      );
+    }
+  }
+  if ((await bindStripeMarketplaceDestinations(binding)).status !== "bound") {
+    throw new CmsError("Marketplace payment routing is unavailable.", "NOT_CONFIGURED");
+  }
+  const bound = ownedAttempt(await storage.getDocument(collection, id), cartId(name, owner));
+  const route = readStripeMarketplaceRouting(bound.doc, id, binding.scope);
+  const stable = (sellers: typeof prepared.sellers) =>
+    sellers.map(({ sellerId, recipientId, country, amount, subjectHash, proofHash }) => ({
+      sellerId,
+      recipientId,
+      country,
+      amount,
+      subjectHash,
+      proofHash,
+    }));
+  if (
+    route.currency !== prepared.currency ||
+    JSON.stringify(stable(route.sellers)) !== JSON.stringify(stable(prepared.sellers))
+  ) {
+    throw new CmsError("Marketplace payment routing changed during verification.", "CONFLICT");
+  }
+  return startCheckout(name, owner, id, options, customerEmail, binding);
+}
+
+/** Select routing from the owned server-side attempt, never from shopper input. */
+export async function startConfiguredCheckout(
+  name: string,
+  owner: string,
+  id: string,
+  options: StripeCheckoutOptions | undefined,
+  marketplace: StripeMarketplaceOptions | undefined,
+  customerEmail?: string,
+) {
+  const storage = await getCheckoutStorage();
+  const attempt = ownedAttempt(await storage.getDocument(collection, id), cartId(name, owner));
+  if (!hasMarketplaceState(attempt.doc)) {
+    return startCheckout(name, owner, id, options, customerEmail);
+  }
+  if (!options || !marketplace || marketplace.recoveryScheduled !== true) {
+    throw new CmsError("Marketplace payment routing is not configured.", "NOT_CONFIGURED");
+  }
+  return startStripeMarketplaceCheckout(
+    name,
+    owner,
+    id,
+    options,
+    {
+      checkoutId: id,
+      scope: { ...marketplace.scope },
+      resolveSellerSubjects: marketplace.resolveSellerSubjects,
+    },
+    customerEmail,
+  );
 }

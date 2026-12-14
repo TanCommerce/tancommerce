@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   commitDocument,
   discardDraft,
@@ -37,6 +37,908 @@ import {
 function startWithEmail(input: { checkoutId: string; customerEmail: string }) {
   return op("tancommerceStartCheckout", { token: owner, method: "POST", input });
 }
+
+it("does not settle an ordinary Stripe payment after marketplace routing appears", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  stripe.capture(session);
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  if (!attempt) {
+    throw new Error("missing attempt");
+  }
+  await commitDocument(
+    "checkout_attempt",
+    checkout.id,
+    { ...attempt.doc, marketplaceRouting: { provider: "stripe" } },
+    { ctx: context },
+  );
+  expect((await webhook(checkoutEvent("evt_orphanrouting", session))).status).toBe(503);
+  expect(await getAs(context, { collection: "order", id: checkout.id })).toBeNull();
+}, 20_000);
+
+it("retains a signed event while its checkout attempt is unavailable and settles after it appears", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  const storage = await getStorage();
+  const transaction = storage.transaction.bind(storage);
+  stripe.settings.beforeCreateResponse = async (session) => {
+    let hidden = false;
+    storage.transaction = (run) =>
+      transaction(async (tx) => {
+        const get = tx.getDocument.bind(tx);
+        tx.getDocument = async (collection, id) => {
+          if (!hidden && collection === "checkout_attempt" && id === checkout.id) {
+            hidden = true;
+            return null;
+          }
+          return get(collection, id);
+        };
+        return run(tx);
+      });
+    try {
+      const response = await webhook(checkoutEvent("evt_earlyattempt", session));
+      expect(hidden).toBe(true);
+      expect(response.status).toBe(503);
+      const events = await listAs(context, { collection: "payment_confirmation" });
+      expect(events.items).toHaveLength(1);
+      expect(events.items[0]?.doc.processingState).toBe("awaiting_attempt");
+    } finally {
+      storage.transaction = transaction;
+    }
+    stripe.capture(session);
+  };
+  expect((await start(owner, checkout.id)).status).toBe(409);
+  const events = await listAs(context, { collection: "payment_confirmation" });
+  expect(events.items).toHaveLength(1);
+  expect(events.items[0]?.doc.processingState).toBe("processed");
+  expect((await listAs(context, { collection: "order" })).items).toHaveLength(1);
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    3,
+  );
+}, 20_000);
+
+it("deduplicates signed events for an absent attempt and keeps them available for staff recovery", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  const missingId = "checkout-" + "b".repeat(64);
+  const body = checkoutEvent("evt_missingattempt", {
+    ...session,
+    metadata: { checkoutAttemptId: missingId },
+  });
+  expect((await webhook(body)).status).toBe(503);
+  expect((await webhook(body)).status).toBe(503);
+  const events = await listAs(context, { collection: "payment_confirmation" });
+  expect(events.items).toHaveLength(1);
+  expect(events.items[0]?.doc).toMatchObject({
+    checkoutAttemptId: missingId,
+    processingState: "awaiting_attempt",
+  });
+  const retry = await op("tancommerceRetryPaymentConfirmation", {
+    token: staff,
+    method: "POST",
+    input: { confirmationId: events.items[0]?.id },
+  });
+  expect(await retry.json()).toMatchObject({ result: { processingState: "awaiting_attempt" } });
+  expect((await listAs(context, { collection: "order" })).items).toHaveLength(0);
+}, 20_000);
+
+it("does not let a legacy live event suppress the same Stripe event ID in test mode", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  stripe.capture(session);
+  const eventId = "evt_modecollision";
+  const legacyId = `stripe-event-${createHash("sha256")
+    .update(JSON.stringify(["acct_fixture", eventId]))
+    .digest("hex")}`;
+  await commitDocument("payment_confirmation", legacyId, {
+    stripeEventId: eventId,
+    stripeAccountId: "acct_fixture",
+    checkoutAttemptId: "checkout-" + "a".repeat(64),
+    stripeSessionId: "cs_live_other",
+    livemode: true,
+    outcome: "paid",
+    processingState: "processed",
+    published: false,
+  });
+  expect((await webhook(checkoutEvent(eventId, session))).status).toBe(204);
+  expect((await listAs(context, { collection: "payment_confirmation" })).items).toHaveLength(2);
+  expect((await listAs(context, { collection: "order" })).items).toHaveLength(1);
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    3,
+  );
+}, 20_000);
+
+it("reuses and completes a pending legacy Stripe event in the same mode", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  stripe.capture(session);
+  const eventId = "evt_legacyresume";
+  const legacyId = `stripe-event-${createHash("sha256")
+    .update(JSON.stringify(["acct_fixture", eventId]))
+    .digest("hex")}`;
+  await commitDocument("payment_confirmation", legacyId, {
+    stripeEventId: eventId,
+    stripeAccountId: "acct_fixture",
+    checkoutAttemptId: checkout.id,
+    stripeSessionId: session.id,
+    stripePaymentIntentId: `pi_${session.id}`,
+    amount: 2300,
+    currency: "USD",
+    livemode: false,
+    outcome: "paid",
+    processingState: "pending",
+    published: false,
+  });
+  expect((await webhook(checkoutEvent(eventId, session))).status).toBe(204);
+  const events = await listAs(context, { collection: "payment_confirmation" });
+  expect(events.items).toHaveLength(1);
+  expect(events.items[0]?.id).toBe(legacyId);
+  expect(events.items[0]?.doc.processingState).toBe("processed");
+  expect((await listAs(context, { collection: "order" })).items).toHaveLength(1);
+}, 20_000);
+
+it("rejects a signed duplicate event ID referring to a different checkout", async () => {
+  await setItem(owner, "sand", 1);
+  await setItem(otherShopper, "slate", 1);
+  const first = await confirmShopper(owner);
+  const second = await confirmShopper(otherShopper);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, first.id)).status).toBe(200);
+  expect((await start(otherShopper, second.id)).status).toBe(200);
+  const sessions = [...stripe.created.values()];
+  const firstSession = sessions[0];
+  const secondSession = sessions[1];
+  if (!firstSession || !secondSession) {
+    throw new Error("Expected both sessions");
+  }
+  stripe.capture(firstSession);
+  stripe.capture(secondSession);
+  expect((await webhook(checkoutEvent("evt_reused", firstSession))).status).toBe(204);
+  expect((await webhook(checkoutEvent("evt_reused", secondSession))).status).toBe(503);
+  expect((await listAs(context, { collection: "order" })).items).toHaveLength(1);
+  expect(
+    (await getAs(context, { collection: "product_variant", id: "slate" }))?.doc.inventory,
+  ).toBe(4);
+}, 20_000);
+
+it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL)(
+  "processes concurrent duplicate signed events once across PostgreSQL transactions",
+  async () => {
+    await setItem(owner, "sand", 1);
+    const checkout = await confirmShopper(owner);
+    const stripe = stripeFixture();
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+    expect((await start(owner, checkout.id)).status).toBe(200);
+    const [session] = stripe.created.values();
+    stripe.capture(session);
+    const body = checkoutEvent("evt_postgresrace", session);
+    const storage = await getStorage();
+    const transaction = storage.transaction.bind(storage);
+    let entered = 0;
+    let release: (() => void) | undefined;
+    const bothEntered = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    storage.transaction = (run) =>
+      transaction(async (tx) => {
+        if (entered < 2) {
+          entered += 1;
+          if (entered === 2) {
+            release?.();
+          }
+          await bothEntered;
+        }
+        return run(tx);
+      });
+    let responses: Array<Response>;
+    try {
+      responses = await Promise.all([webhook(body), webhook(body)]);
+    } finally {
+      storage.transaction = transaction;
+    }
+    expect(entered).toBe(2);
+    expect(responses.map(({ status }) => status)).toEqual([204, 204]);
+    expect((await listAs(context, { collection: "payment_confirmation" })).items).toHaveLength(1);
+    expect((await listAs(context, { collection: "order" })).items).toHaveLength(1);
+    expect(
+      (await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory,
+    ).toBe(3);
+  },
+  30_000,
+);
+
+it("stores a private scoped identity for an authenticated Stripe event without secrets", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  stripe.capture(session);
+  expect((await webhook(checkoutEvent("evt_scopedidentity", session))).status).toBe(204);
+  const events = await listAs(context, { collection: "payment_confirmation" });
+  expect(events.items).toHaveLength(1);
+  expect(events.items[0]?.doc).toMatchObject({
+    published: false,
+    providerEventIdentity: {
+      provider: "stripe",
+      account: "acct_fixture",
+      environment: "test",
+      deliveryId: "evt_scopedidentity",
+    },
+  });
+  expect(JSON.stringify(events.items[0]?.doc)).not.toContain(webhookSecret);
+  for (const token of [undefined, owner, otherShopper, staff]) {
+    const direct = await op("get", {
+      token,
+      input: { collection: "payment_confirmation", id: events.items[0]?.id },
+    });
+    expect(await direct.json()).toEqual({ result: null });
+  }
+}, 20_000);
+
+it("does not settle a stored event with a conflicting scoped provider identity", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  stripe.capture(session);
+  const eventId = "evt_badeventscope";
+  const id = `stripe-event-${createHash("sha256")
+    .update(JSON.stringify(["stripe", "acct_fixture", false, eventId]))
+    .digest("hex")}`;
+  await commitDocument("payment_confirmation", id, {
+    stripeEventId: eventId,
+    stripeAccountId: "acct_fixture",
+    checkoutAttemptId: checkout.id,
+    stripeSessionId: session.id,
+    stripePaymentIntentId: `pi_${session.id}`,
+    amount: 2300,
+    currency: "USD",
+    livemode: false,
+    outcome: "paid",
+    processingState: "pending",
+    providerEventIdentity: {
+      provider: "stripe",
+      account: "acct_other",
+      environment: "test",
+      deliveryId: eventId,
+    },
+    published: false,
+  });
+  expect((await webhook(checkoutEvent(eventId, session))).status).toBe(503);
+  expect((await listAs(context, { collection: "order" })).items).toHaveLength(0);
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    4,
+  );
+}, 20_000);
+
+it("rejects staff recovery when the stored event no longer matches its durable ID", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  stripe.capture(session);
+  const id = `stripe-event-${createHash("sha256")
+    .update(JSON.stringify(["stripe", "acct_fixture", false, "evt_original"]))
+    .digest("hex")}`;
+  await commitDocument("payment_confirmation", id, {
+    stripeEventId: "evt_replaced",
+    stripeAccountId: "acct_fixture",
+    checkoutAttemptId: checkout.id,
+    stripeSessionId: session.id,
+    stripePaymentIntentId: `pi_${session.id}`,
+    amount: 2300,
+    currency: "USD",
+    livemode: false,
+    outcome: "paid",
+    processingState: "pending",
+    providerEventIdentity: {
+      provider: "stripe",
+      account: "acct_fixture",
+      environment: "test",
+      deliveryId: "evt_replaced",
+    },
+    published: false,
+  });
+  const response = await op("tancommerceRetryPaymentConfirmation", {
+    token: staff,
+    method: "POST",
+    input: { confirmationId: id },
+  });
+  expect(response.status).toBeGreaterThanOrEqual(400);
+  expect((await listAs(context, { collection: "order" })).items).toHaveLength(0);
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    4,
+  );
+}, 20_000);
+
+it("rechecks stored event identity after external verification before settlement", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  stripe.capture(session);
+  const eventId = "evt_eventscoperace";
+  stripe.settings.beforeRetrieveSession = async () => {
+    const events = await listAs(context, { collection: "payment_confirmation" });
+    expect(events.items).toHaveLength(1);
+    const event = events.items[0];
+    if (!event) {
+      throw new Error("Expected recorded event");
+    }
+    await commitDocument("payment_confirmation", event.id, {
+      ...event.doc,
+      providerEventIdentity: {
+        provider: "stripe",
+        account: "acct_other",
+        environment: "test",
+        deliveryId: eventId,
+      },
+    });
+  };
+  expect((await webhook(checkoutEvent(eventId, session))).status).toBe(503);
+  expect((await listAs(context, { collection: "order" })).items).toHaveLength(0);
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    4,
+  );
+  expect(
+    (await listAs(context, { collection: "payment_confirmation" })).items[0]?.doc.processingState,
+  ).toBe("pending");
+}, 20_000);
+
+it("does not settle if the event identity changes consistently during provider verification", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  stripe.capture(session);
+  stripe.settings.beforeRetrieveSession = async () => {
+    const events = await listAs(context, { collection: "payment_confirmation" });
+    const event = events.items[0];
+    if (!event) {
+      throw new Error("Expected recorded event");
+    }
+    await commitDocument("payment_confirmation", event.id, {
+      ...event.doc,
+      stripeEventId: "evt_replaced",
+      providerEventIdentity: {
+        provider: "stripe",
+        account: "acct_fixture",
+        environment: "test",
+        deliveryId: "evt_replaced",
+      },
+    });
+  };
+  expect((await webhook(checkoutEvent("evt_eventchanged", session))).status).toBe(503);
+  expect((await listAs(context, { collection: "order" })).items).toHaveLength(0);
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    4,
+  );
+}, 20_000);
+
+it("stores a scoped Stripe payment identity before initiating and attaches the returned session", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  let beforeRequest: unknown;
+  stripe.settings.beforeCreateResponse = async () => {
+    beforeRequest = (await getAs(context, { collection: "checkout_attempt", id: checkout.id }))?.doc
+      .providerIdentity;
+  };
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  expect(beforeRequest).toEqual({
+    provider: "stripe",
+    account: "acct_fixture",
+    environment: "test",
+    reference: `tancommerce-${checkout.id}`,
+  });
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  expect(attempt?.doc.providerIdentity).toEqual({
+    provider: "stripe",
+    account: "acct_fixture",
+    environment: "test",
+    reference: `tancommerce-${checkout.id}`,
+    session: "cs_test_1",
+  });
+  expect(attempt?.doc).toMatchObject({
+    stripeAccountId: "acct_fixture",
+    stripeIdempotencyKey: `tancommerce-${checkout.id}`,
+    stripeSessionId: "cs_test_1",
+    published: false,
+  });
+  for (const token of [undefined, owner, otherShopper, staff]) {
+    const direct = await op("get", {
+      token,
+      input: { collection: "checkout_attempt", id: checkout.id },
+    });
+    expect(await direct.json()).toEqual({ result: null });
+    const listed = await op("list", { token, input: { collection: "checkout_attempt" } });
+    expect(await listed.json()).toMatchObject({ result: { items: [], total: 0 } });
+  }
+}, 20_000);
+
+it("backfills a legacy Stripe session without creating a second session", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const original = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  await commitDocument("checkout_attempt", checkout.id, {
+    ...original?.doc,
+    providerIdentity: null,
+  });
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  expect(stripe.creates).toHaveLength(1);
+  const migrated = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  expect(migrated?.doc.providerIdentity).toEqual({
+    provider: "stripe",
+    account: "acct_fixture",
+    environment: "test",
+    reference: `tancommerce-${checkout.id}`,
+    session: "cs_test_1",
+  });
+  expect(migrated?.doc).toMatchObject({
+    stripeAccountId: "acct_fixture",
+    stripeIdempotencyKey: `tancommerce-${checkout.id}`,
+    stripeSessionId: "cs_test_1",
+    stripeSessionOptions: original?.doc.stripeSessionOptions,
+    reservationState: "held",
+  });
+}, 20_000);
+
+it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL)(
+  "serializes concurrent legacy Stripe identity backfills on PostgreSQL",
+  async () => {
+    await setItem(owner, "sand", 1);
+    const checkout = await confirmShopper(owner);
+    const stripe = stripeFixture();
+    expect((await start(owner, checkout.id)).status).toBe(200);
+    const original = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+    if (!original) {
+      throw new Error("missing legacy Stripe attempt");
+    }
+    await commitDocument("checkout_attempt", checkout.id, {
+      ...original.doc,
+      providerIdentity: null,
+      providerReferenceKey: "",
+      providerSessionKey: "",
+    });
+
+    const storage = await getStorage();
+    const transaction = storage.transaction.bind(storage);
+    let entered = 0;
+    let releaseBoth: (() => void) | undefined;
+    const bothEntered = new Promise<void>((resolve) => {
+      releaseBoth = resolve;
+    });
+    storage.transaction = (run) =>
+      transaction(async (tx) => {
+        if (entered < 2) {
+          entered += 1;
+          if (entered === 2) {
+            releaseBoth?.();
+          }
+          await bothEntered;
+        }
+        return run(tx);
+      });
+    let results: Array<Response>;
+    try {
+      results = await Promise.all([start(owner, checkout.id), start(owner, checkout.id)]);
+    } finally {
+      storage.transaction = transaction;
+    }
+    expect(entered).toBe(2);
+    expect(results.some(({ status }) => status === 200)).toBe(true);
+    expect(results.every(({ status }) => status === 200 || status === 409)).toBe(true);
+    expect(stripe.creates).toHaveLength(1);
+
+    const migrated = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+    expect(migrated?.doc.providerIdentity).toMatchObject({
+      provider: "stripe",
+      account: "acct_fixture",
+      environment: "test",
+      reference: `tancommerce-${checkout.id}`,
+      session: "cs_test_1",
+    });
+    expect(migrated?.doc).toMatchObject({
+      stripeAccountId: original.doc.stripeAccountId,
+      stripeIdempotencyKey: original.doc.stripeIdempotencyKey,
+      stripeSessionId: original.doc.stripeSessionId,
+      stripeSessionOptions: original.doc.stripeSessionOptions,
+      reservationState: "held",
+    });
+    expect(migrated?.doc.providerReferenceKey).toBeTruthy();
+    expect(migrated?.doc.providerSessionKey).toBeTruthy();
+  },
+  30_000,
+);
+
+it("backfills a legacy uncertain Stripe request and reuses its original key", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  stripe.settings.loseResponse = true;
+  expect((await start(owner, checkout.id)).status).toBeGreaterThanOrEqual(400);
+  const original = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  expect(original?.doc.stripeSessionId).toBeFalsy();
+  await commitDocument("checkout_attempt", checkout.id, {
+    ...original?.doc,
+    providerIdentity: null,
+  });
+  stripe.settings.loseResponse = false;
+  const resumed = await start(owner, checkout.id);
+  expect(resumed.status, JSON.stringify(await resumed.clone().json())).toBe(200);
+  expect(stripe.created.size).toBe(1);
+  expect(stripe.creates.map(({ key }) => key)).toEqual([
+    `tancommerce-${checkout.id}`,
+    `tancommerce-${checkout.id}`,
+  ]);
+  const migrated = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  expect(migrated?.doc.providerIdentity).toMatchObject({
+    provider: "stripe",
+    account: "acct_fixture",
+    environment: "test",
+    reference: `tancommerce-${checkout.id}`,
+    session: "cs_test_1",
+  });
+}, 20_000);
+
+it("does not attach the same scoped Stripe session to two checkout attempts", async () => {
+  await setItem(owner, "sand", 1);
+  await setItem(otherShopper, "sand", 1);
+  const first = await confirmShopper(owner);
+  const second = await confirmShopper(otherShopper);
+  const stripe = stripeFixture();
+  stripe.settings.fixedSessionId = "cs_test_duplicate";
+  expect((await start(owner, first.id)).status).toBe(200);
+  expect((await start(otherShopper, second.id)).status).toBeGreaterThanOrEqual(400);
+  const firstAttempt = await getAs(context, { collection: "checkout_attempt", id: first.id });
+  const secondAttempt = await getAs(context, { collection: "checkout_attempt", id: second.id });
+  expect(firstAttempt?.doc.stripeSessionId).toBe("cs_test_duplicate");
+  expect(secondAttempt?.doc.stripeSessionId).toBeFalsy();
+  expect(secondAttempt?.doc.reservationState).toBe("held");
+}, 20_000);
+
+it("keeps identical Stripe session references isolated across different accounts", async () => {
+  await setItem(owner, "sand", 1);
+  await setItem(otherShopper, "sand", 1);
+  const first = await confirmShopper(owner);
+  const second = await confirmShopper(otherShopper);
+  const stripe = stripeFixture();
+  stripe.settings.fixedSessionId = "cs_test_shared";
+  expect((await start(owner, first.id)).status).toBe(200);
+  stripe.settings.account = "acct_second";
+  expect((await start(otherShopper, second.id)).status).toBe(200);
+  const firstAttempt = await getAs(context, { collection: "checkout_attempt", id: first.id });
+  const secondAttempt = await getAs(context, { collection: "checkout_attempt", id: second.id });
+  expect(firstAttempt?.doc.stripeSessionId).toBe("cs_test_shared");
+  expect(secondAttempt?.doc.stripeSessionId).toBe("cs_test_shared");
+  expect(firstAttempt?.doc.providerSessionKey).not.toBe(secondAttempt?.doc.providerSessionKey);
+}, 20_000);
+
+it("does not attach a session already held by an unbackfilled legacy attempt", async () => {
+  await setItem(owner, "sand", 1);
+  await setItem(otherShopper, "sand", 1);
+  const first = await confirmShopper(owner);
+  const second = await confirmShopper(otherShopper);
+  const stripe = stripeFixture();
+  stripe.settings.fixedSessionId = "cs_test_legacy";
+  expect((await start(owner, first.id)).status).toBe(200);
+  const saved = await getAs(context, { collection: "checkout_attempt", id: first.id });
+  await commitDocument("checkout_attempt", first.id, {
+    ...saved?.doc,
+    providerIdentity: null,
+    providerSessionKey: "",
+    providerReferenceKey: "",
+  });
+  expect((await start(otherShopper, second.id)).status).toBeGreaterThanOrEqual(400);
+  expect(
+    (await getAs(context, { collection: "checkout_attempt", id: first.id }))?.doc.stripeSessionId,
+  ).toBe("cs_test_legacy");
+  expect(
+    (await getAs(context, { collection: "checkout_attempt", id: second.id }))?.doc.stripeSessionId,
+  ).toBeFalsy();
+}, 20_000);
+
+it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL)(
+  "serializes concurrent duplicate Stripe session claims on PostgreSQL",
+  async () => {
+    await setItem(owner, "sand", 1);
+    await setItem(otherShopper, "slate", 1);
+    const first = await confirmShopper(owner);
+    const second = await confirmShopper(otherShopper);
+    const stripe = stripeFixture();
+    stripe.settings.fixedSessionId = "cs_test_concurrent";
+    let arrivals = 0;
+    let release: (() => void) | undefined;
+    const bothStarted = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    stripe.settings.beforeCreateResponse = async () => {
+      arrivals += 1;
+      if (arrivals === 2) {
+        release?.();
+      }
+      await bothStarted;
+    };
+    const storage = await getStorage();
+    const transaction = storage.transaction.bind(storage);
+    let checked = 0;
+    let releaseChecks: (() => void) | undefined;
+    const bothChecked = new Promise<void>((resolve) => {
+      releaseChecks = resolve;
+    });
+    storage.transaction = (run) =>
+      transaction(async (tx) => {
+        const query = tx.queryDocuments.bind(tx);
+        tx.queryDocuments = async (queryInput) => {
+          const result = await query(queryInput);
+          if (
+            queryInput.where?.some(
+              (clause) =>
+                "field" in clause &&
+                clause.field === "stripeSessionId" &&
+                clause.value === "cs_test_concurrent",
+            )
+          ) {
+            checked += 1;
+            if (checked === 2) {
+              releaseChecks?.();
+            }
+            await bothChecked;
+          }
+          return result;
+        };
+        return run(tx);
+      });
+    let responses: Array<Response>;
+    try {
+      responses = await Promise.all([start(owner, first.id), start(otherShopper, second.id)]);
+    } finally {
+      storage.transaction = transaction;
+    }
+    expect(arrivals).toBe(2);
+    expect(checked).toBe(2);
+    expect(responses.filter(({ status }) => status === 200)).toHaveLength(1);
+    expect(responses.filter(({ status }) => status >= 400)).toHaveLength(1);
+    const attempts = await Promise.all([
+      getAs(context, { collection: "checkout_attempt", id: first.id }),
+      getAs(context, { collection: "checkout_attempt", id: second.id }),
+    ]);
+    expect(
+      attempts.filter((attempt) => attempt?.doc.stripeSessionId === "cs_test_concurrent"),
+    ).toHaveLength(1);
+    expect(attempts.filter((attempt) => !attempt?.doc.stripeSessionId)).toHaveLength(1);
+    expect(attempts.every((attempt) => attempt?.doc.reservationState === "held")).toBe(true);
+  },
+  30_000,
+);
+
+it("does not initiate a request whose reference belongs to an unbackfilled legacy attempt", async () => {
+  await setItem(owner, "sand", 1);
+  await setItem(otherShopper, "sand", 1);
+  const first = await confirmShopper(owner);
+  const second = await confirmShopper(otherShopper);
+  const previous = await getAs(context, { collection: "checkout_attempt", id: first.id });
+  await commitDocument("checkout_attempt", first.id, {
+    ...previous?.doc,
+    stripeAccountId: "acct_fixture",
+    stripeIdempotencyKey: `tancommerce-${second.id}`,
+    stripeSessionOptions: {
+      livemode: false,
+      successUrl: "https://store.example.test/success",
+      cancelUrl: "https://store.example.test/cancel",
+    },
+  });
+  const stripe = stripeFixture();
+  expect((await start(otherShopper, second.id)).status).toBeGreaterThanOrEqual(400);
+  expect(stripe.creates).toHaveLength(0);
+  expect(
+    (await getAs(context, { collection: "checkout_attempt", id: second.id }))?.doc
+      .stripeIdempotencyKey,
+  ).toBeFalsy();
+}, 20_000);
+
+it("rejects a scoped identity that conflicts with a legacy Stripe session", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  const firstStart = await start(owner, checkout.id);
+  expect(firstStart.status, JSON.stringify(await firstStart.clone().json())).toBe(200);
+  const original = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  await commitDocument("checkout_attempt", checkout.id, {
+    ...original?.doc,
+    providerIdentity: {
+      provider: "stripe",
+      account: "acct_other",
+      environment: "test",
+      reference: `tancommerce-${checkout.id}`,
+      session: "cs_test_1",
+    },
+  });
+  const response = await start(owner, checkout.id);
+  expect(response.status).toBe(409);
+  expect(stripe.creates).toHaveLength(1);
+  expect(stripe.retrieved).toHaveLength(0);
+  const saved = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  expect(saved?.doc.providerIdentity).toMatchObject({ account: "acct_other" });
+}, 20_000);
+
+it("does not overwrite a conflicting uniqueness key while backfilling legacy identity", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const original = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  await commitDocument("checkout_attempt", checkout.id, {
+    ...original?.doc,
+    providerIdentity: null,
+    providerReferenceKey: "conflicting-reference-key",
+  });
+  expect((await start(owner, checkout.id)).status).toBe(409);
+  expect(stripe.retrieved).toHaveLength(0);
+  expect(
+    (await getAs(context, { collection: "checkout_attempt", id: checkout.id }))?.doc
+      .providerReferenceKey,
+  ).toBe("conflicting-reference-key");
+  const unchanged = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  expect(unchanged?.doc.providerIdentity).toBeNull();
+  expect(unchanged?.doc.providerSessionKey).toBe(original?.doc.providerSessionKey);
+  expect(unchanged?.doc).toMatchObject({
+    stripeAccountId: original?.doc.stripeAccountId,
+    stripeIdempotencyKey: original?.doc.stripeIdempotencyKey,
+    stripeSessionId: original?.doc.stripeSessionId,
+    stripeSessionOptions: original?.doc.stripeSessionOptions,
+    reservationState: "held",
+  });
+}, 20_000);
+
+it("does not settle a signed Stripe event when the stored provider identity conflicts", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  stripe.capture(session);
+  const original = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  await commitDocument("checkout_attempt", checkout.id, {
+    ...original?.doc,
+    providerIdentity: {
+      provider: "stripe",
+      account: "acct_other",
+      environment: "test",
+      reference: `tancommerce-${checkout.id}`,
+      session: "cs_test_1",
+    },
+  });
+  expect((await webhook(checkoutEvent("evt_identityconflict", session))).status).toBe(503);
+  expect((await listAs(context, { collection: "order" })).items).toHaveLength(0);
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    4,
+  );
+}, 20_000);
+
+it("rechecks provider identity inside settlement after external verification", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  stripe.capture(session);
+  stripe.settings.beforeRetrieveSession = async () => {
+    const attempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+    await commitDocument("checkout_attempt", checkout.id, {
+      ...attempt?.doc,
+      providerIdentity: {
+        provider: "stripe",
+        account: "acct_other",
+        environment: "test",
+        reference: `tancommerce-${checkout.id}`,
+        session: "cs_test_1",
+      },
+    });
+  };
+  expect((await webhook(checkoutEvent("evt_identityrace", session))).status).toBe(503);
+  expect((await listAs(context, { collection: "order" })).items).toHaveLength(0);
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    4,
+  );
+  const confirmations = await listAs(context, { collection: "payment_confirmation" });
+  expect(confirmations.items).toHaveLength(1);
+  expect(confirmations.items[0]?.doc.processingState).toBe("pending");
+}, 20_000);
+
+it("does not return a hosted URL when the provider identity changes during session retrieval", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  stripe.settings.beforeRetrieveSession = async () => {
+    const attempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+    await commitDocument("checkout_attempt", checkout.id, {
+      ...attempt?.doc,
+      providerIdentity: {
+        provider: "stripe",
+        account: "acct_other",
+        environment: "test",
+        reference: `tancommerce-${checkout.id}`,
+        session: "cs_test_1",
+      },
+    });
+  };
+  const response = await start(owner, checkout.id);
+  expect(response.status).toBe(409);
+  expect(await response.json()).not.toHaveProperty("result.url");
+  expect(stripe.creates).toHaveLength(1);
+}, 20_000);
+
+it("rejects cross-origin cookie-authenticated checkout confirmation without writing a reservation", async () => {
+  await setItem(owner, "sand", 1);
+  const quoteVersion = await getQuoteVersion(owner);
+  const stripe = stripeFixture();
+  const response = await op("tancommerceConfirmCheckout", {
+    token: owner,
+    method: "POST",
+    requestOrigin: "https://untrusted.example.test",
+    input: { quoteVersion, requestId: randomUUID() },
+  });
+  expect(response.status).toBe(403);
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
+  expect(stripe.fetchStripe).not.toHaveBeenCalled();
+}, 20_000);
+
+it("retries a throttled signed checkout event and settles the payment once", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  stripe.capture(session);
+  const body = checkoutEvent("evt_throttled", session);
+  const blocked = await webhook(body, body, { admit: () => ({ allowed: false }) });
+  expect(blocked.status).toBe(503);
+  expect((await listAs(context, { collection: "payment_confirmation" })).items).toHaveLength(0);
+  expect((await listAs(context, { collection: "order" })).items).toHaveLength(0);
+  expect((await webhook(body)).status).toBe(204);
+  expect((await webhook(body)).status).toBe(204);
+  expect((await listAs(context, { collection: "payment_confirmation" })).items).toHaveLength(1);
+  expect((await listAs(context, { collection: "order" })).items).toHaveLength(1);
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    3,
+  );
+}, 20_000);
 
 it("sells untracked available variants without reducing stock alongside tracked variants", async () => {
   await commitDocument("product_variant", "sand", {
@@ -513,7 +1415,7 @@ it("creates one private order and decrements stock once across concurrent paid d
   expect(await (await checkoutStatus(staff, checkout.id)).json()).toEqual(paidStatus);
   expect((await checkoutStatus(otherShopper, checkout.id)).status).toBe(404);
   expect((await checkoutStatus(undefined, checkout.id)).status).toBe(401);
-  for (const token of [undefined, otherShopper, owner]) {
+  for (const token of [undefined, otherShopper, owner, staff]) {
     const read = await op("get", {
       token,
       mode: "edit",

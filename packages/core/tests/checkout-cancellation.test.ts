@@ -1,4 +1,4 @@
-import { getAs } from "@tanstack/cms-core/server";
+import { commitDocument, getAs } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
 import {
   checkoutStatus,
@@ -12,6 +12,36 @@ import {
   stripeFixture,
   writeVariant,
 } from "./checkout-fixture.ts";
+
+it("keeps the reservation and session untouched when the scoped payment identity conflicts", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  await commitDocument("checkout_attempt", checkout.id, {
+    ...attempt?.doc,
+    providerIdentity: {
+      provider: "stripe",
+      account: "acct_other",
+      environment: "test",
+      reference: `tancommerce-${checkout.id}`,
+      session: "cs_test_1",
+    },
+  });
+  const response = await op("tancommerceCancelCheckout", {
+    token: owner,
+    method: "POST",
+    input: { checkoutId: checkout.id },
+  });
+  expect(await response.json()).toMatchObject({ result: { outcome: "pending" } });
+  expect(stripe.retrieved).toHaveLength(0);
+  expect(stripe.expirations).toHaveLength(0);
+  expect(
+    (await getAs(context, { collection: "checkout_attempt", id: checkout.id }))?.doc
+      .reservationState,
+  ).toBe("held");
+}, 20_000);
 
 it("preserves holds on returns and releases only a verified expired unpaid Session", async () => {
   await writeVariant("sand", { inventory: 1 });
