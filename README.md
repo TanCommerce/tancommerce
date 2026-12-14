@@ -10,6 +10,8 @@ TanCommerce is an independent commerce plugin for TanStack CMS. It builds on the
 
 > **Early development:** `tancommerce@0.1.0-alpha.0` is catalog-only. The `alpha` tag currently points to `0.1.0-alpha.1`, which adds private carts, platform-owned Stripe checkout and order recovery. TanCommerce is not an official TanStack product.
 
+> **Workspace-only marketplace work:** The repository also contains experimental, server-priced multi-seller checkout with Stripe Connect, Paystack and Flutterwave adapters. These APIs are not part of the published alpha. Paystack split settlement and Flutterwave v4 seller transfers remain gated on verified provider-account evidence; see the provider guides before enabling them.
+
 ## The starter
 
 The local reference app combines a catalog, shopper checkout and the CMS admin. These screenshots use demo data. The hosted payment is in Stripe test mode, and guest recovery uses captured test mail; no live payment or email was sent. Click a screenshot to open it at full size.
@@ -73,14 +75,14 @@ In an existing app, add these plugins to your existing configuration and retain 
 
 ## Packages
 
-| Package                                                      | Description                                                       |
-| ------------------------------------------------------------ | ----------------------------------------------------------------- |
-| [`tancommerce`](packages/core)                               | Commerce plugin, catalog, payment provider registry and mail seam |
-| [`@tancommerce/create`](packages/create)                     | Standalone storefront scaffold                                    |
-| [`@tancommerce/starter`](packages/starter)                   | Local TanStack Start reference app                                |
-| [`@tancommerce/min-max-quantity`](packages/min-max-quantity) | Optional product and variant quantity rules                       |
-| [`@tancommerce/paystack`](packages/paystack)                 | Paystack provider stub                                            |
-| [`@tancommerce/flutterwave`](packages/flutterwave)           | Flutterwave provider stub                                         |
+| Package                                                      | Description                                                                                            |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| [`tancommerce`](packages/core)                               | Commerce plugin, catalog, payment provider registry, experimental multi-seller workflows and mail seam |
+| [`@tancommerce/create`](packages/create)                     | Standalone storefront scaffold                                                                         |
+| [`@tancommerce/starter`](packages/starter)                   | Local TanStack Start reference app                                                                     |
+| [`@tancommerce/min-max-quantity`](packages/min-max-quantity) | Optional product and variant quantity rules                                                            |
+| [`@tancommerce/paystack`](packages/paystack)                 | Paystack provider adapter; split settlement is evidence-gated                                          |
+| [`@tancommerce/flutterwave`](packages/flutterwave)           | Flutterwave v4 adapter; seller transfers are evidence-gated                                            |
 
 ## Contributing
 
