@@ -2,6 +2,15 @@
 
 Local TanStack Start reference app for the TanCommerce catalog and platform-owned Stripe checkout. It installs `tancommerce` with the upstream CMS admin and PGlite storage.
 
+This is one reference composition, not a required host architecture. TanCommerce
+provides `tancommerce/definition` for CMS build-time definitions and `tancommerce`
+for server runtime registration. A host keeps ownership of its staff auth,
+shopper/guest identity, storage, routes, deployment, and secrets; choose and
+configure those through TanStack CMS public APIs. See the [core composition
+guide](../core/README.md#add-the-plugin) for the definition/runtime split. The
+published catalog install does not configure checkout; follow the checkout
+prerequisites below before enabling money movement.
+
 From the workspace root, run with Node 22.18+, Vite+, Git, and pnpm.
 
 ```bash

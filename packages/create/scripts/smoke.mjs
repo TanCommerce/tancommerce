@@ -2,12 +2,20 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { request as httpRequest } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
@@ -19,11 +27,10 @@ const createPackage = resolve(import.meta.dirname, "..");
 const corePackage = resolve(createPackage, "../core");
 const project = join(temp, "shop");
 const publishedCreator = process.argv.includes("--published");
-const registryCheckout = publishedCreator || process.argv.includes("--registry-checkout");
+const publishedCatalog = process.argv.includes("--published-catalog");
+const registryCheckoutRequested = process.argv.includes("--registry-checkout");
+const registryCheckout = !publishedCatalog && (publishedCreator || registryCheckoutRequested);
 const useCandidate = process.argv.includes("--candidate") || registryCheckout;
-if (registryCheckout && process.argv.includes("--candidate")) {
-  throw new Error("Choose either a local candidate or the registry checkout");
-}
 const latePayment = process.argv.includes("--late-payment");
 const guestRecovery = process.argv.includes("--guest-recovery");
 const tlsRecovery = process.argv.includes("--tls-recovery");
@@ -60,7 +67,12 @@ const mailbox = join(temp, "mailbox.jsonl");
 const mailFailure = join(temp, "mail-failure");
 const clock = join(temp, "clock-offset");
 const digest = (content) => createHash("sha256").update(content).digest("hex");
+const publishedCatalogCreatorIntegrity =
+  "sha512-a19ZOfvi3F/zWR77+0UOrUona08WnSrsWiPqJAMg9+UquMs8URbD5+ayLVi7SqybkflWszU/e/CTkMoJRb/5Fw==";
+const publishedCatalogCoreIntegrity =
+  "sha512-XpBExm1g8aW0h4lKMt4vxGgz+/1JCS1f0q42CiS/8lQfrZJosrzjIsvctyw0rvaXiOMIpRAq8OiklFPu7eLPkw==";
 const stripeFixture = join(temp, "stripe-smoke-fixture.mjs");
+let publishedCatalogEvidence;
 if (useCandidate) {
   cpSync(join(import.meta.dirname, "stripe-smoke-fixture.mjs"), stripeFixture);
 }
@@ -198,6 +210,15 @@ async function withServer(script, verify, overrides = {}) {
 }
 
 try {
+  if (
+    (registryCheckout && process.argv.includes("--candidate")) ||
+    (publishedCatalog &&
+      (publishedCreator || process.argv.includes("--candidate") || registryCheckoutRequested))
+  ) {
+    throw new Error(
+      "Choose either the published catalog profile, a local candidate, or registry checkout",
+    );
+  }
   let candidate;
   if (registryCheckout) {
     candidate = "registry";
@@ -215,7 +236,11 @@ try {
       "npm",
       [
         "pack",
-        publishedCreator ? "@tancommerce/create@alpha" : createPackage,
+        publishedCatalog
+          ? "@tancommerce/create@0.1.0-alpha.2"
+          : publishedCreator
+            ? "@tancommerce/create@alpha"
+            : createPackage,
         "--ignore-scripts",
         "--json",
       ],
@@ -226,6 +251,12 @@ try {
     ),
   );
   process.stdout.write(`Testing creator ${packed[0].name}@${packed[0].version}.\n`);
+  if (publishedCatalog) {
+    assert.equal(packed[0].name, "@tancommerce/create");
+    assert.equal(packed[0].version, "0.1.0-alpha.2");
+    assert.equal(packed[0].integrity, publishedCatalogCreatorIntegrity);
+  }
+  const entriesBeforeGeneration = readdirSync(temp).sort();
   run(
     "npm",
     [
@@ -239,6 +270,36 @@ try {
     ],
     temp,
   );
+  if (publishedCatalog) {
+    const entriesAfterGeneration = readdirSync(temp).sort((a, b) => a.localeCompare(b));
+    assert.deepEqual(
+      entriesAfterGeneration,
+      [...entriesBeforeGeneration, "shop"].sort((a, b) => a.localeCompare(b)),
+    );
+    const generatedManifest = JSON.parse(readFileSync(join(project, "package.json"), "utf8"));
+    assert.equal(generatedManifest.dependencies.tancommerce, "0.1.0-alpha.0");
+    const dependencySpecs = Object.values({
+      ...generatedManifest.dependencies,
+      ...generatedManifest.devDependencies,
+    });
+    assert.ok(
+      dependencySpecs.every((spec) => typeof spec === "string" && !spec.startsWith("workspace:")),
+      "The published catalog manifest must not require workspace packages",
+    );
+    assert.ok(
+      dependencySpecs.every((spec) => {
+        if (!spec.startsWith("file:")) {
+          return true;
+        }
+        const path = spec.slice("file:".length);
+        return !path.startsWith("/") && !isAbsolute(path);
+      }),
+      "The published catalog manifest must not contain absolute local dependencies",
+    );
+    process.stdout.write(
+      `Published catalog profile: @tancommerce/create@${packed[0].version}, tancommerce@${generatedManifest.dependencies.tancommerce}.\n`,
+    );
+  }
   assert.match(readFileSync(join(project, ".gitignore"), "utf8"), /\.tanstack-cms\//);
   if (process.argv.includes("--reuse-cms")) {
     const preparedCms = resolve(corePackage, "../../.tanstack-cms");
@@ -256,6 +317,39 @@ try {
     run(process.execPath, ["scripts/prepare-cms.mjs"]);
   }
   run("pnpm", ["install", "--no-frozen-lockfile"]);
+  if (publishedCatalog) {
+    const lockfile = readFileSync(join(project, "pnpm-lock.yaml"), "utf8");
+    assert.doesNotMatch(
+      lockfile,
+      /workspace:/,
+      "The published catalog lockfile must be standalone",
+    );
+    assert.doesNotMatch(
+      lockfile,
+      /(?:file|link):(?:\/|[A-Za-z]:[\\/])/,
+      "The published catalog lockfile must not contain absolute local dependencies",
+    );
+    assert.ok(
+      lockfile.includes(publishedCatalogCoreIntegrity),
+      "The published catalog lockfile must identify the verified core registry integrity",
+    );
+    const cmsRevision = readFileSync(join(project, ".tanstack-cms/revision"), "utf8").trim();
+    assert.equal(cmsRevision, "41e86d5baadbfb75f15354a5ce45a790b9bb54e6");
+    publishedCatalogEvidence = {
+      creatorVersion: "0.1.0-alpha.2",
+      creatorIntegrity: packed[0].integrity,
+      coreVersion: JSON.parse(
+        readFileSync(join(project, "node_modules/tancommerce/package.json"), "utf8"),
+      ).version,
+      cmsRevision,
+      nodeVersion: process.version,
+      pnpmVersion: execFileSync("pnpm", ["--version"], {
+        cwd: project,
+        encoding: "utf8",
+      }).trim(),
+      lockfileSha256: digest(lockfile),
+    };
+  }
   if (transportParity) {
     assert.ok(candidate, "Transport parity verification requires the local candidate");
     run("pnpm", ["add", "--save-dev", "file:.tanstack-cms/client"]);
@@ -917,6 +1011,11 @@ try {
   process.stdout.write(
     `Standalone starter passed with ${registryCheckout ? "registry checkout" : candidate ? "local candidate" : "published"} tancommerce@${installedVersion}.\n`,
   );
+  if (publishedCatalogEvidence) {
+    process.stdout.write(
+      `Published catalog evidence: ${JSON.stringify(publishedCatalogEvidence)}\n`,
+    );
+  }
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }

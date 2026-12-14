@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,6 +42,49 @@ test("refuses to scaffold into a directory containing a user's file", () => {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("keeps an empty destination retryable after a missing core candidate", () => {
+  const root = mkdtempSync(join(tmpdir(), "tancommerce-create-retry-"));
+  try {
+    const project = join(root, "shop");
+    const missingCandidate = join(root, "missing.tgz");
+    const candidate = join(root, "candidate.tgz");
+    mkdirSync(project);
+    const cli = fileURLToPath(new URL("../src/index.ts", import.meta.url));
+    const failed = spawnSync(process.execPath, [cli, project, "--core-tarball", missingCandidate], {
+      encoding: "utf8",
+    });
+    expect(failed.status).toBe(1);
+    expect(failed.stderr).toContain("Core candidate does not exist or is not a file");
+    expect(readdirSync(project)).toEqual([]);
+    expect(readdirSync(root)).toEqual(["shop"]);
+
+    writeFileSync(candidate, "test-owned package candidate");
+    const retried = spawnSync(process.execPath, [cli, project, "--core-tarball", candidate], {
+      encoding: "utf8",
+    });
+    expect(retried.status, retried.stderr).toBe(0);
+    const manifest = JSON.parse(readFileSync(join(project, "package.json"), "utf8"));
+    expect(manifest.dependencies.tancommerce).toBe(`file:${candidate}`);
+    expect(readdirSync(root).sort()).toEqual(["candidate.tgz", "shop"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("rejects mixing the published catalog and registry checkout smoke profiles", () => {
+  const script = fileURLToPath(new URL("../scripts/smoke.mjs", import.meta.url));
+  const result = spawnSync(
+    process.execPath,
+    [script, "--published-catalog", "--registry-checkout"],
+    {
+      encoding: "utf8",
+    },
+  );
+
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("Choose either the published catalog profile");
 });
 
 test("generates checkout wiring and configuration for an explicitly selected core candidate", () => {
