@@ -9,10 +9,10 @@ blockExoticSubdeps: true
 trustPolicy: no-downgrade
 
 catalog:
-  "@cloudflare/vite-plugin": ^2.0.1
+  "@cloudflare/vite-plugin": ^2.0.3
   "@cloudflare/workers-types": ^5.20261208.1
   "@fontsource-variable/noto-sans": ^5.3.1
-  "@neon/config": ^1.14.19
+  "@neon/config": ^1.14.20
   "@phosphor-icons/react": ^2.1.10
   "@tanstack/db": 1.0.0-rc.1.8
   "@tanstack/query-core": 5.108.7
@@ -33,7 +33,7 @@ catalog:
   cf: ^1.0.0
   class-variance-authority: ^0.7.1
   cn: ^0.5.2
-  jsdom: ^31.0.1
+  jsdom: ^31.3.0
   kiira: 0.8.0
   pg: ^8.23.1
   publint: 0.3.25

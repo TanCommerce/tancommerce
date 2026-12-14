@@ -19,8 +19,8 @@
     "@neon/config": "catalog:"
   },
   "devDependencies": {
-    "@changesets/cli": "^3.1.0",
-    "@cloudflare/oxlint-config": "^0.2.0",
+    "@changesets/cli": "^3.2.0",
+    "@cloudflare/oxlint-config": "^0.3.0",
     "kiira": "catalog:",
     "publint": "catalog:",
     "vite-plus": "catalog:"
