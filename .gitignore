@@ -50,6 +50,6 @@ routeTree.gen.ts
 .wrangler/
 .dev.vars*
 packages/starter/demo-deploy/output/
-
 # Local Cursor IDE state / skills mirror
 .cursor/
+.worktrees
