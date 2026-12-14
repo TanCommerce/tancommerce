@@ -49,7 +49,7 @@ The generated `package.json` identifies the selected absolute `file:` artifact. 
 
 After building, `vp run --filter @tancommerce/create smoke --candidate` tests a fresh generated candidate. Add `--late-payment` for the stock exception, `--guest-recovery` for captured-mail recovery, `--missing-config` for the production secret check, or `--transport-parity` for the typed CMS client comparison. `--reuse-cms` speeds local debugging by copying prepared packages at the pinned revision; omit it when verifying clean CMS preparation. By default, the recovery fixture simulates a canonical HTTPS origin and mail delivery rather than testing real TLS or an email provider.
 
-Run `vp run --filter @tancommerce/create smoke --registry-checkout` to test the local creator against the published core, or `vp run --filter @tancommerce/create smoke --published` to test the published creator and its checkout starter after a release. Both use a Stripe fixture and do not make a real payment.
+Run `vp run --filter @tancommerce/create smoke --registry-checkout` after publishing a core release that includes the checkout APIs to test the local creator against that published core. Run `vp run --filter @tancommerce/create smoke --published` after publishing the matching creator alpha to test the published creator and its checkout starter. Both use a Stripe fixture and do not make a real payment. The workspace verification uses `--candidate` so pull requests test the local core before release.
 
 The `Published starter smoke` GitHub Actions workflow runs the latter check on demand. Run it after npm makes the new creator version available under the `alpha` tag.
 
