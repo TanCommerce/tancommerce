@@ -32,7 +32,7 @@ function hostedOptions() {
   };
 }
 
-it("does not advertise unfinished Flutterwave operations", () => {
+it("keeps package registration disabled until a configured v4 provider is selected", async () => {
   expect(flutterwavePaymentProvider.capabilities).toMatchObject({
     hostedCheckout: false,
     onPageCheckout: false,
@@ -41,6 +41,18 @@ it("does not advertise unfinished Flutterwave operations", () => {
     connect: false,
     splits: false,
   });
+  const charge = flutterwavePaymentProvider.charge;
+  expect(charge).toBeDefined();
+  if (!charge) {
+    throw new Error("Default provider must reject unsupported on-page charges explicitly");
+  }
+  await expect(
+    charge({
+      customerEmail: "buyer@example.test",
+      amount: { amount: 100, currency: "NGN" },
+      paymentToken: "unused",
+    }),
+  ).rejects.toThrow("@tancommerce/flutterwave default provider does not support on-page charges");
 });
 
 it("opts into only configured v4 hosted redirect capabilities", () => {
