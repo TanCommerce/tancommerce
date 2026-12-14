@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
+import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { loadCatalogSelection, readOwnedCart } from "./cart-store.ts";
-import type { CheckoutQuote, StripeCheckoutOptions } from "./types.ts";
+import type { CheckoutQuote, MarketplaceCheckoutConfig, StripeCheckoutOptions } from "./types.ts";
 import type { CommerceValidationExtension } from "./types.ts";
 import { validateCommerce } from "./validation.ts";
+import { createMarketplaceAllocation } from "./marketplace-allocation.ts";
+import { resolveMarketplaceGovernance } from "./marketplace-governance.ts";
 
 export const checkoutAdjustmentsSchema = z.object({
   shipping: z.int().nonnegative(),
@@ -17,13 +20,44 @@ export type CheckoutPricing = {
   request: Request;
   resolveAdjustments?: StripeCheckoutOptions["resolveAdjustments"];
   validationExtensions?: Array<CommerceValidationExtension>;
+  marketplace?: MarketplaceCheckoutConfig;
+  transaction?: StorageOps;
 };
+
+const marketplaceSchema = z.strictObject({
+  marketplaceId: z
+    .string()
+    .min(1)
+    .max(256)
+    .refine((value) => value === value.trim()),
+  policyRevision: z.string().min(1),
+  defaultCommissionBps: z.int().min(0).max(10_000),
+  feeBearer: z.enum(["platform", "seller", "customer"]),
+  routing: z.enum(["payment", "fulfillment"]),
+  lines: z.array(
+    z.strictObject({
+      variantId: z.string().min(1),
+      sellerId: z.string().min(1).optional(),
+      commissionBps: z.int().min(0).max(10_000).optional(),
+    }),
+  ),
+  discounts: z.array(
+    z.strictObject({
+      id: z.string().min(1),
+      amount: z.int().nonnegative(),
+      eligibleLineIds: z.array(z.string().min(1)),
+    }),
+  ),
+});
 
 export async function getCheckoutQuote(
   name: string,
   owner: string,
   pricing: CheckoutPricing,
 ): Promise<CheckoutQuote> {
+  // Prepare uniqueness before a host can wrap confirmation in an outer transaction.
+  const { getCheckoutStorage } = await import("./checkout-store.ts");
+  await getCheckoutStorage();
   const cart = await readOwnedCart(name, owner);
   const { quote } = await priceCheckoutCart(name, owner, cart, pricing);
   return quote;
@@ -33,8 +67,12 @@ export async function priceCheckoutCart(
   name: string,
   owner: string,
   cart: Awaited<ReturnType<typeof readOwnedCart>>,
-  { request, resolveAdjustments, validationExtensions }: CheckoutPricing,
-): Promise<{ quote: CheckoutQuote; inventory: Map<string, number | null> }> {
+  { request, resolveAdjustments, validationExtensions, marketplace, transaction }: CheckoutPricing,
+): Promise<{
+  quote: CheckoutQuote;
+  inventory: Map<string, number | null>;
+  marketplaceAllocation?: ReturnType<typeof createMarketplaceAllocation>;
+}> {
   const selections = await Promise.all(
     cart.items.map(({ variantId, quantity }) => loadCatalogSelection(variantId, quantity)),
   );
@@ -104,6 +142,67 @@ export async function priceCheckoutCart(
   if (!Number.isSafeInteger(payableAmount) || payableAmount <= 0) {
     throw new CmsError("The payable checkout amount is invalid.", "CONFLICT");
   }
+  let marketplaceAllocation: ReturnType<typeof createMarketplaceAllocation> | undefined;
+  if (marketplace) {
+    try {
+      let resolved = marketplaceSchema.parse(
+        await marketplace.resolve({
+          request,
+          items: items.map((item) => ({ ...item })),
+          currency,
+          adjustments: { ...adjustments },
+        }),
+      );
+      if (marketplace.policyManagement) {
+        resolved = {
+          ...resolved,
+          ...(await resolveMarketplaceGovernance({
+            config: marketplace.policyManagement,
+            marketplaceId: resolved.marketplaceId,
+            lines: resolved.lines,
+            request,
+            transaction,
+          })),
+        };
+      }
+      const lineOwners = new Map(resolved.lines.map((line) => [line.variantId, line]));
+      if (
+        lineOwners.size !== items.length ||
+        resolved.lines.length !== items.length ||
+        items.some((item) => !lineOwners.has(item.variantId)) ||
+        resolved.discounts.reduce((total, discount) => total + BigInt(discount.amount), 0n) !==
+          BigInt(adjustments.discount)
+      ) {
+        throw new Error("Marketplace allocation does not match the quote");
+      }
+      marketplaceAllocation = createMarketplaceAllocation({
+        currency,
+        marketplaceId: resolved.marketplaceId,
+        policyRevision: resolved.policyRevision,
+        defaultCommissionBps: resolved.defaultCommissionBps,
+        feeBearer: resolved.feeBearer,
+        routing: resolved.routing,
+        shipping: adjustments.shipping,
+        tax: adjustments.tax,
+        payableAmount,
+        discounts: resolved.discounts,
+        lines: items.map((item) => {
+          const owner = lineOwners.get(item.variantId);
+          return {
+            id: item.variantId,
+            sellerId: owner?.sellerId,
+            commissionBps: owner?.commissionBps,
+            quantity: item.quantity,
+            unitAmount: item.unitAmount,
+          };
+        }),
+      });
+    } catch {
+      throw new CmsError("Marketplace checkout is unavailable. Review your cart.", "CONFLICT", {
+        reason: "MARKETPLACE_ALLOCATION_UNAVAILABLE",
+      });
+    }
+  }
   const version = createHash("sha256")
     .update(
       JSON.stringify([
@@ -115,11 +214,13 @@ export async function priceCheckoutCart(
         payableAmount,
         selections.map(({ inventory }) => inventory === null),
         validationVersions,
+        ...(marketplaceAllocation ? [marketplaceAllocation] : []),
       ]),
     )
     .digest("hex");
   return {
     quote: { version, currency, items, subtotal, priceChanges, adjustments, payableAmount },
     inventory: new Map(selections.map(({ item, inventory }) => [item.variantId, inventory])),
+    marketplaceAllocation,
   };
 }

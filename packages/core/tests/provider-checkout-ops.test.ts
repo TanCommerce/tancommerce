@@ -1,0 +1,493 @@
+import { createCmsApiHandler } from "@tanstack/cms-api/http";
+import { createCmsClient } from "@tanstack/cms-client";
+import { commitDocument, getAs, publicContext } from "@tanstack/cms-core/server";
+import type { CmsOpContext } from "@tanstack/cms-core";
+import { expect, it, vi } from "vite-plus/test";
+import { z } from "zod";
+import { createCartOps } from "../src/cart.ts";
+import { createMarketplaceAllocation } from "../src/marketplace-allocation.ts";
+import { createScopedPaymentProviderRegistry } from "../src/payment-provider/registry.ts";
+import {
+  confirmShopper,
+  context,
+  otherShopper,
+  op,
+  origin,
+  owner,
+  providerInitialize,
+  providerVerify,
+  setItem,
+} from "./checkout-fixture.ts";
+
+type RequestInput = {
+  checkoutId: string;
+  customerEmail?: string;
+  providerId?: string;
+  amount?: number;
+};
+const call = (
+  name: string,
+  token: string | undefined,
+  input: RequestInput,
+  requestOrigin = origin,
+) => op(name, { token, input, method: "POST", requestOrigin });
+
+function typedClient(token: string) {
+  return createCmsClient({
+    baseUrl: origin,
+    fetch: (requestInfo, init) => {
+      const request = new Request(requestInfo, init);
+      const headers = new Headers(request.headers);
+      headers.set("cookie", `test-session=${token}`);
+      headers.set("origin", origin);
+      return createCmsApiHandler()(new Request(request, { headers }));
+    },
+  });
+}
+
+function marketplaceContext(token: string): CmsOpContext {
+  return {
+    actor: "api",
+    request: new Request(origin, { headers: { cookie: `test-session=${token}` } }),
+    access: publicContext(),
+    session: {
+      isAuthenticated: false,
+      isAdmin: false,
+      user: null,
+      role: null,
+      permissions: [],
+    },
+  };
+}
+
+async function bindMarketplaceAllocation(checkoutId: string, routing: "payment" | "fulfillment") {
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
+  if (!attempt) {
+    throw new Error("missing checkout attempt");
+  }
+  const { readReservation } = await import("../src/checkout-store.ts");
+  const quote = readReservation(attempt.doc).quote;
+  const allocation = createMarketplaceAllocation({
+    currency: quote.currency,
+    marketplaceId: "market-a",
+    defaultCommissionBps: 0,
+    policyRevision: "policy-1",
+    feeBearer: "platform",
+    routing,
+    shipping: 0,
+    tax: 0,
+    payableAmount: quote.payableAmount ?? 0,
+    lines: quote.items.map((item, index) => ({
+      id: item.variantId,
+      sellerId: index === 0 ? "seller-a" : "seller-b",
+      quantity: item.quantity,
+      unitAmount: 2300,
+    })),
+    discounts: [],
+  });
+  await commitDocument(
+    "checkout_attempt",
+    checkoutId,
+    { ...attempt.doc, marketplaceEnabled: true, marketplaceAllocation: allocation },
+    { ctx: context },
+  );
+}
+
+it("starts and settles a provider payment using the server-selected account and verified price", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const input = { checkoutId: checkout.id, customerEmail: "buyer@example.com" };
+  const first = await typedClient(owner).call("tancommerceStartProviderCheckout", input);
+  expect(first).toMatchObject({
+    status: "ready",
+    checkoutId: checkout.id,
+    url: "https://checkout.example/session",
+  });
+  expect(providerInitialize).toHaveBeenCalledOnce();
+  expect(providerInitialize.mock.calls[0]?.[0].amount).toEqual({ amount: 2300, currency: "USD" });
+  const retry = await call("tancommerceStartProviderCheckout", owner, input);
+  expect(retry.status).toBe(200);
+  expect(await retry.json()).toMatchObject({ result: first });
+  expect(providerInitialize).toHaveBeenCalledOnce();
+  expect(
+    await typedClient(owner).call("tancommerceReconcileProviderCheckout", {
+      checkoutId: checkout.id,
+    }),
+  ).toMatchObject({ status: "paid" });
+  const response = await call("tancommerceReconcileProviderCheckout", owner, {
+    checkoutId: checkout.id,
+  });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ result: { status: "paid" } });
+  const order = await getAs(context, { collection: "order", id: checkout.id });
+  expect(order?.doc).toMatchObject({
+    amount: 2300,
+    currency: "USD",
+    paymentStatus: "paid",
+    providerPaymentIdentity: {
+      provider: "fixture",
+      account: "merchant",
+      environment: "test",
+      paymentId: "payment-123",
+    },
+  });
+  expect(
+    (await call("tancommerceReconcileProviderCheckout", owner, { checkoutId: checkout.id })).status,
+  ).toBe(200);
+}, 20_000);
+
+it("rejects another shopper, caller-selected provider or amount, and cross-origin mutation", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const input = { checkoutId: checkout.id, customerEmail: "buyer@example.com" };
+  expect((await call("tancommerceStartProviderCheckout", otherShopper, input)).status).not.toBe(
+    200,
+  );
+  expect(
+    (
+      await call("tancommerceStartProviderCheckout", owner, {
+        ...input,
+        providerId: "other",
+        amount: 1,
+      })
+    ).status,
+  ).not.toBe(200);
+  expect(
+    (await call("tancommerceStartProviderCheckout", owner, input, "https://attacker.example"))
+      .status,
+  ).not.toBe(200);
+  expect(
+    (await call("tancommerceReconcileProviderCheckout", otherShopper, { checkoutId: checkout.id }))
+      .status,
+  ).not.toBe(200);
+  expect(providerInitialize).not.toHaveBeenCalled();
+  expect(providerVerify).not.toHaveBeenCalled();
+}, 20_000);
+
+it("does not turn a failed or mismatched provider observation into a paid order", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  expect(
+    (
+      await call("tancommerceStartProviderCheckout", owner, {
+        checkoutId: checkout.id,
+        customerEmail: "buyer@example.com",
+      })
+    ).status,
+  ).toBe(200);
+  providerVerify.mockImplementation(async (value) => ({
+    status: "verified_paid",
+    reference: value.reference,
+    paymentId: "payment-123",
+    amount: { amount: 1, currency: value.amount.currency },
+  }));
+  const response = await call("tancommerceReconcileProviderCheckout", owner, {
+    checkoutId: checkout.id,
+  });
+  expect(
+    z.object({ result: z.object({ status: z.string() }) }).parse(await response.json()).result
+      .status,
+  ).toBe("pending");
+  expect(await getAs(context, { collection: "order", id: checkout.id })).toBeNull();
+}, 20_000);
+
+it("keeps a lost initiation response unknown without issuing another charge", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  providerInitialize.mockRejectedValue(new Error("secret-not-for-client"));
+  providerVerify.mockResolvedValue({ status: "unresolved" });
+  const input = { checkoutId: checkout.id, customerEmail: "buyer@example.com" };
+  const response = await call("tancommerceStartProviderCheckout", owner, input);
+  const raw = await response.text();
+  expect(raw).not.toContain("secret-not-for-client");
+  expect(JSON.parse(raw)).toMatchObject({ result: { status: "unknown" } });
+  expect(await (await call("tancommerceStartProviderCheckout", owner, input)).json()).toMatchObject(
+    { result: { status: "unknown" } },
+  );
+  expect(providerInitialize).toHaveBeenCalledOnce();
+  expect(
+    await (
+      await call("tancommerceReconcileProviderCheckout", owner, { checkoutId: checkout.id })
+    ).json(),
+  ).toMatchObject({ result: { status: "pending" } });
+  expect(await getAs(context, { collection: "order", id: checkout.id })).toBeNull();
+}, 20_000);
+
+it("does not expose provider operations without configuration or to MCP", async () => {
+  expect(
+    createCartOps("tancommerce", () => null, true).some(
+      (operation) => operation.name === "tancommerceStartProviderCheckout",
+    ),
+  ).toBe(false);
+  const { providerCheckoutOps } = await import("../src/provider-checkout-ops.ts");
+  const { providerCheckoutConfig } = await import("./checkout-fixture.ts");
+  const operations = providerCheckoutOps(
+    "tancommerce",
+    () => "shopper:first",
+    providerCheckoutConfig,
+  );
+  const ctx: CmsOpContext = {
+    actor: "mcp",
+    request: new Request(origin),
+    access: publicContext(),
+    session: {
+      isAuthenticated: true,
+      isAdmin: true,
+      role: "admin",
+      user: { id: "admin" },
+      permissions: [],
+    },
+  };
+  await expect(
+    operations[1].run(
+      { checkoutId: `checkout-${"a".repeat(64)}`, customerEmail: "buyer@example.com" },
+      ctx,
+    ),
+  ).rejects.toThrow("shopper");
+  expect(providerInitialize).not.toHaveBeenCalled();
+});
+
+it("lists only host-approved provider choices and reconciles the selected scoped route", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const storedAttempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  expect(storedAttempt?.doc.cartKey).toBeTruthy();
+  const { cartId } = await import("../src/cart-store.ts");
+  expect(storedAttempt?.doc.cartKey).toBe(cartId("tancommerce", "shopper:first"));
+  const { providerCheckoutOps } = await import("../src/provider-checkout-ops.ts");
+  const { providerCheckoutConfig } = await import("./checkout-fixture.ts");
+  const alternateInitialize = vi.fn(async (input: { idempotencyKey?: string }) => ({
+    provider: "fixture-alt",
+    url: "https://checkout.example/alternate",
+    sessionId: input.idempotencyKey ?? "alternate-session",
+  }));
+  providerCheckoutConfig.registry.register(providerCheckoutConfig.scope, {
+    id: "fixture-alt",
+    label: "Alternate gateway",
+    scope: providerCheckoutConfig.scope,
+    capabilities: { hostedCheckout: true },
+    checkoutSupport: { currencies: ["USD"], paymentMethods: [], features: [] },
+    initHostedCheckout: alternateInitialize,
+    verifyWebhook: async () => null,
+  });
+  const alternateRoute = {
+    ...providerCheckoutConfig,
+    providerId: "fixture-alt",
+    verify: providerVerify,
+  };
+  const operations = providerCheckoutOps("tancommerce", () => "shopper:first", {
+    ...providerCheckoutConfig,
+    alternatives: [alternateRoute],
+  });
+  const ctx: CmsOpContext = {
+    actor: "api",
+    request: new Request(origin),
+    access: publicContext(),
+    session: {
+      isAuthenticated: false,
+      isAdmin: false,
+      user: null,
+      role: null,
+      permissions: [],
+    },
+  };
+
+  await expect(operations[0].run({ checkoutId: checkout.id }, ctx)).resolves.toEqual([
+    {
+      id: "fixture",
+      label: "Fixture",
+      currency: "USD",
+      style: "hosted",
+      paymentMethods: [],
+      features: [],
+      marketplace: null,
+    },
+    {
+      id: "fixture-alt",
+      label: "Alternate gateway",
+      currency: "USD",
+      style: "hosted",
+      paymentMethods: [],
+      features: [],
+      marketplace: null,
+    },
+  ]);
+  await expect(
+    operations[1].run(
+      {
+        checkoutId: checkout.id,
+        customerEmail: "buyer@example.com",
+        providerId: "not-configured",
+      },
+      ctx,
+    ),
+  ).rejects.toThrow("Select an available payment provider");
+  await expect(
+    operations[1].run({ checkoutId: checkout.id, customerEmail: "buyer@example.com" }, ctx),
+  ).rejects.toThrow("Select an available payment provider");
+  expect(alternateInitialize).not.toHaveBeenCalled();
+
+  await expect(
+    operations[1].run(
+      {
+        checkoutId: checkout.id,
+        customerEmail: "buyer@example.com",
+        providerId: "fixture-alt",
+      },
+      ctx,
+    ),
+  ).resolves.toMatchObject({ status: "ready", url: "https://checkout.example/alternate" });
+  expect(alternateInitialize).toHaveBeenCalledOnce();
+  await expect(operations[2].run({ checkoutId: checkout.id }, ctx)).resolves.toEqual({
+    status: "paid",
+  });
+  expect(providerVerify).toHaveBeenCalledOnce();
+}, 20_000);
+
+it("refuses to start a generic payment with an orphaned marketplace binding", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  if (!attempt) {
+    throw new Error("missing attempt");
+  }
+  await commitDocument(
+    "checkout_attempt",
+    checkout.id,
+    { ...attempt.doc, marketplaceRouting: { provider: "stripe" } },
+    { ctx: context },
+  );
+  expect(
+    (
+      await call("tancommerceStartProviderCheckout", owner, {
+        checkoutId: checkout.id,
+        customerEmail: "buyer@example.com",
+      })
+    ).status,
+  ).not.toBe(200);
+  expect(providerInitialize).not.toHaveBeenCalled();
+}, 20_000);
+
+it("lists only the configured marketplace gateway whose routing matches the frozen allocation", async () => {
+  await setItem(owner, "sand", 1);
+  const paymentCheckout = await confirmShopper(owner);
+  await setItem(otherShopper, "sand", 1);
+  await setItem(otherShopper, "slate", 1);
+  const fulfillmentCheckout = await confirmShopper(otherShopper);
+  const { providerCheckoutOps } = await import("../src/provider-checkout-ops.ts");
+  const registry = createScopedPaymentProviderRegistry();
+  const scope = {
+    marketplace: "shop",
+    account: "marketplace-provider-listing",
+    environment: "test",
+  } as const;
+  const baseProvider = {
+    scope,
+    label: "Marketplace gateway",
+    checkoutSupport: {
+      currencies: ["USD"],
+      paymentMethods: [],
+      features: [],
+    },
+    verifyWebhook: async () => null,
+  };
+  registry.register(scope, {
+    ...baseProvider,
+    id: "paystack",
+    capabilities: { hostedCheckout: true, splits: true },
+    checkoutSupport: {
+      ...baseProvider.checkoutSupport,
+      marketplace: [{ timing: "payment", feeBearer: "platform" }],
+    },
+    initHostedCheckout: async () => ({ provider: "paystack", url: "https://pay.example/session" }),
+    initHostedMarketplaceCheckout: async () => ({
+      provider: "paystack",
+      url: "https://pay.example/session",
+    }),
+  });
+  registry.register(scope, {
+    ...baseProvider,
+    id: "flutterwave",
+    capabilities: { hostedCheckout: true, sellerTransfers: true },
+    checkoutSupport: {
+      ...baseProvider.checkoutSupport,
+      marketplace: [{ timing: "fulfillment", feeBearer: "platform" }],
+    },
+    initHostedCheckout: async () => ({
+      provider: "flutterwave",
+      url: "https://flutterwave.example/session",
+    }),
+  });
+  const marketplace = { resolveSellerSubjects: async () => [] };
+  const commonRoute = {
+    registry,
+    scope,
+    successUrl: "https://shop.example/return",
+    cancelUrl: "https://shop.example/cancel",
+    marketplace,
+    verify: providerVerify,
+  };
+  const operations = providerCheckoutOps(
+    "tancommerce",
+    (request) => {
+      const cookie = request.headers.get("cookie");
+      return cookie === `test-session=${owner}`
+        ? "shopper:first"
+        : cookie === `test-session=${otherShopper}`
+          ? "shopper:second"
+          : null;
+    },
+    {
+      ...commonRoute,
+      providerId: "paystack",
+      requirements: {
+        style: "hosted",
+        currency: "USD",
+        paymentMethods: [],
+        features: [],
+        marketplace: { timing: "payment", feeBearer: "platform" },
+      },
+      alternatives: [
+        {
+          ...commonRoute,
+          providerId: "flutterwave",
+          requirements: {
+            style: "hosted",
+            currency: "USD",
+            paymentMethods: [],
+            features: [],
+            marketplace: { timing: "fulfillment", feeBearer: "platform" },
+          },
+        },
+      ],
+    },
+  );
+  await bindMarketplaceAllocation(paymentCheckout.id, "payment");
+  await bindMarketplaceAllocation(fulfillmentCheckout.id, "fulfillment");
+  await expect(
+    operations[0].run({ checkoutId: paymentCheckout.id }, marketplaceContext(owner)),
+  ).resolves.toEqual([
+    {
+      id: "paystack",
+      label: "Marketplace gateway",
+      currency: "USD",
+      style: "hosted",
+      paymentMethods: [],
+      features: [],
+      marketplace: { timing: "payment", feeBearer: "platform" },
+    },
+  ]);
+  await expect(
+    operations[0].run({ checkoutId: fulfillmentCheckout.id }, marketplaceContext(otherShopper)),
+  ).resolves.toEqual([
+    {
+      id: "flutterwave",
+      label: "Marketplace gateway",
+      currency: "USD",
+      style: "hosted",
+      paymentMethods: [],
+      features: [],
+      marketplace: { timing: "fulfillment", feeBearer: "platform" },
+    },
+  ]);
+}, 20_000);

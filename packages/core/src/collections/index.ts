@@ -1,12 +1,7 @@
 import { defineCollection } from "@tanstack/cms-core/definition";
-import {
-  privateCommerceAccess,
-  publicCatalogAccess,
-  staffOnlyAccess,
-  STAFF_ROLES,
-} from "../access.ts";
+import { privateCommerceAccess, publicCatalogAccess, staffOnlyAccess } from "../access.ts";
 
-export const catalogCurrencies = ["USD", "EUR", "GBP"] as const;
+export const catalogCurrencies = ["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"] as const;
 
 function validateQuantity(value: unknown) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
@@ -253,9 +248,16 @@ export const checkoutAttemptCollection = defineCollection({
     { name: "expiresAt", label: "Reservation Expiry", type: "number", required: true },
     { name: "variantIds", label: "Reserved Variants", type: "json", required: true },
     { name: "quote", label: "Confirmed Quote", type: "json", required: true },
-    { name: "stripeAccountId", label: "Stripe Account", type: "text" },
-    { name: "stripeIdempotencyKey", label: "Stripe Idempotency Key", type: "text" },
-    { name: "stripeSessionId", label: "Stripe Session", type: "text" },
+    { name: "marketplaceAllocation", label: "Private Marketplace Allocation", type: "json" },
+    { name: "marketplaceRouting", label: "Private Marketplace Routing", type: "json" },
+    { name: "marketplaceEnabled", label: "Marketplace Checkout", type: "boolean" },
+    { name: "providerIdentity", label: "Payment Provider Identity", type: "json" },
+    { name: "providerAttempt", label: "Provider Initiation", type: "json" },
+    { name: "providerReferenceKey", label: "Provider Reference Key", type: "text", unique: true },
+    { name: "providerSessionKey", label: "Provider Session Key", type: "text", unique: true },
+    { name: "stripeAccountId", label: "Stripe Account", type: "text", index: true },
+    { name: "stripeIdempotencyKey", label: "Stripe Idempotency Key", type: "text", index: true },
+    { name: "stripeSessionId", label: "Stripe Session", type: "text", index: true },
     { name: "stripeSessionOptions", label: "Stripe Session Options", type: "json" },
     { name: "releaseReason", label: "Release Reason", type: "text" },
     { name: "shopperKind", label: "Shopper Kind", type: "text" },
@@ -277,6 +279,275 @@ export const checkoutAttemptCollection = defineCollection({
   ],
 });
 
+export const providerEventCollection = defineCollection({
+  name: "provider_event",
+  label: "Provider Events",
+  titleField: "deliveryId",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Provider events must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "provider", label: "Provider", type: "text", required: true },
+    { name: "marketplace", label: "Marketplace", type: "text", required: true },
+    { name: "account", label: "Account", type: "text", required: true },
+    {
+      name: "environment",
+      label: "Environment",
+      type: "select",
+      options: ["test", "live"],
+      required: true,
+    },
+    { name: "deliveryId", label: "Delivery ID", type: "text", required: true },
+    { name: "eventType", label: "Event Type", type: "text", required: true },
+    { name: "reference", label: "Reference", type: "text" },
+    { name: "bodyDigest", label: "Body Digest", type: "text", required: true },
+    { name: "paystackSplitEvidence", label: "Private Split Evidence", type: "json" },
+    { name: "paystackDisputeEvidence", label: "Private Dispute Correlation", type: "json" },
+    { name: "effectCheckpoints", label: "Verified Effect Checkpoints", type: "json" },
+    {
+      name: "processingState",
+      label: "Processing State",
+      type: "select",
+      options: ["recorded", "processing", "processed", "needs_review"],
+      required: true,
+    },
+    { name: "work", label: "Recovery Work", type: "json" },
+  ],
+});
+
+export const marketplaceRefundLedgerCollection = defineCollection({
+  name: "marketplace_refund_ledger",
+  label: "Marketplace Refund Ledger",
+  titleField: "orderId",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Refund ledgers must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "orderId", label: "Order", type: "text", required: true },
+    { name: "ledger", label: "Refund State", type: "json", required: true },
+  ],
+});
+
+export const marketplaceRefundDispatchCollection = defineCollection({
+  name: "marketplace_refund_dispatch",
+  label: "Marketplace Refund Dispatch",
+  titleField: "dispatch",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Refund dispatches must remain unpublished.");
+      }
+    },
+  },
+  fields: [{ name: "dispatch", label: "Dispatch State", type: "json", required: true }],
+});
+
+export const marketplaceDisputeCollection = defineCollection({
+  name: "marketplace_dispute",
+  label: "Marketplace Dispute Observations",
+  titleField: "observation",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Dispute observations must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "orderId", label: "Order", type: "text", required: true },
+    { name: "observation", label: "Dispute Observation", type: "json", required: true },
+  ],
+});
+
+export const paymentExceptionCollection = defineCollection({
+  name: "payment_exception",
+  label: "Payment Exceptions",
+  titleField: "exception",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Payment exceptions must remain unpublished.");
+      }
+    },
+  },
+  fields: [{ name: "exception", label: "Exception State", type: "json", required: true }],
+});
+
+export const marketplaceFulfillmentLedgerCollection = defineCollection({
+  name: "marketplace_fulfillment_ledger",
+  label: "Marketplace Fulfillment Ledger",
+  titleField: "orderId",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Fulfillment ledgers must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "orderId", label: "Order", type: "text", required: true },
+    { name: "ledger", label: "Fulfillment State", type: "json", required: true },
+  ],
+});
+
+export const marketplaceSellerMovementCollection = defineCollection({
+  name: "marketplace_seller_movement",
+  label: "Marketplace Seller Movement",
+  titleField: "movement",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Seller movements must remain unpublished.");
+      }
+    },
+  },
+  fields: [{ name: "movement", label: "Movement State", type: "json", required: true }],
+});
+
+export const marketplaceFlutterwaveMovementCollection = defineCollection({
+  name: "marketplace_flutterwave_movement",
+  label: "Flutterwave Marketplace Movement",
+  titleField: "movement",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Flutterwave movements must remain unpublished.");
+      }
+    },
+  },
+  fields: [{ name: "movement", label: "Movement State", type: "json", required: true }],
+});
+
+export const marketplaceOnboardingChallengeCollection = defineCollection({
+  name: "marketplace_onboarding_challenge",
+  label: "Marketplace Onboarding Challenge",
+  titleField: "state",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Onboarding challenges must remain unpublished.");
+      }
+    },
+  },
+  fields: [{ name: "state", label: "Challenge State", type: "json", required: true }],
+});
+
+export const marketplacePolicyCollection = defineCollection({
+  name: "marketplace_policy",
+  label: "Marketplace Policy",
+  titleField: "policy",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Marketplace policies must remain unpublished.");
+      }
+    },
+  },
+  fields: [{ name: "policy", label: "Policy State", type: "json", required: true }],
+});
+
+export const marketplaceSellerCollection = defineCollection({
+  name: "marketplace_seller",
+  label: "Marketplace Seller",
+  titleField: "seller",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Marketplace seller records must remain unpublished.");
+      }
+    },
+  },
+  fields: [{ name: "seller", label: "Seller State", type: "json", required: true }],
+});
+
+export const marketplaceAuditCollection = defineCollection({
+  name: "marketplace_audit",
+  label: "Marketplace Audit",
+  titleField: "action",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Marketplace audit records must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "marketplaceId", label: "Marketplace", type: "text", required: true, index: true },
+    { name: "action", label: "Action", type: "text", required: true, index: true },
+    { name: "at", label: "Occurred At", type: "number", required: true, index: true },
+    { name: "event", label: "Redacted Audit Event", type: "json", required: true },
+  ],
+});
+
+export const marketplaceAuditHoldCollection = defineCollection({
+  name: "marketplace_audit_hold",
+  label: "Marketplace Audit Holds",
+  titleField: "targetAuditId",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Marketplace audit holds must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "marketplaceId", label: "Marketplace", type: "text", required: true, index: true },
+    { name: "targetAuditId", label: "Audit Record", type: "text", required: true, index: true },
+    { name: "active", label: "Active", type: "boolean", required: true, index: true },
+    { name: "changedAt", label: "Changed At", type: "number", required: true },
+  ],
+});
+
+export const marketplaceSellerAccountCollection = defineCollection({
+  name: "marketplace_seller_account",
+  label: "Marketplace Seller Account",
+  titleField: "association",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Seller associations must remain unpublished.");
+      }
+    },
+  },
+  fields: [{ name: "association", label: "Association", type: "json", required: true }],
+});
+
 export const paymentConfirmationCollection = defineCollection({
   name: "payment_confirmation",
   label: "Payment Confirmations",
@@ -292,6 +563,7 @@ export const paymentConfirmationCollection = defineCollection({
   },
   fields: [
     { name: "stripeEventId", label: "Stripe Event", type: "text", required: true },
+    { name: "providerEventIdentity", label: "Provider Event Identity", type: "json" },
     { name: "stripeAccountId", label: "Stripe Account", type: "text", required: true },
     {
       name: "checkoutAttemptId",
@@ -317,7 +589,7 @@ export const paymentConfirmationCollection = defineCollection({
       name: "processingState",
       label: "Processing State",
       type: "select",
-      options: ["awaiting_session", "pending", "processed", "ignored"],
+      options: ["awaiting_attempt", "awaiting_session", "pending", "processed", "ignored"],
       required: true,
     },
   ],
@@ -327,7 +599,8 @@ export const orderCollection = defineCollection({
   name: "order",
   label: "Orders",
   titleField: "orderNumber",
-  access: { read: STAFF_ROLES, write: [], create: [], update: [], publish: [], delete: [] },
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
   hooks: {
     preValidate({ doc }) {
       if (doc.published || doc.publishAt) {
@@ -356,14 +629,21 @@ export const orderCollection = defineCollection({
       unique: true,
     },
     { name: "amount", label: "Total (minor units)", type: "number", required: true },
+    {
+      name: "marketplaceRefundedAmount",
+      label: "Confirmed Marketplace Refunds (minor units)",
+      type: "number",
+    },
     { name: "currency", label: "Currency", type: "text", required: true },
     {
       name: "stripePaymentIntentId",
       label: "Stripe Payment Intent",
       type: "text",
-      required: true,
       unique: true,
     },
+    { name: "providerPaymentIdentity", label: "Provider Payment Identity", type: "json" },
+    { name: "providerPaymentKey", label: "Provider Payment Key", type: "text", unique: true },
+    { name: "marketplaceSettlementEventId", label: "Marketplace Settlement Event", type: "text" },
     { name: "items", label: "Confirmed Items", type: "json", required: true },
     {
       name: "fulfillmentStatus",

@@ -1,8 +1,25 @@
 import { CmsError, defineOp } from "@tanstack/cms-core";
+import type { CmsSession } from "@tanstack/cms-core";
 import { z } from "zod";
 import { STAFF_ROLES } from "./access.ts";
 import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from "./types.ts";
 import { checkoutRecoveryOps } from "./checkout-recovery-ops.ts";
+import { marketplaceFulfillmentOps } from "./marketplace-fulfillment-ops.ts";
+import { marketplaceRefundOps } from "./marketplace-refund-ops.ts";
+import { marketplaceOnboardingOps } from "./marketplace-onboarding-ops.ts";
+import { providerCheckoutOps } from "./provider-checkout-ops.ts";
+import { paymentExceptionOps } from "./payment-exception-ops.ts";
+import { marketplaceRecoveryOps } from "./marketplace-recovery-ops.ts";
+import { marketplaceSellerOrderOps } from "./marketplace-seller-order-ops.ts";
+import { providerConnectionOps } from "./provider-connection-ops.ts";
+import { marketplacePolicyOps } from "./marketplace-policy-ops.ts";
+import { marketplaceAuditOps } from "./marketplace-audit.ts";
+
+function requireShopperActor(actor: string, session: CmsSession) {
+  if (!["api", "human"].includes(actor) || session.agent || session.scope?.apiKeyId) {
+    throw new CmsError("A shopper session is required.", "UNAUTHORIZED");
+  }
+}
 
 export function createCartOps(
   name: string,
@@ -11,10 +28,25 @@ export function createCartOps(
   stripeCheckout?: StripeCheckoutOptions,
   options: Pick<
     TanCommerceOptions,
-    "resolveShopperKind" | "authorizeCheckoutRecovery" | "validationExtensions"
+    | "resolveShopperKind"
+    | "authorizeCheckoutRecovery"
+    | "authorizeGlobalMarketplaceRecovery"
+    | "validationExtensions"
+    | "marketplace"
+    | "marketplaceAudit"
+    | "marketplaceFulfillment"
+    | "marketplaceRefund"
+    | "paymentException"
+    | "marketplaceRecovery"
+    | "marketplaceSellerView"
+    | "marketplaceOnboarding"
+    | "stripeMarketplace"
+    | "providerCheckout"
+    | "providerConnectionChecks"
   > = {},
 ) {
-  async function requireOwner(request?: Request) {
+  async function requireOwner(request: Request | undefined, actor: string, session: CmsSession) {
+    requireShopperActor(actor, session);
     const owner = request && (await resolveOwner(request));
     if (!request || !owner?.trim()) {
       throw new CmsError("A shopper session is required.", "UNAUTHORIZED");
@@ -29,8 +61,8 @@ export function createCartOps(
       access: "public",
       description: "Read the current shopper's cart.",
       input: z.strictObject({}),
-      async run(_input, { request }) {
-        const { owner } = await requireOwner(request);
+      async run(_input, { request, actor, session }) {
+        const { owner } = await requireOwner(request, actor, session);
         // Keep the storage module out of entry points consumed by the storefront browser.
         const { getCart } = await import("./cart-store.ts");
         return getCart(name, owner);
@@ -45,8 +77,8 @@ export function createCartOps(
         variantId: z.string().min(1).max(200),
         quantity: z.int().nonnegative(),
       }),
-      async run({ variantId, quantity }, { request }) {
-        const { owner, request: shopperRequest } = await requireOwner(request);
+      async run({ variantId, quantity }, { request, actor, session }) {
+        const { owner, request: shopperRequest } = await requireOwner(request, actor, session);
         const { setCartItem } = await import("./cart-store.ts");
         return setCartItem(
           name,
@@ -64,13 +96,14 @@ export function createCartOps(
       access: "public",
       description: "Recalculate the current shopper's cart from the published catalog.",
       input: z.strictObject({}),
-      async run(_input, { request }) {
-        const shopper = await requireOwner(request);
+      async run(_input, { request, actor, session }) {
+        const shopper = await requireOwner(request, actor, session);
         const { getCheckoutQuote } = await import("./checkout-quote.ts");
         return getCheckoutQuote(name, shopper.owner, {
           request: shopper.request,
           resolveAdjustments: stripeCheckout?.resolveAdjustments,
           validationExtensions: options.validationExtensions,
+          marketplace: options.marketplace,
         });
       },
     }),
@@ -85,8 +118,8 @@ export function createCartOps(
               quoteVersion: z.hash("sha256"),
               requestId: z.uuid(),
             }),
-            async run({ quoteVersion, requestId }, { request }) {
-              const shopper = await requireOwner(request);
+            async run({ quoteVersion, requestId }, { request, actor, session }) {
+              const shopper = await requireOwner(request, actor, session);
               const { confirmCheckout } = await import("./checkout-store.ts");
               return confirmCheckout(
                 name,
@@ -97,6 +130,7 @@ export function createCartOps(
                   request: shopper.request,
                   resolveAdjustments: stripeCheckout?.resolveAdjustments,
                   validationExtensions: options.validationExtensions,
+                  marketplace: options.marketplace,
                 },
                 await options.resolveShopperKind?.(shopper.request),
               );
@@ -111,10 +145,25 @@ export function createCartOps(
               checkoutId: z.string().regex(/^checkout-[a-f0-9]{64}$/),
               customerEmail: z.string().trim().max(254).pipe(z.email()).optional(),
             }),
-            async run({ checkoutId, customerEmail }, { request }) {
-              const { owner } = await requireOwner(request);
-              const { startCheckout } = await import("./checkout-start.ts");
-              return startCheckout(name, owner, checkoutId, stripeCheckout, customerEmail);
+            async run({ checkoutId, customerEmail }, { request, actor, session }) {
+              if (
+                !request ||
+                !["api", "human"].includes(actor) ||
+                session.agent ||
+                session.scope?.apiKeyId
+              ) {
+                throw new CmsError("A shopper session is required.", "UNAUTHORIZED");
+              }
+              const { owner } = await requireOwner(request, actor, session);
+              const { startConfiguredCheckout } = await import("./checkout-start.ts");
+              return startConfiguredCheckout(
+                name,
+                owner,
+                checkoutId,
+                stripeCheckout,
+                options.stripeMarketplace,
+                customerEmail,
+              );
             },
           }),
           defineOp({
@@ -123,7 +172,11 @@ export function createCartOps(
             access: "public",
             description: "Read the persisted payment and order status for a checkout.",
             input: z.strictObject({ checkoutId: z.string().regex(/^checkout-[a-f0-9]{64}$/) }),
-            async run({ checkoutId }, { request, session }) {
+            async run({ checkoutId }, { request, actor, session }) {
+              requireShopperActor(actor, session);
+              if (!request) {
+                throw new CmsError("A shopper session is required.", "UNAUTHORIZED");
+              }
               const staff =
                 session.isAuthenticated &&
                 !session.scope?.apiKeyId &&
@@ -143,13 +196,40 @@ export function createCartOps(
             access: "public",
             description: "Cancel an unpaid checkout owned by the current shopper.",
             input: z.strictObject({ checkoutId: z.string().regex(/^checkout-[a-f0-9]{64}$/) }),
-            async run({ checkoutId }, { request }) {
-              const { owner } = await requireOwner(request);
+            async run({ checkoutId }, { request, actor, session }) {
+              const { owner } = await requireOwner(request, actor, session);
               const { cancelCheckout } = await import("./checkout-cancellation.ts");
               return cancelCheckout(name, owner, checkoutId);
             },
           }),
-          ...checkoutRecoveryOps(options.authorizeCheckoutRecovery),
+          ...checkoutRecoveryOps(options.authorizeCheckoutRecovery, {
+            marketplaceEnabled: Boolean(options.marketplace || options.stripeMarketplace),
+            authorizeGlobal: options.authorizeGlobalMarketplaceRecovery,
+          }),
+          ...(options.marketplaceFulfillment
+            ? marketplaceFulfillmentOps(options.marketplaceFulfillment)
+            : []),
+          ...(options.marketplaceRefund ? marketplaceRefundOps(options.marketplaceRefund) : []),
+          ...(options.paymentException ? paymentExceptionOps(options.paymentException) : []),
+          ...(options.marketplaceRecovery
+            ? marketplaceRecoveryOps(options.marketplaceRecovery)
+            : []),
+          ...(options.marketplaceSellerView
+            ? marketplaceSellerOrderOps(options.marketplaceSellerView)
+            : []),
+          ...(options.marketplaceOnboarding
+            ? marketplaceOnboardingOps(options.marketplaceOnboarding)
+            : []),
+          ...(options.marketplace?.policyManagement
+            ? marketplacePolicyOps(options.marketplace.policyManagement)
+            : []),
+          ...(options.marketplaceAudit ? marketplaceAuditOps(options.marketplaceAudit) : []),
+          ...(options.providerCheckout
+            ? providerCheckoutOps(name, resolveOwner, options.providerCheckout)
+            : []),
+          ...(options.providerConnectionChecks
+            ? providerConnectionOps(options.providerConnectionChecks)
+            : []),
         ]
       : []),
   ];

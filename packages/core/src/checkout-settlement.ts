@@ -13,6 +13,16 @@ import {
   productVariantCollection,
 } from "./collections/index.ts";
 import type { StripeCheckoutNotice } from "./stripe-webhook.ts";
+import { assertStripeIdentity } from "./payment-provider/stripe-identity.ts";
+import { hasMarketplaceState } from "./marketplace-state.ts";
+import { readStripeMarketplaceRouting } from "./marketplace-onboarding.ts";
+import { recordPaidStockException, resolvePaidStockException } from "./payment-exception.ts";
+import { requireRecoveryGuard } from "./recovery-guard.ts";
+import type { RecoveryGuard } from "./recovery-guard.ts";
+import {
+  assertStripeEventIdentity,
+  assertStripeEventMatches,
+} from "./payment-provider/stripe-event-identity.ts";
 
 const context = systemContext("settle a verified Stripe checkout");
 const attempts = checkoutAttemptCollection.name;
@@ -21,6 +31,7 @@ const orders = orderCollection.name;
 const variants = productVariantCollection.name;
 const revision = z.int().positive();
 const fulfillmentState = z.enum(["ready", "exception"]);
+const marketplaceId = z.object({ scope: z.object({ marketplace: z.string() }) });
 type Transaction = Parameters<Parameters<StorageAdapter["transaction"]>[0]>[0];
 type Reservation = ReturnType<typeof readReservation>;
 
@@ -28,7 +39,7 @@ function writeOptions(expectedRevision: number) {
   return { ctx: context, actor: "tancommerce-stripe", expectedRevision, expectedPendingVersion: 0 };
 }
 
-async function allocateStock(
+export async function allocateStock(
   tx: Transaction,
   checkoutId: string,
   items: Reservation["quote"]["items"],
@@ -94,6 +105,7 @@ export async function settleStripeCheckout(
   eventId: string,
   notice: StripeCheckoutNotice,
   stripe: StripeCheckoutClient,
+  recoveryGuard?: RecoveryGuard,
 ) {
   const storage = await getCheckoutStorage();
   const attemptId = notice.checkoutAttemptId;
@@ -101,6 +113,20 @@ export async function settleStripeCheckout(
   if (!initial || initial.deletedAt) {
     return "ignored";
   }
+  let marketplace: ReturnType<typeof readStripeMarketplaceRouting> | undefined;
+  if (hasMarketplaceState(initial.doc)) {
+    try {
+      const routing = marketplaceId.parse(initial.doc.marketplaceRouting);
+      marketplace = readStripeMarketplaceRouting(initial.doc, attemptId, {
+        marketplace: routing.scope.marketplace,
+        account: notice.stripeAccountId,
+        environment: notice.livemode ? "live" : "test",
+      });
+    } catch {
+      return "pending";
+    }
+  }
+  assertStripeIdentity(initial.doc);
   const { quote } = readReservation(initial.doc);
   if (quote.payableAmount === undefined) {
     return "pending";
@@ -109,7 +135,13 @@ export async function settleStripeCheckout(
   const outcome = notice.outcome;
   const evidence =
     outcome !== "pending" && initial.doc.paymentStatus !== "paid"
-      ? await verifyCheckoutCapture(stripe, notice, amount, quote.currency)
+      ? await verifyCheckoutCapture(
+          stripe,
+          notice,
+          amount,
+          quote.currency,
+          marketplace?.transferGroup,
+        )
       : null;
 
   return storage.transaction(async (tx) => {
@@ -118,10 +150,26 @@ export async function settleStripeCheckout(
     if (!attempt || attempt.deletedAt || !event || event.deletedAt) {
       return "ignored";
     }
+    await requireRecoveryGuard(recoveryGuard, tx, attemptId);
+    assertStripeIdentity(attempt.doc);
+    assertStripeEventIdentity(event.doc, eventId);
     if (event.doc.processingState === "ignored" || event.doc.processingState === "processed") {
       return event.doc.processingState;
     }
+    assertStripeEventMatches(event.doc, notice);
     const reservation = readReservation(attempt.doc);
+    if (marketplace) {
+      try {
+        const current = readStripeMarketplaceRouting(attempt.doc, attemptId, marketplace.scope);
+        if (JSON.stringify(current) !== JSON.stringify(marketplace)) {
+          return "pending";
+        }
+      } catch {
+        return "pending";
+      }
+    } else if (hasMarketplaceState(attempt.doc)) {
+      return "pending";
+    }
     if (
       event.doc.processingState !== "pending" ||
       attempt.doc.stripeAccountId !== notice.stripeAccountId ||
@@ -154,6 +202,9 @@ export async function settleStripeCheckout(
           Object.assign(order, { shopperKind: reservation.shopperKind });
         }
         await commitDocument(orders, attemptId, order, writeOptions(0));
+        if (!allocated) {
+          await recordPaidStockException(tx, { orderId: attemptId, provider: "stripe" });
+        }
         const disposition = allocated ? {} : { releaseReason: "stock_unavailable" };
         await commitDocument(
           attempts,
@@ -207,7 +258,7 @@ export async function settleStripeCheckout(
   });
 }
 
-export async function retryFulfillment(id: string) {
+export async function retryFulfillment(id: string, recoveryGuard?: RecoveryGuard) {
   const storage = await getCheckoutStorage();
   return storage.transaction(async (tx) => {
     const attempt = await tx.getDocument(attempts, id);
@@ -217,10 +268,12 @@ export async function retryFulfillment(id: string) {
       order.deletedAt ||
       !attempt ||
       attempt.deletedAt ||
-      order.doc.paymentStatus !== "paid" ||
-      order.doc.checkoutAttemptId !== id ||
-      attempt.doc.paymentStatus !== "paid"
+      order.doc.checkoutAttemptId !== id
     ) {
+      throw new CmsError("Paid order not found.", "NOT_FOUND");
+    }
+    await requireRecoveryGuard(recoveryGuard, tx, id);
+    if (order.doc.paymentStatus !== "paid" || attempt.doc.paymentStatus !== "paid") {
       throw new CmsError("Paid order not found.", "NOT_FOUND");
     }
     const state = fulfillmentState.parse(order.doc.fulfillmentStatus);
@@ -241,6 +294,7 @@ export async function retryFulfillment(id: string) {
       { ...order.doc, fulfillmentStatus: "ready" },
       writeOptions(revision.parse(order.doc._revision)),
     );
+    await resolvePaidStockException(tx, id);
     await commitDocument(
       attempts,
       id,
@@ -279,9 +333,12 @@ export async function getCheckoutStatus(
     }
     const { paymentStatus } = readReservation(attempt.doc);
     const order = paymentStatus === "paid" ? await tx.getDocument(orders, id) : null;
+    const orderPaymentStatus = order
+      ? z.enum(["paid", "partially_refunded", "refunded"]).parse(order.doc.paymentStatus)
+      : null;
     return {
       checkoutId: id,
-      paymentStatus,
+      paymentStatus: orderPaymentStatus ?? paymentStatus,
       orderId: order?.id ?? null,
       fulfillmentStatus: order ? fulfillmentState.parse(order.doc.fulfillmentStatus) : null,
     };

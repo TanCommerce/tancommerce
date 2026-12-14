@@ -39,6 +39,15 @@ const quote = z.object({
     }),
   ),
 });
+const availableProvider = z.object({
+  id: z.string(),
+  label: z.string(),
+  currency: z.string(),
+  style: z.string(),
+  paymentMethods: z.array(z.string()),
+  features: z.array(z.string()),
+  marketplace: z.object({ timing: z.string(), feeBearer: z.string() }).nullable(),
+});
 const load = createServerFn({ method: "GET" }).handler(async () => {
   const response = await cmsCheckoutRequest(getRequest(), "tancommerceGetCheckoutQuote", {});
   const body: unknown = await response.json();
@@ -80,6 +89,10 @@ function Checkout() {
   const [notice, setNotice] = useState("");
   const [confirmedId, setConfirmedId] = useState<string>();
   const [email, setEmail] = useState("");
+  const [paymentProviders, setPaymentProviders] = useState<
+    Array<z.infer<typeof availableProvider>>
+  >([]);
+  const [selectedProvider, setSelectedProvider] = useState("");
   if (!review) {
     return (
       <StoreShell>
@@ -102,6 +115,20 @@ function Checkout() {
     );
   }
   const money = (amount: number, currency = review.currency) => formatMoney({ amount, currency });
+  async function startPayment(checkoutId: string, providerId?: string) {
+    const payment = providerId
+      ? await checkoutCommand(
+          "tancommerceStartProviderCheckout",
+          { checkoutId, customerEmail: email.trim(), providerId },
+          z.object({ url: z.url() }),
+        )
+      : await checkoutCommand(
+          "tancommerceStartCheckout",
+          { checkoutId, customerEmail: email.trim() },
+          z.object({ url: z.url() }),
+        );
+    window.location.assign(payment.url);
+  }
   async function submit() {
     if (!review) {
       return;
@@ -128,12 +155,34 @@ function Checkout() {
       retry.current = { ...request, checkoutId };
       saveCheckoutBookmark(retry.current);
       setConfirmedId(checkoutId);
-      const payment = await checkoutCommand(
-        "tancommerceStartCheckout",
-        { checkoutId, customerEmail: email.trim() },
-        z.object({ url: z.url() }),
+      if (selectedProvider && paymentProviders.length > 1) {
+        await startPayment(checkoutId, selectedProvider);
+        return;
+      }
+      const response = await fetch(
+        "/api/cms/v1/ops/tancommerceListPaymentProviders?input=" +
+          encodeURIComponent(JSON.stringify({ checkoutId })),
+        { headers: { accept: "application/json" } },
       );
-      window.location.assign(payment.url);
+      if (response.status === 404) {
+        // Older hosts and the default starter configuration use native Stripe checkout.
+        await startPayment(checkoutId);
+        return;
+      }
+      const body: unknown = await response.json();
+      if (!response.ok) {
+        throw new CheckoutRequestError("Available payment methods could not be loaded.");
+      }
+      const result = z.object({ result: z.array(availableProvider) }).safeParse(body).data?.result;
+      if (!result?.length) {
+        throw new CheckoutRequestError("No payment method is available for this order.");
+      }
+      if (result.length === 1) {
+        await startPayment(checkoutId, result[0].id);
+        return;
+      }
+      setPaymentProviders(result);
+      setSelectedProvider(result[0].id);
     } catch (error) {
       if (error instanceof CheckoutRequestError && error.reason === "RESERVATION_EXPIRED") {
         retry.current = undefined;
@@ -265,9 +314,30 @@ function Checkout() {
                 onChange={(event) => setEmail(event.currentTarget.value)}
               />
               <FieldDescription id="checkout-email-description">
-                This email will be prefilled on the secure Stripe checkout.
+                This email will be prefilled on the secure payment page.
               </FieldDescription>
             </Field>
+            {paymentProviders.length > 1 && (
+              <Field>
+                <FieldLabel htmlFor="checkout-payment-provider">Payment method</FieldLabel>
+                <select
+                  id="checkout-payment-provider"
+                  name="paymentProvider"
+                  value={selectedProvider}
+                  onChange={(event) => setSelectedProvider(event.currentTarget.value)}
+                  className="min-h-10 rounded-md border border-input bg-background px-3"
+                >
+                  {paymentProviders.map((provider) => (
+                    <option key={provider.id} value={provider.id}>
+                      {provider.label}
+                    </option>
+                  ))}
+                </select>
+                <FieldDescription>
+                  Payment methods are selected by the store and depend on your order currency.
+                </FieldDescription>
+              </Field>
+            )}
           </FieldGroup>
           <div className="flex flex-wrap gap-3">
             <Button
@@ -275,7 +345,11 @@ function Checkout() {
               disabled={busy}
               data-agent-confirm="Starts payment for this order"
             >
-              {busy ? "Preparing checkout…" : "Confirm and pay with Stripe"}
+              {busy
+                ? "Preparing checkout…"
+                : paymentProviders.length > 1
+                  ? "Pay with selected method"
+                  : "Continue to secure payment"}
             </Button>
             <Button
               variant="outline"

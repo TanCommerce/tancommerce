@@ -502,12 +502,16 @@ try {
         "edit",
       );
       assert.equal(staffOrder.status, 200);
-      assert.equal((await staffOrder.json()).result?.id, "privacy-order-probe");
+      assert.equal(
+        (await staffOrder.json()).result,
+        null,
+        "Private orders stay hidden from generic CMS reads",
+      );
       const staffOrderList = await operation("list", staff, { collection: "order" }, "GET", "edit");
-      assert.ok(
-        (await staffOrderList.json()).result.items.some(
-          (item) => item.id === "privacy-order-probe",
-        ),
+      assert.deepEqual(
+        (await staffOrderList.json()).result.items,
+        [],
+        "Private orders stay hidden from generic CMS lists",
       );
       const editorRecovery = await operation(
         "tancommerceListCheckoutRecovery",

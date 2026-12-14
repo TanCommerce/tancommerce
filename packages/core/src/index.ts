@@ -24,7 +24,14 @@
  */
 
 import { definePlugin } from "@tanstack/cms-core";
-import { cartCollection, checkoutAttemptCollection } from "./collections/index.ts";
+import {
+  cartCollection,
+  checkoutAttemptCollection,
+  marketplacePolicyCollection,
+  marketplaceSellerCollection,
+  marketplaceAuditCollection,
+  marketplaceAuditHoldCollection,
+} from "./collections/index.ts";
 import type { GuestOrderRecoveryOptions, TanCommerceOptions } from "./types.ts";
 import {
   createTancommerceDefinition,
@@ -32,16 +39,77 @@ import {
   TANCOMMERCE_PLUGIN_NAME,
 } from "./plugin/definition.ts";
 import { createTancommerceRuntime } from "./plugin/runtime.ts";
+import type { createScopedPaymentProviderRegistry } from "./payment-provider/registry.ts";
+import type { processPaystackMarketplaceRefund as processPaystackRefund } from "./marketplace-refund-dispatch.ts";
+import type { recoverPaystackMarketplaceRefunds as recoverPaystackRefunds } from "./marketplace-refund-dispatch.ts";
+import type { processFlutterwaveMarketplaceRefund as processFlutterwaveRefund } from "./marketplace-refund-dispatch.ts";
+import type { recoverFlutterwaveMarketplaceRefunds as recoverFlutterwaveRefunds } from "./marketplace-refund-dispatch.ts";
+import type { recoverMarketplaceRefundNotices as recoverRefundNotices } from "./marketplace-refund-dispatch.ts";
+import type { processMarketplaceRefundNotice as processRefundNotice } from "./marketplace-refund-dispatch.ts";
+import type { PaystackDisputeReader } from "./marketplace-disputes.ts";
+import type { recoverMarketplaceDisputeAlerts as recoverDisputeAlerts } from "./marketplace-disputes.ts";
+import type { processPaystackMarketplaceDisputeEvent as processPaystackDispute } from "./marketplace-disputes.ts";
+import type { recoverPaymentExceptionNotifications as recoverPaymentAlerts } from "./payment-exception.ts";
+import type { PaymentProviderScope, WebhookVerifyInput } from "./payment-provider/types.ts";
+import type { reconcileProviderCheckout } from "./provider-checkout-settlement.ts";
+import type { claimStripeSellerMovement } from "./marketplace-stripe-movement.ts";
+import type {
+  FlutterwaveMarketplaceTransferAdapter,
+  FlutterwaveSellerSubjectResolver,
+  recoverFlutterwaveMarketplaceOrders as recoverFlutterwaveMovements,
+} from "./marketplace-flutterwave-movement.ts";
 
 export function tancommerce(options: TanCommerceOptions = {}) {
   const definition =
     options.definition ??
     (options.id ? createTancommerceDefinition({ id: options.id }) : tancommerceDefinition);
   const hasCart = definition.collections?.some(({ name }) => name === cartCollection.name) ?? false;
+  const marketplacePolicyCollections = new Set(
+    definition.collections?.map(({ name }) => name) ?? [],
+  );
   if (hasCart !== Boolean(options.resolveCartOwner)) {
     throw new Error(
       "Enable cart in the TanCommerce definition and provide resolveCartOwner together.",
     );
+  }
+  if (
+    options.marketplace?.policyManagement &&
+    (!marketplacePolicyCollections.has(marketplacePolicyCollection.name) ||
+      !marketplacePolicyCollections.has(marketplaceSellerCollection.name) ||
+      !marketplacePolicyCollections.has(marketplaceAuditCollection.name))
+  ) {
+    throw new Error(
+      "Marketplace policy management requires its private policy, seller, and audit collections.",
+    );
+  }
+  if (
+    options.marketplaceAudit &&
+    (!marketplacePolicyCollections.has(marketplaceAuditCollection.name) ||
+      !marketplacePolicyCollections.has(marketplaceAuditHoldCollection.name))
+  ) {
+    throw new Error(
+      "Marketplace audit operations require the private marketplace audit collections.",
+    );
+  }
+  if (
+    options.marketplaceAudit &&
+    options.marketplace?.policyManagement &&
+    options.marketplaceAudit.marketplaceId !== options.marketplace.policyManagement.marketplaceId
+  ) {
+    throw new Error("Marketplace audit and policy configuration must use the same marketplace ID.");
+  }
+  if (
+    (options.marketplace ||
+      options.marketplaceAudit ||
+      options.marketplaceFulfillment ||
+      options.marketplaceRefund ||
+      options.marketplaceRecovery ||
+      options.marketplaceOnboarding ||
+      options.marketplaceSellerView ||
+      options.stripeMarketplace) &&
+    !marketplacePolicyCollections.has(marketplaceAuditCollection.name)
+  ) {
+    throw new Error("Marketplace operations require the private marketplace audit collection.");
   }
   return definePlugin({
     definition,
@@ -55,8 +123,20 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         stripeCheckout: options.stripeCheckout,
         resolveShopperKind: options.resolveShopperKind,
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
+        authorizeGlobalMarketplaceRecovery: options.authorizeGlobalMarketplaceRecovery,
         guestOrderRecovery: options.guestOrderRecovery,
         validationExtensions: options.validationExtensions,
+        marketplace: options.marketplace,
+        marketplaceAudit: options.marketplaceAudit,
+        marketplaceFulfillment: options.marketplaceFulfillment,
+        marketplaceRefund: options.marketplaceRefund,
+        paymentException: options.paymentException,
+        marketplaceRecovery: options.marketplaceRecovery,
+        marketplaceSellerView: options.marketplaceSellerView,
+        marketplaceOnboarding: options.marketplaceOnboarding,
+        stripeMarketplace: options.stripeMarketplace,
+        providerCheckout: options.providerCheckout,
+        providerConnectionChecks: options.providerConnectionChecks,
       },
     ),
   });
@@ -66,10 +146,287 @@ export { createTancommerceDefinition, tancommerceDefinition, TANCOMMERCE_PLUGIN_
 
 export { createTancommerceRuntime };
 
+export type StripeWebhookOptions = {
+  /** Host-owned admission control; identify callers using trusted network context. */
+  admit?: (
+    request: Request,
+  ) =>
+    | { allowed: boolean; retryAfterSeconds?: number }
+    | Promise<{ allowed: boolean; retryAfterSeconds?: number }>;
+};
+
+export type ProviderEventInput = WebhookVerifyInput & {
+  /** Registry and scope must come from trusted server configuration. */
+  registry: ReturnType<typeof createScopedPaymentProviderRegistry>;
+  scope: PaymentProviderScope;
+  providerId: string;
+};
+
+export type ProviderEventResult =
+  | { status: "invalid" | "too_large" }
+  | { status: "recorded"; eventId: string; duplicate: boolean };
+
+/** All configuration, including the verifier, must be supplied by the host server. */
+export type ProviderPaymentWebhookOptions = {
+  registry: ReturnType<typeof createScopedPaymentProviderRegistry>;
+  scope: PaymentProviderScope;
+  providerId: string;
+  signatureHeaderName: string;
+  secret: string;
+  eventTypes: ReadonlyArray<string>;
+  verify: Parameters<typeof reconcileProviderCheckout>[0]["verify"];
+  retryAfterMs?: number;
+  disputeReader?: PaystackDisputeReader;
+  admit?: StripeWebhookOptions["admit"];
+};
+
+/** Mount on a server route with the original, unmodified request body. */
+export async function handleProviderPaymentWebhook(
+  request: Request,
+  options: ProviderPaymentWebhookOptions,
+): Promise<Response> {
+  const { handleProviderPaymentWebhook } = await import("./provider-payment-webhook.ts");
+  return handleProviderPaymentWebhook(request, options);
+}
+
+/** Run periodically from a trusted server scheduler, paging until nextCursor is null. */
+export async function recoverProviderPaymentEvents(
+  options: Pick<
+    ProviderPaymentWebhookOptions,
+    "scope" | "providerId" | "eventTypes" | "verify" | "retryAfterMs" | "disputeReader"
+  > & {
+    cursor?: string;
+    limit?: number;
+  },
+) {
+  const { listProviderEventWork } = await import("./provider-event-work.ts");
+  const { processProviderEvent } = await import("./provider-payment-recovery.ts");
+  const page = await listProviderEventWork(options);
+  const items = [];
+  for (const event of page.items) {
+    let status: Awaited<ReturnType<typeof processProviderEvent>> | "error";
+    try {
+      status = await processProviderEvent({ ...options, eventId: event.eventId });
+    } catch {
+      status = "error";
+    }
+    items.push({ eventId: event.eventId, status });
+  }
+  return { items, nextCursor: page.nextCursor };
+}
+
+/** Invoke from a trusted server scheduler, with seller identities resolved and locked by the host. */
+export async function processStripeMarketplaceSellerMovement(
+  input: Parameters<typeof claimStripeSellerMovement>[0],
+) {
+  const { processStripeMarketplaceSellerMovement } =
+    await import("./marketplace-stripe-movement.ts");
+  return processStripeMarketplaceSellerMovement(input);
+}
+
+/** Trusted server worker: refresh the capability of a seller-bound Stripe account. */
+export async function refreshStripeMarketplaceSellerCapability(input: {
+  scope: PaymentProviderScope;
+  sellerId: string;
+  sellerSubject: string;
+  currency: string;
+}) {
+  const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!secretKey) {
+    return { status: "invalid" as const };
+  }
+  const { refreshStripeSellerCapability } = await import("./marketplace-onboarding.ts");
+  return refreshStripeSellerCapability({ ...input, providerId: "stripe", secretKey });
+}
+
+/** Trusted worker: bind a Paystack subaccount capability observation to its verified seller. */
+export async function refreshPaystackMarketplaceSellerCapability(input: {
+  scope: PaymentProviderScope;
+  sellerId: string;
+  sellerSubject: string;
+  currency: string;
+  inspect: (value: {
+    scope: PaymentProviderScope;
+    subaccount: string;
+    currency: string;
+  }) => Promise<{ status: "active" | "inactive" | "unverified" | "unavailable" }>;
+}) {
+  const { refreshPaystackSellerCapability } = await import("./marketplace-onboarding.ts");
+  return refreshPaystackSellerCapability({ ...input, providerId: "paystack" });
+}
+
+/** Trusted host verifier records fresh v4 recipient eligibility for a seller association. */
+export async function refreshFlutterwaveMarketplaceSellerCapability(input: {
+  scope: PaymentProviderScope;
+  sellerId: string;
+  sellerSubject: string;
+  currency: string;
+  inspect: (value: {
+    scope: PaymentProviderScope;
+    recipientId: string;
+    sellerId: string;
+    currency: string;
+  }) => Promise<boolean>;
+}) {
+  const { refreshFlutterwaveSellerCapability } = await import("./marketplace-onboarding.ts");
+  return refreshFlutterwaveSellerCapability({ ...input, providerId: "flutterwave" });
+}
+
+/** Trusted worker processes and reconciles only frozen Flutterwave fulfillment-time seller payouts. */
+export async function processFlutterwaveMarketplaceOrder(input: {
+  orderId: string;
+  adapter: FlutterwaveMarketplaceTransferAdapter;
+  resolveSellerSubject: FlutterwaveSellerSubjectResolver;
+}) {
+  const { processFlutterwaveMarketplaceOrder } =
+    await import("./marketplace-flutterwave-movement.ts");
+  return processFlutterwaveMarketplaceOrder(input);
+}
+
+/** Page Flutterwave fulfillment-time seller payouts from a trusted host scheduler. */
+export async function recoverFlutterwaveMarketplaceOrders(
+  input: Parameters<typeof recoverFlutterwaveMovements>[0],
+) {
+  const { recoverFlutterwaveMarketplaceOrders } =
+    await import("./marketplace-flutterwave-movement.ts");
+  return recoverFlutterwaveMarketplaceOrders(input);
+}
+
+/** Process all frozen seller shares for a paid order from a trusted server scheduler. */
+export async function processStripeMarketplaceOrder(
+  input: Omit<Parameters<typeof claimStripeSellerMovement>[0], "sellerId">,
+) {
+  const { processStripeMarketplaceOrder } = await import("./marketplace-stripe-movement.ts");
+  return processStripeMarketplaceOrder(input);
+}
+
+/** Process an already-authorized refund from a trusted server worker. */
+export async function processStripeMarketplaceRefund(input: {
+  orderId: string;
+  requestId: string;
+  scope: PaymentProviderScope;
+}) {
+  const { processStripeMarketplaceRefund } = await import("./marketplace-refund-dispatch.ts");
+  return processStripeMarketplaceRefund(input);
+}
+
+/** Process a staff-authorized Paystack marketplace refund from a trusted server worker. */
+export async function processPaystackMarketplaceRefund(
+  input: Parameters<typeof processPaystackRefund>[0],
+) {
+  const { processPaystackMarketplaceRefund } = await import("./marketplace-refund-dispatch.ts");
+  return processPaystackMarketplaceRefund(input);
+}
+
+/** Page Paystack refund reservations for a trusted server scheduler. */
+export async function recoverPaystackMarketplaceRefunds(
+  input: Parameters<typeof recoverPaystackRefunds>[0],
+) {
+  const { recoverPaystackMarketplaceRefunds } = await import("./marketplace-refund-dispatch.ts");
+  return recoverPaystackMarketplaceRefunds(input);
+}
+
+/** Process a staff-authorized Flutterwave marketplace refund from a trusted server worker. */
+export async function processFlutterwaveMarketplaceRefund(
+  input: Parameters<typeof processFlutterwaveRefund>[0],
+) {
+  const { processFlutterwaveMarketplaceRefund } = await import("./marketplace-refund-dispatch.ts");
+  return processFlutterwaveMarketplaceRefund(input);
+}
+
+/** Page Flutterwave refund reservations for a trusted server scheduler. */
+export async function recoverFlutterwaveMarketplaceRefunds(
+  input: Parameters<typeof recoverFlutterwaveRefunds>[0],
+) {
+  const { recoverFlutterwaveMarketplaceRefunds } = await import("./marketplace-refund-dispatch.ts");
+  return recoverFlutterwaveMarketplaceRefunds(input);
+}
+
+/** Trusted host scheduler for configured dispute alerts; follow the cursor and restart each cycle. */
+export async function recoverMarketplaceDisputeAlerts(
+  input: Parameters<typeof recoverDisputeAlerts>[0],
+) {
+  const { recoverMarketplaceDisputeAlerts } = await import("./marketplace-disputes.ts");
+  return recoverMarketplaceDisputeAlerts(input);
+}
+
+/** Process a signed dispute delivery with account-bound Paystack readback. */
+export async function processPaystackMarketplaceDisputeEvent(
+  input: Parameters<typeof processPaystackDispute>[0],
+) {
+  const { processPaystackMarketplaceDisputeEvent } = await import("./marketplace-disputes.ts");
+  return processPaystackMarketplaceDisputeEvent(input);
+}
+
+/** Deliver a requested confirmed-refund notice through an idempotent host channel. */
+export async function processMarketplaceRefundNotice(
+  input: Parameters<typeof processRefundNotice>[0],
+) {
+  const { processMarketplaceRefundNotice } = await import("./marketplace-refund-dispatch.ts");
+  return processMarketplaceRefundNotice(input);
+}
+
+/** Page requested refund notices for a trusted host scheduler. */
+export async function recoverMarketplaceRefundNotices(
+  input: Parameters<typeof recoverRefundNotices>[0],
+) {
+  const { recoverMarketplaceRefundNotices } = await import("./marketplace-refund-dispatch.ts");
+  return recoverMarketplaceRefundNotices(input);
+}
+
+/** Run scheduled marketplace audit retention from a trusted host worker. */
+export async function runMarketplaceAuditRetention(input: {
+  marketplaceId: string;
+  retentionDays?: number;
+  now?: number;
+  batchSize?: number;
+}) {
+  const { runMarketplaceAuditRetention } = await import("./marketplace-audit.ts");
+  return runMarketplaceAuditRetention(input);
+}
+
+/** Trusted host scheduler: page private payment alerts and deliver through an idempotent channel. */
+export async function recoverPaymentExceptionNotifications(
+  input: Parameters<typeof recoverPaymentAlerts>[0],
+) {
+  const { recoverPaymentExceptionNotifications } = await import("./payment-exception.ts");
+  return recoverPaymentExceptionNotifications(input);
+}
+
+/** Page reserved marketplace refunds from a trusted host scheduler. */
+export async function recoverStripeMarketplaceRefunds(input: {
+  scope: PaymentProviderScope;
+  cursor?: { ledgerId: string; offset: number };
+  limit?: number;
+}) {
+  const { recoverStripeMarketplaceRefunds } = await import("./marketplace-refund-dispatch.ts");
+  return recoverStripeMarketplaceRefunds(input);
+}
+
+/** Periodically page paid orders from a trusted scheduler, restarting after the last page. */
+export async function recoverStripeMarketplaceOrders(
+  input: Omit<Parameters<typeof claimStripeSellerMovement>[0], "orderId" | "sellerId"> & {
+    cursor?: string;
+    limit?: number;
+  },
+) {
+  const { recoverStripeMarketplaceOrders } = await import("./marketplace-stripe-movement.ts");
+  return recoverStripeMarketplaceOrders(input);
+}
+
+/** Records verified event identity only; hosts must not acknowledge before recovery is wired. */
+export async function ingestProviderEvent(input: ProviderEventInput): Promise<ProviderEventResult> {
+  const { ingestProviderEvent } = await import("./provider-event.ts");
+  return ingestProviderEvent(input);
+}
+
 /** Mount on a server route that forwards the original Stripe request body. */
-export async function handleStripeCheckoutWebhook(request: Request): Promise<Response> {
+export async function handleStripeCheckoutWebhook(
+  request: Request,
+  options?: StripeWebhookOptions,
+): Promise<Response> {
   const { handleStripeCheckoutWebhook } = await import("./stripe-webhook.ts");
-  return handleStripeCheckoutWebhook(request);
+  return handleStripeCheckoutWebhook(request, options);
 }
 
 export async function handleGuestOrderRecovery(
@@ -111,6 +468,24 @@ export type {
   CommerceValidationExtension,
   ConfirmedCheckout,
   GuestOrderRecoveryOptions,
+  MarketplaceCheckoutConfig,
+  MarketplaceAuditConfig,
+  MarketplacePolicy,
+  MarketplacePolicyManagementConfig,
+  MarketplacePolicyValues,
+  MarketplaceSeller,
+  MarketplaceSellerProviderAccount,
+  MarketplaceFulfillmentConfig,
+  MarketplaceRefundConfig,
+  PaymentExceptionConfig,
+  MarketplaceRecoveryConfig,
+  MarketplaceSellerViewConfig,
+  MarketplaceRefundSelection,
+  MarketplaceOnboardingConfig,
+  StripeMarketplaceOptions,
+  ProviderCheckoutOptions,
+  ProviderCheckoutRouteOptions,
+  ProviderConnectionChecksConfig,
   OrderStatus,
   PaymentStatus,
   ProductType,
@@ -121,18 +496,26 @@ export type {
 } from "./types.ts";
 
 export type { MailAdapter, MailAdapterFactory, MailMessage } from "./mail.ts";
+export type { FlutterwaveMarketplaceTransferAdapter } from "./marketplace-flutterwave-movement.ts";
 export { getMailAdapter, noopMailAdapter, sendMail, setMailAdapter } from "./mail.ts";
 
 export type {
   ChargeInput,
   ChargeResult,
+  CheckoutFeature,
+  CheckoutRequirements,
+  CheckoutSupport,
   HostedCheckoutInput,
+  HostedCheckoutAttemptOutcome,
   HostedCheckoutResult,
   PaymentProvider,
   PaymentProviderCapabilities,
   PaymentProviderId,
+  PaymentProviderScope,
+  MarketplaceRoutingRequirement,
   RefundInput,
   RefundResult,
+  ScopedPaymentProvider,
   WebhookEvent,
   WebhookVerifyInput,
 } from "./payment-provider/types.ts";

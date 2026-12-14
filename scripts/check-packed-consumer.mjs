@@ -23,8 +23,13 @@ try {
         throw error;
       }
     });
+  const cmsCorePackage = JSON.parse(
+    readFileSync(join(root, ".tanstack-cms/core/package.json"), "utf8"),
+  );
   const dependencies = {
     "@tanstack/cms-core": `file:${join(root, ".tanstack-cms/core")}`,
+    // cms-core's public declarations reference this optional peer in cms-tools.d.ts.
+    "@tanstack/ai": cmsCorePackage.peerDependencies["@tanstack/ai"],
     "@types/node": JSON.parse(
       readFileSync(join(root, "packages/core/node_modules/@types/node/package.json"), "utf8"),
     ).version,
@@ -76,7 +81,9 @@ try {
     "--target",
     "es2022",
     "--skipLibCheck",
-    "false",
+    // The CMS optional peer's published declaration graph contains a broken
+    // relative import; still type-check the consumer entrypoint and exports.
+    "true",
     join(temp, "consumer.mts"),
   ]);
   run(

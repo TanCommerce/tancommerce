@@ -36,10 +36,54 @@ The starter uses PGlite when `DATABASE_URL` is unset. For a hosted store, set
 direct connection for schema migrations. The starter will use the CMS PostgreSQL
 adapter. Retain the host's shopper identity resolver and configure CMS staff authentication.
 
-This checkout is single-tenant and supports platform-owned sales. Tenant and seller isolation,
-seller payment allocation, transfers, and refunds need dedicated implementation and verification
-before a multi-tenant or marketplace host uses them. Future coverage must bind the tenant scope
-across shopper and staff sessions, CMS operations, storage, webhooks, recovery, and audit records.
+By default, this demo app uses platform-owned Stripe checkout. A host can pass server-only
+`providerCheckout` routes to `createStorefrontCms`; the checkout then lists only eligible configured
+routes for the shopper's confirmed checkout and lets the shopper choose when more than one applies.
+The public list contains provider labels and capabilities, never connected account references.
+Stripe Connect marketplace transfers and the opt-in Paystack payment-time split path use their
+separate marketplace configuration and workers. Provider choice, account credentials, seller
+ownership proof and notification channels must remain server-selected. `createStorefrontCms` accepts
+host-owned marketplace policy, seller onboarding/view, fulfillment, refund, recovery, audit access,
+Stripe Connect, and payment-exception callbacks as server-only options; each exposed operation still requires its
+configured host authorization. Add `marketplace.policyManagement` to the host-owned `marketplace`
+option to expose `/admin/marketplace-policy`; configure an explicit initial policy, a grant callback
+for each policy/seller action, and a resolver that binds each seller ID to a digest of its
+host-verified identity. That page edits policy for future quotes and leaves confirmed allocations
+unchanged. The generic seller update operation manages active/restricted status and an optional
+commission override, including explicit zero; hosts still supply seller selection and account
+onboarding through their verified callbacks. See the provider-specific READMEs and core README for
+callback and operation contracts. Flutterwave v4 supports an opt-in single-merchant redirect. Core
+also provides an explicitly configured fulfillment-time transfer path for exactly two sellers,
+using a durable worker and host callbacks that verify seller-owned recipients, the sender account
+and funding, payment, and fulfillment. It never performs checkout splits. The starter does not
+configure this path by default, and provider-backed acceptance remains open until the same v4
+sandbox account proves seller ownership, payout and recovery. When
+`marketplaceSellerView.resolveSellerId` is configured to derive the seller from the authenticated
+session, the starter renders `/seller/orders` from the seller-scoped CMS operation; the browser never
+submits a seller ID. The resolver is re-run by the core operation, and optional submitted IDs must
+match it; order reads still apply the host's per-order grant inside the storage transaction. Seller
+onboarding and a broader marketplace staff console remain host-specific, so hosts must compose those
+other seller administration surfaces from verified identity and public CMS UI primitives. Hosts can wire read-only credential
+probes through `providerConnectionChecks`; each provider requires an explicit staff authorization
+callback. Authorized staff can run configured checks at `/admin/payment-providers`. Real-provider
+acceptance requires the corresponding sandbox accounts. With `marketplaceRecovery` and its target
+discovery/authorization callbacks configured, staff can use `/admin/marketplace-recovery` to review
+and retry only in-scope marketplace payment and fulfillment recovery targets.
+
+The starter uses the public `AdminShell` for staff routes and its storefront shell for seller routes.
+The pinned CMS UI package has no marketplace seller-order or recovery-table primitive, so those views
+use semantic HTML tables/lists and native links, buttons, and labels. Provider diagnostics, marketplace
+recovery, and seller-order screens cover allowed and denied rendering; status messages are textual,
+and retry controls are keyboard-focusable with checkout-specific accessible names.
+
+`createStorefrontCms` also accepts server-only `providerWebhooks` for Paystack and Flutterwave.
+These mount `POST /api/paystack/webhook` and `POST /api/flutterwave/webhook`; an unconfigured route
+returns `503`. Each config must bind the exact provider registry, marketplace/account scope,
+environment, signing secret, accepted event types and independent payment verifier. The shared core
+handler preserves raw bytes, enforces its body limit, supports host admission control, and only
+acknowledges a verified and settled event. Schedule `recoverProviderPaymentEvents` for each scope
+to recover deliveries that were unavailable or early. Keep each webhook secret in server config;
+never bypass signature verification or trust the event body as payment proof.
 
 Copy the example file, fill in the values, and export them before starting the app.
 From the workspace root:
@@ -53,7 +97,10 @@ set +a
 ```
 
 The `.env` file is ignored by Git. Start the app from the same shell so the server receives the
-variables; the example file itself does not configure Stripe.
+variables. These entries do not auto-enable a provider: build account-scoped server adapters and
+pass them through the host's `providerCheckout`, provider connection and webhook configuration.
+Flutterwave v4 requires the OAuth client ID and client secret below; the v3 `FLUTTERWAVE_SECRET_KEY`
+is not a v4 credential.
 
 | Variable                     | Purpose                                                                                          |
 | ---------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -63,6 +110,11 @@ variables; the example file itself does not configure Stripe.
 | `TANCOMMERCE_SHOPPER_SECRET` | Stable, randomly generated server secret of at least 32 characters for signed guest sessions.    |
 | `STRIPE_SECRET_KEY`          | Stripe server key for the platform account. Use a test key for verification.                     |
 | `STRIPE_WEBHOOK_SECRET`      | Signing secret for the same Stripe account's destination at `/api/stripe/webhook`.               |
+| `PAYSTACK_SECRET_KEY`        | Paystack server key for the configured account and environment. Use a test key for verification. |
+| `PAYSTACK_WEBHOOK_SECRET`    | Signing secret for the same Paystack account's `/api/paystack/webhook` destination.              |
+| `FLUTTERWAVE_CLIENT_ID`      | Flutterwave v4 OAuth client ID for the configured account and environment.                       |
+| `FLUTTERWAVE_CLIENT_SECRET`  | Flutterwave v4 OAuth client secret; keep it server-only.                                         |
+| `FLUTTERWAVE_WEBHOOK_SECRET` | Secret used to verify the exact raw-body v4 webhook signature.                                   |
 | `TANCOMMERCE_RECOVERY_KEY`   | Separate stable, randomly generated server secret of at least 32 characters for guest recovery.  |
 
 Subscribe the Stripe destination to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `checkout.session.expired`. After adding an item, review the server-priced total at `/checkout`. The Stripe return opens the persisted status at `/checkout/result`, where the owner can explicitly cancel an unpaid session.
@@ -77,6 +129,32 @@ setMailAdapter(mailAdapter);
 ```
 
 The adapter sends to the address verified by Stripe. Use an inbox-capturing adapter for local tests. See the [checkout smoke test](https://github.com/TanCommerce/tancommerce/blob/main/packages/create/scripts/smoke.mjs) for replay, stock, and recovery scenarios.
+
+### Local Paystack checkout acceptance
+
+The `packages/starter/scripts/paystack-acceptance-local.mts` runner uses the test credentials in
+`packages/starter/.env`, starts its webhook handler on loopback port `5176`, and creates one NGN
+100.00 hosted test checkout. It needs an HTTPS tunnel forwarding to that port. Set the tunnel's
+origin as `PAYSTACK_TUNNEL_ORIGIN` and configure the Paystack test webhook destination as
+`<origin>/api/paystack/webhook` before starting the runner.
+
+Create a private local directory for the route token, checkout state, cookie, and isolated PGlite
+data, then run the script from the workspace root:
+
+```bash
+export PAYSTACK_ACCEPTANCE_DIR="$(mktemp -d)"
+chmod 700 "$PAYSTACK_ACCEPTANCE_DIR"
+openssl rand -hex 24 > "$PAYSTACK_ACCEPTANCE_DIR/route-token"
+chmod 600 "$PAYSTACK_ACCEPTANCE_DIR/route-token"
+export PAYSTACK_TUNNEL_ORIGIN="https://your-test-tunnel.example"
+node packages/starter/scripts/paystack-acceptance-local.mts
+```
+
+The runner refuses a non-test API key and requires a `whsec_` webhook signing secret. It verifies
+the integration scope from Paystack account readbacks and polls the persisted order status after
+payment. This one-item checkout does not establish seller split or payout acceptance; keep those
+claims gated until same-account two-seller checkout, notification, payout, refund, and recovery
+scenarios have passed with eligible test sellers.
 
 For an app outside the monorepo, use the [scaffold CLI](../create/README.md).
 The CLI's default template is catalog-only. Use `--checkout` with the published creator alpha for checkout, or select a local candidate tarball. The [candidate instructions](../create/README.md#local-checkout-candidate)

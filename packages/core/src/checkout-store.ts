@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { CmsError } from "@tanstack/cms-core";
+import { CmsError, getCmsConfig, isCollectionReadOnly } from "@tanstack/cms-core";
 import { commitDocument, getStorage, systemContext } from "@tanstack/cms-core/server";
+import type { StorageAdapter } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { cartId, readOwnedCart } from "./cart-store.ts";
 import { checkoutAdjustmentsSchema, priceCheckoutCart } from "./checkout-quote.ts";
@@ -16,12 +17,16 @@ import type { CheckoutQuote, ConfirmedCheckout } from "./types.ts";
 const context = systemContext("reserve stock for a verified TanCommerce shopper");
 const reservationDuration = 15 * 60 * 1000;
 const collection = checkoutAttemptCollection.name;
+const uniqueChecks = new WeakMap<StorageAdapter, { fingerprint: string; ready: Promise<void> }>();
 const reservationSchema = z.object({
   cartKey: z.string(),
   expiresAt: z.int().positive(),
   paymentStatus: z.enum(["pending", "paid", "failed", "expired"]).default("pending"),
   reservationState: z.enum(["held", "released", "consumed"]).default("held"),
-  shopperKind: z.enum(["guest", "account"]).optional(),
+  shopperKind: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(["guest", "account"]).optional(),
+  ),
   quote: z.object({
     version: z.hash("sha256"),
     currency: z.enum(catalogCurrencies),
@@ -74,6 +79,50 @@ export async function getCheckoutStorage() {
       "Configure writable CMS Postgres storage with atomic transactions and document locking for checkout.",
       "NOT_CONFIGURED",
     );
+  }
+  if (!storage.ensureUniqueIndexes) {
+    throw new CmsError(
+      "Configure checkout storage with database-enforced unique indexes.",
+      "NOT_CONFIGURED",
+    );
+  }
+  // Pass all writable CMS unique fields: the public adapter API reconciles its full index set.
+  const specs = Object.values(getCmsConfig().collections)
+    .filter((entry) => !isCollectionReadOnly(entry))
+    .flatMap((entry) =>
+      entry.fields
+        .filter((field) => field.unique)
+        .map((field) => ({
+          collection: entry.name,
+          field: field.name,
+        })),
+    )
+    .sort((a, b) => a.collection.localeCompare(b.collection) || a.field.localeCompare(b.field));
+  const fingerprint = JSON.stringify(specs);
+  let check = uniqueChecks.get(storage);
+  if (!check || check.fingerprint !== fingerprint) {
+    const ensureUniqueIndexes = storage.ensureUniqueIndexes.bind(storage);
+    check = { fingerprint, ready: Promise.resolve().then(() => ensureUniqueIndexes(specs)) };
+    uniqueChecks.set(storage, check);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      check.ready,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error("Unique index readiness timed out")), 10_000);
+      }),
+    ]);
+  } catch {
+    if (uniqueChecks.get(storage) === check) {
+      uniqueChecks.delete(storage);
+    }
+    throw new CmsError(
+      "Checkout requires database-enforced unique indexes; check storage readiness and existing duplicates, then retry.",
+      "NOT_CONFIGURED",
+    );
+  } finally {
+    clearTimeout(timer);
   }
   return storage;
 }
@@ -130,7 +179,11 @@ export async function confirmCheckout(
     for (const extension of extensions) {
       await extension.lockForCheckout?.(tx);
     }
-    const { quote, inventory } = await priceCheckoutCart(name, owner, cart, pricing);
+    await pricing.marketplace?.lockForCheckout(tx);
+    const { quote, inventory, marketplaceAllocation } = await priceCheckoutCart(name, owner, cart, {
+      ...pricing,
+      transaction: tx,
+    });
     if (quote.version !== quoteVersion) {
       throw new CmsError("Your cart or its prices changed. Review the current quote.", "CONFLICT", {
         reason: "QUOTE_CHANGED",
@@ -185,6 +238,9 @@ export async function confirmCheckout(
 
     const expiresAt = now + reservationDuration;
     const attempt = { cartKey, expiresAt, variantIds, quote };
+    if (marketplaceAllocation) {
+      Object.assign(attempt, { marketplaceAllocation, marketplaceEnabled: true });
+    }
     if (shopperKind) {
       Object.assign(attempt, { shopperKind });
     }

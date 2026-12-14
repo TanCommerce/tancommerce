@@ -15,8 +15,20 @@ export function createTancommerceRuntime(cart?: {
   stripeCheckout?: StripeCheckoutOptions;
   resolveShopperKind?: TanCommerceOptions["resolveShopperKind"];
   authorizeCheckoutRecovery?: TanCommerceOptions["authorizeCheckoutRecovery"];
+  authorizeGlobalMarketplaceRecovery?: TanCommerceOptions["authorizeGlobalMarketplaceRecovery"];
   guestOrderRecovery?: TanCommerceOptions["guestOrderRecovery"];
   validationExtensions?: TanCommerceOptions["validationExtensions"];
+  marketplace?: TanCommerceOptions["marketplace"];
+  marketplaceAudit?: TanCommerceOptions["marketplaceAudit"];
+  marketplaceFulfillment?: TanCommerceOptions["marketplaceFulfillment"];
+  marketplaceRefund?: TanCommerceOptions["marketplaceRefund"];
+  paymentException?: TanCommerceOptions["paymentException"];
+  marketplaceRecovery?: TanCommerceOptions["marketplaceRecovery"];
+  marketplaceSellerView?: TanCommerceOptions["marketplaceSellerView"];
+  marketplaceOnboarding?: TanCommerceOptions["marketplaceOnboarding"];
+  stripeMarketplace?: TanCommerceOptions["stripeMarketplace"];
+  providerCheckout?: TanCommerceOptions["providerCheckout"];
+  providerConnectionChecks?: TanCommerceOptions["providerConnectionChecks"];
 }): CmsPluginRuntime {
   const recovery = cart?.guestOrderRecovery;
   return {

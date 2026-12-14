@@ -1,0 +1,2172 @@
+import { randomUUID } from "node:crypto";
+import {
+  commitDocument,
+  getAs,
+  getStorage,
+  listAs,
+  publicContext,
+} from "@tanstack/cms-core/server";
+import type { CmsOpContext } from "@tanstack/cms-core";
+import type { StorageOps } from "@tanstack/cms-core/storage";
+import { afterEach, expect, it, vi } from "vite-plus/test";
+import { z } from "zod";
+import { getCheckoutQuote } from "../src/checkout-quote.ts";
+import { createCartOps } from "../src/cart.ts";
+import {
+  processStripeMarketplaceOrder,
+  processStripeMarketplaceSellerMovement,
+  recoverStripeMarketplaceOrders,
+  refreshStripeMarketplaceSellerCapability,
+  processStripeMarketplaceRefund,
+  recoverStripeMarketplaceRefunds,
+} from "../src/index.ts";
+import { confirmCheckout } from "../src/checkout-store.ts";
+import {
+  beginSellerOnboarding,
+  bindStripeMarketplaceDestinations,
+  completeSellerOnboarding,
+  prepareStripeMarketplaceDestinations,
+  readStripeMarketplaceRouting,
+  refreshStripeSellerCapability,
+} from "../src/marketplace-onboarding.ts";
+import {
+  checkoutEvent,
+  context,
+  op,
+  origin,
+  owner,
+  otherShopper,
+  setItem,
+  staff,
+  stripeFixture,
+  stripeMarketplaceSubjects,
+  webhook,
+  webhookSecret,
+} from "./checkout-fixture.ts";
+import { startStripeMarketplaceCheckout } from "../src/checkout-start.ts";
+import {
+  recordMarketplaceFulfillment,
+  revokeMarketplaceFulfillment,
+} from "../src/marketplace-fulfillment.ts";
+import {
+  claimStripeSellerMovement,
+  dispatchClaimedStripeSellerMovement,
+  reconcileStripeSellerMovement,
+  recoverStripeSellerMovementClaim,
+} from "../src/marketplace-stripe-movement.ts";
+import { reserveMarketplaceRefund } from "../src/marketplace-refund-reservation.ts";
+import { marketplaceRecoveryOps } from "../src/marketplace-recovery-ops.ts";
+import { marketplaceSellerOrderOps } from "../src/marketplace-seller-order-ops.ts";
+import {
+  claimMarketplaceRefundDispatch,
+  dispatchClaimedStripeMarketplaceRefund,
+  markMarketplaceRefundUnknown,
+  reconcileStripeMarketplaceRefund,
+  recoverStripeMarketplaceRefundClaim,
+} from "../src/marketplace-refund-dispatch.ts";
+
+const scope = { marketplace: "market-a", account: "acct_platform", environment: "test" } as const;
+const sellerSubjects = [
+  { sellerId: "a", sellerSubject: "user-a" },
+  { sellerId: "b", sellerSubject: "user-b" },
+];
+afterEach(() => vi.unstubAllGlobals());
+
+async function setup() {
+  await setItem(owner, "sand", 1);
+  await setItem(owner, "slate", 1);
+  const pricing = {
+    request: new Request(origin),
+    marketplace: {
+      lockForCheckout: async () => {},
+      resolve: async () => ({
+        marketplaceId: "market-a",
+        policyRevision: "v1",
+        defaultCommissionBps: 3000,
+        feeBearer: "platform" as const,
+        routing: "fulfillment" as const,
+        lines: [
+          { variantId: "sand", sellerId: "a" },
+          { variantId: "slate", sellerId: "b" },
+        ],
+        discounts: [],
+      }),
+    },
+  };
+  const quote = await getCheckoutQuote("tancommerce", "shopper:first", pricing);
+  const attempt = await confirmCheckout(
+    "tancommerce",
+    "shopper:first",
+    quote.version,
+    randomUUID(),
+    pricing,
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (value: string | Request | URL) => {
+      const url = new URL(
+        typeof value === "string" ? value : "url" in value ? value.url : value.href,
+      );
+      if (url.pathname === "/v1/account") {
+        return Response.json({ id: "acct_platform", object: "account" });
+      }
+      const id = url.pathname.split("/").at(-1);
+      return Response.json({
+        id,
+        object: "v2.core.account",
+        livemode: false,
+        closed: false,
+        applied_configurations: ["recipient"],
+        identity: { country: "US" },
+        defaults: { currency: "usd" },
+        configuration: {
+          recipient: {
+            applied: true,
+            capabilities: { stripe_balance: { stripe_transfers: { status: "active" } } },
+          },
+        },
+      });
+    }),
+  );
+  for (const seller of sellerSubjects) {
+    const identity = { scope, providerId: "stripe", ...seller, currency: "USD" };
+    const challenge = await beginSellerOnboarding({
+      ...identity,
+      actor: "staff",
+      expiresInMs: 60_000,
+    });
+    expect(
+      (
+        await completeSellerOnboarding({
+          ...identity,
+          token: challenge.token,
+          verify: async () => ({
+            providerAccountRef: `acct_seller${seller.sellerId}`,
+            country: "US",
+            currency: "USD",
+            proofId: `proof-${seller.sellerId}`,
+          }),
+        })
+      ).status,
+    ).toBe("associated");
+    expect(
+      (await refreshStripeSellerCapability({ ...identity, secretKey: "sk_test_fixture" })).status,
+    ).toBe("capability_active");
+  }
+  return attempt.id;
+}
+
+async function paidMarketplace() {
+  const checkoutId = await setup();
+  const args = { checkoutId, scope, resolveSellerSubjects: async () => sellerSubjects };
+  expect(await bindStripeMarketplaceDestinations(args)).toMatchObject({ status: "bound" });
+  const stripe = stripeFixture();
+  stripe.settings.account = "acct_platform";
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  await startStripeMarketplaceCheckout(
+    "tancommerce",
+    "shopper:first",
+    checkoutId,
+    { successUrl: origin + "/success", cancelUrl: origin + "/cancel" },
+    args,
+  );
+  const session = [...stripe.created.values()][0];
+  if (!session) {
+    throw new Error("missing session");
+  }
+  stripe.capture(session);
+  expect((await webhook(checkoutEvent("evt_movement", session))).status).toBe(204);
+  return { checkoutId, stripe };
+}
+const sellerSubject = async ({ sellerId }: { sellerId: string }) =>
+  sellerSubjects.find((seller) => seller.sellerId === sellerId)?.sellerSubject ?? null;
+const startHttp = (
+  token: string,
+  input: { checkoutId: string; amount?: number; recipientId?: string },
+  requestOrigin = origin,
+) => op("tancommerceStartCheckout", { method: "POST", token, input, requestOrigin });
+
+it("shows only the verified seller's lines and allocation, and denies seller or marketplace substitution", async () => {
+  const { checkoutId } = await paidMarketplace();
+  const [getOrder, listOrders] = marketplaceSellerOrderOps({
+    resolveSellerId: async ({ session }) =>
+      session.user?.id === "user-a" ? "a" : session.user?.id === "user-b" ? "b" : null,
+    authorize: async ({ session, sellerId, marketplaceId }) =>
+      session.user?.id === `user-${sellerId}` && marketplaceId === "market-a",
+    listAuthorizedOrders: async ({ session, sellerId }) =>
+      session.user?.id === `user-${sellerId}`
+        ? {
+            orderIds: [checkoutId, `checkout-${"a".repeat(64)}`],
+            nextCursor: "seller-bound-cursor",
+          }
+        : { orderIds: [], nextCursor: null },
+  });
+  const ctx: CmsOpContext = {
+    actor: "api",
+    request: new Request(origin),
+    access: publicContext(),
+    session: {
+      isAuthenticated: true,
+      isAdmin: false,
+      role: "seller",
+      user: { id: "user-a" },
+      permissions: [],
+    },
+  };
+  const own = await getOrder.run({ orderId: checkoutId, sellerId: "a" }, ctx);
+  expect(own).toEqual({
+    orderId: checkoutId,
+    marketplaceId: "market-a",
+    sellerId: "a",
+    currency: "USD",
+    allocationStatus: "allocated",
+    sellerShare: 1610,
+    transfer: { status: "no_recorded_transfer" },
+    lines: [{ lineId: "sand", quantity: 1, unitAmount: 2300, commission: 690, sellerShare: 1610 }],
+  });
+  expect(JSON.stringify(own)).not.toContain("slate");
+  expect(JSON.stringify(own)).not.toContain("acct_seller");
+  expect(JSON.stringify(own)).not.toContain("4600");
+  expect(await listOrders.run({ sellerId: "a" }, ctx)).toEqual({
+    items: [own],
+    nextCursor: "seller-bound-cursor",
+  });
+  expect(await listOrders.run({}, ctx)).toEqual({
+    items: [own],
+    nextCursor: "seller-bound-cursor",
+  });
+  await expect(listOrders.run({ sellerId: "b" }, ctx)).rejects.toThrow("access");
+  await expect(
+    listOrders.run(
+      {},
+      {
+        ...ctx,
+        session: { ...ctx.session, user: { id: "unknown-seller" } },
+      },
+    ),
+  ).rejects.toThrow("access");
+  const [, revokedList] = marketplaceSellerOrderOps({
+    listAuthorizedOrders: async () => ({ orderIds: [checkoutId], nextCursor: null }),
+    authorize: async () => false,
+  });
+  expect(await revokedList.run({ sellerId: "a" }, ctx)).toEqual({ items: [], nextCursor: null });
+  await expect(getOrder.run({ orderId: checkoutId, sellerId: "b" }, ctx)).rejects.toThrow("access");
+  await expect(
+    getOrder.run({ orderId: checkoutId, sellerId: "a" }, { ...ctx, actor: "mcp" }),
+  ).rejects.toThrow("access");
+  const wrongTenant = marketplaceSellerOrderOps({
+    authorize: async ({ marketplaceId }) => marketplaceId === "market-b",
+  })[0];
+  await expect(wrongTenant.run({ orderId: checkoutId, sellerId: "a" }, ctx)).rejects.toThrow(
+    "not found",
+  );
+});
+
+it("rechecks scoped staff permission after Stripe verification and before settlement effects", async () => {
+  const checkoutId = await setup();
+  const binding = { checkoutId, scope, resolveSellerSubjects: async () => sellerSubjects };
+  const stripe = stripeFixture();
+  stripe.settings.account = "acct_platform";
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  await startStripeMarketplaceCheckout(
+    "tancommerce",
+    "shopper:first",
+    checkoutId,
+    { successUrl: origin + "/success", cancelUrl: origin + "/cancel" },
+    binding,
+  );
+  const session = [...stripe.created.values()][0];
+  if (!session) {
+    throw new Error("session missing");
+  }
+  stripe.capture(session, { transfer_group: null });
+  expect((await webhook(checkoutEvent("evt_scopedretry", session))).status).toBe(503);
+  const confirmation = (await listAs(context, { collection: "payment_confirmation" })).items[0];
+  expect(confirmation?.doc.processingState).toBe("pending");
+  stripe.capture(session);
+  let calls = 0;
+  let revoke = true;
+  const [, retry] = marketplaceRecoveryOps({
+    listAuthorizedTargets: async () => ({ targetIds: [confirmation.id], nextCursor: null }),
+    authorize: async ({ checkoutId: target, action }) =>
+      target === checkoutId && action === "retry" && (++calls < 3 || !revoke),
+  });
+  const ctx: CmsOpContext = {
+    actor: "api",
+    request: new Request(origin),
+    access: publicContext(),
+    session: {
+      isAuthenticated: true,
+      isAdmin: false,
+      role: "staff",
+      user: { id: "staff" },
+      permissions: [],
+    },
+  };
+  await expect(retry.run({ kind: "payment", targetId: confirmation.id }, ctx)).rejects.toThrow(
+    "not found",
+  );
+  expect(calls).toBe(3);
+  expect(await getAs(context, { collection: "order", id: checkoutId })).toBeNull();
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    4,
+  );
+  revoke = false;
+  expect(await retry.run({ kind: "payment", targetId: confirmation.id }, ctx)).toMatchObject({
+    processingState: "processed",
+  });
+  expect((await getAs(context, { collection: "order", id: checkoutId }))?.doc.paymentStatus).toBe(
+    "paid",
+  );
+});
+
+it.each([false, true])(
+  "dispatches one reserved Stripe refund and reconciles a lost response (lost=%s)",
+  async (lost) => {
+    const { checkoutId } = await paidMarketplace();
+    const requestId = randomUUID();
+    await reserveMarketplaceRefund({
+      orderId: checkoutId,
+      requestId,
+      actor: "staff",
+      exposureAcknowledged: true,
+      selection: { kind: "partial", lines: [{ lineId: "sand", quantity: 1 }], shipping: 0, tax: 0 },
+    });
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+    expect(
+      await processStripeMarketplaceRefund({
+        orderId: checkoutId,
+        requestId,
+        scope: { ...scope, marketplace: "other" },
+      }),
+    ).toEqual({ status: "ineligible" });
+    expect(
+      (await listAs(context, { collection: "marketplace_refund_dispatch" })).items,
+    ).toHaveLength(0);
+    const claim = await claimMarketplaceRefundDispatch({ orderId: checkoutId, requestId });
+    if (claim.status !== "claimed") {
+      throw new Error("refund claim failed");
+    }
+    const attempt = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
+    if (!attempt) {
+      throw new Error("attempt missing");
+    }
+    const route = readStripeMarketplaceRouting(attempt.doc, checkoutId, scope);
+    const order = await getAs(context, { collection: "order", id: checkoutId });
+    const paymentIntentId = z.string().parse(order?.doc.stripePaymentIntentId);
+    let posts = 0;
+    const refund = {
+      id: "re_123",
+      object: "refund",
+      charge: "ch_123",
+      payment_intent: paymentIntentId,
+      amount: 2300,
+      currency: "usd",
+      status: "succeeded",
+      metadata: { tancommerceRefundRequest: claim.requestKey },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (value: string | Request | URL, init?: RequestInit) => {
+        const url = new URL(
+          typeof value === "string" ? value : "url" in value ? value.url : value.href,
+        );
+        if (url.pathname === "/v1/account") {
+          return Response.json({ id: "acct_platform", object: "account" });
+        }
+        if (url.pathname.startsWith("/v1/payment_intents/")) {
+          return Response.json({
+            id: paymentIntentId,
+            object: "payment_intent",
+            livemode: false,
+            status: "succeeded",
+            amount_received: 4600,
+            currency: "usd",
+            transfer_group: route.transferGroup,
+            latest_charge: "ch_123",
+          });
+        }
+        if (url.pathname === "/v1/charges/ch_123") {
+          return Response.json({
+            id: "ch_123",
+            object: "charge",
+            livemode: false,
+            paid: true,
+            captured: true,
+            amount_captured: 4600,
+            amount_refunded: 0,
+            currency: "usd",
+            payment_intent: paymentIntentId,
+            transfer_data: null,
+          });
+        }
+        if (url.pathname === "/v1/refunds" && init?.method === "POST") {
+          posts++;
+          expect(new Headers(init.headers).get("idempotency-key")).toBe(claim.requestKey);
+          expect(new URLSearchParams(String(init.body)).get("amount")).toBe("2300");
+          if (lost) {
+            throw new Error("response lost");
+          }
+          return Response.json(refund);
+        }
+        if (url.pathname === "/v1/refunds" && init?.method !== "POST") {
+          return Response.json({ object: "list", data: [refund], has_more: false });
+        }
+        return new Response(null, { status: 404 });
+      }),
+    );
+    const args = {
+      orderId: checkoutId,
+      requestId,
+      scope,
+      token: claim.token,
+      secretKey: "sk_test_fixture",
+    };
+    const outcomes = await Promise.all([
+      dispatchClaimedStripeMarketplaceRefund(args),
+      dispatchClaimedStripeMarketplaceRefund(args),
+    ]);
+    expect(outcomes).toContainEqual(
+      lost
+        ? { status: "unknown" }
+        : { status: "observed", refundId: "re_123", providerStatus: "succeeded" },
+    );
+    expect(outcomes).toContainEqual({ status: "needs_reconciliation" });
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+    expect(await processStripeMarketplaceRefund({ orderId: checkoutId, requestId, scope })).toEqual(
+      { status: "observed", refundId: "re_123", providerStatus: "succeeded" },
+    );
+    expect(await getAs(context, { collection: "order", id: checkoutId })).toMatchObject({
+      doc: { paymentStatus: "partially_refunded", marketplaceRefundedAmount: 2300 },
+    });
+    expect(
+      await recoverStripeMarketplaceOrders({ scope, resolveSellerSubject: sellerSubject }),
+    ).toMatchObject({ items: [{ orderId: checkoutId, status: "processed" }] });
+    expect(
+      await (
+        await op("tancommerceGetCheckoutStatus", { token: owner, input: { checkoutId } })
+      ).json(),
+    ).toMatchObject({ result: { orderId: checkoutId, paymentStatus: "partially_refunded" } });
+    const beforeRecovery = (await listAs(context, { collection: "marketplace_refund_dispatch" }))
+      .items[0]?.doc._revision;
+    const secondRequest = randomUUID();
+    await reserveMarketplaceRefund({
+      orderId: checkoutId,
+      requestId: secondRequest,
+      actor: "staff",
+      exposureAcknowledged: true,
+      selection: {
+        kind: "partial",
+        lines: [{ lineId: "slate", quantity: 1 }],
+        shipping: 0,
+        tax: 0,
+      },
+    });
+    const secondClaim = await claimMarketplaceRefundDispatch({
+      orderId: checkoutId,
+      requestId: secondRequest,
+    });
+    if (secondClaim.status !== "claimed") {
+      throw new Error("second claim failed");
+    }
+    expect(
+      await markMarketplaceRefundUnknown({
+        orderId: checkoutId,
+        requestId: secondRequest,
+        token: secondClaim.token,
+      }),
+    ).toBe(true);
+    const ledger = (await listAs(context, { collection: "marketplace_refund_ledger" })).items[0];
+    expect(ledger).toBeDefined();
+    const page = await recoverStripeMarketplaceRefunds({ scope, limit: 1 });
+    expect(page).toEqual({
+      items: [
+        {
+          orderId: checkoutId,
+          requestId,
+          status: "observed",
+          refundId: "re_123",
+          providerStatus: "succeeded",
+        },
+      ],
+      nextCursor: { ledgerId: ledger.id, offset: 1 },
+    });
+    const secondPage = await recoverStripeMarketplaceRefunds({
+      scope,
+      limit: 1,
+      cursor: page.nextCursor!,
+    });
+    expect(secondPage).toEqual({
+      items: [{ orderId: checkoutId, requestId: secondRequest, status: "needs_reconciliation" }],
+      nextCursor: { ledgerId: ledger.id, offset: 2 },
+    });
+    expect(
+      await recoverStripeMarketplaceRefunds({ scope, limit: 1, cursor: secondPage.nextCursor! }),
+    ).toEqual({ items: [], nextCursor: null });
+    expect(
+      await recoverStripeMarketplaceRefunds({
+        scope: { ...scope, marketplace: "other" },
+        limit: 1,
+      }),
+    ).toEqual({ items: [], nextCursor: null });
+    await expect(
+      recoverStripeMarketplaceRefunds({ scope, cursor: { ledgerId: ledger.id, offset: 3 } }),
+    ).rejects.toThrow("ledger");
+    expect(
+      (await listAs(context, { collection: "marketplace_refund_dispatch" })).items.find(
+        (row) => row.doc.dispatch && JSON.stringify(row.doc.dispatch).includes(requestId),
+      )?.doc._revision,
+    ).toBe(beforeRecovery);
+    expect(
+      await reconcileStripeMarketplaceRefund({
+        orderId: checkoutId,
+        requestId,
+        scope,
+        secretKey: "sk_test_fixture",
+      }),
+    ).toEqual({ status: "observed", refundId: "re_123", providerStatus: "succeeded" });
+    refund.status = "failed";
+    expect(
+      await reconcileStripeMarketplaceRefund({
+        orderId: checkoutId,
+        requestId,
+        scope,
+        secretKey: "sk_test_fixture",
+      }),
+    ).toEqual({ status: "observed", refundId: "re_123", providerStatus: "failed" });
+    expect(await getAs(context, { collection: "order", id: checkoutId })).toMatchObject({
+      doc: { paymentStatus: "paid", marketplaceRefundedAmount: 0 },
+    });
+    refund.status = "succeeded";
+    expect(
+      await reconcileStripeMarketplaceRefund({
+        orderId: checkoutId,
+        requestId,
+        scope,
+        secretKey: "sk_test_fixture",
+      }),
+    ).toEqual({ status: "observed", refundId: "re_123", providerStatus: "succeeded" });
+    expect(await dispatchClaimedStripeMarketplaceRefund(args)).toEqual({
+      status: "needs_reconciliation",
+    });
+    expect(posts).toBe(1);
+  },
+  45_000,
+);
+
+it("sums concurrent confirmed refunds once and preserves both request identities", async () => {
+  const { checkoutId } = await paidMarketplace();
+  const requests = [randomUUID(), randomUUID()];
+  for (const [index, lineId] of ["sand", "slate"].entries()) {
+    await reserveMarketplaceRefund({
+      orderId: checkoutId,
+      requestId: requests[index],
+      actor: "staff",
+      exposureAcknowledged: true,
+      selection: { kind: "partial", lines: [{ lineId, quantity: 1 }], shipping: 0, tax: 0 },
+    });
+  }
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
+  const order = await getAs(context, { collection: "order", id: checkoutId });
+  if (!attempt || !order) {
+    throw new Error("payment missing");
+  }
+  const route = readStripeMarketplaceRouting(attempt.doc, checkoutId, scope);
+  const paymentIntentId = z.string().parse(order.doc.stripePaymentIntentId);
+  const sent = new Set<string>();
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (value: string | Request | URL, init?: RequestInit) => {
+      const url = new URL(
+        typeof value === "string" ? value : "url" in value ? value.url : value.href,
+      );
+      if (url.pathname === "/v1/account") {
+        return Response.json({ id: "acct_platform", object: "account" });
+      }
+      if (url.pathname.startsWith("/v1/payment_intents/")) {
+        return Response.json({
+          id: paymentIntentId,
+          object: "payment_intent",
+          livemode: false,
+          status: "succeeded",
+          amount_received: 4600,
+          currency: "usd",
+          transfer_group: route.transferGroup,
+          latest_charge: "ch_123",
+        });
+      }
+      if (url.pathname === "/v1/charges/ch_123") {
+        return Response.json({
+          id: "ch_123",
+          object: "charge",
+          livemode: false,
+          paid: true,
+          captured: true,
+          amount_captured: 4600,
+          amount_refunded: 0,
+          currency: "usd",
+          payment_intent: paymentIntentId,
+          transfer_data: null,
+        });
+      }
+      if (url.pathname === "/v1/refunds" && init?.method === "POST") {
+        const key = new Headers(init.headers).get("idempotency-key") ?? "";
+        sent.add(key);
+        return Response.json({
+          id: `re_${sent.size}`,
+          object: "refund",
+          charge: "ch_123",
+          payment_intent: paymentIntentId,
+          amount: 2300,
+          currency: "usd",
+          status: "succeeded",
+          metadata: { tancommerceRefundRequest: key },
+        });
+      }
+      return new Response(null, { status: 404 });
+    }),
+  );
+  const results = await Promise.all(
+    requests.map((requestId) =>
+      processStripeMarketplaceRefund({ orderId: checkoutId, requestId, scope }),
+    ),
+  );
+  expect(
+    results.every(
+      (result) => result.status === "observed" && result.providerStatus === "succeeded",
+    ),
+  ).toBe(true);
+  expect(sent.size).toBe(2);
+  expect(await getAs(context, { collection: "order", id: checkoutId })).toMatchObject({
+    doc: { paymentStatus: "refunded", marketplaceRefundedAmount: 4600 },
+  });
+});
+
+it("marks the order refunded only after the full refund is confirmed", async () => {
+  const { checkoutId } = await paidMarketplace();
+  await recordMarketplaceFulfillment({
+    orderId: checkoutId,
+    sellerId: "a",
+    actor: "staff",
+    expectedRevision: 0,
+    evidenceRevision: "v1",
+    units: [{ lineId: "sand", quantity: 1 }],
+  });
+  const requestId = randomUUID();
+  await reserveMarketplaceRefund({
+    orderId: checkoutId,
+    requestId,
+    actor: "staff",
+    exposureAcknowledged: true,
+    selection: { kind: "full" },
+  });
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
+  const order = await getAs(context, { collection: "order", id: checkoutId });
+  if (!attempt || !order) {
+    throw new Error("payment missing");
+  }
+  const route = readStripeMarketplaceRouting(attempt.doc, checkoutId, scope);
+  const paymentIntentId = z.string().parse(order.doc.stripePaymentIntentId);
+  let providerStatus = "pending";
+  let refundKey = "";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (value: string | Request | URL, init?: RequestInit) => {
+      const url = new URL(
+        typeof value === "string" ? value : "url" in value ? value.url : value.href,
+      );
+      if (url.pathname === "/v1/account") {
+        return Response.json({ id: "acct_platform", object: "account" });
+      }
+      if (url.pathname.startsWith("/v1/payment_intents/")) {
+        return Response.json({
+          id: paymentIntentId,
+          object: "payment_intent",
+          livemode: false,
+          status: "succeeded",
+          amount_received: 4600,
+          currency: "usd",
+          transfer_group: route.transferGroup,
+          latest_charge: "ch_123",
+        });
+      }
+      if (url.pathname === "/v1/charges/ch_123") {
+        return Response.json({
+          id: "ch_123",
+          object: "charge",
+          livemode: false,
+          paid: true,
+          captured: true,
+          amount_captured: 4600,
+          amount_refunded: 0,
+          currency: "usd",
+          payment_intent: paymentIntentId,
+          transfer_data: null,
+        });
+      }
+      if (url.pathname === "/v1/refunds" && init?.method === "POST") {
+        refundKey =
+          new URLSearchParams(String(init.body)).get("metadata[tancommerceRefundRequest]") ?? "";
+      }
+      if (url.pathname === "/v1/refunds") {
+        const refund = {
+          id: "re_full",
+          object: "refund",
+          charge: "ch_123",
+          payment_intent: paymentIntentId,
+          amount: 4600,
+          currency: "usd",
+          status: providerStatus,
+          metadata: { tancommerceRefundRequest: refundKey },
+        };
+        return init?.method === "POST"
+          ? Response.json(refund)
+          : Response.json({ object: "list", data: [refund], has_more: false });
+      }
+      return new Response(null, { status: 404 });
+    }),
+  );
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  expect(await processStripeMarketplaceRefund({ orderId: checkoutId, requestId, scope })).toEqual({
+    status: "observed",
+    refundId: "re_full",
+    providerStatus: "pending",
+  });
+  expect(await getAs(context, { collection: "order", id: checkoutId })).toMatchObject({
+    doc: { paymentStatus: "paid", marketplaceRefundedAmount: 0 },
+  });
+  providerStatus = "succeeded";
+  expect(await processStripeMarketplaceRefund({ orderId: checkoutId, requestId, scope })).toEqual({
+    status: "observed",
+    refundId: "re_full",
+    providerStatus: "succeeded",
+  });
+  expect(
+    await revokeMarketplaceFulfillment({
+      orderId: checkoutId,
+      sellerId: "a",
+      actor: "staff",
+      expectedRevision: 1,
+    }),
+  ).toMatchObject({ status: "revoked" });
+  expect(
+    await claimStripeSellerMovement({
+      orderId: checkoutId,
+      sellerId: "b",
+      scope,
+      resolveSellerSubject: sellerSubject,
+    }),
+  ).toEqual({ status: "ineligible" });
+  expect(await getAs(context, { collection: "order", id: checkoutId })).toMatchObject({
+    doc: { paymentStatus: "refunded", marketplaceRefundedAmount: 4600 },
+  });
+  expect(
+    await (
+      await op("tancommerceGetCheckoutStatus", { token: owner, input: { checkoutId } })
+    ).json(),
+  ).toMatchObject({ result: { orderId: checkoutId, paymentStatus: "refunded" } });
+  expect(await processStripeMarketplaceRefund({ orderId: checkoutId, requestId, scope })).toEqual({
+    status: "observed",
+    refundId: "re_full",
+    providerStatus: "succeeded",
+  });
+});
+
+it("recovers a refund claim only when no provider request was sent", async () => {
+  const { checkoutId } = await paidMarketplace();
+  const requestId = randomUUID();
+  await reserveMarketplaceRefund({
+    orderId: checkoutId,
+    requestId,
+    actor: "staff",
+    exposureAcknowledged: true,
+    selection: { kind: "partial", lines: [{ lineId: "sand", quantity: 1 }], shipping: 0, tax: 0 },
+  });
+  const claim = await claimMarketplaceRefundDispatch({ orderId: checkoutId, requestId });
+  if (claim.status !== "claimed") {
+    throw new Error("claim failed");
+  }
+  const recovered = await recoverStripeMarketplaceRefundClaim({
+    orderId: checkoutId,
+    requestId,
+    scope,
+  });
+  if (recovered.status !== "recovered") {
+    throw new Error("recovery failed");
+  }
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
+  const order = await getAs(context, { collection: "order", id: checkoutId });
+  if (!attempt || !order) {
+    throw new Error("payment missing");
+  }
+  const route = readStripeMarketplaceRouting(attempt.doc, checkoutId, scope);
+  const paymentIntentId = z.string().parse(order.doc.stripePaymentIntentId);
+  let posts = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (value: string | Request | URL, init?: RequestInit) => {
+      const url = new URL(
+        typeof value === "string" ? value : "url" in value ? value.url : value.href,
+      );
+      if (init?.method === "POST") {
+        posts++;
+      }
+      if (url.pathname === "/v1/account") {
+        return Response.json({ id: "acct_platform", object: "account" });
+      }
+      if (url.pathname.startsWith("/v1/payment_intents/")) {
+        return Response.json({
+          id: paymentIntentId,
+          object: "payment_intent",
+          livemode: false,
+          status: "succeeded",
+          amount_received: 4600,
+          currency: "usd",
+          transfer_group: route.transferGroup,
+          latest_charge: "ch_123",
+        });
+      }
+      if (url.pathname === "/v1/charges/ch_123") {
+        return Response.json({
+          id: "ch_123",
+          object: "charge",
+          livemode: false,
+          paid: true,
+          captured: true,
+          amount_captured: 4600,
+          amount_refunded: 0,
+          currency: "usd",
+          payment_intent: paymentIntentId,
+          transfer_data: { destination: "acct_other" },
+        });
+      }
+      return new Response(null, { status: 404 });
+    }),
+  );
+  const args = {
+    orderId: checkoutId,
+    requestId,
+    scope,
+    secretKey: "sk_test_fixture",
+    token: claim.token,
+  };
+  expect(await dispatchClaimedStripeMarketplaceRefund(args)).toEqual({ status: "ineligible" });
+  expect(await dispatchClaimedStripeMarketplaceRefund({ ...args, token: recovered.token })).toEqual(
+    { status: "not_started" },
+  );
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  expect(await processStripeMarketplaceRefund({ orderId: checkoutId, requestId, scope })).toEqual({
+    status: "not_started",
+  });
+  expect(posts).toBe(0);
+});
+
+it("starts a configured marketplace checkout for its shopper but not an agent", async () => {
+  const checkoutId = await setup();
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  expect(
+    await refreshStripeMarketplaceSellerCapability({
+      scope,
+      sellerId: "a",
+      sellerSubject: "user-a",
+      currency: "USD",
+    }),
+  ).toMatchObject({ status: "capability_active" });
+  const stripe = stripeFixture();
+  stripe.settings.account = "acct_platform";
+  const operations = createCartOps(
+    "tancommerce",
+    () => "shopper:first",
+    true,
+    { successUrl: origin + "/success", cancelUrl: origin + "/cancel" },
+    {
+      stripeMarketplace: {
+        scope,
+        resolveSellerSubjects: async () => sellerSubjects,
+        recoveryScheduled: true,
+      },
+    },
+  );
+  const start = operations.find((operation) => operation.name === "tancommerceStartCheckout");
+  if (!start) {
+    throw new Error("missing checkout operation");
+  }
+  const ctx: CmsOpContext = {
+    actor: "mcp",
+    request: new Request(origin),
+    access: publicContext(),
+    session: {
+      isAuthenticated: true,
+      isAdmin: true,
+      role: "admin",
+      user: { id: "admin" },
+      permissions: [],
+    },
+  };
+  await expect(start.run({ checkoutId }, ctx)).rejects.toThrow("shopper");
+  await expect(
+    start.run(
+      { checkoutId },
+      { ...ctx, actor: "api", session: { ...ctx.session, scope: { apiKeyId: "key" } } },
+    ),
+  ).rejects.toThrow("shopper");
+  expect(stripe.created.size).toBe(0);
+  stripe.settings.recipientStatus = "restricted";
+  await expect(start.run({ checkoutId }, { ...ctx, actor: "api" })).rejects.toThrow();
+  expect(stripe.created.size).toBe(0);
+  stripe.settings.recipientStatus = "active";
+  const result = await start.run({ checkoutId }, { ...ctx, actor: "api" });
+  expect(result).toMatchObject({ checkoutId, url: expect.stringMatching(/^https:/) });
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
+  if (!attempt) {
+    throw new Error("missing attempt");
+  }
+  expect([...stripe.created.values()][0]?.transferGroup).toBe(
+    readStripeMarketplaceRouting(attempt.doc, checkoutId, scope).transferGroup,
+  );
+});
+
+it("does not settle a marketplace session with an unsupported payment method", async () => {
+  const checkoutId = await setup();
+  const args = { checkoutId, scope, resolveSellerSubjects: async () => sellerSubjects };
+  const stripe = stripeFixture();
+  stripe.settings.account = "acct_platform";
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  await startStripeMarketplaceCheckout(
+    "tancommerce",
+    "shopper:first",
+    checkoutId,
+    { successUrl: origin + "/success", cancelUrl: origin + "/cancel" },
+    args,
+  );
+  const session = [...stripe.created.values()][0];
+  if (!session) {
+    throw new Error("missing session");
+  }
+  session.payment_method_types = ["us_bank_account"];
+  stripe.capture(session);
+  expect((await webhook(checkoutEvent("evt_badmethod", session))).status).toBe(204);
+  expect(await getAs(context, { collection: "order", id: checkoutId })).toBeNull();
+});
+
+it("starts marketplace checkout through the owner-scoped HTTP operation", async () => {
+  const checkoutId = await setup();
+  stripeMarketplaceSubjects.mockResolvedValue(sellerSubjects);
+  const stripe = stripeFixture();
+  stripe.settings.account = "acct_platform";
+  expect((await startHttp(otherShopper, { checkoutId })).status).not.toBe(200);
+  expect(
+    (await startHttp(owner, { checkoutId, amount: 1, recipientId: "acct_attacker" })).status,
+  ).not.toBe(200);
+  expect((await startHttp(owner, { checkoutId }, "https://attacker.example")).status).not.toBe(200);
+  expect(stripe.created.size).toBe(0);
+  const response = await startHttp(owner, { checkoutId });
+  expect(response.status).toBe(200);
+  const body: unknown = await response.json();
+  expect(body).toMatchObject({ result: { checkoutId, url: expect.stringMatching(/^https:/) } });
+  expect(JSON.stringify(body)).not.toContain("acct_seller");
+  expect(stripe.creates).toHaveLength(1);
+  expect(stripe.creates[0]?.form.get("line_items[0][price_data][unit_amount]")).toBe("4600");
+  expect(stripe.creates[0]?.form.get("allowed_payment_method_types[0]")).toBe("card");
+});
+
+it.each([false, true])(
+  "persists one Stripe submission and does not replay an uncertain response (lost=%s)",
+  async (lost) => {
+    const { checkoutId } = await paidMarketplace();
+    await recordMarketplaceFulfillment({
+      orderId: checkoutId,
+      sellerId: "a",
+      actor: "staff",
+      expectedRevision: 0,
+      evidenceRevision: "v1",
+      units: [{ lineId: "sand", quantity: 1 }],
+    });
+    const claim = await claimStripeSellerMovement({
+      orderId: checkoutId,
+      sellerId: "a",
+      scope,
+      resolveSellerSubject: sellerSubject,
+    });
+    if (claim.status !== "claimed") {
+      throw new Error("claim failed");
+    }
+    const rows = (await listAs(context, { collection: "marketplace_seller_movement" })).items;
+    const movement = z
+      .object({ transferGroup: z.string(), paymentIntentId: z.string(), paymentAmount: z.number() })
+      .parse(rows[0]?.doc.movement);
+    let posts = 0;
+    let reversedAmount = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (value: string | Request | URL, init?: RequestInit) => {
+        const url = new URL(
+          typeof value === "string" ? value : "url" in value ? value.url : value.href,
+        );
+        if (url.pathname === "/v1/account") {
+          return Response.json({ id: "acct_platform", object: "account" });
+        }
+        if (url.pathname.startsWith("/v1/payment_intents/")) {
+          return Response.json({
+            id: movement.paymentIntentId,
+            object: "payment_intent",
+            livemode: false,
+            status: "succeeded",
+            amount_received: movement.paymentAmount,
+            currency: "usd",
+            transfer_group: movement.transferGroup,
+            latest_charge: "ch_123",
+          });
+        }
+        if (url.pathname.startsWith("/v2/core/accounts/")) {
+          return Response.json({
+            id: "acct_sellera",
+            object: "v2.core.account",
+            livemode: false,
+            closed: false,
+            applied_configurations: ["recipient"],
+            identity: { country: "US" },
+            defaults: { currency: "usd" },
+            configuration: {
+              recipient: {
+                applied: true,
+                capabilities: { stripe_balance: { stripe_transfers: { status: "active" } } },
+              },
+            },
+          });
+        }
+        if (url.pathname === "/v1/charges/ch_123") {
+          return Response.json({
+            id: "ch_123",
+            object: "charge",
+            livemode: false,
+            paid: true,
+            captured: true,
+            amount_captured: movement.paymentAmount,
+            amount_refunded: 0,
+            currency: "usd",
+            payment_intent: movement.paymentIntentId,
+          });
+        }
+        if (url.pathname === "/v1/transfers" && init?.method !== "POST") {
+          return Response.json({
+            object: "list",
+            has_more: false,
+            data: [
+              {
+                id: "tr_123",
+                object: "transfer",
+                transfer_group: movement.transferGroup,
+                metadata: { tancommerceMovementId: claim.movementId },
+              },
+            ],
+          });
+        }
+        if (url.pathname === "/v1/transfers/tr_123") {
+          return Response.json({
+            id: "tr_123",
+            object: "transfer",
+            livemode: false,
+            amount: 1610,
+            amount_reversed: reversedAmount,
+            reversed: reversedAmount === 1610,
+            currency: "usd",
+            destination: "acct_sellera",
+            source_transaction: "ch_123",
+            transfer_group: movement.transferGroup,
+            metadata: { tancommerceMovementId: claim.movementId },
+          });
+        }
+        if (url.pathname === "/v1/transfers" && init?.method === "POST") {
+          posts++;
+          expect(new Headers(init.headers).get("idempotency-key")).toBe(claim.movementId);
+          if (lost) {
+            throw new Error("response lost");
+          }
+          return Response.json({
+            id: "tr_123",
+            object: "transfer",
+            livemode: false,
+            amount: 1610,
+            amount_reversed: 0,
+            reversed: false,
+            currency: "usd",
+            destination: "acct_sellera",
+            source_transaction: "ch_123",
+            transfer_group: movement.transferGroup,
+            metadata: { tancommerceMovementId: claim.movementId },
+          });
+        }
+        return new Response(null, { status: 404 });
+      }),
+    );
+    const args = {
+      movementId: claim.movementId,
+      token: claim.token,
+      secretKey: "sk_test_fixture",
+      resolveSellerSubject: sellerSubject,
+    };
+    expect(await dispatchClaimedStripeSellerMovement({ ...args, token: "a".repeat(64) })).toEqual({
+      status: "ineligible",
+    });
+    const outcomes = await Promise.all([
+      dispatchClaimedStripeSellerMovement(args),
+      dispatchClaimedStripeSellerMovement(args),
+    ]);
+    expect(outcomes).toContainEqual(
+      lost ? { status: "unknown" } : { status: "submitted", transferId: "tr_123" },
+    );
+    expect(outcomes).toContainEqual({ status: "needs_reconciliation" });
+    expect(await dispatchClaimedStripeSellerMovement(args)).toEqual({
+      status: "needs_reconciliation",
+    });
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+    expect(
+      await processStripeMarketplaceSellerMovement({
+        orderId: checkoutId,
+        sellerId: "a",
+        scope,
+        resolveSellerSubject: sellerSubject,
+      }),
+    ).toEqual({ status: "observed", transferId: "tr_123", amountReversed: 0 });
+    expect(
+      await processStripeMarketplaceOrder({
+        orderId: checkoutId,
+        scope,
+        resolveSellerSubject: sellerSubject,
+      }),
+    ).toEqual({
+      status: "processed",
+      sellers: [
+        { sellerId: "a", status: "observed", transferId: "tr_123", amountReversed: 0 },
+        { sellerId: "b", status: "ineligible" },
+      ],
+    });
+    expect(
+      await reconcileStripeSellerMovement({
+        movementId: claim.movementId,
+        scope,
+        secretKey: "sk_test_fixture",
+      }),
+    ).toEqual({ status: "observed", transferId: "tr_123", amountReversed: 0 });
+    reversedAmount = 400;
+    expect(
+      await reconcileStripeSellerMovement({
+        movementId: claim.movementId,
+        scope,
+        secretKey: "sk_test_fixture",
+      }),
+    ).toEqual({ status: "observed", transferId: "tr_123", amountReversed: 400 });
+    expect(
+      await getAs(context, { collection: "marketplace_seller_movement", id: claim.movementId }),
+    ).toMatchObject({
+      doc: { movement: { observedReversedAmount: 400, reversalObservedAt: expect.any(Number) } },
+    });
+    const [sellerOrder] = marketplaceSellerOrderOps({
+      authorize: async ({ sellerId }) => sellerId === "a",
+    });
+    const sellerContext: CmsOpContext = {
+      actor: "api",
+      request: new Request(origin),
+      access: publicContext(),
+      session: {
+        isAuthenticated: true,
+        isAdmin: false,
+        role: "seller",
+        user: { id: "seller-a" },
+        permissions: [],
+      },
+    };
+    const sellerView = await sellerOrder.run({ orderId: checkoutId, sellerId: "a" }, sellerContext);
+    expect(sellerView).toMatchObject({
+      transfer: {
+        status: "transfer_observed",
+        amountReversed: 400,
+        observedAt: expect.any(Number),
+      },
+    });
+    expect(JSON.stringify(sellerView)).not.toContain("tr_123");
+    expect(JSON.stringify(sellerView)).not.toContain("acct_sellera");
+    reversedAmount = 0;
+    expect(
+      await reconcileStripeSellerMovement({
+        movementId: claim.movementId,
+        scope,
+        secretKey: "sk_test_fixture",
+      }),
+    ).toEqual({ status: "unavailable" });
+    expect(
+      await getAs(context, { collection: "marketplace_seller_movement", id: claim.movementId }),
+    ).toMatchObject({ doc: { movement: { observedReversedAmount: 400 } } });
+    reversedAmount = 400;
+    const refunded = await getAs(context, { collection: "order", id: checkoutId });
+    if (!refunded) {
+      throw new Error("order missing");
+    }
+    await commitDocument(
+      "order",
+      checkoutId,
+      { ...refunded.doc, paymentStatus: "refunded" },
+      { ctx: context },
+    );
+    expect(
+      await recoverStripeMarketplaceOrders({
+        scope,
+        resolveSellerSubject: sellerSubject,
+        limit: 10,
+      }),
+    ).toMatchObject({
+      items: [
+        {
+          orderId: checkoutId,
+          status: "processed",
+          sellers: [
+            { sellerId: "a", status: "observed", transferId: "tr_123", amountReversed: 400 },
+            { sellerId: "b", status: "ineligible" },
+          ],
+        },
+      ],
+    });
+    expect(await dispatchClaimedStripeSellerMovement(args)).toEqual({
+      status: "needs_reconciliation",
+    });
+    expect(posts).toBe(1);
+  },
+);
+
+it("processes both frozen sellers of a paid order through the server scheduler", async () => {
+  const { checkoutId } = await paidMarketplace();
+  for (const [sellerId, lineId] of [
+    ["a", "sand"],
+    ["b", "slate"],
+  ] as const) {
+    await recordMarketplaceFulfillment({
+      orderId: checkoutId,
+      sellerId,
+      actor: "staff",
+      expectedRevision: 0,
+      evidenceRevision: "v1",
+      units: [{ lineId, quantity: 1 }],
+    });
+  }
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
+  if (!attempt) {
+    throw new Error("attempt missing");
+  }
+  const route = readStripeMarketplaceRouting(attempt.doc, checkoutId, scope);
+  const order = await getAs(context, { collection: "order", id: checkoutId });
+  const paymentIntentId = z.string().parse(order?.doc.stripePaymentIntentId);
+  const posts: Array<{ destination: string | null; amount: string | null; key: string | null }> =
+    [];
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (value: string | Request | URL, init?: RequestInit) => {
+      const url = new URL(
+        typeof value === "string" ? value : "url" in value ? value.url : value.href,
+      );
+      if (url.pathname === "/v1/account") {
+        return Response.json({ id: "acct_platform", object: "account" });
+      }
+      if (url.pathname.startsWith("/v1/payment_intents/")) {
+        return Response.json({
+          id: paymentIntentId,
+          object: "payment_intent",
+          livemode: false,
+          status: "succeeded",
+          amount_received: 4600,
+          currency: "usd",
+          transfer_group: route.transferGroup,
+          latest_charge: "ch_123",
+        });
+      }
+      if (url.pathname.startsWith("/v2/core/accounts/")) {
+        return Response.json({
+          id: url.pathname.split("/").at(-1),
+          object: "v2.core.account",
+          livemode: false,
+          closed: false,
+          applied_configurations: ["recipient"],
+          identity: { country: "US" },
+          defaults: { currency: "usd" },
+          configuration: {
+            recipient: {
+              applied: true,
+              capabilities: { stripe_balance: { stripe_transfers: { status: "active" } } },
+            },
+          },
+        });
+      }
+      if (url.pathname === "/v1/charges/ch_123") {
+        return Response.json({
+          id: "ch_123",
+          object: "charge",
+          livemode: false,
+          paid: true,
+          captured: true,
+          amount_captured: 4600,
+          amount_refunded: 0,
+          currency: "usd",
+          payment_intent: paymentIntentId,
+        });
+      }
+      if (url.pathname === "/v1/transfers" && init?.method === "POST") {
+        const body = new URLSearchParams(String(init.body));
+        posts.push({
+          destination: body.get("destination"),
+          amount: body.get("amount"),
+          key: new Headers(init.headers).get("idempotency-key"),
+        });
+        return Response.json({
+          id: `tr_${posts.length}`,
+          object: "transfer",
+          livemode: false,
+          amount: 1610,
+          amount_reversed: 0,
+          reversed: false,
+          currency: "usd",
+          destination: body.get("destination"),
+          source_transaction: "ch_123",
+          transfer_group: route.transferGroup,
+          metadata: { tancommerceMovementId: body.get("metadata[tancommerceMovementId]") },
+        });
+      }
+      return new Response(null, { status: 404 });
+    }),
+  );
+  expect(
+    await recoverStripeMarketplaceOrders({
+      scope: { ...scope, marketplace: "other" },
+      resolveSellerSubject: sellerSubject,
+    }),
+  ).toEqual({ items: [], nextCursor: null });
+  expect(posts).toHaveLength(0);
+  expect(
+    await recoverStripeMarketplaceOrders({ scope, resolveSellerSubject: sellerSubject }),
+  ).toEqual({
+    items: [
+      {
+        orderId: checkoutId,
+        status: "processed",
+        sellers: [
+          { sellerId: "a", status: "submitted", transferId: "tr_1" },
+          { sellerId: "b", status: "submitted", transferId: "tr_2" },
+        ],
+      },
+    ],
+    nextCursor: null,
+  });
+  expect(posts).toEqual([
+    { destination: "acct_sellera", amount: "1610", key: expect.stringMatching(/^movement-/) },
+    { destination: "acct_sellerb", amount: "1610", key: expect.stringMatching(/^movement-/) },
+  ]);
+  expect(posts[0]?.key).not.toBe(posts[1]?.key);
+});
+
+it("reports malformed marketplace routing to the recovery scheduler instead of silently skipping it", async () => {
+  const { checkoutId } = await paidMarketplace();
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
+  if (!attempt) {
+    throw new Error("missing attempt");
+  }
+  await commitDocument(
+    "checkout_attempt",
+    checkoutId,
+    { ...attempt.doc, marketplaceRouting: {} },
+    { ctx: context },
+  );
+  await expect(
+    recoverStripeMarketplaceOrders({ scope, resolveSellerSubject: sellerSubject }),
+  ).rejects.toThrow("recovery");
+});
+
+it("blocks transfer dispatch when fulfillment is revoked before dispatch", async () => {
+  const { checkoutId } = await paidMarketplace();
+  await recordMarketplaceFulfillment({
+    orderId: checkoutId,
+    sellerId: "a",
+    actor: "staff",
+    expectedRevision: 0,
+    evidenceRevision: "v1",
+    units: [{ lineId: "sand", quantity: 1 }],
+  });
+  const claim = await claimStripeSellerMovement({
+    orderId: checkoutId,
+    sellerId: "a",
+    scope,
+    resolveSellerSubject: sellerSubject,
+  });
+  if (claim.status !== "claimed") {
+    throw new Error("claim failed");
+  }
+  const recovered = await recoverStripeSellerMovementClaim({ movementId: claim.movementId, scope });
+  expect(recovered.status).toBe("recovered");
+  if (recovered.status !== "recovered") {
+    throw new Error("recovery failed");
+  }
+  expect(
+    await dispatchClaimedStripeSellerMovement({
+      movementId: claim.movementId,
+      token: claim.token,
+      secretKey: "sk_test_fixture",
+      resolveSellerSubject: sellerSubject,
+    }),
+  ).toEqual({ status: "ineligible" });
+  expect(
+    await revokeMarketplaceFulfillment({
+      orderId: checkoutId,
+      sellerId: "a",
+      actor: "staff",
+      expectedRevision: 1,
+    }),
+  ).toMatchObject({ reconciliationRequired: true });
+  const rows = (await listAs(context, { collection: "marketplace_seller_movement" })).items;
+  const movement = z
+    .object({ transferGroup: z.string(), paymentIntentId: z.string(), paymentAmount: z.number() })
+    .parse(rows[0]?.doc.movement);
+  const fetcher = vi.fn(async (value: string | Request | URL) => {
+    const url = new URL(
+      typeof value === "string" ? value : "url" in value ? value.url : value.href,
+    );
+    if (url.pathname === "/v1/account") {
+      return Response.json({ id: "acct_platform", object: "account" });
+    }
+    if (url.pathname.startsWith("/v1/payment_intents/")) {
+      return Response.json({
+        id: movement.paymentIntentId,
+        object: "payment_intent",
+        livemode: false,
+        status: "succeeded",
+        amount_received: movement.paymentAmount,
+        currency: "usd",
+        transfer_group: movement.transferGroup,
+        latest_charge: "ch_123",
+      });
+    }
+    throw new Error("unexpected request");
+  });
+  vi.stubGlobal("fetch", fetcher);
+  expect(
+    await dispatchClaimedStripeSellerMovement({
+      movementId: claim.movementId,
+      token: recovered.token,
+      secretKey: "sk_test_fixture",
+      resolveSellerSubject: sellerSubject,
+    }),
+  ).toEqual({ status: "needs_reconciliation" });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it("recovers a provider preflight rejection that definitively sent no transfer", async () => {
+  const { checkoutId } = await paidMarketplace();
+  await recordMarketplaceFulfillment({
+    orderId: checkoutId,
+    sellerId: "a",
+    actor: "staff",
+    expectedRevision: 0,
+    evidenceRevision: "v1",
+    units: [{ lineId: "sand", quantity: 1 }],
+  });
+  const claim = await claimStripeSellerMovement({
+    orderId: checkoutId,
+    sellerId: "a",
+    scope,
+    resolveSellerSubject: sellerSubject,
+  });
+  if (claim.status !== "claimed") {
+    throw new Error("claim failed");
+  }
+  const rows = (await listAs(context, { collection: "marketplace_seller_movement" })).items;
+  const movement = z
+    .object({ transferGroup: z.string(), paymentIntentId: z.string(), paymentAmount: z.number() })
+    .parse(rows[0]?.doc.movement);
+  let posts = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (value: string | Request | URL, init?: RequestInit) => {
+      const url = new URL(
+        typeof value === "string" ? value : "url" in value ? value.url : value.href,
+      );
+      if (init?.method === "POST") {
+        posts++;
+      }
+      if (url.pathname === "/v1/account") {
+        return Response.json({ id: "acct_platform", object: "account" });
+      }
+      if (url.pathname.startsWith("/v1/payment_intents/")) {
+        return Response.json({
+          id: movement.paymentIntentId,
+          object: "payment_intent",
+          livemode: false,
+          status: "succeeded",
+          amount_received: movement.paymentAmount,
+          currency: "usd",
+          transfer_group: movement.transferGroup,
+          latest_charge: "ch_123",
+        });
+      }
+      if (url.pathname.startsWith("/v2/core/accounts/")) {
+        return Response.json({
+          id: "acct_sellera",
+          object: "v2.core.account",
+          livemode: false,
+          closed: false,
+          applied_configurations: ["recipient"],
+          identity: { country: "US" },
+          defaults: { currency: "usd" },
+          configuration: {
+            recipient: {
+              applied: true,
+              capabilities: { stripe_balance: { stripe_transfers: { status: "restricted" } } },
+            },
+          },
+        });
+      }
+      return new Response(null, { status: 404 });
+    }),
+  );
+  const args = {
+    movementId: claim.movementId,
+    token: claim.token,
+    secretKey: "sk_test_fixture",
+    resolveSellerSubject: sellerSubject,
+  };
+  expect(await dispatchClaimedStripeSellerMovement(args)).toEqual({ status: "not_started" });
+  const recovered = await recoverStripeSellerMovementClaim({ movementId: claim.movementId, scope });
+  expect(recovered.status).toBe("recovered");
+  if (recovered.status !== "recovered") {
+    throw new Error("recovery failed");
+  }
+  expect(await dispatchClaimedStripeSellerMovement(args)).toEqual({ status: "ineligible" });
+  expect(await dispatchClaimedStripeSellerMovement({ ...args, token: recovered.token })).toEqual({
+    status: "not_started",
+  });
+  expect(posts).toBe(0);
+});
+
+it("atomically claims one fulfilled seller movement bound to the paid order and destination", async () => {
+  const { checkoutId, stripe } = await paidMarketplace();
+  await recordMarketplaceFulfillment({
+    orderId: checkoutId,
+    sellerId: "a",
+    actor: "staff",
+    expectedRevision: 0,
+    evidenceRevision: "fulfillment-v1",
+    units: [{ lineId: "sand", quantity: 1 }],
+  });
+  const before = stripe.fetchStripe.mock.calls.length;
+  const args = { orderId: checkoutId, sellerId: "a", scope, resolveSellerSubject: sellerSubject };
+  const claim = await claimStripeSellerMovement(args);
+  expect(claim).toMatchObject({
+    status: "claimed",
+    movementId: expect.stringMatching(/^movement-[a-f0-9]{64}$/),
+    token: expect.stringMatching(/^[a-f0-9]{64}$/),
+  });
+  expect(await claimStripeSellerMovement(args)).toEqual({ status: "needs_reconciliation" });
+  expect(await claimStripeSellerMovement({ ...args, sellerId: "b" })).toEqual({
+    status: "ineligible",
+  });
+  expect(stripe.fetchStripe.mock.calls).toHaveLength(before);
+  const rows = (await listAs(context, { collection: "marketplace_seller_movement" })).items;
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.doc.movement).toMatchObject({
+    orderId: checkoutId,
+    sellerId: "a",
+    amount: 1610,
+    recipientId: "acct_sellera",
+    currency: "USD",
+    state: "claimed",
+  });
+  if (claim.status !== "claimed") {
+    throw new Error("missing claim");
+  }
+  expect(JSON.stringify(rows)).not.toContain(claim.token);
+  expect(
+    await (
+      await op("get", {
+        token: owner,
+        input: { collection: "marketplace_seller_movement", id: rows[0]?.id },
+      })
+    ).json(),
+  ).toEqual({ result: null });
+}, 20_000);
+
+it("refuses seller scope substitution and a seller with a reserved refund before claiming", async () => {
+  const { checkoutId } = await paidMarketplace();
+  await recordMarketplaceFulfillment({
+    orderId: checkoutId,
+    sellerId: "a",
+    actor: "staff",
+    expectedRevision: 0,
+    evidenceRevision: "fulfillment-v1",
+    units: [{ lineId: "sand", quantity: 1 }],
+  });
+  const args = { orderId: checkoutId, sellerId: "a", scope, resolveSellerSubject: sellerSubject };
+  expect(
+    await claimStripeSellerMovement({ ...args, scope: { ...scope, marketplace: "other" } }),
+  ).toEqual({ status: "ineligible" });
+  expect(
+    await claimStripeSellerMovement({ ...args, resolveSellerSubject: async () => "other-user" }),
+  ).toEqual({ status: "ineligible" });
+  await reserveMarketplaceRefund({
+    orderId: checkoutId,
+    requestId: randomUUID(),
+    actor: "staff",
+    exposureAcknowledged: true,
+    selection: { kind: "partial", lines: [{ lineId: "sand", quantity: 1 }], shipping: 0, tax: 0 },
+  });
+  expect(await claimStripeSellerMovement(args)).toEqual({ status: "ineligible" });
+  expect((await listAs(context, { collection: "marketplace_seller_movement" })).items).toHaveLength(
+    0,
+  );
+}, 20_000);
+
+it("creates distinct conserved movement claims for both fulfilled sellers", async () => {
+  const { checkoutId } = await paidMarketplace();
+  for (const item of [
+    { sellerId: "a", lineId: "sand" },
+    { sellerId: "b", lineId: "slate" },
+  ]) {
+    await recordMarketplaceFulfillment({
+      orderId: checkoutId,
+      sellerId: item.sellerId,
+      actor: "staff",
+      expectedRevision: 0,
+      evidenceRevision: `fulfilled-${item.sellerId}`,
+      units: [{ lineId: item.lineId, quantity: 1 }],
+    });
+  }
+  const first = await claimStripeSellerMovement({
+    orderId: checkoutId,
+    sellerId: "a",
+    scope,
+    resolveSellerSubject: sellerSubject,
+  });
+  const second = await claimStripeSellerMovement({
+    orderId: checkoutId,
+    sellerId: "b",
+    scope,
+    resolveSellerSubject: sellerSubject,
+  });
+  expect(first.status).toBe("claimed");
+  expect(second.status).toBe("claimed");
+  if (first.status !== "claimed" || second.status !== "claimed") {
+    throw new Error("missing claims");
+  }
+  expect(first.movementId).not.toBe(second.movementId);
+  const rows = (await listAs(context, { collection: "marketplace_seller_movement" })).items;
+  const amounts = rows.map((row) => z.object({ amount: z.int() }).parse(row.doc.movement).amount);
+  expect(amounts.sort((a, b) => a - b)).toEqual([1610, 1610]);
+  expect(amounts.reduce((sum, amount) => sum + amount, 0)).toBe(3220);
+}, 20_000);
+
+it("honors fulfillment revocation on either side of a durable movement claim", async () => {
+  const { checkoutId } = await paidMarketplace();
+  const args = { orderId: checkoutId, scope, resolveSellerSubject: sellerSubject };
+  await recordMarketplaceFulfillment({
+    orderId: checkoutId,
+    sellerId: "a",
+    actor: "staff",
+    expectedRevision: 0,
+    evidenceRevision: "fulfillment-a",
+    units: [{ lineId: "sand", quantity: 1 }],
+  });
+  await revokeMarketplaceFulfillment({
+    orderId: checkoutId,
+    sellerId: "a",
+    actor: "staff",
+    expectedRevision: 1,
+  });
+  expect(await claimStripeSellerMovement({ ...args, sellerId: "a" })).toEqual({
+    status: "ineligible",
+  });
+  await recordMarketplaceFulfillment({
+    orderId: checkoutId,
+    sellerId: "b",
+    actor: "staff",
+    expectedRevision: 0,
+    evidenceRevision: "fulfillment-b",
+    units: [{ lineId: "slate", quantity: 1 }],
+  });
+  expect(await claimStripeSellerMovement({ ...args, sellerId: "b" })).toMatchObject({
+    status: "claimed",
+  });
+  expect(
+    await revokeMarketplaceFulfillment({
+      orderId: checkoutId,
+      sellerId: "b",
+      actor: "staff",
+      expectedRevision: 1,
+    }),
+  ).toMatchObject({ reconciliationRequired: true });
+  expect(await claimStripeSellerMovement({ ...args, sellerId: "b" })).toEqual({
+    status: "needs_reconciliation",
+  });
+}, 20_000);
+
+it("refuses a changed paid checkout identity or stale seller eligibility", async () => {
+  const { checkoutId } = await paidMarketplace();
+  await recordMarketplaceFulfillment({
+    orderId: checkoutId,
+    sellerId: "a",
+    actor: "staff",
+    expectedRevision: 0,
+    evidenceRevision: "fulfillment-v1",
+    units: [{ lineId: "sand", quantity: 1 }],
+  });
+  const args = { orderId: checkoutId, sellerId: "a", scope, resolveSellerSubject: sellerSubject };
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 300_001);
+  try {
+    expect(await claimStripeSellerMovement(args)).toEqual({ status: "ineligible" });
+  } finally {
+    clock.mockRestore();
+  }
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
+  if (!attempt) {
+    throw new Error("missing attempt");
+  }
+  await commitDocument(
+    "checkout_attempt",
+    checkoutId,
+    { ...attempt.doc, providerSessionKey: "substituted" },
+    { ctx: context },
+  );
+  expect(await claimStripeSellerMovement(args)).toEqual({ status: "ineligible" });
+  expect((await listAs(context, { collection: "marketplace_seller_movement" })).items).toHaveLength(
+    0,
+  );
+}, 20_000);
+
+it("selects only fresh, seller-bound destinations for the frozen marketplace allocation", async () => {
+  const checkoutId = await setup();
+  const resolver = vi.fn(async () => sellerSubjects);
+  const result = await prepareStripeMarketplaceDestinations({
+    checkoutId,
+    scope,
+    resolveSellerSubjects: resolver,
+  });
+  expect(result).toMatchObject({
+    status: "ready",
+    marketplaceId: "market-a",
+    currency: "USD",
+    sellers: [
+      { sellerId: "a", recipientId: "acct_sellera", amount: 1610 },
+      { sellerId: "b", recipientId: "acct_sellerb", amount: 1610 },
+    ],
+  });
+  expect(resolver).toHaveBeenCalledOnce();
+}, 20_000);
+
+it("rejects another marketplace, account, environment, seller subject, or missing seller", async () => {
+  const checkoutId = await setup();
+  for (const value of [
+    { scope: { ...scope, marketplace: "market-b" }, subjects: sellerSubjects },
+    { scope: { ...scope, account: "acct_other" }, subjects: sellerSubjects },
+    { scope: { ...scope, environment: "live" as const }, subjects: sellerSubjects },
+    {
+      scope,
+      subjects: [{ ...sellerSubjects[0], sellerSubject: "other-user" }, sellerSubjects[1]],
+    },
+    { scope, subjects: [sellerSubjects[0]] },
+    { scope, subjects: [sellerSubjects[0], sellerSubjects[0]] },
+  ]) {
+    expect(
+      await prepareStripeMarketplaceDestinations({
+        checkoutId,
+        scope: value.scope,
+        resolveSellerSubjects: async () => value.subjects,
+      }),
+    ).toEqual({ status: "unavailable" });
+  }
+}, 20_000);
+
+it("fails closed for stale capability and inconsistent association indexes", async () => {
+  const checkoutId = await setup();
+  const args = { checkoutId, scope, resolveSellerSubjects: async () => sellerSubjects };
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 300_001);
+  try {
+    expect(await prepareStripeMarketplaceDestinations(args)).toEqual({ status: "unavailable" });
+  } finally {
+    clock.mockRestore();
+  }
+  const rows = (await listAs(context, { collection: "marketplace_seller_account" })).items;
+  const index = rows.find((row) => row.id.startsWith("account-"));
+  if (!index) {
+    throw new Error("missing account index");
+  }
+  await commitDocument(
+    "marketplace_seller_account",
+    index.id,
+    { ...index.doc, association: {} },
+    { ctx: context },
+  );
+  expect(await prepareStripeMarketplaceDestinations(args)).toEqual({ status: "unavailable" });
+}, 20_000);
+
+it("rejects a checkout whose saved quote no longer matches its frozen allocation", async () => {
+  const checkoutId = await setup();
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
+  if (!attempt) {
+    throw new Error("missing attempt");
+  }
+  const quote = z
+    .looseObject({ items: z.array(z.looseObject({ unitAmount: z.number() })) })
+    .parse(attempt.doc.quote);
+  const first = quote.items[0];
+  if (!first) {
+    throw new Error("missing quote line");
+  }
+  first.unitAmount += 1;
+  await commitDocument("checkout_attempt", checkoutId, { ...attempt.doc, quote }, { ctx: context });
+  const resolver = vi.fn(async () => sellerSubjects);
+  expect(
+    await prepareStripeMarketplaceDestinations({
+      checkoutId,
+      scope,
+      resolveSellerSubjects: resolver,
+    }),
+  ).toEqual({ status: "unavailable" });
+  expect(resolver).not.toHaveBeenCalled();
+}, 20_000);
+
+it("persists one immutable destination binding alongside the private checkout", async () => {
+  const checkoutId = await setup();
+  const args = { checkoutId, scope, resolveSellerSubjects: async () => sellerSubjects };
+  expect(await bindStripeMarketplaceDestinations(args)).toEqual({
+    status: "bound",
+    duplicate: false,
+  });
+  const first = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
+  expect(first?.doc.marketplaceRouting).toMatchObject({
+    provider: "stripe",
+    scope,
+    currency: "USD",
+    sellers: [
+      { sellerId: "a", recipientId: "acct_sellera", amount: 1610 },
+      { sellerId: "b", recipientId: "acct_sellerb", amount: 1610 },
+    ],
+  });
+  if (!first) {
+    throw new Error("missing attempt");
+  }
+  expect(readStripeMarketplaceRouting(first.doc, checkoutId, scope)).toMatchObject({
+    marketplaceId: "market-a",
+    currency: "USD",
+    transferGroup: expect.stringMatching(/^order-[a-f0-9]{64}$/),
+    sellers: [
+      { sellerId: "a", recipientId: "acct_sellera", amount: 1610 },
+      { sellerId: "b", recipientId: "acct_sellerb", amount: 1610 },
+    ],
+  });
+  expect(() =>
+    readStripeMarketplaceRouting(first.doc, checkoutId, { ...scope, account: "acct_other" }),
+  ).toThrow();
+  expect(await bindStripeMarketplaceDestinations(args)).toEqual({
+    status: "bound",
+    duplicate: true,
+  });
+  expect(
+    (
+      await refreshStripeSellerCapability({
+        scope,
+        providerId: "stripe",
+        ...sellerSubjects[0],
+        currency: "USD",
+        secretKey: "sk_test_fixture",
+      })
+    ).status,
+  ).toBe("capability_active");
+  expect(await bindStripeMarketplaceDestinations(args)).toEqual({
+    status: "bound",
+    duplicate: true,
+  });
+  const second = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
+  expect(second?.doc._revision).toBe(first?.doc._revision);
+  expect(JSON.stringify(second?.doc.marketplaceRouting)).not.toContain("user-a");
+  for (const token of [undefined, owner, staff]) {
+    expect(
+      await (
+        await op("get", { token, input: { collection: "checkout_attempt", id: checkoutId } })
+      ).json(),
+    ).toEqual({ result: null });
+  }
+}, 20_000);
+
+it("does not replace an inconsistent binding or attach one after provider initiation", async () => {
+  const checkoutId = await setup();
+  const args = { checkoutId, scope, resolveSellerSubjects: async () => sellerSubjects };
+  expect(await bindStripeMarketplaceDestinations(args)).toMatchObject({ status: "bound" });
+  const first = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
+  if (!first) {
+    throw new Error("missing attempt");
+  }
+  const binding = z
+    .looseObject({ sellers: z.array(z.looseObject({ recipientId: z.string() })) })
+    .parse(first.doc.marketplaceRouting);
+  const seller = binding.sellers[0];
+  if (!seller) {
+    throw new Error("missing seller");
+  }
+  seller.recipientId = "acct_substituted";
+  await commitDocument(
+    "checkout_attempt",
+    checkoutId,
+    { ...first.doc, marketplaceRouting: binding },
+    { ctx: context },
+  );
+  expect(await bindStripeMarketplaceDestinations(args)).toEqual({ status: "unavailable" });
+  const next = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
+  if (!next) {
+    throw new Error("missing attempt");
+  }
+  expect(() => readStripeMarketplaceRouting(next.doc, checkoutId, scope)).toThrow();
+  expect(next?.doc.marketplaceRouting).toMatchObject({
+    sellers: expect.arrayContaining([expect.objectContaining({ recipientId: "acct_substituted" })]),
+  });
+}, 20_000);
+
+it("refuses to add a new binding after a provider request has started", async () => {
+  const checkoutId = await setup();
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
+  if (!attempt) {
+    throw new Error("missing attempt");
+  }
+  await commitDocument(
+    "checkout_attempt",
+    checkoutId,
+    { ...attempt.doc, stripeAccountId: "acct_platform" },
+    { ctx: context },
+  );
+  expect(
+    await bindStripeMarketplaceDestinations({
+      checkoutId,
+      scope,
+      resolveSellerSubjects: async () => sellerSubjects,
+    }),
+  ).toEqual({ status: "unavailable" });
+}, 20_000);
+
+it("creates one platform checkout and settles the verified two-seller allocation", async () => {
+  const checkoutId = await setup();
+  const args = { checkoutId, scope, resolveSellerSubjects: async () => sellerSubjects };
+  expect(await bindStripeMarketplaceDestinations(args)).toMatchObject({ status: "bound" });
+  const stripe = stripeFixture();
+  stripe.settings.account = "acct_platform";
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  const started = await startStripeMarketplaceCheckout(
+    "tancommerce",
+    "shopper:first",
+    checkoutId,
+    { successUrl: origin + "/success", cancelUrl: origin + "/cancel" },
+    args,
+    "buyer@example.com",
+  );
+  expect(started).toMatchObject({
+    checkoutId,
+    url: expect.stringContaining("checkout.stripe.com"),
+  });
+  expect(stripe.creates).toHaveLength(1);
+  expect(stripe.creates[0]?.form.get("payment_intent_data[transfer_group]")).toMatch(
+    /^order-[a-f0-9]{64}$/,
+  );
+  const session = [...stripe.created.values()][0];
+  if (!session) {
+    throw new Error("missing Stripe session");
+  }
+  stripe.capture(session);
+  expect((await webhook(checkoutEvent("evt_marketplace", session))).status).toBe(204);
+  const order = await getAs(context, { collection: "order", id: checkoutId });
+  expect(order?.doc).toMatchObject({ amount: 4600, currency: "USD", paymentStatus: "paid" });
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    3,
+  );
+}, 20_000);
+
+it("denies another owner and a different Stripe platform before creating a session", async () => {
+  const checkoutId = await setup();
+  const args = { checkoutId, scope, resolveSellerSubjects: async () => sellerSubjects };
+  expect(await bindStripeMarketplaceDestinations(args)).toMatchObject({ status: "bound" });
+  const stripe = stripeFixture();
+  const options = { successUrl: origin + "/success", cancelUrl: origin + "/cancel" };
+  await expect(
+    startStripeMarketplaceCheckout("tancommerce", "shopper:other", checkoutId, options, args),
+  ).rejects.toThrow();
+  stripe.settings.account = "acct_other";
+  await expect(
+    startStripeMarketplaceCheckout("tancommerce", "shopper:first", checkoutId, options, args),
+  ).rejects.toThrow();
+  expect(stripe.creates).toHaveLength(0);
+}, 20_000);
+
+it("freezes marketplace scope before awaiting the host identity resolver", async () => {
+  const checkoutId = await setup();
+  const mutable = {
+    checkoutId,
+    scope: { ...scope, account: String(scope.account) },
+    resolveSellerSubjects: async () => {
+      mutable.scope.account = "acct_other";
+      return sellerSubjects;
+    },
+  };
+  const stripe = stripeFixture();
+  stripe.settings.account = "acct_platform";
+  expect(
+    await startStripeMarketplaceCheckout(
+      "tancommerce",
+      "shopper:first",
+      checkoutId,
+      { successUrl: origin + "/success", cancelUrl: origin + "/cancel" },
+      mutable,
+    ),
+  ).toMatchObject({ checkoutId });
+  expect(stripe.creates).toHaveLength(1);
+}, 20_000);
+
+it("does not settle when the captured PaymentIntent has a different transfer group", async () => {
+  const checkoutId = await setup();
+  const args = { checkoutId, scope, resolveSellerSubjects: async () => sellerSubjects };
+  expect(await bindStripeMarketplaceDestinations(args)).toMatchObject({ status: "bound" });
+  const stripe = stripeFixture();
+  stripe.settings.account = "acct_platform";
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  await startStripeMarketplaceCheckout(
+    "tancommerce",
+    "shopper:first",
+    checkoutId,
+    { successUrl: origin + "/success", cancelUrl: origin + "/cancel" },
+    args,
+  );
+  const session = [...stripe.created.values()][0];
+  if (!session) {
+    throw new Error("missing session");
+  }
+  stripe.capture(session, { transfer_group: `order-${"f".repeat(64)}` });
+  await webhook(checkoutEvent("evt_wronggroup", session));
+  expect(await getAs(context, { collection: "order", id: checkoutId })).toBeNull();
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    4,
+  );
+}, 20_000);
+
+it("retries a marketplace payment when the transfer group is temporarily unavailable", async () => {
+  const checkoutId = await setup();
+  const args = { checkoutId, scope, resolveSellerSubjects: async () => sellerSubjects };
+  expect(await bindStripeMarketplaceDestinations(args)).toMatchObject({ status: "bound" });
+  const stripe = stripeFixture();
+  stripe.settings.account = "acct_platform";
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  await startStripeMarketplaceCheckout(
+    "tancommerce",
+    "shopper:first",
+    checkoutId,
+    { successUrl: origin + "/success", cancelUrl: origin + "/cancel" },
+    args,
+  );
+  const session = [...stripe.created.values()][0];
+  if (!session) {
+    throw new Error("missing session");
+  }
+  stripe.capture(session, { transfer_group: null });
+  const event = checkoutEvent("evt_groupawait", session);
+  expect((await webhook(event)).status).toBe(503);
+  expect(await getAs(context, { collection: "order", id: checkoutId })).toBeNull();
+  stripe.capture(session);
+  expect((await webhook(event)).status).toBe(204);
+  expect((await getAs(context, { collection: "order", id: checkoutId }))?.doc.paymentStatus).toBe(
+    "paid",
+  );
+}, 20_000);
+
+it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL)(
+  "serializes simultaneous bindings across PostgreSQL connections",
+  async () => {
+    const checkoutId = await setup();
+    const storage = await getStorage();
+    const transaction = storage.transaction.bind(storage);
+    const transactions = new Set<StorageOps>();
+    let release: (() => void) | undefined;
+    const both = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    storage.transaction = (run) =>
+      transaction(async (tx) => {
+        if (transactions.size < 2) {
+          transactions.add(tx);
+          if (transactions.size === 2) {
+            release?.();
+          }
+          await both;
+        }
+        return run(tx);
+      });
+    try {
+      const args = { checkoutId, scope, resolveSellerSubjects: async () => sellerSubjects };
+      const results = await Promise.all([
+        bindStripeMarketplaceDestinations(args),
+        bindStripeMarketplaceDestinations(args),
+      ]);
+      expect(transactions.size).toBe(2);
+      expect(
+        results.filter((result) => result.status === "bound" && !result.duplicate),
+      ).toHaveLength(1);
+      expect(
+        results.filter((result) => result.status === "bound" && result.duplicate),
+      ).toHaveLength(1);
+    } finally {
+      storage.transaction = transaction;
+    }
+  },
+  30_000,
+);
+
+it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL)(
+  "claims one seller movement across overlapping PostgreSQL transactions",
+  async () => {
+    const { checkoutId } = await paidMarketplace();
+    await recordMarketplaceFulfillment({
+      orderId: checkoutId,
+      sellerId: "a",
+      actor: "staff",
+      expectedRevision: 0,
+      evidenceRevision: "fulfillment-v1",
+      units: [{ lineId: "sand", quantity: 1 }],
+    });
+    const storage = await getStorage();
+    const transaction = storage.transaction.bind(storage);
+    const transactions = new Set<StorageOps>();
+    let release: (() => void) | undefined;
+    const both = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    storage.transaction = (run) =>
+      transaction(async (tx) => {
+        if (transactions.size < 2) {
+          transactions.add(tx);
+          if (transactions.size === 2) {
+            release?.();
+          }
+          await both;
+        }
+        return run(tx);
+      });
+    try {
+      const args = {
+        orderId: checkoutId,
+        sellerId: "a",
+        scope,
+        resolveSellerSubject: sellerSubject,
+      };
+      const results = await Promise.all([
+        claimStripeSellerMovement(args),
+        claimStripeSellerMovement(args),
+      ]);
+      expect(transactions.size).toBe(2);
+      expect(results.filter((result) => result.status === "claimed")).toHaveLength(1);
+      expect(results.filter((result) => result.status === "needs_reconciliation")).toHaveLength(1);
+    } finally {
+      storage.transaction = transaction;
+    }
+  },
+  30_000,
+);

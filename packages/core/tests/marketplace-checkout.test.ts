@@ -1,0 +1,194 @@
+import { randomUUID } from "node:crypto";
+import { commitDocument, getAs } from "@tanstack/cms-core/server";
+import { expect, it, vi } from "vite-plus/test";
+import { getCheckoutQuote } from "../src/checkout-quote.ts";
+import { confirmCheckout } from "../src/checkout-store.ts";
+import { calculateMarketplaceRefund } from "../src/marketplace-refund-allocation.ts";
+import type { MarketplaceCheckoutConfig } from "../src/types.ts";
+import {
+  confirmShopper,
+  context,
+  op,
+  origin,
+  owner,
+  setItem,
+  start,
+  stripeFixture,
+} from "./checkout-fixture.ts";
+
+it("binds the server-resolved marketplace to the quote and private allocation", async () => {
+  await setItem(owner, "sand", 1);
+  let marketplaceId = "market-a";
+  const marketplace = {
+    lockForCheckout: async () => {},
+    resolve: async () => ({
+      marketplaceId,
+      policyRevision: "v1",
+      defaultCommissionBps: 1000,
+      feeBearer: "platform" as const,
+      routing: "payment" as const,
+      lines: [{ variantId: "sand", sellerId: "seller-a" }],
+      discounts: [],
+    }),
+  };
+  const pricing = { request: new Request(origin), marketplace };
+  const first = await getCheckoutQuote("tancommerce", "shopper:first", pricing);
+  expect(JSON.stringify(first)).not.toContain("market-a");
+  marketplaceId = "market-b";
+  const second = await getCheckoutQuote("tancommerce", "shopper:first", pricing);
+  expect(second.version).not.toBe(first.version);
+  await expect(
+    confirmCheckout("tancommerce", "shopper:first", first.version, randomUUID(), pricing),
+  ).rejects.toThrow("changed");
+  const attempt = await confirmCheckout(
+    "tancommerce",
+    "shopper:first",
+    second.version,
+    randomUUID(),
+    pricing,
+  );
+  const stored = await getAs(context, { collection: "checkout_attempt", id: attempt.id });
+  expect(stored?.doc.marketplaceAllocation).toMatchObject({ marketplaceId: "market-b" });
+}, 20_000);
+
+it("keeps ordinary checkout attempts free of marketplace allocation state", async () => {
+  await setItem(owner, "sand", 1);
+  const result = await confirmShopper(owner);
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: result.id });
+  expect(attempt?.doc.marketplaceAllocation).toEqual({});
+  const stripe = stripeFixture();
+  expect((await start(owner, result.id)).status).toBe(200);
+  expect(stripe.creates).toHaveLength(1);
+});
+
+it("does not start an ordinary Stripe payment when orphaned marketplace routing exists", async () => {
+  await setItem(owner, "sand", 1);
+  const result = await confirmShopper(owner);
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: result.id });
+  if (!attempt) {
+    throw new Error("missing attempt");
+  }
+  await commitDocument(
+    "checkout_attempt",
+    result.id,
+    { ...attempt.doc, marketplaceRouting: { provider: "stripe" } },
+    { ctx: context },
+  );
+  const stripe = stripeFixture();
+  expect((await start(owner, result.id)).status).not.toBe(200);
+  expect(stripe.creates).toHaveLength(0);
+}, 20_000);
+
+it("binds a private seller allocation to the reviewed quote and reserves it without starting Stripe", async () => {
+  await setItem(owner, "sand", 1);
+  await setItem(owner, "slate", 1);
+  let revision = "policy-1";
+  const lockForCheckout = vi.fn(async () => {});
+  const marketplace = {
+    lockForCheckout,
+    resolve: async () => ({
+      marketplaceId: "market-a",
+      policyRevision: revision,
+      defaultCommissionBps: 3000,
+      feeBearer: "platform" as const,
+      routing: "payment" as const,
+      lines: [
+        { variantId: "sand", sellerId: "seller-a" },
+        { variantId: "slate", sellerId: "seller-b" },
+      ],
+      discounts: [],
+    }),
+  };
+  const pricing = { request: new Request(origin), marketplace };
+  const quote = await getCheckoutQuote("tancommerce", "shopper:first", pricing);
+  expect(JSON.stringify(quote)).not.toContain("seller-a");
+  revision = "policy-2";
+  await expect(
+    confirmCheckout("tancommerce", "shopper:first", quote.version, randomUUID(), pricing),
+  ).rejects.toThrow("changed");
+  const current = await getCheckoutQuote("tancommerce", "shopper:first", pricing);
+  expect(current.version).not.toBe(quote.version);
+  const result = await confirmCheckout(
+    "tancommerce",
+    "shopper:first",
+    current.version,
+    randomUUID(),
+    pricing,
+  );
+  expect(lockForCheckout).toHaveBeenCalledTimes(2);
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: result.id });
+  expect(attempt?.doc.marketplaceAllocation).toMatchObject({
+    marketplaceId: "market-a",
+    policyRevision: "policy-2",
+    sellers: [
+      { sellerId: "seller-a", amount: 1610 },
+      { sellerId: "seller-b", amount: 1610 },
+    ],
+    platformAmount: 1380,
+  });
+  expect(
+    calculateMarketplaceRefund(
+      attempt?.doc.marketplaceAllocation,
+      { units: [], shipping: 0, tax: 0 },
+      { kind: "partial", lines: [{ lineId: "sand", quantity: 1 }], shipping: 0, tax: 0 },
+    ),
+  ).toMatchObject({
+    amount: 2300,
+    sellers: [{ sellerId: "seller-a", recovery: 1610, commission: 690 }],
+  });
+  const read = await op("get", {
+    token: owner,
+    input: { collection: "checkout_attempt", id: result.id },
+  });
+  expect(await read.json()).toEqual({ result: null });
+  const stripe = stripeFixture();
+  const response = await start(owner, result.id);
+  expect(response.status).not.toBe(200);
+  expect(stripe.creates).toHaveLength(0);
+  if (!attempt) {
+    throw new Error("Missing checkout attempt");
+  }
+  await commitDocument(
+    "checkout_attempt",
+    result.id,
+    { ...attempt.doc, marketplaceAllocation: {} },
+    { ctx: context },
+  );
+  expect((await start(owner, result.id)).status).not.toBe(200);
+  expect(stripe.creates).toHaveLength(0);
+}, 20_000);
+
+it("rejects incomplete ownership and discounts that do not match server pricing", async () => {
+  await setItem(owner, "sand", 1);
+  await setItem(owner, "slate", 1);
+  const common = {
+    marketplaceId: "market-a",
+    policyRevision: "rev",
+    defaultCommissionBps: 3000,
+    feeBearer: "platform" as const,
+    routing: "payment" as const,
+  };
+  const marketplace: MarketplaceCheckoutConfig = {
+    lockForCheckout: async () => {},
+    resolve: async () => ({
+      ...common,
+      lines: [{ variantId: "sand", sellerId: "seller-a" }],
+      discounts: [],
+    }),
+  };
+  const pricing = { request: new Request(origin), marketplace };
+  await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow(
+    "Marketplace checkout is unavailable",
+  );
+  pricing.marketplace.resolve = async () => ({
+    ...common,
+    lines: [
+      { variantId: "sand", sellerId: "seller-a" },
+      { variantId: "slate", sellerId: "seller-b" },
+    ],
+    discounts: [{ id: "unexpected", amount: 1, eligibleLineIds: ["sand"] }],
+  });
+  await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow(
+    "Marketplace checkout is unavailable",
+  );
+}, 20_000);

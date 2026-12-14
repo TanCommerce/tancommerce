@@ -5,6 +5,7 @@ import { cartId } from "./cart-store.ts";
 import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
 import { checkoutAttemptCollection, productVariantCollection } from "./collections/index.ts";
 import { createStripeCheckoutClient } from "./payment-provider/stripe-provider.ts";
+import { assertStripeIdentity } from "./payment-provider/stripe-identity.ts";
 
 const collection = checkoutAttemptCollection.name;
 const context = systemContext("cancel an owner's unpaid Stripe Checkout");
@@ -26,6 +27,12 @@ export async function cancelCheckout(name: string, owner: string, checkoutId: st
   }
   if (row.doc.releaseReason === "shopper_cancellation") {
     return cancelled;
+  }
+
+  try {
+    assertStripeIdentity(row.doc);
+  } catch {
+    return pending;
   }
 
   const id = row.doc.stripeSessionId;
@@ -105,6 +112,11 @@ export async function cancelCheckout(name: string, owner: string, checkoutId: st
       current.doc.stripeSessionId !== id ||
       current.doc.stripeAccountId !== row.doc.stripeAccountId
     ) {
+      return pending;
+    }
+    try {
+      assertStripeIdentity(current.doc);
+    } catch {
       return pending;
     }
     const hold = readReservation(current.doc);

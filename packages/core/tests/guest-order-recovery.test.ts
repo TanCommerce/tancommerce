@@ -42,89 +42,105 @@ function call(
   );
 }
 
-it("queues uniform requests and issues an expiring one-order grant for a verified guest", async () => {
-  await setItem(guest, "sand", 1);
-  await setItem(owner, "sand", 1);
-  const target = await confirmShopper(guest);
-  const account = await confirmShopper(owner);
-  const stripe = stripeFixture();
-  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
-  await start(guest, target.id);
-  await start(owner, account.id);
-  for (const session of stripe.created.values()) {
-    stripe.capture(session);
-    expect(
-      (await webhook(checkoutEvent("evt_recover" + session.id.slice(-1), session))).status,
-    ).toBe(204);
-  }
-  const mail = new Array<{ to: string | Array<string>; text: string }>();
-  setMailAdapter({
-    send: async (message) => {
-      mail.push(message);
-      return {};
-    },
-  });
-  try {
-    const responses = await Promise.all([
-      call("request", { orderReference: target.id, email: "shopper@example.test" }),
-      call("request", { orderReference: target.id, email: "wrong@example.test" }),
-      call("request", { orderReference: account.id, email: "shopper@example.test" }),
-      call("request", { orderReference: "nonexistent", email: "shopper@example.test" }),
-    ]);
-    expect(responses.map(({ status }) => status)).toEqual([202, 202, 202, 202]);
-    expect(new Set(await Promise.all(responses.map((response) => response.text()))).size).toBe(1);
-    expect(mail).toHaveLength(0);
-    await runEventDispatch();
-    expect(mail).toHaveLength(1);
-    expect(mail[0].to).toBe("shopper@example.test");
-    const token = mail[0].text.match(/#([A-Za-z0-9_-]+)/)?.[1];
-    expect(token).toBeTruthy();
-    expect((await call("order")).status).toBe(404);
-    const claims = await Promise.all([call("redeem", { token }), call("redeem", { token })]);
-    const success = claims.find(({ status }) => status === 303);
-    expect(claims.filter(({ status }) => status === 303)).toHaveLength(1);
-    const cookie = success?.headers.get("set-cookie") ?? "";
-    expect(cookie).toContain("Secure");
-    expect(cookie).toContain("HttpOnly");
-    const viewed = await call(
-      "order?orderReference=" + account.id,
-      undefined,
-      cookie.split(";")[0],
+it.each(["paid", "partially_refunded", "refunded"])(
+  "issues a scoped guest order grant when payment status is %s",
+  async (paymentStatus) => {
+    await setItem(guest, "sand", 1);
+    await setItem(owner, "sand", 1);
+    const target = await confirmShopper(guest);
+    const account = await confirmShopper(owner);
+    const stripe = stripeFixture();
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+    await start(guest, target.id);
+    await start(owner, account.id);
+    for (const session of stripe.created.values()) {
+      stripe.capture(session);
+      expect(
+        (await webhook(checkoutEvent("evt_recover" + session.id.slice(-1), session))).status,
+      ).toBe(204);
+    }
+    const guestOrder = await getAs(context, { collection: "order", id: target.id });
+    if (!guestOrder) {
+      throw new Error("guest order missing");
+    }
+    await commitDocument(
+      "order",
+      target.id,
+      { ...guestOrder.doc, paymentStatus },
+      { ctx: context },
     );
-    expect(await viewed.json()).toMatchObject({
-      orderReference: target.id,
-      amount: 2300,
-      fulfillmentStatus: "ready",
+    const mail = new Array<{ to: string | Array<string>; text: string }>();
+    setMailAdapter({
+      send: async (message) => {
+        mail.push(message);
+        return {};
+      },
     });
-    const stored = (await listAs(context, { collection: "guest_order_recovery_request" })).items;
-    expect(JSON.stringify(stored)).not.toContain("shopper@example.test");
-    for (const collection of [
-      "guest_order_recovery_request",
-      "guest_order_recovery_link",
-      "guest_order_recovery_grant",
-    ]) {
-      const records = await listAs(context, { collection });
-      expect(records.items.length).toBeGreaterThan(0);
-      for (const token of [undefined, guest, owner]) {
-        const response = await op("get", { token, input: { collection, id: records.items[0].id } });
-        expect(await response.json()).toEqual({ result: null });
-        const listed = await op("list", { token, input: { collection } });
-        expect(await listed.json()).toMatchObject({ result: { items: [], total: 0 } });
-      }
-    }
-    expect((await getAs(context, { collection: "order", id: account.id }))?.doc.shopperKind).toBe(
-      "account",
-    );
-    const time = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 30 * 60_000);
     try {
-      expect((await call("order", undefined, cookie.split(";")[0])).status).toBe(404);
+      const responses = await Promise.all([
+        call("request", { orderReference: target.id, email: "shopper@example.test" }),
+        call("request", { orderReference: target.id, email: "wrong@example.test" }),
+        call("request", { orderReference: account.id, email: "shopper@example.test" }),
+        call("request", { orderReference: "nonexistent", email: "shopper@example.test" }),
+      ]);
+      expect(responses.map(({ status }) => status)).toEqual([202, 202, 202, 202]);
+      expect(new Set(await Promise.all(responses.map((response) => response.text()))).size).toBe(1);
+      expect(mail).toHaveLength(0);
+      await runEventDispatch();
+      expect(mail).toHaveLength(1);
+      expect(mail[0].to).toBe("shopper@example.test");
+      const token = mail[0].text.match(/#([A-Za-z0-9_-]+)/)?.[1];
+      expect(token).toBeTruthy();
+      expect((await call("order")).status).toBe(404);
+      const claims = await Promise.all([call("redeem", { token }), call("redeem", { token })]);
+      const success = claims.find(({ status }) => status === 303);
+      expect(claims.filter(({ status }) => status === 303)).toHaveLength(1);
+      const cookie = success?.headers.get("set-cookie") ?? "";
+      expect(cookie).toContain("Secure");
+      expect(cookie).toContain("HttpOnly");
+      const viewed = await call(
+        "order?orderReference=" + account.id,
+        undefined,
+        cookie.split(";")[0],
+      );
+      expect(await viewed.json()).toMatchObject({
+        orderReference: target.id,
+        amount: 2300,
+        fulfillmentStatus: "ready",
+      });
+      const stored = (await listAs(context, { collection: "guest_order_recovery_request" })).items;
+      expect(JSON.stringify(stored)).not.toContain("shopper@example.test");
+      for (const collection of [
+        "guest_order_recovery_request",
+        "guest_order_recovery_link",
+        "guest_order_recovery_grant",
+      ]) {
+        const records = await listAs(context, { collection });
+        expect(records.items.length).toBeGreaterThan(0);
+        for (const token of [undefined, guest, owner]) {
+          const response = await op("get", {
+            token,
+            input: { collection, id: records.items[0].id },
+          });
+          expect(await response.json()).toEqual({ result: null });
+          const listed = await op("list", { token, input: { collection } });
+          expect(await listed.json()).toMatchObject({ result: { items: [], total: 0 } });
+        }
+      }
+      expect((await getAs(context, { collection: "order", id: account.id }))?.doc.shopperKind).toBe(
+        "account",
+      );
+      const time = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 30 * 60_000);
+      try {
+        expect((await call("order", undefined, cookie.split(";")[0])).status).toBe(404);
+      } finally {
+        time.mockRestore();
+      }
     } finally {
-      time.mockRestore();
+      setMailAdapter(null);
     }
-  } finally {
-    setMailAdapter(null);
-  }
-});
+  },
+);
 
 it("reconciles missing Stripe email, suppresses repeat requests, and rotates retried links", async () => {
   const recipient = "shopper@example.test";

@@ -37,7 +37,10 @@ export type CartItem = {
 
 import type { createTancommerceDefinition } from "./plugin/definition.ts";
 import type { CmsSession } from "@tanstack/cms-core";
-import type { StorageOps } from "@tanstack/cms-core/storage";
+import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
+import type { startProviderCheckout } from "./provider-checkout-start.ts";
+import type { reconcileProviderCheckout } from "./provider-checkout-settlement.ts";
+import type { bindStripeMarketplaceDestinations } from "./marketplace-onboarding.ts";
 
 /** Resolve a stable, namespaced shopper or guest identity from host-verified credentials. */
 export type ResolveCartOwner = (request: Request) => string | null | Promise<string | null>;
@@ -72,6 +75,252 @@ export type CheckoutAdjustments = {
   shippingMethodId?: string;
 };
 
+/** Resolve trusted server-side marketplace policy and line ownership. */
+export type MarketplaceCheckoutConfig = {
+  /** Lock host data read by resolve in the confirmation transaction; core locks its records too. */
+  lockForCheckout: (transaction: StorageOps) => Promise<void>;
+  /** Optional core-managed revisioned policy and seller commission overrides. */
+  policyManagement?: MarketplacePolicyManagementConfig;
+  resolve: (input: {
+    request: Request;
+    items: ReadonlyArray<Readonly<CartItem>>;
+    currency: string;
+    adjustments: Readonly<CheckoutAdjustments>;
+  }) => Promise<{
+    /** Stable server-derived tenant identity, frozen into the reviewed allocation. */
+    marketplaceId: string;
+    policyRevision: string;
+    defaultCommissionBps: number;
+    feeBearer: "platform" | "seller" | "customer";
+    routing: "payment" | "fulfillment";
+    lines: Array<{ variantId: string; sellerId?: string; commissionBps?: number }>;
+    discounts: Array<{ id: string; amount: number; eligibleLineIds: Array<string> }>;
+  }>;
+};
+
+/** Private, revisioned marketplace policy frozen into each confirmed allocation. */
+export type MarketplacePolicy = {
+  marketplaceId: string;
+  defaultCommissionBps: number;
+  feeBearer: "platform" | "seller" | "customer";
+  routing: "payment" | "fulfillment";
+  revision: number;
+  updatedAt: number;
+  updatedBy: string;
+};
+
+/** Seller identity is an opaque host binding; raw identity credentials are never persisted here. */
+export type MarketplaceSeller = {
+  marketplaceId: string;
+  sellerId: string;
+  hostIdentityHash: string;
+  status: "pending" | "active" | "restricted" | "disabled";
+  /** `0` is an explicit override; only undefined inherits the marketplace default. */
+  commissionOverrideBps?: number;
+  revision: number;
+  updatedAt: number;
+  updatedBy: string;
+};
+
+/** Provider account associations retain references and proof digests, never credentials. */
+export type MarketplaceSellerProviderAccount = {
+  scope: { marketplace: string; account: string; environment: "test" | "live" };
+  sellerId: string;
+  providerId: string;
+  providerAccountRef: string;
+  country: string;
+  currency: string;
+  eligibility: "unchecked" | "capability_active" | "restricted" | "unavailable";
+  /** Digest of provider-authenticated ownership evidence; never retain the challenge secret. */
+  proofHash: string;
+  maskedDestination?: string;
+  checkedAt: number;
+};
+
+export type MarketplacePolicyValues = Pick<
+  MarketplacePolicy,
+  "defaultCommissionBps" | "feeBearer" | "routing"
+>;
+
+/** Least-privilege transaction view needed to verify a host seller binding. */
+export type MarketplaceGovernanceTransaction = {
+  lockCollection?: StorageOps["lockCollection"];
+  getDocument: (
+    collection: string,
+    id: string,
+  ) => Promise<
+    (Pick<IndexedDocumentRecord, "doc"> & Partial<Pick<IndexedDocumentRecord, "deletedAt">>) | null
+  >;
+  getDocuments: (
+    collection: string,
+    ids: Array<string>,
+  ) => Promise<
+    Array<Pick<IndexedDocumentRecord, "doc"> & Partial<Pick<IndexedDocumentRecord, "deletedAt">>>
+  >;
+};
+
+/** Enables authorized CMS policy operations and uses their records during checkout allocation. */
+export type MarketplacePolicyManagementConfig = {
+  /** Stable server-configured identity for this installation's single marketplace. */
+  marketplaceId: string;
+  /** Used until the first authorized policy update creates the persisted revision 1 record. */
+  initialPolicy: MarketplacePolicyValues;
+  /** Recheck the action-specific grant and lock its host record until this transaction commits. */
+  authorize: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    action: "read_policy" | "update_policy" | "update_seller";
+    sellerId?: string;
+  }) => boolean | Promise<boolean>;
+  /**
+   * Return a digest of the host-verified seller subject; never return a raw credential.
+   * When transaction is present, lock the host seller binding until it commits.
+   */
+  resolveSellerIdentity: (input: {
+    request: Request;
+    /** Present on confirmation and staff mutation; quotes may perform a read-only resolution. */
+    transaction?: MarketplaceGovernanceTransaction;
+    sellerId: string;
+  }) => string | null | Promise<string | null>;
+};
+
+/** Staff-scoped access and retention policy for the private marketplace audit ledger. */
+export type MarketplaceAuditConfig = {
+  marketplaceId: string;
+  /** Defaults to 365 days; hosts may extend or shorten it for their obligations. */
+  retentionDays?: number;
+  authorize: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    action: "read" | "set_hold" | "release_hold" | "purge";
+  }) => boolean | Promise<boolean>;
+};
+
+/** Host must lock permission and evidence data read by these callbacks until the transaction commits. */
+export type MarketplaceFulfillmentConfig = {
+  authorize: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    orderId: string;
+    sellerId: string;
+    action: "record" | "revoke";
+  }) => boolean | Promise<boolean>;
+  resolveEvidence: (input: {
+    transaction: StorageOps;
+    orderId: string;
+    sellerId: string;
+  }) => Promise<null | {
+    evidenceRevision: string;
+    units: Array<{ lineId: string; quantity: number }>;
+  }>;
+};
+
+export type MarketplaceRefundSelection =
+  | { kind: "full" }
+  | {
+      kind: "partial";
+      lines: Array<{ lineId: string; quantity: number }>;
+      shipping: number;
+      tax: number;
+    };
+
+/** Host must lock permission and seller-scope data until the transaction commits. */
+export type MarketplaceRefundConfig = {
+  authorize: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    orderId: string;
+    action: "preview" | "reserve" | "read" | "restock" | "notify";
+    selection: MarketplaceRefundSelection;
+    exposureAcknowledged: boolean;
+  }) => boolean | Promise<boolean>;
+};
+
+/** The host locks the staff grant and order scope until the exception read commits. */
+export type PaymentExceptionConfig = {
+  /** Return only orders the staff member may discover, with a scope-bound opaque cursor. */
+  listAuthorizedOrders?: (input: {
+    session: CmsSession;
+    request: Request;
+    cursor?: string;
+    limit: number;
+  }) => Promise<{ orderIds: Array<string>; nextCursor: string | null }>;
+  authorize: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    orderId: string;
+    action: "read" | "list" | "acknowledge";
+  }) => boolean | Promise<boolean>;
+};
+
+/** Host-authorized read-only checks for configured server-side provider credentials. */
+export type ProviderConnectionChecksConfig = {
+  checks: ReadonlyArray<{
+    providerId: string;
+    label: string;
+    checkConnection: () => Promise<{ status: "authenticated" }>;
+  }>;
+  authorize: (input: {
+    session: CmsSession;
+    request: Request;
+    providerId: string;
+  }) => boolean | Promise<boolean>;
+};
+
+/** Host locks the staff grant and marketplace mapping until recovery commits. Recovery affects the entire order, so a seller-only grant is insufficient. */
+export type MarketplaceRecoveryConfig = {
+  listAuthorizedTargets: (input: {
+    session: CmsSession;
+    request: Request;
+    kind: "payment" | "fulfillment";
+    cursor?: string;
+    limit: number;
+  }) => Promise<{ targetIds: Array<string>; nextCursor: string | null }>;
+  authorize: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    checkoutId: string;
+    kind: "payment" | "fulfillment";
+    action: "read" | "retry";
+  }) => boolean | Promise<boolean>;
+};
+
+/** The host must lock the staff grant and seller identity until the transaction commits. */
+export type MarketplaceOnboardingConfig = {
+  authorizeAndResolve: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    action: "begin" | "complete";
+    sellerId: string;
+    providerId: string;
+    currency: string;
+  }) => Promise<null | {
+    scope: { marketplace: string; account: string; environment: "test" | "live" };
+    sellerSubject: string;
+  }>;
+  /** Authenticate provider evidence bound to the challenge and host seller; a claimed ID is insufficient. */
+  verify: (input: {
+    scope: { marketplace: string; account: string; environment: "test" | "live" };
+    sellerId: string;
+    sellerSubject: string;
+    providerId: string;
+    currency: string;
+    token: string;
+  }) => Promise<null | {
+    providerAccountRef: string;
+    country: string;
+    currency: string;
+    proofId: string;
+  }>;
+};
+
 export type StripeCheckoutOptions = {
   successUrl: string;
   cancelUrl: string;
@@ -82,6 +331,22 @@ export type StripeCheckoutOptions = {
     currency: string;
     subtotal: number;
   }) => CheckoutAdjustments | null | Promise<CheckoutAdjustments | null>;
+};
+
+/** Server-only configuration; the host must run the marketplace recovery scheduler. */
+export type StripeMarketplaceOptions = Omit<
+  Parameters<typeof bindStripeMarketplaceDestinations>[0],
+  "checkoutId"
+> & { recoveryScheduled: true };
+
+/** One server-configured provider/account route and independently authenticated verifier. */
+export type ProviderCheckoutRouteOptions = Parameters<typeof startProviderCheckout>[3] & {
+  verify: Parameters<typeof reconcileProviderCheckout>[0]["verify"];
+};
+
+/** Trusted provider allowlist. The client may select only an ID from this configured set. */
+export type ProviderCheckoutOptions = ProviderCheckoutRouteOptions & {
+  alternatives?: ReadonlyArray<ProviderCheckoutRouteOptions>;
 };
 
 export type GuestOrderRecoveryOptions = { origin: string; lookupKey: string };
@@ -115,8 +380,44 @@ export type ConfirmedCheckout = {
   | { adjustments?: never; payableAmount?: never }
 );
 
+/** The host locks its verified seller identity and grant until the order read commits. */
+export type MarketplaceSellerViewConfig = {
+  /** Resolve the signed-in seller from trusted session state; never from route or form input. */
+  resolveSellerId?: (input: {
+    session: CmsSession;
+    request: Request;
+  }) => string | null | Promise<string | null>;
+  /** Return only orders discoverable by this verified seller, with a seller- and marketplace-bound cursor. */
+  listAuthorizedOrders?: (input: {
+    session: CmsSession;
+    request: Request;
+    sellerId: string;
+    cursor?: string;
+    limit: number;
+  }) => Promise<{ orderIds: Array<string>; nextCursor: string | null }>;
+  authorize: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    orderId: string;
+    sellerId: string;
+    marketplaceId: string;
+  }) => boolean | Promise<boolean>;
+};
+
 export type TanCommerceOptions = {
   validationExtensions?: Array<CommerceValidationExtension>;
+  marketplace?: MarketplaceCheckoutConfig;
+  marketplaceAudit?: MarketplaceAuditConfig;
+  marketplaceFulfillment?: MarketplaceFulfillmentConfig;
+  marketplaceRefund?: MarketplaceRefundConfig;
+  paymentException?: PaymentExceptionConfig;
+  marketplaceRecovery?: MarketplaceRecoveryConfig;
+  marketplaceSellerView?: MarketplaceSellerViewConfig;
+  marketplaceOnboarding?: MarketplaceOnboardingConfig;
+  stripeMarketplace?: StripeMarketplaceOptions;
+  providerCheckout?: ProviderCheckoutOptions;
+  providerConnectionChecks?: ProviderConnectionChecksConfig;
   /**
    * Plugin / definition name. Default `tancommerce`.
    * Useful if a host ever mounts multiple independent stores.
@@ -132,6 +433,11 @@ export type TanCommerceOptions = {
   authorizeCheckoutRecovery?: (
     session: CmsSession,
     request?: Request,
+  ) => boolean | Promise<boolean>;
+  /** Grants access to the entire store-wide recovery queue, across every marketplace and seller. */
+  authorizeGlobalMarketplaceRecovery?: (
+    session: CmsSession,
+    request: Request,
   ) => boolean | Promise<boolean>;
   /** Server-side URLs and optional adjustments for Stripe-hosted checkout. */
   stripeCheckout?: StripeCheckoutOptions;

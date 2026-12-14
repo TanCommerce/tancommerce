@@ -4,6 +4,17 @@ import "../src/cms.server.ts";
 const context = systemContext("seed isolated generated-storefront privacy fixtures");
 const fixtures = [
   {
+    collection: "checkout_attempt",
+    id: "private-checkout-probe",
+    doc: {
+      cartKey: "private-checkout-probe",
+      expiresAt: Date.now() + 60_000,
+      variantIds: [],
+      quote: { payableAmount: 2900, currency: "USD" },
+      marketplaceEnabled: false,
+    },
+  },
+  {
     collection: "cart",
     id: "privacy-cart-probe",
     doc: { items: [], published: false },

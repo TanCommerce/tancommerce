@@ -1,6 +1,12 @@
 import { expect, it } from "vite-plus/test";
 import { defineCms } from "@tanstack/cms-core";
 import { defineCmsDefinition } from "@tanstack/cms-core/definition";
+import {
+  marketplacePolicyCollection,
+  marketplaceSellerAccountCollection,
+  marketplaceSellerCollection,
+  orderCollection,
+} from "../src/collections/index.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 import { tancommerceDefinition } from "../src/definition.ts";
 
@@ -24,4 +30,27 @@ it("requires both cart definition and shopper resolver to enable carts", () => {
     "Enable cart in the TanCommerce definition and provide resolveCartOwner together.";
   expect(() => tancommerce({ definition })).toThrow(message);
   expect(() => tancommerce({ resolveCartOwner: () => null })).toThrow(message);
+});
+
+it("keeps marketplace policy, seller and provider-account records system-private", () => {
+  for (const collection of [
+    marketplacePolicyCollection,
+    marketplaceSellerCollection,
+    marketplaceSellerAccountCollection,
+    orderCollection,
+  ]) {
+    expect(collection.system, collection.name).toBe(true);
+    expect(collection.access, collection.name).toMatchObject({
+      read: [],
+      write: [],
+      create: [],
+      update: [],
+      publish: [],
+      delete: [],
+    });
+    expect(
+      collection.fields.some((field) => field.type === "json"),
+      collection.name,
+    ).toBe(true);
+  }
 });

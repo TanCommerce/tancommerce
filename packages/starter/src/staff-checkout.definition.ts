@@ -3,6 +3,14 @@ import { route } from "@tanstack/virtual-file-routes";
 
 export const staffCheckoutDefinition = definePluginDefinition({
   name: "tancommerce-staff-checkout",
-  adminNav: [{ label: "Checkout recovery", to: "/checkout-recovery" }],
-  adminRoutes: [route("/checkout-recovery", "./admin.checkout-recovery.tsx")],
+  adminNav: [
+    { label: "Checkout recovery", to: "/checkout-recovery" },
+    { label: "Payment providers", to: "/payment-providers" },
+    { label: "Marketplace policy", to: "/marketplace-policy" },
+  ],
+  adminRoutes: [
+    route("/checkout-recovery", "./admin.checkout-recovery.tsx"),
+    route("/payment-providers", "./admin.payment-providers.tsx"),
+    route("/marketplace-policy", "./admin.marketplace-policy.tsx"),
+  ],
 });

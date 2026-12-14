@@ -2,7 +2,13 @@
 
 TanCommerce adds a product catalog to a TanStack CMS app. Staff publish products and variants in the CMS admin. Storefronts can read their SKUs, prices in minor units, and stock availability through `tancommerce/catalog`.
 
-The catalog supports USD, EUR, and GBP. Version `0.1.0-alpha.0` is catalog-only. The published `0.1.0-alpha.1` adds private carts, platform-owned Stripe checkout, stock reservations, payment settlement and recovery. The npm `latest` and `alpha` tags can point to different versions; check them before installing.
+The workspace catalog supports USD, EUR, GBP, NGN, GHS, KES, and ZAR. The published
+`tancommerce@0.1.0-alpha.1` adds private carts and single-tenant, platform-owned Stripe checkout;
+marketplace support in this workspace is experimental and is not part of that published version.
+Stripe two-seller checkout has passed a test-mode acceptance flow. Paystack seller splitting and
+Flutterwave v4 seller transfers remain gated on provider account evidence. Payment availability
+depends on the selected provider and account. The npm `latest` and `alpha` tags can point to
+different versions; check them before installing.
 
 ## Install the alpha
 
@@ -63,13 +69,81 @@ const products = await readCatalog();
 
 The following APIs are available in `0.1.0-alpha.1` and the current workspace; they are not included in the catalog-only `0.1.0-alpha.0`.
 
-The current checkout deployment is single-tenant and processes platform-owned sales. Tenant and
-seller isolation are not implemented. Before extending it to multiple tenants or sellers, verify
+The existing default checkout deployment is single-tenant. The workspace implements experimental
+seller-scoped marketplace flows, but does not yet provide a production-ready seller-isolated
+deployment. Before enabling multiple tenants or sellers, verify
 tenant identity and scope across storefront sessions, CMS operations, staff and agent access,
 provider webhooks, recovery credentials, and background work. Verify that every database query,
 unique key, reservation, order, event, audit entry, and migration uses the same tenant scope.
 For marketplace checkout, verify seller attribution, payment allocation, transfers, refunds,
 and cross-seller access before enabling those paths.
+
+Order records are system-private: generic CMS collection read, write, search and media paths cannot
+expose or mutate them, including for CMS admins. Use owner-scoped checkout status or the explicit
+staff/seller operations, which recheck the host grant and seller scope. CMS staff roles alone do
+not grant generic order access.
+
+An experimental server-side `marketplace` option can resolve the stable `marketplaceId`, policy,
+and seller ownership for quote calculation. The identifier must come from trusted server context;
+it is frozen into the private allocation and affects the quote version. Its `lockForCheckout` callback must acquire transaction locks for all policy
+and seller data that `resolve` reads; both callbacks must use trusted server state and must not
+make provider requests while locks are held. Confirmation rechecks the quote under those locks
+and stores the allocation privately. Marketplace attempts are rejected unless the host also
+configures the experimental Stripe routing and its recovery scheduler described below.
+
+To manage the policy and seller eligibility in TanCommerce, provide
+`marketplace.policyManagement` with the same trusted `marketplaceId`, server-owned initial policy,
+and explicit host-grant callbacks. This enables `tancommerceGetMarketplacePolicy`,
+`tancommerceSetMarketplacePolicy`, and `tancommerceSetMarketplaceSeller`; the callbacks run in the
+storage transaction and must lock/recheck their grant and seller identity there. Seller identity
+resolution returns only a SHA-256 digest and locks the host seller mapping whenever a transaction
+is supplied. Agent and API-key sessions are rejected. The stored
+policy revision, fee bearer, routing mode, seller active status, and optional commission override
+are then used by quote and confirmation allocation; an explicit zero override is preserved. The
+host's `marketplace.resolve` still supplies trusted line ownership and discount eligibility, and
+`lockForCheckout` must protect the host mapping it reads. Keep `marketplace.policyManagement` off
+until those callbacks are bound to the host's real authorization and identity data.
+
+For a private audit view, enable `marketplaceAudit` with the same marketplace ID, an optional
+`retentionDays` override (365 by default), and an `authorize` callback that grants `read`,
+`set_hold`, `release_hold`, and `purge` independently. This registers staff-only audit operations;
+the backing event and hold collections have no generic CMS access. The host must schedule
+`runMarketplaceAuditRetention({ marketplaceId })` from a trusted server worker. Each run purges at
+most 1,000 expired events, and an active legal hold prevents deletion. Seller/account and policy
+mutations append scoped audit events when the marketplace workflow is enabled.
+
+For experimental Stripe marketplace routing, provide `stripeMarketplace` alongside
+`stripeCheckout` and `marketplace`: set the trusted platform `scope`, a
+`resolveSellerSubjects` callback, and `recoveryScheduled: true`. The callback receives the
+checkout transaction and must lock the host seller-identity mappings it reads until commit.
+Marketplace Stripe Checkout currently accepts card payments only; asynchronous payment methods
+remain unavailable until their later-failure and transfer-recovery handling is implemented.
+Create seller associations through the authorized onboarding operations and refresh each
+seller's capability using `refreshStripeMarketplaceSellerCapability` from a trusted server
+worker; the helper reads `STRIPE_SECRET_KEY` from the environment. Capability observations
+expire after five minutes. A provider account ID alone does not establish seller ownership.
+
+The host must run `recoverStripeMarketplaceOrders` periodically for each configured scope,
+following `nextCursor` to the end and restarting from the beginning on the next cycle. Supply
+`resolveSellerSubject`, which must lock the host's seller mapping in the given transaction.
+Monitor `ineligible`, `not_started`, and `needs_reconciliation` results and arrange authorized
+staff follow-up; this package does not install a scheduler or alerts. `processStripeMarketplaceOrder`
+and `processStripeMarketplaceSellerMovement` are also trusted server-worker APIs. Do not expose
+them as public HTTP or agent operations. They use the frozen order allocation, record a claim
+before sending, and do not automatically repeat an uncertain transfer. Their `observed` result
+is a transfer observation, not proof of a payout. Reconciliation also stores the latest observed
+Stripe reversal amount and time on the private seller movement; an older observation cannot reduce
+that amount. This is a transfer-level observation and does not by itself attribute a recovery to
+a particular refund. The scheduler also revisits refunded orders to reconcile existing movements;
+it does not start new transfers for fully refunded orders. The host remains responsible for scheduling,
+monitoring, and protecting the worker, and marketplace refunds and seller-facing access are not
+yet complete.
+
+The server-only `inspectStripeRecipient` helper in `tancommerce/payment-provider` reads an
+Accounts v2 recipient's transfer capability and checks the configured platform, mode, country,
+and default currency. An active capability does not prove the account belongs to a particular
+seller or that a specific cross-border transfer is allowed. Seller-bound onboarding and routing
+checks are still required before money can move.
 
 Create the build-time plugin with `createTancommerceDefinition({ cart: true })`. Reuse that definition
 when registering `tancommerce({ definition: commerceDefinition, resolveCartOwner })` on the server.
@@ -78,6 +152,9 @@ for an anonymous caller. Include the tenant in that identity if the host serves 
 Keep the resolver independent of the CMS staff session.
 
 The CMS exposes `tancommerceGetCart` and `tancommerceSetCartItem` for the verified shopper's cart.
+Checkout quote review also checks that writable atomic Postgres storage and its required unique
+indexes are ready. If index preparation fails or times out, checkout remains unavailable until
+storage is ready; catalog reads remain separate.
 See the [cart tests](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/tests/cart.test.ts) for request and privacy examples. The published catalog alpha continues to use the catalog-only definition.
 
 The workspace also exposes `tancommerceGetCheckoutQuote` and `tancommerceConfirmCheckout` under the
@@ -95,10 +172,213 @@ Stripe-hosted URL. Reuse that checkout ID to resume the same Session.
 Forward Stripe's original webhook request to `handleStripeCheckoutWebhook(request)` in the host's
 server route and set `STRIPE_WEBHOOK_SECRET` on the server. Query `tancommerceGetCheckoutStatus`
 with the checkout ID to read persisted payment and fulfillment status for the shopper or staff.
+The webhook handler accepts at most 1 MiB of request body and returns HTTP 413 for larger
+deliveries; it measures the received bytes even when `Content-Length` is absent or incorrect.
+Hosts can pass `{ admit }` as the handler's second argument to apply their own rate or abuse
+controls. The callback may return `{ allowed: false, retryAfterSeconds }` to respond with HTTP
+503 and a `Retry-After` header; an unavailable callback also returns 503 so Stripe can retry.
+Derive network identity from trusted host infrastructure, reserve capacity for genuine retries,
+and do not consume the request body in the callback. No limiter is installed by default.
 
 The owner can call `tancommerceCancelCheckout` to explicitly cancel an unpaid Session. CMS admins
 can list and retry recorded payments and fulfillment exceptions. Use `authorizeCheckoutRecovery`
-to grant that access to other staff.
+to grant that access to other staff. This legacy recovery queue is store-wide. If marketplace
+checkout is configured or marketplace checkout history exists, `authorizeGlobalMarketplaceRecovery`
+must explicitly grant the caller access to every marketplace and seller in the store, including for
+CMS administrators. Do not grant it for seller- or tenant-limited staff; scoped marketplace recovery
+is available separately with `marketplaceRecovery`. Configure `listAuthorizedTargets` with a
+scope-bound cursor and `authorize` to lock and verify the staff grant and marketplace mapping in
+the supplied transaction. `tancommerceListMarketplaceRecovery` returns only reauthorized targets;
+`tancommerceRetryMarketplaceRecovery` rechecks the grant before state changes. These operations
+can affect or expose the whole order, so they require permission across every seller in that order;
+do not grant them on a single seller's authority. Agent, API-key and requestless calls are rejected.
+
+`marketplaceSellerView.authorize` enables `tancommerceGetSellerOrder` for a known order. The host
+must authenticate the seller and lock its seller-to-marketplace identity and grant in the supplied
+transaction; the submitted seller ID is not proof of identity. The response contains only that
+seller's lines and original allocation. It does not include customer details, other sellers,
+provider destinations, refund recovery, or proof that a payout occurred. For discovery, configure
+`listAuthorizedOrders` to return only that seller's order IDs and a cursor bound to their verified
+seller and marketplace identity. Each result is reauthorized before it is returned. Stripe orders
+also show the seller's recorded transfer state and, when independently observed, the reversed
+amount. Flutterwave orders can include the recorded fulfillment-transfer observation. Paystack
+orders show the seller's original authenticated split observation. These provider observations do
+not prove bank settlement, current funds, or refund-specific seller recovery. The starter seller
+page currently shows allocations and line items; it does not display provider movement details.
+An authenticated Stripe delivery whose checkout attempt is unavailable is recorded as
+`awaiting_attempt` and receives a retryable response. Staff can inspect and retry the event;
+the handler does not treat the browser return or the event alone as payment evidence.
+
+The experimental `handleProviderPaymentWebhook` and `recoverProviderPaymentEvents` server APIs
+provide scoped event intake and recovery for the workspace Paystack and Flutterwave adapters.
+Configure
+the registry, account and environment, signature header and secret, accepted event types, and
+independent payment verifier entirely on the server. Forward the original request unchanged; the
+optional admission callback must not consume its body. The handler limits bodies to 1 MiB and
+returns 200 only after verified settlement; unresolved work receives 503. Run recovery periodically
+for every configured scope, following `nextCursor` to the end. Monitor `error` and `needs_review`
+results and investigate them; the API does not install a scheduler or an alerting system.
+These APIs do not enable Paystack or marketplace checkout by themselves: account ownership,
+provider routing, and end-to-end provider evidence are still required.
+
+Hosts may configure `providerCheckout` with one scoped registry entry and optional `alternatives`,
+each with server-selected provider/account requirements, trusted return URLs, and an independent
+payment verifier bound to that provider account. This exposes an owner-scoped provider list and
+start and reconcile operations for ordinary checkouts, Paystack payment-time splits, and explicitly
+configured Flutterwave fulfillment-time transfers. The list returns provider IDs, labels and supported checkout requirements,
+but never account IDs. The shopper may submit only a listed provider ID; account scope, amount,
+requirements, URLs and verifier remain server-selected. Reconciliation resolves the verifier from
+the persisted provider attempt rather than a client-supplied provider ID. The core accepts a
+marketplace allocation only when it is frozen in the checkout, seller destinations are bound from
+trusted host evidence, and the selected provider advertises the required routing and fee policy.
+The generic marketplace path supports Paystack payment-time routing with platform-funded fees,
+Stripe's separate-charge workflow, and an explicitly configured Flutterwave fulfillment-time payout
+for exactly two sellers. Flutterwave never advertises or performs checkout splits: the host must
+verify seller fulfillment, same-account sender and seller-owned recipient eligibility, and funding
+before opting into its transfer adapter. Unknown transfers require read-only reconciliation, and
+refunds after payout retain manual seller-recovery review.
+The start operation records an intent before calling the provider;
+an uncertain result remains unknown and is not automatically reissued. Reconciliation checks
+the stored checkout and verified amount, currency, reference and payment identity before applying
+order and inventory effects. Protect the verification endpoint with host rate limits and configure
+signed webhook intake and scheduled recovery separately; a browser return is not payment proof.
+The host must verify the provider's account and capability configuration. Neither operation
+changes the default registered providers, which advertise no Paystack or Flutterwave payment
+capabilities until the host explicitly constructs and registers a scoped provider instance.
+
+For staff diagnostics, a host may pass `providerConnectionChecks` with server-held probes such as
+the `checkConnection` method returned by the Paystack or Flutterwave hosted-provider factory. The
+`tancommerceCheckPaymentProviderConnection` read-only operation rejects shopper, agent and API-key
+contexts, then requires the host's provider-specific `authorize` callback. It returns only the
+configured provider ID, display label and authenticated status; provider errors are normalized and
+credential values, tokens, account references and raw upstream messages are not returned. Hosts
+should lock or recheck their staff grant according to their authorization model and rate-limit the
+operation before exposing it in a diagnostics UI.
+
+### Provider payment states and webhook retries
+
+| Provider        | Successful payment                                                                                                                                                                                                       | Pending or customer action                                                                                                                                                             | Unpaid/retryable                                                                                                                                                                  | Webhook acknowledgement                                                                                                                                                                                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stripe Checkout | A verified paid Session, or verified successful PaymentIntent with the frozen amount received. `checkout.session.completed` alone can still describe an asynchronous unpaid Session.                                     | `processing`, `requires_action`, `requires_confirmation` and unpaid completed Sessions remain pending; wait for the matching asynchronous event or provider readback.                  | A verified canceled/failed result is unpaid; do not release a hold from a browser return or an ambiguous event.                                                                   | Stripe retries live deliveries for up to three days with exponential backoff and sandbox deliveries three times over a few hours. This runtime returns 503 for unresolved events so Stripe can retry; see [Stripe webhook delivery](https://docs.stripe.com/webhooks#automatic-retries).  |
+| Paystack        | Server verification must report `success` and match reference, account/environment, amount and currency.                                                                                                                 | `ongoing`, `pending`, `processing` and `queued` remain pending.                                                                                                                        | `failed`, `abandoned` and `timeout` do not fulfill; only the core's verified cancellation/terminal rules permit a new attempt. `reversed` needs refund/chargeback reconciliation. | Paystack requires `200`; live retries run every three minutes for four tries then hourly for up to 72 hours, while test retries are hourly for 10 hours (30-second attempt timeout). Persist before acknowledging; see [Paystack webhooks](https://paystack.com/docs/payments/webhooks/). |
+| Flutterwave v4  | Only independently retrieved `succeeded` charge evidence that matches the scoped account, attempt, reference, amount and currency can settle. The direct-order response `success` means order creation, not paid status. | Charge `pending` and direct-order PIN/OTP/requery/additional-fields/payment-instruction/bank-transfer/QR actions remain pending or unresolved; only redirect is currently implemented. | Charge `failed`/`voided` do not fulfill, but terminal reservation release is not account-verified.                                                                                | Durable intake must precede success acknowledgement. The current generic guide's 60-second timeout and three 30-minute retries is not established for v4 because its example uses v3 `verif-hash`; keep the v4 deadline and retry schedule unresolved.                                    |
+
+These mappings are deliberately conservative. Unknown, conflicting or stale observations stay
+reviewable; they must not authorize another charge or payment effect. Paystack references
+[verification states](https://paystack.com/docs/payments/verify-payments/); Flutterwave references
+[v4 charge states](https://developer.flutterwave.com/v4/api/charges/charges_get) and its
+[v4 direct-order actions](https://developer.flutterwave.com/v4/api/orchestration/orchestration_direct_order_post).
+
+Hosts that configure `marketplaceFulfillment` also expose staff-only seller fulfillment recording
+and revocation operations. Its `authorize` callback must grant the specific action, order, and
+seller; even CMS administrators need an explicit grant. Its `resolveEvidence` callback obtains the
+seller's complete fulfillment units and evidence revision from trusted server data. Both callbacks
+run in the checkout storage transaction and must lock the permission and evidence rows they read
+until that transaction commits. Follow a consistent lock order across the host's writers. Client
+inputs cannot supply fulfillment units or the acting user. API-key and agent sessions are denied,
+and these operations are not exposed as agent tools. The operations record local state only; they
+do not enable marketplace checkout or dispatch a provider transfer.
+
+Hosts may configure `marketplaceOnboarding` to expose staff-only begin and complete operations
+for seller account association. `authorizeAndResolve` must explicitly grant the action and
+return the seller subject and provider account scope from trusted server data; it must lock its
+grant and identity rows until the supplied transaction commits and must not call a provider while
+holding those locks. Completion checks the grant and binding again after verification. The `verify`
+callback runs outside the transaction and must authenticate provider evidence binding the
+challenge, seller, account, environment and currency. A staff assertion, browser return or
+submitted provider account ID is not proof. The challenge is a single-use secret and must be
+protected from logs and other users. Administrators require a grant; agent and API-key sessions
+are denied. A successful association remains unchecked for eligibility and does not enable
+marketplace checkout or money movement.
+
+For Stripe Accounts v2, a trusted server may use `createStripeRecipientForOnboardingOnce` from
+`tancommerce/payment-provider` after it has authorized the seller and persisted an account-creation
+intent. It creates a recipient-only account, requests `stripe_transfers`, records a digest binding
+the Stripe platform, environment, marketplace, seller subject, active challenge, country, currency
+and request ID in provider metadata, and reads the account back before returning its ID. Pass dashboard access and
+fee/loss responsibilities explicitly; Stripe documents constraints for Express and Full dashboards
+in its [Accounts v2 configuration guide](https://docs.stripe.com/connect/accounts-v2/connected-account-configuration).
+Persist the returned ID in private host storage before creating a link. An `unknown` result must
+keep the same request ID and block a replacement account; retry only until the persisted request
+deadline, then reconcile manually.
+
+Persist a unique `linkRequestId` before calling `createStripeOnboardingLinkOnce` and reuse it only to
+reconcile that same request; a separately authorized refresh gets a new ID. Configure HTTPS return
+and refresh URLs from host-owned origins and include the challenge state exactly once in each URL.
+Treat the returned URL as a short-lived secret: do not log it or expose it to another seller.
+Authenticate the seller again on both return and refresh, then use
+`verifyStripeRecipientOnboardingEvidence` inside the configured
+`marketplaceOnboarding.verify` callback, passing that callback's `token`, to retrieve provider state
+and verify the persisted seller and challenge binding. A redirect or completed form is not itself
+proof of eligibility. The host still authorizes
+staff, stores request/account state, binds the current single-use challenge, refreshes capability
+eligibility before routing, and exposes no unauthenticated account-creation or link endpoint.
+
+Hosts may configure `marketplaceRefund` to expose a staff-only operation that reserves selected
+order units and refund components. Its `authorize` callback must explicitly grant the authenticated
+staff member the requested `preview`, `reserve`, `read`, `restock`, or `notify` action for the order and the entire
+selection, including any seller scope; CMS
+administrators are not automatically granted access. The callback runs in the checkout storage
+transaction and must lock the permission and scope rows it reads until commit, using a consistent
+lock order with the host's other writers. API-key and agent sessions are denied. The returned
+reservation records a local allocation only: it does not submit or confirm a provider refund,
+restore inventory, or notify the customer.
+
+Call `tancommercePreviewMarketplaceRefund` first with the order and selected components. It
+returns the shopper amount, potential seller recovery allocations, whether manual review and
+acknowledgement are required, and a review token. These allocations are potential exposure;
+they do not assert that money was transferred or recovered. Submit the token with the same
+selection to `tancommerceReserveMarketplaceRefund` after review. The reservation is rejected
+if the order or refund ledger changed; request a fresh preview. A retry with the same request ID
+and original details returns the existing reservation.
+
+The same grant protects `tancommerceGetMarketplaceRefund`, which reads the reservation, its
+provider observation, seller recovery allocation, and any completed restock. Staff with an
+explicit `restock` grant can call `tancommerceRestockMarketplaceRefund` after a provider confirms
+the refund; a zero-value return does not require a provider request. It restores only selected
+units whose original checkout actually decremented tracked inventory. The stock updates and the
+restock checkpoint commit atomically, so retries do not add stock twice. The operation rejects an
+unconsumed original stock allocation, unavailable or no-longer-tracked inventory, and unconfirmed
+refunds. It does not send a customer notice. To request a customer notice, staff with a separate `notify`
+grant call `tancommerceRequestMarketplaceRefundNotice`. The request can be recorded while the
+refund is pending. Configure a trusted scheduler to call `recoverMarketplaceRefundNotices` for
+each Stripe or Paystack account and scope, following its cursor and restarting at the first page.
+The worker waits for a confirmed customer refund and uses a durable lease and retry checkpoint.
+The host must authorize the order in the supplied transaction, select the recipient from trusted
+server data, and use a delivery channel that deduplicates the provided stable idempotency key,
+including after timeouts or a lost response. Without such a channel, at-most-once delivery cannot
+be guaranteed. No channel is configured by default; pending notices remain in the private ledger
+and are visible through the authorized refund status. For an authorized Stripe marketplace
+reservation, a trusted host worker can call `processStripeMarketplaceRefund` with its order,
+request ID, and server-configured scope. The worker records its dispatch before requesting the
+refund and reconciles uncertain results instead of sending another request. Schedule
+`recoverStripeMarketplaceRefunds` for each scope, follow its `nextCursor` until null, and restart
+from the beginning on the next cycle. Monitor errors and `ineligible` or `needs_reconciliation`
+results. Confirmed Stripe refund observations update the order's refunded amount and payment
+status atomically. The worker does not install a scheduler, restore stock, send notices, or recover
+seller transfers. A provider `succeeded` observation is a customer refund
+status and does not mean the seller allocation has been recovered.
+When Stripe reports any amount refunded on a source charge, this experimental transfer worker
+does not submit further seller transfers against that charge; those movements need staff
+reconciliation until partial-refund transfer handling is implemented.
+
+A verified payment that cannot allocate stock creates a private payment exception in the same
+transaction as the order. Configure `paymentException.authorize` to grant scoped staff access to
+`tancommerceGetPaymentException`, `tancommerceListPaymentExceptions`, and
+`tancommerceAcknowledgePaymentException`; the host must lock the
+staff grant and order scope during the callback. List pages may contain no visible items while
+still returning a cursor; follow it until null. For discovery, the host must additionally configure
+`listAuthorizedOrders` to return only discoverable orders and a cursor bound to that staff scope;
+each returned order is reauthorized before its exception is shown. A successful fulfillment retry marks the exception
+resolved. The host must periodically run `recoverPaymentExceptionNotifications`, following its
+cursor and restarting from the first page each cycle. Supply an order-scoped authorization callback
+and a notification channel that durably honors the supplied idempotency key, including after a
+timeout. The worker records failed deliveries and retries with bounded backoff; it defaults to a
+15-minute initial alert and daily escalation after 24 hours until resolved or acknowledged.
+Acknowledgement records the authorized staff actor and stops new notification claims; a delivery
+already claimed may still complete. Missing notification
+configuration remains visible as `not_configured`. These alerts cover paid stock exceptions;
+other payment, refund, dispute and seller-recovery incident types still require implementation.
 
 To type checkout operations in `@tanstack/cms-client`, include `CheckoutOps` in the host's
 CMS registration. For a definition named `definition`:
@@ -120,3 +400,14 @@ use `guestOrderRecovery` to register the outbox worker, and mount
 `handleGuestOrderRecovery(request, options)` on host routes. Supply an HTTPS origin, a server-only
 lookup key, and an injected mail adapter. The [starter setup](../starter/README.md#enable-checkout)
 shows how these pieces fit together.
+
+For Paystack marketplace disputes, configure an account-bound `disputeReader` on both
+`handleProviderPaymentWebhook` and `recoverProviderPaymentEvents`. Signed dispute events remain
+retryable when no reader is configured. The reader must independently verify its credentials and
+compare the dispute to the original transaction; `createPaystackDisputeClient` supplies this
+readback when given a host-verified account binding. The worker stores a private observation for
+each provider update, with original seller allocations as potential exposure. Neither the disputed
+amount nor seller recovery is inferred. With `marketplaceRecovery` enabled, staff granted
+whole-order fulfillment recovery read access can call `tancommerceGetMarketplaceDispute` or
+`tancommerceListMarketplaceDisputes`. Staff dispute alerts and provider sandbox verification
+remain outstanding.
