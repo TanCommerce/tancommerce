@@ -21,7 +21,7 @@ test("generates a checkout starter using the published TanCommerce release", () 
     const result = spawnSync(process.execPath, [cli, project, "--checkout"], { encoding: "utf8" });
     expect(result.status).toBe(0);
     const manifest = JSON.parse(readFileSync(join(project, "package.json"), "utf8"));
-    expect(manifest.dependencies.tancommerce).toBe("0.1.0-alpha.1");
+    expect(manifest.dependencies.tancommerce).toBe("0.1.0-alpha.2");
     expect(existsSync(join(project, "src/routes/checkout.tsx"))).toBe(true);
     expect(existsSync(join(project, "src/routes/api.stripe.webhook.ts"))).toBe(true);
   } finally {

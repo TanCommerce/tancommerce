@@ -16,12 +16,12 @@ pnpm run dev
 
 The default template installs `tancommerce@0.1.0-alpha.0`; CMS packages are built from TanStack CMS commit `41e86d5baadbfb75f15354a5ce45a790b9bb54e6` during preparation. This catalog profile was verified on 2026-12-14 and does not include checkout. Recheck registry tags and the CMS revision before adopting it for a new release.
 
-## Published checkout template (separate gate)
+## Checkout template release gate
 
-The published creator alpha.2 also offers a checkout template pinned to `tancommerce@0.1.0-alpha.1`. Template availability does not establish checkout, provider, host, or M01b acceptance. Run it only when deliberately testing that separate candidate:
+The published creator alpha.2 offers a checkout template pinned to `tancommerce@0.1.0-alpha.1`. Its generated-project smoke failed on 2026-12-14 because a generic CMS read exposed a private order. The local candidate now pins `tancommerce@0.1.0-alpha.2` and has a patch changeset; the release workflow assigns its next version. Use the checkout template only after that new creator artifact is published and its published smoke and representative-host gates pass. Template availability alone does not establish provider or M01b acceptance.
 
 ```bash
-pnpm dlx @tancommerce/create@0.1.0-alpha.2 my-checkout --checkout
+pnpm dlx @tancommerce/create@alpha my-checkout --checkout
 cd my-checkout
 node scripts/prepare-cms.mjs
 pnpm install
