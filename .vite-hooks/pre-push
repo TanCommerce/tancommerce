@@ -6,6 +6,6 @@ for variable in $(git rev-parse --local-env-vars); do
   unset "$variable"
 done
 
-# Fast local gate only. Full verify.sh (including dual Node majors) runs in CI.
+# Fast local gate only. Full verify.sh runs once in CI on Node 22.
 vp check
 vp run test:hygiene

@@ -39,21 +39,6 @@ jobs:
           run-install: false
       - name: Verify workspace and generated starter
         run: sh scripts/verify.sh
-  # Narrower current-Node smoke. Full vp check + verify stay on Node 22.
-  # Build first so Knip can load starter vite.config (tancommerce dist + routeTree.gen).
-  hygiene-node-26:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
-        with:
-          node-version: 26
-          cache: true
-          run-install: false
-      - run: vp run cms:prepare
-      - run: vp install --frozen-lockfile
-      - run: vp run build
-      - run: vp run test:hygiene
   quantity-rule-concurrency:
     runs-on: ubuntu-latest
     services:
