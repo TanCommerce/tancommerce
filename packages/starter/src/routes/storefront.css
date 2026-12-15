@@ -168,6 +168,17 @@
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
+.shop-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 1.5rem;
+}
+.shop-pagination a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
 .shop-header > a,
 .shop-header nav > a,
 .shop-footer > a {

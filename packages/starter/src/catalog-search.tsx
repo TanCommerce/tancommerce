@@ -15,12 +15,22 @@ export function CatalogSearch({
   search,
   category = "",
   categories,
+  order = "title-asc",
+  orderingAvailable = false,
 }: {
   search: string;
   category?: string;
   categories?: Array<{ id: string; name: string }>;
+  order?: "title-asc" | "title-desc";
+  orderingAvailable?: boolean;
 }) {
-  const clearSearch = category ? `/?category=${encodeURIComponent(category)}#shop` : "/#shop";
+  const query = [
+    category && `category=${encodeURIComponent(category)}`,
+    order === "title-desc" && `order=${order}`,
+  ]
+    .filter(Boolean)
+    .join("&");
+  const clearSearch = query ? `/?${query}#shop` : "/#shop";
   return (
     <form className="shop-search" action="/#shop" method="get" role="search">
       <label htmlFor="catalog-search">Search products</label>{" "}
@@ -38,6 +48,15 @@ export function CatalogSearch({
                 {name}
               </option>
             ))}
+          </select>{" "}
+        </>
+      )}
+      {orderingAvailable && (
+        <>
+          <label htmlFor="catalog-order">Sort products</label>{" "}
+          <select id="catalog-order" name="order" defaultValue={order}>
+            <option value="title-asc">Name: A to Z</option>
+            <option value="title-desc">Name: Z to A</option>
           </select>{" "}
         </>
       )}
