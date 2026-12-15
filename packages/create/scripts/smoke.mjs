@@ -520,6 +520,22 @@ try {
       assert.ok(categoryShop, "Category results must render the shop section");
       assert.match(categoryShop, /No products found/);
       assert.doesNotMatch(categoryShop, /Stoneware Mug/);
+      if (!publishedCreator) {
+        const unknownTag = await fetch(`${origin}/?tag=missing-tag-xyz`);
+        assert.equal(unknownTag.status, 200, "An unknown tag must load safely");
+        const tagShop = (await unknownTag.text())
+          .split('id="shop"')[1]
+          ?.split('class="shop-about"')[0];
+        assert.ok(tagShop, "Tag results must render the shop section");
+        if (registryCheckout) {
+          assert.match(tagShop, /This browsing option is unavailable/);
+          assert.match(tagShop, /Reset browsing/);
+        } else {
+          assert.match(tagShop, /No products found/);
+          assert.match(tagShop, /Unavailable tag/);
+        }
+        assert.doesNotMatch(tagShop, /Stoneware Mug/);
+      }
       const detail = await fetch(`${origin}/products/demo-stoneware-mug`);
       assert.equal(detail.status, 200, "The generated product detail route must be available");
       assert.match(await detail.text(), /Stoneware Mug/);

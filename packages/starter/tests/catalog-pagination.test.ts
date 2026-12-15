@@ -67,3 +67,50 @@ it("submits ordering with search and resets pagination", () => {
   expect(data.get("category")).toBe("cups");
   expect(data.has("page")).toBe(false);
 });
+
+it("retains a tag in pagination and search controls while resetting the page on submit", () => {
+  render(
+    createElement(CatalogPagination, {
+      page: 1,
+      pageCount: 2,
+      q: "mug",
+      category: "cups",
+      tag: "hand made",
+      order: "title-desc",
+    }),
+  );
+  expect(screen.getByRole("link", { name: "Next page" }).getAttribute("href")).toBe(
+    "/?q=mug&category=cups&tag=hand%20made&order=title-desc&page=2#shop",
+  );
+  cleanup();
+  render(
+    createElement(CatalogSearch, {
+      search: "mug",
+      category: "cups",
+      categories: [{ id: "cups", name: "Cups" }],
+      tag: "hand made",
+      tags: [{ id: "hand made", name: "Hand made" }],
+      order: "title-desc",
+      orderingAvailable: true,
+    }),
+  );
+  const data = new FormData(screen.getByRole<HTMLFormElement>("search"));
+  expect(data.get("tag")).toBe("hand made");
+  expect(data.has("page")).toBe(false);
+  expect(screen.getByRole("link", { name: "Clear search" }).getAttribute("href")).toBe(
+    "/?category=cups&tag=hand%20made&order=title-desc#shop",
+  );
+});
+
+it("shows an unavailable selected tag without selecting all tags", () => {
+  render(createElement(CatalogSearch, { search: "", tag: "unknown", tags: [] }));
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Tag" }).value).toBe("unknown");
+  expect(screen.getByRole("option", { name: "Unavailable tag" })).toBeTruthy();
+});
+
+it("preserves a supported tag when resetting an unsupported page request", () => {
+  render(createElement(CatalogReset, { q: "mug", category: "cups", tag: "ceramic" }));
+  expect(screen.getByRole("link", { name: "Reset browsing" }).getAttribute("href")).toBe(
+    "/?q=mug&category=cups&tag=ceramic#shop",
+  );
+});
