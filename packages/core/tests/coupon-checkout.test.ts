@@ -27,6 +27,10 @@ async function createCoupon(
     currency?: string;
     status?: "active" | "disabled";
     expiresAt?: string;
+    includedProductIds?: Array<string>;
+    excludedProductIds?: Array<string>;
+    includedCategoryIds?: Array<string>;
+    excludedCategoryIds?: Array<string>;
   },
 ) {
   await commitDocument("coupon", id, { status: "active", ...input, published: false });
@@ -116,8 +120,8 @@ it("normalizes coupon codes before uniqueness checks and rejects client price fi
 
 it("matches WooCommerce fixed-product and fixed-cart allocation examples", async () => {
   await writeVariant("sand", { priceCents: 2000, inventory: 10 });
-  await writeVariant("slate", { priceCents: 2000, inventory: 10 });
-  await writeVariant("third", { priceCents: 2000, inventory: 10 });
+  await writeVariant("slate", { priceCents: 6000, inventory: 10 });
+  await writeVariant("third", { priceCents: 10_000, inventory: 10 });
   await setItem(owner, "sand", 3);
   await createCoupon("per-item", {
     code: "FIXED-ITEM",
@@ -181,6 +185,231 @@ it("matches WooCommerce fixed-product and fixed-cart allocation examples", async
     { variantId: "slate", amount: 333 },
     { variantId: "third", amount: 333 },
   ]);
+
+  await op("tancommerceRemoveCoupon", { token: owner, method: "POST", input: {} });
+  await writeVariant("sand", { priceCents: 100, inventory: 10 });
+  await writeVariant("slate", { priceCents: 1000, inventory: 10 });
+  await writeVariant("third", { priceCents: 1000, inventory: 10 });
+  await createCoupon("fixed-cart-capped", {
+    code: "CART-CAPPED",
+    discountType: "fixed_cart",
+    amount: 1000,
+    currency: "USD",
+  });
+  expect(
+    (
+      await op("tancommerceApplyCoupon", {
+        token: owner,
+        method: "POST",
+        input: { code: "CART-CAPPED" },
+      })
+    ).status,
+  ).toBe(200);
+  quote = z
+    .object({
+      result: z.object({
+        adjustments: z.object({ discount: z.number() }),
+        coupon: z.object({
+          lineDiscounts: z.array(z.object({ variantId: z.string(), amount: z.number() })),
+        }),
+      }),
+    })
+    .parse(await (await op("tancommerceGetCheckoutQuote", { token: owner })).json()).result;
+  expect(quote.adjustments.discount).toBe(1000);
+  expect(quote.coupon.lineDiscounts).toEqual([
+    { variantId: "sand", amount: 100 },
+    { variantId: "slate", amount: 450 },
+    { variantId: "third", amount: 450 },
+  ]);
+}, 30_000);
+
+it("matches product and category coupon targets across different cart lines", async () => {
+  await commitDocument("product_category", "cups", { name: "Cups", published: true });
+  await commitDocument("product_category", "plates", { name: "Plates", published: true });
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    categories: ["cups"],
+    published: true,
+  });
+  await commitDocument("product", "plate", {
+    title: "Plate",
+    categories: ["plates"],
+    published: true,
+  });
+  await writeVariant("cup-line", { product: "mug", priceCents: 2000, inventory: 10 });
+  await writeVariant("plate-line", { product: "plate", priceCents: 3000, inventory: 10 });
+  await setItem(owner, "cup-line", 1);
+  await setItem(owner, "plate-line", 1);
+  await createCoupon("product-category", {
+    code: "CUP-AND-PLATE",
+    discountType: "percent",
+    amount: 1000,
+    includedProductIds: ["mug"],
+    includedCategoryIds: ["plates"],
+  });
+
+  const applied = await op("tancommerceApplyCoupon", {
+    token: owner,
+    method: "POST",
+    input: { code: "CUP-AND-PLATE" },
+  });
+  expect(applied.status).toBe(200);
+  const quote = z
+    .object({
+      result: z.object({
+        adjustments: z.object({ discount: z.number() }),
+        coupon: z.object({
+          lineDiscounts: z.array(z.object({ variantId: z.string(), amount: z.number() })),
+        }),
+      }),
+    })
+    .parse(await (await op("tancommerceGetCheckoutQuote", { token: owner })).json()).result;
+  expect(quote.adjustments.discount).toBe(500);
+  expect(quote.coupon.lineDiscounts).toEqual([
+    { variantId: "cup-line", amount: 200 },
+    { variantId: "plate-line", amount: 300 },
+  ]);
+
+  await op("tancommerceRemoveCoupon", { token: owner, method: "POST", input: {} });
+  await setItem(owner, "plate-line", 0);
+  const unmatchedCategory = await op("tancommerceApplyCoupon", {
+    token: owner,
+    method: "POST",
+    input: { code: "CUP-AND-PLATE" },
+  });
+  expect(unmatchedCategory.status).toBe(409);
+  expect(
+    z.object({ error: z.object({ message: z.string() }) }).parse(await unmatchedCategory.json())
+      .error.message,
+  ).toBe("This coupon could not be applied to your cart.");
+
+  await op("tancommerceRemoveCoupon", { token: owner, method: "POST", input: {} });
+  await createCoupon("excluded-product", {
+    code: "MUG-EXCLUDED",
+    discountType: "percent",
+    amount: 1000,
+    includedProductIds: ["mug"],
+    excludedProductIds: ["mug"],
+  });
+  expect(
+    (
+      await op("tancommerceApplyCoupon", {
+        token: owner,
+        method: "POST",
+        input: { code: "MUG-EXCLUDED" },
+      })
+    ).status,
+  ).toBe(409);
+
+  await setItem(owner, "plate-line", 1);
+  await createCoupon("exclude-one-eligible-another", {
+    code: "PLATES-EXCEPT-MUG",
+    discountType: "percent",
+    amount: 1000,
+    includedCategoryIds: ["plates"],
+    excludedProductIds: ["mug"],
+  });
+  expect(
+    (
+      await op("tancommerceApplyCoupon", {
+        token: owner,
+        method: "POST",
+        input: { code: "PLATES-EXCEPT-MUG" },
+      })
+    ).status,
+  ).toBe(200);
+  const excludedQuote = z
+    .object({
+      result: z.object({
+        adjustments: z.object({ discount: z.number() }),
+        coupon: z.object({
+          lineDiscounts: z.array(z.object({ variantId: z.string(), amount: z.number() })),
+        }),
+      }),
+    })
+    .parse(await (await op("tancommerceGetCheckoutQuote", { token: owner })).json()).result;
+  expect(excludedQuote.adjustments.discount).toBe(300);
+  expect(excludedQuote.coupon.lineDiscounts).toEqual([
+    { variantId: "cup-line", amount: 0 },
+    { variantId: "plate-line", amount: 300 },
+  ]);
+}, 30_000);
+
+it("invalidates a reviewed quote when coupon restrictions change without changing its discount", async () => {
+  await setItem(owner, "sand", 1);
+  await createCoupon("restriction-revision", {
+    code: "RULE-REVISION",
+    discountType: "percent",
+    amount: 1000,
+    includedProductIds: ["mug"],
+  });
+  expect(
+    (
+      await op("tancommerceApplyCoupon", {
+        token: owner,
+        method: "POST",
+        input: { code: "RULE-REVISION" },
+      })
+    ).status,
+  ).toBe(200);
+  const reviewedVersion = await getQuoteVersion(owner);
+  await commitDocument("coupon", "restriction-revision", {
+    code: "RULE-REVISION",
+    status: "active",
+    discountType: "percent",
+    amount: 1000,
+    includedProductIds: ["mug"],
+    excludedProductIds: ["draft-mug"],
+    published: false,
+  });
+
+  const stale = await confirm(owner, reviewedVersion, crypto.randomUUID());
+  expect(stale.status).toBe(409);
+  expect(
+    z
+      .object({ error: z.object({ details: z.object({ reason: z.string() }).optional() }) })
+      .parse(await stale.json()).error.details,
+  ).toMatchObject({ reason: "QUOTE_CHANGED" });
+}, 30_000);
+
+it("invalidates a reviewed quote when product category eligibility changes but still matches", async () => {
+  await commitDocument("product_category", "cups", { name: "Cups", published: true });
+  await commitDocument("product_category", "plates", { name: "Plates", published: true });
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    categories: ["cups"],
+    published: true,
+  });
+  await setItem(owner, "sand", 1);
+  await createCoupon("category-revision", {
+    code: "CATEGORY-REVISION",
+    discountType: "percent",
+    amount: 1000,
+    includedCategoryIds: ["cups", "plates"],
+  });
+  expect(
+    (
+      await op("tancommerceApplyCoupon", {
+        token: owner,
+        method: "POST",
+        input: { code: "CATEGORY-REVISION" },
+      })
+    ).status,
+  ).toBe(200);
+  const reviewedVersion = await getQuoteVersion(owner);
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    categories: ["plates"],
+    published: true,
+  });
+
+  const stale = await confirm(owner, reviewedVersion, crypto.randomUUID());
+  expect(stale.status).toBe(409);
+  expect(
+    z
+      .object({ error: z.object({ details: z.object({ reason: z.string() }).optional() }) })
+      .parse(await stale.json()).error.details,
+  ).toMatchObject({ reason: "QUOTE_CHANGED" });
 }, 30_000);
 
 it("rejects unknown, disabled, expired and mixed-currency coupons without storing them", async () => {

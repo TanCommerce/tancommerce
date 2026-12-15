@@ -52,6 +52,7 @@ export type CheckoutCoupon = {
   discountType: "percent" | "fixed_product" | "fixed_cart";
   discount: number;
   lineDiscounts: Array<{ variantId: string; amount: number }>;
+  ruleRevision: number;
 };
 
 /** Extensions must return only shopper-safe issue details and a stable rule version. */

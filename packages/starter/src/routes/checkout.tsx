@@ -37,6 +37,7 @@ const quote = z.object({
       discountType: z.enum(["percent", "fixed_product", "fixed_cart"]),
       discount: amount,
       lineDiscounts: z.array(z.object({ variantId: z.string(), amount })),
+      ruleRevision: amount,
     })
     .optional(),
   priceChanges: z.array(

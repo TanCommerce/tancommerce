@@ -333,6 +333,38 @@ export const couponCollection = defineCollection({
         }
       },
     },
+    {
+      name: "includedProductIds",
+      label: "Included Products",
+      type: "relation",
+      collection: "product",
+      many: true,
+      required: false,
+    },
+    {
+      name: "excludedProductIds",
+      label: "Excluded Products",
+      type: "relation",
+      collection: "product",
+      many: true,
+      required: false,
+    },
+    {
+      name: "includedCategoryIds",
+      label: "Included Categories",
+      type: "relation",
+      collection: "product_category",
+      many: true,
+      required: false,
+    },
+    {
+      name: "excludedCategoryIds",
+      label: "Excluded Categories",
+      type: "relation",
+      collection: "product_category",
+      many: true,
+      required: false,
+    },
     { name: "expiresAt", label: "Expires At", type: "datetime" },
   ],
 });

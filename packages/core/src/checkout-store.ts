@@ -42,6 +42,7 @@ const reservationSchema = z.object({
         lineDiscounts: z.array(
           z.object({ variantId: z.string().min(1), amount: z.int().nonnegative() }),
         ),
+        ruleRevision: z.int().nonnegative().optional(),
       })
       .optional(),
   }),
