@@ -1,5 +1,13 @@
 # @tancommerce/create
 
+## 0.1.0-alpha.3
+
+### Patch Changes
+
+- 1781f70: Add category navigation to the checkout starter when the installed TanCommerce catalog supports published categories.
+- fa375bc: Add published catalog search by product title, description, and active variant SKU, and expose it in generated storefronts.
+- b472135: Pin the checkout template to the verified published TanCommerce alpha.2 after the alpha.1 checkout artifact failed the generated private-order read check.
+
 ## 0.1.0-alpha.2
 
 ### Minor Changes

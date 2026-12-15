@@ -1,5 +1,13 @@
 # tancommerce
 
+## 0.1.0-alpha.3
+
+### Minor Changes
+
+- 27ed4ab: Add CMS product categories and public catalog category filtering, including published descendants.
+- 601ae80: Add stable title ordering and pagination for the public catalog.
+- fa375bc: Add published catalog search by product title, description, and active variant SKU, and expose it in generated storefronts.
+
 ## 0.1.0-alpha.2
 
 ### Minor Changes
