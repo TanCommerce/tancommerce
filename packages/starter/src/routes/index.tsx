@@ -9,6 +9,7 @@ import { ProductImage } from "../product-image.tsx";
 import { DemoBanner } from "../demo-banner.tsx";
 import { CatalogSearch } from "../catalog-search.tsx";
 import { CatalogPagination, CatalogReset } from "../catalog-pagination.tsx";
+import { ExternalProductAction } from "../external-product-action.tsx";
 import { catalogSearchSchema, readCatalogView } from "../catalog-view.ts";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -160,6 +161,7 @@ function Catalog() {
                         )}
                       </CardHeader>
                       <CardContent>
+                        <ExternalProductAction product={product} />
                         <ul className="shop-variants">
                           {product.variants.map((variant) => (
                             <li key={variant.id}>

@@ -1,4 +1,5 @@
 import { defineCollection } from "@tanstack/cms-core/definition";
+import { safeExternalUrl } from "../external-product.ts";
 import {
   privateCommerceAccess,
   publicCatalogAccess,
@@ -75,10 +76,68 @@ export const productCollection = defineCollection({
       access: { read: STAFF_ROLES },
     },
     {
+      name: "externalUrl",
+      label: "External destination",
+      type: "text",
+      access: { read: STAFF_ROLES },
+      validate(value, { doc }) {
+        if (doc.productType === "external" && doc.published === true && !safeExternalUrl(value)) {
+          return "Enter a valid HTTP or HTTPS URL without credentials.";
+        }
+      },
+    },
+    {
+      name: "externalButtonText",
+      label: "External button text",
+      type: "text",
+      access: { read: STAFF_ROLES },
+    },
+    {
+      name: "externalPriceEnabled",
+      label: "Show external display price",
+      type: "boolean",
+      defaultValue: false,
+      access: { read: STAFF_ROLES },
+    },
+    {
+      name: "externalPriceCents",
+      label: "External display price (minor units)",
+      type: "number",
+      defaultValue: 0,
+      access: { read: STAFF_ROLES },
+      validate(value, { doc }) {
+        if (
+          doc.productType === "external" &&
+          doc.published === true &&
+          doc.externalPriceEnabled === true
+        ) {
+          return validateQuantity(value);
+        }
+      },
+    },
+    {
+      name: "externalCurrency",
+      label: "External display currency",
+      type: "select",
+      options: ["", ...catalogCurrencies],
+      defaultValue: "",
+      access: { read: STAFF_ROLES },
+      validate(value, { doc }) {
+        if (
+          doc.productType === "external" &&
+          doc.published === true &&
+          doc.externalPriceEnabled === true &&
+          !catalogCurrencies.some((currency) => currency === value)
+        ) {
+          return "Select a supported currency for the display price.";
+        }
+      },
+    },
+    {
       name: "productType",
       label: "Type",
       type: "select",
-      options: ["simple", "variable", "subscription", "digital", "bundle"],
+      options: ["simple", "variable", "subscription", "digital", "bundle", "external"],
       defaultValue: "simple",
     },
   ],

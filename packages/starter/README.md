@@ -33,6 +33,8 @@ With a TanCommerce version that supports categories, staff can publish product c
 
 With the workspace tag API, staff can publish product tags and shoppers can combine one tag with category, search, ordering and pagination. Unknown or unpublished tags return no products. Older core packages remain usable without a tag filter; if a URL requests an unsupported tag, the starter shows a resettable unavailable state instead of ignoring the filter. A compatible core and starter release, representative-host verification and indexed filtering remain outstanding.
 
+With the workspace external-product API, staff can publish an item that links to an HTTP(S) seller destination instead of accepting local payment. The catalog and product detail show the validated outbound action and optional informational price; invalid legacy destinations show an unavailable state. Older core packages remain usable but cannot display this new action. A compatible release and production-host verification remain outstanding.
+
 The starter uses local demo staff auth in development. Provide real staff authentication before hosting it for editors. CMS admins can open **Checkout recovery** in the admin to review recorded payment events and retry failed settlement or stock allocation.
 
 The host can pass `authorizeCheckoutRecovery` and CMS `roles` to `createStorefrontCms` to

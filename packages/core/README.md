@@ -103,7 +103,15 @@ const tags = await readCatalogTags();
 const ceramics = await readCatalog({ tagId: "ceramic", categoryId: "cups" });
 ```
 
-Tag and category filters intersect with each other and with search. Unknown or unpublished tags return no products; products without tags remain visible in an unfiltered catalog. Public CMS reads redact raw tag links because they can refer to unpublished documents. Tag filtering reads the full catalog and performs additional per-product reads; indexed filtering, storefront tag controls and released-artifact verification remain outstanding.
+Tag and category filters intersect with each other and with search. Unknown or unpublished tags return no products; products without tags remain visible in an unfiltered catalog. Public CMS reads redact raw tag links because they can refer to unpublished documents. Tag filtering reads the full catalog and performs additional per-product reads; indexed filtering and released-artifact verification remain outstanding. The workspace checkout starter offers a tag selector with a compatible core.
+
+### External products
+
+In the workspace version, staff can choose **External** as the product type and provide an absolute HTTP or HTTPS destination without embedded credentials. A button label is optional and defaults to **Visit product**. Enable the display price and select a supported currency to show an informational amount in minor units; the numeric field defaults to zero, so enabling the setting with zero explicitly displays a zero price. With the setting disabled, no amount is shown. The host does not fetch the destination.
+
+Published external products appear in the catalog even without variants. Their `variants` array is always empty, including when old variant records remain; compatible consumers can render the validated `external` projection. A malformed legacy destination is not exposed and produces an unavailable action. Generic public CMS reads redact the raw destination and related staff fields. External items cannot be newly added or confirmed through local checkout. A cart line added before conversion can be removed; an already confirmed attempt follows its accepted price snapshot and existing payment and settlement/recovery rules, including current inventory checks.
+
+The workspace starter renders the outbound action on the catalog and detail pages. A compatible core and starter release and representative production-host verification remain outstanding. The implementation does not verify the third-party price, availability, sale or fulfillment.
 
 ## Enable the private cart and checkout
 

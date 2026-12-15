@@ -13,6 +13,7 @@ import {
 import { CartAction } from "./cart-actions.tsx";
 import { StoreShell } from "../store-shell.tsx";
 import { ProductImage } from "../product-image.tsx";
+import { ExternalProductAction } from "../external-product-action.tsx";
 import "./storefront.css";
 
 const loadProduct = createServerFn({ method: "GET" })
@@ -72,6 +73,7 @@ function ProductDetail() {
                 <p className="m-0 text-muted-foreground">{product.description}</p>
               )}
             </div>
+            <ExternalProductAction product={product} />
             {product.variants.map((variant) => (
               <Card key={variant.id}>
                 <CardHeader>

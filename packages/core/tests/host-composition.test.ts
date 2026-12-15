@@ -10,6 +10,7 @@ import { closeStore, commitDocument } from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
+import { readCatalog } from "../src/catalog.ts";
 
 const origin = "https://independent-host.example.test";
 const hostShopper = randomUUID();
@@ -38,10 +39,20 @@ it("preserves host auth, storage and routes while exposing public catalog and de
     dataDir,
     storage: createPgliteStorage,
     auth: {
-      getUser: ({ request }) =>
-        request.headers.get("cookie") === `host-shopper=${hostShopper}`
+      getUser: ({ request }) => {
+        const cookie = request.headers.get("cookie");
+        if (cookie === "host-admin=yes") {
+          return {
+            id: "host-admin",
+            name: "Host admin",
+            email: "admin@example.test",
+            role: "admin",
+          };
+        }
+        return cookie === `host-shopper=${hostShopper}`
           ? { id: hostShopper, name: "Host shopper", email: "shopper@example.test" }
-          : null,
+          : null;
+      },
     },
     plugins: [
       tancommerce({
@@ -86,6 +97,88 @@ it("preserves host auth, storage and routes while exposing public catalog and de
 
   const catalog = await client().list({ collection: "product" });
   expect(catalog.items.map((item) => item.id)).toContain("public-mug");
+  const anonymousWrite = await hostFetch(
+    new Request(origin + "/api/cms/v1/ops/save", {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        collection: "product",
+        id: "forged-external",
+        doc: {
+          title: "Forged",
+          productType: "external",
+          externalUrl: "https://seller.example/forged",
+          published: true,
+        },
+        publish: true,
+      }),
+    }),
+  );
+  expect(anonymousWrite.status).toBe(401);
+  const external = await client("host-admin=yes").save({
+    collection: "product",
+    id: "host-external",
+    doc: {
+      title: "Host external",
+      productType: "external",
+      externalUrl: "https://seller.example/item",
+      published: true,
+    },
+    publish: true,
+  });
+  expect(external.doc.productType).toBe("external");
+  const publicProducts = await client().list({ collection: "product" });
+  expect(JSON.stringify(publicProducts)).not.toContain("https://seller.example/item");
+  expect(await readCatalog()).toContainEqual(
+    expect.objectContaining({
+      id: "host-external",
+      variants: [],
+      external: expect.objectContaining({ url: "https://seller.example/item" }),
+    }),
+  );
+  await commitDocument("product_variant", "host-external-variant", {
+    product: "host-external",
+    sku: "HOST-EXTERNAL",
+    currency: "USD",
+    priceCents: 1250,
+    inventory: 1,
+    published: true,
+  });
+  const attempted = await hostFetch(
+    new Request(origin + "/api/cms/v1/ops/tancommerceSetCartItem", {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: `host-shopper=${hostShopper}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ variantId: "host-external-variant", quantity: 1 }),
+    }),
+  );
+  expect(attempted.status).toBe(404);
+  await commitDocument("product_variant", "host-simple-variant", {
+    product: "public-mug",
+    sku: "HOST-SIMPLE",
+    currency: "USD",
+    priceCents: 1200,
+    inventory: 2,
+    published: true,
+  });
+  const ordinary = await hostFetch(
+    new Request(origin + "/api/cms/v1/ops/tancommerceSetCartItem", {
+      method: "POST",
+      headers: {
+        origin,
+        cookie: `host-shopper=${hostShopper}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ variantId: "host-simple-variant", quantity: 1 }),
+    }),
+  );
+  expect(ordinary.status).toBe(200);
+  expect(await ordinary.json()).toMatchObject({
+    result: { items: [{ variantId: "host-simple-variant", quantity: 1 }] },
+  });
   const privateOrders = await client().list({ collection: "order" });
   expect(privateOrders.items).toEqual([]);
 });
