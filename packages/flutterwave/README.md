@@ -33,7 +33,7 @@ unsupported and seller transfers stay disabled by default.
 
 To opt into the documented redirect flow, build and register a scoped instance on the server:
 
-```ts
+```ts fixture=hostFlutterwave
 import { createFlutterwaveHostedProvider } from "@tancommerce/flutterwave";
 
 const flutterwave = createFlutterwaveHostedProvider({

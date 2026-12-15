@@ -30,12 +30,12 @@ it("clears the invoking Git repository context before preparing the CMS", () => 
   }
 });
 
-it("runs the shared verification under both supported Node versions and stops on failure", () => {
-  const directory = mkdtempSync(join(tmpdir(), "tancommerce-hook-matrix-"));
+it("runs check then hygiene and stops when check fails", () => {
+  const directory = mkdtempSync(join(tmpdir(), "tancommerce-hook-gate-"));
   try {
     const log = join(directory, "calls");
     const vp = join(directory, "vp");
-    writeFileSync(vp, '#!/bin/sh\nprintf "%s\\n" "$*" >> "$HOOK_TEST_LOG"\n[ "$4" != "26" ]\n');
+    writeFileSync(vp, '#!/bin/sh\nprintf "%s\\n" "$*" >> "$HOOK_TEST_LOG"\n[ "$1" != "check" ]\n');
     chmodSync(vp, 0o755);
     const hook = resolve(import.meta.dirname, "../../../.vite-hooks/pre-push");
     const result = spawnSync("sh", [hook], {
@@ -43,10 +43,26 @@ it("runs the shared verification under both supported Node versions and stops on
       encoding: "utf8",
     });
     expect(result.status).not.toBe(0);
-    expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([
-      "env exec --node 22 sh scripts/verify.sh",
-      "env exec --node 26 sh scripts/verify.sh",
-    ]);
+    expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["check"]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+it("runs check then hygiene when check passes", () => {
+  const directory = mkdtempSync(join(tmpdir(), "tancommerce-hook-ok-"));
+  try {
+    const log = join(directory, "calls");
+    const vp = join(directory, "vp");
+    writeFileSync(vp, '#!/bin/sh\nprintf "%s\\n" "$*" >> "$HOOK_TEST_LOG"\n');
+    chmodSync(vp, 0o755);
+    const hook = resolve(import.meta.dirname, "../../../.vite-hooks/pre-push");
+    const result = spawnSync("sh", [hook], {
+      env: { ...process.env, PATH: `${directory}:${process.env.PATH}`, HOOK_TEST_LOG: log },
+      encoding: "utf8",
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["check", "run test:hygiene"]);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

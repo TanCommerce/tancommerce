@@ -13,6 +13,7 @@ run("run", "--filter", "./packages/*", "--filter", "!tancommerce", "build");
 
 if (process.argv[2] === "--ready") {
   run("check");
+  run("run", "test:hygiene");
   // Keep package test tasks sequential: several core PGlite suites contend for
   // the same CPU and connection budget when Vite+ runs all workspace tests at once.
   run("run", "-r", "--concurrency-limit", "1", "test");

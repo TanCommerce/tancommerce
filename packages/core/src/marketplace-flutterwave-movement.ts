@@ -364,7 +364,7 @@ export async function readFlutterwaveSellerTransferObservation(value: {
 }
 
 /** Persist a seller payout intent and claim fulfillment in one storage transaction. */
-export async function claimFlutterwaveSellerMovement(value: {
+async function claimFlutterwaveSellerMovement(value: {
   orderId: string;
   sellerId: string;
   scope: PaymentProviderScope;
@@ -554,7 +554,7 @@ export async function claimFlutterwaveSellerMovement(value: {
 }
 
 /** Reconcile only by the persisted transfer reference and bounded time window. */
-export async function reconcileFlutterwaveSellerMovement(value: {
+async function reconcileFlutterwaveSellerMovement(value: {
   movementId: string;
   adapter: FlutterwaveMarketplaceTransferAdapter;
   resolveSellerSubject: FlutterwaveSellerSubjectResolver;
@@ -689,7 +689,7 @@ export async function reconcileFlutterwaveSellerMovement(value: {
 }
 
 /** One-shot provider submission after immutable intent persistence and independent payment readback. */
-export async function dispatchClaimedFlutterwaveSellerMovement(value: {
+async function dispatchClaimedFlutterwaveSellerMovement(value: {
   movementId: string;
   token: string;
   adapter: FlutterwaveMarketplaceTransferAdapter;

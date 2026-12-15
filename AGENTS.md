@@ -10,11 +10,13 @@ TanCommerce is the commerce layer for TanStack CMS (DashCommerce : EmDash :: Tan
 
 ## Tooling
 
-- **Vite+** (`vp`) + **pnpm**
+- **Vite+** (`vp`) + **pnpm** — oxlint + oxfmt via `vp check`
 - Check: `vp check`
+- Hygiene (CMS-aligned): `vp run test:hygiene` — Sherif, Knip, Kiira, docs links
+- After build: `vp run test:publint` and `vp run test:dts` (or `node scripts/check-package-quality.mjs`)
 - Test: `vp run -r test`
 - Build: `vp run -r build`
-- Ready: `vp run ready`
+- Ready: `vp run ready` (check + hygiene + tests)
 
 ## Architecture
 

@@ -136,14 +136,14 @@ Subscribe the Stripe destination to `checkout.session.completed`, `checkout.sess
 
 To enable delivery from `/checkout/recovery`, register your mail adapter in a server-only module loaded during CMS initialization.
 
-```ts
+```ts fixture=mailAdapter
 import { setMailAdapter } from "tancommerce";
-import { mailAdapter } from "./mail.server.ts";
 
+// Host-owned server module; register during CMS initialization.
 setMailAdapter(mailAdapter);
 ```
 
-The adapter sends to the address verified by Stripe. Use an inbox-capturing adapter for local tests. See the [checkout smoke test](https://github.com/TanCommerce/tancommerce/blob/main/packages/create/scripts/smoke.mjs) for replay, stock, and recovery scenarios.
+Provide `mailAdapter` from a server-only module. The adapter sends to the address verified by Stripe. Use an inbox-capturing adapter for local tests. See the [checkout smoke test](https://github.com/TanCommerce/tancommerce/blob/main/packages/create/scripts/smoke.mjs) for replay, stock, and recovery scenarios.
 
 ### Local Paystack checkout acceptance
 

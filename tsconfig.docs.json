@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "jsx": "react-jsx",
+    "lib": ["es2023", "dom"],
+    "types": ["node"],
+    "paths": {
+      "tancommerce": ["./packages/core/src/index.ts"],
+      "tancommerce/definition": ["./packages/core/src/definition.ts"],
+      "tancommerce/catalog": ["./packages/core/src/catalog.ts"],
+      "tancommerce/money": ["./packages/core/src/money.ts"],
+      "tancommerce/payment-provider": ["./packages/core/src/payment-provider/index.ts"],
+      "@tancommerce/min-max-quantity": ["./packages/min-max-quantity/src/index.ts"],
+      "@tancommerce/min-max-quantity/definition": ["./packages/min-max-quantity/src/definition.ts"],
+      "@tancommerce/paystack": ["./packages/paystack/src/index.ts"],
+      "@tancommerce/flutterwave": ["./packages/flutterwave/src/index.ts"],
+      "@tanstack/cms-core": ["./.tanstack-cms/core/src/index.ts"],
+      "@tanstack/cms-core/definition": ["./.tanstack-cms/core/src/definition.ts"]
+    }
+  }
+}
