@@ -33,6 +33,7 @@ export const Route = createFileRoute("/")({
   loaderDeps: ({ search }) => ({
     q: search.q,
     category: search.category,
+    tag: search.tag,
     page: search.page,
     order: search.order,
   }),
@@ -42,8 +43,9 @@ export const Route = createFileRoute("/")({
 });
 
 function Catalog() {
-  const { catalog, products, categories, pagination, unavailable } = Route.useLoaderData();
-  const { q, category, page: requestedPage, order: requestedOrder } = Route.useSearch();
+  const { catalog, products, categories, tags, tagsAvailable, pagination, unavailable } =
+    Route.useLoaderData();
+  const { q, category, tag, page: requestedPage, order: requestedOrder } = Route.useSearch();
   const page = requestedPage ?? 1;
   const order = requestedOrder ?? "title-asc";
   let emptyTitle = "The shelves are waiting.";
@@ -54,9 +56,9 @@ function Catalog() {
   } else if (pagination && pagination.total > 0 && page > pagination.pageCount) {
     emptyTitle = "No products on this page.";
     emptyDescription = "Return to the first page to see products.";
-  } else if (q.trim() || category) {
+  } else if (q.trim() || category || tag) {
     emptyTitle = "No products found.";
-    emptyDescription = "Try another search or category to see more products.";
+    emptyDescription = "Try another search, category or tag to see more products.";
   }
   return (
     <div className="storefront shop-page">
@@ -104,6 +106,8 @@ function Catalog() {
             search={q}
             category={category}
             categories={categories}
+            tag={tag}
+            tags={tagsAvailable ? tags : undefined}
             order={order}
             orderingAvailable={pagination !== null}
           />
@@ -179,13 +183,14 @@ function Catalog() {
               ))}
             </ul>
           )}
-          {unavailable && <CatalogReset q={q} category={category} />}
+          {unavailable && <CatalogReset q={q} category={category} tag={tagsAvailable ? tag : ""} />}
           {pagination && pagination.total > 0 && (pagination.pageCount > 1 || page > 1) && (
             <CatalogPagination
               page={page}
               pageCount={pagination.pageCount}
               q={q}
               category={category}
+              tag={tag}
               order={order}
             />
           )}

@@ -5,6 +5,7 @@ import { searchProducts } from "./catalog-search.tsx";
 export const catalogSearchSchema = z.object({
   q: z.union([z.string(), z.number()]).transform(String).catch("").default(""),
   category: z.union([z.string(), z.number()]).transform(String).default(""),
+  tag: z.union([z.string(), z.number()]).transform(String).default(""),
   page: z
     .union([
       z.number(),
@@ -28,14 +29,19 @@ type CatalogPage = {
   pageCount: number;
 };
 type CatalogApi = {
-  readCatalog: (options?: { categoryId?: string }) => Promise<Array<CatalogProduct>>;
+  readCatalog: (options?: {
+    categoryId?: string;
+    tagId?: string;
+  }) => Promise<Array<CatalogProduct>>;
   readCatalogCategories?: () => Promise<Array<Category>>;
+  readCatalogTags?: () => Promise<Array<Category>>;
   browseCatalog?: (options: {
     page: number;
     pageSize: number;
     order: CatalogOrder;
     search?: string;
     categoryId?: string;
+    tagId?: string;
   }) => Promise<CatalogPage>;
 };
 
@@ -45,14 +51,28 @@ export async function readCatalogView(
   {
     q,
     category,
+    tag = "",
     page,
     order,
-  }: { q: string; category: string; page?: number; order?: CatalogOrder },
+  }: { q: string; category: string; tag?: string; page?: number; order?: CatalogOrder },
 ) {
-  const [catalog, categories] = await Promise.all([
+  const tagsAvailable = Boolean(api.readCatalogTags);
+  const [catalog, categories, tags] = await Promise.all([
     api.readCatalog(),
     api.readCatalogCategories?.() ?? Promise.resolve([]),
+    api.readCatalogTags?.() ?? Promise.resolve([]),
   ]);
+  if (tag && !tagsAvailable) {
+    return {
+      catalog,
+      categories,
+      tags,
+      tagsAvailable,
+      products: [],
+      pagination: null,
+      unavailable: true,
+    };
+  }
   if (api.browseCatalog) {
     const { items: products, ...pagination } = await api.browseCatalog({
       page: page ?? 1,
@@ -60,22 +80,39 @@ export async function readCatalogView(
       order: order ?? "title-asc",
       search: q,
       ...(category ? { categoryId: category } : null),
+      ...(tag ? { tagId: tag } : null),
     });
-    return { catalog, categories, products, pagination, unavailable: false };
+    return { catalog, categories, tags, tagsAvailable, products, pagination, unavailable: false };
   }
   if (page !== undefined || order !== undefined) {
-    return { catalog, categories, products: [], pagination: null, unavailable: true };
+    return {
+      catalog,
+      categories,
+      tags,
+      tagsAvailable,
+      products: [],
+      pagination: null,
+      unavailable: true,
+    };
   }
   let matching = catalog;
-  if (category) {
+  if (category || tag) {
+    const validCategory =
+      !category || (api.readCatalogCategories && categories.some(({ id }) => id === category));
+    const validTag = !tag || tags.some(({ id }) => id === tag);
     matching =
-      api.readCatalogCategories && categories.some(({ id }) => id === category)
-        ? await api.readCatalog({ categoryId: category })
+      validCategory && validTag
+        ? await api.readCatalog({
+            ...(category ? { categoryId: category } : null),
+            ...(tag ? { tagId: tag } : null),
+          })
         : [];
   }
   return {
     catalog,
     categories,
+    tags,
+    tagsAvailable,
     products: searchProducts(matching, q),
     pagination: null,
     unavailable: false,

@@ -18,7 +18,7 @@ const plate = {
 const categories = [{ id: "table", name: "Tableware", slug: "table", parentId: null }];
 
 it("accepts numeric category IDs but rejects malformed category values", () => {
-  expect(catalogSearchSchema.parse({ category: 123 })).toEqual({ q: "", category: "123" });
+  expect(catalogSearchSchema.parse({ category: 123 })).toEqual({ q: "", category: "123", tag: "" });
   expect(catalogSearchSchema.safeParse({ category: ["table", "other"] }).success).toBe(false);
 });
 
@@ -110,4 +110,70 @@ it("supports an older catalog package without categories, but never expands a re
   const filtered = await readCatalogView({ readCatalog }, { q: "", category: "table" });
   expect(filtered.categories).toEqual([]);
   expect(filtered.products).toEqual([]);
+});
+
+it("passes an enabled tag with search, category, order and page to the browsing API", async () => {
+  const browseCatalog = vi.fn(async () => ({
+    items: [mug],
+    total: 1,
+    page: 1,
+    pageSize: 12,
+    pageCount: 1,
+  }));
+  const view = await readCatalogView(
+    {
+      readCatalog: async () => [mug, plate],
+      readCatalogCategories: async () => categories,
+      readCatalogTags: async () => [{ id: "ceramic", name: "Ceramic" }],
+      browseCatalog,
+    },
+    { q: "mug", category: "table", tag: "ceramic", page: 1, order: "title-desc" },
+  );
+  expect(view.tags).toEqual([{ id: "ceramic", name: "Ceramic" }]);
+  expect(view.products).toEqual([mug]);
+  expect(view.catalog).toEqual([mug, plate]);
+  expect(browseCatalog).toHaveBeenCalledWith({
+    search: "mug",
+    categoryId: "table",
+    tagId: "ceramic",
+    page: 1,
+    pageSize: 12,
+    order: "title-desc",
+  });
+});
+
+it("does not silently ignore a tag with an older core that has paging but no tag API", async () => {
+  const browseCatalog = vi.fn(async () => ({
+    items: [mug],
+    total: 1,
+    page: 1,
+    pageSize: 12,
+    pageCount: 1,
+  }));
+  const api = { readCatalog: async () => [mug], browseCatalog };
+  const normal = await readCatalogView(api, { q: "", category: "" });
+  expect(normal.products).toEqual([mug]);
+  const filtered = await readCatalogView(api, { q: "", category: "", tag: "ceramic" });
+  expect(filtered.products).toEqual([]);
+  expect(filtered.unavailable).toBe(true);
+  expect(browseCatalog).toHaveBeenCalledTimes(1);
+});
+
+it("rejects a malformed tag search parameter", () => {
+  expect(catalogSearchSchema.safeParse({ tag: ["one", "two"] }).success).toBe(false);
+  expect(catalogSearchSchema.parse({ tag: 123 })).toMatchObject({ tag: "123" });
+});
+
+it("uses a supported tag without paging and rejects unknown tags without expanding results", async () => {
+  const readCatalog = vi.fn(async (options?: { tagId?: string }) =>
+    options?.tagId ? [mug] : [mug, plate],
+  );
+  const api = { readCatalog, readCatalogTags: async () => [{ id: "ceramic", name: "Ceramic" }] };
+  const supported = await readCatalogView(api, { q: "mug", category: "", tag: "ceramic" });
+  expect(supported.products).toEqual([mug]);
+  expect(readCatalog).toHaveBeenCalledWith({ tagId: "ceramic" });
+  const calls = readCatalog.mock.calls.length;
+  const unknown = await readCatalogView(api, { q: "", category: "", tag: "hidden" });
+  expect(unknown.products).toEqual([]);
+  expect(readCatalog.mock.calls.length).toBe(calls + 1);
 });

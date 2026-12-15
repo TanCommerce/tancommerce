@@ -15,17 +15,22 @@ export function CatalogSearch({
   search,
   category = "",
   categories,
+  tag = "",
+  tags,
   order = "title-asc",
   orderingAvailable = false,
 }: {
   search: string;
   category?: string;
   categories?: Array<{ id: string; name: string }>;
+  tag?: string;
+  tags?: Array<{ id: string; name: string }>;
   order?: "title-asc" | "title-desc";
   orderingAvailable?: boolean;
 }) {
   const query = [
     category && `category=${encodeURIComponent(category)}`,
+    tag && `tag=${encodeURIComponent(tag)}`,
     order === "title-desc" && `order=${order}`,
   ]
     .filter(Boolean)
@@ -44,6 +49,22 @@ export function CatalogSearch({
               <option value={category}>Unavailable category</option>
             )}
             {categories.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>{" "}
+        </>
+      )}
+      {tags && (tags.length > 0 || tag) && (
+        <>
+          <label htmlFor="catalog-tag">Tag</label>{" "}
+          <select id="catalog-tag" name="tag" defaultValue={tag}>
+            <option value="">All tags</option>
+            {tag && !tags.some(({ id }) => id === tag) && (
+              <option value={tag}>Unavailable tag</option>
+            )}
+            {tags.map(({ id, name }) => (
               <option key={id} value={id}>
                 {name}
               </option>
