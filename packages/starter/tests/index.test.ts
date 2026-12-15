@@ -208,3 +208,44 @@ it("returns a published product's CMS media URL and serves its image", async () 
   expect(response.headers.get("content-type")).toBe("image/png");
   expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array(bytes));
 }, 20_000);
+
+it.skipIf(!("readCatalogTags" in catalogApi))(
+  "browses published product tags together with categories and search",
+  async () => {
+    dataDir = await mkdtemp(join(tmpdir(), "tancommerce-tag-view-"));
+    defineCms(definition, {
+      blockTypes: [],
+      plugins: [tancommerce()],
+      storage: createPgliteStorage,
+      dataDir,
+    });
+    await commitDocument("product_category", "cups", { name: "Cups", published: true });
+    await commitDocument("product_tag", "ceramic", { name: "Ceramic", published: true });
+    await commitDocument("product_tag", "private-tag", { name: "Private", published: false });
+    await commitDocument("product", "mug", {
+      title: "Blue Mug",
+      categories: ["cups"],
+      tags: ["ceramic", "private-tag"],
+      published: true,
+    });
+    await commitDocument("product", "plate", { title: "Red Plate", published: true });
+    for (const id of ["mug", "plate"]) {
+      await commitDocument("product_variant", `${id}-variant`, {
+        product: id,
+        sku: id,
+        priceCents: 1000,
+        currency: "USD",
+        inventory: 1,
+        published: true,
+      });
+    }
+    const view = await readCatalogView(catalogApi, { q: "mug", category: "cups", tag: "ceramic" });
+    expect(view.tags.map(({ id }) => id)).toEqual(["ceramic"]);
+    expect(view.products.map(({ id }) => id)).toEqual(["mug"]);
+    expect(view.catalog.map(({ id }) => id).sort()).toEqual(["mug", "plate"]);
+    expect(
+      (await readCatalogView(catalogApi, { q: "", category: "", tag: "private-tag" })).products,
+    ).toEqual([]);
+  },
+  30_000,
+);

@@ -4,6 +4,7 @@ import { parseCatalogVariant } from "./catalog-variant.ts";
 import {
   productCategoryCollection,
   productCollection,
+  productTagCollection,
   productVariantCollection,
 } from "./collections/index.ts";
 import type { Money } from "./money.ts";
@@ -21,6 +22,12 @@ export interface CatalogProduct {
   description: string;
   image: string | null;
   variants: Array<CatalogVariant>;
+}
+
+export interface CatalogTag {
+  id: string;
+  name: string;
+  slug: string | null;
 }
 
 export interface CatalogCategory {
@@ -57,8 +64,8 @@ async function listPublished(collection: string) {
 }
 
 // Only read protected relation fields for IDs already visible to public callers.
-async function readPublicCategoryLinks(collection: string, rows: Array<ReadResult>) {
-  const context = systemContext("Resolve category links for published catalog records", {
+async function readPublicCatalogLinks(collection: string, rows: Array<ReadResult>) {
+  const context = systemContext("Resolve taxonomy links for published catalog records", {
     mode: "live",
   });
   const links = new Map<string, ReadResult["doc"]>();
@@ -81,7 +88,7 @@ async function readPublicCategoryLinks(collection: string, rows: Array<ReadResul
 export async function readCatalogCategories(): Promise<Array<CatalogCategory>> {
   const categories = await listPublished(productCategoryCollection.name);
   const visibleIds = new Set(categories.map((category) => category.id));
-  const links = await readPublicCategoryLinks(productCategoryCollection.name, categories);
+  const links = await readPublicCatalogLinks(productCategoryCollection.name, categories);
   return categories
     .flatMap(({ id, doc }) =>
       typeof doc.name === "string"
@@ -108,9 +115,28 @@ export async function readCatalogCategories(): Promise<Array<CatalogCategory>> {
     });
 }
 
+/** Read only published tags through the public CMS boundary. */
+export async function readCatalogTags(): Promise<Array<CatalogTag>> {
+  const tags = await listPublished(productTagCollection.name);
+  return tags
+    .flatMap(({ id, doc }) =>
+      typeof doc.name === "string"
+        ? [{ id, name: doc.name, slug: typeof doc.slug === "string" && doc.slug ? doc.slug : null }]
+        : [],
+    )
+    .sort((left, right) => {
+      const a = left.name.toLowerCase();
+      const b = right.name.toLowerCase();
+      if (a !== b) {
+        return a < b ? -1 : 1;
+      }
+      return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+    });
+}
+
 /** Read the published catalog using the host application's registered CMS instance. */
 export async function readCatalog(
-  options: { search?: string; categoryId?: string } = {},
+  options: { search?: string; categoryId?: string; tagId?: string } = {},
 ): Promise<Array<CatalogProduct>> {
   let selectedCategories: Set<string> | undefined;
   if (options.categoryId !== undefined) {
@@ -118,7 +144,7 @@ export async function readCatalog(
     if (!categories.some((category) => category.id === options.categoryId)) {
       return [];
     }
-    const links = await readPublicCategoryLinks(productCategoryCollection.name, categories);
+    const links = await readPublicCatalogLinks(productCategoryCollection.name, categories);
     const children = new Map<string, Array<string>>();
     for (const category of categories) {
       const parent = links.get(category.id)?.parent;
@@ -140,13 +166,20 @@ export async function readCatalog(
       }
     }
   }
+  if (options.tagId !== undefined) {
+    const tags = await listPublished(productTagCollection.name);
+    if (!tags.some((tag) => tag.id === options.tagId)) {
+      return [];
+    }
+  }
   const [products, variants] = await Promise.all([
     listPublished(productCollection.name),
     listPublished(productVariantCollection.name),
   ]);
-  const productLinks = selectedCategories
-    ? await readPublicCategoryLinks(productCollection.name, products)
-    : undefined;
+  const productLinks =
+    selectedCategories || options.tagId !== undefined
+      ? await readPublicCatalogLinks(productCollection.name, products)
+      : undefined;
 
   const variantsByProduct = new Map<string, Array<CatalogVariant>>();
   for (const row of variants) {
@@ -182,6 +215,14 @@ export async function readCatalog(
     ) {
       return [];
     }
+    const tags = productLinks?.get(id)?.tags;
+    if (
+      options.tagId !== undefined &&
+      (!Array.isArray(tags) ||
+        !tags.some((tag) => typeof tag === "string" && tag === options.tagId))
+    ) {
+      return [];
+    }
     return typeof doc.title === "string" && variants
       ? [
           {
@@ -203,18 +244,19 @@ export interface CatalogBrowseOptions {
   order: "title-asc" | "title-desc";
   search?: string;
   categoryId?: string;
+  tagId?: string;
 }
 
 /** Sort and paginate the public catalog after applying the requested filters. */
 export async function browseCatalog(options: CatalogBrowseOptions) {
-  const { page, pageSize, order, search, categoryId } = options;
+  const { page, pageSize, order, search, categoryId, tagId } = options;
   if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1) {
     throw new RangeError("Catalog page and pageSize must be positive safe integers");
   }
   if (order !== "title-asc" && order !== "title-desc") {
     throw new TypeError("Unsupported catalog ordering");
   }
-  const items = await readCatalog({ search, categoryId });
+  const items = await readCatalog({ search, categoryId, tagId });
   items.sort((left, right) => {
     const a = left.title.toLowerCase();
     const b = right.title.toLowerCase();

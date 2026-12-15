@@ -73,9 +73,9 @@ const products = await readCatalog();
 const matching = await readCatalog({ search: "mug" });
 ```
 
-Search matches product titles, descriptions and active published variant SKUs without regard to case. It trims surrounding whitespace and returns the full set of visible variants on each matching product. The current implementation reads the complete public catalog before filtering, so hosts with large catalogs should account for this until indexed search and paging are available. Tag and attribute filters are not yet supported.
+Search matches product titles, descriptions and active published variant SKUs without regard to case. It trims surrounding whitespace and returns the full set of visible variants on each matching product. The current implementation reads the complete public catalog before filtering, so hosts with large catalogs should account for this until indexed search and paging are available. Attribute filters are not yet supported.
 
-For a stable page of results, call `browseCatalog({ page: 1, pageSize: 20, order: "title-asc", search: "mug" })` from `tancommerce/catalog`. It applies the same public search and optional `categoryId` filter before sorting by case-folded title and product ID, then returns `items`, `total`, `page`, `pageSize`, and `pageCount`. Use `title-desc` for descending titles; product IDs break ties in ascending order. Empty results have a page count of zero, and a page past the end returns no items. Page and page size must be positive safe integers; invalid values and unsupported orders throw. The result is stable for an unchanged catalog, but additions or edits between requests can shift offset pages. This implementation still reads and sorts the entire public catalog in memory, and does not yet offer indexed paging, price, popularity, rating, date, or merchant-defined ordering.
+For a stable page of results, call `browseCatalog({ page: 1, pageSize: 20, order: "title-asc", search: "mug" })` from `tancommerce/catalog`. It applies the same public search and optional `categoryId` and `tagId` filters before sorting by case-folded title and product ID, then returns `items`, `total`, `page`, `pageSize`, and `pageCount`. Use `title-desc` for descending titles; product IDs break ties in ascending order. Empty results have a page count of zero, and a page past the end returns no items. Page and page size must be positive safe integers; invalid values and unsupported orders throw. The result is stable for an unchanged catalog, but additions or edits between requests can shift offset pages. This implementation still reads and sorts the entire public catalog in memory, and does not yet offer indexed paging, price, popularity, rating, date, or merchant-defined ordering.
 
 ### Product categories
 
@@ -91,6 +91,19 @@ const cups = await readCatalog({ categoryId: "cups", search: "mug" });
 Category lists include only published categories. Filtering a published category includes its published descendants. An unknown or unpublished category returns no products. Categories whose parent is unpublished do not expose that parent ID in the public list. Existing products without categories remain visible in an unfiltered catalog. Reads terminate if stored parent links form a cycle; authoring validation to prevent cycles remains outstanding. The workspace checkout starter offers category navigation when the installed core supports these APIs. A compatible release is required to use them in a published starter.
 
 The generic public CMS endpoints redact raw category and parent references because those fields can reference unpublished documents. The catalog APIs resolve those fields only for records already visible to the public and expose only published category relationships. Category filtering currently performs additional per-record reads, so indexed category browsing remains outstanding for larger stores.
+
+### Product tags
+
+The workspace definition registers a **Product Tags** collection. Staff can publish tags and assign multiple tags to products through the host CMS. Storefronts can read published tags and filter by their ID:
+
+```ts
+import { readCatalog, readCatalogTags } from "tancommerce/catalog";
+
+const tags = await readCatalogTags();
+const ceramics = await readCatalog({ tagId: "ceramic", categoryId: "cups" });
+```
+
+Tag and category filters intersect with each other and with search. Unknown or unpublished tags return no products; products without tags remain visible in an unfiltered catalog. Public CMS reads redact raw tag links because they can refer to unpublished documents. Tag filtering reads the full catalog and performs additional per-product reads; indexed filtering, storefront tag controls and released-artifact verification remain outstanding.
 
 ## Enable the private cart and checkout
 

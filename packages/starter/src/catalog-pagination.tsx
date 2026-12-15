@@ -1,9 +1,10 @@
 import type { CatalogOrder } from "./catalog-view.ts";
 
-function catalogUrl(q: string, category: string, order?: CatalogOrder, page?: number) {
+function catalogUrl(q: string, category: string, tag: string, order?: CatalogOrder, page?: number) {
   const query = [
     q && `q=${encodeURIComponent(q)}`,
     category && `category=${encodeURIComponent(category)}`,
+    tag && `tag=${encodeURIComponent(tag)}`,
     order === "title-desc" && `order=${order}`,
     page && `page=${page}`,
   ]
@@ -12,8 +13,16 @@ function catalogUrl(q: string, category: string, order?: CatalogOrder, page?: nu
   return query ? `/?${query}#shop` : "/#shop";
 }
 
-export function CatalogReset({ q, category }: { q: string; category: string }) {
-  return <a href={catalogUrl(q, category)}>Reset browsing</a>;
+export function CatalogReset({
+  q,
+  category,
+  tag = "",
+}: {
+  q: string;
+  category: string;
+  tag?: string;
+}) {
+  return <a href={catalogUrl(q, category, tag)}>Reset browsing</a>;
 }
 
 export function CatalogPagination({
@@ -21,16 +30,18 @@ export function CatalogPagination({
   pageCount,
   q,
   category,
+  tag = "",
   order,
 }: {
   page: number;
   pageCount: number;
   q: string;
   category: string;
+  tag?: string;
   order: CatalogOrder;
 }) {
   function pageUrl(target: number) {
-    return catalogUrl(q, category, order, target);
+    return catalogUrl(q, category, tag, order, target);
   }
   return (
     <nav className="shop-pagination" aria-label="Catalog pages">
