@@ -190,6 +190,13 @@ export async function settleStripeCheckout(
           amount,
           currency: quote.currency,
           items: z.object({ items: z.array(z.json()) }).parse(attempt.doc.quote).items,
+          pricingSnapshot: {
+            currency: reservation.quote.currency,
+            subtotal: reservation.quote.subtotal,
+            adjustments: reservation.quote.adjustments,
+            payableAmount: reservation.quote.payableAmount,
+            ...(reservation.quote.coupon ? { coupon: reservation.quote.coupon } : null),
+          },
           status: "paid",
           paymentStatus: "paid",
           fulfillmentStatus: allocated ? "ready" : "exception",

@@ -8,6 +8,7 @@ import type { CommerceValidationExtension } from "./types.ts";
 import { validateCommerce } from "./validation.ts";
 import { createMarketplaceAllocation } from "./marketplace-allocation.ts";
 import { resolveMarketplaceGovernance } from "./marketplace-governance.ts";
+import { calculateCoupon } from "./coupon.ts";
 
 export const checkoutAdjustmentsSchema = z.object({
   shipping: z.int().nonnegative(),
@@ -132,7 +133,26 @@ export async function priceCheckoutCart(
       },
     );
   }
-  const adjustments = parsed.data;
+  let adjustments = parsed.data;
+  let coupon: Awaited<ReturnType<typeof calculateCoupon>> | undefined;
+  if (cart.couponCode) {
+    if (marketplace) {
+      throw new CmsError(
+        "Coupons are not available for marketplace checkout until seller discount allocation is configured.",
+        "CONFLICT",
+        { reason: "COUPON_MARKETPLACE_UNSUPPORTED" },
+      );
+    }
+    if (adjustments.discount !== 0) {
+      throw new CmsError(
+        "A coupon cannot be combined with another checkout discount.",
+        "CONFLICT",
+        { reason: "COUPON_STACKING_UNSUPPORTED" },
+      );
+    }
+    coupon = await calculateCoupon(cart.couponCode, items, currency, transaction);
+    adjustments = { ...adjustments, discount: coupon.discount };
+  }
   const payableAmount = Number(
     BigInt(subtotal) +
       BigInt(adjustments.shipping) -
@@ -212,6 +232,7 @@ export async function priceCheckoutCart(
         items,
         adjustments,
         payableAmount,
+        ...(coupon ? [coupon] : []),
         selections.map(({ inventory }) => inventory === null),
         validationVersions,
         ...(marketplaceAllocation ? [marketplaceAllocation] : []),
@@ -219,7 +240,16 @@ export async function priceCheckoutCart(
     )
     .digest("hex");
   return {
-    quote: { version, currency, items, subtotal, priceChanges, adjustments, payableAmount },
+    quote: {
+      version,
+      currency,
+      items,
+      subtotal,
+      priceChanges,
+      adjustments,
+      payableAmount,
+      ...(coupon ? { coupon } : null),
+    },
     inventory: new Map(selections.map(({ item, inventory }) => [item.variantId, inventory])),
     marketplaceAllocation,
   };

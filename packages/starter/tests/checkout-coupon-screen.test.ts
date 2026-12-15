@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+import { createElement } from "react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from "@tanstack/react-router";
+import { afterEach, expect, it, vi } from "vite-plus/test";
+import "./checkout-host-fixture.ts";
+
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  // oxlint-disable-next-line typescript/consistent-type-imports
+  const original = await importOriginal<typeof import("@tanstack/react-router")>();
+  return {
+    ...original,
+    useRouter: () => ({ invalidate: () => Promise.resolve() }),
+  };
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+it("applies a coupon through the server operation and announces its result", async () => {
+  const { Route } = await import("../src/routes/checkout.tsx");
+  const loader = vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    version: "f".repeat(64),
+    currency: "USD",
+    subtotal: 4600,
+    payableAmount: 4140,
+    items: [
+      {
+        variantId: "mug-sand",
+        quantity: 2,
+        unitAmount: 2300,
+        lineSubtotal: 4600,
+        title: "Stoneware Mug",
+        image: null,
+      },
+    ],
+    adjustments: { shipping: 0, discount: 0, tax: 0 },
+    priceChanges: [],
+  });
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ result: { couponCode: "SAVE10" } }),
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Checkout route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  const screenView = render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(Screen),
+    }),
+  );
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Enter a coupon code" }), {
+    target: { value: "save10" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Apply coupon" }));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toContain("SAVE10 applied"));
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/cms/v1/ops/tancommerceApplyCoupon",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ code: "save10" }),
+    }),
+  );
+  screenView.unmount();
+
+  loader.mockReturnValue({ couponUnavailable: true });
+  fetchMock.mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({ result: { items: [], currency: null } }),
+  });
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(Screen),
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Remove unavailable coupon" }));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Coupon removed"));
+  expect(fetchMock).toHaveBeenLastCalledWith(
+    "/api/cms/v1/ops/tancommerceRemoveCoupon",
+    expect.objectContaining({ method: "POST", body: "{}" }),
+  );
+}, 30_000);

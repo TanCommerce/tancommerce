@@ -219,6 +219,21 @@ adjustments, the payable total, and a quote version. Posting an accepted version
 15 minutes on the CMS Postgres adapter or
 its PGlite development mode. See the [checkout operation tests](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/tests/checkout-operation-contract.test.ts) for request, retry, and error examples.
 
+When checkout is enabled, the definition also registers a staff-only `coupon` collection and the
+shopper operations `tancommerceApplyCoupon` and `tancommerceRemoveCoupon`. Coupon codes are
+normalized with Unicode NFKC and uppercase before uniqueness checks. `percent` amounts are
+percentage basis points, so `1000` means 10 percent. `fixed_product` discounts are minor units per
+cart quantity, and `fixed_cart` discounts are minor units allocated proportionally across cart
+lines. Fixed discounts require the cart currency and all coupon amounts are derived from the
+private collection, never from shopper input. Quote versions bind the coupon rules and resulting
+discount, and paid Stripe or verified provider orders retain the pricing snapshot.
+
+This coupon slice does not implement coupon usage limits, stacking, product or category
+restrictions, free-shipping coupons, or seller-level marketplace discount allocation. Checkout
+rejects a coupon when a host-provided discount is already present, and rejects coupons when the
+host configures marketplace seller allocation. These outcomes are explicit until those rules can
+be reserved and attributed atomically.
+
 To enable hosted checkout, pass `stripeCheckout: { successUrl, cancelUrl }` to the server plugin
 and set `STRIPE_SECRET_KEY` in the server environment. An optional `resolveAdjustments` callback
 calculates shipping, discounts, and tax from trusted server context during quote and confirmation.

@@ -45,7 +45,14 @@ import type { bindStripeMarketplaceDestinations } from "./marketplace-onboarding
 /** Resolve a stable, namespaced shopper or guest identity from host-verified credentials. */
 export type ResolveCartOwner = (request: Request) => string | null | Promise<string | null>;
 
-export type Cart = { items: Array<CartItem>; currency: string | null };
+export type Cart = { items: Array<CartItem>; currency: string | null; couponCode?: string };
+
+export type CheckoutCoupon = {
+  code: string;
+  discountType: "percent" | "fixed_product" | "fixed_cart";
+  discount: number;
+  lineDiscounts: Array<{ variantId: string; amount: number }>;
+};
 
 /** Extensions must return only shopper-safe issue details and a stable rule version. */
 export type CommerceValidationExtension = {
@@ -360,6 +367,7 @@ export type CheckoutQuote = {
   subtotal: number;
   adjustments: CheckoutAdjustments;
   payableAmount: number;
+  coupon?: CheckoutCoupon;
   priceChanges: Array<{
     variantId: string;
     previous: { unitAmount: number; currency: string };

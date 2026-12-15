@@ -1,6 +1,7 @@
 import { defineCollection } from "@tanstack/cms-core/definition";
 import type { FieldAccess } from "@tanstack/cms-core/definition";
 import { safeExternalUrl } from "../external-product.ts";
+import { isValidCouponCode, normalizeCouponCode } from "../coupon-code.ts";
 import {
   privateCommerceAccess,
   publicCatalogAccess,
@@ -269,24 +270,70 @@ export const couponCollection = defineCollection({
   label: "Coupons",
   titleField: "code",
   access: { ...staffOnlyAccess },
+  hooks: {
+    preValidate({ doc }) {
+      if (typeof doc.code !== "string") {
+        return;
+      }
+      return { code: normalizeCouponCode(doc.code) };
+    },
+  },
   fields: [
-    { name: "code", label: "Code", type: "text", required: true },
+    {
+      name: "code",
+      label: "Code",
+      type: "text",
+      required: true,
+      unique: true,
+      validate(value) {
+        if (typeof value !== "string" || !isValidCouponCode(value)) {
+          return "Enter a coupon code with 1 to 64 characters.";
+        }
+      },
+    },
     {
       name: "status",
       label: "Status",
       type: "select",
-      options: ["active", "disabled", "expired"],
+      options: ["active", "disabled"],
       defaultValue: "active",
     },
     {
       name: "discountType",
       label: "Discount Type",
       type: "select",
-      options: ["percent", "fixed", "free_shipping"],
+      options: ["percent", "fixed_product", "fixed_cart"],
       required: true,
     },
-    { name: "amount", label: "Amount", type: "number", required: true },
-    { name: "currency", label: "Currency", type: "text" },
+    {
+      name: "amount",
+      label: "Amount in minor units or percentage basis points",
+      type: "number",
+      required: true,
+      validate(value, { doc }) {
+        if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
+          return "Enter a positive whole-number coupon amount.";
+        }
+        if (doc.discountType === "percent" && value > 10_000) {
+          return "Percentage coupons cannot exceed 100 percent.";
+        }
+      },
+    },
+    {
+      name: "currency",
+      label: "Fixed discount currency",
+      type: "select",
+      options: catalogCurrencies,
+      validate(value, { doc }) {
+        if (
+          doc.discountType !== "percent" &&
+          (typeof value !== "string" || !catalogCurrencies.some((currency) => currency === value))
+        ) {
+          return "Choose the currency for this fixed discount.";
+        }
+      },
+    },
+    { name: "expiresAt", label: "Expires At", type: "datetime" },
   ],
 });
 
@@ -385,6 +432,12 @@ export const cartCollection = defineCollection({
       label: "Cart Items",
       type: "json",
       required: true,
+      access: { read: [], write: [] },
+    },
+    {
+      name: "couponCode",
+      label: "Applied Coupon Code",
+      type: "text",
       access: { read: [], write: [] },
     },
   ],
@@ -789,6 +842,7 @@ export const orderCollection = defineCollection({
       unique: true,
     },
     { name: "amount", label: "Total (minor units)", type: "number", required: true },
+    { name: "pricingSnapshot", label: "Confirmed Pricing Snapshot", type: "json" },
     {
       name: "marketplaceRefundedAmount",
       label: "Confirmed Marketplace Refunds (minor units)",
