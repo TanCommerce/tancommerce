@@ -150,7 +150,12 @@ export async function priceCheckoutCart(
         { reason: "COUPON_STACKING_UNSUPPORTED" },
       );
     }
-    coupon = await calculateCoupon(cart.couponCode, items, currency, transaction);
+    coupon = await calculateCoupon(
+      cart.couponCode,
+      selections.map(({ item, productCategoryIds }) => ({ ...item, productCategoryIds })),
+      currency,
+      transaction,
+    );
     adjustments = { ...adjustments, discount: coupon.discount };
   }
   const payableAmount = Number(
@@ -232,7 +237,7 @@ export async function priceCheckoutCart(
         items,
         adjustments,
         payableAmount,
-        ...(coupon ? [coupon] : []),
+        ...(coupon ? [coupon, selections.map(({ productCategoryIds }) => productCategoryIds)] : []),
         selections.map(({ inventory }) => inventory === null),
         validationVersions,
         ...(marketplaceAllocation ? [marketplaceAllocation] : []),

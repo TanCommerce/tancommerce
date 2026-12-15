@@ -2,13 +2,7 @@ import { createHash } from "node:crypto";
 import { validateCommerce } from "./validation.ts";
 import type { CommerceValidationExtension } from "./types.ts";
 import { CmsError } from "@tanstack/cms-core";
-import {
-  commitDocument,
-  getAs,
-  isCmsError,
-  publicContext,
-  systemContext,
-} from "@tanstack/cms-core/server";
+import { commitDocument, getAs, isCmsError, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { parseCatalogVariant } from "./catalog-variant.ts";
 import {
@@ -75,8 +69,17 @@ function cartView(items: Array<CartItem>, couponCode?: string): Cart {
 export async function loadCatalogSelection(
   variantId: string,
   quantity: number,
-): Promise<{ item: CartItem; inventory: number | null }> {
-  const context = publicContext();
+): Promise<{
+  item: CartItem;
+  inventory: number | null;
+  productCategoryIds: Array<string>;
+}> {
+  const productContext = systemContext(
+    "Resolve a published product and private eligibility fields",
+    {
+      mode: "live",
+    },
+  );
   const record = await getAs(
     systemContext("Resolve a published variant for a shopper cart", { mode: "live" }),
     {
@@ -87,7 +90,7 @@ export async function loadCatalogSelection(
   );
   const variant = record && parseCatalogVariant(record);
   const product = variant
-    ? await getAs(context, {
+    ? await getAs(productContext, {
         collection: productCollection.name,
         id: variant.product,
         populate: false,
@@ -96,6 +99,7 @@ export async function loadCatalogSelection(
   if (
     !variant ||
     !product ||
+    product.doc.published !== true ||
     product.doc.productType === "external" ||
     product.doc.productType === "grouped"
   ) {
@@ -103,6 +107,10 @@ export async function loadCatalogSelection(
   }
   if (!variant.inStock || (variant.trackInventory && quantity > variant.inventory)) {
     throw new CmsError("There is insufficient stock for that quantity.", "CONFLICT");
+  }
+  const productCategoryIds = z.array(z.string().min(1)).safeParse(product.doc.categories ?? []);
+  if (!productCategoryIds.success) {
+    throw new CmsError("Product eligibility could not be read.", "INTERNAL");
   }
   return {
     item: {
@@ -113,6 +121,7 @@ export async function loadCatalogSelection(
       currency: variant.currency,
     },
     inventory: variant.trackInventory ? variant.inventory : null,
+    productCategoryIds: [...productCategoryIds.data].sort(),
   };
 }
 

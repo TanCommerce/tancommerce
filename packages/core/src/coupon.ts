@@ -4,8 +4,10 @@ import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { couponCollection } from "./collections/index.ts";
 import { isValidCouponCode, normalizeCouponCode } from "./coupon-code.ts";
-import { updateCartCoupon } from "./cart-store.ts";
+import { loadCatalogSelection, updateCartCoupon } from "./cart-store.ts";
 import type { CartItem, CheckoutCoupon } from "./types.ts";
+
+type CouponItem = CartItem & { productCategoryIds: ReadonlyArray<string> };
 
 const couponRuleSchema = z.object({
   code: z.string().min(1).max(64),
@@ -14,6 +16,10 @@ const couponRuleSchema = z.object({
   amount: z.number().int().positive().safe(),
   currency: z.preprocess((value) => (value === "" ? undefined : value), z.string().optional()),
   expiresAt: z.preprocess((value) => (value === "" ? undefined : value), z.string().optional()),
+  includedProductIds: z.array(z.string().min(1)).default([]),
+  excludedProductIds: z.array(z.string().min(1)).default([]),
+  includedCategoryIds: z.array(z.string().min(1)).default([]),
+  excludedCategoryIds: z.array(z.string().min(1)).default([]),
 });
 
 const genericCouponError = () =>
@@ -29,36 +35,77 @@ function requireCouponCode(value: string) {
   return code;
 }
 
-function proportionalLineDiscounts(
+function fixedCartLineDiscounts(
   items: ReadonlyArray<CartItem>,
   requestedAmount: number,
 ): Array<{ variantId: string; amount: number }> {
-  const lineSubtotals = items.map((item) => item.unitAmount * item.quantity);
-  const subtotal = lineSubtotals.reduce((total, amount) => total + BigInt(amount), 0n);
-  if (subtotal <= 0n) {
-    return items.map(({ variantId }) => ({ variantId, amount: 0 }));
-  }
-  const amount = BigInt(requestedAmount) < subtotal ? BigInt(requestedAmount) : subtotal;
-  const discounts = lineSubtotals.map((lineSubtotal) =>
-    Number((amount * BigInt(lineSubtotal)) / subtotal),
-  );
-  let remainder = Number(
-    amount - discounts.reduce((total, discount) => total + BigInt(discount), 0n),
-  );
-  for (let index = 0; remainder > 0 && index < discounts.length; index++) {
-    const lineSubtotal = lineSubtotals[index] ?? 0;
-    const current = discounts[index] ?? 0;
-    if (current < lineSubtotal) {
-      discounts[index] = current + 1;
-      remainder--;
-      if (index === discounts.length - 1 && remainder > 0) {
-        index = -1;
+  const lineSubtotals = items.map(({ unitAmount, quantity }) => {
+    const amount = BigInt(unitAmount) * BigInt(quantity);
+    if (amount > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw genericCouponError();
+    }
+    return amount;
+  });
+  const discounts = items.map(() => 0n);
+  let remaining = BigInt(requestedAmount);
+
+  while (remaining > 0n) {
+    const eligibleIndexes = lineSubtotals.flatMap((subtotal, index) =>
+      subtotal > (discounts[index] ?? 0n) ? [index] : [],
+    );
+    const itemCount = eligibleIndexes.reduce(
+      (total, index) => total + BigInt(items[index]?.quantity ?? 0),
+      0n,
+    );
+    if (itemCount === 0n) {
+      break;
+    }
+
+    const perItem = remaining / itemCount;
+    if (perItem > 0n) {
+      let applied = 0n;
+      for (const index of eligibleIndexes) {
+        const item = items[index];
+        const subtotal = lineSubtotals[index];
+        const current = discounts[index];
+        if (!item || subtotal === undefined || current === undefined) {
+          continue;
+        }
+        const requested = perItem * BigInt(item.quantity);
+        const available = subtotal - current;
+        const amount = requested < available ? requested : available;
+        discounts[index] = current + amount;
+        applied += amount;
+      }
+      if (applied === 0n) {
+        break;
+      }
+      remaining -= applied;
+      continue;
+    }
+
+    for (const index of eligibleIndexes) {
+      const item = items[index];
+      const subtotal = lineSubtotals[index];
+      if (!item || subtotal === undefined) {
+        continue;
+      }
+      for (let quantity = 0; quantity < item.quantity && remaining > 0n; quantity++) {
+        const current = discounts[index] ?? 0n;
+        if (current < subtotal) {
+          discounts[index] = current + 1n;
+          remaining--;
+        }
+      }
+      if (remaining === 0n) {
+        break;
       }
     }
   }
+
   return items.map(({ variantId }, index) => ({
     variantId,
-    amount: discounts[index] ?? 0,
+    amount: Number(discounts[index] ?? 0n),
   }));
 }
 
@@ -83,8 +130,11 @@ async function findCoupon(code: string, transaction?: StorageOps) {
     throw genericCouponError();
   }
   const parsed = couponRuleSchema.safeParse(current.doc);
+  const ruleRevision = current.doc._revision;
   if (
     !parsed.success ||
+    typeof ruleRevision !== "number" ||
+    !Number.isSafeInteger(ruleRevision) ||
     parsed.data.code !== code ||
     parsed.data.status !== "active" ||
     (parsed.data.discountType === "percent" && parsed.data.amount > 10_000) ||
@@ -94,12 +144,12 @@ async function findCoupon(code: string, transaction?: StorageOps) {
   ) {
     throw genericCouponError();
   }
-  return parsed.data;
+  return { ...parsed.data, ruleRevision };
 }
 
 export async function calculateCoupon(
   rawCode: string,
-  items: ReadonlyArray<CartItem>,
+  items: ReadonlyArray<CouponItem>,
   currency: string,
   transaction?: StorageOps,
 ): Promise<CheckoutCoupon> {
@@ -109,7 +159,55 @@ export async function calculateCoupon(
     throw genericCouponError();
   }
 
+  const matchesProduct = (item: CouponItem, ids: ReadonlyArray<string>) =>
+    ids.includes(item.productId);
+  const matchesCategory = (item: CouponItem, ids: ReadonlyArray<string>) =>
+    item.productCategoryIds.some((id) => ids.includes(id));
+  if (
+    (coupon.includedProductIds.length > 0 &&
+      !items.some((item) => matchesProduct(item, coupon.includedProductIds))) ||
+    (coupon.includedCategoryIds.length > 0 &&
+      !items.some((item) => matchesCategory(item, coupon.includedCategoryIds)))
+  ) {
+    throw genericCouponError();
+  }
+
+  const restrictedCartCoupon = coupon.discountType === "fixed_cart";
+  if (
+    restrictedCartCoupon &&
+    items.some(
+      (item) =>
+        matchesProduct(item, coupon.excludedProductIds) ||
+        matchesCategory(item, coupon.excludedCategoryIds),
+    )
+  ) {
+    throw genericCouponError();
+  }
+
+  const hasIncludedProducts = coupon.includedProductIds.length > 0;
+  const hasIncludedCategories = coupon.includedCategoryIds.length > 0;
+  const eligibleItems = restrictedCartCoupon
+    ? items
+    : items.filter((item) => {
+        const hasAnyInclusion = hasIncludedProducts || hasIncludedCategories;
+        const included =
+          !hasAnyInclusion ||
+          (hasIncludedProducts && matchesProduct(item, coupon.includedProductIds)) ||
+          (hasIncludedCategories && matchesCategory(item, coupon.includedCategoryIds));
+        const excluded =
+          matchesProduct(item, coupon.excludedProductIds) ||
+          matchesCategory(item, coupon.excludedCategoryIds);
+        return included && !excluded;
+      });
+  if (!restrictedCartCoupon && eligibleItems.length === 0) {
+    throw genericCouponError();
+  }
+  const eligibleVariantIds = new Set(eligibleItems.map(({ variantId }) => variantId));
+
   const lineDiscounts = items.map((item) => {
+    if (!eligibleVariantIds.has(item.variantId)) {
+      return { variantId: item.variantId, amount: 0 };
+    }
     const lineSubtotal = BigInt(item.unitAmount) * BigInt(item.quantity);
     if (lineSubtotal > BigInt(Number.MAX_SAFE_INTEGER)) {
       throw genericCouponError();
@@ -126,9 +224,14 @@ export async function calculateCoupon(
 
   const allocated =
     coupon.discountType === "fixed_cart"
-      ? proportionalLineDiscounts(items, coupon.amount)
+      ? fixedCartLineDiscounts(eligibleItems, coupon.amount)
       : lineDiscounts;
-  const discount = allocated.reduce((total, line) => total + line.amount, 0);
+  const allocatedByVariant = new Map(allocated.map(({ variantId, amount }) => [variantId, amount]));
+  const reconciled = items.map(({ variantId }) => ({
+    variantId,
+    amount: allocatedByVariant.get(variantId) ?? 0,
+  }));
+  const discount = reconciled.reduce((total, line) => total + line.amount, 0);
   if (!Number.isSafeInteger(discount)) {
     throw genericCouponError();
   }
@@ -136,7 +239,8 @@ export async function calculateCoupon(
     code,
     discountType: coupon.discountType,
     discount,
-    lineDiscounts: allocated,
+    lineDiscounts: reconciled,
+    ruleRevision: coupon.ruleRevision,
   };
 }
 
@@ -147,7 +251,14 @@ export async function applyCouponToCart(name: string, owner: string, rawCode: st
     if (!cartCurrency) {
       throw genericCouponError();
     }
-    await calculateCoupon(code, items, cartCurrency);
+    const selections = await Promise.all(
+      items.map(({ variantId, quantity }) => loadCatalogSelection(variantId, quantity)),
+    );
+    await calculateCoupon(
+      code,
+      selections.map(({ item, productCategoryIds }) => ({ ...item, productCategoryIds })),
+      cartCurrency,
+    );
   });
   return cart;
 }
