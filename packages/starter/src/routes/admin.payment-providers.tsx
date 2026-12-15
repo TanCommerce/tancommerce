@@ -7,6 +7,7 @@ import { useState } from "react";
 import { z } from "zod";
 import { privateHeaders } from "../checkout-client.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
+import "../admin-commerce.css";
 
 const provider = z.object({ providerId: z.string(), label: z.string() });
 const load = createServerFn({ method: "GET" }).handler(async () => {
@@ -64,7 +65,7 @@ function PaymentProviders() {
   }
 
   const content = (
-    <div className="storefront">
+    <div className="cms-commerce-admin">
       <h1>Payment provider connections</h1>
       <p>Run a read-only credential check for providers available to your staff role.</p>
       <p role="status" aria-live="polite">

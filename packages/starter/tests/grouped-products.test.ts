@@ -1,0 +1,63 @@
+// @vitest-environment jsdom
+import { createElement } from "react";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it } from "vite-plus/test";
+import { GroupedProductOptions } from "../src/grouped-product-options.tsx";
+
+afterEach(cleanup);
+
+const groupedProduct = {
+  title: "Breakfast set",
+  groupedChildren: [
+    {
+      id: "cup",
+      title: "Stoneware cup",
+      description: "A handmade cup",
+      image: null,
+      variants: [
+        {
+          id: "cup-sand",
+          sku: "CUP-SAND",
+          price: { currency: "USD" as const, amount: 1800 },
+          inStock: true,
+        },
+      ],
+    },
+    {
+      id: "saucer",
+      title: "Matching saucer",
+      description: "",
+      image: null,
+      variants: [
+        {
+          id: "saucer-oos",
+          sku: "SAUCER",
+          price: { currency: "USD" as const, amount: 900 },
+          inStock: false,
+        },
+      ],
+    },
+  ],
+};
+
+it("shows grouped children in order with selectable in-stock variants", () => {
+  render(createElement(GroupedProductOptions, { product: groupedProduct }));
+  const list = screen.getByRole("list");
+  const children = within(list).getAllByRole("listitem");
+  expect(children.map((child) => child.textContent)).toEqual([
+    expect.stringContaining("Stoneware cup"),
+    expect.stringContaining("Matching saucer"),
+  ]);
+  expect(screen.getByRole("button", { name: "Add cup-sand to cart" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Add saucer-oos to cart" })).toBeNull();
+  expect(screen.getByText("$18.00")).toBeTruthy();
+  expect(screen.getByText("$9.00")).toBeTruthy();
+});
+
+it("explains when no eligible children are available", () => {
+  render(
+    createElement(GroupedProductOptions, { product: { title: "Empty", groupedChildren: [] } }),
+  );
+  expect(screen.getByRole("status").textContent).toContain("No products are currently available");
+  expect(screen.queryByRole("button", { name: /Add .* to cart/ })).toBeNull();
+});
