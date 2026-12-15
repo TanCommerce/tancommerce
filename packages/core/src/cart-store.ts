@@ -68,14 +68,14 @@ export async function loadCatalogSelection(
     populate: false,
   });
   const variant = record && parseCatalogVariant(record);
-  if (
-    !variant ||
-    !(await getAs(context, {
-      collection: productCollection.name,
-      id: variant.product,
-      populate: false,
-    }))
-  ) {
+  const product = variant
+    ? await getAs(context, {
+        collection: productCollection.name,
+        id: variant.product,
+        populate: false,
+      })
+    : null;
+  if (!variant || !product || product.doc.productType === "external") {
     throw new CmsError("Product variant not found.", "NOT_FOUND");
   }
   if (!variant.inStock || (variant.trackInventory && quantity > variant.inventory)) {

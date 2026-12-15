@@ -1736,3 +1736,40 @@ it("rolls back each durable settlement write if the transaction is interrupted a
     ).toBe(3);
   }
 }, 20_000);
+
+it("replays and settles an already-confirmed checkout after its product becomes external", async () => {
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  const version = await getQuoteVersion(owner);
+  const requestId = randomUUID();
+  const first = await confirm(owner, version, requestId);
+  expect(first.status).toBe(200);
+  const checkout = z
+    .object({ result: z.object({ id: z.string() }) })
+    .parse(await first.json()).result;
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    productType: "external",
+    externalUrl: "https://seller.example/mug",
+    published: true,
+  });
+  const replay = await confirm(owner, version, requestId);
+  expect(replay.status).toBe(200);
+  expect(await replay.json()).toMatchObject({ result: { id: checkout.id } });
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  expect(stripe.creates).toHaveLength(1);
+  const [session] = stripe.created.values();
+  stripe.capture(session);
+  expect((await webhook(checkoutEvent("evt_externalafterconfirmation", session))).status).toBe(204);
+  const events = (await listAs(context, { collection: "payment_confirmation" })).items;
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  expect({ events: events.map(({ doc }) => doc), attempt: attempt?.doc }).toMatchObject({
+    events: [{ processingState: "processed" }],
+  });
+  expect((await listAs(context, { collection: "order" })).items).toHaveLength(1);
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    3,
+  );
+}, 30_000);

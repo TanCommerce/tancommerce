@@ -73,3 +73,8 @@ jobs:
         env:
           TANCOMMERCE_TEST_POSTGRES_URL: postgresql://postgres:quantity-test@127.0.0.1:5432/tancommerce_test
         run: vp run --filter tancommerce test -- min-max-integration.test.ts
+      - name: Verify external product conversion races against PostgreSQL
+        working-directory: packages/core
+        env:
+          TANCOMMERCE_TEST_POSTGRES_URL: postgresql://postgres:quantity-test@127.0.0.1:5432/tancommerce_test
+        run: vp test tests/external-checkout-race.test.ts --maxWorkers=1

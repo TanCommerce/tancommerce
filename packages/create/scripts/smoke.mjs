@@ -418,6 +418,13 @@ try {
       join(project, "scripts/privacy-seed.mjs"),
     );
     run(process.execPath, ["scripts/privacy-seed.mjs"]);
+    if (!registryCheckout) {
+      cpSync(
+        join(createPackage, "tests/fixtures/external-product-seed.mjs"),
+        join(project, "scripts/external-product-seed.mjs"),
+      );
+      run(process.execPath, ["scripts/external-product-seed.mjs"]);
+    }
   }
 
   await withServer("dev", async (origin, catalog) => {
@@ -535,6 +542,25 @@ try {
           assert.match(tagShop, /Unavailable tag/);
         }
         assert.doesNotMatch(tagShop, /Stoneware Mug/);
+      }
+      if (!registryCheckout && !publishedCreator) {
+        const searchExternal = await fetch(`${origin}/?q=External%20Product%20Probe`);
+        assert.equal(searchExternal.status, 200, "External product search must load");
+        const externalShop = (await searchExternal.text())
+          .split('id="shop"')[1]
+          ?.split('class="shop-about"')[0];
+        assert.ok(externalShop, "External product results must render");
+        assert.match(externalShop, /External Product Probe/);
+        assert.match(externalShop, /https:\/\/seller\.example\/item/);
+        assert.match(externalShop, /Buy elsewhere/);
+        assert.match(externalShop, /\$12\.50/);
+        assert.doesNotMatch(externalShop, /Add to cart/i);
+        const externalDetail = await fetch(`${origin}/products/external-product-probe`);
+        assert.equal(externalDetail.status, 200, "External product detail must load");
+        const externalHtml = await externalDetail.text();
+        assert.match(externalHtml, /https:\/\/seller\.example\/item/);
+        assert.match(externalHtml, /Buy elsewhere/);
+        assert.doesNotMatch(externalHtml, /Add to cart/i);
       }
       const detail = await fetch(`${origin}/products/demo-stoneware-mug`);
       assert.equal(detail.status, 200, "The generated product detail route must be available");

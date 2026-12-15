@@ -487,3 +487,34 @@ it("records only the shopper classification verified by the confirmation host", 
   }
   expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(2);
 });
+
+it("rejects adding a retained variant whose published parent is external", async () => {
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    productType: "external",
+    externalUrl: "https://seller.example/mug",
+    published: true,
+  });
+  const response = await setItem(owner, "sand", 1);
+  expect(response.status).toBe(404);
+  const cart = await op("tancommerceGetCart", { token: owner });
+  expect(await cart.json()).toMatchObject({ result: { items: [] } });
+}, 30_000);
+
+it("rejects a stale external conversion before confirmation and permits removing the line", async () => {
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  const reviewed = await getQuoteVersion(owner);
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    productType: "external",
+    externalUrl: "https://seller.example/mug",
+    published: true,
+  });
+  expect((await quote(owner)).status).toBe(404);
+  expect((await confirm(owner, reviewed, randomUUID())).status).toBe(404);
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
+  expect((await setItem(owner, "sand", 0)).status).toBe(200);
+  expect(await (await op("tancommerceGetCart", { token: owner })).json()).toMatchObject({
+    result: { items: [] },
+  });
+}, 30_000);

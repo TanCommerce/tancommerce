@@ -2,12 +2,14 @@ import type { ReadResult } from "@tanstack/cms-core";
 import { getAs, listAs, publicContext, systemContext } from "@tanstack/cms-core/server";
 import { parseCatalogVariant } from "./catalog-variant.ts";
 import {
+  catalogCurrencies,
   productCategoryCollection,
   productCollection,
   productTagCollection,
   productVariantCollection,
 } from "./collections/index.ts";
 import type { Money } from "./money.ts";
+import { safeExternalUrl } from "./external-product.ts";
 
 export interface CatalogVariant {
   id: string;
@@ -22,6 +24,7 @@ export interface CatalogProduct {
   description: string;
   image: string | null;
   variants: Array<CatalogVariant>;
+  external?: { url: string | null; label: string; price?: Money };
 }
 
 export interface CatalogTag {
@@ -65,7 +68,7 @@ async function listPublished(collection: string) {
 
 // Only read protected relation fields for IDs already visible to public callers.
 async function readPublicCatalogLinks(collection: string, rows: Array<ReadResult>) {
-  const context = systemContext("Resolve taxonomy links for published catalog records", {
+  const context = systemContext("Resolve protected fields for published catalog records", {
     mode: "live",
   });
   const links = new Map<string, ReadResult["doc"]>();
@@ -176,10 +179,13 @@ export async function readCatalog(
     listPublished(productCollection.name),
     listPublished(productVariantCollection.name),
   ]);
-  const productLinks =
-    selectedCategories || options.tagId !== undefined
-      ? await readPublicCatalogLinks(productCollection.name, products)
-      : undefined;
+  const needsRelations = selectedCategories || options.tagId !== undefined;
+  const protectedProducts = needsRelations
+    ? products
+    : products.filter(({ doc }) => doc.productType === "external");
+  const productLinks = protectedProducts.length
+    ? await readPublicCatalogLinks(productCollection.name, protectedProducts)
+    : undefined;
 
   const variantsByProduct = new Map<string, Array<CatalogVariant>>();
   for (const row of variants) {
@@ -222,6 +228,44 @@ export async function readCatalog(
         !tags.some((tag) => typeof tag === "string" && tag === options.tagId))
     ) {
       return [];
+    }
+    if (doc.productType === "external") {
+      const protectedDoc = productLinks?.get(id);
+      if (
+        !protectedDoc ||
+        protectedDoc.productType !== "external" ||
+        typeof doc.title !== "string"
+      ) {
+        return [];
+      }
+      const currency = catalogCurrencies.find((item) => item === protectedDoc.externalCurrency);
+      const amount = protectedDoc.externalPriceCents;
+      const price =
+        protectedDoc.externalPriceEnabled === true &&
+        currency &&
+        typeof amount === "number" &&
+        Number.isSafeInteger(amount) &&
+        amount >= 0
+          ? { currency, amount }
+          : undefined;
+      return [
+        {
+          id,
+          title: doc.title,
+          description: typeof doc.description === "string" ? doc.description : "",
+          image: typeof doc.image === "string" && doc.image ? doc.image : null,
+          variants: [],
+          external: {
+            url: safeExternalUrl(protectedDoc.externalUrl),
+            label:
+              typeof protectedDoc.externalButtonText === "string" &&
+              protectedDoc.externalButtonText.trim()
+                ? protectedDoc.externalButtonText
+                : "Visit product",
+            ...(price ? { price } : null),
+          },
+        },
+      ];
     }
     return typeof doc.title === "string" && variants
       ? [
