@@ -39,7 +39,7 @@ jobs:
           run-install: false
       - name: Verify workspace and generated starter
         run: sh scripts/verify.sh
-  # Lighter current-Node smoke (CMS-style: one full suite + a narrower secondary check).
+  # Narrower current-Node smoke. Full vp check + verify stay on Node 22.
   hygiene-node-26:
     runs-on: ubuntu-latest
     steps:
@@ -51,8 +51,6 @@ jobs:
           run-install: false
       - run: vp run cms:prepare
       - run: vp install --frozen-lockfile
-      - run: vp run build
-      - run: vp check
       - run: vp run test:hygiene
   quantity-rule-concurrency:
     runs-on: ubuntu-latest
