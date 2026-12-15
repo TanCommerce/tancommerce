@@ -64,6 +64,8 @@ export const cms = defineCms(definition, {
 
 Call `readCatalog()` inside a server loader after registering the CMS. The result includes published products with published, active variants. The catalog offers price and availability for display. Use your app's existing routing and rendering to present it.
 
+Generic public CMS reads of `product_variant` redact raw variant fields, including SKU, parent, price and inventory. Use `readCatalog()` for shopper-visible variant data; existing clients that read those fields directly from the generic CMS API need to migrate. Authorized CMS readers retain access within their collection scope. The pinned CMS can still reveal the IDs and existence of published variant documents even when their parents are unpublished, so this does not establish complete parent-dependent visibility.
+
 In `0.1.0-alpha.1` and the current workspace, each variant tracks inventory by default, including existing variants without an explicit setting. To sell without a quantity limit, turn off **Track inventory** and set **Stock status when inventory is not tracked** to `in_stock`. Set it to `out_of_stock` to make the variant unavailable. Untracked variants do not consume stock at payment; tracked variants continue to use checkout reservations. If tracking is enabled during an existing checkout, its hold counts against the newly tracked quantity and fulfillment may require staff attention if there is insufficient stock. The catalog-only `0.1.0-alpha.0` does not include these settings.
 
 ```ts

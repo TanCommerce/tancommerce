@@ -93,6 +93,28 @@ it("enforces merchant rules through CMS cart and checkout operations", async () 
   expect(await publicRules.json()).toMatchObject({ result: { items: [], total: 0 } });
   const constraint = await op("tancommerceGetQuantityRule", { variantId: "sand" }, "GET");
   expect(await constraint.json()).toEqual({ result: { min: 2, max: 4, step: 2 } });
+  await commitDocument("product", "draft-parent", { title: "Draft", published: false });
+  await commitDocument("product", "external-parent", {
+    title: "External",
+    productType: "external",
+    externalUrl: "https://seller.example/item",
+    published: true,
+  });
+  for (const [id, product, published] of [
+    ["private-variant", "draft-parent", true],
+    ["draft-variant", "mug", false],
+    ["external-variant", "external-parent", true],
+  ] as const) {
+    await commitDocument("product_variant", id, {
+      product,
+      sku: id,
+      currency: "USD",
+      priceCents: 100,
+      inventory: 20,
+      published,
+    });
+    expect((await op("tancommerceGetQuantityRule", { variantId: id }, "GET")).status).toBe(404);
+  }
   expect(
     (await op("tancommerceSetCartItem", { variantId: "sand", quantity: 2 }, "POST")).status,
   ).toBe(200);

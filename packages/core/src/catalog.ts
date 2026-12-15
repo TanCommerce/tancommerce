@@ -54,8 +54,10 @@ export function searchCatalog(
   );
 }
 
-async function listPublished(collection: string) {
-  const context = publicContext();
+async function listPublished(collection: string, protectedFields = false) {
+  const context = protectedFields
+    ? systemContext("Resolve published variant fields for the public catalog", { mode: "live" })
+    : publicContext();
   const records: Array<ReadResult> = [];
   let cursor: string | undefined;
   do {
@@ -177,7 +179,7 @@ export async function readCatalog(
   }
   const [products, variants] = await Promise.all([
     listPublished(productCollection.name),
-    listPublished(productVariantCollection.name),
+    listPublished(productVariantCollection.name, true),
   ]);
   const needsRelations = selectedCategories || options.tagId !== undefined;
   const protectedProducts = needsRelations
