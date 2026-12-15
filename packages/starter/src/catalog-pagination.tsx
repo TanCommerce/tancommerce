@@ -1,0 +1,45 @@
+import type { CatalogOrder } from "./catalog-view.ts";
+
+function catalogUrl(q: string, category: string, order?: CatalogOrder, page?: number) {
+  const query = [
+    q && `q=${encodeURIComponent(q)}`,
+    category && `category=${encodeURIComponent(category)}`,
+    order === "title-desc" && `order=${order}`,
+    page && `page=${page}`,
+  ]
+    .filter(Boolean)
+    .join("&");
+  return query ? `/?${query}#shop` : "/#shop";
+}
+
+export function CatalogReset({ q, category }: { q: string; category: string }) {
+  return <a href={catalogUrl(q, category)}>Reset browsing</a>;
+}
+
+export function CatalogPagination({
+  page,
+  pageCount,
+  q,
+  category,
+  order,
+}: {
+  page: number;
+  pageCount: number;
+  q: string;
+  category: string;
+  order: CatalogOrder;
+}) {
+  function pageUrl(target: number) {
+    return catalogUrl(q, category, order, target);
+  }
+  return (
+    <nav className="shop-pagination" aria-label="Catalog pages">
+      {(page > 2 || page > pageCount) && <a href={pageUrl(1)}>First page</a>}{" "}
+      {page > 1 && page <= pageCount + 1 && <a href={pageUrl(page - 1)}>Previous page</a>}{" "}
+      <span>
+        Page {page} of {pageCount}
+      </span>{" "}
+      {page < pageCount && <a href={pageUrl(page + 1)}>Next page</a>}
+    </nav>
+  );
+}
