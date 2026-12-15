@@ -1,7 +1,6 @@
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { formatMoney } from "tancommerce/money";
-import { z } from "zod";
 import heroImage from "../assets/ceramics-hero.jpg";
 import mugImage from "../assets/stoneware-mug.jpg";
 import { CartAction } from "./cart-actions.tsx";
@@ -9,6 +8,7 @@ import { CartDrawer } from "../cart-drawer.tsx";
 import { ProductImage } from "../product-image.tsx";
 import { DemoBanner } from "../demo-banner.tsx";
 import { CatalogSearch } from "../catalog-search.tsx";
+import { CatalogPagination, CatalogReset } from "../catalog-pagination.tsx";
 import { catalogSearchSchema, readCatalogView } from "../catalog-view.ts";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -23,22 +23,41 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/
 import "./storefront.css";
 
 const loadCatalog = createServerFn({ method: "GET" })
-  .validator(z.object({ q: z.string(), category: z.string() }))
+  .validator(catalogSearchSchema)
   .handler(async ({ data }) => {
     const api = await import("tancommerce/catalog");
     return readCatalogView(api, data);
   });
 export const Route = createFileRoute("/")({
   validateSearch: catalogSearchSchema,
-  loaderDeps: ({ search }) => ({ q: search.q, category: search.category }),
+  loaderDeps: ({ search }) => ({
+    q: search.q,
+    category: search.category,
+    page: search.page,
+    order: search.order,
+  }),
   loader: ({ deps }) => loadCatalog({ data: deps }),
   head: () => ({ meta: [{ title: "Ceramic Studio · TanCommerce" }] }),
   component: Catalog,
 });
 
 function Catalog() {
-  const { catalog, products, categories } = Route.useLoaderData();
-  const { q, category } = Route.useSearch();
+  const { catalog, products, categories, pagination, unavailable } = Route.useLoaderData();
+  const { q, category, page: requestedPage, order: requestedOrder } = Route.useSearch();
+  const page = requestedPage ?? 1;
+  const order = requestedOrder ?? "title-asc";
+  let emptyTitle = "The shelves are waiting.";
+  let emptyDescription = "Products will appear here once they are published.";
+  if (unavailable) {
+    emptyTitle = "This browsing option is unavailable.";
+    emptyDescription = "Return to the first page to browse products.";
+  } else if (pagination && pagination.total > 0 && page > pagination.pageCount) {
+    emptyTitle = "No products on this page.";
+    emptyDescription = "Return to the first page to see products.";
+  } else if (q.trim() || category) {
+    emptyTitle = "No products found.";
+    emptyDescription = "Try another search or category to see more products.";
+  }
   return (
     <div className="storefront shop-page">
       <a className="shop-skip" href="#shop">
@@ -81,20 +100,20 @@ function Catalog() {
             </div>
             <p>Simple forms, made to be enjoyed.</p>
           </div>
-          <CatalogSearch search={q} category={category} categories={categories} />
+          <CatalogSearch
+            search={q}
+            category={category}
+            categories={categories}
+            order={order}
+            orderingAvailable={pagination !== null}
+          />
           {products.length === 0 ? (
             <Empty>
               <EmptyHeader>
                 <EmptyTitle>
-                  <h3>
-                    {q.trim() || category ? "No products found." : "The shelves are waiting."}
-                  </h3>
+                  <h3>{emptyTitle}</h3>
                 </EmptyTitle>
-                <EmptyDescription>
-                  {q.trim() || category
-                    ? "Try another search or category to see more products."
-                    : "Products will appear here once they are published."}
-                </EmptyDescription>
+                <EmptyDescription>{emptyDescription}</EmptyDescription>
               </EmptyHeader>
             </Empty>
           ) : (
@@ -159,6 +178,16 @@ function Catalog() {
                 </li>
               ))}
             </ul>
+          )}
+          {unavailable && <CatalogReset q={q} category={category} />}
+          {pagination && pagination.total > 0 && (pagination.pageCount > 1 || page > 1) && (
+            <CatalogPagination
+              page={page}
+              pageCount={pagination.pageCount}
+              q={q}
+              category={category}
+              order={order}
+            />
           )}
         </section>
         <section className="shop-about" id="about">
