@@ -14,6 +14,7 @@ import { CartAction } from "./cart-actions.tsx";
 import { StoreShell } from "../store-shell.tsx";
 import { ProductImage } from "../product-image.tsx";
 import { ExternalProductAction } from "../external-product-action.tsx";
+import { GroupedProductOptions } from "../grouped-product-options.tsx";
 import "./storefront.css";
 
 const loadProduct = createServerFn({ method: "GET" })
@@ -74,6 +75,7 @@ function ProductDetail() {
               )}
             </div>
             <ExternalProductAction product={product} />
+            {product.groupedChildren && <GroupedProductOptions product={product} />}
             {product.variants.map((variant) => (
               <Card key={variant.id}>
                 <CardHeader>

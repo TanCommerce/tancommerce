@@ -24,6 +24,13 @@ export interface CatalogProduct {
   description: string;
   image: string | null;
   variants: Array<CatalogVariant>;
+  groupedChildren?: Array<{
+    id: string;
+    title: string;
+    description: string;
+    image: string | null;
+    variants: Array<CatalogVariant>;
+  }>;
   external?: { url: string | null; label: string; price?: Money };
 }
 
@@ -184,10 +191,12 @@ export async function readCatalog(
   const needsRelations = selectedCategories || options.tagId !== undefined;
   const protectedProducts = needsRelations
     ? products
-    : products.filter(({ doc }) => doc.productType === "external");
+    : products.filter(({ doc }) => doc.productType === "external" || doc.productType === "grouped");
   const productLinks = protectedProducts.length
     ? await readPublicCatalogLinks(productCollection.name, protectedProducts)
     : undefined;
+
+  const publicProducts = new Map(products.map(({ id, doc }) => [id, doc]));
 
   const variantsByProduct = new Map<string, Array<CatalogVariant>>();
   for (const row of variants) {
@@ -213,7 +222,8 @@ export async function readCatalog(
 
   const catalog = products.flatMap(({ id, doc }) => {
     const variants = variantsByProduct.get(id);
-    const categories = productLinks?.get(id)?.categories;
+    const protectedDoc = productLinks?.get(id);
+    const categories = protectedDoc?.categories;
     if (
       selectedCategories &&
       (!Array.isArray(categories) ||
@@ -223,7 +233,7 @@ export async function readCatalog(
     ) {
       return [];
     }
-    const tags = productLinks?.get(id)?.tags;
+    const tags = protectedDoc?.tags;
     if (
       options.tagId !== undefined &&
       (!Array.isArray(tags) ||
@@ -232,7 +242,6 @@ export async function readCatalog(
       return [];
     }
     if (doc.productType === "external") {
-      const protectedDoc = productLinks?.get(id);
       if (
         !protectedDoc ||
         protectedDoc.productType !== "external" ||
@@ -266,6 +275,49 @@ export async function readCatalog(
                 : "Visit product",
             ...(price ? { price } : null),
           },
+        },
+      ];
+    }
+    if (doc.productType === "grouped") {
+      if (typeof doc.title !== "string") {
+        return [];
+      }
+      const groupedChildren: NonNullable<CatalogProduct["groupedChildren"]> = [];
+      const seen = new Set<string>();
+      const groupedProducts = protectedDoc?.groupedProducts;
+      if (Array.isArray(groupedProducts)) {
+        for (const childId of groupedProducts) {
+          if (typeof childId !== "string" || seen.has(childId)) {
+            continue;
+          }
+          seen.add(childId);
+          const child = publicProducts.get(childId);
+          const childVariants = variantsByProduct.get(childId);
+          if (
+            !child ||
+            (child.productType !== undefined && child.productType !== "simple") ||
+            typeof child.title !== "string" ||
+            !childVariants?.length
+          ) {
+            continue;
+          }
+          groupedChildren.push({
+            id: childId,
+            title: child.title,
+            description: typeof child.description === "string" ? child.description : "",
+            image: typeof child.image === "string" && child.image ? child.image : null,
+            variants: childVariants,
+          });
+        }
+      }
+      return [
+        {
+          id,
+          title: doc.title,
+          description: typeof doc.description === "string" ? doc.description : "",
+          image: typeof doc.image === "string" && doc.image ? doc.image : null,
+          variants: [],
+          groupedChildren,
         },
       ];
     }

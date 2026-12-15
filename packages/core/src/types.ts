@@ -1,6 +1,6 @@
 /** Shared commerce entity types (scaffold surface; expand per phase). */
 
-export type ProductType = "simple" | "variable" | "subscription" | "digital" | "bundle";
+export type ProductType = "simple" | "variable" | "subscription" | "digital" | "bundle" | "grouped";
 
 export type OrderStatus =
   | "pending"

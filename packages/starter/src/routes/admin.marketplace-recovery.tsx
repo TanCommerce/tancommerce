@@ -7,6 +7,7 @@ import { useState } from "react";
 import { z } from "zod";
 import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
+import "../admin-commerce.css";
 
 const search = z.object({
   kind: z.enum(["payment", "fulfillment"]).default("payment"),
@@ -88,7 +89,7 @@ function MarketplaceRecovery() {
   }
 
   const content = (
-    <div className="storefront">
+    <div className="cms-commerce-admin">
       <h1>Marketplace recovery</h1>
       {records ? (
         <>
