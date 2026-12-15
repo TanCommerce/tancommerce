@@ -151,6 +151,11 @@ it("does not show a product through an unpublished category filter", async () =>
   expect(JSON.stringify(direct)).not.toContain("private-cups");
   const search = await searchAs(publicContext(), { collection: "product", query: "Blue" });
   expect(JSON.stringify(search)).not.toContain("private-cups");
+  const hiddenSearch = await searchAs(publicContext(), {
+    collection: "product",
+    query: "private-cups",
+  });
+  expect(hiddenSearch.items).toEqual([]);
   await expect(
     listAs(publicContext(), { collection: "product", where: { categories: "private-cups" } }),
   ).rejects.toMatchObject({ code: "FORBIDDEN" });
