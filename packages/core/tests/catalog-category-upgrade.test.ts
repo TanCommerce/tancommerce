@@ -22,7 +22,9 @@ it("keeps existing catalog products available when category support is added to 
   dataDir = await mkdtemp(join(tmpdir(), "tancommerce-category-upgrade-"));
   const priorProduct = {
     ...productCollection,
-    fields: productCollection.fields.filter((field) => field.name !== "categories"),
+    fields: productCollection.fields.filter(
+      (field) => field.name !== "categories" && field.name !== "tags",
+    ),
   };
   defineCms(defineCmsDefinition({ collections: [priorProduct, productVariantCollection] }), {
     blockTypes: [],

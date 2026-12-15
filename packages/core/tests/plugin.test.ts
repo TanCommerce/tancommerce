@@ -15,6 +15,7 @@ it("registers the catalog through the upstream definition and runtime APIs", () 
   const plugin = tancommerce();
   expect(definition.collections().map(({ name }) => name)).toEqual([
     "product_category",
+    "product_tag",
     "product",
     "product_variant",
   ]);

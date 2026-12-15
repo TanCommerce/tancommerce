@@ -33,6 +33,17 @@ export const productCategoryCollection = defineCollection({
   ],
 });
 
+export const productTagCollection = defineCollection({
+  name: "product_tag",
+  label: "Product Tags",
+  titleField: "name",
+  access: { ...publicCatalogAccess },
+  fields: [
+    { name: "name", label: "Name", type: "text", required: true },
+    { name: "slug", label: "Slug", type: "slug", from: "name" },
+  ],
+});
+
 export const productCollection = defineCollection({
   name: "product",
   label: "Products",
@@ -50,6 +61,15 @@ export const productCollection = defineCollection({
       label: "Categories",
       type: "relation",
       collection: "product_category",
+      many: true,
+      required: false,
+      access: { read: STAFF_ROLES },
+    },
+    {
+      name: "tags",
+      label: "Tags",
+      type: "relation",
+      collection: "product_tag",
       many: true,
       required: false,
       access: { read: STAFF_ROLES },
@@ -1045,6 +1065,7 @@ export const downloadGrantCollection = defineCollection({
 // Register each collection as its workflow ships. This alpha exposes the catalog.
 export const tancommerceCollections = [
   productCategoryCollection,
+  productTagCollection,
   productCollection,
   productVariantCollection,
 ] as const;
