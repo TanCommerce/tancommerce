@@ -1,0 +1,6 @@
+{
+  "include": ["README.md"],
+  "tsconfig": "tsconfig.docs.json",
+  "defaultValidate": "none",
+  "languages": ["ts", "tsx", "js", "jsx"]
+}

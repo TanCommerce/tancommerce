@@ -48,7 +48,7 @@ For the catalog alpha, see the [installation guide](packages/core/README.md#inst
 
 ## Add the catalog plugin
 
-```ts
+```ts validate=type group=catalog-plugin
 // cms.definition.ts
 import { defineCmsDefinition } from "@tanstack/cms-core/definition";
 import { tancommerceDefinition } from "tancommerce/definition";
@@ -59,11 +59,10 @@ export const definition = defineCmsDefinition({
 });
 ```
 
-```ts
+```ts validate=type group=catalog-plugin
 // cms.config.ts
 import { defineCms } from "@tanstack/cms-core";
 import { tancommerce } from "tancommerce";
-import { definition } from "./cms.definition";
 
 export const cms = defineCms(definition, {
   blockTypes: [],
@@ -99,7 +98,7 @@ pnpm --dir docs-site --ignore-workspace install --frozen-lockfile
 vp run ready
 ```
 
-The documentation site has its own lockfile and is outside the pnpm workspace; its dependencies are needed by the repository-wide checks. `ready` runs the repository's checks, tests and build. To run the same full verification as CI, including documentation checks and standalone package smoke tests, run `sh scripts/verify.sh`. See the [starter guide](packages/starter/README.md) for demo data and Stripe test configuration. Vite+ task caching is disabled by default so setup, tests and smoke checks run on each invocation. See the [tooling evaluation](docs/tooling-evaluation.md) for package checks and advisory workspace audits.
+The documentation site has its own lockfile and is outside the pnpm workspace; its dependencies are needed by the repository-wide checks. `ready` runs `vp check` (oxlint/oxfmt), CMS-aligned hygiene (Sherif, Knip, Kiira), tests and build. To run the same full verification as CI, including Publint, packed-consumer and create smokes, run `sh scripts/verify.sh`. See the [starter guide](packages/starter/README.md) for demo data and Stripe test configuration. Vite+ task caching is disabled by default so setup, tests and smoke checks run on each invocation. See the [tooling evaluation](docs/tooling-evaluation.md) for the hygiene suite.
 
 ## Documentation site
 

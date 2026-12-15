@@ -8,6 +8,10 @@
     "shopperResolver": {
       "type": "prepend",
       "content": "declare const resolveYourVerifiedShopper: (request: Request) => Promise<string | null>;"
+    },
+    "mailAdapter": {
+      "type": "prepend",
+      "content": "declare const mailAdapter: import(\"tancommerce\").MailAdapter;"
     }
   }
 }

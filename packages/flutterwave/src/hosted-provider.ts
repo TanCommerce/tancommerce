@@ -170,8 +170,6 @@ export function createFlutterwaveMarketplaceTransferAdapter(
   });
 }
 
-export type { FlutterwavePaymentVerifierOptions };
-
 /**
  * Account-bound adapter for the core's durable marketplace refund worker. The explicit account
  * attestation is required because provider refund support and seller recovery are separate facts.
