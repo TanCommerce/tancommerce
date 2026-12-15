@@ -234,6 +234,12 @@ eligible lines, and a coupon is rejected when every line is excluded. A fixed-ca
 the cart when any excluded product or category is present. Product IDs also match their parent
 product for variants.
 
+Optional coupon spend limits are inclusive and use the current merchandise subtotal in minor units
+before shipping and tax adjustments. Threshold rules require a coupon currency matching the cart.
+The CMS field currently defaults an omitted coupon currency to USD, so other-currency stores must
+set it explicitly. This does not reproduce WooCommerce stores that compare limits against tax-inclusive
+displayed subtotals, or host-specific threshold policies.
+
 This coupon slice does not implement coupon usage limits, stacking, sale-item exclusions,
 free-shipping coupons, or seller-level marketplace discount allocation. Checkout rejects a coupon
 when a host-provided discount is already present, and rejects coupons when the host configures
