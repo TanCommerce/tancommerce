@@ -51,6 +51,7 @@ jobs:
           run-install: false
       - run: vp run cms:prepare
       - run: vp install --frozen-lockfile
+      - run: vp run build
       - run: vp check
       - run: vp run test:hygiene
   quantity-rule-concurrency:
