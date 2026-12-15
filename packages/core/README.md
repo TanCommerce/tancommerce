@@ -73,7 +73,22 @@ const products = await readCatalog();
 const matching = await readCatalog({ search: "mug" });
 ```
 
-Search matches product titles, descriptions and active published variant SKUs without regard to case. It trims surrounding whitespace and returns the full set of visible variants on each matching product. The current implementation reads the complete public catalog before filtering, so hosts with large catalogs should account for this until indexed search and pagination are available. Category, tag and attribute filters are not yet supported.
+Search matches product titles, descriptions and active published variant SKUs without regard to case. It trims surrounding whitespace and returns the full set of visible variants on each matching product. The current implementation reads the complete public catalog before filtering, so hosts with large catalogs should account for this until indexed search and pagination are available. Tag and attribute filters are not yet supported.
+
+### Product categories
+
+The workspace definition registers a **Product Categories** collection for CMS staff. A category has a name, slug and optional parent, and a product can reference multiple categories. Publish categories and products through the host's normal CMS authoring flow.
+
+```ts
+import { readCatalog, readCatalogCategories } from "tancommerce/catalog";
+
+const categories = await readCatalogCategories();
+const cups = await readCatalog({ categoryId: "cups", search: "mug" });
+```
+
+Category lists include only published categories. Filtering a published category includes its published descendants. An unknown or unpublished category returns no products. Categories whose parent is unpublished do not expose that parent ID in the public list. Existing products without categories remain visible in an unfiltered catalog. Reads terminate if stored parent links form a cycle; authoring validation to prevent cycles and dedicated storefront category navigation remain outstanding. These APIs are workspace changes and require a compatible release before use in a published starter.
+
+The generic public CMS endpoints redact raw category and parent references because those fields can reference unpublished documents. The catalog APIs resolve those fields only for records already visible to the public and expose only published category relationships. Category filtering currently performs additional per-record reads, so indexed category browsing remains outstanding for larger stores.
 
 ## Enable the private cart and checkout
 

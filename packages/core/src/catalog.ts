@@ -1,7 +1,11 @@
 import type { ReadResult } from "@tanstack/cms-core";
-import { listAs, publicContext } from "@tanstack/cms-core/server";
+import { getAs, listAs, publicContext, systemContext } from "@tanstack/cms-core/server";
 import { parseCatalogVariant } from "./catalog-variant.ts";
-import { productCollection, productVariantCollection } from "./collections/index.ts";
+import {
+  productCategoryCollection,
+  productCollection,
+  productVariantCollection,
+} from "./collections/index.ts";
 import type { Money } from "./money.ts";
 
 export interface CatalogVariant {
@@ -17,6 +21,13 @@ export interface CatalogProduct {
   description: string;
   image: string | null;
   variants: Array<CatalogVariant>;
+}
+
+export interface CatalogCategory {
+  id: string;
+  name: string;
+  slug: string | null;
+  parentId: string | null;
 }
 
 /** Search an already-authorized catalog without changing its product or variant contents. */
@@ -45,14 +56,97 @@ async function listPublished(collection: string) {
   return records;
 }
 
+// Only read protected relation fields for IDs already visible to public callers.
+async function readPublicCategoryLinks(collection: string, rows: Array<ReadResult>) {
+  const context = systemContext("Resolve category links for published catalog records", {
+    mode: "live",
+  });
+  const links = new Map<string, ReadResult["doc"]>();
+  for (let offset = 0; offset < rows.length; offset += 32) {
+    const records = await Promise.all(
+      rows
+        .slice(offset, offset + 32)
+        .map(({ id }) => getAs(context, { collection, id, populate: false })),
+    );
+    for (const record of records) {
+      if (record?.doc.published === true) {
+        links.set(record.id, record.doc);
+      }
+    }
+  }
+  return links;
+}
+
+/** Read categories through the same public CMS boundary as the catalog. */
+export async function readCatalogCategories(): Promise<Array<CatalogCategory>> {
+  const categories = await listPublished(productCategoryCollection.name);
+  const visibleIds = new Set(categories.map((category) => category.id));
+  const links = await readPublicCategoryLinks(productCategoryCollection.name, categories);
+  return categories
+    .flatMap(({ id, doc }) =>
+      typeof doc.name === "string"
+        ? [
+            {
+              id,
+              name: doc.name,
+              slug: typeof doc.slug === "string" && doc.slug ? doc.slug : null,
+              parentId: (() => {
+                const parent = links.get(id)?.parent;
+                return typeof parent === "string" && visibleIds.has(parent) ? parent : null;
+              })(),
+            },
+          ]
+        : [],
+    )
+    .sort((left, right) => {
+      const leftName = left.name.toLowerCase();
+      const rightName = right.name.toLowerCase();
+      if (leftName !== rightName) {
+        return leftName < rightName ? -1 : 1;
+      }
+      return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+    });
+}
+
 /** Read the published catalog using the host application's registered CMS instance. */
 export async function readCatalog(
-  options: { search?: string } = {},
+  options: { search?: string; categoryId?: string } = {},
 ): Promise<Array<CatalogProduct>> {
+  let selectedCategories: Set<string> | undefined;
+  if (options.categoryId !== undefined) {
+    const categories = await listPublished(productCategoryCollection.name);
+    if (!categories.some((category) => category.id === options.categoryId)) {
+      return [];
+    }
+    const links = await readPublicCategoryLinks(productCategoryCollection.name, categories);
+    const children = new Map<string, Array<string>>();
+    for (const category of categories) {
+      const parent = links.get(category.id)?.parent;
+      if (typeof parent === "string") {
+        const siblings = children.get(parent) ?? [];
+        siblings.push(category.id);
+        children.set(parent, siblings);
+      }
+    }
+    selectedCategories = new Set([options.categoryId]);
+    const pending = [options.categoryId];
+    while (pending.length > 0) {
+      const parent = pending.pop();
+      for (const child of parent ? (children.get(parent) ?? []) : []) {
+        if (!selectedCategories.has(child)) {
+          selectedCategories.add(child);
+          pending.push(child);
+        }
+      }
+    }
+  }
   const [products, variants] = await Promise.all([
     listPublished(productCollection.name),
     listPublished(productVariantCollection.name),
   ]);
+  const productLinks = selectedCategories
+    ? await readPublicCategoryLinks(productCollection.name, products)
+    : undefined;
 
   const variantsByProduct = new Map<string, Array<CatalogVariant>>();
   for (const row of variants) {
@@ -78,6 +172,16 @@ export async function readCatalog(
 
   const catalog = products.flatMap(({ id, doc }) => {
     const variants = variantsByProduct.get(id);
+    const categories = productLinks?.get(id)?.categories;
+    if (
+      selectedCategories &&
+      (!Array.isArray(categories) ||
+        !categories.some(
+          (category) => typeof category === "string" && selectedCategories.has(category),
+        ))
+    ) {
+      return [];
+    }
     return typeof doc.title === "string" && variants
       ? [
           {
