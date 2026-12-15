@@ -15,8 +15,10 @@ import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { tancommerce } from "tancommerce";
 import { readCatalog } from "tancommerce/catalog";
 import { definition } from "../src/cms.catalog.ts";
+import { readCatalogView } from "../src/catalog-view.ts";
 
 let dataDir: string | undefined;
+const catalogApi = await import("tancommerce/catalog");
 
 afterEach(async () => {
   await closeStore();
@@ -79,6 +81,50 @@ it("shows public variants with their stored prices and hides drafts and inactive
     items: [],
   });
 }, 20_000);
+
+it.skipIf(!("readCatalogCategories" in catalogApi))(
+  "browses public category descendants with search without exposing draft categories",
+  async () => {
+    dataDir = await mkdtemp(join(tmpdir(), "tancommerce-category-view-"));
+    defineCms(definition, {
+      blockTypes: [],
+      plugins: [tancommerce()],
+      storage: createPgliteStorage,
+      dataDir,
+    });
+    await commitDocument("product_category", "table", { name: "Tableware", published: true });
+    await commitDocument("product_category", "cups", {
+      name: "Cups",
+      parent: "table",
+      published: true,
+    });
+    await commitDocument("product_category", "draft", { name: "Draft", published: false });
+    await commitDocument("product", "mug", { title: "Mug", categories: ["cups"], published: true });
+    await commitDocument("product", "plate", { title: "Plate", published: true });
+    await commitDocument("product_variant", "mug-variant", {
+      product: "mug",
+      sku: "MUG",
+      priceCents: 1000,
+      currency: "USD",
+      inventory: 1,
+      published: true,
+    });
+    await commitDocument("product_variant", "plate-variant", {
+      product: "plate",
+      sku: "PLATE",
+      priceCents: 2000,
+      currency: "USD",
+      inventory: 1,
+      published: true,
+    });
+    const view = await readCatalogView(catalogApi, { q: "mug", category: "table" });
+    expect(view.categories.map(({ id }) => id).sort()).toEqual(["cups", "table"]);
+    expect(view.products.map(({ id }) => id)).toEqual(["mug"]);
+    expect(view.catalog.map(({ id }) => id).sort()).toEqual(["mug", "plate"]);
+    expect((await readCatalogView(catalogApi, { q: "", category: "draft" })).products).toEqual([]);
+  },
+  20_000,
+);
 
 it("returns a published product's CMS media URL and serves its image", async () => {
   dataDir = await mkdtemp(join(tmpdir(), "tancommerce-media-test-"));

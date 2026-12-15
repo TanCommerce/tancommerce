@@ -8,7 +8,8 @@ import { CartAction } from "./cart-actions.tsx";
 import { CartDrawer } from "../cart-drawer.tsx";
 import { ProductImage } from "../product-image.tsx";
 import { DemoBanner } from "../demo-banner.tsx";
-import { CatalogSearch, searchProducts } from "../catalog-search.tsx";
+import { CatalogSearch } from "../catalog-search.tsx";
+import { catalogSearchSchema, readCatalogView } from "../catalog-view.ts";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import {
@@ -22,27 +23,22 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/
 import "./storefront.css";
 
 const loadCatalog = createServerFn({ method: "GET" })
-  .validator(z.object({ q: z.string() }))
+  .validator(z.object({ q: z.string(), category: z.string() }))
   .handler(async ({ data }) => {
-    const { readCatalog } = await import("tancommerce/catalog");
-    const catalog = await readCatalog();
-    return { catalog, products: searchProducts(catalog, data.q) };
+    const api = await import("tancommerce/catalog");
+    return readCatalogView(api, data);
   });
-const search = z.object({
-  q: z.union([z.string(), z.number()]).transform(String).catch("").default(""),
-});
-
 export const Route = createFileRoute("/")({
-  validateSearch: search,
-  loaderDeps: ({ search }) => ({ q: search.q }),
+  validateSearch: catalogSearchSchema,
+  loaderDeps: ({ search }) => ({ q: search.q, category: search.category }),
   loader: ({ deps }) => loadCatalog({ data: deps }),
   head: () => ({ meta: [{ title: "Ceramic Studio · TanCommerce" }] }),
   component: Catalog,
 });
 
 function Catalog() {
-  const { catalog, products } = Route.useLoaderData();
-  const { q } = Route.useSearch();
+  const { catalog, products, categories } = Route.useLoaderData();
+  const { q, category } = Route.useSearch();
   return (
     <div className="storefront shop-page">
       <a className="shop-skip" href="#shop">
@@ -85,16 +81,18 @@ function Catalog() {
             </div>
             <p>Simple forms, made to be enjoyed.</p>
           </div>
-          <CatalogSearch search={q} />
+          <CatalogSearch search={q} category={category} categories={categories} />
           {products.length === 0 ? (
             <Empty>
               <EmptyHeader>
                 <EmptyTitle>
-                  <h3>{q.trim() ? "No products found." : "The shelves are waiting."}</h3>
+                  <h3>
+                    {q.trim() || category ? "No products found." : "The shelves are waiting."}
+                  </h3>
                 </EmptyTitle>
                 <EmptyDescription>
-                  {q.trim()
-                    ? "Try another search or clear the search to see all products."
+                  {q.trim() || category
+                    ? "Try another search or category to see more products."
                     : "Products will appear here once they are published."}
                 </EmptyDescription>
               </EmptyHeader>

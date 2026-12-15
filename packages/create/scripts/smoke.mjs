@@ -484,6 +484,14 @@ try {
       });
     }
     if (candidate) {
+      const unknownCategory = await fetch(`${origin}/?category=missing-category-xyz`);
+      assert.equal(unknownCategory.status, 200, "An unknown category must load safely");
+      const categoryShop = (await unknownCategory.text())
+        .split('id="shop"')[1]
+        ?.split('class="shop-about"')[0];
+      assert.ok(categoryShop, "Category results must render the shop section");
+      assert.match(categoryShop, /No products found/);
+      assert.doesNotMatch(categoryShop, /Stoneware Mug/);
       const detail = await fetch(`${origin}/products/demo-stoneware-mug`);
       assert.equal(detail.status, 200, "The generated product detail route must be available");
       assert.match(await detail.text(), /Stoneware Mug/);
