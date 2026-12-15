@@ -57,6 +57,10 @@ By default, this demo app uses platform-owned Stripe checkout. A host can pass s
 `providerCheckout` routes to `createStorefrontCms`; the checkout then lists only eligible configured
 routes for the shopper's confirmed checkout and lets the shopper choose when more than one applies.
 The public list contains provider labels and capabilities, never connected account references.
+When the checkout definition includes coupons, shoppers can apply or remove a server-validated code
+on the review page. The quote and eventual paid order retain the accepted discount. The current
+scope supports percent, fixed-product, and fixed-cart discounts, with no stacking, usage limits,
+product restrictions, free-shipping coupons, or marketplace seller discount allocation.
 Stripe Connect marketplace transfers and the opt-in Paystack payment-time split path use their
 separate marketplace configuration and workers. Provider choice, account credentials, seller
 ownership proof and notification channels must remain server-selected. `createStorefrontCms` accepts

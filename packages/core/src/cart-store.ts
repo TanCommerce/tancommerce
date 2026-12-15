@@ -36,7 +36,11 @@ export function cartId(name: string, owner: string) {
     .digest("hex")}`;
 }
 
-async function readCart(id: string): Promise<{ items: Array<CartItem>; revision: number }> {
+async function readCart(id: string): Promise<{
+  items: Array<CartItem>;
+  couponCode?: string;
+  revision: number;
+}> {
   const record = await getAs(context, {
     collection: cartCollection.name,
     id,
@@ -47,14 +51,25 @@ async function readCart(id: string): Promise<{ items: Array<CartItem>; revision:
     return { items: [], revision: 0 };
   }
   const items = cartItemsSchema.safeParse(record.doc.items);
-  if (!items.success || typeof record.doc._revision !== "number") {
+  const couponCode = z
+    .preprocess((value) => (value === "" ? undefined : value), z.string().min(1).max(64).optional())
+    .safeParse(record.doc.couponCode);
+  if (!items.success || !couponCode.success || typeof record.doc._revision !== "number") {
     throw new CmsError("The cart could not be read.", "INTERNAL");
   }
-  return { items: items.data, revision: record.doc._revision };
+  return {
+    items: items.data,
+    ...(couponCode.data ? { couponCode: couponCode.data } : null),
+    revision: record.doc._revision,
+  };
 }
 
-function cartView(items: Array<CartItem>): Cart {
-  return { items, currency: items[0]?.currency ?? null };
+function cartView(items: Array<CartItem>, couponCode?: string): Cart {
+  return {
+    items,
+    currency: items[0]?.currency ?? null,
+    ...(couponCode ? { couponCode } : null),
+  };
 }
 
 export async function loadCatalogSelection(
@@ -106,8 +121,49 @@ export function readOwnedCart(name: string, owner: string) {
 }
 
 export async function getCart(name: string, owner: string) {
-  const { items } = await readOwnedCart(name, owner);
-  return cartView(items);
+  const { items, couponCode } = await readOwnedCart(name, owner);
+  return cartView(items, couponCode);
+}
+
+export async function updateCartCoupon(
+  name: string,
+  owner: string,
+  couponCode: string | null,
+  validate?: (items: ReadonlyArray<CartItem>) => Promise<void>,
+) {
+  const id = cartId(name, owner);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = await readCart(id);
+    if (couponCode) {
+      if (current.items.length === 0) {
+        throw new CmsError("Add an item before applying a coupon.", "CONFLICT");
+      }
+      await validate?.(current.items);
+    }
+    try {
+      await commitDocument(
+        cartCollection.name,
+        id,
+        {
+          items: current.items,
+          ...(couponCode ? { couponCode } : null),
+          published: false,
+        },
+        {
+          actor: "tancommerce-cart",
+          expectedRevision: current.revision,
+          expectedPendingVersion: 0,
+          ctx: context,
+        },
+      );
+      return cartView(current.items, couponCode ?? undefined);
+    } catch (error) {
+      if (!isCmsError(error) || error.code !== "CONFLICT") {
+        throw error;
+      }
+    }
+  }
+  throw new CmsError("The cart changed. Retry the operation.", "CONFLICT");
 }
 
 export async function setCartItem(
@@ -126,7 +182,7 @@ export async function setCartItem(
     const existingIndex = current.items.findIndex((line) => line.variantId === variantId);
     const items = current.items.filter((line) => line.variantId !== variantId);
     if (!item && items.length === current.items.length) {
-      return cartView(items);
+      return cartView(items, current.couponCode);
     }
     if (item) {
       if (items.length > 0 && items[0]?.currency !== item.currency) {
@@ -146,7 +202,11 @@ export async function setCartItem(
       await commitDocument(
         cartCollection.name,
         id,
-        { items, published: false },
+        {
+          items,
+          ...(current.couponCode ? { couponCode: current.couponCode } : null),
+          published: false,
+        },
         {
           actor: "tancommerce-cart",
           expectedRevision: current.revision,
@@ -154,7 +214,7 @@ export async function setCartItem(
           ctx: context,
         },
       );
-      return cartView(items);
+      return cartView(items, current.couponCode);
     } catch (error) {
       if (!isCmsError(error) || error.code !== "CONFLICT") {
         throw error;

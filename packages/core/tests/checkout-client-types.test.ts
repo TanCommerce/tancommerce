@@ -11,6 +11,8 @@ declare module "@tanstack/cms-core" {
 
 function verifyTypedCalls(client: CmsClient) {
   const quote = client.call("tancommerceGetCheckoutQuote", {});
+  const applyCoupon = client.call("tancommerceApplyCoupon", { code: "SAVE10" });
+  const removeCoupon = client.call("tancommerceRemoveCoupon", {});
   const confirmation = client.call("tancommerceConfirmCheckout", {
     quoteVersion: "review",
     requestId: "request",
@@ -22,6 +24,8 @@ function verifyTypedCalls(client: CmsClient) {
   });
   const retry = client.call("tancommerceRetryFulfillment", { orderId: "order" });
   expectTypeOf(quote).resolves.toHaveProperty("payableAmount");
+  expectTypeOf(applyCoupon).resolves.toHaveProperty("couponCode");
+  expectTypeOf(removeCoupon).resolves.toHaveProperty("items");
   expectTypeOf(confirmation).resolves.toHaveProperty("id");
   expectTypeOf(status).resolves.toHaveProperty("paymentStatus");
   expectTypeOf(start).resolves.toHaveProperty("url");
@@ -41,6 +45,8 @@ it("exposes compile-time checkout contracts through the CMS client registration"
   expectTypeOf<RegisteredOpName>().toEqualTypeOf<
     | "tancommerceGetCart"
     | "tancommerceSetCartItem"
+    | "tancommerceApplyCoupon"
+    | "tancommerceRemoveCoupon"
     | "tancommerceGetCheckoutQuote"
     | "tancommerceConfirmCheckout"
     | "tancommerceStartCheckout"

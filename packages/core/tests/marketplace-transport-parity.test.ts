@@ -44,6 +44,8 @@ const deny = vi.fn(async () => false);
 const inputByName = {
   tancommerceGetCart: {},
   tancommerceSetCartItem: { variantId: "sku-a", quantity: 1 },
+  tancommerceApplyCoupon: { code: "SAVE10" },
+  tancommerceRemoveCoupon: {},
   tancommerceGetCheckoutQuote: {},
   tancommerceConfirmCheckout: { quoteVersion: "a".repeat(64), requestId },
   tancommerceStartCheckout: { checkoutId },

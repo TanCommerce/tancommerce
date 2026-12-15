@@ -34,6 +34,16 @@ const reservationSchema = z.object({
     items: z.array(z.object({ variantId: z.string(), quantity: z.int().positive() })),
     adjustments: checkoutAdjustmentsSchema.optional(),
     payableAmount: z.int().positive().optional(),
+    coupon: z
+      .object({
+        code: z.string().min(1).max(64),
+        discountType: z.enum(["percent", "fixed_product", "fixed_cart"]),
+        discount: z.int().nonnegative(),
+        lineDiscounts: z.array(
+          z.object({ variantId: z.string().min(1), amount: z.int().nonnegative() }),
+        ),
+      })
+      .optional(),
   }),
 });
 

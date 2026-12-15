@@ -42,6 +42,8 @@ it("retains the operation input and output types at the runtime boundary", () =>
 const cases = [
   ["tancommerceGetCart", "GET", {}],
   ["tancommerceSetCartItem", "POST", { variantId: "sand", quantity: 1 }],
+  ["tancommerceApplyCoupon", "POST", { code: "SAVE10" }],
+  ["tancommerceRemoveCoupon", "POST", {}],
   ["tancommerceGetCheckoutQuote", "GET", {}],
   ["tancommerceConfirmCheckout", "POST", { quoteVersion: "a".repeat(64), requestId: randomUUID() }],
   ["tancommerceStartCheckout", "POST", { checkoutId: "checkout-" + "a".repeat(64) }],

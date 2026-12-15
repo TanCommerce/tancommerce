@@ -1,6 +1,7 @@
 import { definePluginDefinition } from "@tanstack/cms-core/definition";
 import {
   cartCollection,
+  couponCollection,
   checkoutAttemptCollection,
   guestOrderRecoveryCollections,
   marketplaceFulfillmentLedgerCollection,
@@ -35,6 +36,7 @@ export function createTancommerceDefinition(options: { id?: string; cart?: boole
     collections: options.cart
       ? ([
           ...tancommerceCollections,
+          couponCollection,
           cartCollection,
           checkoutAttemptCollection,
           orderCollection,

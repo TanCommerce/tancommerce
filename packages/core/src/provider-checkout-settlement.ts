@@ -243,6 +243,13 @@ export async function reconcileProviderCheckout(input: Input): Promise<"paid" | 
       amount: expected.amount.amount,
       currency: expected.amount.currency,
       items: z.object({ items: z.array(z.json()) }).parse(row.doc.quote).items,
+      pricingSnapshot: {
+        currency: state.quote.currency,
+        subtotal: state.quote.subtotal,
+        adjustments: state.quote.adjustments,
+        payableAmount: state.quote.payableAmount,
+        ...(state.quote.coupon ? { coupon: state.quote.coupon } : null),
+      },
       status: "paid",
       paymentStatus: "paid",
       fulfillmentStatus: allocated ? "ready" : "exception",
