@@ -1,0 +1,103 @@
+.cms-commerce-admin {
+  color: var(--cms-admin-fg);
+}
+
+.cms-commerce-admin h1 {
+  margin: 0 0 1.25rem;
+  color: var(--cms-admin-fg-strong);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.cms-commerce-admin p {
+  color: var(--cms-admin-muted);
+}
+
+.cms-commerce-admin a {
+  color: var(--cms-admin-accent);
+}
+
+.cms-commerce-admin nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+
+.cms-commerce-admin form {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  max-width: 36rem;
+  margin-block: 1.5rem;
+}
+
+.cms-commerce-admin input,
+.cms-commerce-admin select {
+  min-height: 2.5rem;
+  border: 1px solid var(--cms-admin-border-strong);
+  border-radius: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--cms-admin-surface);
+  color: var(--cms-admin-fg);
+}
+
+.cms-commerce-admin input:focus-visible,
+.cms-commerce-admin select:focus-visible,
+.cms-commerce-admin button:focus-visible,
+.cms-commerce-admin a:focus-visible {
+  outline: 2px solid var(--cms-admin-ring);
+  outline-offset: 2px;
+}
+
+.cms-commerce-admin button {
+  min-height: 2.25rem;
+  border: 1px solid var(--cms-admin-accent);
+  border-radius: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  background: var(--cms-admin-accent);
+  color: var(--cms-admin-accent-fg);
+}
+
+.cms-commerce-admin button:not(:disabled) {
+  cursor: pointer;
+}
+
+.cms-commerce-admin button:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.cms-commerce-admin button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.cms-commerce-admin table {
+  width: 100%;
+  margin-block: 1rem;
+  border-collapse: collapse;
+  background: var(--cms-admin-surface);
+  color: var(--cms-admin-fg);
+}
+
+.cms-commerce-admin caption {
+  padding: 0.75rem;
+  color: var(--cms-admin-muted);
+  text-align: left;
+}
+
+.cms-commerce-admin th,
+.cms-commerce-admin td {
+  border-bottom: 1px solid var(--cms-admin-border);
+  padding: 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.cms-commerce-admin th {
+  background: var(--cms-admin-surface-2);
+  color: var(--cms-admin-fg-strong);
+  font-weight: 600;
+}

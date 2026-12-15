@@ -8,6 +8,7 @@ import type { FormEvent } from "react";
 import { z } from "zod";
 import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
+import "../admin-commerce.css";
 
 const policy = z.object({
   marketplaceId: z.string(),
@@ -75,7 +76,7 @@ function MarketplacePolicy() {
   }
 
   const content = (
-    <div className="storefront">
+    <div className="cms-commerce-admin">
       <h1>Marketplace policy</h1>
       {current ? (
         <>
