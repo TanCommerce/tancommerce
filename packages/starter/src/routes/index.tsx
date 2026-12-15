@@ -1,12 +1,14 @@
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { formatMoney } from "tancommerce/money";
+import { z } from "zod";
 import heroImage from "../assets/ceramics-hero.jpg";
 import mugImage from "../assets/stoneware-mug.jpg";
 import { CartAction } from "./cart-actions.tsx";
 import { CartDrawer } from "../cart-drawer.tsx";
 import { ProductImage } from "../product-image.tsx";
 import { DemoBanner } from "../demo-banner.tsx";
+import { CatalogSearch, searchProducts } from "../catalog-search.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import {
@@ -19,19 +21,28 @@ import {
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty.tsx";
 import "./storefront.css";
 
-const loadCatalog = createServerFn({ method: "GET" }).handler(async () => {
-  const { readCatalog } = await import("tancommerce/catalog");
-  return readCatalog();
+const loadCatalog = createServerFn({ method: "GET" })
+  .validator(z.object({ q: z.string() }))
+  .handler(async ({ data }) => {
+    const { readCatalog } = await import("tancommerce/catalog");
+    const catalog = await readCatalog();
+    return { catalog, products: searchProducts(catalog, data.q) };
+  });
+const search = z.object({
+  q: z.union([z.string(), z.number()]).transform(String).catch("").default(""),
 });
 
 export const Route = createFileRoute("/")({
-  loader: () => loadCatalog(),
+  validateSearch: search,
+  loaderDeps: ({ search }) => ({ q: search.q }),
+  loader: ({ deps }) => loadCatalog({ data: deps }),
   head: () => ({ meta: [{ title: "Ceramic Studio · TanCommerce" }] }),
   component: Catalog,
 });
 
 function Catalog() {
-  const products = Route.useLoaderData();
+  const { catalog, products } = Route.useLoaderData();
+  const { q } = Route.useSearch();
   return (
     <div className="storefront shop-page">
       <a className="shop-skip" href="#shop">
@@ -46,7 +57,7 @@ function Catalog() {
           <a href="#shop">Shop</a>
           <a href="#about">About</a>
           <ClientOnly fallback={<a href="/checkout">Cart</a>}>
-            <CartDrawer products={products} />
+            <CartDrawer products={catalog} />
           </ClientOnly>
         </nav>
       </header>
@@ -74,14 +85,17 @@ function Catalog() {
             </div>
             <p>Simple forms, made to be enjoyed.</p>
           </div>
+          <CatalogSearch search={q} />
           {products.length === 0 ? (
             <Empty>
               <EmptyHeader>
                 <EmptyTitle>
-                  <h3>The shelves are waiting.</h3>
+                  <h3>{q.trim() ? "No products found." : "The shelves are waiting."}</h3>
                 </EmptyTitle>
                 <EmptyDescription>
-                  Products will appear here once they are published.
+                  {q.trim()
+                    ? "Try another search or clear the search to see all products."
+                    : "Products will appear here once they are published."}
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
