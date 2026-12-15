@@ -12,7 +12,7 @@ TanCommerce mirrors TanStack CMS hygiene gates with Vite+ for lint/format:
 | Publint        | `vp run test:publint` | Publish manifest quality for non-private packages         |
 | Dangling dts   | `vp run test:dts`     | Relative imports in built `.d.mts` / `.d.ts` declarations |
 
-`vp run test:hygiene` runs Sherif, Knip, Kiira, and docs links. `vp run ready` runs `vp check`, hygiene, then workspace tests. Full CI also runs `node scripts/check-package-quality.mjs` (Kiira + Publint + dangling declarations) after the build, then packed-consumer and create smokes — see `scripts/verify.sh`.
+`vp run test:hygiene` runs Sherif, Knip, Kiira, and docs links. `vp run ready` runs `vp check`, hygiene, then workspace tests. Pre-push runs only `vp check` and hygiene; full `scripts/verify.sh` is CI’s job on Node 22. Node 26 CI runs check + hygiene only (CMS-style: one full suite plus a narrower secondary gate). Full CI verify also runs Publint and dangling declarations after build, then packed-consumer and create smokes.
 
 ## Kiira
 
