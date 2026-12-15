@@ -78,7 +78,12 @@ export async function loadCatalogSelection(
         populate: false,
       })
     : null;
-  if (!variant || !product || product.doc.productType === "external") {
+  if (
+    !variant ||
+    !product ||
+    product.doc.productType === "external" ||
+    product.doc.productType === "grouped"
+  ) {
     throw new CmsError("Product variant not found.", "NOT_FOUND");
   }
   if (!variant.inStock || (variant.trackInventory && quantity > variant.inventory)) {

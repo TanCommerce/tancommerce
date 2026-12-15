@@ -77,6 +77,12 @@ const matching = await readCatalog({ search: "mug" });
 
 Search matches product titles, descriptions and active published variant SKUs without regard to case. It trims surrounding whitespace and returns the full set of visible variants on each matching product. The current implementation reads the complete public catalog before filtering, so hosts with large catalogs should account for this until indexed search and paging are available. Attribute filters are not yet supported.
 
+### Grouped products
+
+The workspace adds **Grouped** as a product type with an ordered **Grouped products** relation. In `readCatalog()`, a published group has no purchasable parent variants and includes `groupedChildren` in the saved order. Each child contains only its public product details and published active variants. Unpublished, unsupported, or unpurchasable children are omitted. A group with no eligible children remains visible with an empty `groupedChildren` array. Generic public CMS reads redact the raw child relation. The starter renders child variants as ordinary cart lines; checkout and recovery continue to use the child variant's server-derived price and product ID. The cart and quote paths reject retained parent variants after a product is changed to **Grouped**.
+
+This workspace behavior has local CMS and storefront tests. A released core/starter pair and production-host verification are still required before describing grouped-product support as released or production verified. The catalog projection currently resolves child relationships from a full catalog read, and this does not promise indexed behavior for large catalogs.
+
 For a stable page of results, call `browseCatalog({ page: 1, pageSize: 20, order: "title-asc", search: "mug" })` from `tancommerce/catalog`. It applies the same public search and optional `categoryId` and `tagId` filters before sorting by case-folded title and product ID, then returns `items`, `total`, `page`, `pageSize`, and `pageCount`. Use `title-desc` for descending titles; product IDs break ties in ascending order. Empty results have a page count of zero, and a page past the end returns no items. Page and page size must be positive safe integers; invalid values and unsupported orders throw. The result is stable for an unchanged catalog, but additions or edits between requests can shift offset pages. This implementation still reads and sorts the entire public catalog in memory, and does not yet offer indexed paging, price, popularity, rating, date, or merchant-defined ordering.
 
 ### Product categories

@@ -146,8 +146,33 @@ export const productCollection = defineCollection({
       name: "productType",
       label: "Type",
       type: "select",
-      options: ["simple", "variable", "subscription", "digital", "bundle", "external"],
+      options: ["simple", "variable", "subscription", "digital", "bundle", "external", "grouped"],
       defaultValue: "simple",
+    },
+    {
+      name: "groupedProducts",
+      label: "Grouped products",
+      description: "Choose simple products in the order they should appear in the group.",
+      type: "relation",
+      collection: "product",
+      many: true,
+      required: false,
+      showWhen: { field: "productType", equals: "grouped" },
+      access: { read: STAFF_ROLES },
+      validate(value, { id }) {
+        if (value === undefined) {
+          return;
+        }
+        if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) {
+          return "Choose products from the product collection.";
+        }
+        if (value.includes(id)) {
+          return "A grouped product cannot contain itself.";
+        }
+        if (new Set(value).size !== value.length) {
+          return "Choose each grouped product only once.";
+        }
+      },
     },
   ],
 });

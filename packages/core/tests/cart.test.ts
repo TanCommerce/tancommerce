@@ -501,6 +501,38 @@ it("rejects adding a retained variant whose published parent is external", async
   expect(await cart.json()).toMatchObject({ result: { items: [] } });
 }, 30_000);
 
+it("rejects adding a retained variant whose published parent is grouped", async () => {
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    productType: "grouped",
+    groupedProducts: [],
+    published: true,
+  });
+  const response = await setItem(owner, "sand", 1);
+  expect(response.status).toBe(404);
+  expect(await (await op("tancommerceGetCart", { token: owner })).json()).toMatchObject({
+    result: { items: [] },
+  });
+}, 30_000);
+
+it("rejects a stale group-parent cart line before checkout and still allows removing it", async () => {
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  const reviewed = await getQuoteVersion(owner);
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    productType: "grouped",
+    groupedProducts: [],
+    published: true,
+  });
+  expect((await quote(owner)).status).toBe(404);
+  expect((await confirm(owner, reviewed, randomUUID())).status).toBe(404);
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
+  expect((await setItem(owner, "sand", 0)).status).toBe(200);
+  expect(await (await op("tancommerceGetCart", { token: owner })).json()).toMatchObject({
+    result: { items: [] },
+  });
+}, 30_000);
+
 it("rejects a stale external conversion before confirmation and permits removing the line", async () => {
   expect((await setItem(owner, "sand", 1)).status).toBe(200);
   const reviewed = await getQuoteVersion(owner);
