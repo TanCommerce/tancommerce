@@ -1,4 +1,5 @@
 import { defineCollection } from "@tanstack/cms-core/definition";
+import type { FieldAccess } from "@tanstack/cms-core/definition";
 import { safeExternalUrl } from "../external-product.ts";
 import {
   privateCommerceAccess,
@@ -8,6 +9,14 @@ import {
 } from "../access.ts";
 
 export const catalogCurrencies = ["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"] as const;
+
+// Published variants can outlive a parent's publication. Generic public CMS
+// reads cannot join the parent, so only staff may read raw variant fields.
+const variantFieldAccess = {
+  read: ({ session }) =>
+    session.permissions.includes("content.read") &&
+    (!session.scope?.collections || session.scope.collections.includes("product_variant")),
+} satisfies FieldAccess;
 
 function validateQuantity(value: unknown) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
@@ -149,13 +158,21 @@ export const productVariantCollection = defineCollection({
   titleField: "sku",
   access: { ...publicCatalogAccess },
   fields: [
-    { name: "sku", label: "SKU", type: "text", required: true, unique: true },
+    {
+      name: "sku",
+      label: "SKU",
+      type: "text",
+      required: true,
+      unique: true,
+      access: variantFieldAccess,
+    },
     {
       name: "product",
       label: "Product",
       type: "relation",
       collection: "product",
       required: false,
+      access: variantFieldAccess,
       validate(value, { doc }) {
         if (doc.published === true && (typeof value !== "string" || value.length === 0)) {
           return "Select a product before publishing the variant.";
@@ -167,6 +184,7 @@ export const productVariantCollection = defineCollection({
       label: "Price (cents)",
       type: "number",
       required: true,
+      access: variantFieldAccess,
       validate: validateQuantity,
     },
     {
@@ -175,12 +193,14 @@ export const productVariantCollection = defineCollection({
       type: "select",
       options: catalogCurrencies,
       defaultValue: "USD",
+      access: variantFieldAccess,
     },
     {
       name: "trackInventory",
       label: "Track inventory",
       type: "boolean",
       defaultValue: true,
+      access: variantFieldAccess,
     },
     {
       name: "stockStatus",
@@ -188,12 +208,14 @@ export const productVariantCollection = defineCollection({
       type: "select",
       options: ["in_stock", "out_of_stock"],
       defaultValue: "in_stock",
+      access: variantFieldAccess,
     },
     {
       name: "inventory",
       label: "Inventory",
       type: "number",
       defaultValue: 0,
+      access: variantFieldAccess,
       validate: validateQuantity,
     },
     {
@@ -201,6 +223,7 @@ export const productVariantCollection = defineCollection({
       label: "Active",
       type: "boolean",
       defaultValue: true,
+      access: variantFieldAccess,
     },
   ],
 });
