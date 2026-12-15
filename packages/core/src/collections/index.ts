@@ -1,5 +1,10 @@
 import { defineCollection } from "@tanstack/cms-core/definition";
-import { privateCommerceAccess, publicCatalogAccess, staffOnlyAccess } from "../access.ts";
+import {
+  privateCommerceAccess,
+  publicCatalogAccess,
+  staffOnlyAccess,
+  STAFF_ROLES,
+} from "../access.ts";
 
 export const catalogCurrencies = ["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"] as const;
 
@@ -8,6 +13,25 @@ function validateQuantity(value: unknown) {
     return "Enter a non-negative whole number.";
   }
 }
+
+export const productCategoryCollection = defineCollection({
+  name: "product_category",
+  label: "Product Categories",
+  titleField: "name",
+  access: { ...publicCatalogAccess },
+  fields: [
+    { name: "name", label: "Name", type: "text", required: true },
+    { name: "slug", label: "Slug", type: "slug", from: "name" },
+    {
+      name: "parent",
+      label: "Parent category",
+      type: "relation",
+      collection: "product_category",
+      required: false,
+      access: { read: STAFF_ROLES },
+    },
+  ],
+});
 
 export const productCollection = defineCollection({
   name: "product",
@@ -21,6 +45,15 @@ export const productCollection = defineCollection({
     { name: "slug", label: "Slug", type: "slug", from: "title" },
     { name: "description", label: "Description", type: "textarea" },
     { name: "image", label: "Product image", type: "image" },
+    {
+      name: "categories",
+      label: "Categories",
+      type: "relation",
+      collection: "product_category",
+      many: true,
+      required: false,
+      access: { read: STAFF_ROLES },
+    },
     {
       name: "productType",
       label: "Type",
@@ -1010,4 +1043,8 @@ export const downloadGrantCollection = defineCollection({
 });
 
 // Register each collection as its workflow ships. This alpha exposes the catalog.
-export const tancommerceCollections = [productCollection, productVariantCollection] as const;
+export const tancommerceCollections = [
+  productCategoryCollection,
+  productCollection,
+  productVariantCollection,
+] as const;

@@ -13,7 +13,11 @@ import { tancommerceDefinition } from "../src/definition.ts";
 it("registers the catalog through the upstream definition and runtime APIs", () => {
   const definition = defineCmsDefinition({ collections: [], plugins: [tancommerceDefinition] });
   const plugin = tancommerce();
-  expect(definition.collections().map(({ name }) => name)).toEqual(["product", "product_variant"]);
+  expect(definition.collections().map(({ name }) => name)).toEqual([
+    "product_category",
+    "product",
+    "product_variant",
+  ]);
   expect(
     defineCms(definition, { blockTypes: [], plugins: [plugin] }).collections.product?.name,
   ).toBe("product");
