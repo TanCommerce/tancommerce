@@ -1,8 +1,16 @@
 {
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "rules": {
+    "duplicates": "off"
+  },
+  "ignoreExportsUsedInFile": true,
   "ignore": ["docs-site/**", "packages/create/tests/fixtures/**"],
+  "ignoreIssues": {
+    "packages/core/src/collections/index.ts": ["exports"]
+  },
   "workspaces": {
     ".": {
-      "entry": ["neon.ts", "scripts/*.mjs", "vite.config.ts"],
+      "entry": ["neon.ts", "scripts/*.{mjs,ts}"],
       "ignoreDependencies": ["kiira", "publint"]
     },
     "packages/*": {
@@ -16,10 +24,16 @@
     "packages/starter": {
       "entry": [
         "src/**/*.{ts,tsx}",
-        "scripts/**/*.ts",
+        "scripts/**/*.{ts,mts}",
         "demo-deploy/**/*.{ts,tsx}",
-        "tests/**/*.{ts,tsx}",
-        "vite.config.ts"
+        "tests/**/*.{ts,tsx}"
+      ],
+      "ignoreBinaries": ["stripe"],
+      "ignoreDependencies": [
+        "@cloudflare/workers-types",
+        "@tanstack/router-plugin",
+        "@tanstack/start-client-core",
+        "@tanstack/start-server-core"
       ]
     }
   }

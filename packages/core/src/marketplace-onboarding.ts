@@ -778,10 +778,6 @@ export async function preparePaystackMarketplaceDestinations(value: DestinationP
   return prepareMarketplaceDestinations(value, "paystack");
 }
 
-export async function prepareFlutterwaveMarketplaceDestinations(value: DestinationPreparation) {
-  return prepareMarketplaceDestinations(value, "flutterwave");
-}
-
 const routingSellerSchema = z.strictObject({
   sellerId: id,
   recipientId: z.string().regex(/^[a-zA-Z0-9_.:-]{1,256}$/),

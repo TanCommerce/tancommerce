@@ -8,12 +8,17 @@
     "cms:prepare": "node packages/core/scripts/prepare-cms.mjs",
     "check": "vp check",
     "test": "vp run -r test",
+    "test:kiira": "node scripts/check-kiira.mjs",
+    "test:knip": "knip --config knip.json --no-progress",
+    "test:sherif": "sherif --ignore-rule root-package-dependencies",
+    "test:docs": "node scripts/verify-links.mjs",
+    "test:dts": "node scripts/scan-dangling-dts.mjs",
+    "test:publint": "node scripts/check-publint.mjs",
+    "test:hygiene": "vp run test:sherif && vp run test:knip && vp run test:kiira && vp run test:docs",
     "changeset": "changeset",
     "prepare": "vp config",
     "ready": "vpx scripts/build.mjs --ready",
-    "build": "vpx scripts/build.mjs",
-    "audit:knip": "pnpm dlx knip@6.55.0 --config knip.json --no-progress",
-    "audit:sherif": "pnpm dlx sherif@1.13.0 --ignore-rule root-package-dependencies"
+    "build": "vpx scripts/build.mjs"
   },
   "dependencies": {
     "@neon/config": "catalog:"
@@ -22,7 +27,9 @@
     "@changesets/cli": "^3.2.0",
     "@cloudflare/oxlint-config": "^0.3.0",
     "kiira": "catalog:",
+    "knip": "catalog:",
     "publint": "catalog:",
+    "sherif": "catalog:",
     "vite-plus": "catalog:"
   },
   "devEngines": {

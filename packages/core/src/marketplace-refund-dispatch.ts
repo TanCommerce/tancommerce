@@ -1105,7 +1105,7 @@ const flutterwaveObservationSchema = z.strictObject({
     "new",
   ]),
 });
-export function flutterwaveRefundPayment(
+function flutterwaveRefundPayment(
   attempt: NonNullable<Row>,
   order: NonNullable<Row>,
   scope: PaymentProviderScope,
@@ -1462,7 +1462,7 @@ export async function processPaystackMarketplaceRefund(value: {
 }
 
 /** Commits the immutable provider request identity before making one Flutterwave refund call. */
-export async function dispatchClaimedFlutterwaveMarketplaceRefund(value: {
+async function dispatchClaimedFlutterwaveMarketplaceRefund(value: {
   orderId: string;
   requestId: string;
   token: string;
@@ -1604,7 +1604,7 @@ export async function dispatchClaimedFlutterwaveMarketplaceRefund(value: {
 }
 
 /** Read-only Flutterwave reconciliation; missing evidence never authorizes a second refund. */
-export async function reconcileFlutterwaveMarketplaceRefund(value: {
+async function reconcileFlutterwaveMarketplaceRefund(value: {
   orderId: string;
   requestId: string;
   adapter: FlutterwaveMarketplaceRefundAdapter;
@@ -1710,7 +1710,7 @@ export async function reconcileFlutterwaveMarketplaceRefund(value: {
 }
 
 /** Rotate only a claim proven to precede submission or explicitly marked not_started by the adapter. */
-export async function recoverFlutterwaveMarketplaceRefundClaim(value: {
+async function recoverFlutterwaveMarketplaceRefundClaim(value: {
   orderId: string;
   requestId: string;
   scope: PaymentProviderScope;

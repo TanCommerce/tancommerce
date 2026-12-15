@@ -181,7 +181,7 @@ async function requestStripe<T>(request: () => Promise<T>): Promise<T> {
   }
 }
 
-export async function startCheckout(
+async function startCheckout(
   name: string,
   owner: string,
   id: string,

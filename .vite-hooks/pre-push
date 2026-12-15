@@ -6,13 +6,6 @@ for variable in $(git rev-parse --local-env-vars); do
   unset "$variable"
 done
 
-# The Vite+ dispatcher prepends the project-local CLI, which has no `env`
-# command. Use the global CLI for runtime selection.
-case "$PATH" in
-  "./node_modules/.bin:"*|"$PWD/node_modules/.bin:"*) PATH=${PATH#*:}; export PATH ;;
-esac
-
-# Run the same verification as CI for each supported Node major.
-for node_version in 22 26; do
-  vp env exec --node "$node_version" sh scripts/verify.sh
-done
+# Fast local gate only. Full verify.sh (including dual Node majors) runs in CI.
+vp check
+vp run test:hygiene

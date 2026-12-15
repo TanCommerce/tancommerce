@@ -1,0 +1,9 @@
+{
+  "include": ["README.md"],
+  "fixtures": {
+    "hostFlutterwave": {
+      "type": "prepend",
+      "content": "import type { FlutterwaveOrderPreparation } from '@tancommerce/flutterwave'; import type { Money } from 'tancommerce/money'; declare const storeId: string; declare const merchantId: string; declare const accountVerifiedCurrencies: string[]; declare const accountVerifiedPaymentMethods: string[]; declare function verifyCredentialAccountBinding(): Promise<boolean>; declare function verifyPersistedAttemptOwnership(): Promise<boolean>; declare function resolveTrustedCustomerAndPaymentMethod(input: { email: string; amount: Money; reference: string; paymentMethods: readonly string[]; }): Promise<FlutterwaveOrderPreparation>; declare const scopedPaymentRegistry: { register(scope: unknown, provider: unknown): void };"
+    }
+  }
+}
