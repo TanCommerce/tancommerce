@@ -196,3 +196,35 @@ export async function readCatalog(
   });
   return options.search ? searchCatalog(catalog, options.search) : catalog;
 }
+
+export interface CatalogBrowseOptions {
+  page: number;
+  pageSize: number;
+  order: "title-asc" | "title-desc";
+  search?: string;
+  categoryId?: string;
+}
+
+/** Sort and paginate the public catalog after applying the requested filters. */
+export async function browseCatalog(options: CatalogBrowseOptions) {
+  const { page, pageSize, order, search, categoryId } = options;
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1) {
+    throw new RangeError("Catalog page and pageSize must be positive safe integers");
+  }
+  if (order !== "title-asc" && order !== "title-desc") {
+    throw new TypeError("Unsupported catalog ordering");
+  }
+  const items = await readCatalog({ search, categoryId });
+  items.sort((left, right) => {
+    const a = left.title.toLowerCase();
+    const b = right.title.toLowerCase();
+    if (a !== b) {
+      return (a < b ? -1 : 1) * (order === "title-asc" ? 1 : -1);
+    }
+    return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+  });
+  const total = items.length;
+  const pageCount = Math.ceil(total / pageSize);
+  const offset = page > pageCount ? total : (page - 1) * pageSize;
+  return { items: items.slice(offset, offset + pageSize), total, page, pageSize, pageCount };
+}
