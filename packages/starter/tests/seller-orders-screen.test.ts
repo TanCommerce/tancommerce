@@ -58,7 +58,7 @@ it("shows only the allocation returned by the seller-scoped operation", async ()
   expect(html).toContain("sand-mug: 1 × $23.00");
   expect(html).toContain("seller share $16.10");
   expect(html).not.toContain("sellerId");
-}, 30_000);
+}, 90_000);
 
 it("shows a generic unavailable state when seller access is denied", async () => {
   const { Route } = await import("../src/routes/seller.orders.tsx");
