@@ -435,6 +435,17 @@ try {
     assert.match(catalog, /\$24\.00/);
     assert.match(catalog, /In stock/);
     assert.match(catalog, /Out of stock/);
+    if (!publishedCreator && !publishedCatalog) {
+      const search = await fetch(`${origin}/?q=stoneware`);
+      assert.equal(search.status, 200, "Catalog search must load");
+      const searchHtml = await search.text();
+      const shop = searchHtml.split('id="shop"')[1]?.split('class="shop-about"')[0];
+      assert.ok(shop, "Search results must render the shop section");
+      assert.match(shop, /Stoneware Mug/);
+      assert.doesNotMatch(shop, /Linen Kitchen Towel/);
+      const missingSearch = await fetch(`${origin}/?q=missing-product-xyz`);
+      assert.match(await missingSearch.text(), /No products found/);
+    }
     if (!candidate) {
       for (const image of [
         "demo-mug.png",

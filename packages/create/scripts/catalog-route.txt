@@ -2,7 +2,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { formatMoney } from "tancommerce/money";
 import { ShoppingBag } from "@phosphor-icons/react";
+import { z } from "zod";
 import heroImage from "../assets/ceramics-hero.jpg";
+import { CatalogSearch, searchProducts } from "../catalog-search.tsx";
 import { CartAction, CartLink } from "./cart-actions.tsx";
 import "./storefront.css";
 
@@ -13,19 +15,25 @@ const demoImages: Record<string, string> = {
   "demo-glass-carafe": "/demo-carafe.png",
 };
 
-const loadCatalog = createServerFn({ method: "GET" }).handler(async () => {
-  const { readCatalog } = await import("tancommerce/catalog");
-  return readCatalog();
-});
+const loadCatalog = createServerFn({ method: "GET" })
+  .validator(z.object({ q: z.string() }))
+  .handler(async ({ data }) => {
+    const { readCatalog } = await import("tancommerce/catalog");
+    return searchProducts(await readCatalog(), data.q);
+  });
+const search = z.object({ q: z.union([z.string(), z.number()]).transform(String).catch("").default("") });
 
 export const Route = createFileRoute("/")({
-  loader: () => loadCatalog(),
+  validateSearch: search,
+  loaderDeps: ({ search }) => ({ q: search.q }),
+  loader: ({ deps }) => loadCatalog({ data: deps }),
   head: () => ({ meta: [{ title: "Ceramic Studio · TanCommerce" }] }),
   component: Catalog,
 });
 
 function Catalog() {
   const products = Route.useLoaderData();
+  const { q } = Route.useSearch();
   return (
     <div className="shop-page">
       <a className="shop-skip" href="#shop">
@@ -68,10 +76,11 @@ function Catalog() {
             </div>
             <p>Simple forms, made to be enjoyed.</p>
           </div>
+          <CatalogSearch search={q} />
           {products.length === 0 ? (
             <div className="shop-empty">
-              <h3>The shelves are waiting.</h3>
-              <p>Products will appear here once they are published.</p>
+              <h3>{q.trim() ? "No products found." : "The shelves are waiting."}</h3>
+              <p>{q.trim() ? "Try another search or clear the search to see all products." : "Products will appear here once they are published."}</p>
             </div>
           ) : (
             <ul className="shop-products">

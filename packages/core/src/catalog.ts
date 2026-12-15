@@ -19,6 +19,20 @@ export interface CatalogProduct {
   variants: Array<CatalogVariant>;
 }
 
+/** Search an already-authorized catalog without changing its product or variant contents. */
+export function searchCatalog(
+  products: Array<CatalogProduct>,
+  query: string,
+): Array<CatalogProduct> {
+  const search = query.trim().toLowerCase();
+  return products.filter(
+    (product) =>
+      product.title.toLowerCase().includes(search) ||
+      product.description.toLowerCase().includes(search) ||
+      product.variants.some((variant) => variant.sku.toLowerCase().includes(search)),
+  );
+}
+
 async function listPublished(collection: string) {
   const context = publicContext();
   const records: Array<ReadResult> = [];
@@ -32,7 +46,9 @@ async function listPublished(collection: string) {
 }
 
 /** Read the published catalog using the host application's registered CMS instance. */
-export async function readCatalog(): Promise<Array<CatalogProduct>> {
+export async function readCatalog(
+  options: { search?: string } = {},
+): Promise<Array<CatalogProduct>> {
   const [products, variants] = await Promise.all([
     listPublished(productCollection.name),
     listPublished(productVariantCollection.name),
@@ -60,7 +76,7 @@ export async function readCatalog(): Promise<Array<CatalogProduct>> {
     }
   }
 
-  return products.flatMap(({ id, doc }) => {
+  const catalog = products.flatMap(({ id, doc }) => {
     const variants = variantsByProduct.get(id);
     return typeof doc.title === "string" && variants
       ? [
@@ -74,4 +90,5 @@ export async function readCatalog(): Promise<Array<CatalogProduct>> {
         ]
       : [];
   });
+  return options.search ? searchCatalog(catalog, options.search) : catalog;
 }

@@ -70,7 +70,10 @@ In `0.1.0-alpha.1` and the current workspace, each variant tracks inventory by d
 import { readCatalog } from "tancommerce/catalog";
 
 const products = await readCatalog();
+const matching = await readCatalog({ search: "mug" });
 ```
+
+Search matches product titles, descriptions and active published variant SKUs without regard to case. It trims surrounding whitespace and returns the full set of visible variants on each matching product. The current implementation reads the complete public catalog before filtering, so hosts with large catalogs should account for this until indexed search and pagination are available. Category, tag and attribute filters are not yet supported.
 
 ## Enable the private cart and checkout
 
