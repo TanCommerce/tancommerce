@@ -484,6 +484,34 @@ try {
       });
     }
     if (candidate) {
+      if (!publishedCreator) {
+        const sorted = await fetch(`${origin}/?order=title-desc`);
+        assert.equal(sorted.status, 200, "A catalog ordering request must load safely");
+        const sortedShop = (await sorted.text())
+          .split('id="shop"')[1]
+          ?.split('class="shop-about"')[0];
+        assert.ok(sortedShop, "Ordering results must render the shop section");
+        if (registryCheckout) {
+          assert.match(sortedShop, /This browsing option is unavailable/);
+          assert.match(sortedShop, /Reset browsing/);
+          assert.doesNotMatch(sortedShop, /Stoneware Mug/);
+        } else {
+          assert.match(sortedShop, /Sort products/);
+          assert.match(sortedShop, /Stoneware Mug/);
+          assert.match(sortedShop, /Coffee Dripper/);
+          assert.ok(
+            sortedShop.indexOf("Stoneware Mug") < sortedShop.indexOf("Coffee Dripper"),
+            "Descending order must be reflected in the catalog",
+          );
+          const beyond = await fetch(`${origin}/?page=2`);
+          const beyondShop = (await beyond.text())
+            .split('id="shop"')[1]
+            ?.split('class="shop-about"')[0];
+          assert.ok(beyondShop, "Out-of-range results must render the shop section");
+          assert.match(beyondShop, /No products on this page/);
+          assert.match(beyondShop, /First page/);
+        }
+      }
       const unknownCategory = await fetch(`${origin}/?category=missing-category-xyz`);
       assert.equal(unknownCategory.status, 200, "An unknown category must load safely");
       const categoryShop = (await unknownCategory.text())

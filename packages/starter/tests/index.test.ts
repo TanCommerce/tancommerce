@@ -126,6 +126,59 @@ it.skipIf(!("readCatalogCategories" in catalogApi))(
   20_000,
 );
 
+it.skipIf(!("browseCatalog" in catalogApi))(
+  "browses stable pages from a real CMS while retaining all public products for the cart",
+  async () => {
+    dataDir = await mkdtemp(join(tmpdir(), "tancommerce-catalog-pages-"));
+    defineCms(definition, {
+      blockTypes: [],
+      plugins: [tancommerce()],
+      storage: createPgliteStorage,
+      dataDir,
+    });
+    for (let i = 1; i <= 13; i++) {
+      const id = `cup-${String(i).padStart(2, "0")}`;
+      await commitDocument("product", id, {
+        title: `Cup ${String(i).padStart(2, "0")}`,
+        published: true,
+      });
+      await commitDocument("product_variant", `${id}-variant`, {
+        product: id,
+        sku: id,
+        priceCents: 1000,
+        currency: "USD",
+        inventory: 1,
+        published: true,
+      });
+    }
+    const first = await readCatalogView(catalogApi, {
+      q: "cup",
+      category: "",
+      page: 1,
+      order: "title-asc",
+    });
+    expect(first.products).toHaveLength(12);
+    expect(first.products[0]?.id).toBe("cup-01");
+    expect(first.pagination).toMatchObject({ total: 13, pageCount: 2 });
+    const second = await readCatalogView(catalogApi, {
+      q: "cup",
+      category: "",
+      page: 2,
+      order: "title-asc",
+    });
+    expect(second.products.map(({ id }) => id)).toEqual(["cup-13"]);
+    expect(second.catalog).toHaveLength(13);
+    const descending = await readCatalogView(catalogApi, {
+      q: "cup",
+      category: "",
+      page: 1,
+      order: "title-desc",
+    });
+    expect(descending.products[0]?.id).toBe("cup-13");
+  },
+  30_000,
+);
+
 it("returns a published product's CMS media URL and serves its image", async () => {
   dataDir = await mkdtemp(join(tmpdir(), "tancommerce-media-test-"));
   defineCms(definition, {

@@ -5,23 +5,67 @@ import { searchProducts } from "./catalog-search.tsx";
 export const catalogSearchSchema = z.object({
   q: z.union([z.string(), z.number()]).transform(String).catch("").default(""),
   category: z.union([z.string(), z.number()]).transform(String).default(""),
+  page: z
+    .union([
+      z.number(),
+      z
+        .string()
+        .regex(/^[1-9]\d*$/)
+        .transform(Number),
+    ])
+    .pipe(z.number().int().positive().max(Number.MAX_SAFE_INTEGER))
+    .optional(),
+  order: z.enum(["title-asc", "title-desc"]).optional(),
 });
 
 type Category = { id: string; name: string };
+export type CatalogOrder = "title-asc" | "title-desc";
+type CatalogPage = {
+  items: Array<CatalogProduct>;
+  total: number;
+  page: number;
+  pageSize: number;
+  pageCount: number;
+};
 type CatalogApi = {
   readCatalog: (options?: { categoryId?: string }) => Promise<Array<CatalogProduct>>;
   readCatalogCategories?: () => Promise<Array<Category>>;
+  browseCatalog?: (options: {
+    page: number;
+    pageSize: number;
+    order: CatalogOrder;
+    search?: string;
+    categoryId?: string;
+  }) => Promise<CatalogPage>;
 };
 
 /** Keep older released catalog packages usable and fail closed for unsupported filters. */
 export async function readCatalogView(
   api: CatalogApi,
-  { q, category }: { q: string; category: string },
+  {
+    q,
+    category,
+    page,
+    order,
+  }: { q: string; category: string; page?: number; order?: CatalogOrder },
 ) {
   const [catalog, categories] = await Promise.all([
     api.readCatalog(),
     api.readCatalogCategories?.() ?? Promise.resolve([]),
   ]);
+  if (api.browseCatalog) {
+    const { items: products, ...pagination } = await api.browseCatalog({
+      page: page ?? 1,
+      pageSize: 12,
+      order: order ?? "title-asc",
+      search: q,
+      ...(category ? { categoryId: category } : null),
+    });
+    return { catalog, categories, products, pagination, unavailable: false };
+  }
+  if (page !== undefined || order !== undefined) {
+    return { catalog, categories, products: [], pagination: null, unavailable: true };
+  }
   let matching = catalog;
   if (category) {
     matching =
@@ -29,5 +73,11 @@ export async function readCatalogView(
         ? await api.readCatalog({ categoryId: category })
         : [];
   }
-  return { catalog, categories, products: searchProducts(matching, q) };
+  return {
+    catalog,
+    categories,
+    products: searchProducts(matching, q),
+    pagination: null,
+    unavailable: false,
+  };
 }
