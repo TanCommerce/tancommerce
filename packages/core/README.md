@@ -26,6 +26,13 @@ Use the built CMS packages from `.tanstack-cms` for any other `@tanstack/cms-*` 
 
 ## Add the plugin
 
+TanCommerce composes through two public package seams. Import
+`tancommerce/definition` while building the CMS definition, then register
+`tancommerce()` in the host's server runtime. The host continues to own staff
+authentication, shopper and guest identity, storage, route placement, deployment,
+and secret delivery. The reference starter demonstrates one setup; these choices
+are not imposed by the core package.
+
 Append `tancommerceDefinition` to the existing plugin definitions.
 
 ```ts

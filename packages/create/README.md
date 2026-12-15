@@ -1,12 +1,28 @@
 # `@tancommerce/create`
 
-Scaffold a standalone TanStack Start storefront using the published TanCommerce alpha. The CLI bundles catalog-only and checkout templates built from `packages/starter`. Use Node 22.18+, Git, npm, and pnpm.
+Scaffold a standalone TanStack Start storefront using the published TanCommerce packages. The CLI bundles catalog-only and checkout templates built from `packages/starter`. Use Node 22.18+, Git, npm, and pnpm.
 
-Use the published alpha to create a checkout starter pinned to a compatible published core:
+## Catalog install (M01a)
+
+Use the exact creator version verified for the M01a catalog profile. Its default template pins the catalog-only core release:
 
 ```bash
-npm exec --yes --package=@tancommerce/create@alpha -- create-tancommerce my-store --checkout
+pnpm dlx @tancommerce/create@0.1.0-alpha.2 my-store
 cd my-store
+node scripts/prepare-cms.mjs
+pnpm install
+pnpm run dev
+```
+
+The default template installs `tancommerce@0.1.0-alpha.0`; CMS packages are built from TanStack CMS commit `41e86d5baadbfb75f15354a5ce45a790b9bb54e6` during preparation. This catalog profile was verified on 2026-12-14 and does not include checkout. Recheck registry tags and the CMS revision before adopting it for a new release.
+
+## Checkout template release gate
+
+The published creator alpha.2 offers a checkout template pinned to `tancommerce@0.1.0-alpha.1`. Its generated-project smoke failed on 2026-12-14 because a generic CMS read exposed a private order. The local candidate now pins `tancommerce@0.1.0-alpha.2` and has a patch changeset; the release workflow assigns its next version. Use the checkout template only after that new creator artifact is published and its published smoke and representative-host gates pass. Template availability alone does not establish provider or M01b acceptance.
+
+```bash
+pnpm dlx @tancommerce/create@alpha my-checkout --checkout
+cd my-checkout
 node scripts/prepare-cms.mjs
 pnpm install
 cp .env.example .env
@@ -14,7 +30,7 @@ cp .env.example .env
 pnpm run dev
 ```
 
-The `--checkout` option is available after the next creator alpha is published; the existing `latest` tag still points to an earlier catalog-only version. Check npm tags before installing. Omit `--checkout` for the catalog-only starter. For local development of the creator, run these commands from the TanCommerce workspace root and choose a new or empty directory outside the workspace.
+The `latest` tag still points to alpha.0 for both creator and core; use explicit versions for repeatable checks and recheck tags before release. For local development of the creator, run these commands from the TanCommerce workspace root and choose a new or empty directory outside the workspace.
 
 ```bash
 vp run --filter @tancommerce/create build
