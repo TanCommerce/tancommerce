@@ -29,6 +29,8 @@ Add a product image using the **Product image** field in the CMS. Published imag
 
 For an empty catalog, use **Products** to create and publish a product, then **Product Variants** to link a published variant with a SKU, price, and inventory count. The demo seed preserves existing records when rerun. Stop the dev server before re-running it so the seed can open the local database.
 
+With a TanCommerce version that supports categories, staff can publish product categories, assign products, and shoppers can combine a category (including published descendants) with search. The cart retains the full public catalog for product labels. Unknown or unpublished categories return no products. Current published core versions do not expose the category API: the checkout starter continues to work without category navigation, and a requested category returns no products. The catalog-only starter remains on its published catalog API. Category authoring does not yet prevent cycles; sorting, pagination, indexed browsing, and release verification remain outstanding.
+
 The starter uses local demo staff auth in development. Provide real staff authentication before hosting it for editors. CMS admins can open **Checkout recovery** in the admin to review recorded payment events and retry failed settlement or stock allocation.
 
 The host can pass `authorizeCheckoutRecovery` and CMS `roles` to `createStorefrontCms` to

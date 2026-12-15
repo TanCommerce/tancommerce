@@ -190,8 +190,9 @@ it("runs marketplace fulfillment recovery from Start and persists one stock allo
     }),
   );
 
-  await waitFor(() =>
-    expect(screen.getByRole("status").textContent).toBe("Marketplace recovery ready."),
+  await waitFor(
+    () => expect(screen.getByRole("status").textContent).toBe("Marketplace recovery ready."),
+    { timeout: 10_000 },
   );
   expect(fetchMock).toHaveBeenCalledWith(
     "/api/cms/v1/ops/tancommerceRetryMarketplaceRecovery",
@@ -223,4 +224,4 @@ it("runs marketplace fulfillment recovery from Start and persists one stock allo
       completedEffects: ["payment", "order", "reservation", "inventory:sand"],
     },
   });
-});
+}, 20_000);

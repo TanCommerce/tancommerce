@@ -11,12 +11,37 @@ export function searchProducts(products: Array<CatalogProduct>, query: string) {
   );
 }
 
-export function CatalogSearch({ search }: { search: string }) {
+export function CatalogSearch({
+  search,
+  category = "",
+  categories,
+}: {
+  search: string;
+  category?: string;
+  categories?: Array<{ id: string; name: string }>;
+}) {
+  const clearSearch = category ? `/?category=${encodeURIComponent(category)}#shop` : "/#shop";
   return (
     <form className="shop-search" action="/#shop" method="get" role="search">
       <label htmlFor="catalog-search">Search products</label>{" "}
       <input id="catalog-search" name="q" type="search" defaultValue={search} />{" "}
-      <button type="submit">Search</button> {search && <a href="/#shop">Clear search</a>}
+      {categories && (categories.length > 0 || category) && (
+        <>
+          <label htmlFor="catalog-category">Category</label>{" "}
+          <select id="catalog-category" name="category" defaultValue={category}>
+            <option value="">All categories</option>
+            {category && !categories.some(({ id }) => id === category) && (
+              <option value={category}>Unavailable category</option>
+            )}
+            {categories.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>{" "}
+        </>
+      )}
+      <button type="submit">Search</button> {search && <a href={clearSearch}>Clear search</a>}
     </form>
   );
 }
