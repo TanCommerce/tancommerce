@@ -1,6 +1,8 @@
 packages:
   - packages/*
 
+virtualStoreType: global
+
 catalogMode: prefer
 
 # Keep supply-chain protections explicit across pnpm upgrades.
