@@ -62,11 +62,14 @@ export async function loadCatalogSelection(
   quantity: number,
 ): Promise<{ item: CartItem; inventory: number | null }> {
   const context = publicContext();
-  const record = await getAs(context, {
-    collection: productVariantCollection.name,
-    id: variantId,
-    populate: false,
-  });
+  const record = await getAs(
+    systemContext("Resolve a published variant for a shopper cart", { mode: "live" }),
+    {
+      collection: productVariantCollection.name,
+      id: variantId,
+      populate: false,
+    },
+  );
   const variant = record && parseCatalogVariant(record);
   const product = variant
     ? await getAs(context, {

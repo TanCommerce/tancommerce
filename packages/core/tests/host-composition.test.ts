@@ -64,6 +64,18 @@ it("preserves host auth, storage and routes while exposing public catalog and de
   });
 
   await commitDocument("product", "public-mug", { title: "Public mug", published: true });
+  await commitDocument("product", "private-variant-parent", {
+    title: "Private variant parent",
+    published: false,
+  });
+  await commitDocument("product_variant", "host-private-variant", {
+    product: "private-variant-parent",
+    sku: "HOST-PRIVATE-VARIANT",
+    currency: "USD",
+    priceCents: 1379,
+    inventory: 5,
+    published: true,
+  });
   await commitDocument("order", "private-order", {
     status: "pending",
     published: false,
@@ -97,6 +109,29 @@ it("preserves host auth, storage and routes while exposing public catalog and de
 
   const catalog = await client().list({ collection: "product" });
   expect(catalog.items.map((item) => item.id)).toContain("public-mug");
+  const publicVariant = await client().get({
+    collection: "product_variant",
+    id: "host-private-variant",
+  });
+  const publicVariants = await client().list({ collection: "product_variant" });
+  const shopperVariant = await client(`host-shopper=${hostShopper}`).get({
+    collection: "product_variant",
+    id: "host-private-variant",
+  });
+  expect(JSON.stringify([publicVariant, publicVariants, shopperVariant])).not.toContain(
+    "HOST-PRIVATE-VARIANT",
+  );
+  expect(JSON.stringify([publicVariant, publicVariants, shopperVariant])).not.toContain(
+    "private-variant-parent",
+  );
+  expect(JSON.stringify([publicVariant, publicVariants, shopperVariant])).not.toContain(
+    "priceCents",
+  );
+  const staffVariant = await client("host-admin=yes").get({
+    collection: "product_variant",
+    id: "host-private-variant",
+  });
+  expect(staffVariant?.doc).toMatchObject({ sku: "HOST-PRIVATE-VARIANT", priceCents: 1379 });
   const anonymousWrite = await hostFetch(
     new Request(origin + "/api/cms/v1/ops/save", {
       method: "POST",

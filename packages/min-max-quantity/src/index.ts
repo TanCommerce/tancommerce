@@ -20,17 +20,25 @@ export function minMaxQuantityCms() {
           async run(input) {
             const { variantId } = z.object({ variantId: z.string().min(1).max(200) }).parse(input);
             const context = publicContext();
-            const variant = await getAs(context, {
-              collection: "product_variant",
-              id: variantId,
-              populate: false,
-            });
+            const variant = await getAs(
+              systemContext("Resolve a public variant for quantity constraints", { mode: "live" }),
+              {
+                collection: "product_variant",
+                id: variantId,
+                populate: false,
+              },
+            );
             const productId = variant?.doc.product;
+            const product =
+              typeof productId === "string"
+                ? await getAs(context, { collection: "product", id: productId, populate: false })
+                : null;
             if (
               typeof productId !== "string" ||
               !variant?.doc.published ||
               variant.doc.isActive === false ||
-              !(await getAs(context, { collection: "product", id: productId, populate: false }))
+              !product ||
+              product.doc.productType === "external"
             ) {
               throw new CmsError("Product variant not found.", "NOT_FOUND");
             }
