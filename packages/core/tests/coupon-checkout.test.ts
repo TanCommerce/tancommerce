@@ -31,6 +31,8 @@ async function createCoupon(
     excludedProductIds?: Array<string>;
     includedCategoryIds?: Array<string>;
     excludedCategoryIds?: Array<string>;
+    minimumSpendAmount?: number;
+    maximumSpendAmount?: number;
   },
 ) {
   await commitDocument("coupon", id, { status: "active", ...input, published: false });
@@ -457,6 +459,119 @@ it("rejects unknown, disabled, expired and mixed-currency coupons without storin
     .parse(await (await op("tancommerceGetCart", { token: owner })).json());
   expect(cart.result.items).toMatchObject([{ variantId: "sand" }]);
   expect(cart.result).not.toHaveProperty("couponCode");
+}, 30_000);
+
+it("enforces coupon spend thresholds against the current merchandise subtotal", async () => {
+  await writeVariant("sand", { priceCents: 999, inventory: 10 });
+  await setItem(owner, "sand", 1);
+  await createCoupon("spend-range", {
+    code: "SPEND-RANGE",
+    discountType: "percent",
+    amount: 1000,
+    currency: "USD",
+    minimumSpendAmount: 1000,
+    maximumSpendAmount: 2000,
+  });
+
+  const belowMinimum = await op("tancommerceApplyCoupon", {
+    token: owner,
+    method: "POST",
+    input: { code: "SPEND-RANGE" },
+  });
+  expect(belowMinimum.status).toBe(409);
+  expect(await (await op("tancommerceGetCart", { token: owner })).json()).not.toMatchObject({
+    result: { couponCode: "SPEND-RANGE" },
+  });
+
+  await writeVariant("sand", { priceCents: 1000, inventory: 10 });
+  const atMinimum = await op("tancommerceApplyCoupon", {
+    token: owner,
+    method: "POST",
+    input: { code: "SPEND-RANGE" },
+  });
+  expect(atMinimum.status).toBe(200);
+  let quote = await op("tancommerceGetCheckoutQuote", { token: owner });
+  expect(quote.status).toBe(200);
+
+  await writeVariant("slate", { priceCents: 1000, inventory: 10 });
+  await setItem(owner, "slate", 1);
+  quote = await op("tancommerceGetCheckoutQuote", { token: owner });
+  expect(quote.status).toBe(200);
+
+  await writeVariant("slate", { priceCents: 1001, inventory: 10 });
+  quote = await op("tancommerceGetCheckoutQuote", { token: owner });
+  expect(quote.status).toBe(409);
+  expect(
+    z.object({ error: z.object({ message: z.string() }) }).parse(await quote.json()).error.message,
+  ).toBe("This coupon could not be applied to your cart.");
+}, 30_000);
+
+it("rejects invalid coupon spend ranges and threshold currency mismatches", async () => {
+  await setItem(owner, "sand", 1);
+  await expect(
+    createCoupon("invalid-spend-range", {
+      code: "INVALID-SPEND-RANGE",
+      discountType: "percent",
+      amount: 1000,
+      currency: "USD",
+      minimumSpendAmount: 2000,
+      maximumSpendAmount: 1000,
+    }),
+  ).rejects.toThrow("Minimum spend cannot exceed maximum spend.");
+  await createCoupon("default-threshold-currency", {
+    code: "DEFAULT-THRESHOLD-CURRENCY",
+    discountType: "percent",
+    amount: 1000,
+    minimumSpendAmount: 1000,
+  });
+  expect(
+    (await getAs(context, { collection: "coupon", id: "default-threshold-currency" }))?.doc
+      .currency,
+  ).toBe("USD");
+  await expect(
+    createCoupon("empty-threshold-currency", {
+      code: "EMPTY-THRESHOLD-CURRENCY",
+      discountType: "percent",
+      amount: 1000,
+      currency: "",
+      minimumSpendAmount: 1000,
+    }),
+  ).rejects.toThrow("Choose the currency for this fixed discount or spend rule.");
+  await expect(
+    createCoupon("negative-spend", {
+      code: "NEGATIVE-SPEND",
+      discountType: "percent",
+      amount: 1000,
+      currency: "USD",
+      minimumSpendAmount: -1,
+    }),
+  ).rejects.toThrow("Enter a non-negative whole-number minimum spend.");
+  expect(
+    (
+      await op("tancommerceApplyCoupon", {
+        token: owner,
+        method: "POST",
+        input: { code: "INVALID-SPEND-RANGE" },
+      })
+    ).status,
+  ).toBe(409);
+
+  await createCoupon("other-spend-currency", {
+    code: "OTHER-SPEND-CURRENCY",
+    discountType: "percent",
+    amount: 1000,
+    currency: "EUR",
+    minimumSpendAmount: 1000,
+  });
+  expect(
+    (
+      await op("tancommerceApplyCoupon", {
+        token: owner,
+        method: "POST",
+        input: { code: "OTHER-SPEND-CURRENCY" },
+      })
+    ).status,
+  ).toBe(409);
 }, 30_000);
 
 it("revalidates changed coupon rules and carries the accepted discount into a paid order", async () => {

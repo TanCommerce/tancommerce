@@ -317,21 +317,70 @@ export const couponCollection = defineCollection({
         if (doc.discountType === "percent" && value > 10_000) {
           return "Percentage coupons cannot exceed 100 percent.";
         }
+        const requiresCurrency =
+          doc.discountType !== "percent" ||
+          (typeof doc.minimumSpendAmount === "number" && doc.minimumSpendAmount > 0) ||
+          (typeof doc.maximumSpendAmount === "number" && doc.maximumSpendAmount > 0);
+        if (
+          requiresCurrency &&
+          (typeof doc.currency !== "string" ||
+            !catalogCurrencies.some((currency) => currency === doc.currency))
+        ) {
+          return "Choose the currency for this fixed discount or spend rule.";
+        }
+      },
+    },
+    {
+      name: "minimumSpendAmount",
+      label: "Minimum Spend (minor units)",
+      type: "number",
+      required: false,
+      validate(value, { doc }) {
+        if (value === undefined || value === null || value === "") {
+          return;
+        }
+        if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+          return "Enter a non-negative whole-number minimum spend.";
+        }
+        if (
+          value > 0 &&
+          (typeof doc.currency !== "string" ||
+            !catalogCurrencies.some((currency) => currency === doc.currency))
+        ) {
+          return "Choose the currency for this fixed discount or spend rule.";
+        }
+        const maximum = doc.maximumSpendAmount;
+        if (typeof maximum === "number" && maximum > 0 && value > maximum) {
+          return "Minimum spend cannot exceed maximum spend.";
+        }
+      },
+    },
+    {
+      name: "maximumSpendAmount",
+      label: "Maximum Spend (minor units)",
+      type: "number",
+      required: false,
+      validate(value, { doc }) {
+        if (value === undefined || value === null || value === "") {
+          return;
+        }
+        if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+          return "Enter a non-negative whole-number maximum spend.";
+        }
+        if (
+          value > 0 &&
+          (typeof doc.currency !== "string" ||
+            !catalogCurrencies.some((currency) => currency === doc.currency))
+        ) {
+          return "Choose the currency for this fixed discount or spend rule.";
+        }
       },
     },
     {
       name: "currency",
-      label: "Fixed discount currency",
+      label: "Discount or spend-limit currency",
       type: "select",
       options: catalogCurrencies,
-      validate(value, { doc }) {
-        if (
-          doc.discountType !== "percent" &&
-          (typeof value !== "string" || !catalogCurrencies.some((currency) => currency === value))
-        ) {
-          return "Choose the currency for this fixed discount.";
-        }
-      },
     },
     {
       name: "includedProductIds",

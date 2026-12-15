@@ -61,7 +61,9 @@ When the checkout definition includes coupons, shoppers can apply or remove a se
 on the review page. The quote and eventual paid order retain the accepted discount. The current
 scope supports percent, fixed-product, and fixed-cart discounts with included and excluded
 product/category targeting. It does not support stacking, usage limits, sale-item exclusions,
-free-shipping coupons, or marketplace seller discount allocation.
+free-shipping coupons, or marketplace seller discount allocation. Spend limits use the coupon
+currency and pre-tax, pre-shipping merchandise subtotal. The CMS field defaults an omitted currency
+to USD, so other-currency stores must set it explicitly.
 Stripe Connect marketplace transfers and the opt-in Paystack payment-time split path use their
 separate marketplace configuration and workers. Provider choice, account credentials, seller
 ownership proof and notification channels must remain server-selected. `createStorefrontCms` accepts

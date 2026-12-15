@@ -9,23 +9,56 @@ import type { CartItem, CheckoutCoupon } from "./types.ts";
 
 type CouponItem = CartItem & { productCategoryIds: ReadonlyArray<string> };
 
-const couponRuleSchema = z.object({
-  code: z.string().min(1).max(64),
-  status: z.enum(["active", "disabled", "expired"]).default("active"),
-  discountType: z.enum(["percent", "fixed_product", "fixed_cart"]),
-  amount: z.number().int().positive().safe(),
-  currency: z.preprocess((value) => (value === "" ? undefined : value), z.string().optional()),
-  expiresAt: z.preprocess((value) => (value === "" ? undefined : value), z.string().optional()),
-  includedProductIds: z.array(z.string().min(1)).default([]),
-  excludedProductIds: z.array(z.string().min(1)).default([]),
-  includedCategoryIds: z.array(z.string().min(1)).default([]),
-  excludedCategoryIds: z.array(z.string().min(1)).default([]),
-});
+const couponRuleSchema = z
+  .object({
+    code: z.string().min(1).max(64),
+    status: z.enum(["active", "disabled", "expired"]).default("active"),
+    discountType: z.enum(["percent", "fixed_product", "fixed_cart"]),
+    amount: z.number().int().positive().safe(),
+    currency: z.preprocess((value) => (value === "" ? undefined : value), z.string().optional()),
+    expiresAt: z.preprocess((value) => (value === "" ? undefined : value), z.string().optional()),
+    includedProductIds: z.array(z.string().min(1)).default([]),
+    excludedProductIds: z.array(z.string().min(1)).default([]),
+    includedCategoryIds: z.array(z.string().min(1)).default([]),
+    excludedCategoryIds: z.array(z.string().min(1)).default([]),
+    minimumSpendAmount: z
+      .preprocess(
+        (value) => (value === "" ? undefined : value),
+        z.number().int().nonnegative().safe(),
+      )
+      .default(0),
+    maximumSpendAmount: z
+      .preprocess(
+        (value) => (value === "" ? undefined : value),
+        z.number().int().nonnegative().safe(),
+      )
+      .default(0),
+  })
+  .superRefine((coupon, context) => {
+    if (coupon.maximumSpendAmount > 0 && coupon.minimumSpendAmount > coupon.maximumSpendAmount) {
+      context.addIssue({
+        code: "custom",
+        path: ["maximumSpendAmount"],
+        message: "Minimum spend cannot exceed maximum spend.",
+      });
+    }
+  });
 
 const genericCouponError = () =>
   new CmsError("This coupon could not be applied to your cart.", "CONFLICT", {
     reason: "COUPON_UNAVAILABLE",
   });
+
+function cartMerchandiseSubtotal(items: ReadonlyArray<CartItem>) {
+  const subtotal = items.reduce(
+    (total, item) => total + BigInt(item.unitAmount) * BigInt(item.quantity),
+    0n,
+  );
+  if (subtotal > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw genericCouponError();
+  }
+  return subtotal;
+}
 
 function requireCouponCode(value: string) {
   const code = normalizeCouponCode(value);
@@ -155,7 +188,14 @@ export async function calculateCoupon(
 ): Promise<CheckoutCoupon> {
   const code = requireCouponCode(rawCode);
   const coupon = await findCoupon(code, transaction);
-  if (coupon.discountType !== "percent" && (coupon.currency !== currency || coupon.amount <= 0)) {
+  const subtotal = cartMerchandiseSubtotal(items);
+  const hasSpendLimit = coupon.minimumSpendAmount > 0 || coupon.maximumSpendAmount > 0;
+  if (
+    ((coupon.discountType !== "percent" || hasSpendLimit) && coupon.currency !== currency) ||
+    (coupon.discountType !== "percent" && coupon.amount <= 0) ||
+    (coupon.minimumSpendAmount > 0 && subtotal < BigInt(coupon.minimumSpendAmount)) ||
+    (coupon.maximumSpendAmount > 0 && subtotal > BigInt(coupon.maximumSpendAmount))
+  ) {
     throw genericCouponError();
   }
 
