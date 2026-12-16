@@ -31,11 +31,14 @@ Follow the generated README and `.env.example`. Keep Stripe credentials and webh
 Use Node.js 22.18 or newer and a compatible TanStack CMS installation. TanCommerce declares `@tanstack/cms-core@0.1.0` as a peer dependency. Install the current prerelease with the explicit `alpha` dist-tag:
 
 ```bash
-pnpm add tancommerce@alpha
-node node_modules/tancommerce/scripts/prepare-cms.mjs
+build_dir=$(mktemp -d)
+pnpm pack tancommerce@alpha --pack-destination "$build_dir"
+tar -xzf "$build_dir"/tancommerce-*.tgz -C "$build_dir"
+node "$build_dir/package/scripts/prepare-cms.mjs"
+pnpm add @tanstack/cms-core@file:.tanstack-cms/core tancommerce@alpha
 ```
 
-The preparation script installs the TanStack CMS source revision used for this TanCommerce release. Keep the CMS packages on that same revision across your application.
+The preparation script builds the TanStack CMS source revision used for this TanCommerce release into `.tanstack-cms`. Install other required CMS packages from their corresponding directories there, and configure pnpm overrides so the app uses the same CMS runtime.
 
 Add the commerce definition to the CMS definition:
 
