@@ -74,6 +74,36 @@ it("calculates quantity, percentage, class, and no-class formulas from server-pr
   expect(amount).toBe(2200);
 });
 
+it("uses total package weight for the base formula and class-only weight for class formulas", () => {
+  const settings = flatRateShippingClassSettingsSchema.parse({
+    flatRateCostExpression: "2 * [weight]",
+    flatRateClassCalculation: "class",
+    flatRateClassCosts: [
+      { shippingClassId: "heavy", amountMinor: 0, expression: "[weight]" },
+      { shippingClassId: "small", amountMinor: 0, expression: "[weight]" },
+    ],
+  });
+
+  expect(
+    calculateFlatRateShippingAmount(settings, ["heavy", "small"], {
+      currency: "USD",
+      lines: [
+        { shippingClassId: "heavy", quantity: 2, lineSubtotal: 2000, weight: 1.5 },
+        { shippingClassId: "small", quantity: 1, lineSubtotal: 1000, weight: 2 },
+      ],
+    }),
+  ).toBe(1500);
+  expect(
+    calculateFlatRateShippingAmount(settings, ["heavy", "small"], {
+      currency: "USD",
+      lines: [
+        { shippingClassId: "heavy", quantity: 2, lineSubtotal: 2000 },
+        { shippingClassId: "small", quantity: 1, lineSubtotal: 1000, weight: 2 },
+      ],
+    }),
+  ).toBeNull();
+});
+
 it("uses the highest formula class in per-order mode and refuses unallocated discounts", () => {
   const settings = flatRateShippingClassSettingsSchema.parse({
     flatRateClassCalculation: "order",
@@ -130,7 +160,7 @@ it("preserves the legacy fixed-cost schema and rejects conflicting formula setti
   ).toBe(false);
 });
 
-it("fails closed if a legacy or imported rate contains an unsupported weight formula", () => {
+it("fails closed if a weight formula has no server-resolved product weights", () => {
   const settings = flatRateShippingClassSettingsSchema.parse({
     flatRateCostExpression: "2 * [weight]",
   });

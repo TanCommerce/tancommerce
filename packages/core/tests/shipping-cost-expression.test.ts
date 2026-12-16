@@ -98,7 +98,7 @@ it("accepts only bounded arithmetic and known placeholders", () => {
   expect(isSupportedShippingCostExpression("1,5 + 2.5")).toBe(true);
   expect(isSupportedShippingCostExpression("1.234,56")).toBe(false);
   expect(isSupportedShippingCostExpression("1,234.56")).toBe(false);
-  expect(isSupportedShippingCostExpression("[weight] * 2")).toBe(false);
+  expect(isSupportedShippingCostExpression("[weight] * 2")).toBe(true);
   expect(isSupportedShippingCostExpression("[qty] + process.exit()")).toBe(false);
   expect(isSupportedShippingCostExpression("1 2")).toBe(false);
   expect(isSupportedShippingCostExpression("1(2)")).toBe(false);
@@ -107,6 +107,50 @@ it("accepts only bounded arithmetic and known placeholders", () => {
   expect(
     evaluateShippingCostExpression("2 / 0", { quantity: 1, costMinor: 0, currency: "USD" }),
   ).toBeNull();
+});
+
+it("matches WooCommerce weight formula and independent min/max placeholder bounds", () => {
+  const baseContext = { quantity: 1, costMinor: 0, currency: "USD", weight: 1.5 };
+  expect(evaluateShippingCostExpression("2 * [weight]", baseContext)).toBe(300);
+  expect(evaluateShippingCostExpression('[weight min="2" max="4"] * 2', baseContext)).toBe(400);
+  expect(
+    evaluateShippingCostExpression('[weight min="0" max="1"] * 2', {
+      ...baseContext,
+      weight: 3,
+    }),
+  ).toBe(200);
+  expect(evaluateShippingCostExpression("10 * [weight]", { ...baseContext, weight: 0 })).toBe(0);
+  expect(evaluateShippingCostExpression("10 * [weight]", { ...baseContext, weight: -5 })).toBe(0);
+  expect(
+    evaluateShippingCostExpression("1000000 * [weight]", {
+      ...baseContext,
+      weight: 0.0000001,
+    }),
+  ).toBe(0);
+  expect(
+    evaluateShippingCostExpression("1000000 * [weight]", {
+      ...baseContext,
+      weight: 1e-100,
+    }),
+  ).toBe(0);
+  expect(
+    evaluateShippingCostExpression("100 * [weight]", {
+      ...baseContext,
+      weight: 0.1 + 0.2,
+    }),
+  ).toBe(3000);
+  expect(
+    evaluateShippingCostExpression("[weight]", {
+      quantity: 1,
+      costMinor: 0,
+      currency: "USD",
+    }),
+  ).toBeNull();
+  expect(isSupportedShippingCostExpression("2 * [weight]")).toBe(true);
+  expect(isSupportedShippingCostExpression('[weight min="3" max="2"]')).toBe(false);
+  expect(isSupportedShippingCostExpression('[weight min="-1"]')).toBe(false);
+  expect(isSupportedShippingCostExpression('[weight min="1,5"]')).toBe(false);
+  expect(isSupportedShippingCostExpression('[weight limit="2"]')).toBe(false);
 });
 
 it("rejects negative and overflowing payable rates", () => {

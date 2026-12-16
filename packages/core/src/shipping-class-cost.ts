@@ -81,6 +81,8 @@ export type FlatRateShippingLine = {
   quantity: number;
   /** Merchandise line amount after applicable line discounts, in minor units. */
   lineSubtotal: number;
+  /** Per-item weight in the store's configured weight unit. */
+  weight?: number;
 };
 
 function calculateConfiguredCost(input: {
@@ -108,6 +110,8 @@ function calculateConfiguredCost(input: {
   }
   let quantity = 0;
   let costMinor = 0n;
+  let weight = 0;
+  let weightAvailable = true;
   for (const line of input.lines) {
     if (
       !Number.isSafeInteger(line.quantity) ||
@@ -119,6 +123,17 @@ function calculateConfiguredCost(input: {
     }
     quantity += line.quantity;
     costMinor += BigInt(line.lineSubtotal);
+    if (line.quantity > 0 && line.weight === undefined) {
+      weightAvailable = false;
+    } else if (line.weight !== undefined) {
+      if (!Number.isFinite(line.weight)) {
+        return null;
+      }
+      weight += Math.max(0, line.weight) * line.quantity;
+      if (!Number.isFinite(weight)) {
+        return null;
+      }
+    }
   }
   if (!Number.isSafeInteger(quantity) || costMinor > BigInt(Number.MAX_SAFE_INTEGER)) {
     return null;
@@ -127,6 +142,7 @@ function calculateConfiguredCost(input: {
     quantity,
     costMinor: Number(costMinor),
     currency: input.currency,
+    ...(weightAvailable ? { weight } : null),
   });
 }
 
