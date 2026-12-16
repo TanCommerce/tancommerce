@@ -14,7 +14,8 @@ const couponRuleSchema = z
     code: z.string().min(1).max(64),
     status: z.enum(["active", "disabled", "expired"]).default("active"),
     discountType: z.enum(["percent", "fixed_product", "fixed_cart"]),
-    amount: z.number().int().positive().safe(),
+    amount: z.number().int().nonnegative().safe(),
+    freeShipping: z.boolean().default(false),
     currency: z.preprocess((value) => (value === "" ? undefined : value), z.string().optional()),
     expiresAt: z.preprocess((value) => (value === "" ? undefined : value), z.string().optional()),
     includedProductIds: z.array(z.string().min(1)).default([]),
@@ -37,6 +38,13 @@ const couponRuleSchema = z
     usageLimitPerUser: z.number().int().nonnegative().safe().default(0),
   })
   .superRefine((coupon, context) => {
+    if (coupon.amount === 0 && !coupon.freeShipping) {
+      context.addIssue({
+        code: "custom",
+        path: ["amount"],
+        message: "A zero-amount coupon must allow free shipping.",
+      });
+    }
     if (coupon.maximumSpendAmount > 0 && coupon.minimumSpendAmount > coupon.maximumSpendAmount) {
       context.addIssue({
         code: "custom",
@@ -235,8 +243,9 @@ export async function calculateCoupon(
   const subtotal = cartMerchandiseSubtotal(items);
   const hasSpendLimit = coupon.minimumSpendAmount > 0 || coupon.maximumSpendAmount > 0;
   if (
-    ((coupon.discountType !== "percent" || hasSpendLimit) && coupon.currency !== currency) ||
-    (coupon.discountType !== "percent" && coupon.amount <= 0) ||
+    (((coupon.discountType !== "percent" && coupon.amount > 0) || hasSpendLimit) &&
+      coupon.currency !== currency) ||
+    (coupon.discountType !== "percent" && coupon.amount <= 0 && !coupon.freeShipping) ||
     (coupon.minimumSpendAmount > 0 && subtotal < BigInt(coupon.minimumSpendAmount)) ||
     (coupon.maximumSpendAmount > 0 && subtotal > BigInt(coupon.maximumSpendAmount))
   ) {
@@ -325,6 +334,7 @@ export async function calculateCoupon(
     discount,
     lineDiscounts: reconciled,
     ruleRevision: coupon.ruleRevision,
+    freeShipping: coupon.freeShipping,
   };
 }
 

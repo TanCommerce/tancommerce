@@ -465,6 +465,7 @@ export type {
   CartItem,
   CheckoutQuote,
   CheckoutAdjustments,
+  CheckoutAdjustmentResolution,
   CommerceValidationExtension,
   ConfirmedCheckout,
   GuestOrderRecoveryOptions,

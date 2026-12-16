@@ -19,6 +19,9 @@ const variantFieldAccess = {
     (!session.scope?.collections || session.scope.collections.includes("product_variant")),
 } satisfies FieldAccess;
 
+// Generic CMS reads can expose published documents even when collection reads are staff-only.
+const staffOnlyFieldAccess = { read: STAFF_ROLES } satisfies FieldAccess;
+
 function validateQuantity(value: unknown) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     return "Enter a non-negative whole number.";
@@ -285,6 +288,7 @@ export const couponCollection = defineCollection({
       type: "text",
       required: true,
       unique: true,
+      access: staffOnlyFieldAccess,
       validate(value) {
         if (typeof value !== "string" || !isValidCouponCode(value)) {
           return "Enter a coupon code with 1 to 64 characters.";
@@ -297,6 +301,7 @@ export const couponCollection = defineCollection({
       type: "select",
       options: ["active", "disabled"],
       defaultValue: "active",
+      access: staffOnlyFieldAccess,
     },
     {
       name: "discountType",
@@ -304,21 +309,28 @@ export const couponCollection = defineCollection({
       type: "select",
       options: ["percent", "fixed_product", "fixed_cart"],
       required: true,
+      access: staffOnlyFieldAccess,
     },
     {
       name: "amount",
       label: "Amount in minor units or percentage basis points",
       type: "number",
       required: true,
+      access: staffOnlyFieldAccess,
       validate(value, { doc }) {
-        if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
-          return "Enter a positive whole-number coupon amount.";
+        if (
+          typeof value !== "number" ||
+          !Number.isSafeInteger(value) ||
+          value < 0 ||
+          (value === 0 && doc.freeShipping !== true)
+        ) {
+          return "Enter a positive whole-number coupon amount, or enable free shipping for a zero-amount coupon.";
         }
         if (doc.discountType === "percent" && value > 10_000) {
           return "Percentage coupons cannot exceed 100 percent.";
         }
         const requiresCurrency =
-          doc.discountType !== "percent" ||
+          (doc.discountType !== "percent" && value > 0) ||
           (typeof doc.minimumSpendAmount === "number" && doc.minimumSpendAmount > 0) ||
           (typeof doc.maximumSpendAmount === "number" && doc.maximumSpendAmount > 0);
         if (
@@ -331,10 +343,18 @@ export const couponCollection = defineCollection({
       },
     },
     {
+      name: "freeShipping",
+      label: "Allow Free Shipping",
+      type: "boolean",
+      defaultValue: false,
+      access: staffOnlyFieldAccess,
+    },
+    {
       name: "minimumSpendAmount",
       label: "Minimum Spend (minor units)",
       type: "number",
       required: false,
+      access: staffOnlyFieldAccess,
       validate(value, { doc }) {
         if (value === undefined || value === null || value === "") {
           return;
@@ -360,6 +380,7 @@ export const couponCollection = defineCollection({
       label: "Maximum Spend (minor units)",
       type: "number",
       required: false,
+      access: staffOnlyFieldAccess,
       validate(value, { doc }) {
         if (value === undefined || value === null || value === "") {
           return;
@@ -382,6 +403,7 @@ export const couponCollection = defineCollection({
       type: "number",
       required: false,
       defaultValue: 0,
+      access: staffOnlyFieldAccess,
       validate: validateQuantity,
     },
     {
@@ -390,6 +412,7 @@ export const couponCollection = defineCollection({
       type: "number",
       required: false,
       defaultValue: 0,
+      access: staffOnlyFieldAccess,
       validate: validateQuantity,
     },
     {
@@ -397,6 +420,7 @@ export const couponCollection = defineCollection({
       label: "Discount or spend-limit currency",
       type: "select",
       options: catalogCurrencies,
+      access: staffOnlyFieldAccess,
     },
     {
       name: "includedProductIds",
@@ -405,6 +429,7 @@ export const couponCollection = defineCollection({
       collection: "product",
       many: true,
       required: false,
+      access: staffOnlyFieldAccess,
     },
     {
       name: "excludedProductIds",
@@ -413,6 +438,7 @@ export const couponCollection = defineCollection({
       collection: "product",
       many: true,
       required: false,
+      access: staffOnlyFieldAccess,
     },
     {
       name: "includedCategoryIds",
@@ -421,6 +447,7 @@ export const couponCollection = defineCollection({
       collection: "product_category",
       many: true,
       required: false,
+      access: staffOnlyFieldAccess,
     },
     {
       name: "excludedCategoryIds",
@@ -429,8 +456,9 @@ export const couponCollection = defineCollection({
       collection: "product_category",
       many: true,
       required: false,
+      access: staffOnlyFieldAccess,
     },
-    { name: "expiresAt", label: "Expires At", type: "datetime" },
+    { name: "expiresAt", label: "Expires At", type: "datetime", access: staffOnlyFieldAccess },
   ],
 });
 
@@ -440,8 +468,14 @@ export const shippingZoneCollection = defineCollection({
   titleField: "name",
   access: { ...staffOnlyAccess },
   fields: [
-    { name: "name", label: "Name", type: "text", required: true },
-    { name: "order", label: "Order", type: "number", defaultValue: 0 },
+    { name: "name", label: "Name", type: "text", required: true, access: staffOnlyFieldAccess },
+    {
+      name: "order",
+      label: "Order",
+      type: "number",
+      defaultValue: 0,
+      access: staffOnlyFieldAccess,
+    },
   ],
 });
 
@@ -451,13 +485,14 @@ export const shippingMethodCollection = defineCollection({
   titleField: "name",
   access: { ...staffOnlyAccess },
   fields: [
-    { name: "name", label: "Name", type: "text", required: true },
+    { name: "name", label: "Name", type: "text", required: true, access: staffOnlyFieldAccess },
     {
       name: "zone",
       label: "Zone",
       type: "relation",
       collection: "shipping_zone",
       required: true,
+      access: staffOnlyFieldAccess,
     },
     {
       name: "type",
@@ -465,12 +500,65 @@ export const shippingMethodCollection = defineCollection({
       type: "select",
       options: ["flat", "free", "pickup", "weight"],
       required: true,
+      access: staffOnlyFieldAccess,
+    },
+    {
+      name: "freeShippingRequirement",
+      label: "Free Shipping Requires",
+      type: "select",
+      options: ["none", "minimum_amount", "coupon", "either", "both"],
+      defaultValue: "none",
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        if (
+          ["minimum_amount", "either", "both"].includes(String(value)) &&
+          typeof doc.freeShippingMinimumAmount === "number" &&
+          doc.freeShippingMinimumAmount > 0 &&
+          !catalogCurrencies.some((currency) => currency === doc.freeShippingCurrency)
+        ) {
+          return "Choose the currency for the free-shipping minimum.";
+        }
+      },
+    },
+    {
+      name: "freeShippingMinimumAmount",
+      label: "Free Shipping Minimum (minor units)",
+      type: "number",
+      defaultValue: 0,
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+          return "Enter a non-negative whole-number free-shipping minimum.";
+        }
+        if (
+          value > 0 &&
+          ["minimum_amount", "either", "both"].includes(String(doc.freeShippingRequirement)) &&
+          !catalogCurrencies.some((currency) => currency === doc.freeShippingCurrency)
+        ) {
+          return "Choose the currency for the free-shipping minimum.";
+        }
+      },
+    },
+    {
+      name: "freeShippingCurrency",
+      label: "Free Shipping Minimum Currency",
+      type: "select",
+      options: catalogCurrencies,
+      access: staffOnlyFieldAccess,
+    },
+    {
+      name: "freeShippingIgnoreDiscounts",
+      label: "Evaluate Minimum Before Discounts",
+      type: "boolean",
+      defaultValue: false,
+      access: staffOnlyFieldAccess,
     },
     {
       name: "enabled",
       label: "Enabled",
       type: "boolean",
       defaultValue: true,
+      access: staffOnlyFieldAccess,
     },
   ],
 });
@@ -481,16 +569,29 @@ export const taxRateCollection = defineCollection({
   titleField: "name",
   access: { ...staffOnlyAccess },
   fields: [
-    { name: "name", label: "Name", type: "text", required: true },
-    { name: "country", label: "Country", type: "text", required: true },
-    { name: "region", label: "Region", type: "text" },
+    { name: "name", label: "Name", type: "text", required: true, access: staffOnlyFieldAccess },
+    {
+      name: "country",
+      label: "Country",
+      type: "text",
+      required: true,
+      access: staffOnlyFieldAccess,
+    },
+    { name: "region", label: "Region", type: "text", access: staffOnlyFieldAccess },
     {
       name: "rateBps",
       label: "Rate (basis points)",
       type: "number",
       required: true,
+      access: staffOnlyFieldAccess,
     },
-    { name: "priority", label: "Priority", type: "number", defaultValue: 0 },
+    {
+      name: "priority",
+      label: "Priority",
+      type: "number",
+      defaultValue: 0,
+      access: staffOnlyFieldAccess,
+    },
   ],
 });
 
@@ -500,12 +601,13 @@ export const storeSettingsCollection = defineCollection({
   titleField: "key",
   access: { ...staffOnlyAccess },
   fields: [
-    { name: "key", label: "Key", type: "text", required: true },
+    { name: "key", label: "Key", type: "text", required: true, access: staffOnlyFieldAccess },
     {
       name: "valueJson",
       label: "Value JSON",
       type: "textarea",
       required: true,
+      access: staffOnlyFieldAccess,
     },
   ],
 });

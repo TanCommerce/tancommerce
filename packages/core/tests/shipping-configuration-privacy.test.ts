@@ -1,0 +1,127 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { defineCms } from "@tanstack/cms-core";
+import { defineCmsDefinition } from "@tanstack/cms-core/definition";
+import {
+  accessContext,
+  closeStore,
+  commitDocument,
+  getAs,
+  listAs,
+  publicContext,
+} from "@tanstack/cms-core/server";
+import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
+import { afterEach, expect, it } from "vite-plus/test";
+import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
+
+let dataDir: string | undefined;
+
+afterEach(async () => {
+  await closeStore();
+  if (dataDir) {
+    await rm(dataDir, { recursive: true, force: true });
+    dataDir = undefined;
+  }
+});
+
+it("keeps shipping and tax configuration private while allowing staff access", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-shipping-config-"));
+  const commerceDefinition = createTancommerceDefinition({ cart: true });
+  const definition = defineCmsDefinition({ collections: [], plugins: [commerceDefinition] });
+  defineCms(definition, {
+    blockTypes: [],
+    dataDir,
+    storage: createPgliteStorage,
+    plugins: [tancommerce({ definition: commerceDefinition, resolveCartOwner: () => null })],
+  });
+
+  const settings = [
+    {
+      collection: "coupon",
+      id: "private-coupon",
+      doc: {
+        code: "PRIVATE-FREE-SHIPPING",
+        status: "active",
+        discountType: "fixed_cart",
+        amount: 0,
+        freeShipping: true,
+        published: true,
+      },
+    },
+    {
+      collection: "shipping_zone",
+      id: "private-zone",
+      doc: { name: "Private zone", order: 0, published: true },
+    },
+    {
+      collection: "shipping_method",
+      id: "private-method",
+      doc: {
+        name: "Private method",
+        zone: "private-zone",
+        type: "free",
+        enabled: true,
+        published: true,
+      },
+    },
+    {
+      collection: "tax_rate",
+      id: "private-rate",
+      doc: { name: "Private tax rate", country: "NG", rateBps: 750, published: true },
+    },
+    {
+      collection: "store_settings",
+      id: "private-setting",
+      doc: { key: "taxRegistration", valueJson: "PRIVATE-TAX-REGISTRATION", published: true },
+    },
+  ] as const;
+
+  for (const setting of settings) {
+    await commitDocument(setting.collection, setting.id, setting.doc);
+  }
+
+  const staff = accessContext({
+    mode: "edit",
+    session: {
+      isAuthenticated: true,
+      isAdmin: true,
+      role: "admin",
+      user: { id: "staff" },
+      permissions: ["content.read", "content.write", "content.publish"],
+    },
+  });
+
+  for (const setting of settings) {
+    let publicGet: Awaited<ReturnType<typeof getAs>> | undefined;
+    let publicList: Awaited<ReturnType<typeof listAs>> | undefined;
+    try {
+      publicGet = await getAs(publicContext(), {
+        collection: setting.collection,
+        id: setting.id,
+      });
+    } catch {
+      // An explicit denied read is an acceptable private outcome.
+    }
+    try {
+      publicList = await listAs(publicContext(), { collection: setting.collection });
+    } catch {
+      // An explicit denied list is an acceptable private outcome.
+    }
+
+    const publicRead = JSON.stringify([publicGet, publicList]);
+    for (const marker of [
+      "PRIVATE-FREE-SHIPPING",
+      "Private zone",
+      "Private method",
+      "Private tax rate",
+      "PRIVATE-TAX-REGISTRATION",
+    ]) {
+      expect(publicRead, `${setting.collection} must hide ${marker}`).not.toContain(marker);
+    }
+
+    await expect(
+      getAs(staff, { collection: setting.collection, id: setting.id }),
+    ).resolves.toMatchObject({ id: setting.id });
+  }
+}, 30_000);

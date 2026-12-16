@@ -53,6 +53,7 @@ export type CheckoutCoupon = {
   discount: number;
   lineDiscounts: Array<{ variantId: string; amount: number }>;
   ruleRevision: number;
+  freeShipping: boolean;
 };
 
 /** Extensions must return only shopper-safe issue details and a stable rule version. */
@@ -81,6 +82,18 @@ export type CheckoutAdjustments = {
   discount: number;
   tax: number;
   shippingMethodId?: string;
+};
+
+/** Additional trusted inputs used to evaluate free-shipping thresholds. */
+export type CheckoutAdjustmentResolution = CheckoutAdjustments & {
+  /** Required when a selected free-shipping method has a minimum amount rule. */
+  freeShippingThreshold?: {
+    /** Merchandise subtotal as shown to the shopper, before coupon discounts. */
+    displayedSubtotal: number;
+    /** Tax portion of discounts, used only when displayedSubtotal includes tax. */
+    discountTax: number;
+    pricesIncludeTax: boolean;
+  };
 };
 
 /** Resolve trusted server-side marketplace policy and line ownership. */
@@ -338,7 +351,9 @@ export type StripeCheckoutOptions = {
     items: ReadonlyArray<Readonly<CartItem>>;
     currency: string;
     subtotal: number;
-  }) => CheckoutAdjustments | null | Promise<CheckoutAdjustments | null>;
+    /** Present only after core has validated the coupon against current server rules. */
+    coupon?: Readonly<CheckoutCoupon>;
+  }) => CheckoutAdjustmentResolution | null | Promise<CheckoutAdjustmentResolution | null>;
 };
 
 /** Server-only configuration; the host must run the marketplace recovery scheduler. */
