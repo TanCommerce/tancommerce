@@ -102,6 +102,102 @@ it("supports validated free-shipping-only coupons for configured free methods", 
   });
 }, 30_000);
 
+it("revalidates a selected flat rate against its saved price and matched destination zone", async () => {
+  await writeVariant("sand", { priceCents: 5000, inventory: 10 });
+  await commitDocument("shipping_zone", "west", {
+    name: "West",
+    order: 0,
+    locations: [{ type: "region", countryCode: "US", regionCode: "CA" }],
+    published: false,
+  });
+  await commitDocument("shipping_zone", "east", {
+    name: "East",
+    order: 1,
+    locations: [{ type: "region", countryCode: "US", regionCode: "NY" }],
+    published: false,
+  });
+  await commitDocument("shipping_method", "flat", {
+    name: "Standard delivery",
+    zone: "west",
+    type: "flat",
+    flatRateAmountMinor: 850,
+    flatRateCurrency: "USD",
+    enabled: true,
+    published: false,
+  });
+  await setItem(owner, "sand", 1);
+  const destination = await op("tancommerceSetCheckoutDestination", {
+    token: owner,
+    method: "POST",
+    input: { destination: { country: "US", region: "CA" } },
+  });
+  expect(destination.status).toBe(200);
+
+  setAdjustments({ shipping: 850, discount: 0, tax: 0, shippingMethodId: "flat" });
+  const validQuote = await op("tancommerceGetCheckoutQuote", { token: owner });
+  expect(validQuote.status).toBe(200);
+  expect(await validQuote.json()).toMatchObject({
+    result: { adjustments: { shipping: 850, shippingMethodId: "flat" } },
+  });
+
+  await commitDocument("shipping_method", "flat", {
+    name: "Standard delivery",
+    zone: "west",
+    type: "flat",
+    flatRateAmountMinor: 850,
+    flatRateCurrency: "EUR",
+    enabled: true,
+    published: false,
+  });
+  expect((await op("tancommerceGetCheckoutQuote", { token: owner })).status).toBe(409);
+
+  await commitDocument("shipping_method", "flat", {
+    name: "Standard delivery",
+    zone: "west",
+    type: "flat",
+    flatRateAmountMinor: 850,
+    flatRateCurrency: "USD",
+    enabled: true,
+    published: false,
+  });
+  setAdjustments({ shipping: 849, discount: 0, tax: 0, shippingMethodId: "flat" });
+  expect((await op("tancommerceGetCheckoutQuote", { token: owner })).status).toBe(409);
+
+  setAdjustments({ shipping: 850, discount: 0, tax: 0, shippingMethodId: "flat" });
+  await commitDocument("shipping_method", "flat", {
+    name: "Standard delivery",
+    zone: "west",
+    type: "flat",
+    flatRateAmountMinor: 900,
+    flatRateCurrency: "USD",
+    enabled: true,
+    published: false,
+  });
+  expect((await op("tancommerceGetCheckoutQuote", { token: owner })).status).toBe(409);
+
+  await commitDocument("shipping_method", "flat", {
+    name: "Standard delivery",
+    zone: "east",
+    type: "flat",
+    flatRateAmountMinor: 850,
+    flatRateCurrency: "USD",
+    enabled: true,
+    published: false,
+  });
+  expect((await op("tancommerceGetCheckoutQuote", { token: owner })).status).toBe(409);
+
+  await commitDocument("shipping_method", "flat", {
+    name: "Standard delivery",
+    zone: "west",
+    type: "flat",
+    flatRateAmountMinor: 850,
+    flatRateCurrency: "USD",
+    enabled: false,
+    published: false,
+  });
+  expect((await op("tancommerceGetCheckoutQuote", { token: owner })).status).toBe(409);
+}, 30_000);
+
 it("rejects unavailable or incorrectly priced free-shipping selections", async () => {
   await writeVariant("sand", { priceCents: 5000, inventory: 10 });
   await commitDocument("shipping_zone", "domestic", {

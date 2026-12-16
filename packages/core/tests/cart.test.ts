@@ -670,6 +670,26 @@ it("rolls back a confirmed hold if the surrounding storage transaction fails", a
 
 it("invalidates a review when its shipping selection or adjustments change without changing the total", async () => {
   expect((await setItem(owner, "sand", 2)).status).toBe(200);
+  await commitDocument("shipping_zone", "default-shipping-zone", {
+    name: "Default shipping zone",
+    order: 0,
+    published: false,
+  });
+  for (const [id, amount] of [
+    ["standard", 450],
+    ["priority", 500],
+    ["replacement", 450],
+  ] as const) {
+    await commitDocument("shipping_method", id, {
+      name: id,
+      zone: "default-shipping-zone",
+      type: "flat",
+      flatRateAmountMinor: amount,
+      flatRateCurrency: "USD",
+      enabled: true,
+      published: false,
+    });
+  }
   const adjustments = { shipping: 450, discount: 250, tax: 300, shippingMethodId: "standard" };
   setAdjustments(adjustments);
   const review = await (await op("tancommerceGetCheckoutQuote", { token: owner })).json();

@@ -2,17 +2,29 @@ import { CmsError } from "@tanstack/cms-core";
 import { getStorage } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
-import { shippingMethodCollection } from "./collections/index.ts";
+import { catalogCurrencies, shippingMethodCollection } from "./collections/index.ts";
 
 const shippingMethodTypeSchema = z.enum(["flat", "free", "pickup", "weight"]);
 
-const shippingMethodDocumentSchema = z.object({
-  name: z.string().trim().min(1).max(256),
-  zone: z.string().trim().min(1),
-  type: shippingMethodTypeSchema,
-  order: z.int().nonnegative().safe().default(0),
-  enabled: z.boolean().default(true),
-});
+const shippingMethodDocumentSchema = z
+  .object({
+    name: z.string().trim().min(1).max(256),
+    zone: z.string().trim().min(1),
+    type: shippingMethodTypeSchema,
+    order: z.int().nonnegative().safe().default(0),
+    flatRateAmountMinor: z.int().nonnegative().safe().default(0),
+    flatRateCurrency: z.enum(catalogCurrencies).optional(),
+    enabled: z.boolean().default(true),
+  })
+  .superRefine((method, context) => {
+    if (method.type === "flat" && method.flatRateAmountMinor > 0 && !method.flatRateCurrency) {
+      context.addIssue({
+        code: "custom",
+        path: ["flatRateCurrency"],
+        message: "Choose the currency for the flat rate cost.",
+      });
+    }
+  });
 const shippingMethodZoneSchema = z.object({ zone: z.string().trim().min(1) }).passthrough();
 
 export type ShippingMethodCandidate = {
@@ -21,6 +33,8 @@ export type ShippingMethodCandidate = {
   zoneId: string;
   type: z.infer<typeof shippingMethodTypeSchema>;
   order: number;
+  flatRateAmountMinor?: number;
+  flatRateCurrency?: string;
 };
 
 function invalidShippingMethodConfiguration() {
@@ -49,6 +63,12 @@ function shippingMethodCandidateFromParsedDocument(
     zoneId: doc.zone,
     type: doc.type,
     order: doc.order,
+    ...(doc.type === "flat"
+      ? {
+          flatRateAmountMinor: doc.flatRateAmountMinor,
+          ...(doc.flatRateCurrency ? { flatRateCurrency: doc.flatRateCurrency } : null),
+        }
+      : null),
   };
 }
 
