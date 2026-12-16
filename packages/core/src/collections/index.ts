@@ -28,6 +28,18 @@ function validateQuantity(value: unknown) {
   }
 }
 
+function validateTaxClass(value: unknown) {
+  if (typeof value !== "string" || (value !== "" && !/^[a-z0-9][a-z0-9_-]*$/.test(value))) {
+    return "Enter an empty standard class or a lowercase tax-class slug.";
+  }
+}
+
+function validateTaxLocation(value: unknown) {
+  if (typeof value !== "string" || value.trim() === "") {
+    return "Enter a non-empty location value.";
+  }
+}
+
 export const productCategoryCollection = defineCollection({
   name: "product_category",
   label: "Product Categories",
@@ -583,6 +595,12 @@ export const taxRateCollection = defineCollection({
       label: "Rate (basis points)",
       type: "number",
       required: true,
+      min: 0,
+      validate(value) {
+        if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+          return "Enter a non-negative whole basis-point value.";
+        }
+      },
       access: staffOnlyFieldAccess,
     },
     {
@@ -590,6 +608,68 @@ export const taxRateCollection = defineCollection({
       label: "Priority",
       type: "number",
       defaultValue: 0,
+      min: 0,
+      validate(value) {
+        if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+          return "Enter a non-negative whole-number priority.";
+        }
+      },
+      access: staffOnlyFieldAccess,
+    },
+    {
+      name: "taxClass",
+      label: "Tax class",
+      type: "text",
+      defaultValue: "",
+      validate: validateTaxClass,
+      access: staffOnlyFieldAccess,
+    },
+    {
+      name: "postcodes",
+      label: "Postcodes",
+      type: "array",
+      defaultValue: [],
+      fields: [
+        {
+          name: "pattern",
+          label: "Postcode or range",
+          type: "text",
+          required: true,
+          validate: validateTaxLocation,
+          access: staffOnlyFieldAccess,
+        },
+      ],
+      access: staffOnlyFieldAccess,
+    },
+    {
+      name: "cities",
+      label: "Cities",
+      type: "array",
+      defaultValue: [],
+      fields: [
+        {
+          name: "city",
+          label: "City",
+          type: "text",
+          required: true,
+          validate: validateTaxLocation,
+          access: staffOnlyFieldAccess,
+        },
+      ],
+      access: staffOnlyFieldAccess,
+    },
+    {
+      name: "compound",
+      label: "Compound tax",
+      type: "boolean",
+      defaultValue: false,
+      access: staffOnlyFieldAccess,
+    },
+    {
+      name: "shipping",
+      label: "Apply to shipping",
+      type: "boolean",
+      defaultValue: true,
       access: staffOnlyFieldAccess,
     },
   ],

@@ -68,7 +68,19 @@ it("keeps shipping and tax configuration private while allowing staff access", a
     {
       collection: "tax_rate",
       id: "private-rate",
-      doc: { name: "Private tax rate", country: "NG", rateBps: 750, published: true },
+      doc: {
+        name: "Private tax rate",
+        country: "NG",
+        region: "LA",
+        rateBps: 750,
+        priority: 1,
+        taxClass: "reduced-rate",
+        postcodes: [{ pattern: "PRIVATE-POSTCODE" }],
+        cities: [{ city: "PRIVATE-CITY" }],
+        compound: true,
+        shipping: false,
+        published: true,
+      },
     },
     {
       collection: "store_settings",
@@ -115,6 +127,9 @@ it("keeps shipping and tax configuration private while allowing staff access", a
       "Private zone",
       "Private method",
       "Private tax rate",
+      "PRIVATE-POSTCODE",
+      "PRIVATE-CITY",
+      "reduced-rate",
       "PRIVATE-TAX-REGISTRATION",
     ]) {
       expect(publicRead, `${setting.collection} must hide ${marker}`).not.toContain(marker);
@@ -123,5 +138,65 @@ it("keeps shipping and tax configuration private while allowing staff access", a
     await expect(
       getAs(staff, { collection: setting.collection, id: setting.id }),
     ).resolves.toMatchObject({ id: setting.id });
+  }
+}, 30_000);
+
+it("defaults legacy tax rates and rejects invalid matcher configuration", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-tax-config-"));
+  const commerceDefinition = createTancommerceDefinition({ cart: true });
+  const definition = defineCmsDefinition({ collections: [], plugins: [commerceDefinition] });
+  defineCms(definition, {
+    blockTypes: [],
+    dataDir,
+    storage: createPgliteStorage,
+    plugins: [tancommerce({ definition: commerceDefinition, resolveCartOwner: () => null })],
+  });
+
+  await commitDocument("tax_rate", "legacy-rate", {
+    name: "Legacy rate",
+    country: "NG",
+    rateBps: 750,
+    published: true,
+  });
+
+  const staff = accessContext({
+    mode: "edit",
+    session: {
+      isAuthenticated: true,
+      isAdmin: true,
+      role: "admin",
+      user: { id: "staff" },
+      permissions: ["content.read", "content.write", "content.publish"],
+    },
+  });
+  const legacyRate = await getAs(staff, { collection: "tax_rate", id: "legacy-rate" });
+  expect(legacyRate).toMatchObject({
+    doc: {
+      taxClass: "",
+      postcodes: [],
+      cities: [],
+      compound: false,
+      shipping: true,
+    },
+  });
+
+  const invalidRates = [
+    { rateBps: -1 },
+    { rateBps: 750.5 },
+    { rateBps: 750, priority: -1 },
+    { rateBps: 750, priority: 1.5 },
+    { rateBps: 750, taxClass: "Reduced-Rate" },
+    { rateBps: 750, postcodes: [{ pattern: " " }] },
+    { rateBps: 750, cities: [{ city: "" }] },
+  ];
+  for (const [index, override] of invalidRates.entries()) {
+    await expect(
+      commitDocument("tax_rate", `invalid-rate-${index}`, {
+        name: "Invalid rate",
+        country: "NG",
+        ...override,
+        published: true,
+      }),
+    ).rejects.toThrow();
   }
 }, 30_000);
