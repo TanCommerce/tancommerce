@@ -24,18 +24,18 @@ const shippingZoneDocumentSchema = z.object({
 });
 
 function invalidShippingConfiguration() {
-  return new CmsError("Published shipping-zone configuration is invalid.", "CONFLICT", {
+  return new CmsError("Shipping-zone configuration is invalid.", "CONFLICT", {
     reason: "SHIPPING_ZONE_CONFIGURATION_INVALID",
   });
 }
 
 function unavailableShippingConfiguration() {
-  return new CmsError("Published shipping zones are unavailable.", "INTERNAL", {
+  return new CmsError("Shipping zones are unavailable.", "INTERNAL", {
     reason: "SHIPPING_ZONE_CONFIGURATION_UNAVAILABLE",
   });
 }
 
-/** Adapt one published CMS zone document to the pure resolver contract. */
+/** Adapt one saved CMS zone document to the pure resolver contract. */
 export function shippingZoneCandidateFromDocument(id: string, doc: unknown): ShippingZoneCandidate {
   const parsed = shippingZoneDocumentSchema.safeParse(doc);
   if (!id.trim() || !parsed.success) {
@@ -46,8 +46,8 @@ export function shippingZoneCandidateFromDocument(id: string, doc: unknown): Shi
 
 const SHIPPING_ZONE_PAGE_SIZE = 100;
 
-/** Load only published, non-deleted shipping zones through server-side CMS storage. */
-export async function loadPublishedShippingZones(
+/** Load saved, non-deleted shipping zones through server-side CMS storage. */
+export async function loadShippingZones(
   storage?: Pick<StorageOps, "queryDocuments">,
 ): Promise<Array<ShippingZoneCandidate>> {
   let source: Pick<StorageOps, "queryDocuments">;
@@ -64,7 +64,7 @@ export async function loadPublishedShippingZones(
     try {
       page = await source.queryDocuments({
         collections: [shippingZoneCollection.name],
-        publishedOnly: true,
+        publishedOnly: false,
         sort: { field: "id", dir: "asc" },
         limit: SHIPPING_ZONE_PAGE_SIZE,
         offset,
@@ -74,7 +74,7 @@ export async function loadPublishedShippingZones(
     }
 
     for (const row of page.items) {
-      if (!row.published || row.deletedAt) {
+      if (row.deletedAt) {
         continue;
       }
       zones.push(shippingZoneCandidateFromDocument(row.id, row.doc));
