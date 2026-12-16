@@ -2,10 +2,10 @@
 
 Flutterwave `PaymentProvider` for `tancommerce`.
 
-Install both the core package and the provider:
+Install the compatible alpha packages:
 
 ```sh
-pnpm add tancommerce @tancommerce/flutterwave
+pnpm add tancommerce@alpha @tancommerce/flutterwave@alpha
 ```
 
 ```ts
