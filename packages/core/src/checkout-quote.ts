@@ -4,7 +4,7 @@ import { getStorage } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { cartId, loadCatalogSelection, readOwnedCart } from "./cart-store.ts";
-import { shippingMethodCollection } from "./collections/index.ts";
+import { catalogCurrencies, shippingMethodCollection } from "./collections/index.ts";
 import type { CheckoutQuote, MarketplaceCheckoutConfig, StripeCheckoutOptions } from "./types.ts";
 import type { CommerceValidationExtension } from "./types.ts";
 import { validateCommerce } from "./validation.ts";
@@ -14,6 +14,7 @@ import { calculateCoupon } from "./coupon.ts";
 import { freeShippingMethodRuleSchema, isFreeShippingAvailable } from "./shipping-free.ts";
 import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
+import { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
 
 const safeMinorAmountSchema = z.int().nonnegative().safe();
 const checkoutTaxRateAmountSchema = z.strictObject({
@@ -61,6 +62,31 @@ const checkoutAdjustmentResolutionSchema = checkoutAdjustmentsSchema.extend({
     })
     .optional(),
 });
+const selectedShippingMethodSchema = z
+  .object({
+    zone: z.string().trim().min(1),
+    type: z.enum(["flat", "free", "pickup", "weight"]),
+    enabled: z.boolean().default(true),
+    flatRateAmountMinor: safeMinorAmountSchema.default(0),
+    flatRateCurrency: z.enum(catalogCurrencies).optional(),
+  })
+  .superRefine((method, context) => {
+    if (method.type === "flat" && method.flatRateAmountMinor > 0 && !method.flatRateCurrency) {
+      context.addIssue({
+        code: "custom",
+        path: ["flatRateCurrency"],
+        message: "Choose the currency for the flat rate cost.",
+      });
+    }
+  });
+
+function unavailableShippingSelection() {
+  return new CmsError(
+    "Review your checkout options and select an available shipping method.",
+    "CONFLICT",
+    { reason: "ADJUSTMENTS_UNAVAILABLE" },
+  );
+}
 
 export type CheckoutPricing = {
   request: Request;
@@ -355,28 +381,69 @@ export async function priceCheckoutCart(
   }
   let shippingMethodRevision: number | undefined;
   if (adjustments.shippingMethodId) {
-    const storage = transaction ?? (await getStorage());
-    const selectedMethod = await storage.getDocument(
-      shippingMethodCollection.name,
-      adjustments.shippingMethodId,
-    );
-    if (selectedMethod?.deletedAt) {
-      throw new CmsError(
-        "Review your checkout options and select an available shipping method.",
-        "CONFLICT",
-        { reason: "ADJUSTMENTS_UNAVAILABLE" },
+    let storage: StorageOps;
+    let selectedMethod: Awaited<ReturnType<StorageOps["getDocument"]>>;
+    try {
+      storage = transaction ?? (await getStorage());
+      selectedMethod = await storage.getDocument(
+        shippingMethodCollection.name,
+        adjustments.shippingMethodId,
       );
+    } catch {
+      throw unavailableShippingSelection();
     }
-    if (selectedMethod?.doc.type === "free") {
+    const method =
+      selectedMethod && !selectedMethod.deletedAt
+        ? selectedShippingMethodSchema.safeParse(selectedMethod.doc)
+        : null;
+    const methodRevision = z.int().positive().safeParse(selectedMethod?.doc._revision);
+    if (
+      !selectedMethod ||
+      selectedMethod.deletedAt ||
+      !method?.success ||
+      !methodRevision.success ||
+      !method.data.enabled
+    ) {
+      throw unavailableShippingSelection();
+    }
+
+    let zones: Awaited<ReturnType<typeof loadShippingZones>>;
+    try {
+      zones = await loadShippingZones(storage);
+    } catch {
+      throw unavailableShippingSelection();
+    }
+    if (!zones.some(({ id }) => id === method.data.zone)) {
+      throw unavailableShippingSelection();
+    }
+    if (cart.checkoutDestination) {
+      try {
+        const matchedZone = resolveShippingZone({ zones, destination: cart.checkoutDestination });
+        if (!matchedZone || matchedZone.id !== method.data.zone) {
+          throw unavailableShippingSelection();
+        }
+      } catch {
+        throw unavailableShippingSelection();
+      }
+    }
+
+    if (
+      method.data.type === "flat" &&
+      (adjustments.shipping !== method.data.flatRateAmountMinor ||
+        (method.data.flatRateCurrency !== undefined && method.data.flatRateCurrency !== currency))
+    ) {
+      throw unavailableShippingSelection();
+    }
+    shippingMethodRevision = methodRevision.data;
+
+    if (method.data.type === "free") {
       const freeMethod = freeShippingMethodRuleSchema.safeParse(selectedMethod.doc);
-      const methodRevision = z.int().positive().safeParse(selectedMethod.doc._revision);
       const needsMinimum =
         freeMethod.success &&
         freeMethod.data.freeShippingMinimumAmount > 0 &&
         ["minimum_amount", "either", "both"].includes(freeMethod.data.freeShippingRequirement);
       if (
         !freeMethod.success ||
-        !methodRevision.success ||
         !freeMethod.data.enabled ||
         (needsMinimum && !freeShippingThreshold) ||
         !isFreeShippingAvailable(freeMethod.data, {
@@ -389,13 +456,8 @@ export async function priceCheckoutCart(
         }) ||
         adjustments.shipping !== 0
       ) {
-        throw new CmsError(
-          "Review your checkout options and select an available shipping method.",
-          "CONFLICT",
-          { reason: "ADJUSTMENTS_UNAVAILABLE" },
-        );
+        throw unavailableShippingSelection();
       }
-      shippingMethodRevision = methodRevision.data;
     }
   }
   const inclusiveLineTax =

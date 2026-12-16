@@ -576,6 +576,42 @@ export const shippingMethodCollection = defineCollection({
       },
     },
     {
+      name: "flatRateAmountMinor",
+      label: "Flat Rate Cost (minor units)",
+      type: "number",
+      defaultValue: 0,
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+          return "Enter a non-negative whole-number flat rate cost in minor units.";
+        }
+        if (
+          doc.type === "flat" &&
+          value > 0 &&
+          !catalogCurrencies.some((currency) => currency === doc.flatRateCurrency)
+        ) {
+          return "Choose the currency for the flat rate cost.";
+        }
+      },
+    },
+    {
+      name: "flatRateCurrency",
+      label: "Flat Rate Currency",
+      type: "select",
+      options: catalogCurrencies,
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        if (
+          doc.type === "flat" &&
+          typeof doc.flatRateAmountMinor === "number" &&
+          doc.flatRateAmountMinor > 0 &&
+          !catalogCurrencies.some((currency) => currency === value)
+        ) {
+          return "Choose the currency for the flat rate cost.";
+        }
+      },
+    },
+    {
       name: "freeShippingRequirement",
       label: "Free Shipping Requires",
       type: "select",

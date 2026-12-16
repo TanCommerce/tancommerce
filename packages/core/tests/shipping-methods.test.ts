@@ -32,6 +32,8 @@ it("loads only enabled methods for one zone and orders them without exposing pri
       zone: "zone-a",
       type: "flat",
       order: index + 10,
+      flatRateAmountMinor: index + 100,
+      flatRateCurrency: "USD",
       enabled: true,
     });
   });
@@ -98,10 +100,36 @@ it("loads only enabled methods for one zone and orders them without exposing pri
 
   expect(methods).toHaveLength(105);
   expect(methods.slice(0, 4)).toEqual([
-    { id: "legacy", name: "Legacy free", zoneId: "zone-a", type: "free", order: 0 },
-    { id: "private", name: "Private pickup", zoneId: "zone-a", type: "pickup", order: 0 },
-    { id: "tie-b", name: "Tie B", zoneId: "zone-a", type: "weight", order: 0 },
-    { id: "bulk-000", name: "bulk-000", zoneId: "zone-a", type: "flat", order: 10 },
+    {
+      id: "legacy",
+      name: "Legacy free",
+      zoneId: "zone-a",
+      type: "free",
+      order: 0,
+    },
+    {
+      id: "private",
+      name: "Private pickup",
+      zoneId: "zone-a",
+      type: "pickup",
+      order: 0,
+    },
+    {
+      id: "tie-b",
+      name: "Tie B",
+      zoneId: "zone-a",
+      type: "weight",
+      order: 0,
+    },
+    {
+      id: "bulk-000",
+      name: "bulk-000",
+      zoneId: "zone-a",
+      type: "flat",
+      order: 10,
+      flatRateAmountMinor: 100,
+      flatRateCurrency: "USD",
+    },
   ]);
   expect(methods.some((method) => method.id === "disabled" || method.id === "wrong-zone")).toBe(
     false,
@@ -141,6 +169,33 @@ it("fails closed for malformed enabled methods in the selected zone", async () =
       },
     }),
   ).rejects.toThrow("Shipping-method configuration is invalid.");
+});
+
+it("fails closed when an enabled flat rate has an invalid cost or missing currency", async () => {
+  for (const [id, flatRateAmountMinor, flatRateCurrency] of [
+    ["negative-cost", -1, "USD"],
+    ["missing-currency", 100, undefined],
+  ] as const) {
+    await expect(
+      loadShippingMethodsForZone("zone-a", {
+        async queryDocuments() {
+          return {
+            items: [
+              storedMethod(id, {
+                name: "Invalid flat rate",
+                zone: "zone-a",
+                type: "flat",
+                flatRateAmountMinor,
+                ...(flatRateCurrency ? { flatRateCurrency } : null),
+                enabled: true,
+              }),
+            ],
+            total: 1,
+          };
+        },
+      }),
+    ).rejects.toThrow("Shipping-method configuration is invalid.");
+  }
 });
 
 it("fails closed when method storage is unavailable or the zone input is invalid", async () => {
