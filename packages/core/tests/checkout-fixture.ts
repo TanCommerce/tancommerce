@@ -55,6 +55,11 @@ export const variant = {
 let dataDir: string | undefined;
 export const noAdjustments = { shipping: 0, discount: 0, tax: 0 };
 let adjustments: CheckoutAdjustmentResolution | null;
+const stripeCheckoutConfig: StripeCheckoutOptions = {
+  successUrl: origin + "/checkout/result",
+  cancelUrl: origin + "/checkout",
+  resolveAdjustments: (input) => resolveAdjustment(input),
+};
 export const resolveAdjustment = vi.fn(
   async (_input: Parameters<NonNullable<StripeCheckoutOptions["resolveAdjustments"]>>[0]) =>
     adjustments,
@@ -445,6 +450,7 @@ export function writeVariant(id: string, overrides: Partial<typeof variant> = {}
 
 beforeEach(async () => {
   adjustments = noAdjustments;
+  stripeCheckoutConfig.resolveAdjustments = (input) => resolveAdjustment(input);
   resolveAdjustment.mockReset().mockImplementation(async () => adjustments);
   validationExtensions.length = 0;
   warn.mockClear();
@@ -496,11 +502,7 @@ beforeEach(async () => {
           resolveEvidence: fulfillmentEvidence,
         },
         guestOrderRecovery: recovery,
-        stripeCheckout: {
-          successUrl: origin + "/checkout/result",
-          cancelUrl: origin + "/checkout",
-          resolveAdjustments: (input) => resolveAdjustment(input),
-        },
+        stripeCheckout: stripeCheckoutConfig,
       }),
     ],
     storage: process.env.TANCOMMERCE_TEST_POSTGRES_URL
@@ -544,4 +546,12 @@ afterEach(async () => {
 
 export function setAdjustments(value: CheckoutAdjustmentResolution | null) {
   adjustments = value;
+}
+
+export function setCheckoutAdjustmentResolverEnabled(enabled: boolean) {
+  if (enabled) {
+    stripeCheckoutConfig.resolveAdjustments = (input) => resolveAdjustment(input);
+  } else {
+    delete stripeCheckoutConfig.resolveAdjustments;
+  }
 }

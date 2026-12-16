@@ -150,7 +150,7 @@ afterEach(async () => {
 
 export function cmsOperation(
   name: string,
-  input: Record<string, string | number>,
+  input: Parameters<typeof cmsCheckoutRequest>[2],
   cookie: string,
   method: "GET" | "POST" = "GET",
 ) {

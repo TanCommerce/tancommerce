@@ -94,6 +94,7 @@ export type Cart = {
   currency: string | null;
   couponCode?: string;
   checkoutDestination?: CheckoutDestination;
+  shippingMethodId?: string;
 };
 
 export type CheckoutCoupon = {
@@ -404,6 +405,8 @@ export type StripeCheckoutOptions = {
     subtotal: number;
     /** Optional owner-scoped shopper location. The host still selects its configured address basis. */
     checkoutDestination?: Readonly<CheckoutDestination>;
+    /** Owner-scoped selected method. The host derives the shipping amount from server configuration. */
+    shippingMethodId?: string;
     /** Present only after core has validated the coupon against current server rules. */
     coupon?: Readonly<CheckoutCoupon>;
   }) => CheckoutAdjustmentResolution | null | Promise<CheckoutAdjustmentResolution | null>;
@@ -436,6 +439,8 @@ export type CheckoutQuote = {
   subtotal: number;
   adjustments: CheckoutAdjustments;
   payableAmount: number;
+  /** True until the shopper chooses an enabled method in the matched zone. */
+  shippingMethodRequired?: boolean;
   coupon?: CheckoutCoupon;
   priceChanges: Array<{
     variantId: string;

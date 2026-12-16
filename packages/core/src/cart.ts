@@ -123,6 +123,21 @@ export function createCartOps(
             },
           }),
           defineOp({
+            name: "tancommerceSetCheckoutShippingMethod",
+            method: "POST",
+            access: "public",
+            description:
+              "Select or clear an enabled shipping method for the current shopper's cart.",
+            input: z.strictObject({
+              shippingMethodId: z.string().trim().min(1).max(200).nullable(),
+            }),
+            async run({ shippingMethodId }, { request, actor, session }) {
+              const { owner } = await requireOwner(request, actor, session);
+              const { updateCheckoutShippingMethod } = await import("./cart-store.ts");
+              return updateCheckoutShippingMethod(name, owner, shippingMethodId);
+            },
+          }),
+          defineOp({
             name: "tancommerceApplyCoupon",
             method: "POST",
             access: "public",

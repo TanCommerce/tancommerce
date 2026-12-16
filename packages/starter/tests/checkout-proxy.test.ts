@@ -1,9 +1,15 @@
 import { expect, it, vi } from "vite-plus/test";
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
+import { commitDocument } from "@tanstack/cms-core/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { calculateCheckoutTax } from "tancommerce";
-import { addToCart, setCheckoutDestination } from "../src/checkout-host.ts";
+import type { TanCommerceOptions } from "tancommerce";
+import {
+  addToCart,
+  setCheckoutDestination,
+  setCheckoutShippingMethod,
+} from "../src/checkout-host.ts";
 import {
   cmsOperation,
   createCart,
@@ -107,6 +113,77 @@ it("saves the private shopper destination through the same-origin CMS operation"
       headers: { origin: "https://untrusted.example", cookie, "content-type": "application/json" },
     }),
     { country: "GB" },
+  );
+  expect(rejected.status).toBe(403);
+}, 30_000);
+
+it("stores a same-origin shipping choice and passes it to trusted server pricing", async () => {
+  vi.stubEnv("TANCOMMERCE_CHECKOUT_DESTINATION_INPUT", "true");
+  const cookie = await createCart();
+  await commitDocument("shipping_zone", "united-states", {
+    name: "United States",
+    order: 0,
+    locations: [{ type: "country", countryCode: "US" }],
+    postcodes: [],
+    published: false,
+  });
+  await commitDocument("shipping_method", "standard", {
+    name: "Standard delivery",
+    zone: "united-states",
+    type: "flat",
+    flatRateAmountMinor: 850,
+    flatRateCurrency: "USD",
+    enabled: true,
+    published: false,
+  });
+  await cmsOperation(
+    "tancommerceSetCheckoutDestination",
+    { destination: { country: "US" } },
+    cookie,
+    "POST",
+  );
+  const resolveCheckoutAdjustments = vi.fn(
+    (
+      input: Parameters<
+        NonNullable<NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveAdjustments"]>
+      >[0],
+    ) => ({
+      shipping: 850,
+      discount: 0,
+      tax: 0,
+      shippingMethodId: input.shippingMethodId,
+    }),
+  );
+  setCheckoutAdjustmentsResolver(resolveCheckoutAdjustments);
+
+  const selected = await setCheckoutShippingMethod(
+    new Request(origin + "/checkout/shipping", {
+      method: "POST",
+      headers: { origin, cookie, "content-type": "application/json" },
+    }),
+    "standard",
+  );
+  expect(selected.status).toBe(200);
+  expect(await selected.json()).toMatchObject({ result: { shippingMethodId: "standard" } });
+  const quote = await cmsOperation("tancommerceGetCheckoutQuote", {}, cookie);
+  expect(quote.status).toBe(200);
+  expect(resolveCheckoutAdjustments).toHaveBeenLastCalledWith(
+    expect.objectContaining({ shippingMethodId: "standard" }),
+  );
+  expect(await quote.json()).toMatchObject({
+    result: { adjustments: { shipping: 850, shippingMethodId: "standard" } },
+  });
+
+  const rejected = await setCheckoutShippingMethod(
+    new Request(origin + "/checkout/shipping", {
+      method: "POST",
+      headers: {
+        origin: "https://untrusted.example",
+        cookie,
+        "content-type": "application/json",
+      },
+    }),
+    "standard",
   );
   expect(rejected.status).toBe(403);
 }, 30_000);

@@ -19,6 +19,12 @@ function verifyTypedCalls(client: CmsClient) {
   const clearDestination = client.call("tancommerceSetCheckoutDestination", {
     destination: null,
   });
+  const setShippingMethod = client.call("tancommerceSetCheckoutShippingMethod", {
+    shippingMethodId: "standard",
+  });
+  const clearShippingMethod = client.call("tancommerceSetCheckoutShippingMethod", {
+    shippingMethodId: null,
+  });
   const confirmation = client.call("tancommerceConfirmCheckout", {
     quoteVersion: "review",
     requestId: "request",
@@ -34,6 +40,8 @@ function verifyTypedCalls(client: CmsClient) {
   expectTypeOf(removeCoupon).resolves.toHaveProperty("items");
   expectTypeOf(setDestination).resolves.toHaveProperty("checkoutDestination");
   expectTypeOf(clearDestination).resolves.toHaveProperty("items");
+  expectTypeOf(setShippingMethod).resolves.toHaveProperty("shippingMethodId");
+  expectTypeOf(clearShippingMethod).resolves.toHaveProperty("items");
   expectTypeOf(confirmation).resolves.toHaveProperty("id");
   expectTypeOf(status).resolves.toHaveProperty("paymentStatus");
   expectTypeOf(start).resolves.toHaveProperty("url");
@@ -43,6 +51,11 @@ function verifyTypedCalls(client: CmsClient) {
     quoteVersion: "review",
     requestId: "request",
     total: 1,
+  });
+  // @ts-expect-error Shipping method selection does not accept a shopper-supplied amount.
+  void client.call("tancommerceSetCheckoutShippingMethod", {
+    shippingMethodId: "standard",
+    amount: 1,
   });
   // @ts-expect-error Fulfillment retry requires an order ID.
   void client.call("tancommerceRetryFulfillment", { checkoutId: "checkout" });
@@ -54,6 +67,7 @@ it("exposes compile-time checkout contracts through the CMS client registration"
     | "tancommerceGetCart"
     | "tancommerceSetCartItem"
     | "tancommerceSetCheckoutDestination"
+    | "tancommerceSetCheckoutShippingMethod"
     | "tancommerceApplyCoupon"
     | "tancommerceRemoveCoupon"
     | "tancommerceGetCheckoutQuote"

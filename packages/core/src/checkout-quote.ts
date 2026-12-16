@@ -15,6 +15,7 @@ import { freeShippingMethodRuleSchema, isFreeShippingAvailable } from "./shippin
 import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
 import { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
+import { loadShippingMethodsForZone } from "./shipping-methods.ts";
 
 const safeMinorAmountSchema = z.int().nonnegative().safe();
 const checkoutTaxRateAmountSchema = z.strictObject({
@@ -84,7 +85,7 @@ function unavailableShippingSelection() {
   return new CmsError(
     "Review your checkout options and select an available shipping method.",
     "CONFLICT",
-    { reason: "ADJUSTMENTS_UNAVAILABLE" },
+    { reason: "SHIPPING_METHOD_UNAVAILABLE" },
   );
 }
 
@@ -327,11 +328,20 @@ export async function priceCheckoutCart(
         currency,
         subtotal,
         ...(cart.checkoutDestination ? { checkoutDestination: cart.checkoutDestination } : null),
+        ...(cart.shippingMethodId ? { shippingMethodId: cart.shippingMethodId } : null),
         ...(coupon ? { coupon } : null),
       })
-    : { shipping: 0, discount: 0, tax: 0 };
+    : {
+        shipping: 0,
+        discount: 0,
+        tax: 0,
+        ...(cart.shippingMethodId ? { shippingMethodId: cart.shippingMethodId } : null),
+      };
   const parsed = checkoutAdjustmentResolutionSchema.safeParse(computed);
   if (!parsed.success) {
+    if (cart.shippingMethodId) {
+      throw unavailableShippingSelection();
+    }
     throw new CmsError(
       "Review your checkout options and select an available shipping method.",
       "CONFLICT",
@@ -339,6 +349,9 @@ export async function priceCheckoutCart(
         reason: "ADJUSTMENTS_UNAVAILABLE",
       },
     );
+  }
+  if (cart.shippingMethodId && parsed.data.shippingMethodId !== cart.shippingMethodId) {
+    throw unavailableShippingSelection();
   }
   if (
     parsed.data.taxBreakdown &&
@@ -378,6 +391,27 @@ export async function priceCheckoutCart(
       );
     }
     adjustments = { ...adjustments, discount: coupon.discount };
+  }
+  let shippingMethodRequired = false;
+  if (cart.checkoutDestination && !cart.shippingMethodId) {
+    try {
+      const storage = transaction ?? (await getStorage());
+      const zones = await loadShippingZones(storage);
+      const zone = resolveShippingZone({ zones, destination: cart.checkoutDestination });
+      const methods = zone ? await loadShippingMethodsForZone(zone.id, storage) : [];
+      shippingMethodRequired = methods.length > 0;
+    } catch {
+      throw unavailableShippingSelection();
+    }
+    if (shippingMethodRequired && transaction) {
+      throw new CmsError(
+        "Select an available shipping method before confirming checkout.",
+        "CONFLICT",
+        {
+          reason: "SHIPPING_METHOD_REQUIRED",
+        },
+      );
+    }
   }
   let shippingMethodRevision: number | undefined;
   if (adjustments.shippingMethodId) {
@@ -427,12 +461,19 @@ export async function priceCheckoutCart(
       }
     }
 
-    if (
-      method.data.type === "flat" &&
-      (adjustments.shipping !== method.data.flatRateAmountMinor ||
-        (method.data.flatRateCurrency !== undefined && method.data.flatRateCurrency !== currency))
-    ) {
-      throw unavailableShippingSelection();
+    if (method.data.type === "flat") {
+      if (method.data.flatRateCurrency && method.data.flatRateCurrency !== currency) {
+        throw unavailableShippingSelection();
+      }
+      if (!resolveAdjustments) {
+        adjustments = { ...adjustments, shipping: method.data.flatRateAmountMinor };
+      } else if (adjustments.shipping !== method.data.flatRateAmountMinor) {
+        throw unavailableShippingSelection();
+      }
+    } else if (!resolveAdjustments && method.data.type !== "free") {
+      throw new CmsError("This shipping method requires a host rate resolver.", "CONFLICT", {
+        reason: "SHIPPING_METHOD_RATE_UNSUPPORTED",
+      });
     }
     shippingMethodRevision = methodRevision.data;
 
@@ -563,6 +604,7 @@ export async function priceCheckoutCart(
       priceChanges,
       adjustments,
       payableAmount,
+      ...(shippingMethodRequired ? { shippingMethodRequired: true } : null),
       ...(coupon ? { coupon } : null),
     },
     inventory: new Map(selections.map(({ item, inventory }) => [item.variantId, inventory])),
