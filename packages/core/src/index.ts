@@ -468,6 +468,12 @@ export {
   zero,
 } from "./money.ts";
 export { calculateLineTax, calculateRegularLineTax, calculateSingleRateTax } from "./tax.ts";
+export { calculateCheckoutTax } from "./tax-checkout.ts";
+export type {
+  CheckoutShippingTaxClass,
+  CheckoutTaxCalculation,
+  CheckoutTaxItem,
+} from "./tax-checkout.ts";
 export { matchShippingTaxRates, matchTaxRates } from "./tax-rates.ts";
 export { loadPublishedTaxRateCandidates } from "./tax-rates.server.ts";
 export { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
