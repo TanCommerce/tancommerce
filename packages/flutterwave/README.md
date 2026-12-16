@@ -7,7 +7,7 @@ unpublished TanStack CMS peer packages locally and installs the compatible `tanc
 Then install this adapter:
 
 ```sh
-pnpm add @tancommerce/flutterwave@0.1.0-alpha.0
+pnpm add @tancommerce/flutterwave@0.1.0-alpha.1
 ```
 
 ```ts
