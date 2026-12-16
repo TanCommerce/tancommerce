@@ -443,6 +443,7 @@ it("prices configured shipping classes per class or per order from current catal
       ],
     },
   });
+  expect(JSON.stringify(available)).not.toContain("taxStatus");
 
   const selected = await op("tancommerceSetCheckoutShippingMethod", {
     token: owner,

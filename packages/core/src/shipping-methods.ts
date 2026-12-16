@@ -17,6 +17,7 @@ const shippingMethodDocumentSchema = z
     name: z.string().trim().min(1).max(256),
     zone: z.string().trim().min(1),
     type: shippingMethodTypeSchema,
+    taxStatus: z.enum(["taxable", "none"]).default("taxable"),
     order: z.int().nonnegative().safe().default(0),
     flatRateAmountMinor: z.int().nonnegative().safe().default(0),
     flatRateCostExpression: optionalShippingCostExpressionSchema,
@@ -64,6 +65,7 @@ export type ShippingMethodCandidate = {
   name: string;
   zoneId: string;
   type: z.infer<typeof shippingMethodTypeSchema>;
+  taxStatus: "taxable" | "none";
   order: number;
   flatRateAmountMinor?: number;
   flatRateCostExpression?: string;
@@ -99,6 +101,7 @@ function shippingMethodCandidateFromParsedDocument(
     name: doc.name,
     zoneId: doc.zone,
     type: doc.type,
+    taxStatus: doc.taxStatus,
     order: doc.order,
     ...(doc.type === "flat"
       ? {
