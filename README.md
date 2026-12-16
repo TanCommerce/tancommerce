@@ -12,6 +12,22 @@ TanCommerce is an independent commerce plugin for TanStack CMS. It builds on the
 
 > **Marketplace payments:** Multi-seller payment flows require explicit host configuration and provider-account verification. The Paystack and Flutterwave adapters have provider-specific release and verification requirements. Stripe test-mode results do not establish production settlement. See each provider guide for supported paths and remaining verification.
 
+## Get started
+
+To try the catalog locally, install Node.js 22.18 or newer, Git and pnpm, then run:
+
+```bash
+pnpm dlx @tancommerce/create@alpha my-store
+cd my-store
+node scripts/prepare-cms.mjs
+pnpm install
+pnpm run dev
+```
+
+Open the local URL printed by the development server. The generated app uses demo products, local PGlite storage and demo staff authentication. Follow its README for the pinned versions and the steps needed before hosting. For a Stripe checkout example, use `--checkout` when creating the app and follow the [create guide](packages/create/README.md#create-a-checkout-example).
+
+For an existing TanStack CMS app, follow the [core installation guide](packages/core/README.md#add-tancommerce-to-an-existing-cms-app). For questions or reproducible problems, use [GitHub Issues](https://github.com/TanCommerce/tancommerce/issues).
+
 ## The starter
 
 The local reference app combines a catalog, shopper checkout and the CMS admin. These screenshots use demo data. The hosted payment is in Stripe test mode, and guest recovery uses captured test mail; no live payment or email was sent. Click a screenshot to open it at full size.
@@ -85,7 +101,7 @@ In an existing app, add these plugins to your existing configuration and retain 
 
 ## Contributing
 
-We welcome contributors interested in commerce, TanStack CMS integrations, documentation, accessibility, testing and developer experience. Open an issue to discuss substantial changes before starting, or propose a focused pull request for a fix or improvement.
+We welcome contributors interested in commerce, TanStack CMS integrations, documentation, accessibility, testing and developer experience. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and pull request guidance.
 
 Read [RESUME.md](RESUME.md) for the architecture, upstream integration and contribution rules. Shared CMS improvements should stand on their own and benefit the upstream project. Keep shopper and staff identities separate, calculate prices on the server, and keep provider secrets out of CMS documents.
 

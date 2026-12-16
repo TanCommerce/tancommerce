@@ -108,9 +108,12 @@ function checkLink(file, link) {
 
 const patterns = [
   "README.md",
+  "CONTRIBUTING.md",
   "RESUME.md",
   "AGENTS.md",
   "packages/*/README.md",
+  "packages/starter/demo-deploy/README.md",
+  "packages/create/scripts/*readme.md",
   "docs/**/*.md",
   "docs-site/README.md",
 ];
