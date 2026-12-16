@@ -1,5 +1,13 @@
 # tancommerce
 
+## 0.1.0-alpha.7
+
+### Patch Changes
+
+- a262c40: Add destination-based tax rate selection for already-loaded trusted rate candidates.
+- fe6fe27: Persist validated tax-class, location, priority, compounding, and shipping eligibility fields for tax-rate configuration.
+- a85d374: Load validated published CMS tax-rate records into destination matcher candidates.
+
 ## 0.1.0-alpha.6
 
 ### Minor Changes
