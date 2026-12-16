@@ -2,10 +2,13 @@
 
 Flutterwave `PaymentProvider` for `tancommerce`.
 
-This package is currently workspace-only and is not published to npm. To work
-with it from a TanCommerce checkout, install the repository dependencies from
-the workspace root with `pnpm install`. External applications cannot install
-this package from npm yet.
+First follow the [core installation guide](../core/README.md#add-tancommerce-to-an-existing-cms-app), which builds the
+unpublished TanStack CMS peer packages locally and installs the compatible `tancommerce` alpha.
+Then install this adapter:
+
+```sh
+pnpm add @tancommerce/flutterwave@0.1.0-alpha.0
+```
 
 ```ts
 import "@tancommerce/flutterwave"; // registers on import (server runtime)
@@ -23,10 +26,12 @@ webhook handler and schedule and monitor event recovery.
 
 The local implementation is covered by 56 Flutterwave package tests and 8 focused core movement,
 event-recovery and webhook-intake tests; `vp check` passes. These tests use deterministic fixtures
-and do not establish provider compatibility. As of 2026-12-14, no v4 OAuth client ID or secret is
-configured in the feature checkout, so no v4 request has been made. Remaining provider acceptance
-is to verify the account-bound redirect and charge readback, authentic signed delivery and recovery,
-same-account seller ownership and sender funding, two exact fulfillment payouts with unknown-result
+and do not establish provider compatibility. The current versioned v4 API documentation has been
+reviewed for OAuth, direct orders, charge verification, transfers, webhooks and refunds. As of
+2026-12-16, no v4 OAuth client ID or secret or Flutterwave v4 sandbox account is available in the
+feature checkout, so no v4 request has been made. Remaining provider acceptance is to verify the
+account-bound redirect and charge readback, authentic signed delivery and recovery, same-account
+seller ownership and sender funding, two exact fulfillment payouts with unknown-result
 reconciliation, and refund recovery. Until that evidence is recorded, payment-time splits remain
 unsupported and seller transfers stay disabled by default.
 

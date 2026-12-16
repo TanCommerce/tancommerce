@@ -445,6 +445,14 @@ export {
 } from "./access.ts";
 
 export type { Money } from "./money.ts";
+export type {
+  LineTaxCalculation,
+  LineTaxRate,
+  RegularLineTaxCalculation,
+  SingleRateTaxCalculation,
+  TaxPriceBasis,
+} from "./tax.ts";
+export type { MatchedTaxRate, TaxDestination, TaxRateCandidate } from "./tax-rates.ts";
 export type { CheckoutOps } from "./cart.ts";
 export type { CheckoutRecoveryOps } from "./checkout-recovery-ops.ts";
 export {
@@ -459,6 +467,9 @@ export {
   sum,
   zero,
 } from "./money.ts";
+export { calculateLineTax, calculateRegularLineTax, calculateSingleRateTax } from "./tax.ts";
+export { matchShippingTaxRates, matchTaxRates } from "./tax-rates.ts";
+export { loadPublishedTaxRateCandidates } from "./tax-rates.server.ts";
 
 export type {
   Cart,

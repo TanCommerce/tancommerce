@@ -10,7 +10,7 @@ TanCommerce is an independent commerce plugin for TanStack CMS. It builds on the
 
 > **Prerelease:** Use the explicit `@alpha` dist-tag for the current prerelease. The npm `latest` tag is managed separately and may point to a different version. See each package README for its install path and released capabilities. TanCommerce is not an official TanStack product.
 
-> **Marketplace payments:** Multi-seller payment flows require explicit host configuration and provider-account verification. The Paystack and Flutterwave adapters are currently workspace-only and are not published to npm. Stripe test-mode results do not establish production settlement. See each provider guide for supported paths and remaining verification.
+> **Marketplace payments:** Multi-seller payment flows require explicit host configuration and provider-account verification. The Paystack and Flutterwave adapters have provider-specific release and verification requirements. Stripe test-mode results do not establish production settlement. See each provider guide for supported paths and remaining verification.
 
 ## The starter
 

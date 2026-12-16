@@ -91,7 +91,7 @@ Core also exports `calculateSingleRateTax` for one non-compound rate in basis po
 
 - [`@tancommerce/create`](https://github.com/TanCommerce/tancommerce/tree/main/packages/create) scaffolds a catalog storefront or checkout example.
 - [`@tancommerce/min-max-quantity`](https://github.com/TanCommerce/tancommerce/tree/main/packages/min-max-quantity) adds optional product and variant quantity rules. Install compatible `@alpha` versions of the core and extension.
-- [Paystack](https://github.com/TanCommerce/tancommerce/tree/main/packages/paystack) and [Flutterwave](https://github.com/TanCommerce/tancommerce/tree/main/packages/flutterwave) adapters are workspace-only and not published to npm. Provider availability and marketplace capabilities depend on the integration and account configuration. See each provider guide's status and limitations before enabling it.
+- [Paystack](https://github.com/TanCommerce/tancommerce/tree/main/packages/paystack) and [Flutterwave](https://github.com/TanCommerce/tancommerce/tree/main/packages/flutterwave) adapters have provider-specific configuration and verification requirements. See their guides before enabling them.
 
 TanCommerce owns commerce rules and server-side checkout behavior. The host owns authentication, storage provisioning, route placement, and deployment. For CMS-native integration examples, see the [TanStack CMS ecommerce starter](https://github.com/TanStack/cms/tree/main/starters/ecommerce-storefront) and [CMS architecture seams](https://github.com/TanStack/cms/blob/main/docs/architecture/seams.md).
 
@@ -100,3 +100,5 @@ TanCommerce owns commerce rules and server-side checkout behavior. The host owns
 Use `tancommerce@alpha` to install the current prerelease. The npm `latest` dist-tag can point to any published version, including a prerelease, but this project currently manages it separately. Untagged installs follow `latest`, so use the explicit tag when you want the prerelease channel. Install matching core and extension versions.
 
 See the [changelog](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/CHANGELOG.md) for release-specific capabilities and migration notes. The [repository](https://github.com/TanCommerce/tancommerce) contains source, examples, and issue tracking.
+
+For detailed workspace API and marketplace guidance, see the [commerce reference](https://github.com/TanCommerce/tancommerce/blob/main/docs/commerce-reference.md). Check release notes before relying on workspace behavior in a published package.

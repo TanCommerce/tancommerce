@@ -1,6 +1,6 @@
 {
   "name": "tancommerce",
-  "version": "0.1.0-alpha.5",
+  "version": "0.1.0-alpha.7",
   "description": "Commerce plugin for TanStack CMS with a product catalog, carts, inventory, orders, and Stripe-first server checkout.",
   "keywords": [
     "commerce",

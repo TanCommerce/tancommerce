@@ -1,5 +1,26 @@
 # tancommerce
 
+## 0.1.0-alpha.7
+
+### Patch Changes
+
+- a262c40: Add destination-based tax rate selection for already-loaded trusted rate candidates.
+- fe6fe27: Persist validated tax-class, location, priority, compounding, and shipping eligibility fields for tax-rate configuration.
+- a85d374: Load validated published CMS tax-rate records into destination matcher candidates.
+
+## 0.1.0-alpha.6
+
+### Minor Changes
+
+- 59e4b36: Publish the experimental multi-vendor payment APIs in a compatible alpha set. Marketplace payment and seller capabilities remain gated by account-specific provider evidence.
+
+### Patch Changes
+
+- 313538c: Add a single-rate tax arithmetic helper for line prices in integer minor units.
+- f27ecda: Add inclusive and exclusive arithmetic for multiple regular tax rates on one line.
+- abe9de3: Run payment event, inventory, marketplace refund, fulfillment, and seller transfer race checks against PostgreSQL in CI.
+- 903294d: Add inclusive and exclusive line arithmetic for ordered regular and compound tax rates.
+
 ## 0.1.0-alpha.5
 
 ### Minor Changes

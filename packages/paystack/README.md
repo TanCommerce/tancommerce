@@ -2,10 +2,13 @@
 
 Paystack `PaymentProvider` for `tancommerce`.
 
-This package is currently workspace-only and is not published to npm. To work
-with it from a TanCommerce checkout, install the repository dependencies from
-the workspace root with `pnpm install`. External applications cannot install
-this package from npm yet.
+First follow the [core installation guide](../core/README.md#add-tancommerce-to-an-existing-cms-app), which builds the
+unpublished TanStack CMS peer packages locally and installs the compatible `tancommerce` alpha.
+Then install this adapter:
+
+```sh
+pnpm add @tancommerce/paystack@0.1.0-alpha.0
+```
 
 ```ts
 import "@tancommerce/paystack"; // registers on import (server runtime)

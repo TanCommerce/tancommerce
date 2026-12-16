@@ -7,5 +7,5 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": ["@tancommerce/starter", "@tancommerce/paystack", "@tancommerce/flutterwave"]
+  "ignore": ["@tancommerce/starter"]
 }
