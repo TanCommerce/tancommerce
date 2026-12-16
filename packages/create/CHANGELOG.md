@@ -1,5 +1,11 @@
 # @tancommerce/create
 
+## 0.1.0-alpha.5
+
+### Patch Changes
+
+- 62265b0: Improve npm-facing package descriptions and setup guidance.
+
 ## 0.1.0-alpha.4
 
 ### Minor Changes
