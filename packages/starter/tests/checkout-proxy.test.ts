@@ -1,9 +1,9 @@
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { calculateCheckoutTax } from "tancommerce";
-import { addToCart } from "../src/checkout-host.ts";
+import { addToCart, setCheckoutDestination } from "../src/checkout-host.ts";
 import {
   cmsOperation,
   createCart,
@@ -73,6 +73,42 @@ it("adds an item through a proxy using the public storefront origin", async () =
   );
   expect(response.status).toBe(303);
   expect(response.headers.get("set-cookie")).toContain("; Secure");
+}, 30_000);
+
+it("saves the private shopper destination through the same-origin CMS operation", async () => {
+  const cookie = await createCart();
+  const destination = {
+    country: "US",
+    region: "CA",
+    postcode: "94103",
+    city: "San Francisco",
+  };
+  const resolveCheckoutAdjustments = vi.fn(() => ({ shipping: 0, discount: 0, tax: 0 }));
+  setCheckoutAdjustmentsResolver(resolveCheckoutAdjustments);
+  const response = await setCheckoutDestination(
+    new Request(origin + "/checkout/destination", {
+      method: "POST",
+      headers: { origin, cookie, "content-type": "application/json" },
+    }),
+    destination,
+  );
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ result: { checkoutDestination: destination } });
+
+  const quote = await cmsOperation("tancommerceGetCheckoutQuote", {}, cookie);
+  expect(quote.status).toBe(200);
+  expect(resolveCheckoutAdjustments).toHaveBeenLastCalledWith(
+    expect.objectContaining({ checkoutDestination: destination }),
+  );
+
+  const rejected = await setCheckoutDestination(
+    new Request(origin + "/checkout/destination", {
+      method: "POST",
+      headers: { origin: "https://untrusted.example", cookie, "content-type": "application/json" },
+    }),
+    { country: "GB" },
+  );
+  expect(rejected.status).toBe(403);
 }, 30_000);
 
 it("allows the public origin to reach CMS checkout operations behind the proxy", async () => {

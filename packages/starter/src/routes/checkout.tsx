@@ -3,9 +3,10 @@ import { Card, CardContent } from "../components/ui/card.tsx";
 import { Button } from "../components/ui/button.tsx";
 import "./storefront.css";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, useServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { useRef, useState } from "react";
+import type { FormEvent } from "react";
 import { formatMoney } from "tancommerce/money";
 import { z } from "zod";
 import {
@@ -15,13 +16,29 @@ import {
   readCheckoutBookmark,
   saveCheckoutBookmark,
 } from "../checkout-client.ts";
-import { cmsCheckoutRequest } from "../checkout-host.ts";
+import { cmsCheckoutRequest, setCheckoutDestination } from "../checkout-host.ts";
 import { CartAction } from "./cart-actions.tsx";
 import { ProductImage } from "../product-image.tsx";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "../components/ui/field.tsx";
 import { Input } from "../components/ui/input.tsx";
 
 const amount = z.int().nonnegative();
+const checkoutDestination = z
+  .strictObject({
+    country: z
+      .string()
+      .trim()
+      .regex(/^[a-zA-Z]{2}$/),
+    region: z.string().trim().max(128).optional(),
+    postcode: z.string().trim().max(32).optional(),
+    city: z.string().trim().max(128).optional(),
+  })
+  .transform(({ country, region, postcode, city }) => ({
+    country: country.toUpperCase(),
+    ...(region ? { region } : null),
+    ...(postcode ? { postcode } : null),
+    ...(city ? { city } : null),
+  }));
 const quote = z.object({
   version: z.string(),
   currency: z.string(),
@@ -48,6 +65,21 @@ const quote = z.object({
     }),
   ),
 });
+const saveCheckoutDestination = createServerFn({ method: "POST" })
+  .validator(z.strictObject({ destination: checkoutDestination.nullable() }))
+  .handler(async ({ data }) => {
+    const response = await setCheckoutDestination(getRequest(), data.destination);
+    const body: unknown = await response.json();
+    if (!response.ok) {
+      const message = z.object({ error: z.object({ message: z.string() }) }).safeParse(body).data
+        ?.error.message;
+      throw new Error(message ?? "The checkout destination could not be updated.");
+    }
+    if (!z.object({ result: z.unknown() }).safeParse(body).success) {
+      throw new Error("The checkout destination could not be confirmed.");
+    }
+    return { updated: true };
+  });
 const availableProvider = z.object({
   id: z.string(),
   label: z.string(),
@@ -72,6 +104,20 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
   if (!result) {
     return null;
   }
+  const checkoutDestinationInputEnabled =
+    process.env.TANCOMMERCE_CHECKOUT_DESTINATION_INPUT === "true";
+  let savedDestination: z.infer<typeof checkoutDestination> | undefined;
+  if (checkoutDestinationInputEnabled) {
+    const cartResponse = await cmsCheckoutRequest(getRequest(), "tancommerceGetCart", {});
+    if (cartResponse.ok) {
+      const cartBody: unknown = await cartResponse.json();
+      savedDestination = z
+        .object({
+          result: z.object({ checkoutDestination: checkoutDestination.optional() }),
+        })
+        .safeParse(cartBody).data?.result.checkoutDestination;
+    }
+  }
   const { readCatalog } = await import("tancommerce/catalog");
   const products = await readCatalog();
   const productDetails = new Map(
@@ -83,6 +129,8 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
   );
   return {
     ...result,
+    checkoutDestinationInputEnabled,
+    ...(savedDestination ? { checkoutDestination: savedDestination } : null),
     items: result.items.map((item) => ({
       ...item,
       title: productDetails.get(item.variantId)?.title ?? item.variantId,
@@ -101,9 +149,13 @@ export const Route = createFileRoute("/checkout")({
 function Checkout() {
   const review = Route.useLoaderData();
   const router = useRouter();
+  const saveDestination = useServerFn(saveCheckoutDestination);
+  const initialDestination =
+    review && "couponUnavailable" in review ? undefined : review?.checkoutDestination;
   const retry = useRef<ReturnType<typeof readCheckoutBookmark>>(undefined);
   const [busy, setBusy] = useState(false);
   const [couponBusy, setCouponBusy] = useState(false);
+  const [destinationBusy, setDestinationBusy] = useState(false);
   const [couponCode, setCouponCode] = useState(
     review && "couponUnavailable" in review ? "" : (review?.coupon?.code ?? ""),
   );
@@ -114,6 +166,13 @@ function Checkout() {
     Array<z.infer<typeof availableProvider>>
   >([]);
   const [selectedProvider, setSelectedProvider] = useState("");
+  const [destinationCountry, setDestinationCountry] = useState(initialDestination?.country ?? "");
+  const [destinationRegion, setDestinationRegion] = useState(initialDestination?.region ?? "");
+  const [destinationPostcode, setDestinationPostcode] = useState(
+    initialDestination?.postcode ?? "",
+  );
+  const [destinationCity, setDestinationCity] = useState(initialDestination?.city ?? "");
+  const [hasSavedDestination, setHasSavedDestination] = useState(Boolean(initialDestination));
   if (!review || "couponUnavailable" in review) {
     const couponUnavailable = Boolean(review);
     return (
@@ -184,6 +243,42 @@ function Checkout() {
     } finally {
       setCouponBusy(false);
     }
+  }
+  async function updateCheckoutDestination(
+    destination: z.infer<typeof checkoutDestination> | null,
+  ) {
+    setDestinationBusy(true);
+    setNotice("");
+    try {
+      await saveDestination({ data: { destination } });
+      setHasSavedDestination(Boolean(destination));
+      setNotice(
+        destination
+          ? "Checkout destination saved. Your totals have been refreshed."
+          : "Checkout destination cleared. Your totals have been refreshed.",
+      );
+      await router.invalidate();
+    } catch (error) {
+      setNotice(
+        error instanceof Error ? error.message : "Checkout destination could not be saved.",
+      );
+    } finally {
+      setDestinationBusy(false);
+    }
+  }
+  function submitCheckoutDestination(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const parsed = checkoutDestination.safeParse({
+      country: destinationCountry,
+      region: destinationRegion,
+      postcode: destinationPostcode,
+      city: destinationCity,
+    });
+    if (!parsed.success) {
+      setNotice("Enter a two-letter country code to update your checkout destination.");
+      return;
+    }
+    void updateCheckoutDestination(parsed.data);
   }
   async function submit() {
     if (!review || "couponUnavailable" in review) {
@@ -375,6 +470,89 @@ function Checkout() {
                 )}
               </div>
             </section>
+            {review.checkoutDestinationInputEnabled && (
+              <section
+                aria-labelledby="checkout-destination-heading"
+                className="flex flex-col gap-3 border-t border-border pt-4"
+              >
+                <h2 id="checkout-destination-heading" className="m-0 text-lg font-semibold">
+                  Checkout destination
+                </h2>
+                <p className="m-0 text-sm text-muted-foreground">
+                  Enter a country and optional location details. Store policy determines whether
+                  these details affect shipping or tax. This is not a full billing or delivery
+                  address.
+                </p>
+                <form className="flex flex-col gap-3" onSubmit={submitCheckoutDestination}>
+                  <FieldGroup>
+                    <Field>
+                      <FieldLabel htmlFor="checkout-destination-country">Country code</FieldLabel>
+                      <Input
+                        id="checkout-destination-country"
+                        name="country"
+                        autoComplete="country"
+                        maxLength={2}
+                        required
+                        value={destinationCountry}
+                        onChange={(event) => setDestinationCountry(event.currentTarget.value)}
+                        aria-describedby="checkout-destination-country-help"
+                      />
+                      <FieldDescription id="checkout-destination-country-help">
+                        Use a two-letter country code, such as US or GB.
+                      </FieldDescription>
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="checkout-destination-region">Region or state</FieldLabel>
+                      <Input
+                        id="checkout-destination-region"
+                        name="region"
+                        autoComplete="address-level1"
+                        maxLength={128}
+                        value={destinationRegion}
+                        onChange={(event) => setDestinationRegion(event.currentTarget.value)}
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="checkout-destination-postcode">Postal code</FieldLabel>
+                      <Input
+                        id="checkout-destination-postcode"
+                        name="postcode"
+                        autoComplete="postal-code"
+                        maxLength={32}
+                        value={destinationPostcode}
+                        onChange={(event) => setDestinationPostcode(event.currentTarget.value)}
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="checkout-destination-city">City or town</FieldLabel>
+                      <Input
+                        id="checkout-destination-city"
+                        name="city"
+                        autoComplete="address-level2"
+                        maxLength={128}
+                        value={destinationCity}
+                        onChange={(event) => setDestinationCity(event.currentTarget.value)}
+                      />
+                    </Field>
+                  </FieldGroup>
+                  <div className="flex flex-wrap gap-3">
+                    <Button type="submit" variant="outline" disabled={destinationBusy || busy}>
+                      {destinationBusy ? "Updating…" : "Update destination"}
+                    </Button>
+                    {hasSavedDestination && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={destinationBusy || busy}
+                        onClick={() => void updateCheckoutDestination(null)}
+                      >
+                        Clear destination
+                      </Button>
+                    )}
+                  </div>
+                </form>
+              </section>
+            )}
             <dl className="m-0 grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 border-t border-border pt-4 [&_dd]:m-0 [&_dd]:text-right">
               <dt>Subtotal</dt>
               <dd>{money(review.subtotal)}</dd>
