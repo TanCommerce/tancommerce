@@ -148,7 +148,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16-bookworm
+        # Docker Official Images mirror avoids Docker Hub pull limits on hosted runners.
+        image: public.ecr.aws/docker/library/postgres:16-bookworm
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: quantity-test

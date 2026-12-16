@@ -77,8 +77,10 @@ checkout. A quote with configured methods cannot be confirmed until a method is 
 provides `resolveCheckoutAdjustments`, it receives the saved `shippingMethodId` and must return that
 same ID with the server-derived adjustments. Without a resolver, core calculates configured flat
 rates directly. The starter does not yet select conditional free, pickup, or weight methods, and it
-does not provide shipping-zone or rate administration, carrier quotes, shipping-class formulas, or
-tax settings administration. Hosts can build those flows using the CMS operation and resolver.
+does not provide shipping-zone or rate administration, carrier quotes, shipping-class cost formulas,
+or tax settings administration. Core applies configured fixed shipping-class costs to the quoted
+flat rate. Hosts can build richer rate administration and dynamic carrier flows using the CMS
+operation and resolver.
 When the checkout definition includes coupons, shoppers can apply or remove a server-validated code
 on the review page. The quote and eventual paid order retain the accepted discount. The current
 scope supports percent, fixed-product, and fixed-cart discounts with included and excluded

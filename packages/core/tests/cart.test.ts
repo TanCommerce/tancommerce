@@ -372,6 +372,121 @@ it("prices a selected flat rate from server configuration when no host resolver 
   });
 }, 20_000);
 
+it("prices configured shipping classes per class or per order from current catalog data", async () => {
+  await commitDocument("shipping_class", "small", {
+    name: "Small",
+    slug: "small",
+    published: false,
+  });
+  await commitDocument("shipping_class", "heavy", {
+    name: "Heavy",
+    slug: "heavy",
+    published: false,
+  });
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    shippingClass: "heavy",
+    published: true,
+  });
+  await commitDocument("product", "plain", { title: "Plain product", published: true });
+  await commitDocument("product", "digital", {
+    title: "Digital product",
+    productType: "digital",
+    shippingClass: "heavy",
+    published: true,
+  });
+  await writeVariant("sand", { shippingClass: "small" });
+  await writeVariant("plain", { product: "plain" });
+  await writeVariant("digital", { product: "digital" });
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  expect((await setItem(owner, "slate", 1)).status).toBe(200);
+  expect((await setItem(owner, "plain", 1)).status).toBe(200);
+  expect((await setItem(owner, "digital", 1)).status).toBe(200);
+
+  await commitDocument("shipping_zone", "united-states", {
+    name: "United States",
+    order: 0,
+    locations: [{ type: "country", countryCode: "US" }],
+    postcodes: [],
+    published: false,
+  });
+  const method = {
+    name: "Class-aware delivery",
+    zone: "united-states",
+    type: "flat",
+    order: 0,
+    flatRateAmountMinor: 500,
+    flatRateNoClassAmountMinor: 200,
+    flatRateClassCalculation: "class",
+    flatRateClassCosts: [
+      { shippingClassId: "small", amountMinor: 100 },
+      { shippingClassId: "heavy", amountMinor: 1000 },
+    ],
+    flatRateCurrency: "USD",
+    enabled: true,
+    published: false,
+  };
+  await commitDocument("shipping_method", "class-rate", method);
+  await op("tancommerceSetCheckoutDestination", {
+    token: owner,
+    method: "POST",
+    input: { destination: { country: "US" } },
+  });
+  setCheckoutAdjustmentResolverEnabled(false);
+
+  const available = await (await quote(owner)).json();
+  expect(available).toMatchObject({
+    result: {
+      shippingMethodRequired: true,
+      shippingMethods: [
+        { id: "class-rate", name: "Class-aware delivery", amount: 1800, currency: "USD" },
+      ],
+    },
+  });
+
+  const selected = await op("tancommerceSetCheckoutShippingMethod", {
+    token: owner,
+    method: "POST",
+    input: { shippingMethodId: "class-rate" },
+  });
+  expect(selected.status).toBe(200);
+  const perClass = await (await quote(owner)).json();
+  expect(perClass).toMatchObject({
+    result: { adjustments: { shipping: 1800 }, payableAmount: 11_000 },
+  });
+
+  await commitDocument("shipping_method", "class-rate", {
+    ...method,
+    flatRateClassCalculation: "order",
+  });
+  const perOrder = await (await quote(owner)).json();
+  expect(perOrder).toMatchObject({
+    result: {
+      shippingMethods: [
+        { id: "class-rate", name: "Class-aware delivery", amount: 1500, currency: "USD" },
+      ],
+      adjustments: { shipping: 1500 },
+      payableAmount: 10_700,
+    },
+  });
+
+  setCheckoutAdjustmentResolverEnabled(true);
+  setAdjustments({ shipping: 1499, discount: 0, tax: 0, shippingMethodId: "class-rate" });
+  const invalidHostRate = await quote(owner);
+  expect(invalidHostRate.status).toBe(409);
+  expect(await invalidHostRate.json()).toMatchObject({
+    error: { details: { reason: "SHIPPING_METHOD_UNAVAILABLE" } },
+  });
+
+  setCheckoutAdjustmentResolverEnabled(false);
+  await (await getStorage()).deleteDocument("shipping_class", "heavy");
+  const missingClass = await quote(owner);
+  expect(missingClass.status).toBe(409);
+  expect(await missingClass.json()).toMatchObject({
+    error: { details: { reason: "SHIPPING_METHOD_UNAVAILABLE" } },
+  });
+}, 20_000);
+
 it("fails closed and lets the owner clear a saved choice when host pricing stops resolving it", async () => {
   expect((await setItem(owner, "sand", 1)).status).toBe(200);
   await commitDocument("shipping_zone", "united-states", {

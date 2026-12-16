@@ -122,6 +122,7 @@ it("saves a shopper-selected configured flat rate and keeps payment blocked unti
 
   const payment = screen.getByRole("button", { name: "Continue to secure payment" });
   expect(payment).toHaveProperty("disabled", true);
+  expect(screen.getByText("$8.50")).toBeTruthy();
   fireEvent.click(screen.getByRole("radio", { name: /Standard delivery/ }));
   await waitFor(() =>
     expect(screen.getByRole("status").textContent).toContain("Shipping method saved"),

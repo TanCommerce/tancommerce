@@ -4,7 +4,11 @@ import { getStorage } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { cartId, loadCatalogSelection, readOwnedCart } from "./cart-store.ts";
-import { catalogCurrencies, shippingMethodCollection } from "./collections/index.ts";
+import {
+  catalogCurrencies,
+  shippingClassCollection,
+  shippingMethodCollection,
+} from "./collections/index.ts";
 import type { CheckoutQuote, MarketplaceCheckoutConfig, StripeCheckoutOptions } from "./types.ts";
 import type { CommerceValidationExtension } from "./types.ts";
 import { validateCommerce } from "./validation.ts";
@@ -16,6 +20,11 @@ import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
 import { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
 import { loadShippingMethodsForZone } from "./shipping-methods.ts";
+import {
+  calculateFlatRateShippingAmount,
+  flatRateShippingClassSettingsSchema,
+  shippingClassCostSchema,
+} from "./shipping-class-cost.ts";
 
 const safeMinorAmountSchema = z.int().nonnegative().safe();
 const checkoutTaxRateAmountSchema = z.strictObject({
@@ -70,9 +79,27 @@ const selectedShippingMethodSchema = z
     enabled: z.boolean().default(true),
     flatRateAmountMinor: safeMinorAmountSchema.default(0),
     flatRateCurrency: z.enum(catalogCurrencies).optional(),
+    flatRateNoClassAmountMinor: safeMinorAmountSchema.default(0),
+    flatRateClassCalculation: z.enum(["class", "order"]).default("class"),
+    flatRateClassCosts: z.array(shippingClassCostSchema).default([]),
   })
   .superRefine((method, context) => {
-    if (method.type === "flat" && method.flatRateAmountMinor > 0 && !method.flatRateCurrency) {
+    const classSettings = flatRateShippingClassSettingsSchema.safeParse({
+      flatRateAmountMinor: method.flatRateAmountMinor,
+      flatRateNoClassAmountMinor: method.flatRateNoClassAmountMinor,
+      flatRateClassCalculation: method.flatRateClassCalculation,
+      flatRateClassCosts: method.flatRateClassCosts,
+    });
+    if (!classSettings.success) {
+      for (const issue of classSettings.error.issues) {
+        context.addIssue({ code: "custom", path: issue.path, message: issue.message });
+      }
+    }
+    const hasConfiguredCost =
+      method.flatRateAmountMinor > 0 ||
+      method.flatRateNoClassAmountMinor > 0 ||
+      method.flatRateClassCosts.some(({ amountMinor }) => amountMinor > 0);
+    if (method.type === "flat" && hasConfiguredCost && !method.flatRateCurrency) {
       context.addIssue({
         code: "custom",
         path: ["flatRateCurrency"],
@@ -87,6 +114,17 @@ function unavailableShippingSelection() {
     "CONFLICT",
     { reason: "SHIPPING_METHOD_UNAVAILABLE" },
   );
+}
+
+async function assertKnownShippingClasses(storage: StorageOps, shippingClassIds: Array<string>) {
+  for (const shippingClassId of new Set(shippingClassIds)) {
+    const record = await storage.getDocument(shippingClassCollection.name, shippingClassId);
+    if (!record || record.deletedAt) {
+      throw new CmsError("A product shipping class is no longer available.", "CONFLICT", {
+        reason: "SHIPPING_CLASS_UNAVAILABLE",
+      });
+    }
+  }
 }
 
 export type CheckoutPricing = {
@@ -265,11 +303,17 @@ export async function priceCheckoutCart(
     ...item,
     lineSubtotal: item.unitAmount * item.quantity,
   }));
-  const adjustmentItems = selections.map(({ item, taxProfile }) => ({
-    ...item,
-    lineSubtotal: item.unitAmount * item.quantity,
-    ...taxProfile,
-  }));
+  const shippingClassIds = selections
+    .filter(({ requiresShipping }) => requiresShipping)
+    .map(({ shippingClassId }) => shippingClassId);
+  const adjustmentItems = selections.map(
+    ({ item, taxProfile, shippingClassId, requiresShipping }) => ({
+      ...item,
+      lineSubtotal: item.unitAmount * item.quantity,
+      ...taxProfile,
+      ...(requiresShipping && shippingClassId ? { shippingClassId } : null),
+    }),
+  );
   const currency = items[0]?.currency;
   if (!currency) {
     throw new CmsError("Add an item before starting checkout.", "CONFLICT");
@@ -393,13 +437,47 @@ export async function priceCheckoutCart(
     adjustments = { ...adjustments, discount: coupon.discount };
   }
   let shippingMethodRequired = false;
-  if (cart.checkoutDestination && !cart.shippingMethodId) {
+  let shippingMethods: NonNullable<CheckoutQuote["shippingMethods"]> = [];
+  let unsupportedShippingMethodCount = 0;
+  if (cart.checkoutDestination) {
     try {
       const storage = transaction ?? (await getStorage());
       const zones = await loadShippingZones(storage);
       const zone = resolveShippingZone({ zones, destination: cart.checkoutDestination });
       const methods = zone ? await loadShippingMethodsForZone(zone.id, storage) : [];
-      shippingMethodRequired = methods.length > 0;
+      shippingMethodRequired = !cart.shippingMethodId && methods.length > 0;
+      const flatRates = methods.filter(
+        (method) =>
+          method.type === "flat" &&
+          (!method.flatRateCurrency || method.flatRateCurrency === currency),
+      );
+      unsupportedShippingMethodCount = methods.length - flatRates.length;
+      if (flatRates.length > 0) {
+        await assertKnownShippingClasses(
+          storage,
+          shippingClassIds.flatMap((shippingClassId) => (shippingClassId ? [shippingClassId] : [])),
+        );
+      }
+      shippingMethods = flatRates.map((method) => {
+        const amount = calculateFlatRateShippingAmount(
+          {
+            flatRateAmountMinor: method.flatRateAmountMinor ?? 0,
+            flatRateNoClassAmountMinor: method.flatRateNoClassAmountMinor ?? 0,
+            flatRateClassCalculation: method.flatRateClassCalculation ?? "class",
+            flatRateClassCosts: method.flatRateClassCosts ?? [],
+          },
+          shippingClassIds,
+        );
+        if (amount === null) {
+          throw unavailableShippingSelection();
+        }
+        return {
+          id: method.id,
+          name: method.name,
+          amount,
+          currency: method.flatRateCurrency ?? currency,
+        };
+      });
     } catch {
       throw unavailableShippingSelection();
     }
@@ -465,9 +543,25 @@ export async function priceCheckoutCart(
       if (method.data.flatRateCurrency && method.data.flatRateCurrency !== currency) {
         throw unavailableShippingSelection();
       }
+      await assertKnownShippingClasses(
+        storage,
+        shippingClassIds.flatMap((shippingClassId) => (shippingClassId ? [shippingClassId] : [])),
+      );
+      const flatRateAmount = calculateFlatRateShippingAmount(
+        {
+          flatRateAmountMinor: method.data.flatRateAmountMinor,
+          flatRateNoClassAmountMinor: method.data.flatRateNoClassAmountMinor,
+          flatRateClassCalculation: method.data.flatRateClassCalculation,
+          flatRateClassCosts: method.data.flatRateClassCosts,
+        },
+        shippingClassIds,
+      );
+      if (flatRateAmount === null) {
+        throw unavailableShippingSelection();
+      }
       if (!resolveAdjustments) {
-        adjustments = { ...adjustments, shipping: method.data.flatRateAmountMinor };
-      } else if (adjustments.shipping !== method.data.flatRateAmountMinor) {
+        adjustments = { ...adjustments, shipping: flatRateAmount };
+      } else if (adjustments.shipping !== flatRateAmount) {
         throw unavailableShippingSelection();
       }
     } else if (!resolveAdjustments && method.data.type !== "free") {
@@ -588,6 +682,8 @@ export async function priceCheckoutCart(
         payableAmount,
         ...(freeShippingThreshold ? [freeShippingThreshold] : []),
         ...(shippingMethodRevision ? [shippingMethodRevision] : []),
+        shippingMethods,
+        unsupportedShippingMethodCount,
         ...(coupon ? [coupon, selections.map(({ productCategoryIds }) => productCategoryIds)] : []),
         selections.map(({ inventory }) => inventory === null),
         validationVersions,
@@ -605,6 +701,7 @@ export async function priceCheckoutCart(
       adjustments,
       payableAmount,
       ...(shippingMethodRequired ? { shippingMethodRequired: true } : null),
+      ...(cart.checkoutDestination ? { shippingMethods, unsupportedShippingMethodCount } : null),
       ...(coupon ? { coupon } : null),
     },
     inventory: new Map(selections.map(({ item, inventory }) => [item.variantId, inventory])),

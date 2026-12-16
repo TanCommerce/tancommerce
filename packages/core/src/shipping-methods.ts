@@ -3,6 +3,11 @@ import { getStorage } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { catalogCurrencies, shippingMethodCollection } from "./collections/index.ts";
+import {
+  flatRateShippingClassSettingsSchema,
+  shippingClassCostSchema,
+} from "./shipping-class-cost.ts";
+import type { ShippingClassCost } from "./shipping-class-cost.ts";
 
 const shippingMethodTypeSchema = z.enum(["flat", "free", "pickup", "weight"]);
 
@@ -14,10 +19,28 @@ const shippingMethodDocumentSchema = z
     order: z.int().nonnegative().safe().default(0),
     flatRateAmountMinor: z.int().nonnegative().safe().default(0),
     flatRateCurrency: z.enum(catalogCurrencies).optional(),
+    flatRateNoClassAmountMinor: z.int().nonnegative().safe().default(0),
+    flatRateClassCalculation: z.enum(["class", "order"]).default("class"),
+    flatRateClassCosts: z.array(shippingClassCostSchema).default([]),
     enabled: z.boolean().default(true),
   })
   .superRefine((method, context) => {
-    if (method.type === "flat" && method.flatRateAmountMinor > 0 && !method.flatRateCurrency) {
+    const classSettings = flatRateShippingClassSettingsSchema.safeParse({
+      flatRateAmountMinor: method.flatRateAmountMinor,
+      flatRateNoClassAmountMinor: method.flatRateNoClassAmountMinor,
+      flatRateClassCalculation: method.flatRateClassCalculation,
+      flatRateClassCosts: method.flatRateClassCosts,
+    });
+    if (!classSettings.success) {
+      for (const issue of classSettings.error.issues) {
+        context.addIssue({ code: "custom", path: issue.path, message: issue.message });
+      }
+    }
+    const hasConfiguredCost =
+      method.flatRateAmountMinor > 0 ||
+      method.flatRateNoClassAmountMinor > 0 ||
+      method.flatRateClassCosts.some(({ amountMinor }) => amountMinor > 0);
+    if (method.type === "flat" && hasConfiguredCost && !method.flatRateCurrency) {
       context.addIssue({
         code: "custom",
         path: ["flatRateCurrency"],
@@ -35,6 +58,9 @@ export type ShippingMethodCandidate = {
   order: number;
   flatRateAmountMinor?: number;
   flatRateCurrency?: string;
+  flatRateNoClassAmountMinor?: number;
+  flatRateClassCalculation?: "class" | "order";
+  flatRateClassCosts?: Array<ShippingClassCost>;
 };
 
 function invalidShippingMethodConfiguration() {
@@ -67,6 +93,15 @@ function shippingMethodCandidateFromParsedDocument(
       ? {
           flatRateAmountMinor: doc.flatRateAmountMinor,
           ...(doc.flatRateCurrency ? { flatRateCurrency: doc.flatRateCurrency } : null),
+          ...(doc.flatRateNoClassAmountMinor
+            ? { flatRateNoClassAmountMinor: doc.flatRateNoClassAmountMinor }
+            : null),
+          ...(doc.flatRateClassCalculation !== "class"
+            ? { flatRateClassCalculation: doc.flatRateClassCalculation }
+            : null),
+          ...(doc.flatRateClassCosts.length > 0
+            ? { flatRateClassCosts: doc.flatRateClassCosts }
+            : null),
         }
       : null),
   };

@@ -18,6 +18,7 @@ it("registers the catalog through the upstream definition and runtime APIs", () 
     "product_tag",
     "product",
     "product_variant",
+    "shipping_class",
     "tax_class",
   ]);
   expect(
