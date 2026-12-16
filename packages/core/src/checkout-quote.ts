@@ -94,6 +94,11 @@ export async function priceCheckoutCart(
     ...item,
     lineSubtotal: item.unitAmount * item.quantity,
   }));
+  const adjustmentItems = selections.map(({ item, taxProfile }) => ({
+    ...item,
+    lineSubtotal: item.unitAmount * item.quantity,
+    ...taxProfile,
+  }));
   const currency = items[0]?.currency;
   if (!currency) {
     throw new CmsError("Add an item before starting checkout.", "CONFLICT");
@@ -148,7 +153,7 @@ export async function priceCheckoutCart(
   const computed = resolveAdjustments
     ? await resolveAdjustments({
         request,
-        items: items.map((item) => ({ ...item })),
+        items: adjustmentItems.map((item) => ({ ...item })),
         currency,
         subtotal,
         ...(coupon ? { coupon } : null),
@@ -298,6 +303,7 @@ export async function priceCheckoutCart(
         owner,
         cart.revision,
         items,
+        adjustmentItems,
         adjustments,
         payableAmount,
         ...(freeShippingThreshold ? [freeShippingThreshold] : []),

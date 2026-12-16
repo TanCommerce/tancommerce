@@ -5,13 +5,14 @@ import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, getAs, isCmsError, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { parseCatalogVariant } from "./catalog-variant.ts";
+import { isCanonicalTaxClass } from "./tax-class.ts";
 import {
   cartCollection,
   catalogCurrencies,
   productCollection,
   productVariantCollection,
 } from "./collections/index.ts";
-import type { Cart, CartItem } from "./types.ts";
+import type { Cart, CartItem, ProductTaxStatus } from "./types.ts";
 
 const context = systemContext("access the cart of a verified TanCommerce shopper");
 const cartItemsSchema = z.array(
@@ -23,6 +24,10 @@ const cartItemsSchema = z.array(
     currency: z.enum(catalogCurrencies),
   }),
 );
+const productTaxProfileSchema = z.object({
+  taxStatus: z.enum(["taxable", "shipping", "none"]).default("taxable"),
+  taxClass: z.string().default("").refine(isCanonicalTaxClass),
+});
 
 export function cartId(name: string, owner: string) {
   return `cart-${createHash("sha256")
@@ -71,6 +76,7 @@ export async function loadCatalogSelection(
   quantity: number,
 ): Promise<{
   item: CartItem;
+  taxProfile: { taxStatus: ProductTaxStatus; taxClass: string };
   inventory: number | null;
   productCategoryIds: Array<string>;
 }> {
@@ -112,6 +118,13 @@ export async function loadCatalogSelection(
   if (!productCategoryIds.success) {
     throw new CmsError("Product eligibility could not be read.", "INTERNAL");
   }
+  const taxProfile = productTaxProfileSchema.safeParse({
+    taxStatus: product.doc.taxStatus,
+    taxClass: product.doc.taxClass,
+  });
+  if (!taxProfile.success) {
+    throw new CmsError("Product tax configuration could not be read.", "INTERNAL");
+  }
   return {
     item: {
       variantId,
@@ -120,6 +133,7 @@ export async function loadCatalogSelection(
       unitAmount: variant.amount,
       currency: variant.currency,
     },
+    taxProfile: taxProfile.data,
     inventory: variant.trackInventory ? variant.inventory : null,
     productCategoryIds: [...productCategoryIds.data].sort(),
   };

@@ -2,6 +2,7 @@ import { defineCollection } from "@tanstack/cms-core/definition";
 import type { FieldAccess } from "@tanstack/cms-core/definition";
 import { safeExternalUrl } from "../external-product.ts";
 import { isValidCouponCode, normalizeCouponCode } from "../coupon-code.ts";
+import { isCanonicalTaxClass } from "../tax-class.ts";
 import {
   privateCommerceAccess,
   publicCatalogAccess,
@@ -29,7 +30,7 @@ function validateQuantity(value: unknown) {
 }
 
 function validateTaxClass(value: unknown) {
-  if (typeof value !== "string" || (value !== "" && !/^[a-z0-9][a-z0-9_-]*$/.test(value))) {
+  if (!isCanonicalTaxClass(value)) {
     return "Enter an empty standard class or a lowercase tax-class slug.";
   }
 }
@@ -164,6 +165,23 @@ export const productCollection = defineCollection({
       type: "select",
       options: ["simple", "variable", "subscription", "digital", "bundle", "external", "grouped"],
       defaultValue: "simple",
+    },
+    {
+      name: "taxStatus",
+      label: "Tax status",
+      type: "select",
+      options: ["taxable", "shipping", "none"],
+      defaultValue: "taxable",
+      access: staffOnlyFieldAccess,
+    },
+    {
+      name: "taxClass",
+      label: "Tax class",
+      description: "Leave blank for the standard class or enter a configured tax-class slug.",
+      type: "text",
+      defaultValue: "",
+      validate: validateTaxClass,
+      access: staffOnlyFieldAccess,
     },
     {
       name: "groupedProducts",

@@ -474,6 +474,7 @@ export { loadPublishedTaxRateCandidates } from "./tax-rates.server.ts";
 export type {
   Cart,
   CartItem,
+  CheckoutAdjustmentItem,
   CheckoutQuote,
   CheckoutAdjustments,
   CheckoutAdjustmentResolution,
@@ -501,6 +502,7 @@ export type {
   OrderStatus,
   PaymentStatus,
   ProductType,
+  ProductTaxStatus,
   ResolveCartOwner,
   StripeCheckoutOptions,
   SubscriptionStatus,
