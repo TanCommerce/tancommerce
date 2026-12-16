@@ -24,6 +24,10 @@ cd my-store
 node scripts/prepare-cms.mjs
 pnpm install
 cp .env.example .env
+# Edit .env with your local origin and Stripe test credentials.
+set -a
+source .env
+set +a
 pnpm run dev
 ```
 

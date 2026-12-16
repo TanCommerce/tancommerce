@@ -2,9 +2,13 @@
 
 Paystack `PaymentProvider` for `tancommerce`.
 
+## Install
+
 First follow the [core installation guide](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/README.md#add-tancommerce-to-an-existing-cms-app), which builds the
 unpublished TanStack CMS peer packages locally and installs the compatible `tancommerce` alpha.
 Then install this adapter:
+
+This example targets the workspace's `0.1.0-alpha.4` release. Check the npm registry for availability before installing; an unpublished workspace version cannot be installed from npm.
 
 ```sh
 pnpm add @tancommerce/paystack@0.1.0-alpha.4
@@ -14,6 +18,8 @@ pnpm add @tancommerce/paystack@0.1.0-alpha.4
 import "@tancommerce/paystack"; // registers on import (server runtime)
 ```
 
+## Capabilities and verification
+
 **Status:** Webhook signature verification, an opt-in scoped hosted-payment provider, payment
 verification, and low-level refund clients are implemented. The default provider remains disabled.
 Marketplace checkout requires explicit account-specific split configuration. Core provides durable
@@ -21,6 +27,8 @@ event recovery and a gated marketplace refund worker adapter, while the host mus
 mount webhook routes, schedule recovery, and provide seller identity and recovery handling. A
 signature alone does not establish payment, and fixture tests do not establish any account's split
 or refund eligibility.
+
+## Configure hosted checkout
 
 `createPaystackHostedProvider` constructs a scoped hosted provider and matching payment verifier
 for the core `providerCheckout` option. Without its `marketplace` option, it supports only a
@@ -46,6 +54,8 @@ separately.
 The hosted-provider bundle also exposes an account-bound, read-only `checkConnection()` method for
 the core `providerConnectionChecks` staff operation.
 
+## Webhooks and recovery
+
 Configure a scoped instance with `createPaystackPaymentProvider(scope, options)`. Select
 `scheme: "current"` for `Paystack-Signature` and supply the active `whsec_` signing
 secret to verification. During rotation, configure `previousSigningSecrets` on the
@@ -58,6 +68,8 @@ Mount `handleProviderPaymentWebhook` on the host's server route with the scoped 
 original request bytes, and schedule `recoverProviderPaymentEvents` for each scope. Keep test and
 live integrations, API credentials and webhook secrets isolated; the provider package does not
 mount routes or install workers.
+
+## Low-level hosted client and split routing
 
 `createPaystackHostedClient` is a server-only building block, not a complete checkout
 workflow. Its caller must persist an initiation intent and stable reference before
@@ -87,7 +99,7 @@ Marketplace capability must only be configured after those account-specific chec
 verified against the actual Paystack account. The client does not implement a separate
 cancellation redirect.
 
-### Status and delivery handling
+## Status and delivery handling
 
 Paystack's [verification guide](https://paystack.com/docs/payments/verify-payments/) documents
 `success`, `failed`, `abandoned`, `ongoing`, `pending`, `processing`, `queued` and `reversed`;
@@ -116,6 +128,8 @@ attempt, checks it against the frozen routing and an independent payment verific
 settlement. Missing or inconsistent evidence leaves the payment unresolved. This settlement
 boundary does not establish seller payout.
 
+## Refunds
+
 `createPaystackRefundClient` submits one explicitly sized refund and can inspect the same
 reference after an uncertain response. Configure the numeric Paystack integration ID as
 `scope.account`, and bind the credentials and original transaction to that account on the server.
@@ -134,6 +148,8 @@ verifies the original account-bound payment, records a stable refund reference b
 and reconciles uncertain results without resubmitting. Seller recovery remains a manual review
 item. The flag records the host's verified prerequisite; fixture tests do not establish it, and
 real-provider split-refund behavior remains unverified here.
+
+## Disputes
 
 `createPaystackDisputeClient` provides a read-only dispute observation for a known dispute and
 previously verified payment. The host must independently bind its credentials to the configured

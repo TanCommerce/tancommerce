@@ -1,19 +1,20 @@
-# @tancommerce/min-max-quantity
+# `@tancommerce/min-max-quantity`
 
 An optional TanCommerce extension for product and variant minimums, maximums,
 and purchase multiples. It requires the commerce validation extension API in
 TanCommerce core.
 
-Install matching prerelease-channel versions of the extension and core. The
-extension also requires the `@tanstack/cms-core@0.1.0` peer dependency:
+## Install
+
+First follow the [core installation guide](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/README.md#add-tancommerce-to-an-existing-cms-app) to prepare the compatible CMS and install core. The workspace extension requires `@tanstack/cms-core@0.1.0` and `tancommerce >=0.1.0-alpha.10` as peers. Check the published package's peer requirements before installing it. Then install the extension:
 
 ```bash
-pnpm add tancommerce@alpha @tancommerce/min-max-quantity@alpha
+pnpm add @tancommerce/min-max-quantity@alpha
 ```
 
-Prepare and install the compatible CMS packages as described in the
-[core installation guide](../core/README.md#add-tancommerce-to-an-existing-cms-app), preserving the
-same CMS runtime across the host and extension.
+Keep the same CMS runtime across the host and extension. Check the installed extension's peer requirements when choosing core versions.
+
+## Configure the extension
 
 Register its definition in your CMS definition alongside your TanCommerce
 definition, then register its CMS runtime and validator in your CMS config:
@@ -49,6 +50,8 @@ export const cms = defineCms(definition, {
 });
 ```
 
+## Create and apply rules
+
 Create the single quantity rule set in CMS admin and add rules using a product
 or variant ID. A variant
 rule replaces the product rule for that variant. Product rules apply to each
@@ -58,12 +61,16 @@ minimums apply at checkout. A zero value leaves an optional constraint unset.
 Removing an item is always allowed. Rule changes invalidate a reviewed quote.
 Rules are private to staff and are not exposed via the CMS public collection API.
 
+## Checkout consistency
+
 Checkout confirmation locks the rule set and the singleton collection until
 the reservation transaction completes. CMS rule-set creation, updates and
 deletion are serialized with confirmation. If the rule set changes before
 confirmation acquires its locks, checkout requires a fresh review. This requires
 the CMS Postgres adapter's atomic transaction and collection-lock support;
 unsupported storage fails closed.
+
+## Display quantity limits
 
 The public `tancommerceGetQuantityRule` CMS operation accepts a `variantId`
 and returns the effective `{ min, max, step }` for a public product variant,

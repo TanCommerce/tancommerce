@@ -11,6 +11,8 @@ guide](../core/README.md#add-tancommerce-to-an-existing-cms-app) for the definit
 published catalog install does not configure checkout; follow the checkout
 prerequisites below before enabling money movement.
 
+## Run locally
+
 From the workspace root, run with Node 22.18+, Vite+, Git, and pnpm.
 
 ```bash
@@ -29,6 +31,8 @@ Add a product image using the **Product image** field in the CMS. Published imag
 
 For an empty catalog, use **Products** to create and publish a product, then **Product Variants** to link a published variant with a SKU, price, and inventory count. The demo seed preserves existing records when rerun. Stop the dev server before re-running it so the seed can open the local database.
 
+## Catalog features
+
 With a TanCommerce version that supports categories, staff can publish product categories, assign products, and shoppers can combine a category (including published descendants) with search. With the catalog browsing API, the checkout starter also offers name ordering and pages of 12 products. The cart retains the full public catalog for product labels. Unknown or unpublished categories return no products. When an installed core version lacks these APIs, the checkout starter continues without the controls, a requested category returns no products, and unsupported ordering or page requests offer a reset. The catalog-only starter remains on its published catalog API. Category authoring does not yet prevent cycles; other sort modes and indexed browsing remain outstanding. The current workspace reads the public catalog in full, including an additional catalog read for browsing; offset pages can shift as products change.
 
 With the workspace tag API, staff can publish product tags and shoppers can combine one tag with category, search, ordering and pagination. Unknown or unpublished tags return no products. Older core packages remain usable without a tag filter; if a URL requests an unsupported tag, the starter shows a resettable unavailable state instead of ignoring the filter. A compatible core and starter release, representative-host verification and indexed filtering remain outstanding.
@@ -36,6 +40,8 @@ With the workspace tag API, staff can publish product tags and shoppers can comb
 With the workspace external-product API, staff can publish an item that links to an HTTP(S) seller destination instead of accepting local payment. The catalog and product detail show the validated outbound action and optional informational price; invalid legacy destinations show an unavailable state. Older core packages remain usable but cannot display this new action. A compatible release and production-host verification remain outstanding.
 
 With a workspace core that supports grouped products, staff can choose **Grouped** and order simple child products in the CMS relation field. The storefront shows only published eligible children in that order, with each child's own variants and server-priced cart action. The parent has no purchase action, and a group with no eligible children explains that none are available. Removing and reselecting a child is the supported reordering workflow until a CMS drag-to-reorder control is verified. A compatible core/starter release and production-host verification remain outstanding.
+
+## Staff access and recovery
 
 The starter uses local demo staff auth in development. Provide real staff authentication before hosting it for editors. CMS admins can open **Checkout recovery** in the admin to review recorded payment events and retry failed settlement or stock allocation.
 
@@ -53,10 +59,15 @@ The starter uses PGlite when `DATABASE_URL` is unset. For a hosted store, set
 direct connection for schema migrations. The starter will use the CMS PostgreSQL
 adapter. Retain the host's shopper identity resolver and configure CMS staff authentication.
 
+### Payment providers and pricing
+
 By default, this demo app uses platform-owned Stripe checkout. A host can pass server-only
 `providerCheckout` routes to `createStorefrontCms`; the checkout then lists only eligible configured
 routes for the shopper's confirmed checkout and lets the shopper choose when more than one applies.
 The public list contains provider labels and capabilities, never connected account references.
+
+### Shipping, discounts, and tax
+
 Hosts can pass `resolveCheckoutAdjustments` to `createStorefrontCms` for server-owned shipping,
 discount, and tax calculation. For example, a resolver can call `calculateCheckoutTax` with the
 server-derived items and coupon plus host-selected destination, published rate candidates, and
@@ -96,6 +107,9 @@ Per-shopper limits use the host's stable `ResolveCartOwner` identity, so guest u
 aggregated by billing email as WooCommerce can do. Spend limits use the coupon currency and
 pre-tax, pre-shipping merchandise subtotal. The CMS field defaults an omitted currency to USD, so
 other-currency stores must set it explicitly.
+
+### Marketplace configuration
+
 Stripe Connect marketplace transfers and the opt-in Paystack payment-time split path use their
 separate marketplace configuration and workers. Provider choice, account credentials, seller
 ownership proof and notification channels must remain server-selected. `createStorefrontCms` accepts
@@ -126,11 +140,15 @@ acceptance requires the corresponding sandbox accounts. With `marketplaceRecover
 discovery/authorization callbacks configured, staff can use `/admin/marketplace-recovery` to review
 and retry only in-scope marketplace payment and fulfillment recovery targets.
 
+### Staff and seller screens
+
 The starter uses the public `AdminShell` for staff routes and its storefront shell for seller routes.
 The pinned CMS UI package has no marketplace seller-order or recovery-table primitive, so those views
 use semantic HTML tables/lists and native links, buttons, and labels. Provider diagnostics, marketplace
 recovery, and seller-order screens cover allowed and denied rendering; status messages are textual,
 and retry controls are keyboard-focusable with checkout-specific accessible names.
+
+### Provider webhooks
 
 `createStorefrontCms` also accepts server-only `providerWebhooks` for Paystack and Flutterwave.
 These mount `POST /api/paystack/webhook` and `POST /api/flutterwave/webhook`; an unconfigured route
@@ -140,6 +158,8 @@ handler preserves raw bytes, enforces its body limit, supports host admission co
 acknowledges a verified and settled event. Schedule `recoverProviderPaymentEvents` for each scope
 to recover deliveries that were unavailable or early. Keep each webhook secret in server config;
 never bypass signature verification or trust the event body as payment proof.
+
+### Environment configuration
 
 Copy the example file, fill in the values, and export them before starting the app.
 From the workspace root:
@@ -175,6 +195,8 @@ is not a v4 credential.
 | `TANCOMMERCE_RECOVERY_KEY`               | Separate stable, randomly generated server secret of at least 32 characters for guest recovery.           |
 
 Subscribe the Stripe destination to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `checkout.session.expired`. After adding an item, review the server-priced total at `/checkout`. The Stripe return opens the persisted status at `/checkout/result`, where the owner can explicitly cancel an unpaid session.
+
+### Guest order recovery
 
 To enable delivery from `/checkout/recovery`, register your mail adapter in a server-only module loaded during CMS initialization.
 
