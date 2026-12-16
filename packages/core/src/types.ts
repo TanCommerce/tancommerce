@@ -1,5 +1,7 @@
 /** Shared commerce entity types (scaffold surface; expand per phase). */
 
+import type { TaxPriceBasis } from "./tax.ts";
+
 export type ProductType = "simple" | "variable" | "subscription" | "digital" | "bundle" | "grouped";
 
 export type OrderStatus =
@@ -46,6 +48,8 @@ export type CheckoutDestination = {
 export type ProductTaxStatus = "taxable" | "shipping" | "none";
 
 export type CheckoutTaxBreakdown = {
+  /** Whether catalog line amounts already include product tax. Omitted legacy values mean exclusive. */
+  priceBasis?: TaxPriceBasis;
   lines: Array<{
     variantId: string;
     taxClass: string;

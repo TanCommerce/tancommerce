@@ -4,6 +4,7 @@ import { calculateLineTax } from "./tax.ts";
 import type { TaxDestination, TaxRateCandidate } from "./tax-rates.ts";
 import { matchShippingTaxRates, matchTaxRates } from "./tax-rates.ts";
 import type { CheckoutTaxBreakdown, ProductTaxStatus } from "./types.ts";
+import type { TaxPriceBasis } from "./tax.ts";
 
 const checkoutTaxItemSchema = z.object({
   variantId: z.string().min(1),
@@ -47,7 +48,7 @@ const checkoutTaxInputSchema = z.strictObject({
     postcode: z.string().optional(),
     city: z.string().optional(),
   }),
-  priceBasis: z.literal("exclusive"),
+  priceBasis: z.enum(["exclusive", "inclusive"]),
   shipping: z.strictObject({
     amount: z.int().nonnegative().safe(),
     taxClass: z.discriminatedUnion("mode", [
@@ -73,7 +74,9 @@ export type CheckoutShippingTaxClass =
   | { mode: "class"; slug: string }
   | { mode: "inherit"; classOrder: ReadonlyArray<string> };
 
-export type CheckoutTaxCalculation = CheckoutTaxBreakdown;
+export type CheckoutTaxCalculation = Omit<CheckoutTaxBreakdown, "priceBasis"> & {
+  priceBasis: TaxPriceBasis;
+};
 
 function sumSafeAmounts(values: ReadonlyArray<number>): number {
   const sum = values.reduce((total, amount) => total + BigInt(amount), 0n);
@@ -110,9 +113,10 @@ function resolveShippingTaxClass(
 }
 
 /**
- * Compose line-level exclusive checkout tax from trusted, server-derived cart data.
+ * Compose line-level checkout tax from trusted, server-derived cart data.
  * The host supplies the tax destination, published rate candidates, shipping amount, and
- * shipping-class policy. This helper does not select an address or configure store policy.
+ * shipping-class policy. Product prices can be tax-inclusive or tax-exclusive. Shipping amounts
+ * are tax-exclusive. This helper does not select an address or configure store policy.
  */
 export function calculateCheckoutTax(input: {
   items: ReadonlyArray<CheckoutTaxItem>;
@@ -124,7 +128,7 @@ export function calculateCheckoutTax(input: {
   taxClassSlugs: ReadonlyArray<string>;
   rates: ReadonlyArray<TaxRateCandidate>;
   destination: TaxDestination;
-  priceBasis: "exclusive";
+  priceBasis: TaxPriceBasis;
   shipping: { amount: number; taxClass: CheckoutShippingTaxClass };
 }): CheckoutTaxCalculation {
   const parsed = checkoutTaxInputSchema.safeParse(input);
@@ -227,7 +231,7 @@ export function calculateCheckoutTax(input: {
   const shippingCalculation = calculateLineTax({
     priceAmount: parsed.data.shipping.amount,
     rates: shippingRates,
-    priceBasis: parsed.data.priceBasis,
+    priceBasis: "exclusive",
   });
   const shipping = {
     taxClass: shippingTaxClass,
@@ -242,6 +246,7 @@ export function calculateCheckoutTax(input: {
   };
 
   return {
+    priceBasis: parsed.data.priceBasis,
     lines,
     shipping,
     taxAmount: sumSafeAmounts([...lines.map((line) => line.taxAmount), shipping.taxAmount]),
