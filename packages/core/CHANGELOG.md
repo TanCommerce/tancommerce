@@ -1,5 +1,23 @@
 # tancommerce
 
+## 0.1.0-alpha.9
+
+### Minor Changes
+
+- 3906e12: Add private CMS shipping-zone locations and a server-side country, region, and postcode resolver.
+- 5a4a838: Add product and variant shipping-class assignment and reprice fixed flat rates by distinct class.
+- 5488c39: Compose tax-inclusive product prices in checkout quotes while keeping included tax out of the charge twice.
+- 96f8145: Compose validated coupon discounts, matched tax rates, product tax status, and shipping tax into a line-level checkout tax result for exclusive-price checkouts.
+- d79d70e: Persist validated checkout tax allocations by line and rate in the accepted quote and paid order pricing snapshot.
+- bfb5147: Persist owner-scoped shipping method selection and revalidate destination and configured flat-rate pricing before checkout.
+
+### Patch Changes
+
+- 7c2819c: Add saved flat-rate shipping costs with explicit currency and validate the selected amount against its enabled method and destination zone during checkout.
+- c5f8dd6: Load enabled saved shipping methods for a resolved zone in configured order.
+- b27aa34: Load saved private shipping-zone settings regardless of editorial publication state.
+- 179d339: Add a private, owner-scoped checkout destination to shopper carts and expose it to trusted checkout adjustment resolvers.
+
 ## 0.1.0-alpha.8
 
 ### Minor Changes
