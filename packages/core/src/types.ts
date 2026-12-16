@@ -77,6 +77,8 @@ export type CheckoutAdjustmentItem = CartItem & {
   taxStatus: ProductTaxStatus;
   /** Canonical class slug, with an empty string representing the standard class. */
   taxClass: string;
+  /** Server-resolved catalog class for host shipping and tax policy. */
+  shippingClassId?: string;
 };
 
 import type { createTancommerceDefinition } from "./plugin/definition.ts";
@@ -441,6 +443,10 @@ export type CheckoutQuote = {
   payableAmount: number;
   /** True until the shopper chooses an enabled method in the matched zone. */
   shippingMethodRequired?: boolean;
+  /** Flat-rate choices repriced for this cart and matched destination. */
+  shippingMethods?: Array<{ id: string; name: string; amount: number; currency: string }>;
+  /** Enabled methods that need host-specific selection or pricing behavior. */
+  unsupportedShippingMethodCount?: number;
   coupon?: CheckoutCoupon;
   priceChanges: Array<{
     variantId: string;

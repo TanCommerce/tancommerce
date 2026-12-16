@@ -4,6 +4,7 @@ import { safeExternalUrl } from "../external-product.ts";
 import { isValidCouponCode, normalizeCouponCode } from "../coupon-code.ts";
 import { isCanonicalTaxClass } from "../tax-class.ts";
 import { shippingZoneConfigurationSchema } from "../shipping-zone-schema.ts";
+import { flatRateShippingClassSettingsSchema } from "../shipping-class-cost.ts";
 import {
   privateCommerceAccess,
   publicCatalogAccess,
@@ -209,6 +210,14 @@ export const productCollection = defineCollection({
         }
       },
     },
+    {
+      name: "shippingClass",
+      label: "Shipping Class",
+      type: "relation",
+      collection: "shipping_class",
+      required: false,
+      access: { read: STAFF_ROLES },
+    },
   ],
 });
 
@@ -285,6 +294,14 @@ export const productVariantCollection = defineCollection({
       defaultValue: true,
       access: variantFieldAccess,
     },
+    {
+      name: "shippingClass",
+      label: "Shipping Class Override",
+      type: "relation",
+      collection: "shipping_class",
+      required: false,
+      access: variantFieldAccess,
+    },
   ],
 });
 
@@ -295,7 +312,20 @@ export const shippingClassCollection = defineCollection({
   access: { ...staffOnlyAccess },
   fields: [
     { name: "name", label: "Name", type: "text", required: true },
-    { name: "slug", label: "Slug", type: "slug", from: "name" },
+    {
+      name: "slug",
+      label: "Class slug",
+      type: "slug",
+      from: "name",
+      required: true,
+      unique: true,
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (typeof value !== "string" || !/^[a-z0-9][a-z0-9_-]*$/.test(value)) {
+          return "Enter a unique lowercase shipping-class slug.";
+        }
+      },
+    },
   ],
 });
 
@@ -601,14 +631,63 @@ export const shippingMethodCollection = defineCollection({
       options: catalogCurrencies,
       access: staffOnlyFieldAccess,
       validate(value, { doc }) {
+        const classCosts = flatRateShippingClassSettingsSchema.safeParse({
+          flatRateAmountMinor: doc.flatRateAmountMinor,
+          flatRateNoClassAmountMinor: doc.flatRateNoClassAmountMinor,
+          flatRateClassCalculation: doc.flatRateClassCalculation,
+          flatRateClassCosts: doc.flatRateClassCosts,
+        });
+        const hasConfiguredCost =
+          (typeof doc.flatRateAmountMinor === "number" && doc.flatRateAmountMinor > 0) ||
+          (typeof doc.flatRateNoClassAmountMinor === "number" &&
+            doc.flatRateNoClassAmountMinor > 0) ||
+          (classCosts.success &&
+            classCosts.data.flatRateClassCosts.some(({ amountMinor }) => amountMinor > 0));
         if (
           doc.type === "flat" &&
-          typeof doc.flatRateAmountMinor === "number" &&
-          doc.flatRateAmountMinor > 0 &&
+          hasConfiguredCost &&
           !catalogCurrencies.some((currency) => currency === value)
         ) {
           return "Choose the currency for the flat rate cost.";
         }
+      },
+    },
+    {
+      name: "flatRateNoClassAmountMinor",
+      label: "No Shipping Class Cost (minor units)",
+      type: "number",
+      defaultValue: 0,
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+          return "Enter a non-negative whole-number no-class cost in minor units.";
+        }
+      },
+    },
+    {
+      name: "flatRateClassCalculation",
+      label: "Shipping Class Calculation",
+      type: "select",
+      options: ["class", "order"],
+      defaultValue: "class",
+      access: staffOnlyFieldAccess,
+    },
+    {
+      name: "flatRateClassCosts",
+      label: "Shipping Class Costs",
+      type: "json",
+      defaultValue: [],
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        const parsed = flatRateShippingClassSettingsSchema.safeParse({
+          flatRateAmountMinor: doc.flatRateAmountMinor,
+          flatRateNoClassAmountMinor: doc.flatRateNoClassAmountMinor,
+          flatRateClassCalculation: doc.flatRateClassCalculation,
+          flatRateClassCosts: value,
+        });
+        return parsed.success
+          ? undefined
+          : (parsed.error.issues[0]?.message ?? "Enter valid shipping class costs.");
       },
     },
     {
@@ -1642,5 +1721,6 @@ export const tancommerceCollections = [
   productTagCollection,
   productCollection,
   productVariantCollection,
+  shippingClassCollection,
   taxClassCollection,
 ] as const;

@@ -31,6 +31,10 @@ const productTaxProfileSchema = z.object({
   taxStatus: z.enum(["taxable", "shipping", "none"]).default("taxable"),
   taxClass: z.string().default("").refine(isCanonicalTaxClass),
 });
+const optionalShippingClassIdSchema = z.preprocess(
+  (value) => (value === "" || value === null ? undefined : value),
+  z.string().trim().min(1).max(200).optional(),
+);
 
 export function cartId(name: string, owner: string) {
   return `cart-${createHash("sha256")
@@ -126,6 +130,8 @@ export async function loadCatalogSelection(
   taxProfile: { taxStatus: ProductTaxStatus; taxClass: string };
   inventory: number | null;
   productCategoryIds: Array<string>;
+  requiresShipping: boolean;
+  shippingClassId?: string;
 }> {
   const productContext = systemContext(
     "Resolve a published product and private eligibility fields",
@@ -149,9 +155,13 @@ export async function loadCatalogSelection(
         populate: false,
       })
     : null;
+  const variantShippingClass = optionalShippingClassIdSchema.safeParse(record?.doc.shippingClass);
+  const productShippingClass = optionalShippingClassIdSchema.safeParse(product?.doc.shippingClass);
   if (
     !variant ||
     !product ||
+    !variantShippingClass.success ||
+    !productShippingClass.success ||
     product.doc.published !== true ||
     product.doc.productType === "external" ||
     product.doc.productType === "grouped"
@@ -183,6 +193,11 @@ export async function loadCatalogSelection(
     taxProfile: taxProfile.data,
     inventory: variant.trackInventory ? variant.inventory : null,
     productCategoryIds: [...productCategoryIds.data].sort(),
+    requiresShipping: product.doc.productType !== "digital",
+    ...(product.doc.productType !== "digital" &&
+    (variantShippingClass.data ?? productShippingClass.data)
+      ? { shippingClassId: variantShippingClass.data ?? productShippingClass.data }
+      : null),
   };
 }
 

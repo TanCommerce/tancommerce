@@ -49,6 +49,10 @@ const quote = z.object({
   subtotal: amount,
   payableAmount: amount,
   shippingMethodRequired: z.boolean().optional(),
+  shippingMethods: z
+    .array(z.object({ id: z.string(), name: z.string(), amount, currency: z.string() }))
+    .optional(),
+  unsupportedShippingMethodCount: amount.optional(),
   items: z.array(
     z.object({ variantId: z.string(), quantity: amount, unitAmount: amount, lineSubtotal: amount }),
   ),
@@ -173,23 +177,8 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       selectedShippingMethodId = savedCart?.shippingMethodId;
     }
     if (savedDestination) {
-      const { loadShippingMethodsForZone, loadShippingZones, resolveShippingZone } =
-        await import("tancommerce");
-      const zones = await loadShippingZones();
-      const zone = resolveShippingZone({ zones, destination: savedDestination });
-      const candidates = zone ? await loadShippingMethodsForZone(zone.id) : [];
-      const fixedRates = candidates.filter(
-        (method) =>
-          method.type === "flat" &&
-          (!method.flatRateCurrency || method.flatRateCurrency === result.currency),
-      );
-      shippingMethods = fixedRates.map((method) => ({
-        id: method.id,
-        name: method.name,
-        amount: method.flatRateAmountMinor ?? 0,
-        currency: method.flatRateCurrency ?? result.currency,
-      }));
-      unsupportedShippingMethodCount = candidates.length - shippingMethods.length;
+      shippingMethods = result.shippingMethods ?? [];
+      unsupportedShippingMethodCount = result.unsupportedShippingMethodCount ?? 0;
     }
   }
   const { readCatalog } = await import("tancommerce/catalog");

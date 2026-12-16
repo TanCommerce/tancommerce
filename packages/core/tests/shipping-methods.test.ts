@@ -198,6 +198,70 @@ it("fails closed when an enabled flat rate has an invalid cost or missing curren
   }
 });
 
+it("loads fixed shipping-class costs and rejects malformed or unpriced class rules", async () => {
+  const valid = await loadShippingMethodsForZone("zone-a", {
+    async queryDocuments() {
+      return {
+        items: [
+          storedMethod("class-rate", {
+            name: "Class rate",
+            zone: "zone-a",
+            type: "flat",
+            flatRateAmountMinor: 500,
+            flatRateCurrency: "USD",
+            flatRateNoClassAmountMinor: 200,
+            flatRateClassCalculation: "order",
+            flatRateClassCosts: [{ shippingClassId: "heavy", amountMinor: 1000 }],
+            enabled: true,
+          }),
+        ],
+        total: 1,
+      };
+    },
+  });
+  expect(valid[0]).toMatchObject({
+    id: "class-rate",
+    flatRateNoClassAmountMinor: 200,
+    flatRateClassCalculation: "order",
+    flatRateClassCosts: [{ shippingClassId: "heavy", amountMinor: 1000 }],
+  });
+
+  const invalidMethods = [
+    storedMethod("missing-currency", {
+      name: "Class rate without currency",
+      zone: "zone-a",
+      type: "flat",
+      flatRateAmountMinor: 0,
+      flatRateClassCosts: [{ shippingClassId: "heavy", amountMinor: 1000 }],
+      enabled: true,
+    }),
+    storedMethod("duplicate-class", {
+      name: "Duplicate class rate",
+      zone: "zone-a",
+      type: "flat",
+      flatRateAmountMinor: 0,
+      flatRateCurrency: "USD",
+      flatRateClassCosts: [
+        { shippingClassId: "heavy", amountMinor: 1000 },
+        { shippingClassId: "heavy", amountMinor: 500 },
+      ],
+      enabled: true,
+    }),
+  ];
+  for (const method of invalidMethods) {
+    await expect(
+      loadShippingMethodsForZone("zone-a", {
+        async queryDocuments() {
+          return {
+            items: [method],
+            total: 1,
+          };
+        },
+      }),
+    ).rejects.toThrow("Shipping-method configuration is invalid.");
+  }
+});
+
 it("fails closed when method storage is unavailable or the zone input is invalid", async () => {
   await expect(
     loadShippingMethodsForZone("zone-a", {
