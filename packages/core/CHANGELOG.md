@@ -1,5 +1,12 @@
 # tancommerce
 
+## 0.1.0-alpha.5
+
+### Minor Changes
+
+- ac0dd91: Enforce global and per-shopper coupon usage limits across active checkout holds and paid orders.
+- 1190722: Validate zero-amount free-shipping coupons and configured free-method requirements during checkout quote and confirmation.
+
 ## 0.1.0-alpha.4
 
 ### Minor Changes
