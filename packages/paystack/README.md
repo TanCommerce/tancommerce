@@ -7,7 +7,7 @@ unpublished TanStack CMS peer packages locally and installs the compatible `tanc
 Then install this adapter:
 
 ```sh
-pnpm add @tancommerce/paystack@0.1.0-alpha.2
+pnpm add @tancommerce/paystack@0.1.0-alpha.4
 ```
 
 ```ts
