@@ -6,7 +6,7 @@ TanCommerce core.
 
 ## Install
 
-First follow the [core installation guide](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/README.md#add-tancommerce-to-an-existing-cms-app) to prepare the compatible CMS and install core. The workspace extension requires `@tanstack/cms-core@0.1.0` and `tancommerce >=0.1.0-alpha.10` as peers. Check the published package's peer requirements before installing it. Then install the extension:
+First follow the [core installation guide](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/README.md#add-tancommerce-to-an-existing-cms-app) to prepare the compatible CMS and install core. The workspace extension requires `@tanstack/cms-core@0.1.0` and `tancommerce >=0.1.0-alpha.11` as peers. Check the published package's peer requirements before installing it. Then install the extension:
 
 ```bash
 pnpm add @tancommerce/min-max-quantity@alpha

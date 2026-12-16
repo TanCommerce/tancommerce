@@ -8,10 +8,10 @@ First follow the [core installation guide](https://github.com/TanCommerce/tancom
 unpublished TanStack CMS peer packages locally and installs the compatible `tancommerce` alpha.
 Then install this adapter:
 
-This example targets the workspace's `0.1.0-alpha.4` release. Check the npm registry for availability before installing; an unpublished workspace version cannot be installed from npm.
+This example targets the workspace's `0.1.0-alpha.5` release. Check the npm registry for availability before installing; an unpublished workspace version cannot be installed from npm.
 
 ```sh
-pnpm add @tancommerce/flutterwave@0.1.0-alpha.4
+pnpm add @tancommerce/flutterwave@0.1.0-alpha.5
 ```
 
 ```ts
