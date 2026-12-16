@@ -3,6 +3,7 @@ import type { FieldAccess } from "@tanstack/cms-core/definition";
 import { safeExternalUrl } from "../external-product.ts";
 import { isValidCouponCode, normalizeCouponCode } from "../coupon-code.ts";
 import { isCanonicalTaxClass } from "../tax-class.ts";
+import { shippingZoneConfigurationSchema } from "../shipping-zone-schema.ts";
 import {
   privateCommerceAccess,
   publicCatalogAccess,
@@ -505,6 +506,36 @@ export const shippingZoneCollection = defineCollection({
       type: "number",
       defaultValue: 0,
       access: staffOnlyFieldAccess,
+    },
+    {
+      name: "locations",
+      label: "Country and Region Locations",
+      type: "json",
+      defaultValue: [],
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        const parsed = shippingZoneConfigurationSchema.safeParse({
+          order: doc.order,
+          locations: value,
+          postcodes: doc.postcodes,
+        });
+        return parsed.success ? undefined : parsed.error.issues[0]?.message;
+      },
+    },
+    {
+      name: "postcodes",
+      label: "Postcode Rules",
+      type: "json",
+      defaultValue: [],
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        const parsed = shippingZoneConfigurationSchema.safeParse({
+          order: doc.order,
+          locations: doc.locations,
+          postcodes: value,
+        });
+        return parsed.success ? undefined : parsed.error.issues[0]?.message;
+      },
     },
   ],
 });
