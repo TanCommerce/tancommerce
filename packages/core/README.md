@@ -266,14 +266,17 @@ when a host-provided discount is already present and rejects coupons when the ho
 marketplace seller allocation. These outcomes remain explicit until those rules can be reserved
 and attributed atomically.
 
-`calculateRegularLineTax` applies already-selected non-compound basis-point rates to one line (for
-example, `1000` means 10%). It accepts integer currency minor units and an `inclusive` or `exclusive`
-price basis, then returns net, per-rate tax, total tax, and gross amounts. Each rate's amount rounds
-half up to a minor unit; invalid, unsafe, or overflowing amounts are rejected. `calculateSingleRateTax`
-is the convenience form for one rate. These helpers do not match a destination or tax class, apply
-rate priority, calculate compound or shipping tax or exemptions, or run as a checkout adjustment.
-Hosts must continue to derive checkout tax from trusted server context through `resolveAdjustments`;
-these helpers do not establish tax parity.
+`calculateLineTax` applies ordered, already-selected basis-point rates to one line (for example,
+`1000` means 10%). Supply each rate's `compound` flag. It accepts integer currency minor units and
+an `inclusive` or `exclusive` price basis, then returns net, per-rate tax, total tax, and gross
+amounts. Each rate rounds half up to a minor unit; exclusive calculations apply regular rates before
+compound rates using unrounded intermediate values, while inclusive calculations remove compound
+rates in reverse order before extracting regular tax. Invalid, unsafe, or overflowing inputs are
+rejected. `calculateRegularLineTax` is the non-compound convenience form and `calculateSingleRateTax`
+is the one-rate form. They do not resolve destinations or tax classes, select rate priorities,
+calculate shipping tax or exemptions, or serve as checkout adjustments. Hosts must continue to derive
+checkout tax from trusted server context through `resolveAdjustments`; these helpers do not establish
+tax parity.
 
 To enable hosted checkout, pass `stripeCheckout: { successUrl, cancelUrl }` to the server plugin
 and set `STRIPE_SECRET_KEY` in the server environment. An optional `resolveAdjustments` callback
