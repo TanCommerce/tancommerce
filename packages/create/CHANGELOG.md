@@ -1,5 +1,11 @@
 # @tancommerce/create
 
+## 0.1.0-alpha.6
+
+### Patch Changes
+
+- 2b9d933: Improve package README navigation and clarify installation and configuration guidance.
+
 ## 0.1.0-alpha.5
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # @tancommerce/min-max-quantity
 
+## 0.1.0-alpha.4
+
+### Patch Changes
+
+- 2b9d933: Improve package README navigation and clarify installation and configuration guidance.
+- Updated dependencies [2b9d933]
+  - tancommerce@0.1.0-alpha.11
+
 ## 0.1.0-alpha.3
 
 ### Patch Changes
