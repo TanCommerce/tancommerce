@@ -2,11 +2,10 @@
 
 Flutterwave `PaymentProvider` for `tancommerce`.
 
-Install both the core package and the provider:
-
-```sh
-pnpm add tancommerce @tancommerce/flutterwave
-```
+This package is currently workspace-only and is not published to npm. To work
+with it from a TanCommerce checkout, install the repository dependencies from
+the workspace root with `pnpm install`. External applications cannot install
+this package from npm yet.
 
 ```ts
 import "@tancommerce/flutterwave"; // registers on import (server runtime)

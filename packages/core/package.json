@@ -1,7 +1,7 @@
 {
   "name": "tancommerce",
   "version": "0.1.0-alpha.5",
-  "description": "WooCommerce-class native commerce plugin for TanStack CMS — Stripe-first checkout, cart, orders, subscriptions, and admin.",
+  "description": "Commerce plugin for TanStack CMS with a product catalog, carts, inventory, orders, and Stripe-first server checkout.",
   "keywords": [
     "commerce",
     "ecommerce",

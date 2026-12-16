@@ -8,9 +8,9 @@
 
 TanCommerce is an independent commerce plugin for TanStack CMS. It builds on the CMS's schema, admin and runtime so developers can add a product catalog to a TanStack Start application and extend it with commerce workflows.
 
-> **Early development:** `tancommerce@0.1.0-alpha.0` is catalog-only. The `alpha` tag currently points to `0.1.0-alpha.1`, which adds private carts, platform-owned Stripe checkout and order recovery. TanCommerce is not an official TanStack product.
+> **Prerelease:** Use the explicit `@alpha` dist-tag for the current prerelease. The npm `latest` tag is managed separately and may point to a different version. See each package README for its install path and released capabilities. TanCommerce is not an official TanStack product.
 
-> **Workspace-only marketplace work:** The repository also contains experimental, server-priced multi-seller checkout with Stripe Connect, Paystack and Flutterwave adapters. These APIs are not part of the published alpha. Paystack split settlement and Flutterwave v4 seller transfers remain gated on verified provider-account evidence; see the provider guides before enabling them.
+> **Marketplace payments:** Multi-seller payment flows require explicit host configuration and provider-account verification. The Paystack and Flutterwave adapters are currently workspace-only and are not published to npm. Stripe test-mode results do not establish production settlement. See each provider guide for supported paths and remaining verification.
 
 ## The starter
 
@@ -44,7 +44,7 @@ The local reference app combines a catalog, shopper checkout and the CMS admin. 
 
 [![Staff checkout recovery screen](docs-site/screenshots/admin-recovery.png)](docs-site/screenshots/admin-recovery.png)
 
-For the catalog alpha, see the [installation guide](packages/core/README.md#install-the-alpha). To run the local reference app, see the [starter guide](packages/starter/README.md). The [scaffold CLI](packages/create/README.md) is available on npm as `@tancommerce/create`.
+For an existing CMS app, see the [core installation guide](packages/core/README.md#add-tancommerce-to-an-existing-cms-app). To run the local reference app, see the [starter guide](packages/starter/README.md). The [scaffold CLI](packages/create/README.md) is available on npm as `@tancommerce/create`.
 
 ## Add the catalog plugin
 

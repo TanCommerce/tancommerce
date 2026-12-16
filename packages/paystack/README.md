@@ -2,11 +2,10 @@
 
 Paystack `PaymentProvider` for `tancommerce`.
 
-Install both packages:
-
-```sh
-pnpm add tancommerce @tancommerce/paystack
-```
+This package is currently workspace-only and is not published to npm. To work
+with it from a TanCommerce checkout, install the repository dependencies from
+the workspace root with `pnpm install`. External applications cannot install
+this package from npm yet.
 
 ```ts
 import "@tancommerce/paystack"; // registers on import (server runtime)
