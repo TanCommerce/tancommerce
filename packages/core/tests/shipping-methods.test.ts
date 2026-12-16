@@ -262,6 +262,49 @@ it("loads fixed shipping-class costs and rejects malformed or unpriced class rul
   }
 });
 
+it("preserves supported expressions and unsupported weight formulas for checkout classification", async () => {
+  const methods = await loadShippingMethodsForZone("zone-a", {
+    async queryDocuments() {
+      return {
+        items: [
+          storedMethod("formula", {
+            name: "Formula rate",
+            zone: "zone-a",
+            type: "flat",
+            flatRateAmountMinor: 0,
+            flatRateCostExpression: "10 + (2 * [qty])",
+            flatRateNoClassAmountMinor: 0,
+            flatRateNoClassCostExpression: '[fee percent="10" min_fee="2"]',
+            flatRateClassCosts: [{ shippingClassId: "heavy", expression: "1 + [qty]" }],
+            flatRateCurrency: "USD",
+            enabled: true,
+          }),
+          storedMethod("weight", {
+            name: "Weight formula",
+            zone: "zone-a",
+            type: "flat",
+            flatRateAmountMinor: 0,
+            flatRateCostExpression: "2 * [weight]",
+            flatRateCurrency: "USD",
+            enabled: true,
+          }),
+        ],
+        total: 2,
+      };
+    },
+  });
+
+  expect(methods).toMatchObject([
+    {
+      id: "formula",
+      flatRateCostExpression: "10 + (2 * [qty])",
+      flatRateNoClassCostExpression: '[fee percent="10" min_fee="2"]',
+      flatRateClassCosts: [{ shippingClassId: "heavy", expression: "1 + [qty]" }],
+    },
+    { id: "weight", flatRateCostExpression: "2 * [weight]" },
+  ]);
+});
+
 it("fails closed when method storage is unavailable or the zone input is invalid", async () => {
   await expect(
     loadShippingMethodsForZone("zone-a", {

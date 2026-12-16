@@ -1,0 +1,26 @@
+name: Bug report
+description: Report a reproducible problem
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: For suspected security vulnerabilities, use private reporting in the security policy. Do not post secrets or customer data.
+  - type: input
+    id: version
+    attributes:
+      label: Package and version
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include a minimal example and relevant environment details.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true

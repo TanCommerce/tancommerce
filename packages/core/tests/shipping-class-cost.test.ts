@@ -49,3 +49,95 @@ it("rejects duplicate class rates and reports amounts that overflow safe minor u
   });
   expect(calculateFlatRateShippingAmount(settings, [undefined])).toBeNull();
 });
+
+it("calculates quantity, percentage, class, and no-class formulas from server-priced lines", () => {
+  const settings = flatRateShippingClassSettingsSchema.parse({
+    flatRateCostExpression: '10 + [fee percent="10"]',
+    flatRateNoClassCostExpression: '[fee percent="10" min_fee="2"]',
+    flatRateClassCalculation: "class",
+    flatRateClassCosts: [
+      { shippingClassId: "heavy", expression: "1 + [qty]" },
+      { shippingClassId: "small", expression: '1 + [fee percent="10"]' },
+    ],
+  });
+
+  const amount = calculateFlatRateShippingAmount(settings, ["heavy", "small", undefined], {
+    currency: "USD",
+    lines: [
+      { shippingClassId: "heavy", quantity: 2, lineSubtotal: 2000 },
+      { shippingClassId: "small", quantity: 1, lineSubtotal: 1000 },
+      { quantity: 1, lineSubtotal: 2000 },
+    ],
+  });
+
+  // Base 10 + 10% of $50 = $15. Heavy $3, small $2, no-class $2.
+  expect(amount).toBe(2200);
+});
+
+it("uses the highest formula class in per-order mode and refuses unallocated discounts", () => {
+  const settings = flatRateShippingClassSettingsSchema.parse({
+    flatRateClassCalculation: "order",
+    flatRateClassCosts: [
+      { shippingClassId: "heavy", expression: "2 * [qty]" },
+      { shippingClassId: "small", expression: "1 + [qty]" },
+    ],
+  });
+  const input = {
+    currency: "USD",
+    lines: [
+      { shippingClassId: "heavy", quantity: 2, lineSubtotal: 4000 },
+      { shippingClassId: "small", quantity: 1, lineSubtotal: 2000 },
+    ],
+  };
+
+  expect(calculateFlatRateShippingAmount(settings, ["heavy", "small"], input)).toBe(400);
+  expect(
+    calculateFlatRateShippingAmount(settings, ["heavy", "small"], {
+      ...input,
+      lineCostsAvailable: false,
+    }),
+  ).toBe(400);
+
+  const merchandiseCostRate = flatRateShippingClassSettingsSchema.parse({
+    flatRateCostExpression: "[cost] * 0.1",
+  });
+  expect(
+    calculateFlatRateShippingAmount(merchandiseCostRate, ["heavy", "small"], {
+      ...input,
+      lineCostsAvailable: false,
+    }),
+  ).toBeNull();
+});
+
+it("preserves the legacy fixed-cost schema and rejects conflicting formula settings", () => {
+  expect(
+    flatRateShippingClassSettingsSchema.parse({
+      flatRateAmountMinor: 500,
+      flatRateClassCosts: [{ shippingClassId: "heavy", amountMinor: 1000 }],
+    }).flatRateClassCosts,
+  ).toEqual([{ shippingClassId: "heavy", amountMinor: 1000 }]);
+
+  expect(
+    flatRateShippingClassSettingsSchema.safeParse({
+      flatRateAmountMinor: 100,
+      flatRateCostExpression: "2 * [qty]",
+    }).success,
+  ).toBe(false);
+  expect(
+    flatRateShippingClassSettingsSchema.safeParse({
+      flatRateClassCosts: [{ shippingClassId: "heavy" }],
+    }).success,
+  ).toBe(false);
+});
+
+it("fails closed if a legacy or imported rate contains an unsupported weight formula", () => {
+  const settings = flatRateShippingClassSettingsSchema.parse({
+    flatRateCostExpression: "2 * [weight]",
+  });
+  expect(
+    calculateFlatRateShippingAmount(settings, [undefined], {
+      currency: "USD",
+      lines: [{ quantity: 1, lineSubtotal: 2300 }],
+    }),
+  ).toBeNull();
+});
