@@ -1155,6 +1155,29 @@ it("persists the same confirmed pricing snapshot for a verified alternate provid
       })
     ).status,
   ).toBe(200);
+  const taxBreakdown = {
+    lines: [
+      {
+        variantId: "sand",
+        taxClass: "",
+        amount: 2070,
+        netAmount: 2070,
+        taxes: [{ rateId: "standard-us", amount: 207 }],
+        taxAmount: 207,
+        grossAmount: 2277,
+      },
+    ],
+    shipping: {
+      taxClass: null,
+      amount: 0,
+      netAmount: 0,
+      taxes: [],
+      taxAmount: 0,
+      grossAmount: 0,
+    },
+    taxAmount: 207,
+  };
+  setAdjustments({ shipping: 0, discount: 0, tax: 207, taxBreakdown });
   const checkout = await confirm(owner, await getQuoteVersion(owner), crypto.randomUUID());
   expect(checkout.status).toBe(200);
   const checkoutId = z.object({ result: z.object({ id: z.string() }) }).parse(await checkout.json())
@@ -1172,17 +1195,17 @@ it("persists the same confirmed pricing snapshot for a verified alternate provid
   });
   expect(reconciled.status).toBe(200);
   expect(providerVerify).toHaveBeenCalledWith(
-    expect.objectContaining({ amount: { amount: 2070, currency: "USD" } }),
+    expect.objectContaining({ amount: { amount: 2277, currency: "USD" } }),
   );
   expect(
     z.object({ result: z.object({ status: z.string() }) }).parse(await reconciled.json()),
   ).toMatchObject({ result: { status: "paid" } });
   const order = await getAs(context, { collection: "order", id: checkoutId });
   expect(order?.doc).toMatchObject({
-    amount: 2070,
+    amount: 2277,
     pricingSnapshot: {
-      adjustments: { discount: 230 },
-      payableAmount: 2070,
+      adjustments: { discount: 230, tax: 207, taxBreakdown },
+      payableAmount: 2277,
       coupon: { code: "PROVIDER10", discount: 230 },
     },
   });

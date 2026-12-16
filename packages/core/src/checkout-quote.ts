@@ -13,11 +13,41 @@ import { resolveMarketplaceGovernance } from "./marketplace-governance.ts";
 import { calculateCoupon } from "./coupon.ts";
 import { freeShippingMethodRuleSchema, isFreeShippingAvailable } from "./shipping-free.ts";
 import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
+import { isCanonicalTaxClass } from "./tax-class.ts";
+
+const safeMinorAmountSchema = z.int().nonnegative().safe();
+const checkoutTaxRateAmountSchema = z.strictObject({
+  rateId: z.union([z.string().min(1), z.int().positive().safe()]),
+  amount: safeMinorAmountSchema,
+});
+const checkoutTaxLineSchema = z.strictObject({
+  variantId: z.string().min(1),
+  taxClass: z.string().refine(isCanonicalTaxClass),
+  amount: safeMinorAmountSchema,
+  netAmount: safeMinorAmountSchema,
+  taxes: z.array(checkoutTaxRateAmountSchema),
+  taxAmount: safeMinorAmountSchema,
+  grossAmount: safeMinorAmountSchema,
+});
+const checkoutShippingTaxSchema = z.strictObject({
+  taxClass: z.string().refine(isCanonicalTaxClass).nullable(),
+  amount: safeMinorAmountSchema,
+  netAmount: safeMinorAmountSchema,
+  taxes: z.array(checkoutTaxRateAmountSchema),
+  taxAmount: safeMinorAmountSchema,
+  grossAmount: safeMinorAmountSchema,
+});
+const checkoutTaxBreakdownSchema = z.strictObject({
+  lines: z.array(checkoutTaxLineSchema),
+  shipping: checkoutShippingTaxSchema,
+  taxAmount: safeMinorAmountSchema,
+});
 
 export const checkoutAdjustmentsSchema = z.object({
   shipping: z.int().nonnegative(),
   discount: z.int().nonnegative(),
   tax: z.int().nonnegative(),
+  taxBreakdown: checkoutTaxBreakdownSchema.optional(),
   shippingMethodId: z.string().min(1).optional(),
 });
 
@@ -38,6 +68,96 @@ export type CheckoutPricing = {
   marketplace?: MarketplaceCheckoutConfig;
   transaction?: StorageOps;
 };
+
+function safeSum(values: ReadonlyArray<number>): number | undefined {
+  const total = values.reduce((sum, value) => sum + BigInt(value), 0n);
+  return total <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(total) : undefined;
+}
+
+function validTaxAmounts(row: {
+  amount: number;
+  netAmount: number;
+  taxes: ReadonlyArray<{ amount: number }>;
+  taxAmount: number;
+  grossAmount: number;
+}): boolean {
+  const rateTax = safeSum(row.taxes.map(({ amount }) => amount));
+  const gross = BigInt(row.netAmount) + BigInt(row.taxAmount);
+  return (
+    row.amount === row.netAmount &&
+    rateTax === row.taxAmount &&
+    gross <= BigInt(Number.MAX_SAFE_INTEGER) &&
+    row.grossAmount === Number(gross)
+  );
+}
+
+function validCheckoutTaxBreakdown(input: {
+  taxBreakdown: z.infer<typeof checkoutTaxBreakdownSchema>;
+  items: ReadonlyArray<{
+    variantId: string;
+    lineSubtotal: number;
+    taxStatus: string;
+    taxClass: string;
+  }>;
+  subtotal: number;
+  discount: number;
+  coupon?: {
+    discount: number;
+    lineDiscounts: ReadonlyArray<{ variantId: string; amount: number }>;
+  };
+  shipping: number;
+  tax: number;
+}): boolean {
+  const { taxBreakdown, items, subtotal, discount, coupon, shipping, tax } = input;
+  if (
+    taxBreakdown.taxAmount !== tax ||
+    taxBreakdown.lines.length !== items.length ||
+    taxBreakdown.shipping.amount !== shipping ||
+    !validTaxAmounts(taxBreakdown.shipping)
+  ) {
+    return false;
+  }
+
+  const linesByVariant = new Map(taxBreakdown.lines.map((line) => [line.variantId, line]));
+  if (linesByVariant.size !== taxBreakdown.lines.length) {
+    return false;
+  }
+  const discountsByVariant = new Map(
+    (coupon?.lineDiscounts ?? []).map(({ variantId, amount }) => [variantId, amount]),
+  );
+  if (discountsByVariant.size !== (coupon?.lineDiscounts.length ?? 0)) {
+    return false;
+  }
+
+  let lineSubtotal = 0n;
+  let taxTotal = BigInt(taxBreakdown.shipping.taxAmount);
+  for (const item of items) {
+    const line = linesByVariant.get(item.variantId);
+    if (!line || line.taxClass !== item.taxClass || !validTaxAmounts(line)) {
+      return false;
+    }
+    const lineDiscount = discountsByVariant.get(item.variantId) ?? 0;
+    if (
+      lineDiscount > item.lineSubtotal ||
+      line.amount > item.lineSubtotal ||
+      (coupon && line.amount !== item.lineSubtotal - lineDiscount)
+    ) {
+      return false;
+    }
+    if (item.taxStatus !== "taxable" && line.taxAmount !== 0) {
+      return false;
+    }
+    lineSubtotal += BigInt(line.amount);
+    taxTotal += BigInt(line.taxAmount);
+  }
+
+  const expectedLineSubtotal = BigInt(subtotal) - BigInt(coupon?.discount ?? discount);
+  return (
+    lineSubtotal === expectedLineSubtotal &&
+    taxTotal === BigInt(taxBreakdown.taxAmount) &&
+    taxTotal <= BigInt(Number.MAX_SAFE_INTEGER)
+  );
+}
 
 const marketplaceSchema = z.strictObject({
   marketplaceId: z
@@ -184,6 +304,22 @@ export async function priceCheckoutCart(
         reason: "ADJUSTMENTS_UNAVAILABLE",
       },
     );
+  }
+  if (
+    parsed.data.taxBreakdown &&
+    !validCheckoutTaxBreakdown({
+      taxBreakdown: parsed.data.taxBreakdown,
+      items: adjustmentItems,
+      subtotal,
+      discount: parsed.data.discount,
+      ...(coupon ? { coupon } : null),
+      shipping: parsed.data.shipping,
+      tax: parsed.data.tax,
+    })
+  ) {
+    throw new CmsError("Checkout tax details do not match the server-priced cart.", "CONFLICT", {
+      reason: "TAX_BREAKDOWN_INVALID",
+    });
   }
   const { freeShippingThreshold, ...resolvedAdjustments } = parsed.data;
   let adjustments = resolvedAdjustments;
