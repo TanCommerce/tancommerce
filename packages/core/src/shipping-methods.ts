@@ -1,0 +1,125 @@
+import { CmsError } from "@tanstack/cms-core";
+import { getStorage } from "@tanstack/cms-core/server";
+import type { StorageOps } from "@tanstack/cms-core/storage";
+import { z } from "zod";
+import { shippingMethodCollection } from "./collections/index.ts";
+
+const shippingMethodTypeSchema = z.enum(["flat", "free", "pickup", "weight"]);
+
+const shippingMethodDocumentSchema = z.object({
+  name: z.string().trim().min(1).max(256),
+  zone: z.string().trim().min(1),
+  type: shippingMethodTypeSchema,
+  order: z.int().nonnegative().safe().default(0),
+  enabled: z.boolean().default(true),
+});
+const shippingMethodZoneSchema = z.object({ zone: z.string().trim().min(1) }).passthrough();
+
+export type ShippingMethodCandidate = {
+  id: string;
+  name: string;
+  zoneId: string;
+  type: z.infer<typeof shippingMethodTypeSchema>;
+  order: number;
+};
+
+function invalidShippingMethodConfiguration() {
+  return new CmsError("Shipping-method configuration is invalid.", "CONFLICT", {
+    reason: "SHIPPING_METHOD_CONFIGURATION_INVALID",
+  });
+}
+
+function unavailableShippingMethods() {
+  return new CmsError("Shipping methods are unavailable.", "INTERNAL", {
+    reason: "SHIPPING_METHOD_CONFIGURATION_UNAVAILABLE",
+  });
+}
+
+/** Adapt one enabled saved method document to the server-side discovery contract. */
+function shippingMethodCandidateFromParsedDocument(
+  id: string,
+  doc: z.infer<typeof shippingMethodDocumentSchema>,
+): ShippingMethodCandidate {
+  if (!id.trim() || !doc.enabled) {
+    throw invalidShippingMethodConfiguration();
+  }
+  return {
+    id,
+    name: doc.name,
+    zoneId: doc.zone,
+    type: doc.type,
+    order: doc.order,
+  };
+}
+
+const SHIPPING_METHOD_PAGE_SIZE = 100;
+
+/**
+ * Load enabled saved methods for a host-resolved zone through server-side CMS storage.
+ * Editorial publication state does not control private operational settings.
+ */
+export async function loadShippingMethodsForZone(
+  zoneId: string,
+  storage?: Pick<StorageOps, "queryDocuments">,
+): Promise<Array<ShippingMethodCandidate>> {
+  if (typeof zoneId !== "string" || !zoneId.trim()) {
+    throw new CmsError("Shipping zone ID is invalid.", "CONFLICT", {
+      reason: "SHIPPING_ZONE_ID_INVALID",
+    });
+  }
+  const selectedZoneId = zoneId.trim();
+
+  let source: Pick<StorageOps, "queryDocuments">;
+  try {
+    source = storage ?? (await getStorage());
+  } catch {
+    throw unavailableShippingMethods();
+  }
+
+  const methods: Array<ShippingMethodCandidate> = [];
+  let offset = 0;
+  while (true) {
+    let page: Awaited<ReturnType<StorageOps["queryDocuments"]>>;
+    try {
+      page = await source.queryDocuments({
+        collections: [shippingMethodCollection.name],
+        publishedOnly: false,
+        sort: { field: "id", dir: "asc" },
+        limit: SHIPPING_METHOD_PAGE_SIZE,
+        offset,
+      });
+    } catch {
+      throw unavailableShippingMethods();
+    }
+
+    for (const row of page.items) {
+      if (row.deletedAt) {
+        continue;
+      }
+      const zone = shippingMethodZoneSchema.safeParse(row.doc);
+      if (!zone.success || zone.data.zone !== selectedZoneId) {
+        continue;
+      }
+      const doc = shippingMethodDocumentSchema.safeParse(row.doc);
+      if (!doc.success) {
+        throw invalidShippingMethodConfiguration();
+      }
+      if (!doc.data.enabled) {
+        continue;
+      }
+      methods.push(shippingMethodCandidateFromParsedDocument(row.id, doc.data));
+    }
+
+    offset += page.items.length;
+    if (page.items.length === 0 || offset >= page.total) {
+      break;
+    }
+  }
+
+  return methods.toSorted((left, right) => {
+    if (left.order !== right.order) {
+      return left.order - right.order;
+    }
+    return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+  });
+}

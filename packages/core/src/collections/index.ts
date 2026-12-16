@@ -564,6 +564,18 @@ export const shippingMethodCollection = defineCollection({
       access: staffOnlyFieldAccess,
     },
     {
+      name: "order",
+      label: "Order",
+      type: "number",
+      defaultValue: 0,
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+          return "Enter a non-negative whole-number shipping method order.";
+        }
+      },
+    },
+    {
       name: "freeShippingRequirement",
       label: "Free Shipping Requires",
       type: "select",
