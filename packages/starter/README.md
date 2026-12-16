@@ -7,7 +7,7 @@ provides `tancommerce/definition` for CMS build-time definitions and `tancommerc
 for server runtime registration. A host keeps ownership of its staff auth,
 shopper/guest identity, storage, routes, deployment, and secrets; choose and
 configure those through TanStack CMS public APIs. See the [core composition
-guide](../core/README.md#add-the-plugin) for the definition/runtime split. The
+guide](../core/README.md#add-tancommerce-to-an-existing-cms-app) for the definition/runtime split. The
 published catalog install does not configure checkout; follow the checkout
 prerequisites below before enabling money movement.
 
@@ -189,7 +189,7 @@ claims gated until same-account two-seller checkout, notification, payout, refun
 scenarios have passed with eligible test sellers.
 
 For an app outside the monorepo, use the [scaffold CLI](../create/README.md).
-The CLI's default template is catalog-only. Use `--checkout` with the published creator alpha for checkout, or select a local candidate tarball. The [candidate instructions](../create/README.md#local-checkout-candidate)
-describe artifact identity and independent installation. Real Stripe test-mode settlement and a
+The CLI's default template is catalog-only. Use `--checkout` with the published creator alpha for a single-merchant checkout example. The [checkout example guide](../create/README.md#create-a-checkout-example)
+describes the generated setup and its alpha limitations. Real Stripe test-mode settlement and a
 retryable card decline have been verified in a fresh generated candidate; actual HTTPS guest
 recovery and external mail delivery remain separate verification steps.
