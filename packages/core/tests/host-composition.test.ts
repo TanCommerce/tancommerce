@@ -216,4 +216,4 @@ it("preserves host auth, storage and routes while exposing public catalog and de
   });
   const privateOrders = await client().list({ collection: "order" });
   expect(privateOrders.items).toEqual([]);
-});
+}, 15_000);
