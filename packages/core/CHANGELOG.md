@@ -1,5 +1,15 @@
 # tancommerce
 
+## 0.1.0-alpha.11
+
+### Minor Changes
+
+- ef4843e: Support bounded WooCommerce-style quantity, merchandise-cost, and percentage flat-rate formulas in saved shipping methods, with server-derived checkout evaluation and explicit unsupported outcomes.
+
+### Patch Changes
+
+- 6f95e23: Accept WooCommerce comma decimal separators in flat-rate cost formulas.
+
 ## 0.1.0-alpha.10
 
 ### Patch Changes
