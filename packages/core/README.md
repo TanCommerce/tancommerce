@@ -284,9 +284,10 @@ exact locations, trailing wildcards, numeric and alphanumeric ranges, specificit
 rate per priority. It currently normalizes postcodes by uppercasing and removing spaces and hyphens,
 with the US/PR/MN ZIP+4 range rule; it does not implement all WooCommerce country-specific postcode
 formatting and validation or WordPress filters. `matchShippingTaxRates` filters selected rates by
-their shipping flag. Neither helper queries the CMS `tax_rate` collection, chooses a taxable address,
-validates jurisdictional tax policy, nor feeds checkout totals. Persisted tax configuration and
-checkout integration remain separate parity work. The integer basis-point representation also does
+their shipping flag. The server-only `loadPublishedTaxRateCandidates` reads paginated, published,
+non-deleted `tax_rate` documents through TanStack CMS storage and adapts nested postcode/city rows;
+invalid published configuration fails closed. These helpers do not choose a taxable address, validate
+jurisdictional tax policy, or feed checkout totals. The integer basis-point representation also does
 not represent every four-decimal WooCommerce percentage rate.
 
 To enable hosted checkout, pass `stripeCheckout: { successUrl, cancelUrl }` to the server plugin
