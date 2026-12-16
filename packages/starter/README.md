@@ -60,7 +60,10 @@ The public list contains provider labels and capabilities, never connected accou
 Hosts can pass `resolveCheckoutAdjustments` to `createStorefrontCms` for server-owned shipping,
 discount, and tax calculation. For example, a resolver can call `calculateCheckoutTax` with the
 server-derived items and coupon plus host-selected destination, published rate candidates, and
-shipping policy. Core validates and retains the returned breakdown with the quote and paid order.
+shipping policy. Set `priceBasis: "inclusive"` when catalog line prices already include product
+tax, or `"exclusive"` when tax is added to product prices. The helper treats shipping costs as
+exclusive of tax. Inclusive product tax is not yet supported with marketplace seller allocation.
+Core validates and retains the returned breakdown with the quote and paid order.
 The resolver runs for checkout quotes and confirmations across configured payment providers. The
 host owns destination selection and must validate any shopper location before using it. Set
 `TANCOMMERCE_CHECKOUT_DESTINATION_INPUT=true` to show the review page's optional country, region,

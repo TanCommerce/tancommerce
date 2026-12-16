@@ -1394,6 +1394,57 @@ it("retains line and shipping tax allocations in the paid order pricing snapshot
   });
 }, 20_000);
 
+it("charges inclusive product prices once and preserves tax details through paid settlement", async () => {
+  const taxBreakdown = {
+    priceBasis: "inclusive" as const,
+    lines: [
+      {
+        variantId: "sand",
+        taxClass: "",
+        amount: 2300,
+        netAmount: 2091,
+        taxes: [{ rateId: "standard-us", amount: 209 }],
+        taxAmount: 209,
+        grossAmount: 2300,
+      },
+    ],
+    shipping: {
+      taxClass: "",
+      amount: 500,
+      netAmount: 500,
+      taxes: [{ rateId: "standard-us", amount: 50 }],
+      taxAmount: 50,
+      grossAmount: 550,
+    },
+    taxAmount: 259,
+  };
+  setAdjustments({ shipping: 500, discount: 0, tax: 259, taxBreakdown });
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  expect(session?.amount_total).toBe(2850);
+  if (!session) {
+    throw new Error("Stripe checkout session was not created.");
+  }
+  stripe.capture(session);
+  expect((await webhook(checkoutEvent("evt_inclusivetax", session))).status).toBe(204);
+  expect(await (await checkoutStatus(owner, checkout.id)).json()).toMatchObject({
+    result: { paymentStatus: "paid", orderId: checkout.id },
+  });
+  expect(await getAs(context, { collection: "order", id: checkout.id })).toMatchObject({
+    doc: {
+      amount: 2850,
+      pricingSnapshot: {
+        adjustments: { shipping: 500, tax: 259, taxBreakdown },
+        payableAmount: 2850,
+      },
+    },
+  });
+}, 20_000);
+
 it("creates one private order and decrements stock once across concurrent paid deliveries", async () => {
   await setItem(owner, "sand", 2);
   await setItem(owner, "slate", 1);

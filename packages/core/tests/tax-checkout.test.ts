@@ -73,6 +73,7 @@ it("applies trusted coupon line discounts before exclusive product and shipping 
       shipping: { amount: 500, taxClass: { mode: "inherit", classOrder: ["reduced"] } },
     }),
   ).toEqual({
+    priceBasis: "exclusive",
     lines: [
       {
         variantId: "standard-shirt",
@@ -111,6 +112,44 @@ it("applies trusted coupon line discounts before exclusive product and shipping 
       grossAmount: 550,
     },
     taxAmount: 163,
+  });
+});
+
+it("extracts inclusive product tax after coupon while calculating shipping tax exclusively", () => {
+  expect(
+    calculateCheckoutTax({
+      items: [
+        { variantId: "inclusive-product", lineSubtotal: 1100, taxStatus: "taxable", taxClass: "" },
+      ],
+      coupon: { discount: 100, lineDiscounts: [{ variantId: "inclusive-product", amount: 100 }] },
+      taxClassSlugs: [],
+      rates: [{ id: "standard", country: "GB", priority: 1, rateBps: 1000, shipping: true }],
+      destination: { country: "GB" },
+      priceBasis: "inclusive",
+      shipping: { amount: 500, taxClass: { mode: "class", slug: "" } },
+    }),
+  ).toEqual({
+    priceBasis: "inclusive",
+    lines: [
+      {
+        variantId: "inclusive-product",
+        taxClass: "",
+        amount: 1000,
+        netAmount: 909,
+        taxes: [{ rateId: "standard", amount: 91 }],
+        taxAmount: 91,
+        grossAmount: 1000,
+      },
+    ],
+    shipping: {
+      taxClass: "",
+      amount: 500,
+      netAmount: 500,
+      taxes: [{ rateId: "standard", amount: 50 }],
+      taxAmount: 50,
+      grossAmount: 550,
+    },
+    taxAmount: 141,
   });
 });
 
