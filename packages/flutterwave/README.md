@@ -2,7 +2,7 @@
 
 Flutterwave `PaymentProvider` for `tancommerce`.
 
-First follow the [core installation guide](../core/README.md#add-tancommerce-to-an-existing-cms-app), which builds the
+First follow the [core installation guide](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/README.md#add-tancommerce-to-an-existing-cms-app), which builds the
 unpublished TanStack CMS peer packages locally and installs the compatible `tancommerce` alpha.
 Then install this adapter:
 
