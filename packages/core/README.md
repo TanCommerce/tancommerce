@@ -2,27 +2,31 @@
 
 TanCommerce adds a product catalog to a TanStack CMS app. Staff publish products and variants in the CMS admin. Storefronts can read their SKUs, prices in minor units, and stock availability through `tancommerce/catalog`.
 
-The workspace catalog supports USD, EUR, GBP, NGN, GHS, KES, and ZAR. The published
-`tancommerce@0.1.0-alpha.1` adds private carts and single-tenant, platform-owned Stripe checkout;
-marketplace support in this workspace is experimental and is not part of that published version.
-Stripe two-seller checkout has passed a test-mode acceptance flow. Paystack seller splitting and
-Flutterwave v4 seller transfers remain gated on provider account evidence. Payment availability
-depends on the selected provider and account. The npm `latest` and `alpha` tags can point to
-different versions; check them before installing.
+The workspace catalog supports USD, EUR, GBP, NGN, GHS, KES, and ZAR. The coordinated alpha set
+`tancommerce@0.1.0-alpha.6`, `@tancommerce/paystack@0.1.0-alpha.0`, and
+`@tancommerce/flutterwave@0.1.0-alpha.0` adds experimental multi-vendor payment APIs and provider
+adapters. Stripe two-seller checkout passed a local test-mode acceptance flow. Paystack split
+settlement and Flutterwave v4 seller transfers remain gated on account-specific provider evidence.
+Flutterwave's documented v4 API shapes are implemented, but v4 OAuth sandbox acceptance is still
+open. Payment availability depends on the selected provider and account. The npm `latest` and
+`alpha` tags can point to different versions; check them before installing.
 
 ## Install the alpha
 
-Use Node 22.18+ with Git and pnpm. These commands install the catalog-only `0.1.0-alpha.0`, which uses TanStack CMS `main` at `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`. The CMS packages are still pre-release, so the included script builds them locally from that revision. Run these commands from your app directory. For a published checkout starter pinned to `0.1.0-alpha.1`, follow the [creator guide](../create/README.md).
+Use Node 22.18+ with Git and pnpm. TanStack CMS packages are not published to npm yet, so the included script builds them locally from the compatible CMS revision `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`. Run these commands from your app directory. For a published checkout starter, follow the [creator guide](../create/README.md).
 
 ```bash
 build_dir=$(mktemp -d)
-npm pack tancommerce@0.1.0-alpha.0 --pack-destination "$build_dir"
-tar -xzf "$build_dir/tancommerce-0.1.0-alpha.0.tgz" -C "$build_dir"
+npm pack tancommerce@0.1.0-alpha.6 --pack-destination "$build_dir"
+tar -xzf "$build_dir/tancommerce-0.1.0-alpha.6.tgz" -C "$build_dir"
 node "$build_dir/package/scripts/prepare-cms.mjs"
-pnpm add @tanstack/cms-core@file:.tanstack-cms/core tancommerce@0.1.0-alpha.0
+pnpm --dir .tanstack-cms/core pack --pack-destination "$build_dir"
+pnpm add "$build_dir/tanstack-cms-core-0.1.0.tgz" tancommerce@0.1.0-alpha.6
 ```
 
-Use the built CMS packages from `.tanstack-cms` for any other `@tanstack/cms-*` dependencies your app mounts. Install them from those directories and point your pnpm overrides for the corresponding CMS packages at the same local copies so every package shares the same CMS runtime.
+The CMS peer tarball installs its declared runtime dependencies with the package manager. Use the built CMS packages from `.tanstack-cms` for any other `@tanstack/cms-*` dependencies your app mounts. Pack and install those packages from the generated directories, and point pnpm overrides for corresponding CMS packages at the same compatible versions so every package shares one CMS runtime. Avoid installing the generated package directories directly because directory links do not install their runtime dependencies.
+
+Install only the provider adapters your server uses after installing the compatible core package. See the [Paystack guide](../paystack/README.md) and [Flutterwave guide](../flutterwave/README.md) for account setup, capability gates, webhooks, recovery, and provider-specific verification limits.
 
 ## Add the plugin
 
@@ -66,7 +70,7 @@ Call `readCatalog()` inside a server loader after registering the CMS. The resul
 
 Generic public CMS reads of `product_variant` redact raw variant fields, including SKU, parent, price and inventory. Use `readCatalog()` for shopper-visible variant data; existing clients that read those fields directly from the generic CMS API need to migrate. Authorized CMS readers retain access within their collection scope. The pinned CMS can still reveal the IDs and existence of published variant documents even when their parents are unpublished, so this does not establish complete parent-dependent visibility.
 
-In `0.1.0-alpha.1` and the current workspace, each variant tracks inventory by default, including existing variants without an explicit setting. To sell without a quantity limit, turn off **Track inventory** and set **Stock status when inventory is not tracked** to `in_stock`. Set it to `out_of_stock` to make the variant unavailable. Untracked variants do not consume stock at payment; tracked variants continue to use checkout reservations. If tracking is enabled during an existing checkout, its hold counts against the newly tracked quantity and fulfillment may require staff attention if there is insufficient stock. The catalog-only `0.1.0-alpha.0` does not include these settings.
+In `0.1.0-alpha.6` and the current workspace, each variant tracks inventory by default, including existing variants without an explicit setting. To sell without a quantity limit, turn off **Track inventory** and set **Stock status when inventory is not tracked** to `in_stock`. Set it to `out_of_stock` to make the variant unavailable. Untracked variants do not consume stock at payment; tracked variants continue to use checkout reservations. If tracking is enabled during an existing checkout, its hold counts against the newly tracked quantity and fulfillment may require staff attention if there is insufficient stock. The catalog-only `0.1.0-alpha.0` does not include these settings.
 
 ```ts
 import { readCatalog } from "tancommerce/catalog";
@@ -123,7 +127,7 @@ The workspace starter renders the outbound action on the catalog and detail page
 
 ## Enable the private cart and checkout
 
-The following APIs are available in `0.1.0-alpha.1` and the current workspace; they are not included in the catalog-only `0.1.0-alpha.0`.
+The following APIs are available in `0.1.0-alpha.6`; they are not included in the catalog-only `0.1.0-alpha.0`.
 
 The existing default checkout deployment is single-tenant. The workspace implements experimental
 seller-scoped marketplace flows, but does not yet provide a production-ready seller-isolated

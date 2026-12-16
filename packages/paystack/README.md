@@ -2,10 +2,12 @@
 
 Paystack `PaymentProvider` for `tancommerce`.
 
-Install the compatible alpha packages:
+First follow the [core installation guide](../core/README.md#install-the-alpha), which builds the
+unpublished TanStack CMS peer packages locally and installs the compatible `tancommerce` alpha.
+Then install this adapter:
 
 ```sh
-pnpm add tancommerce@alpha @tancommerce/paystack@alpha
+pnpm add @tancommerce/paystack@0.1.0-alpha.0
 ```
 
 ```ts
