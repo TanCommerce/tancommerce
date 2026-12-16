@@ -60,10 +60,15 @@ The public list contains provider labels and capabilities, never connected accou
 When the checkout definition includes coupons, shoppers can apply or remove a server-validated code
 on the review page. The quote and eventual paid order retain the accepted discount. The current
 scope supports percent, fixed-product, and fixed-cart discounts with included and excluded
-product/category targeting. It does not support stacking, usage limits, sale-item exclusions,
-free-shipping coupons, or marketplace seller discount allocation. Spend limits use the coupon
-currency and pre-tax, pre-shipping merchandise subtotal. The CMS field defaults an omitted currency
-to USD, so other-currency stores must set it explicitly.
+product/category targeting. It does not support stacking, sale-item exclusions,
+free-shipping coupons, or marketplace seller discount allocation. Global and per-shopper usage
+limits count active checkout holds and paid uses. Verified cancellation, expiry, and definitive
+payment failure release a held use, while refunds do not return a consumed use. Core does not yet
+provide a general single-store refund workflow, so end-to-end refund behavior is not verified.
+Per-shopper limits use the host's stable `ResolveCartOwner` identity, so guest usage is not
+aggregated by billing email as WooCommerce can do. Spend limits use the coupon currency and
+pre-tax, pre-shipping merchandise subtotal. The CMS field defaults an omitted currency to USD, so
+other-currency stores must set it explicitly.
 Stripe Connect marketplace transfers and the opt-in Paystack payment-time split path use their
 separate marketplace configuration and workers. Provider choice, account credentials, seller
 ownership proof and notification channels must remain server-selected. `createStorefrontCms` accepts

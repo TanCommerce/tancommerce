@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
-import { loadCatalogSelection, readOwnedCart } from "./cart-store.ts";
+import { cartId, loadCatalogSelection, readOwnedCart } from "./cart-store.ts";
 import type { CheckoutQuote, MarketplaceCheckoutConfig, StripeCheckoutOptions } from "./types.ts";
 import type { CommerceValidationExtension } from "./types.ts";
 import { validateCommerce } from "./validation.ts";
@@ -155,6 +155,7 @@ export async function priceCheckoutCart(
       selections.map(({ item, productCategoryIds }) => ({ ...item, productCategoryIds })),
       currency,
       transaction,
+      cartId(name, owner),
     );
     adjustments = { ...adjustments, discount: coupon.discount };
   }
