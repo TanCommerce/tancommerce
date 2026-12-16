@@ -2,22 +2,25 @@
 
 Paystack `PaymentProvider` for `tancommerce`.
 
-First follow the [core installation guide](../core/README.md#add-tancommerce-to-an-existing-cms-app), which builds the
+First follow the [core installation guide](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/README.md#add-tancommerce-to-an-existing-cms-app), which builds the
 unpublished TanStack CMS peer packages locally and installs the compatible `tancommerce` alpha.
 Then install this adapter:
 
 ```sh
-pnpm add @tancommerce/paystack@0.1.0-alpha.0
+pnpm add @tancommerce/paystack@0.1.0-alpha.1
 ```
 
 ```ts
 import "@tancommerce/paystack"; // registers on import (server runtime)
 ```
 
-**Status:** Webhook signature verification, an opt-in scoped hosted-payment provider, and a
-low-level refund client are implemented. The default provider remains disabled. Marketplace
-checkout requires explicit account-specific split configuration; refund orchestration and deployed
-webhook processing remain incomplete. A signature alone does not establish payment.
+**Status:** Webhook signature verification, an opt-in scoped hosted-payment provider, payment
+verification, and low-level refund clients are implemented. The default provider remains disabled.
+Marketplace checkout requires explicit account-specific split configuration. Core provides durable
+event recovery and a gated marketplace refund worker adapter, while the host must authorize and
+mount webhook routes, schedule recovery, and provide seller identity and recovery handling. A
+signature alone does not establish payment, and fixture tests do not establish any account's split
+or refund eligibility.
 
 `createPaystackHostedProvider` constructs a scoped hosted provider and matching payment verifier
 for the core `providerCheckout` option. Without its `marketplace` option, it supports only a
