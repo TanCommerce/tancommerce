@@ -10,3 +10,4 @@ routeTree.gen.ts
 .env
 .env.*
 !.env.example
+.vitest/
