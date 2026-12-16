@@ -5,6 +5,7 @@ import { isValidCouponCode, normalizeCouponCode } from "../coupon-code.ts";
 import { isCanonicalTaxClass } from "../tax-class.ts";
 import { shippingZoneConfigurationSchema } from "../shipping-zone-schema.ts";
 import { flatRateShippingClassSettingsSchema } from "../shipping-class-cost.ts";
+import { isSupportedShippingCostExpression } from "../shipping-cost-expression.ts";
 import {
   privateCommerceAccess,
   publicCatalogAccess,
@@ -616,10 +617,39 @@ export const shippingMethodCollection = defineCollection({
           return "Enter a non-negative whole-number flat rate cost in minor units.";
         }
         if (
+          value > 0 &&
+          typeof doc.flatRateCostExpression === "string" &&
+          doc.flatRateCostExpression.trim() !== ""
+        ) {
+          return "Use either the fixed flat-rate cost or a cost formula.";
+        }
+        if (
           doc.type === "flat" &&
           value > 0 &&
           !catalogCurrencies.some((currency) => currency === doc.flatRateCurrency)
         ) {
+          return "Choose the currency for the flat rate cost.";
+        }
+      },
+    },
+    {
+      name: "flatRateCostExpression",
+      label: "Flat Rate Cost Formula",
+      type: "text",
+      description:
+        'Optional formula in store currency units. Supports [qty], [cost], and [fee percent="…" min_fee="…" max_fee="…"]. Weight formulas are rejected until product weights and store units are modeled.',
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        if (value === undefined || value === null || value === "") {
+          return;
+        }
+        if (typeof value !== "string" || !isSupportedShippingCostExpression(value)) {
+          return "Use a supported formula with [qty], [cost], or [fee]. Weight-based formulas are not supported yet.";
+        }
+        if (typeof doc.flatRateAmountMinor === "number" && doc.flatRateAmountMinor > 0) {
+          return "Use either the fixed flat-rate cost or a cost formula.";
+        }
+        if (!catalogCurrencies.some((currency) => currency === doc.flatRateCurrency)) {
           return "Choose the currency for the flat rate cost.";
         }
       },
@@ -633,16 +663,24 @@ export const shippingMethodCollection = defineCollection({
       validate(value, { doc }) {
         const classCosts = flatRateShippingClassSettingsSchema.safeParse({
           flatRateAmountMinor: doc.flatRateAmountMinor,
+          flatRateCostExpression: doc.flatRateCostExpression,
           flatRateNoClassAmountMinor: doc.flatRateNoClassAmountMinor,
+          flatRateNoClassCostExpression: doc.flatRateNoClassCostExpression,
           flatRateClassCalculation: doc.flatRateClassCalculation,
           flatRateClassCosts: doc.flatRateClassCosts,
         });
         const hasConfiguredCost =
           (typeof doc.flatRateAmountMinor === "number" && doc.flatRateAmountMinor > 0) ||
+          (typeof doc.flatRateCostExpression === "string" &&
+            doc.flatRateCostExpression.trim() !== "") ||
           (typeof doc.flatRateNoClassAmountMinor === "number" &&
             doc.flatRateNoClassAmountMinor > 0) ||
+          (typeof doc.flatRateNoClassCostExpression === "string" &&
+            doc.flatRateNoClassCostExpression.trim() !== "") ||
           (classCosts.success &&
-            classCosts.data.flatRateClassCosts.some(({ amountMinor }) => amountMinor > 0));
+            classCosts.data.flatRateClassCosts.some(
+              ({ amountMinor, expression }) => (amountMinor ?? 0) > 0 || expression !== undefined,
+            ));
         if (
           doc.type === "flat" &&
           hasConfiguredCost &&
@@ -658,9 +696,41 @@ export const shippingMethodCollection = defineCollection({
       type: "number",
       defaultValue: 0,
       access: staffOnlyFieldAccess,
-      validate(value) {
+      validate(value, { doc }) {
         if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
           return "Enter a non-negative whole-number no-class cost in minor units.";
+        }
+        if (
+          value > 0 &&
+          typeof doc.flatRateNoClassCostExpression === "string" &&
+          doc.flatRateNoClassCostExpression.trim() !== ""
+        ) {
+          return "Use either the fixed no-class cost or a cost formula.";
+        }
+      },
+    },
+    {
+      name: "flatRateNoClassCostExpression",
+      label: "No-Class Cost Formula",
+      type: "text",
+      description:
+        "Optional formula applied to shippable products without a shipping class. Formula amounts use store currency units.",
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        if (value === undefined || value === null || value === "") {
+          return;
+        }
+        if (typeof value !== "string" || !isSupportedShippingCostExpression(value)) {
+          return "Use a supported formula with [qty], [cost], or [fee]. Weight-based formulas are not supported yet.";
+        }
+        if (
+          typeof doc.flatRateNoClassAmountMinor === "number" &&
+          doc.flatRateNoClassAmountMinor > 0
+        ) {
+          return "Use either the fixed no-class cost or a cost formula.";
+        }
+        if (!catalogCurrencies.some((currency) => currency === doc.flatRateCurrency)) {
+          return "Choose the currency for the flat rate cost.";
         }
       },
     },
@@ -676,18 +746,28 @@ export const shippingMethodCollection = defineCollection({
       name: "flatRateClassCosts",
       label: "Shipping Class Costs",
       type: "json",
+      description:
+        'Each entry uses amountMinor or expression. Expressions support [qty], [cost], and [fee percent="…" min_fee="…" max_fee="…"].',
       defaultValue: [],
       access: staffOnlyFieldAccess,
       validate(value, { doc }) {
         const parsed = flatRateShippingClassSettingsSchema.safeParse({
           flatRateAmountMinor: doc.flatRateAmountMinor,
+          flatRateCostExpression: doc.flatRateCostExpression,
           flatRateNoClassAmountMinor: doc.flatRateNoClassAmountMinor,
+          flatRateNoClassCostExpression: doc.flatRateNoClassCostExpression,
           flatRateClassCalculation: doc.flatRateClassCalculation,
           flatRateClassCosts: value,
         });
-        return parsed.success
-          ? undefined
-          : (parsed.error.issues[0]?.message ?? "Enter valid shipping class costs.");
+        if (!parsed.success) {
+          return parsed.error.issues[0]?.message ?? "Enter valid shipping class costs.";
+        }
+        const classExpression = parsed.data.flatRateClassCosts.find(
+          ({ expression }) => expression && !isSupportedShippingCostExpression(expression),
+        )?.expression;
+        return classExpression
+          ? "Use a supported formula with [qty], [cost], or [fee]. Weight-based formulas are not supported yet."
+          : undefined;
       },
     },
     {
