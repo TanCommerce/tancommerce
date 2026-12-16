@@ -1,6 +1,6 @@
 # tancommerce
 
-## 0.1.0-alpha.11
+## 0.1.0-alpha.10
 
 ### Minor Changes
 
@@ -10,10 +10,9 @@
 
 - 6f95e23: Accept WooCommerce comma decimal separators in flat-rate cost formulas.
 
-## 0.1.0-alpha.10
-
 ### Patch Changes
 
+- 6f95e23: Accept WooCommerce comma decimal separators in flat-rate cost formulas.
 - a08ce6a: Fix the existing-host installation command in the package README.
 
 ## 0.1.0-alpha.9

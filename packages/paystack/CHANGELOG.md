@@ -1,18 +1,10 @@
 # @tancommerce/paystack
 
-## 0.1.0-alpha.5
-
-### Patch Changes
-
-- 0f962d4: Correct the published adapter README install commands for alpha.4.
-- Updated dependencies [6f95e23]
-- Updated dependencies [ef4843e]
-  - tancommerce@0.1.0-alpha.11
-
 ## 0.1.0-alpha.4
 
 ### Patch Changes
 
+- 0f962d4: Correct the published adapter README install commands for alpha.4.
 - Updated dependencies [a08ce6a]
   - tancommerce@0.1.0-alpha.10
 
