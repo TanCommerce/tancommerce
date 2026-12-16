@@ -845,6 +845,12 @@ export const cartCollection = defineCollection({
       type: "json",
       access: { read: [], write: [] },
     },
+    {
+      name: "shippingMethodId",
+      label: "Selected Shipping Method",
+      type: "text",
+      access: { read: [], write: [] },
+    },
   ],
 });
 

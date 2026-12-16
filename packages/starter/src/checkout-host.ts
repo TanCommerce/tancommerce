@@ -65,6 +65,19 @@ export function setCheckoutDestination(
   return cmsCheckoutRequest(request, "tancommerceSetCheckoutDestination", { destination }, "POST");
 }
 
+export function setCheckoutShippingMethod(request: Request, shippingMethodId: string | null) {
+  const origin = siteOrigin() ?? new URL(request.url).origin;
+  if (request.headers.get("origin") !== origin) {
+    return Promise.resolve(new Response(null, { status: 403 }));
+  }
+  return cmsCheckoutRequest(
+    request,
+    "tancommerceSetCheckoutShippingMethod",
+    { shippingMethodId },
+    "POST",
+  );
+}
+
 export async function addToCart(request: Request) {
   const origin = siteOrigin() ?? new URL(request.url).origin;
   if (request.headers.get("origin") !== origin) {

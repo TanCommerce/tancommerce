@@ -16,7 +16,11 @@ import {
   readCheckoutBookmark,
   saveCheckoutBookmark,
 } from "../checkout-client.ts";
-import { cmsCheckoutRequest, setCheckoutDestination } from "../checkout-host.ts";
+import {
+  cmsCheckoutRequest,
+  setCheckoutDestination,
+  setCheckoutShippingMethod,
+} from "../checkout-host.ts";
 import { CartAction } from "./cart-actions.tsx";
 import { ProductImage } from "../product-image.tsx";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "../components/ui/field.tsx";
@@ -44,10 +48,16 @@ const quote = z.object({
   currency: z.string(),
   subtotal: amount,
   payableAmount: amount,
+  shippingMethodRequired: z.boolean().optional(),
   items: z.array(
     z.object({ variantId: z.string(), quantity: amount, unitAmount: amount, lineSubtotal: amount }),
   ),
-  adjustments: z.object({ shipping: amount, discount: amount, tax: amount }),
+  adjustments: z.object({
+    shipping: amount,
+    discount: amount,
+    tax: amount,
+    shippingMethodId: z.string().optional(),
+  }),
   coupon: z
     .object({
       code: z.string(),
@@ -65,6 +75,12 @@ const quote = z.object({
     }),
   ),
 });
+const availableShippingMethod = z.object({
+  id: z.string(),
+  name: z.string(),
+  amount,
+  currency: z.string(),
+});
 const saveCheckoutDestination = createServerFn({ method: "POST" })
   .validator(z.strictObject({ destination: checkoutDestination.nullable() }))
   .handler(async ({ data }) => {
@@ -77,6 +93,21 @@ const saveCheckoutDestination = createServerFn({ method: "POST" })
     }
     if (!z.object({ result: z.unknown() }).safeParse(body).success) {
       throw new Error("The checkout destination could not be confirmed.");
+    }
+    return { updated: true };
+  });
+const saveCheckoutShippingMethod = createServerFn({ method: "POST" })
+  .validator(z.strictObject({ shippingMethodId: z.string().trim().min(1).max(200).nullable() }))
+  .handler(async ({ data }) => {
+    const response = await setCheckoutShippingMethod(getRequest(), data.shippingMethodId);
+    const body: unknown = await response.json();
+    if (!response.ok) {
+      const message = z.object({ error: z.object({ message: z.string() }) }).safeParse(body).data
+        ?.error.message;
+      throw new Error(message ?? "The shipping method could not be updated.");
+    }
+    if (!z.object({ result: z.unknown() }).safeParse(body).success) {
+      throw new Error("The shipping method could not be confirmed.");
     }
     return { updated: true };
   });
@@ -100,6 +131,22 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
   if (error?.details?.reason === "COUPON_UNAVAILABLE") {
     return { couponUnavailable: true as const };
   }
+  if (
+    error?.details?.reason === "SHIPPING_METHOD_UNAVAILABLE" ||
+    error?.details?.reason === "SHIPPING_METHOD_RATE_UNSUPPORTED"
+  ) {
+    const cartResponse = await cmsCheckoutRequest(getRequest(), "tancommerceGetCart", {});
+    if (cartResponse.ok) {
+      const cartBody: unknown = await cartResponse.json();
+      const savedMethodId = z
+        .object({ result: z.object({ shippingMethodId: z.string().optional() }) })
+        .safeParse(cartBody).data?.result.shippingMethodId;
+      if (savedMethodId) {
+        return { shippingMethodUnavailable: true as const };
+      }
+    }
+    return null;
+  }
   const result = z.object({ result: quote }).safeParse(body).data?.result;
   if (!result) {
     return null;
@@ -107,15 +154,42 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
   const checkoutDestinationInputEnabled =
     process.env.TANCOMMERCE_CHECKOUT_DESTINATION_INPUT === "true";
   let savedDestination: z.infer<typeof checkoutDestination> | undefined;
+  let selectedShippingMethodId: string | undefined;
+  let shippingMethods: Array<z.infer<typeof availableShippingMethod>> = [];
+  let unsupportedShippingMethodCount = 0;
   if (checkoutDestinationInputEnabled) {
     const cartResponse = await cmsCheckoutRequest(getRequest(), "tancommerceGetCart", {});
     if (cartResponse.ok) {
       const cartBody: unknown = await cartResponse.json();
-      savedDestination = z
+      const savedCart = z
         .object({
-          result: z.object({ checkoutDestination: checkoutDestination.optional() }),
+          result: z.object({
+            checkoutDestination: checkoutDestination.optional(),
+            shippingMethodId: z.string().optional(),
+          }),
         })
-        .safeParse(cartBody).data?.result.checkoutDestination;
+        .safeParse(cartBody).data?.result;
+      savedDestination = savedCart?.checkoutDestination;
+      selectedShippingMethodId = savedCart?.shippingMethodId;
+    }
+    if (savedDestination) {
+      const { loadShippingMethodsForZone, loadShippingZones, resolveShippingZone } =
+        await import("tancommerce");
+      const zones = await loadShippingZones();
+      const zone = resolveShippingZone({ zones, destination: savedDestination });
+      const candidates = zone ? await loadShippingMethodsForZone(zone.id) : [];
+      const fixedRates = candidates.filter(
+        (method) =>
+          method.type === "flat" &&
+          (!method.flatRateCurrency || method.flatRateCurrency === result.currency),
+      );
+      shippingMethods = fixedRates.map((method) => ({
+        id: method.id,
+        name: method.name,
+        amount: method.flatRateAmountMinor ?? 0,
+        currency: method.flatRateCurrency ?? result.currency,
+      }));
+      unsupportedShippingMethodCount = candidates.length - shippingMethods.length;
     }
   }
   const { readCatalog } = await import("tancommerce/catalog");
@@ -131,6 +205,12 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
     ...result,
     checkoutDestinationInputEnabled,
     ...(savedDestination ? { checkoutDestination: savedDestination } : null),
+    ...(selectedShippingMethodId ? { selectedShippingMethodId } : null),
+    shippingMethodSelectionEnabled: Boolean(
+      savedDestination && shippingMethods.length + unsupportedShippingMethodCount > 0,
+    ),
+    shippingMethods,
+    unsupportedShippingMethodCount,
     items: result.items.map((item) => ({
       ...item,
       title: productDetails.get(item.variantId)?.title ?? item.variantId,
@@ -150,14 +230,20 @@ function Checkout() {
   const review = Route.useLoaderData();
   const router = useRouter();
   const saveDestination = useServerFn(saveCheckoutDestination);
+  const saveShippingMethod = useServerFn(saveCheckoutShippingMethod);
   const initialDestination =
-    review && "couponUnavailable" in review ? undefined : review?.checkoutDestination;
+    review && ("couponUnavailable" in review || "shippingMethodUnavailable" in review)
+      ? undefined
+      : review?.checkoutDestination;
   const retry = useRef<ReturnType<typeof readCheckoutBookmark>>(undefined);
   const [busy, setBusy] = useState(false);
   const [couponBusy, setCouponBusy] = useState(false);
   const [destinationBusy, setDestinationBusy] = useState(false);
+  const [shippingMethodBusy, setShippingMethodBusy] = useState(false);
   const [couponCode, setCouponCode] = useState(
-    review && "couponUnavailable" in review ? "" : (review?.coupon?.code ?? ""),
+    review && ("couponUnavailable" in review || "shippingMethodUnavailable" in review)
+      ? ""
+      : (review?.coupon?.code ?? ""),
   );
   const [notice, setNotice] = useState("");
   const [confirmedId, setConfirmedId] = useState<string>();
@@ -173,8 +259,9 @@ function Checkout() {
   );
   const [destinationCity, setDestinationCity] = useState(initialDestination?.city ?? "");
   const [hasSavedDestination, setHasSavedDestination] = useState(Boolean(initialDestination));
-  if (!review || "couponUnavailable" in review) {
-    const couponUnavailable = Boolean(review);
+  if (!review || "couponUnavailable" in review || "shippingMethodUnavailable" in review) {
+    const couponUnavailable = Boolean(review && "couponUnavailable" in review);
+    const shippingMethodUnavailable = Boolean(review && "shippingMethodUnavailable" in review);
     return (
       <StoreShell>
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 py-10 sm:py-16">
@@ -185,7 +272,9 @@ function Checkout() {
               <p>
                 {couponUnavailable
                   ? "The coupon on your cart is no longer available. Remove it to review your order."
-                  : "Your cart has no available quote. Browse the catalog or try again."}
+                  : shippingMethodUnavailable
+                    ? "The selected shipping method is no longer available. Clear it and choose an available method to review your order."
+                    : "Your cart has no available quote. Browse the catalog or try again."}
               </p>
               {couponUnavailable && (
                 <Button
@@ -194,6 +283,15 @@ function Checkout() {
                   onClick={() => void updateCoupon(true)}
                 >
                   {couponBusy ? "Removing…" : "Remove unavailable coupon"}
+                </Button>
+              )}
+              {shippingMethodUnavailable && (
+                <Button
+                  variant="outline"
+                  disabled={shippingMethodBusy}
+                  onClick={() => void clearUnavailableShippingMethod()}
+                >
+                  {shippingMethodBusy ? "Clearing…" : "Clear unavailable shipping method"}
                 </Button>
               )}
               <p role="status" aria-live="polite">
@@ -266,6 +364,32 @@ function Checkout() {
       setDestinationBusy(false);
     }
   }
+  async function updateShippingMethod(shippingMethodId: string) {
+    setShippingMethodBusy(true);
+    setNotice("");
+    try {
+      await saveShippingMethod({ data: { shippingMethodId } });
+      setNotice("Shipping method saved. Your totals have been refreshed.");
+      await router.invalidate();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Shipping method could not be saved.");
+    } finally {
+      setShippingMethodBusy(false);
+    }
+  }
+  async function clearUnavailableShippingMethod() {
+    setShippingMethodBusy(true);
+    setNotice("");
+    try {
+      await saveShippingMethod({ data: { shippingMethodId: null } });
+      setNotice("Unavailable shipping method cleared. Review your order again.");
+      await router.invalidate();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Shipping method could not be cleared.");
+    } finally {
+      setShippingMethodBusy(false);
+    }
+  }
   function submitCheckoutDestination(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const parsed = checkoutDestination.safeParse({
@@ -281,7 +405,11 @@ function Checkout() {
     void updateCheckoutDestination(parsed.data);
   }
   async function submit() {
-    if (!review || "couponUnavailable" in review) {
+    if (!review || "couponUnavailable" in review || "shippingMethodUnavailable" in review) {
+      return;
+    }
+    if (review.shippingMethodRequired) {
+      setNotice("Select an available shipping method before continuing.");
       return;
     }
     setBusy(true);
@@ -553,11 +681,67 @@ function Checkout() {
                 </form>
               </section>
             )}
+            {review.shippingMethodSelectionEnabled && (
+              <section
+                aria-labelledby="checkout-shipping-method-heading"
+                className="flex flex-col gap-3 border-t border-border pt-4"
+              >
+                <h2 id="checkout-shipping-method-heading" className="m-0 text-lg font-semibold">
+                  Shipping method
+                </h2>
+                <p className="m-0 text-sm text-muted-foreground">
+                  Choose a configured flat-rate method for this destination. The store rechecks its
+                  availability and price before payment.
+                </p>
+                {review.shippingMethods.length > 0 ? (
+                  <fieldset className="flex flex-col gap-3 border-0 p-0">
+                    <legend className="sr-only">Available shipping methods</legend>
+                    {review.shippingMethods.map((method) => (
+                      <label
+                        key={method.id}
+                        htmlFor={`checkout-shipping-method-${method.id}`}
+                        className="flex cursor-pointer items-center justify-between gap-4 rounded-md border border-border p-3"
+                      >
+                        <span className="flex items-center gap-3">
+                          <input
+                            id={`checkout-shipping-method-${method.id}`}
+                            type="radio"
+                            name="shippingMethodId"
+                            value={method.id}
+                            checked={review.selectedShippingMethodId === method.id}
+                            disabled={shippingMethodBusy || destinationBusy || busy}
+                            onChange={() => void updateShippingMethod(method.id)}
+                          />
+                          <span>{method.name}</span>
+                        </span>
+                        <span>{money(method.amount, method.currency)}</span>
+                      </label>
+                    ))}
+                  </fieldset>
+                ) : (
+                  <p role="status" className="m-0 text-sm text-muted-foreground">
+                    {review.unsupportedShippingMethodCount > 0
+                      ? "This starter can select fixed flat rates. Other configured shipping methods need a host rate resolver and selection screen."
+                      : "No enabled shipping methods match this destination."}
+                  </p>
+                )}
+              </section>
+            )}
+            {review.shippingMethodRequired && !review.shippingMethodSelectionEnabled && (
+              <p role="alert" className="m-0 border-t border-border pt-4 text-sm">
+                This checkout requires a shipping method. Enable the destination form and provide a
+                host policy before shoppers can continue.
+              </p>
+            )}
             <dl className="m-0 grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 border-t border-border pt-4 [&_dd]:m-0 [&_dd]:text-right">
               <dt>Subtotal</dt>
               <dd>{money(review.subtotal)}</dd>
               <dt>Shipping</dt>
-              <dd>{money(review.adjustments.shipping)}</dd>
+              <dd>
+                {review.shippingMethodRequired
+                  ? "Select a method to calculate"
+                  : money(review.adjustments.shipping)}
+              </dd>
               <dt>Discount</dt>
               <dd>{money(review.adjustments.discount)}</dd>
               <dt>Tax</dt>
@@ -621,7 +805,7 @@ function Checkout() {
           <div className="flex flex-wrap gap-3">
             <Button
               type="submit"
-              disabled={busy || couponBusy}
+              disabled={busy || couponBusy || Boolean(review.shippingMethodRequired)}
               data-agent-confirm="Starts payment for this order"
             >
               {busy

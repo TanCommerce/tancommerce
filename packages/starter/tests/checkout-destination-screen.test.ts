@@ -49,13 +49,19 @@ function checkoutReview(checkoutDestinationInputEnabled: boolean) {
     adjustments: { shipping: 0, discount: 0, tax: 0 },
     priceChanges: [],
     checkoutDestinationInputEnabled,
+    shippingMethodSelectionEnabled: false,
+    shippingMethods: [] as Array<{ id: string; name: string; amount: number; currency: string }>,
+    unsupportedShippingMethodCount: 0,
+    shippingMethodRequired: false,
     checkoutDestination: { country: "US", region: "CA", postcode: "94103", city: "San Francisco" },
   };
 }
 
-async function renderCheckout(enabled: boolean) {
+type CheckoutReview = ReturnType<typeof checkoutReview> | { shippingMethodUnavailable: true };
+
+async function renderCheckout(enabled: boolean, data: CheckoutReview = checkoutReview(enabled)) {
   const { Route } = await import("../src/routes/checkout.tsx");
-  vi.spyOn(Route, "useLoaderData").mockReturnValue(checkoutReview(enabled));
+  vi.spyOn(Route, "useLoaderData").mockReturnValue(data);
   const Screen = Route.options.component;
   if (!Screen) {
     throw new Error("Checkout route has no component");
@@ -103,4 +109,34 @@ it("omits the destination fields unless the host enables them", async () => {
   await renderCheckout(false);
   expect(screen.queryByRole("heading", { name: "Checkout destination" })).toBeNull();
   expect(screen.queryByLabelText("Country code")).toBeNull();
+});
+
+it("saves a shopper-selected configured flat rate and keeps payment blocked until repricing", async () => {
+  saveDestination.mockResolvedValue({ updated: true });
+  await renderCheckout(true, {
+    ...checkoutReview(true),
+    shippingMethodSelectionEnabled: true,
+    shippingMethods: [{ id: "standard", name: "Standard delivery", amount: 850, currency: "USD" }],
+    shippingMethodRequired: true,
+  });
+
+  const payment = screen.getByRole("button", { name: "Continue to secure payment" });
+  expect(payment).toHaveProperty("disabled", true);
+  fireEvent.click(screen.getByRole("radio", { name: /Standard delivery/ }));
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toContain("Shipping method saved"),
+  );
+  expect(saveDestination).toHaveBeenCalledWith({ data: { shippingMethodId: "standard" } });
+  expect(payment).toHaveProperty("disabled", true);
+});
+
+it("lets the shopper clear a shipping method that became unavailable", async () => {
+  saveDestination.mockResolvedValue({ updated: true });
+  await renderCheckout(true, { shippingMethodUnavailable: true });
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear unavailable shipping method" }));
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toContain("Unavailable shipping method cleared"),
+  );
+  expect(saveDestination).toHaveBeenCalledWith({ data: { shippingMethodId: null } });
 });

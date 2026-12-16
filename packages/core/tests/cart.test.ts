@@ -24,6 +24,7 @@ import {
   confirm,
   writeVariant,
   setAdjustments,
+  setCheckoutAdjustmentResolverEnabled,
   resolveAdjustment,
   stripeFixture,
 } from "./checkout-fixture.ts";
@@ -252,6 +253,230 @@ it("stores a private checkout destination, passes it to host pricing, and invali
     (await op("tancommerceSetCheckoutDestination", { input: { destination }, method: "POST" }))
       .status,
   ).toBe(401);
+}, 20_000);
+
+it("stores an owner-scoped shipping choice and passes it to server-side quote pricing", async () => {
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  await commitDocument("shipping_zone", "united-states", {
+    name: "United States",
+    order: 0,
+    locations: [{ type: "country", countryCode: "US" }],
+    postcodes: [],
+    published: false,
+  });
+  await commitDocument("shipping_method", "standard", {
+    name: "Standard delivery",
+    zone: "united-states",
+    type: "flat",
+    order: 0,
+    flatRateAmountMinor: 850,
+    flatRateCurrency: "USD",
+    enabled: true,
+    published: false,
+  });
+  const destination = await op("tancommerceSetCheckoutDestination", {
+    token: owner,
+    method: "POST",
+    input: { destination: { country: "US" } },
+  });
+  expect(destination.status).toBe(200);
+
+  const selected = await op("tancommerceSetCheckoutShippingMethod", {
+    token: owner,
+    method: "POST",
+    input: { shippingMethodId: "standard" },
+  });
+  expect(selected.status).toBe(200);
+  expect(await selected.json()).toMatchObject({ result: { shippingMethodId: "standard" } });
+  expect(await (await op("tancommerceGetCart", { token: otherShopper })).json()).not.toMatchObject({
+    result: { shippingMethodId: "standard" },
+  });
+
+  const expectedAdjustments = {
+    shipping: 850,
+    discount: 0,
+    tax: 0,
+    shippingMethodId: "standard",
+  };
+  setAdjustments(expectedAdjustments);
+  const review = await (await quote(owner)).json();
+  expect(review).toMatchObject({ result: { adjustments: expectedAdjustments } });
+  expect(resolveAdjustment).toHaveBeenLastCalledWith(
+    expect.objectContaining({ shippingMethodId: "standard" }),
+  );
+
+  const changedDestination = await op("tancommerceSetCheckoutDestination", {
+    token: owner,
+    method: "POST",
+    input: { destination: { country: "CA" } },
+  });
+  expect(changedDestination.status).toBe(200);
+  expect(await (await op("tancommerceGetCart", { token: owner })).json()).not.toMatchObject({
+    result: { shippingMethodId: "standard" },
+  });
+}, 20_000);
+
+it("prices a selected flat rate from server configuration when no host resolver is configured", async () => {
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  await commitDocument("shipping_zone", "united-states", {
+    name: "United States",
+    order: 0,
+    locations: [{ type: "country", countryCode: "US" }],
+    postcodes: [],
+    published: false,
+  });
+  await commitDocument("shipping_method", "standard", {
+    name: "Standard delivery",
+    zone: "united-states",
+    type: "flat",
+    flatRateAmountMinor: 850,
+    flatRateCurrency: "USD",
+    enabled: true,
+    published: false,
+  });
+  await op("tancommerceSetCheckoutDestination", {
+    token: owner,
+    method: "POST",
+    input: { destination: { country: "US" } },
+  });
+
+  const clientPrice = await op("tancommerceSetCheckoutShippingMethod", {
+    token: owner,
+    method: "POST",
+    input: { shippingMethodId: "standard", amount: 1 },
+  });
+  expect(clientPrice.status).toBe(400);
+
+  const selected = await op("tancommerceSetCheckoutShippingMethod", {
+    token: owner,
+    method: "POST",
+    input: { shippingMethodId: "standard" },
+  });
+  expect(selected.status).toBe(200);
+  setCheckoutAdjustmentResolverEnabled(false);
+
+  const reviewResponse = await quote(owner);
+  expect(reviewResponse.status).toBe(200);
+  const review = await reviewResponse.json();
+  expect(review).toMatchObject({
+    result: {
+      adjustments: { shipping: 850, shippingMethodId: "standard" },
+      payableAmount: 3150,
+    },
+  });
+
+  const confirmed = await confirm(owner, quoteVersion(review), randomUUID());
+  expect(confirmed.status).toBe(200);
+  expect(await confirmed.json()).toMatchObject({
+    result: { adjustments: { shipping: 850, shippingMethodId: "standard" }, payableAmount: 3150 },
+  });
+}, 20_000);
+
+it("fails closed and lets the owner clear a saved choice when host pricing stops resolving it", async () => {
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  await commitDocument("shipping_zone", "united-states", {
+    name: "United States",
+    order: 0,
+    locations: [{ type: "country", countryCode: "US" }],
+    postcodes: [],
+    published: false,
+  });
+  await commitDocument("shipping_method", "standard", {
+    name: "Standard delivery",
+    zone: "united-states",
+    type: "flat",
+    flatRateAmountMinor: 850,
+    flatRateCurrency: "USD",
+    enabled: true,
+    published: false,
+  });
+  await op("tancommerceSetCheckoutDestination", {
+    token: owner,
+    method: "POST",
+    input: { destination: { country: "US" } },
+  });
+  const selected = await op("tancommerceSetCheckoutShippingMethod", {
+    token: owner,
+    method: "POST",
+    input: { shippingMethodId: "standard" },
+  });
+  expect(selected.status).toBe(200);
+
+  setAdjustments(null);
+  const unavailable = await quote(owner);
+  expect(unavailable.status).toBe(409);
+  expect(await unavailable.json()).toMatchObject({
+    error: { details: { reason: "SHIPPING_METHOD_UNAVAILABLE" } },
+  });
+
+  setAdjustments(noAdjustments);
+  const cleared = await op("tancommerceSetCheckoutShippingMethod", {
+    token: owner,
+    method: "POST",
+    input: { shippingMethodId: null },
+  });
+  expect(cleared.status).toBe(200);
+  expect(await (await quote(owner)).json()).toMatchObject({
+    result: { shippingMethodRequired: true },
+  });
+}, 20_000);
+
+it("rejects a method outside the destination zone and blocks confirmation until one is selected", async () => {
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  for (const [id, country] of [
+    ["united-states", "US"],
+    ["canada", "CA"],
+  ] as const) {
+    await commitDocument("shipping_zone", id, {
+      name: id,
+      order: 0,
+      locations: [{ type: "country", countryCode: country }],
+      postcodes: [],
+      published: false,
+    });
+  }
+  for (const [id, zone] of [
+    ["standard", "united-states"],
+    ["canada-post", "canada"],
+  ] as const) {
+    await commitDocument("shipping_method", id, {
+      name: id,
+      zone,
+      type: "flat",
+      flatRateAmountMinor: 500,
+      flatRateCurrency: "USD",
+      enabled: true,
+      published: false,
+    });
+  }
+  await op("tancommerceSetCheckoutDestination", {
+    token: owner,
+    method: "POST",
+    input: { destination: { country: "US" } },
+  });
+
+  setAdjustments({ shipping: 500, discount: 0, tax: 0, shippingMethodId: "standard" });
+  const review = await (await quote(owner)).json();
+  expect(review).toMatchObject({ result: { shippingMethodRequired: true } });
+  const noSelection = await confirm(owner, quoteVersion(review), randomUUID());
+  expect(noSelection.status).toBe(409);
+  expect(await noSelection.json()).toMatchObject({
+    error: { details: { reason: "SHIPPING_METHOD_REQUIRED" } },
+  });
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
+
+  const wrongZone = await op("tancommerceSetCheckoutShippingMethod", {
+    token: owner,
+    method: "POST",
+    input: { shippingMethodId: "canada-post" },
+  });
+  expect(wrongZone.status).toBe(409);
+  expect(await wrongZone.json()).toMatchObject({
+    error: { details: { reason: "SHIPPING_METHOD_UNAVAILABLE" } },
+  });
+  expect(await (await op("tancommerceGetCart", { token: owner })).json()).not.toMatchObject({
+    result: { shippingMethodId: "canada-post" },
+  });
 }, 20_000);
 
 it("quotes current catalog prices for the verified shopper without changing their cart", async () => {
