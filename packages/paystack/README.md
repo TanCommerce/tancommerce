@@ -2,10 +2,10 @@
 
 Paystack `PaymentProvider` for `tancommerce`.
 
-Install both packages:
+Install the compatible alpha packages:
 
 ```sh
-pnpm add tancommerce @tancommerce/paystack
+pnpm add tancommerce@alpha @tancommerce/paystack@alpha
 ```
 
 ```ts
