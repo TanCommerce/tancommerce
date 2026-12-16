@@ -273,6 +273,11 @@ it("passes private server-derived product tax metadata to adjustments and binds 
   const cartRecords = await listAs(context, { collection: "cart", populate: false });
   expect(JSON.stringify(cartRecords.items[0]?.doc.items)).not.toMatch(/taxStatus|taxClass/);
 
+  await commitDocument("tax_class", "reduced-rate", {
+    name: "Reduced rate",
+    slug: "reduced-rate",
+    published: true,
+  });
   await commitDocument("product", "mug", {
     title: "Mug",
     published: true,

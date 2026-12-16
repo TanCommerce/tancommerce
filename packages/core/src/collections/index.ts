@@ -693,6 +693,29 @@ export const taxRateCollection = defineCollection({
   ],
 });
 
+export const taxClassCollection = defineCollection({
+  name: "tax_class",
+  label: "Additional Tax Classes",
+  titleField: "name",
+  access: { ...staffOnlyAccess, publish: STAFF_ROLES },
+  fields: [
+    { name: "name", label: "Name", type: "text", required: true, access: staffOnlyFieldAccess },
+    {
+      name: "slug",
+      label: "Class slug",
+      type: "text",
+      required: true,
+      unique: true,
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (typeof value !== "string" || !/^[a-z0-9][a-z0-9_-]*$/.test(value)) {
+          return "Enter a unique lowercase slug. The standard class is reserved.";
+        }
+      },
+    },
+  ],
+});
+
 export const storeSettingsCollection = defineCollection({
   name: "store_settings",
   label: "Store Settings",
@@ -1528,4 +1551,5 @@ export const tancommerceCollections = [
   productTagCollection,
   productCollection,
   productVariantCollection,
+  taxClassCollection,
 ] as const;
