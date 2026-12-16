@@ -7,7 +7,7 @@ unpublished TanStack CMS peer packages locally and installs the compatible `tanc
 Then install this adapter:
 
 ```sh
-pnpm add @tancommerce/flutterwave@0.1.0-alpha.0
+pnpm add @tancommerce/flutterwave@0.1.0-alpha.1
 ```
 
 ```ts
@@ -19,14 +19,17 @@ import "@tancommerce/flutterwave"; // registers on import (server runtime)
 account after the host supplies verified account, currency, payment-method, customer and payment
 ownership checks. The host can separately opt into `createFlutterwaveMarketplaceTransferAdapter`,
 which binds the low-level v4 payout client to core's durable fulfillment-time movement worker for
-exactly two sellers. It is a separate payout from platform-held funds, never a checkout split. Keep
-this adapter disabled until the same v4 account's seller ownership, sender funding, two-seller
-movement and recovery behavior have been verified in a sandbox. The host still must mount the
-webhook handler and schedule and monitor event recovery.
+exactly two sellers. It is a separate payout from platform-held funds, never a checkout split.
+`createFlutterwaveMarketplaceRefundAdapter` connects the low-level refund client to core's durable
+marketplace refund worker after explicit same-account evidence. Keep both marketplace adapters
+disabled until seller ownership, sender funding, payouts, refunds and recovery have been verified
+against a v4 sandbox account. The host must mount the webhook handler and schedule and monitor
+event recovery.
 
-The local implementation is covered by 56 Flutterwave package tests and 8 focused core movement,
-event-recovery and webhook-intake tests; `vp check` passes. These tests use deterministic fixtures
-and do not establish provider compatibility. The current versioned v4 API documentation has been
+The local implementation is covered by 56 Flutterwave package tests and focused core movement,
+event-recovery and webhook-intake tests. Main CI run [49777726825](https://github.com/TanCommerce/tancommerce/actions/runs/49777726825)
+passed the complete `ready` gate. These tests use deterministic fixtures and do not establish
+provider compatibility. The current versioned v4 API documentation has been
 reviewed for OAuth, direct orders, charge verification, transfers, webhooks and refunds. As of
 2026-12-16, no v4 OAuth client ID or secret or Flutterwave v4 sandbox account is available in the
 feature checkout, so no v4 request has been made. Remaining provider acceptance is to verify the
@@ -184,9 +187,10 @@ marker, charge, reason, exact amount and creation time. If metadata is absent, d
 mismatched, malformed or outside the saved window, the result stays unresolved and the client does
 not submit again. This is a fail-closed reconciliation strategy; provider metadata echo and list
 consistency still need sandbox evidence. `inspect` retrieves a known refund ID. Provider statuses
-are returned as observations, not proof of seller recovery. Refund capability remains disabled
-until the durable core dispatch is wired and the complete flow is verified against an actual v4
-account.
+are returned as observations, not proof of seller recovery. The hosted payment provider advertises
+refund capability as disabled. A separate marketplace refund adapter is available to core's durable
+dispatch worker, but it must remain disabled until the complete flow is verified against an actual
+v4 account.
 
 `createFlutterwaveChargeClient` reads a known charge ID and compares its reference, exact decimal
 amount, currency and documented status with server-owned expectations. It returns only an
