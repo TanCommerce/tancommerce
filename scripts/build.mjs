@@ -8,13 +8,27 @@ function run(...args) {
 }
 
 // Build the plugin before Vite loads the starter's config to plan workspace tasks.
-run("run", "--filter", "tancommerce", "build");
-run("run", "--filter", "./packages/*", "--filter", "!tancommerce", "build");
+// These package builds are deterministic and explicitly opt into Vite Task caching.
+run("run", "--cache", "--filter", "tancommerce", "build");
+run("run", "--cache", "--filter", "./packages/*", "--filter", "!tancommerce", "build");
 
 if (process.argv[2] === "--ready") {
   run("check");
   run("run", "test:hygiene");
   // Keep package test tasks sequential: several core PGlite suites contend for
   // the same CPU and connection budget when Vite+ runs all workspace tests at once.
-  run("run", "-r", "--concurrency-limit", "1", "test");
+  if (process.env.TANCOMMERCE_SKIP_CORE_TESTS === "1") {
+    run(
+      "run",
+      "--filter",
+      "./packages/*",
+      "--filter",
+      "!tancommerce",
+      "--concurrency-limit",
+      "1",
+      "test",
+    );
+  } else {
+    run("run", "-r", "--concurrency-limit", "1", "test");
+  }
 }
