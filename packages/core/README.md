@@ -266,6 +266,14 @@ when a host-provided discount is already present and rejects coupons when the ho
 marketplace seller allocation. These outcomes remain explicit until those rules can be reserved
 and attributed atomically.
 
+`calculateSingleRateTax` is a reusable line-level arithmetic helper for one non-compound rate in
+basis points (for example, `1000` means 10%). It accepts an entered price in integer currency minor
+units and an `inclusive` or `exclusive` price basis, then returns net, tax, and gross amounts. It
+rounds half up to a minor unit and rejects negative, fractional, unsafe, or overflowing amounts.
+It does not match a destination or tax class, compose multiple or compound rates, calculate shipping
+tax or exemptions, or run as a checkout adjustment. Hosts must continue to derive checkout tax from
+trusted server context through `resolveAdjustments`; this helper does not establish tax parity.
+
 To enable hosted checkout, pass `stripeCheckout: { successUrl, cancelUrl }` to the server plugin
 and set `STRIPE_SECRET_KEY` in the server environment. An optional `resolveAdjustments` callback
 calculates shipping, discounts, and tax from trusted server context during quote and confirmation.
