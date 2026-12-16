@@ -629,6 +629,14 @@ export const shippingMethodCollection = defineCollection({
       access: staffOnlyFieldAccess,
     },
     {
+      name: "taxStatus",
+      label: "Tax status",
+      type: "select",
+      options: ["taxable", "none"],
+      defaultValue: "taxable",
+      access: staffOnlyFieldAccess,
+    },
+    {
       name: "order",
       label: "Order",
       type: "number",

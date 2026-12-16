@@ -414,6 +414,8 @@ export type StripeCheckoutOptions = {
     checkoutDestination?: Readonly<CheckoutDestination>;
     /** Owner-scoped selected method. The host derives the shipping amount from server configuration. */
     shippingMethodId?: string;
+    /** Tax status from the private selected method record. Older methods default to taxable. */
+    shippingMethodTaxStatus?: "taxable" | "none";
     /** Present only after core has validated the coupon against current server rules. */
     coupon?: Readonly<CheckoutCoupon>;
   }) => CheckoutAdjustmentResolution | null | Promise<CheckoutAdjustmentResolution | null>;

@@ -78,6 +78,7 @@ const selectedShippingMethodSchema = z
   .object({
     zone: z.string().trim().min(1),
     type: z.enum(["flat", "free", "pickup", "weight"]),
+    taxStatus: z.enum(["taxable", "none"]).default("taxable"),
     enabled: z.boolean().default(true),
     flatRateAmountMinor: safeMinorAmountSchema.default(0),
     flatRateCostExpression: optionalShippingCostExpressionSchema,
@@ -395,6 +396,37 @@ export async function priceCheckoutCart(
           ]
         : [],
   );
+  let selectedMethodStorage: StorageOps | undefined;
+  let preselectedMethodRecord: Awaited<ReturnType<StorageOps["getDocument"]>> | undefined;
+  let preselectedMethod: z.infer<typeof selectedShippingMethodSchema> | undefined;
+  let preselectedMethodRevision: number | undefined;
+  if (cart.shippingMethodId) {
+    try {
+      selectedMethodStorage = transaction ?? (await getStorage());
+      preselectedMethodRecord = await selectedMethodStorage.getDocument(
+        shippingMethodCollection.name,
+        cart.shippingMethodId,
+      );
+    } catch {
+      throw unavailableShippingSelection();
+    }
+    const parsedMethod =
+      preselectedMethodRecord && !preselectedMethodRecord.deletedAt
+        ? selectedShippingMethodSchema.safeParse(preselectedMethodRecord.doc)
+        : null;
+    const revision = z.int().positive().safeParse(preselectedMethodRecord?.doc._revision);
+    if (
+      !preselectedMethodRecord ||
+      preselectedMethodRecord.deletedAt ||
+      !parsedMethod?.success ||
+      !revision.success ||
+      !parsedMethod.data.enabled
+    ) {
+      throw unavailableShippingSelection();
+    }
+    preselectedMethod = parsedMethod.data;
+    preselectedMethodRevision = revision.data;
+  }
   const computed = resolveAdjustments
     ? await resolveAdjustments({
         request,
@@ -403,6 +435,7 @@ export async function priceCheckoutCart(
         subtotal,
         ...(cart.checkoutDestination ? { checkoutDestination: cart.checkoutDestination } : null),
         ...(cart.shippingMethodId ? { shippingMethodId: cart.shippingMethodId } : null),
+        ...(preselectedMethod ? { shippingMethodTaxStatus: preselectedMethod.taxStatus } : null),
         ...(coupon ? { coupon } : null),
       })
     : {
@@ -537,45 +570,55 @@ export async function priceCheckoutCart(
   }
   let shippingMethodRevision: number | undefined;
   if (adjustments.shippingMethodId) {
-    let storage: StorageOps;
-    let selectedMethod: Awaited<ReturnType<StorageOps["getDocument"]>>;
-    try {
-      storage = transaction ?? (await getStorage());
-      selectedMethod = await storage.getDocument(
-        shippingMethodCollection.name,
-        adjustments.shippingMethodId,
-      );
-    } catch {
-      throw unavailableShippingSelection();
+    let selectedMethod: Awaited<ReturnType<StorageOps["getDocument"]>> | undefined =
+      preselectedMethodRecord?.id === adjustments.shippingMethodId
+        ? preselectedMethodRecord
+        : undefined;
+    let method = selectedMethod && preselectedMethod ? preselectedMethod : undefined;
+    let methodRevision = preselectedMethodRevision;
+    if (!selectedMethod || !method || methodRevision === undefined) {
+      try {
+        selectedMethodStorage = transaction ?? (await getStorage());
+        selectedMethod = await selectedMethodStorage.getDocument(
+          shippingMethodCollection.name,
+          adjustments.shippingMethodId,
+        );
+      } catch {
+        throw unavailableShippingSelection();
+      }
+      const parsedMethod =
+        selectedMethod && !selectedMethod.deletedAt
+          ? selectedShippingMethodSchema.safeParse(selectedMethod.doc)
+          : undefined;
+      method = parsedMethod?.success ? parsedMethod.data : undefined;
+      const parsedRevision = z.int().positive().safeParse(selectedMethod?.doc._revision);
+      methodRevision = parsedRevision.success ? parsedRevision.data : undefined;
     }
-    const method =
-      selectedMethod && !selectedMethod.deletedAt
-        ? selectedShippingMethodSchema.safeParse(selectedMethod.doc)
-        : null;
-    const methodRevision = z.int().positive().safeParse(selectedMethod?.doc._revision);
     if (
       !selectedMethod ||
       selectedMethod.deletedAt ||
-      !method?.success ||
-      !methodRevision.success ||
-      !method.data.enabled
+      !method ||
+      methodRevision === undefined ||
+      !method.enabled
     ) {
       throw unavailableShippingSelection();
     }
 
     let zones: Awaited<ReturnType<typeof loadShippingZones>>;
     try {
+      selectedMethodStorage ??= transaction ?? (await getStorage());
+      const storage = selectedMethodStorage;
       zones = await loadShippingZones(storage);
     } catch {
       throw unavailableShippingSelection();
     }
-    if (!zones.some(({ id }) => id === method.data.zone)) {
+    if (!zones.some(({ id }) => id === method.zone)) {
       throw unavailableShippingSelection();
     }
     if (cart.checkoutDestination) {
       try {
         const matchedZone = resolveShippingZone({ zones, destination: cart.checkoutDestination });
-        if (!matchedZone || matchedZone.id !== method.data.zone) {
+        if (!matchedZone || matchedZone.id !== method.zone) {
           throw unavailableShippingSelection();
         }
       } catch {
@@ -583,26 +626,26 @@ export async function priceCheckoutCart(
       }
     }
 
-    if (method.data.type === "flat") {
-      if (method.data.flatRateCurrency && method.data.flatRateCurrency !== currency) {
+    if (method.type === "flat") {
+      if (method.flatRateCurrency && method.flatRateCurrency !== currency) {
         throw unavailableShippingSelection();
       }
       await assertKnownShippingClasses(
-        storage,
+        selectedMethodStorage,
         shippingClassIds.flatMap((shippingClassId) => (shippingClassId ? [shippingClassId] : [])),
       );
       const flatRateAmount = calculateFlatRateShippingAmount(
         {
-          flatRateAmountMinor: method.data.flatRateAmountMinor,
-          ...(method.data.flatRateCostExpression
-            ? { flatRateCostExpression: method.data.flatRateCostExpression }
+          flatRateAmountMinor: method.flatRateAmountMinor,
+          ...(method.flatRateCostExpression
+            ? { flatRateCostExpression: method.flatRateCostExpression }
             : null),
-          flatRateNoClassAmountMinor: method.data.flatRateNoClassAmountMinor,
-          ...(method.data.flatRateNoClassCostExpression
-            ? { flatRateNoClassCostExpression: method.data.flatRateNoClassCostExpression }
+          flatRateNoClassAmountMinor: method.flatRateNoClassAmountMinor,
+          ...(method.flatRateNoClassCostExpression
+            ? { flatRateNoClassCostExpression: method.flatRateNoClassCostExpression }
             : null),
-          flatRateClassCalculation: method.data.flatRateClassCalculation,
-          flatRateClassCosts: method.data.flatRateClassCosts,
+          flatRateClassCalculation: method.flatRateClassCalculation,
+          flatRateClassCosts: method.flatRateClassCosts,
         },
         shippingClassIds,
         {
@@ -619,14 +662,33 @@ export async function priceCheckoutCart(
       } else if (adjustments.shipping !== flatRateAmount) {
         throw unavailableShippingSelection();
       }
-    } else if (!resolveAdjustments && method.data.type !== "free") {
+    } else if (!resolveAdjustments && method.type !== "free") {
       throw new CmsError("This shipping method requires a host rate resolver.", "CONFLICT", {
         reason: "SHIPPING_METHOD_RATE_UNSUPPORTED",
       });
     }
-    shippingMethodRevision = methodRevision.data;
+    shippingMethodRevision = methodRevision;
 
-    if (method.data.type === "free") {
+    if (method.taxStatus === "none") {
+      const shippingTax = adjustments.taxBreakdown?.shipping;
+      if (
+        (adjustments.tax > 0 && !shippingTax) ||
+        (shippingTax &&
+          (shippingTax.taxAmount !== 0 ||
+            shippingTax.taxClass !== null ||
+            shippingTax.taxes.length > 0))
+      ) {
+        throw new CmsError(
+          "The selected shipping method does not allow shipping tax.",
+          "CONFLICT",
+          {
+            reason: "SHIPPING_METHOD_TAX_INVALID",
+          },
+        );
+      }
+    }
+
+    if (method.type === "free") {
       const freeMethod = freeShippingMethodRuleSchema.safeParse(selectedMethod.doc);
       const needsMinimum =
         freeMethod.success &&

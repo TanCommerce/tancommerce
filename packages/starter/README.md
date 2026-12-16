@@ -75,7 +75,12 @@ shipping policy. Set `priceBasis: "inclusive"` when catalog line prices already 
 tax, or `"exclusive"` when tax is added to product prices. The helper treats shipping costs as
 exclusive of tax. Inclusive product tax is not yet supported with marketplace seller allocation.
 Core validates and retains the returned breakdown with the quote and paid order.
-The resolver runs for checkout quotes and confirmations across configured payment providers. The
+The resolver runs for checkout quotes and confirmations across configured payment providers. For
+an owner-selected method it also receives the method's server-loaded `shippingMethodTaxStatus`
+(`taxable` by default for existing method records, or `none`). Use this value when selecting the
+shipping policy passed to `calculateCheckoutTax`. Core rejects a nonzero shipping-tax allocation
+for a method with status `none`. The status is staff-only and is not included in shopper method
+options. The
 host owns destination selection and must validate any shopper location before using it. Set
 `TANCOMMERCE_CHECKOUT_DESTINATION_INPUT=true` to show the review page's optional country, region,
 postcode, and city form. Enable this only when `resolveCheckoutAdjustments` validates and applies the

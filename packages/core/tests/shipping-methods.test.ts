@@ -105,6 +105,7 @@ it("loads only enabled methods for one zone and orders them without exposing pri
       name: "Legacy free",
       zoneId: "zone-a",
       type: "free",
+      taxStatus: "taxable",
       order: 0,
     },
     {
@@ -112,6 +113,7 @@ it("loads only enabled methods for one zone and orders them without exposing pri
       name: "Private pickup",
       zoneId: "zone-a",
       type: "pickup",
+      taxStatus: "taxable",
       order: 0,
     },
     {
@@ -119,6 +121,7 @@ it("loads only enabled methods for one zone and orders them without exposing pri
       name: "Tie B",
       zoneId: "zone-a",
       type: "weight",
+      taxStatus: "taxable",
       order: 0,
     },
     {
@@ -126,6 +129,7 @@ it("loads only enabled methods for one zone and orders them without exposing pri
       name: "bulk-000",
       zoneId: "zone-a",
       type: "flat",
+      taxStatus: "taxable",
       order: 10,
       flatRateAmountMinor: 100,
       flatRateCurrency: "USD",
@@ -148,6 +152,58 @@ it("loads only enabled methods for one zone and orders them without exposing pri
     [["shipping_method"], 0, 100, false, { field: "id", dir: "asc" }],
     [["shipping_method"], 100, 100, false, { field: "id", dir: "asc" }],
   ]);
+});
+
+it("defaults legacy shipping methods to taxable and exposes none only to trusted server code", async () => {
+  const methods = await loadShippingMethodsForZone("zone-a", {
+    async queryDocuments() {
+      return {
+        items: [
+          storedMethod("legacy", {
+            name: "Legacy delivery",
+            zone: "zone-a",
+            type: "flat",
+            flatRateCurrency: "USD",
+            enabled: true,
+          }),
+          storedMethod("tax-free", {
+            name: "Tax-free delivery",
+            zone: "zone-a",
+            type: "flat",
+            flatRateCurrency: "USD",
+            taxStatus: "none",
+            enabled: true,
+          }),
+        ],
+        total: 2,
+      };
+    },
+  });
+
+  expect(methods.map(({ id, taxStatus }) => [id, taxStatus])).toEqual([
+    ["legacy", "taxable"],
+    ["tax-free", "none"],
+  ]);
+
+  await expect(
+    loadShippingMethodsForZone("zone-a", {
+      async queryDocuments() {
+        return {
+          items: [
+            storedMethod("invalid", {
+              name: "Invalid delivery",
+              zone: "zone-a",
+              type: "flat",
+              flatRateCurrency: "USD",
+              taxStatus: "exempt",
+              enabled: true,
+            }),
+          ],
+          total: 1,
+        };
+      },
+    }),
+  ).rejects.toThrow("Shipping-method configuration is invalid.");
 });
 
 it("fails closed for malformed enabled methods in the selected zone", async () => {

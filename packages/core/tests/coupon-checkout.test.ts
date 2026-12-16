@@ -132,10 +132,17 @@ it("revalidates a selected flat rate against its saved price and matched destina
     input: { destination: { country: "US", region: "CA" } },
   });
   expect(destination.status).toBe(200);
+  const selectedMethod = await op("tancommerceSetCheckoutShippingMethod", {
+    token: owner,
+    method: "POST",
+    input: { shippingMethodId: "flat" },
+  });
+  expect(selectedMethod.status).toBe(200);
 
   setAdjustments({ shipping: 850, discount: 0, tax: 0, shippingMethodId: "flat" });
   const validQuote = await op("tancommerceGetCheckoutQuote", { token: owner });
   expect(validQuote.status).toBe(200);
+  expect(resolveAdjustment.mock.calls.at(-1)?.[0].shippingMethodTaxStatus).toBe("taxable");
   expect(await validQuote.json()).toMatchObject({
     result: { adjustments: { shipping: 850, shippingMethodId: "flat" } },
   });
@@ -196,6 +203,119 @@ it("revalidates a selected flat rate against its saved price and matched destina
     published: false,
   });
   expect((await op("tancommerceGetCheckoutQuote", { token: owner })).status).toBe(409);
+}, 30_000);
+
+it("passes saved shipping tax status to the trusted resolver and rejects tax on a none method", async () => {
+  await writeVariant("sand", { priceCents: 5000, inventory: 10 });
+  await commitDocument("shipping_zone", "west", {
+    name: "West",
+    order: 0,
+    locations: [{ type: "region", countryCode: "US", regionCode: "CA" }],
+    published: false,
+  });
+  await commitDocument("shipping_method", "tax-free-flat", {
+    name: "Tax-free delivery",
+    zone: "west",
+    type: "flat",
+    flatRateAmountMinor: 850,
+    flatRateCurrency: "USD",
+    taxStatus: "none",
+    enabled: true,
+    published: false,
+  });
+  await setItem(owner, "sand", 1);
+  expect(
+    (
+      await op("tancommerceSetCheckoutDestination", {
+        token: owner,
+        method: "POST",
+        input: { destination: { country: "US", region: "CA" } },
+      })
+    ).status,
+  ).toBe(200);
+  const selectedMethod = await op("tancommerceSetCheckoutShippingMethod", {
+    token: owner,
+    method: "POST",
+    input: { shippingMethodId: "tax-free-flat" },
+  });
+  expect(selectedMethod.status).toBe(200);
+
+  const untaxedShipping = {
+    taxClass: null,
+    amount: 850,
+    netAmount: 850,
+    taxes: [],
+    taxAmount: 0,
+    grossAmount: 850,
+  };
+  setAdjustments({
+    shipping: 850,
+    discount: 0,
+    tax: 100,
+    shippingMethodId: "tax-free-flat",
+    taxBreakdown: {
+      lines: [
+        {
+          variantId: "sand",
+          taxClass: "",
+          amount: 5000,
+          netAmount: 5000,
+          taxes: [{ rateId: "standard-us", amount: 100 }],
+          taxAmount: 100,
+          grossAmount: 5100,
+        },
+      ],
+      shipping: untaxedShipping,
+      taxAmount: 100,
+    },
+  });
+  expect((await op("tancommerceGetCheckoutQuote", { token: owner })).status).toBe(200);
+  expect(resolveAdjustment.mock.calls.at(-1)?.[0]).toMatchObject({
+    shippingMethodId: "tax-free-flat",
+    shippingMethodTaxStatus: "none",
+  });
+
+  setAdjustments({
+    shipping: 850,
+    discount: 0,
+    tax: 150,
+    shippingMethodId: "tax-free-flat",
+    taxBreakdown: {
+      lines: [
+        {
+          variantId: "sand",
+          taxClass: "",
+          amount: 5000,
+          netAmount: 5000,
+          taxes: [{ rateId: "standard-us", amount: 100 }],
+          taxAmount: 100,
+          grossAmount: 5100,
+        },
+      ],
+      shipping: {
+        taxClass: "",
+        amount: 850,
+        netAmount: 850,
+        taxes: [{ rateId: "standard-us", amount: 50 }],
+        taxAmount: 50,
+        grossAmount: 900,
+      },
+      taxAmount: 150,
+    },
+  });
+  expect(await (await op("tancommerceGetCheckoutQuote", { token: owner })).json()).toMatchObject({
+    error: { details: { reason: "SHIPPING_METHOD_TAX_INVALID" } },
+  });
+
+  setAdjustments({
+    shipping: 850,
+    discount: 0,
+    tax: 100,
+    shippingMethodId: "tax-free-flat",
+  });
+  expect(await (await op("tancommerceGetCheckoutQuote", { token: owner })).json()).toMatchObject({
+    error: { details: { reason: "SHIPPING_METHOD_TAX_INVALID" } },
+  });
 }, 30_000);
 
 it("rejects unavailable or incorrectly priced free-shipping selections", async () => {
