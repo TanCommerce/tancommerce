@@ -57,6 +57,13 @@ By default, this demo app uses platform-owned Stripe checkout. A host can pass s
 `providerCheckout` routes to `createStorefrontCms`; the checkout then lists only eligible configured
 routes for the shopper's confirmed checkout and lets the shopper choose when more than one applies.
 The public list contains provider labels and capabilities, never connected account references.
+Hosts can pass `resolveCheckoutAdjustments` to `createStorefrontCms` for server-owned shipping,
+discount, and tax calculation. For example, a resolver can call `calculateCheckoutTax` with the
+server-derived items and coupon plus host-selected destination, published rate candidates, and
+shipping policy. Core validates and retains the returned breakdown with the quote and paid order.
+The resolver runs for checkout quotes and confirmations across configured payment providers. The
+host owns destination selection and must validate any shopper address before using it. The starter
+does not provide address collection, tax settings administration, or a destination/rate engine.
 When the checkout definition includes coupons, shoppers can apply or remove a server-validated code
 on the review page. The quote and eventual paid order retain the accepted discount. The current
 scope supports percent, fixed-product, and fixed-cart discounts with included and excluded

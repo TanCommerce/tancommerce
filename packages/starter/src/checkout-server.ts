@@ -21,6 +21,10 @@ export function createStorefrontCms(options: {
   authorizeCheckoutRecovery?: TanCommerceOptions["authorizeCheckoutRecovery"];
   /** Optional server-only provider routes. Never populate this from shopper input. */
   providerCheckout?: TanCommerceOptions["providerCheckout"];
+  /** Optional host-owned server checkout pricing, including trusted shipping and tax inputs. */
+  resolveCheckoutAdjustments?: NonNullable<
+    NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveAdjustments"]
+  >;
   /** Optional server-only connection probes; each request requires the host staff grant. */
   providerConnectionChecks?: TanCommerceOptions["providerConnectionChecks"];
   /** Optional host-owned marketplace policy and seller account checks. */
@@ -65,6 +69,9 @@ export function createStorefrontCms(options: {
           ? {
               successUrl: origin + "/checkout/result",
               cancelUrl: origin + "/checkout/result",
+              ...(options.resolveCheckoutAdjustments
+                ? { resolveAdjustments: options.resolveCheckoutAdjustments }
+                : null),
             }
           : undefined,
         guestOrderRecovery: recoveryOptions(),
