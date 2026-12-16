@@ -12,6 +12,17 @@ export function recoveryOptions() {
   return origin?.startsWith("https://") && lookupKey ? { origin, lookupKey } : undefined;
 }
 
+type CheckoutDestinationInput = {
+  country: string;
+  region?: string;
+  postcode?: string;
+  city?: string;
+};
+
+type CheckoutOperationInput = Readonly<
+  Record<string, string | number | boolean | null | undefined | CheckoutDestinationInput>
+>;
+
 export function guestRecoveryRequest(request: Request) {
   const options = recoveryOptions();
   return options ? handleGuestOrderRecovery(request, options) : new Response(null, { status: 503 });
@@ -20,7 +31,7 @@ export function guestRecoveryRequest(request: Request) {
 export function cmsCheckoutRequest(
   request: Request,
   operation: string,
-  input: Readonly<Record<string, string | number | undefined>>,
+  input: CheckoutOperationInput,
   method: "GET" | "POST" = "GET",
   cookie?: string,
 ) {
@@ -41,6 +52,17 @@ export function cmsCheckoutRequest(
   }
   headers.set("content-type", "application/json");
   return handler(new Request(url, { method: "POST", headers, body: JSON.stringify(input) }));
+}
+
+export function setCheckoutDestination(
+  request: Request,
+  destination: CheckoutDestinationInput | null,
+) {
+  const origin = siteOrigin() ?? new URL(request.url).origin;
+  if (request.headers.get("origin") !== origin) {
+    return Promise.resolve(new Response(null, { status: 403 }));
+  }
+  return cmsCheckoutRequest(request, "tancommerceSetCheckoutDestination", { destination }, "POST");
 }
 
 export async function addToCart(request: Request) {
