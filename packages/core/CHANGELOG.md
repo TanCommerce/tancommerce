@@ -2,8 +2,17 @@
 
 ## 0.1.0-alpha.10
 
+### Minor Changes
+
+- ef4843e: Support bounded WooCommerce-style quantity, merchandise-cost, and percentage flat-rate formulas in saved shipping methods, with server-derived checkout evaluation and explicit unsupported outcomes.
+
 ### Patch Changes
 
+- 6f95e23: Accept WooCommerce comma decimal separators in flat-rate cost formulas.
+
+### Patch Changes
+
+- 6f95e23: Accept WooCommerce comma decimal separators in flat-rate cost formulas.
 - a08ce6a: Fix the existing-host installation command in the package README.
 
 ## 0.1.0-alpha.9

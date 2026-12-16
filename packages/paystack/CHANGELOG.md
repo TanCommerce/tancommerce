@@ -4,6 +4,7 @@
 
 ### Patch Changes
 
+- 0f962d4: Correct the published adapter README install commands for alpha.4.
 - Updated dependencies [a08ce6a]
   - tancommerce@0.1.0-alpha.10
 
