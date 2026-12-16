@@ -40,10 +40,12 @@ and workflow filename `release.yml`, with npm publish allowed. Configure trust
 for each publishable package in its npm settings or with `npm trust github`.
 Packages must exist on npm before their settings can be configured. New trust
 configurations expire unless used for a successful publish within two days.
-For a new package, publish its verified first alpha from an authorized npm
+For a new package, publish its first real alpha artifact from an authorized npm
 maintainer session, then configure trusted publishing before the next release.
-Do not publish placeholder packages merely to configure trust. GitHub Actions
-must also be permitted to create pull requests in repository settings.
+This bootstraps publishing only and does not establish provider-account
+acceptance. Do not publish placeholder packages merely to configure trust.
+GitHub Actions must also be permitted to create pull requests in repository
+settings.
 
 GitHub's default Actions token does not trigger ordinary PR events when it opens
 the version PR, so the version job dispatches CI for its branch explicitly.
