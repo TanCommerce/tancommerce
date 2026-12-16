@@ -219,8 +219,9 @@ adjustments, the payable total, and a quote version. Posting an accepted version
 15 minutes on the CMS Postgres adapter or
 its PGlite development mode. See the [checkout operation tests](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/tests/checkout-operation-contract.test.ts) for request, retry, and error examples.
 
-When checkout is enabled, the definition also registers a staff-only `coupon` collection and the
-shopper operations `tancommerceApplyCoupon` and `tancommerceRemoveCoupon`. Coupon codes are
+When checkout is enabled, the definition also registers staff-only `coupon`, `shipping_zone`,
+`shipping_method`, `tax_rate`, and `store_settings` collections, plus the shopper operations
+`tancommerceApplyCoupon` and `tancommerceRemoveCoupon`. Coupon codes are
 normalized with Unicode NFKC and uppercase before uniqueness checks. `percent` amounts are
 percentage basis points, so `1000` means 10 percent. `fixed_product` discounts are minor units per
 cart quantity, and `fixed_cart` discounts are minor units split per cart quantity and capped by
@@ -247,15 +248,30 @@ not aggregated by billing email as WooCommerce can do. Core does not yet provide
 single-store refund workflow, so coupon use behavior through an end-to-end refund has not been
 verified.
 
-This coupon slice does not implement stacking, sale-item exclusions, free-shipping coupons, or
-seller-level marketplace discount allocation. Checkout rejects a coupon
-when a host-provided discount is already present, and rejects coupons when the host configures
-marketplace seller allocation. These outcomes are explicit until those rules can be reserved and
-attributed atomically.
+Free-shipping coupons are represented by the server-owned `freeShipping` flag and may use a
+zero-amount discount. A saved `free` shipping method can require no condition, a minimum amount, a
+free-shipping coupon, either, or both. A positive minimum has an explicit currency and can be
+evaluated before discounts or after them. For a minimum rule, the host's `resolveAdjustments`
+callback must return `freeShippingThreshold` with the displayed pre-discount subtotal, discount tax,
+and whether displayed prices include tax. The callback also receives the validated coupon. Core
+rechecks the saved method revision and requirement during quote and confirmation, and rejects an
+unavailable method or a nonzero charge for a free method. A free-shipping coupon does not select or
+override a shipping method; the host must select a configured free method for the coupon to affect
+shipping.
+
+The host still resolves destination zones, packages, available methods and applicable tax inputs;
+this does not establish full shipping-zone or tax parity. Coupon stacking, sale-item exclusions,
+and seller-level marketplace discount allocation remain unsupported. Checkout rejects a coupon
+when a host-provided discount is already present and rejects coupons when the host configures
+marketplace seller allocation. These outcomes remain explicit until those rules can be reserved
+and attributed atomically.
 
 To enable hosted checkout, pass `stripeCheckout: { successUrl, cancelUrl }` to the server plugin
 and set `STRIPE_SECRET_KEY` in the server environment. An optional `resolveAdjustments` callback
 calculates shipping, discounts, and tax from trusted server context during quote and confirmation.
+It runs after coupon validation and receives that validated coupon when one is applied. To select a
+configured free-shipping method with a positive minimum, return the method ID, a zero shipping
+amount, and the `freeShippingThreshold` evidence described above; core rechecks the saved rule.
 With an active confirmed hold, call `tancommerceStartCheckout` with the checkout ID to get the
 Stripe-hosted URL. Reuse that checkout ID to resume the same Session.
 

@@ -18,12 +18,13 @@ import {
   tancommerce,
 } from "../src/index.ts";
 import type {
-  CheckoutAdjustments,
+  CheckoutAdjustmentResolution,
   MarketplaceFulfillmentConfig,
   MarketplaceRefundConfig,
   MarketplaceOnboardingConfig,
   StripeWebhookOptions,
   ProviderCheckoutOptions,
+  StripeCheckoutOptions,
   StripeMarketplaceOptions,
 } from "../src/index.ts";
 import { createScopedPaymentProviderRegistry } from "../src/payment-provider/registry.ts";
@@ -53,7 +54,11 @@ export const variant = {
 };
 let dataDir: string | undefined;
 export const noAdjustments = { shipping: 0, discount: 0, tax: 0 };
-let adjustments: CheckoutAdjustments | null;
+let adjustments: CheckoutAdjustmentResolution | null;
+export const resolveAdjustment = vi.fn(
+  async (_input: Parameters<NonNullable<StripeCheckoutOptions["resolveAdjustments"]>>[0]) =>
+    adjustments,
+);
 export const validationExtensions: Array<{
   id: string;
   validate: (input: {
@@ -440,6 +445,7 @@ export function writeVariant(id: string, overrides: Partial<typeof variant> = {}
 
 beforeEach(async () => {
   adjustments = noAdjustments;
+  resolveAdjustment.mockReset().mockImplementation(async () => adjustments);
   validationExtensions.length = 0;
   warn.mockClear();
   errors.mockClear();
@@ -493,7 +499,7 @@ beforeEach(async () => {
         stripeCheckout: {
           successUrl: origin + "/checkout/result",
           cancelUrl: origin + "/checkout",
-          resolveAdjustments: () => adjustments,
+          resolveAdjustments: (input) => resolveAdjustment(input),
         },
       }),
     ],
@@ -536,6 +542,6 @@ afterEach(async () => {
   }
 });
 
-export function setAdjustments(value: CheckoutAdjustments | null) {
+export function setAdjustments(value: CheckoutAdjustmentResolution | null) {
   adjustments = value;
 }

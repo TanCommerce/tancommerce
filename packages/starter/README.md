@@ -60,8 +60,11 @@ The public list contains provider labels and capabilities, never connected accou
 When the checkout definition includes coupons, shoppers can apply or remove a server-validated code
 on the review page. The quote and eventual paid order retain the accepted discount. The current
 scope supports percent, fixed-product, and fixed-cart discounts with included and excluded
-product/category targeting. It does not support stacking, sale-item exclusions,
-free-shipping coupons, or marketplace seller discount allocation. Global and per-shopper usage
+product/category targeting, plus free-shipping coupons for a host-selected free method. A host that
+uses a minimum requirement must return the displayed subtotal, discount tax, and tax-inclusion mode
+from its trusted adjustment resolver so core can recheck the method rule. The demo does not provide
+a destination-zone or package-rate engine. Coupon stacking, sale-item exclusions, and marketplace
+seller discount allocation are unsupported. Global and per-shopper usage
 limits count active checkout holds and paid uses. Verified cancellation, expiry, and definitive
 payment failure release a held use, while refunds do not return a consumed use. Core does not yet
 provide a general single-store refund workflow, so end-to-end refund behavior is not verified.

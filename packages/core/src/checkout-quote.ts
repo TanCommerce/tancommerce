@@ -1,20 +1,33 @@
 import { createHash } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
+import { getStorage } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { cartId, loadCatalogSelection, readOwnedCart } from "./cart-store.ts";
+import { shippingMethodCollection } from "./collections/index.ts";
 import type { CheckoutQuote, MarketplaceCheckoutConfig, StripeCheckoutOptions } from "./types.ts";
 import type { CommerceValidationExtension } from "./types.ts";
 import { validateCommerce } from "./validation.ts";
 import { createMarketplaceAllocation } from "./marketplace-allocation.ts";
 import { resolveMarketplaceGovernance } from "./marketplace-governance.ts";
 import { calculateCoupon } from "./coupon.ts";
+import { freeShippingMethodRuleSchema, isFreeShippingAvailable } from "./shipping-free.ts";
 
 export const checkoutAdjustmentsSchema = z.object({
   shipping: z.int().nonnegative(),
   discount: z.int().nonnegative(),
   tax: z.int().nonnegative(),
   shippingMethodId: z.string().min(1).optional(),
+});
+
+const checkoutAdjustmentResolutionSchema = checkoutAdjustmentsSchema.extend({
+  freeShippingThreshold: z
+    .object({
+      displayedSubtotal: z.int().nonnegative().safe(),
+      discountTax: z.int().nonnegative().safe(),
+      pricesIncludeTax: z.boolean(),
+    })
+    .optional(),
 });
 
 export type CheckoutPricing = {
@@ -115,25 +128,6 @@ export async function priceCheckoutCart(
     }
   }
 
-  const computed = resolveAdjustments
-    ? await resolveAdjustments({
-        request,
-        items: items.map((item) => ({ ...item })),
-        currency,
-        subtotal,
-      })
-    : { shipping: 0, discount: 0, tax: 0 };
-  const parsed = checkoutAdjustmentsSchema.safeParse(computed);
-  if (!parsed.success) {
-    throw new CmsError(
-      "Review your checkout options and select an available shipping method.",
-      "CONFLICT",
-      {
-        reason: "ADJUSTMENTS_UNAVAILABLE",
-      },
-    );
-  }
-  let adjustments = parsed.data;
   let coupon: Awaited<ReturnType<typeof calculateCoupon>> | undefined;
   if (cart.couponCode) {
     if (marketplace) {
@@ -143,13 +137,6 @@ export async function priceCheckoutCart(
         { reason: "COUPON_MARKETPLACE_UNSUPPORTED" },
       );
     }
-    if (adjustments.discount !== 0) {
-      throw new CmsError(
-        "A coupon cannot be combined with another checkout discount.",
-        "CONFLICT",
-        { reason: "COUPON_STACKING_UNSUPPORTED" },
-      );
-    }
     coupon = await calculateCoupon(
       cart.couponCode,
       selections.map(({ item, productCategoryIds }) => ({ ...item, productCategoryIds })),
@@ -157,7 +144,82 @@ export async function priceCheckoutCart(
       transaction,
       cartId(name, owner),
     );
+  }
+  const computed = resolveAdjustments
+    ? await resolveAdjustments({
+        request,
+        items: items.map((item) => ({ ...item })),
+        currency,
+        subtotal,
+        ...(coupon ? { coupon } : null),
+      })
+    : { shipping: 0, discount: 0, tax: 0 };
+  const parsed = checkoutAdjustmentResolutionSchema.safeParse(computed);
+  if (!parsed.success) {
+    throw new CmsError(
+      "Review your checkout options and select an available shipping method.",
+      "CONFLICT",
+      {
+        reason: "ADJUSTMENTS_UNAVAILABLE",
+      },
+    );
+  }
+  const { freeShippingThreshold, ...resolvedAdjustments } = parsed.data;
+  let adjustments = resolvedAdjustments;
+  if (coupon) {
+    if (adjustments.discount !== 0) {
+      throw new CmsError(
+        "A coupon cannot be combined with another checkout discount.",
+        "CONFLICT",
+        { reason: "COUPON_STACKING_UNSUPPORTED" },
+      );
+    }
     adjustments = { ...adjustments, discount: coupon.discount };
+  }
+  let shippingMethodRevision: number | undefined;
+  if (adjustments.shippingMethodId) {
+    const storage = transaction ?? (await getStorage());
+    const selectedMethod = await storage.getDocument(
+      shippingMethodCollection.name,
+      adjustments.shippingMethodId,
+    );
+    if (selectedMethod?.deletedAt) {
+      throw new CmsError(
+        "Review your checkout options and select an available shipping method.",
+        "CONFLICT",
+        { reason: "ADJUSTMENTS_UNAVAILABLE" },
+      );
+    }
+    if (selectedMethod?.doc.type === "free") {
+      const freeMethod = freeShippingMethodRuleSchema.safeParse(selectedMethod.doc);
+      const methodRevision = z.int().positive().safeParse(selectedMethod.doc._revision);
+      const needsMinimum =
+        freeMethod.success &&
+        freeMethod.data.freeShippingMinimumAmount > 0 &&
+        ["minimum_amount", "either", "both"].includes(freeMethod.data.freeShippingRequirement);
+      if (
+        !freeMethod.success ||
+        !methodRevision.success ||
+        !freeMethod.data.enabled ||
+        (needsMinimum && !freeShippingThreshold) ||
+        !isFreeShippingAvailable(freeMethod.data, {
+          currency,
+          displayedSubtotal: freeShippingThreshold?.displayedSubtotal ?? subtotal,
+          discount: adjustments.discount,
+          discountTax: freeShippingThreshold?.discountTax ?? 0,
+          pricesIncludeTax: freeShippingThreshold?.pricesIncludeTax ?? false,
+          couponFreeShipping: coupon?.freeShipping ?? false,
+        }) ||
+        adjustments.shipping !== 0
+      ) {
+        throw new CmsError(
+          "Review your checkout options and select an available shipping method.",
+          "CONFLICT",
+          { reason: "ADJUSTMENTS_UNAVAILABLE" },
+        );
+      }
+      shippingMethodRevision = methodRevision.data;
+    }
   }
   const payableAmount = Number(
     BigInt(subtotal) +
@@ -238,6 +300,8 @@ export async function priceCheckoutCart(
         items,
         adjustments,
         payableAmount,
+        ...(freeShippingThreshold ? [freeShippingThreshold] : []),
+        ...(shippingMethodRevision ? [shippingMethodRevision] : []),
         ...(coupon ? [coupon, selections.map(({ productCategoryIds }) => productCategoryIds)] : []),
         selections.map(({ inventory }) => inventory === null),
         validationVersions,

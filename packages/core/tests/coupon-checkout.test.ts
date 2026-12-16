@@ -13,6 +13,8 @@ import {
   op,
   owner,
   providerVerify,
+  resolveAdjustment,
+  setAdjustments,
   setItem,
   start,
   stripeFixture,
@@ -38,10 +40,221 @@ async function createCoupon(
     maximumSpendAmount?: number;
     usageLimit?: number;
     usageLimitPerUser?: number;
+    freeShipping?: boolean;
   },
 ) {
   await commitDocument("coupon", id, { status: "active", ...input, published: false });
 }
+
+it("supports validated free-shipping-only coupons for configured free methods", async () => {
+  await writeVariant("sand", { priceCents: 5000, inventory: 10 });
+  await commitDocument("shipping_zone", "domestic", {
+    name: "Domestic",
+    order: 0,
+    published: false,
+  });
+  await commitDocument("shipping_method", "free", {
+    name: "Free shipping",
+    zone: "domestic",
+    type: "free",
+    enabled: true,
+    freeShippingRequirement: "coupon",
+    published: false,
+  });
+  await createCoupon("free-delivery", {
+    code: "FREE-DELIVERY",
+    discountType: "fixed_cart",
+    amount: 0,
+    freeShipping: true,
+  });
+  await setItem(owner, "sand", 1);
+  expect(
+    (
+      await op("tancommerceApplyCoupon", {
+        token: owner,
+        method: "POST",
+        input: { code: "FREE-DELIVERY" },
+      })
+    ).status,
+  ).toBe(200);
+  setAdjustments({ shipping: 0, discount: 0, tax: 0, shippingMethodId: "free" });
+
+  const quoteResponse = await op("tancommerceGetCheckoutQuote", { token: owner });
+  expect(quoteResponse.status).toBe(200);
+  const result = z
+    .object({
+      result: z.object({
+        payableAmount: z.number(),
+        adjustments: z.object({ shipping: z.number(), discount: z.number() }),
+        coupon: z.object({ freeShipping: z.boolean(), discount: z.number() }),
+      }),
+    })
+    .parse(await quoteResponse.json()).result;
+  expect(result).toMatchObject({
+    payableAmount: 5000,
+    adjustments: { shipping: 0, discount: 0 },
+    coupon: { freeShipping: true, discount: 0 },
+  });
+  expect(resolveAdjustment.mock.calls.at(-1)?.[0].coupon).toMatchObject({
+    code: "FREE-DELIVERY",
+    freeShipping: true,
+    discount: 0,
+  });
+}, 30_000);
+
+it("rejects unavailable or incorrectly priced free-shipping selections", async () => {
+  await writeVariant("sand", { priceCents: 5000, inventory: 10 });
+  await commitDocument("shipping_zone", "domestic", {
+    name: "Domestic",
+    order: 0,
+    published: false,
+  });
+  await commitDocument("shipping_method", "free", {
+    name: "Free shipping",
+    zone: "domestic",
+    type: "free",
+    enabled: true,
+    freeShippingRequirement: "coupon",
+    published: false,
+  });
+  await createCoupon("ordinary", {
+    code: "ORDINARY",
+    discountType: "percent",
+    amount: 1000,
+  });
+  await setItem(owner, "sand", 1);
+  expect(
+    (
+      await op("tancommerceApplyCoupon", {
+        token: owner,
+        method: "POST",
+        input: { code: "ORDINARY" },
+      })
+    ).status,
+  ).toBe(200);
+  setAdjustments({ shipping: 0, discount: 0, tax: 0, shippingMethodId: "free" });
+  expect((await op("tancommerceGetCheckoutQuote", { token: owner })).status).toBe(409);
+
+  await createCoupon("free-delivery", {
+    code: "FREE-DELIVERY",
+    discountType: "fixed_cart",
+    amount: 0,
+    freeShipping: true,
+  });
+  expect(
+    (
+      await op("tancommerceApplyCoupon", {
+        token: owner,
+        method: "POST",
+        input: { code: "FREE-DELIVERY" },
+      })
+    ).status,
+  ).toBe(200);
+  setAdjustments({ shipping: 500, discount: 0, tax: 0, shippingMethodId: "free" });
+  expect((await op("tancommerceGetCheckoutQuote", { token: owner })).status).toBe(409);
+}, 30_000);
+
+it("revalidates free-shipping minimums against trusted discounted totals", async () => {
+  await writeVariant("sand", { priceCents: 5500, inventory: 10 });
+  await commitDocument("shipping_zone", "domestic", {
+    name: "Domestic",
+    order: 0,
+    published: false,
+  });
+  await commitDocument("shipping_method", "free", {
+    name: "Free shipping",
+    zone: "domestic",
+    type: "free",
+    enabled: true,
+    freeShippingRequirement: "minimum_amount",
+    freeShippingMinimumAmount: 5000,
+    freeShippingCurrency: "USD",
+    freeShippingIgnoreDiscounts: false,
+    published: false,
+  });
+  await setItem(owner, "sand", 1);
+  setAdjustments({ shipping: 0, discount: 1000, tax: 0, shippingMethodId: "free" });
+  expect((await op("tancommerceGetCheckoutQuote", { token: owner })).status).toBe(409);
+
+  setAdjustments({
+    shipping: 0,
+    discount: 1000,
+    tax: 0,
+    shippingMethodId: "free",
+    freeShippingThreshold: {
+      displayedSubtotal: 5500,
+      discountTax: 0,
+      pricesIncludeTax: false,
+    },
+  });
+  expect((await op("tancommerceGetCheckoutQuote", { token: owner })).status).toBe(409);
+
+  await commitDocument("shipping_method", "free", {
+    name: "Free shipping",
+    zone: "domestic",
+    type: "free",
+    enabled: true,
+    freeShippingRequirement: "minimum_amount",
+    freeShippingMinimumAmount: 5000,
+    freeShippingCurrency: "USD",
+    freeShippingIgnoreDiscounts: true,
+    published: false,
+  });
+  const beforeDiscountQuote = await op("tancommerceGetCheckoutQuote", { token: owner });
+  expect(beforeDiscountQuote.status).toBe(200);
+  expect(
+    z
+      .object({ result: z.object({ payableAmount: z.number() }) })
+      .parse(await beforeDiscountQuote.json()).result.payableAmount,
+  ).toBe(4500);
+}, 30_000);
+
+it("invalidates a reviewed free-shipping quote when its method rule changes", async () => {
+  await writeVariant("sand", { priceCents: 5500, inventory: 10 });
+  await commitDocument("shipping_zone", "domestic", {
+    name: "Domestic",
+    order: 0,
+    published: false,
+  });
+  const method = {
+    name: "Free shipping",
+    zone: "domestic",
+    type: "free",
+    enabled: true,
+    freeShippingRequirement: "minimum_amount",
+    freeShippingMinimumAmount: 5000,
+    freeShippingCurrency: "USD",
+    freeShippingIgnoreDiscounts: false,
+    published: false,
+  };
+  await commitDocument("shipping_method", "free", method);
+  await setItem(owner, "sand", 1);
+  setAdjustments({
+    shipping: 0,
+    discount: 0,
+    tax: 0,
+    shippingMethodId: "free",
+    freeShippingThreshold: {
+      displayedSubtotal: 5500,
+      discountTax: 0,
+      pricesIncludeTax: false,
+    },
+  });
+  const reviewedVersion = await getQuoteVersion(owner);
+
+  await commitDocument("shipping_method", "free", {
+    ...method,
+    freeShippingMinimumAmount: 5200,
+  });
+
+  const stale = await confirm(owner, reviewedVersion, randomUUID());
+  expect(stale.status).toBe(409);
+  expect(
+    z
+      .object({ error: z.object({ details: z.object({ reason: z.string() }).optional() }) })
+      .parse(await stale.json()).error.details,
+  ).toMatchObject({ reason: "QUOTE_CHANGED" });
+}, 30_000);
 
 it("applies a private percentage coupon from server-owned rules to the reviewed quote", async () => {
   await createCoupon("summer", {
@@ -698,6 +911,13 @@ it("rejects unknown, disabled, expired and mixed-currency coupons without storin
       amount: 10_001,
     }),
   ).rejects.toThrow("Percentage coupons cannot exceed 100 percent.");
+  await expect(
+    createCoupon("zero-without-free-shipping", {
+      code: "ZERO-DISCOUNT",
+      discountType: "fixed_cart",
+      amount: 0,
+    }),
+  ).rejects.toThrow("enable free shipping");
 
   for (const code of ["MISSING", "DISABLED", "EXPIRED", "FOREIGN"]) {
     const response = await op("tancommerceApplyCoupon", {
