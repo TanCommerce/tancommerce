@@ -44,10 +44,11 @@ function rational(numerator: bigint, denominator = 1n): Rational | null {
 }
 
 function parseDecimal(value: string): Rational | null {
-  if (!NUMBER_PATTERN.test(value)) {
+  const normalized = value.replace(",", ".");
+  if (!NUMBER_PATTERN.test(normalized)) {
     return null;
   }
-  const [whole = "0", fraction = ""] = value.split(".");
+  const [whole = "0", fraction = ""] = normalized.split(".");
   const denominator = 10n ** BigInt(fraction.length);
   const numerator = BigInt(`${whole || "0"}${fraction}` || "0");
   return rational(numerator, denominator);
@@ -132,7 +133,8 @@ function parseFeeAttributes(input: string): FeeAttributes | null {
       return null;
     }
     const value = match[3] ?? "";
-    if (!parseDecimal(value) || Number(value) < 0) {
+    const parsedValue = parseDecimal(value);
+    if (!parsedValue || parsedValue.numerator < 0n) {
       return null;
     }
     attributes.set(match[1] ?? "", value);
@@ -160,7 +162,7 @@ function feeValueMinor(
     return null;
   }
   let calculated = roundHalfUp(fee);
-  if (attributes.minFee && Number(attributes.minFee) > 0) {
+  if (attributes.minFee && (parseDecimal(attributes.minFee)?.numerator ?? 0n) > 0n) {
     const minimum = decimalToMinor(attributes.minFee, fractionDigits);
     if (minimum === null) {
       return null;
@@ -169,7 +171,7 @@ function feeValueMinor(
       calculated = minimum;
     }
   }
-  if (attributes.maxFee && Number(attributes.maxFee) > 0) {
+  if (attributes.maxFee && (parseDecimal(attributes.maxFee)?.numerator ?? 0n) > 0n) {
     const maximum = decimalToMinor(attributes.maxFee, fractionDigits);
     if (maximum === null) {
       return null;
@@ -228,14 +230,16 @@ function expandPlaceholders(
     if (character === "]") {
       return null;
     }
-    if (!/[\d.\s+*/()-]/.test(character)) {
+    if (!/[\d.,\s+*/()-]/.test(character)) {
       return null;
     }
     expanded += character;
     cursor += 1;
   }
 
-  return expanded;
+  // WooCommerce normalizes the configured price decimal separator and commas after
+  // placeholder expansion, before evaluating the arithmetic expression.
+  return expanded.replaceAll(",", ".");
 }
 
 function parseArithmetic(expression: string): Rational | null {
