@@ -7,5 +7,5 @@ for variable in $(git rev-parse --local-env-vars); do
 done
 
 # Fast local gate only. Full verify.sh runs once in CI on Node 22.
-vp check
+vp check --fix
 vp run test:hygiene

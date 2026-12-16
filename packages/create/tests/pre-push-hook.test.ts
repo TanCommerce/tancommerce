@@ -30,7 +30,7 @@ it("clears the invoking Git repository context before preparing the CMS", () => 
   }
 });
 
-it("runs check then hygiene and stops when check fails", () => {
+it("runs check --fix then hygiene and stops when check fails", () => {
   const directory = mkdtempSync(join(tmpdir(), "tancommerce-hook-gate-"));
   try {
     const log = join(directory, "calls");
@@ -43,13 +43,13 @@ it("runs check then hygiene and stops when check fails", () => {
       encoding: "utf8",
     });
     expect(result.status).not.toBe(0);
-    expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["check"]);
+    expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["check --fix"]);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-it("runs check then hygiene when check passes", () => {
+it("runs check --fix then hygiene when check passes", () => {
   const directory = mkdtempSync(join(tmpdir(), "tancommerce-hook-ok-"));
   try {
     const log = join(directory, "calls");
@@ -62,7 +62,10 @@ it("runs check then hygiene when check passes", () => {
       encoding: "utf8",
     });
     expect(result.status, result.stderr).toBe(0);
-    expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["check", "run test:hygiene"]);
+    expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([
+      "check --fix",
+      "run test:hygiene",
+    ]);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
