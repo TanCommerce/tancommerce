@@ -6,6 +6,7 @@ prepare() {
     vp run cms:prepare
   fi
   vp install --frozen-lockfile
+  pnpm --dir docs-site --ignore-workspace install --frozen-lockfile
 }
 
 docs() {
