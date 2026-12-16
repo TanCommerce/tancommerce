@@ -12,6 +12,7 @@ import { createMarketplaceAllocation } from "./marketplace-allocation.ts";
 import { resolveMarketplaceGovernance } from "./marketplace-governance.ts";
 import { calculateCoupon } from "./coupon.ts";
 import { freeShippingMethodRuleSchema, isFreeShippingAvailable } from "./shipping-free.ts";
+import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
 
 export const checkoutAdjustmentsSchema = z.object({
   shipping: z.int().nonnegative(),
@@ -90,6 +91,21 @@ export async function priceCheckoutCart(
   const selections = await Promise.all(
     cart.items.map(({ variantId, quantity }) => loadCatalogSelection(variantId, quantity)),
   );
+  const customTaxClasses = new Set(
+    selections.map(({ taxProfile }) => taxProfile.taxClass).filter((taxClass) => taxClass !== ""),
+  );
+  if (customTaxClasses.size > 0) {
+    const configuredTaxClasses = await loadPublishedTaxClassSlugs(transaction);
+    for (const taxClass of customTaxClasses) {
+      if (!configuredTaxClasses.has(taxClass)) {
+        throw new CmsError(
+          "Product tax configuration is unavailable. Review the product tax class.",
+          "CONFLICT",
+          { reason: "TAX_CLASS_UNAVAILABLE" },
+        );
+      }
+    }
+  }
   const items = selections.map(({ item }) => ({
     ...item,
     lineSubtotal: item.unitAmount * item.quantity,
