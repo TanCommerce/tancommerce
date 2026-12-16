@@ -2,9 +2,13 @@
 
 Flutterwave `PaymentProvider` for `tancommerce`.
 
+## Install
+
 First follow the [core installation guide](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/README.md#add-tancommerce-to-an-existing-cms-app), which builds the
 unpublished TanStack CMS peer packages locally and installs the compatible `tancommerce` alpha.
 Then install this adapter:
+
+This example targets the workspace's `0.1.0-alpha.4` release. Check the npm registry for availability before installing; an unpublished workspace version cannot be installed from npm.
 
 ```sh
 pnpm add @tancommerce/flutterwave@0.1.0-alpha.4
@@ -13,6 +17,8 @@ pnpm add @tancommerce/flutterwave@0.1.0-alpha.4
 ```ts
 import "@tancommerce/flutterwave"; // registers on import (server runtime)
 ```
+
+## Capabilities and verification
 
 **Status:** The default registered provider advertises no payment capabilities. The opt-in
 `createFlutterwaveHostedProvider` adds a v4 Orchestrator direct-order redirect for one merchant
@@ -37,6 +43,8 @@ account-bound redirect and charge readback, authentic signed delivery and recove
 seller ownership and sender funding, two exact fulfillment payouts with unknown-result
 reconciliation, and refund recovery. Until that evidence is recorded, payment-time splits remain
 unsupported and seller transfers stay disabled by default.
+
+## Configure hosted checkout
 
 To opt into the documented redirect flow, build and register a scoped instance on the server:
 
@@ -66,7 +74,7 @@ A verified signature is not proof of payment. Independently read the charge and 
 persisted server-owned attempt, merchant account and environment before applying financial effects.
 Do not use a v3 hosted-checkout or split endpoint with this v4 adapter.
 
-### Separate v4 transfers
+## Separate v4 transfers
 
 `createFlutterwaveTransferClient` can submit one same-currency, no-FX transfer using a trusted
 sender ID, provider recipient ID, exact minor-unit amount, unique reference and idempotency key. It
@@ -119,7 +127,7 @@ whose next action is a Flutterwave HTTPS redirect. OTP, PIN, transfer-instructio
 types remain unresolved until their flows are implemented. Unknown initiation outcomes must be
 reconciled using the original reference; do not create a new payment attempt.
 
-### Status and delivery handling
+## Status and delivery handling
 
 The v4 direct-order envelope `success` or `failed` is an order-creation result, not a paid-order
 signal. The returned order status can be `completed`, `pending`, `authorized`,
@@ -150,6 +158,8 @@ the authenticated event before returning success, deduplicate it, and rely on re
 missed deliveries; keep the exact v4 acknowledgement deadline and retry schedule open until
 account evidence confirms them.
 
+## Payment verification
+
 `createFlutterwavePaymentVerifier` combines the charge client's unique reference lookup and
 independent readback with host-provided account and payment-ownership checks. The host must prove
 that the credentials belong to the configured account and environment and that the returned charge
@@ -157,6 +167,8 @@ belongs to the persisted server-owned attempt; a shopper-supplied reference or a
 not sufficient. Only a matching, unrefunded `succeeded` charge in an account-verified currency
 returns verified payment evidence. The verifier is a building block for recovery and does not
 enable hosted checkout or seller splits. Its behavior still needs real v4 account verification.
+
+## Authentication
 
 `createFlutterwaveTokenSource` obtains OAuth client-credentials tokens on the server, keeps a
 separate in-memory cache per configured instance, and refreshes before expiry. Credentials and
@@ -169,6 +181,8 @@ ownership, account eligibility or support for a payment method, split or refund.
 The hosted-provider bundle exposes an account-bound, read-only `checkConnection()` method that can
 be wired to the core `providerConnectionChecks` staff operation.
 
+## Webhooks and recovery
+
 For webhook intake, preserve the original request bytes and pass the `flutterwave-signature`
 header and a server-held webhook secret to the scoped provider's `verifyWebhook` function. Do not
 use the v3 `verif-hash` header. Route authenticated events through core's
@@ -176,6 +190,8 @@ use the v3 `verif-hash` header. Route authenticated events through core's
 `recoverProviderPaymentEvents` for every configured scope on a trusted schedule. Keep failed or
 unknown work retryable and monitor unresolved results. The provider package does not mount a host
 route or install a scheduler.
+
+## Refunds
 
 `createFlutterwaveRefundClient` is a server-only building block. Before calling it, the host must
 authorize and durably reserve the refund, bind credentials to the merchant, and preserve the
@@ -191,6 +207,8 @@ are returned as observations, not proof of seller recovery. The hosted payment p
 refund capability as disabled. A separate marketplace refund adapter is available to core's durable
 dispatch worker, but it must remain disabled until the complete flow is verified against an actual
 v4 account.
+
+## Charge readback
 
 `createFlutterwaveChargeClient` reads a known charge ID and compares its reference, exact decimal
 amount, currency and documented status with server-owned expectations. It returns only an

@@ -6,6 +6,8 @@ demo, not a production shop. Configure the Worker secrets declared in
 `cloudflare.config.ts` using a private JSON secrets file, including a dedicated
 PostgreSQL database and Stripe test-mode webhook signing secret.
 
+## Build and deploy
+
 From the workspace root, build the starter with the demo banner, then copy its
 output to the container build context:
 
@@ -17,12 +19,16 @@ cd packages/starter/demo-deploy
 cf deploy --secrets-file /path/to/private-secrets.json
 ```
 
+## Configure the demo
+
 Docker must be running. The copied output and local secrets must not be committed.
 The PostgreSQL database must be seeded separately with `vp run seed:demo` from
 the starter, with the database environment variables loaded. Create a Stripe
 test webhook at `/api/stripe/webhook` for the checkout session completed,
 asynchronous success, asynchronous failure, and expired events. Do not reuse a
 live Stripe key.
+
+## Inventory reset
 
 Cloudflare invokes the private reset hourly. It replenishes only the four seeded
 in-stock variants up to their initial quantities, while preserving higher stock
