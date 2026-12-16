@@ -37,6 +37,27 @@ export type CartItem = {
 
 export type ProductTaxStatus = "taxable" | "shipping" | "none";
 
+export type CheckoutTaxBreakdown = {
+  lines: Array<{
+    variantId: string;
+    taxClass: string;
+    amount: number;
+    netAmount: number;
+    taxes: Array<{ rateId: number | string; amount: number }>;
+    taxAmount: number;
+    grossAmount: number;
+  }>;
+  shipping: {
+    taxClass: string | null;
+    amount: number;
+    netAmount: number;
+    taxes: Array<{ rateId: number | string; amount: number }>;
+    taxAmount: number;
+    grossAmount: number;
+  };
+  taxAmount: number;
+};
+
 /** Server-derived current catalog data passed to the trusted checkout adjustment callback. */
 export type CheckoutAdjustmentItem = CartItem & {
   lineSubtotal: number;
@@ -92,6 +113,8 @@ export type CheckoutAdjustments = {
   shipping: number;
   discount: number;
   tax: number;
+  /** Optional, server-derived line and rate allocation retained with the accepted order price. */
+  taxBreakdown?: CheckoutTaxBreakdown;
   shippingMethodId?: string;
 };
 

@@ -3,7 +3,7 @@ import { isCanonicalTaxClass } from "./tax-class.ts";
 import { calculateLineTax } from "./tax.ts";
 import type { TaxDestination, TaxRateCandidate } from "./tax-rates.ts";
 import { matchShippingTaxRates, matchTaxRates } from "./tax-rates.ts";
-import type { ProductTaxStatus } from "./types.ts";
+import type { CheckoutTaxBreakdown, ProductTaxStatus } from "./types.ts";
 
 const checkoutTaxItemSchema = z.object({
   variantId: z.string().min(1),
@@ -73,26 +73,7 @@ export type CheckoutShippingTaxClass =
   | { mode: "class"; slug: string }
   | { mode: "inherit"; classOrder: ReadonlyArray<string> };
 
-export type CheckoutTaxCalculation = {
-  lines: Array<{
-    variantId: string;
-    taxClass: string;
-    amount: number;
-    netAmount: number;
-    taxes: Array<{ rateId: number | string; amount: number }>;
-    taxAmount: number;
-    grossAmount: number;
-  }>;
-  shipping: {
-    taxClass: string | null;
-    amount: number;
-    netAmount: number;
-    taxes: Array<{ rateId: number | string; amount: number }>;
-    taxAmount: number;
-    grossAmount: number;
-  };
-  taxAmount: number;
-};
+export type CheckoutTaxCalculation = CheckoutTaxBreakdown;
 
 function sumSafeAmounts(values: ReadonlyArray<number>): number {
   const sum = values.reduce((total, amount) => total + BigInt(amount), 0n);

@@ -485,6 +485,7 @@ export type {
   CheckoutQuote,
   CheckoutAdjustments,
   CheckoutAdjustmentResolution,
+  CheckoutTaxBreakdown,
   CommerceValidationExtension,
   ConfirmedCheckout,
   GuestOrderRecoveryOptions,

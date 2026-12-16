@@ -1351,6 +1351,49 @@ it("settles the first verified paid delivery using the confirmed order lines", a
   );
 }, 20_000);
 
+it("retains line and shipping tax allocations in the paid order pricing snapshot", async () => {
+  const taxBreakdown = {
+    lines: [
+      {
+        variantId: "sand",
+        taxClass: "",
+        amount: 2300,
+        netAmount: 2300,
+        taxes: [{ rateId: "standard-us", amount: 230 }],
+        taxAmount: 230,
+        grossAmount: 2530,
+      },
+    ],
+    shipping: {
+      taxClass: null,
+      amount: 0,
+      netAmount: 0,
+      taxes: [],
+      taxAmount: 0,
+      grossAmount: 0,
+    },
+    taxAmount: 230,
+  };
+  setAdjustments({ shipping: 0, discount: 0, tax: 230, taxBreakdown });
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  stripe.capture(session);
+
+  expect((await webhook(checkoutEvent("evt_taxbreakdown", session))).status).toBe(204);
+  expect(
+    (await getAs(context, { collection: "checkout_attempt", id: checkout.id }))?.doc,
+  ).toMatchObject({ paymentStatus: "paid" });
+  const order = await getAs(context, { collection: "order", id: checkout.id });
+  expect(order?.doc).toMatchObject({
+    amount: 2530,
+    pricingSnapshot: { adjustments: { tax: 230, taxBreakdown } },
+  });
+}, 20_000);
+
 it("creates one private order and decrements stock once across concurrent paid deliveries", async () => {
   await setItem(owner, "sand", 2);
   await setItem(owner, "slate", 1);

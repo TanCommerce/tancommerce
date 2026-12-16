@@ -302,6 +302,97 @@ it("passes private server-derived product tax metadata to adjustments and binds 
   expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
 }, 20_000);
 
+it("validates and stores line and shipping tax breakdowns with the checkout quote", async () => {
+  await setItem(owner, "sand", 1);
+  const taxBreakdown = {
+    lines: [
+      {
+        variantId: "sand",
+        taxClass: "",
+        amount: 2300,
+        netAmount: 2300,
+        taxes: [{ rateId: "standard-us", amount: 230 }],
+        taxAmount: 230,
+        grossAmount: 2530,
+      },
+    ],
+    shipping: {
+      taxClass: null,
+      amount: 0,
+      netAmount: 0,
+      taxes: [],
+      taxAmount: 0,
+      grossAmount: 0,
+    },
+    taxAmount: 230,
+  };
+  setAdjustments({ shipping: 0, discount: 0, tax: 230, taxBreakdown });
+
+  const reviewed = await (await quote(owner)).json();
+  expect(reviewed).toMatchObject({
+    result: {
+      adjustments: { taxBreakdown },
+      payableAmount: 2530,
+    },
+  });
+
+  const confirmed = await confirm(owner, quoteVersion(reviewed), randomUUID());
+  expect(confirmed.status).toBe(200);
+  const checkoutId = confirmedCheckoutSchema.parse(await confirmed.json()).result.id;
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
+  expect(attempt?.doc).toMatchObject({
+    quote: { adjustments: { tax: 230, taxBreakdown } },
+  });
+}, 20_000);
+
+it("rejects tax breakdown totals or cart lines that do not match checkout pricing", async () => {
+  await setItem(owner, "sand", 1);
+  const taxBreakdown = {
+    lines: [
+      {
+        variantId: "sand",
+        taxClass: "",
+        amount: 2300,
+        netAmount: 2300,
+        taxes: [{ rateId: "standard-us", amount: 230 }],
+        taxAmount: 230,
+        grossAmount: 2530,
+      },
+    ],
+    shipping: {
+      taxClass: null,
+      amount: 0,
+      netAmount: 0,
+      taxes: [],
+      taxAmount: 0,
+      grossAmount: 0,
+    },
+    taxAmount: 230,
+  };
+
+  setAdjustments({ shipping: 0, discount: 0, tax: 229, taxBreakdown });
+  const wrongTotal = await quote(owner);
+  expect(wrongTotal.status).toBe(409);
+  expect(await wrongTotal.json()).toMatchObject({
+    error: { details: { reason: "TAX_BREAKDOWN_INVALID" } },
+  });
+
+  setAdjustments({
+    shipping: 0,
+    discount: 0,
+    tax: 230,
+    taxBreakdown: {
+      ...taxBreakdown,
+      lines: [{ ...taxBreakdown.lines[0], variantId: "other-line" }],
+    },
+  });
+  const wrongLine = await quote(owner);
+  expect(wrongLine.status).toBe(409);
+  expect(await wrongLine.json()).toMatchObject({
+    error: { details: { reason: "TAX_BREAKDOWN_INVALID" } },
+  });
+}, 20_000);
+
 it("refuses to quote withdrawn catalog items, depleted stock or incompatible amounts", async () => {
   expect((await setItem(owner, "sand", 2)).status).toBe(200);
   expect((await setItem(owner, "slate", 1)).status).toBe(200);
