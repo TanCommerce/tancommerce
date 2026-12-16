@@ -1,10 +1,13 @@
 import { commitDocument, getAs, listAs, publicContext } from "@tanstack/cms-core/server";
+import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
   checkoutEvent,
   confirm,
+  confirmShopper,
   context,
+  guest,
   getQuoteVersion,
   otherShopper,
   op,
@@ -33,6 +36,8 @@ async function createCoupon(
     excludedCategoryIds?: Array<string>;
     minimumSpendAmount?: number;
     maximumSpendAmount?: number;
+    usageLimit?: number;
+    usageLimitPerUser?: number;
   },
 ) {
   await commitDocument("coupon", id, { status: "active", ...input, published: false });
@@ -414,6 +419,258 @@ it("invalidates a reviewed quote when product category eligibility changes but s
   ).toMatchObject({ reason: "QUOTE_CHANGED" });
 }, 30_000);
 
+it("does not reserve beyond a coupon's global use limit under concurrent confirmations", async () => {
+  await writeVariant("sand", { priceCents: 2300, inventory: 10 });
+  await setItem(owner, "sand", 1);
+  await setItem(otherShopper, "slate", 1);
+  await createCoupon("single-use", {
+    code: "SINGLE-USE",
+    discountType: "percent",
+    amount: 1000,
+    currency: "USD",
+    usageLimit: 1,
+  });
+
+  for (const token of [owner, otherShopper]) {
+    const applied = await op("tancommerceApplyCoupon", {
+      token,
+      method: "POST",
+      input: { code: "SINGLE-USE" },
+    });
+    expect(applied.status).toBe(200);
+  }
+
+  const [firstVersion, secondVersion] = await Promise.all([
+    getQuoteVersion(owner),
+    getQuoteVersion(otherShopper),
+  ]);
+  const confirmations = await Promise.all([
+    confirm(owner, firstVersion, randomUUID()),
+    confirm(otherShopper, secondVersion, randomUUID()),
+  ]);
+  expect(confirmations.map(({ status }) => status).sort((left, right) => left - right)).toEqual([
+    200, 409,
+  ]);
+  const rejected = confirmations.find(({ status }) => status === 409);
+  expect(rejected && (await rejected.json())).toMatchObject({
+    error: { details: { reason: "COUPON_UNAVAILABLE" } },
+  });
+}, 30_000);
+
+it("counts paid and held coupon uses globally and applies the shopper limit independently", async () => {
+  await writeVariant("sand", { priceCents: 2300, inventory: 10 });
+  await setItem(owner, "sand", 1);
+  await setItem(otherShopper, "sand", 1);
+  await setItem(guest, "sand", 1);
+  await createCoupon("one-per-shopper", {
+    code: "ONE-PER-SHOPPER",
+    discountType: "percent",
+    amount: 1000,
+    currency: "USD",
+    usageLimit: 2,
+    usageLimitPerUser: 1,
+  });
+  for (const token of [owner, otherShopper, guest]) {
+    const applied = await op("tancommerceApplyCoupon", {
+      token,
+      method: "POST",
+      input: { code: "ONE-PER-SHOPPER" },
+    });
+    expect(applied.status).toBe(200);
+  }
+
+  const firstVersion = await getQuoteVersion(owner);
+  const firstRequestId = randomUUID();
+  const firstResponse = await confirm(owner, firstVersion, firstRequestId);
+  expect(firstResponse.status).toBe(200);
+  const firstCheckout = z
+    .object({ result: z.object({ id: z.string() }) })
+    .parse(await firstResponse.json()).result;
+  const retry = await confirm(owner, firstVersion, firstRequestId);
+  expect(retry.status).toBe(200);
+  expect(await retry.json()).toMatchObject({ result: { id: firstCheckout.id } });
+
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, firstCheckout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  if (!session) {
+    throw new Error("Stripe session was not created");
+  }
+  stripe.capture(session);
+  expect((await webhook(checkoutEvent("evt_coupon_per_shopper", session))).status).toBe(204);
+
+  expect((await op("tancommerceGetCheckoutQuote", { token: owner })).status).toBe(409);
+  expect((await op("tancommerceGetCheckoutQuote", { token: otherShopper })).status).toBe(200);
+  const secondConfirmation = await confirm(
+    otherShopper,
+    await getQuoteVersion(otherShopper),
+    randomUUID(),
+  );
+  expect(secondConfirmation.status).toBe(200);
+  expect((await op("tancommerceGetCheckoutQuote", { token: guest })).status).toBe(409);
+}, 30_000);
+
+it("uses the host's stable guest identity for per-shopper coupon limits", async () => {
+  await writeVariant("sand", { priceCents: 2300, inventory: 10 });
+  await setItem(guest, "sand", 1);
+  await setItem(owner, "sand", 1);
+  await setItem(otherShopper, "sand", 1);
+  await createCoupon("guest-per-shopper", {
+    code: "GUEST-PER-SHOPPER",
+    discountType: "percent",
+    amount: 1000,
+    currency: "USD",
+    usageLimitPerUser: 1,
+  });
+  for (const token of [guest, owner, otherShopper]) {
+    const applied = await op("tancommerceApplyCoupon", {
+      token,
+      method: "POST",
+      input: { code: "GUEST-PER-SHOPPER" },
+    });
+    expect(applied.status).toBe(200);
+  }
+
+  const checkout = await confirmShopper(guest);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(guest, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  if (!session) {
+    throw new Error("Stripe checkout session was not created");
+  }
+  stripe.capture(session);
+  expect((await webhook(checkoutEvent("evt_guestcouponpaid", session))).status).toBe(204);
+
+  expect((await op("tancommerceGetCheckoutQuote", { token: guest })).status).toBe(409);
+  expect((await op("tancommerceGetCheckoutQuote", { token: owner })).status).toBe(200);
+  expect((await op("tancommerceGetCheckoutQuote", { token: otherShopper })).status).toBe(200);
+}, 30_000);
+
+it("makes an expired checkout hold available to another coupon shopper", async () => {
+  await writeVariant("sand", { priceCents: 2300, inventory: 10 });
+  await setItem(owner, "sand", 1);
+  await setItem(otherShopper, "sand", 1);
+  await createCoupon("expired-hold", {
+    code: "EXPIRED-HOLD",
+    discountType: "percent",
+    amount: 1000,
+    currency: "USD",
+    usageLimit: 1,
+  });
+  expect(
+    (
+      await op("tancommerceApplyCoupon", {
+        token: owner,
+        method: "POST",
+        input: { code: "EXPIRED-HOLD" },
+      })
+    ).status,
+  ).toBe(200);
+  const checkout = await confirmShopper(owner);
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  if (!attempt) {
+    throw new Error("Checkout reservation was not stored");
+  }
+
+  const time = vi.spyOn(Date, "now").mockReturnValue(Number(attempt.doc.expiresAt) + 1);
+  try {
+    const available = await op("tancommerceApplyCoupon", {
+      token: otherShopper,
+      method: "POST",
+      input: { code: "EXPIRED-HOLD" },
+    });
+    expect(available.status).toBe(200);
+    expect((await confirmShopper(otherShopper)).id).toBeTruthy();
+  } finally {
+    time.mockRestore();
+  }
+}, 30_000);
+
+it("makes a coupon use available again after its unpaid checkout is cancelled", async () => {
+  await writeVariant("sand", { priceCents: 2300, inventory: 10 });
+  await setItem(owner, "sand", 1);
+  await setItem(otherShopper, "sand", 1);
+  await setItem(guest, "sand", 1);
+  await createCoupon("released-use", {
+    code: "RELEASED-USE",
+    discountType: "percent",
+    amount: 1000,
+    currency: "USD",
+    usageLimit: 1,
+  });
+  expect(
+    (
+      await op("tancommerceApplyCoupon", {
+        token: owner,
+        method: "POST",
+        input: { code: "RELEASED-USE" },
+      })
+    ).status,
+  ).toBe(200);
+
+  const checkout = await confirmShopper(owner);
+  const blocked = await op("tancommerceApplyCoupon", {
+    token: otherShopper,
+    method: "POST",
+    input: { code: "RELEASED-USE" },
+  });
+  expect(blocked.status).toBe(409);
+
+  const stripe = stripeFixture();
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const cancelled = await op("tancommerceCancelCheckout", {
+    token: owner,
+    method: "POST",
+    input: { checkoutId: checkout.id },
+  });
+  expect(await cancelled.json()).toMatchObject({
+    result: { checkoutId: checkout.id, outcome: "cancelled" },
+  });
+  expect(stripe.expirations).toEqual(["cs_test_1"]);
+
+  const available = await op("tancommerceApplyCoupon", {
+    token: otherShopper,
+    method: "POST",
+    input: { code: "RELEASED-USE" },
+  });
+  expect(available.status).toBe(200);
+  const retry = await confirmShopper(otherShopper);
+  expect(retry.id).toBeTruthy();
+
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(otherShopper, retry.id)).status).toBe(200);
+  const sessions = [...stripe.created.values()];
+  const latestSession = sessions.at(-1);
+  if (sessions.length !== 2 || !latestSession) {
+    throw new Error("Stripe checkout sessions were not created");
+  }
+  latestSession.status = "complete";
+  const failure = checkoutEvent(
+    "evt_couponusefailed",
+    latestSession,
+    "checkout.session.async_payment_failed",
+    false,
+  );
+  expect((await webhook(failure)).status).toBe(204);
+  expect(
+    (await getAs(context, { collection: "checkout_attempt", id: retry.id }))?.doc,
+  ).toMatchObject({
+    paymentStatus: "failed",
+    reservationState: "released",
+    releaseReason: "definitive_failure",
+  });
+
+  const afterFailure = await op("tancommerceApplyCoupon", {
+    token: guest,
+    method: "POST",
+    input: { code: "RELEASED-USE" },
+  });
+  expect(afterFailure.status).toBe(200);
+  expect((await confirmShopper(guest)).id).toBeTruthy();
+}, 30_000);
+
 it("rejects unknown, disabled, expired and mixed-currency coupons without storing them", async () => {
   await setItem(owner, "sand", 1);
   await createCoupon("disabled", {
@@ -546,6 +803,22 @@ it("rejects invalid coupon spend ranges and threshold currency mismatches", asyn
       minimumSpendAmount: -1,
     }),
   ).rejects.toThrow("Enter a non-negative whole-number minimum spend.");
+  await expect(
+    createCoupon("negative-usage-limit", {
+      code: "NEGATIVE-USAGE-LIMIT",
+      discountType: "percent",
+      amount: 1000,
+      usageLimit: -1,
+    }),
+  ).rejects.toThrow("Enter a non-negative whole number.");
+  await expect(
+    createCoupon("negative-shopper-usage-limit", {
+      code: "NEGATIVE-SHOPPER-USAGE-LIMIT",
+      discountType: "percent",
+      amount: 1000,
+      usageLimitPerUser: -1,
+    }),
+  ).rejects.toThrow("Enter a non-negative whole number.");
   expect(
     (
       await op("tancommerceApplyCoupon", {

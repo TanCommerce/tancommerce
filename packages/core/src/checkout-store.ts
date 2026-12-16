@@ -21,6 +21,14 @@ const uniqueChecks = new WeakMap<StorageAdapter, { fingerprint: string; ready: P
 const reservationSchema = z.object({
   cartKey: z.string(),
   expiresAt: z.int().positive(),
+  couponCode: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).max(64).optional(),
+  ),
+  couponUserKey: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   paymentStatus: z.enum(["pending", "paid", "failed", "expired"]).default("pending"),
   reservationState: z.enum(["held", "released", "consumed"]).default("held"),
   shopperKind: z.preprocess(
@@ -248,7 +256,13 @@ export async function confirmCheckout(
     }
 
     const expiresAt = now + reservationDuration;
-    const attempt = { cartKey, expiresAt, variantIds, quote };
+    const attempt = {
+      cartKey,
+      expiresAt,
+      variantIds,
+      quote,
+      ...(quote.coupon ? { couponCode: quote.coupon.code, couponUserKey: cartKey } : null),
+    };
     if (marketplaceAllocation) {
       Object.assign(attempt, { marketplaceAllocation, marketplaceEnabled: true });
     }

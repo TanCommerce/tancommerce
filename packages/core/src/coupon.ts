@@ -2,9 +2,9 @@ import { CmsError } from "@tanstack/cms-core";
 import { getStorage } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
-import { couponCollection } from "./collections/index.ts";
+import { checkoutAttemptCollection, couponCollection } from "./collections/index.ts";
 import { isValidCouponCode, normalizeCouponCode } from "./coupon-code.ts";
-import { loadCatalogSelection, updateCartCoupon } from "./cart-store.ts";
+import { cartId, loadCatalogSelection, updateCartCoupon } from "./cart-store.ts";
 import type { CartItem, CheckoutCoupon } from "./types.ts";
 
 type CouponItem = CartItem & { productCategoryIds: ReadonlyArray<string> };
@@ -33,6 +33,8 @@ const couponRuleSchema = z
         z.number().int().nonnegative().safe(),
       )
       .default(0),
+    usageLimit: z.number().int().nonnegative().safe().default(0),
+    usageLimitPerUser: z.number().int().nonnegative().safe().default(0),
   })
   .superRefine((coupon, context) => {
     if (coupon.maximumSpendAmount > 0 && coupon.minimumSpendAmount > coupon.maximumSpendAmount) {
@@ -58,6 +60,46 @@ function cartMerchandiseSubtotal(items: ReadonlyArray<CartItem>) {
     throw genericCouponError();
   }
   return subtotal;
+}
+
+async function assertCouponUsageAvailable(
+  coupon: { code: string; usageLimit: number; usageLimitPerUser: number },
+  transaction?: StorageOps,
+  shopperKey?: string,
+) {
+  if (coupon.usageLimit === 0 && coupon.usageLimitPerUser === 0) {
+    return;
+  }
+  if (coupon.usageLimitPerUser > 0 && !shopperKey) {
+    throw genericCouponError();
+  }
+  const storage = transaction ?? (await getStorage());
+  const reservations = await storage.queryDocuments({
+    collections: [checkoutAttemptCollection.name],
+    where: [{ field: "couponCode", value: coupon.code, scalar: true }],
+  });
+  const now = Date.now();
+  const uses = reservations.items.filter(
+    ({ doc }) =>
+      doc.reservationState === "consumed" ||
+      (doc.reservationState === "held" && typeof doc.expiresAt === "number" && doc.expiresAt > now),
+  ).length;
+  const shopperUses = shopperKey
+    ? reservations.items.filter(
+        ({ doc }) =>
+          doc.couponUserKey === shopperKey &&
+          (doc.reservationState === "consumed" ||
+            (doc.reservationState === "held" &&
+              typeof doc.expiresAt === "number" &&
+              doc.expiresAt > now)),
+      ).length
+    : 0;
+  if (
+    (coupon.usageLimit > 0 && uses >= coupon.usageLimit) ||
+    (coupon.usageLimitPerUser > 0 && shopperUses >= coupon.usageLimitPerUser)
+  ) {
+    throw genericCouponError();
+  }
 }
 
 function requireCouponCode(value: string) {
@@ -185,9 +227,11 @@ export async function calculateCoupon(
   items: ReadonlyArray<CouponItem>,
   currency: string,
   transaction?: StorageOps,
+  shopperKey?: string,
 ): Promise<CheckoutCoupon> {
   const code = requireCouponCode(rawCode);
   const coupon = await findCoupon(code, transaction);
+  await assertCouponUsageAvailable(coupon, transaction, shopperKey);
   const subtotal = cartMerchandiseSubtotal(items);
   const hasSpendLimit = coupon.minimumSpendAmount > 0 || coupon.maximumSpendAmount > 0;
   if (
@@ -298,6 +342,8 @@ export async function applyCouponToCart(name: string, owner: string, rawCode: st
       code,
       selections.map(({ item, productCategoryIds }) => ({ ...item, productCategoryIds })),
       cartCurrency,
+      undefined,
+      cartId(name, owner),
     );
   });
   return cart;

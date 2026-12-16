@@ -74,3 +74,8 @@ jobs:
         env:
           TANCOMMERCE_TEST_POSTGRES_URL: postgresql://postgres:quantity-test@127.0.0.1:5432/tancommerce_test
         run: vp test tests/external-checkout-race.test.ts --maxWorkers=1
+      - name: Verify coupon usage limits against PostgreSQL
+        working-directory: packages/core
+        env:
+          TANCOMMERCE_TEST_POSTGRES_URL: postgresql://postgres:quantity-test@127.0.0.1:5432/tancommerce_test
+        run: vp test tests/coupon-usage-postgres.test.ts --maxWorkers=1
