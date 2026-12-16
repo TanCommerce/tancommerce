@@ -5,6 +5,7 @@ import { z } from "zod";
 import { catalogCurrencies, shippingMethodCollection } from "./collections/index.ts";
 import {
   flatRateShippingClassSettingsSchema,
+  optionalShippingCostExpressionSchema,
   shippingClassCostSchema,
 } from "./shipping-class-cost.ts";
 import type { ShippingClassCost } from "./shipping-class-cost.ts";
@@ -18,8 +19,10 @@ const shippingMethodDocumentSchema = z
     type: shippingMethodTypeSchema,
     order: z.int().nonnegative().safe().default(0),
     flatRateAmountMinor: z.int().nonnegative().safe().default(0),
+    flatRateCostExpression: optionalShippingCostExpressionSchema,
     flatRateCurrency: z.enum(catalogCurrencies).optional(),
     flatRateNoClassAmountMinor: z.int().nonnegative().safe().default(0),
+    flatRateNoClassCostExpression: optionalShippingCostExpressionSchema,
     flatRateClassCalculation: z.enum(["class", "order"]).default("class"),
     flatRateClassCosts: z.array(shippingClassCostSchema).default([]),
     enabled: z.boolean().default(true),
@@ -27,7 +30,9 @@ const shippingMethodDocumentSchema = z
   .superRefine((method, context) => {
     const classSettings = flatRateShippingClassSettingsSchema.safeParse({
       flatRateAmountMinor: method.flatRateAmountMinor,
+      flatRateCostExpression: method.flatRateCostExpression,
       flatRateNoClassAmountMinor: method.flatRateNoClassAmountMinor,
+      flatRateNoClassCostExpression: method.flatRateNoClassCostExpression,
       flatRateClassCalculation: method.flatRateClassCalculation,
       flatRateClassCosts: method.flatRateClassCosts,
     });
@@ -38,8 +43,12 @@ const shippingMethodDocumentSchema = z
     }
     const hasConfiguredCost =
       method.flatRateAmountMinor > 0 ||
+      method.flatRateCostExpression !== undefined ||
       method.flatRateNoClassAmountMinor > 0 ||
-      method.flatRateClassCosts.some(({ amountMinor }) => amountMinor > 0);
+      method.flatRateNoClassCostExpression !== undefined ||
+      method.flatRateClassCosts.some(
+        ({ amountMinor, expression }) => (amountMinor ?? 0) > 0 || expression !== undefined,
+      );
     if (method.type === "flat" && hasConfiguredCost && !method.flatRateCurrency) {
       context.addIssue({
         code: "custom",
@@ -57,8 +66,10 @@ export type ShippingMethodCandidate = {
   type: z.infer<typeof shippingMethodTypeSchema>;
   order: number;
   flatRateAmountMinor?: number;
+  flatRateCostExpression?: string;
   flatRateCurrency?: string;
   flatRateNoClassAmountMinor?: number;
+  flatRateNoClassCostExpression?: string;
   flatRateClassCalculation?: "class" | "order";
   flatRateClassCosts?: Array<ShippingClassCost>;
 };
@@ -92,9 +103,15 @@ function shippingMethodCandidateFromParsedDocument(
     ...(doc.type === "flat"
       ? {
           flatRateAmountMinor: doc.flatRateAmountMinor,
+          ...(doc.flatRateCostExpression
+            ? { flatRateCostExpression: doc.flatRateCostExpression }
+            : null),
           ...(doc.flatRateCurrency ? { flatRateCurrency: doc.flatRateCurrency } : null),
           ...(doc.flatRateNoClassAmountMinor
             ? { flatRateNoClassAmountMinor: doc.flatRateNoClassAmountMinor }
+            : null),
+          ...(doc.flatRateNoClassCostExpression
+            ? { flatRateNoClassCostExpression: doc.flatRateNoClassCostExpression }
             : null),
           ...(doc.flatRateClassCalculation !== "class"
             ? { flatRateClassCalculation: doc.flatRateClassCalculation }
