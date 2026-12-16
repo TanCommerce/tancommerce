@@ -1,5 +1,14 @@
 # @tancommerce/paystack
 
+## 0.1.0-alpha.1
+
+### Patch Changes
+
+- Updated dependencies [a262c40]
+- Updated dependencies [fe6fe27]
+- Updated dependencies [a85d374]
+  - tancommerce@0.1.0-alpha.7
+
 ## 0.1.0-alpha.0
 
 ### Minor Changes
