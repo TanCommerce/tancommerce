@@ -479,7 +479,7 @@ export { loadPublishedTaxRateCandidates } from "./tax-rates.server.ts";
 export { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
 export type { ShippingZoneCandidate, ShippingZoneDestination } from "./shipping-zones.ts";
 export type { ShippingZoneLocation } from "./shipping-zone-schema.ts";
-export { loadPublishedShippingZones, resolveShippingZone } from "./shipping-zones.ts";
+export { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
 
 export type {
   Cart,

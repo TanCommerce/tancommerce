@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
-import { loadPublishedShippingZones, resolveShippingZone } from "../src/index.ts";
+import { loadShippingZones, resolveShippingZone } from "../src/index.ts";
 import type { ShippingZoneCandidate } from "../src/index.ts";
 import { shippingZoneCollection } from "../src/collections/index.ts";
 
@@ -130,65 +130,64 @@ it("rejects ambiguous fallback zones, duplicate IDs and invalid zone configurati
       zones: [zone("world-a"), zone("world-b")],
       destination: { country: "NG" },
     }),
-  ).toThrow("Published shipping-zone configuration is invalid.");
+  ).toThrow("Shipping-zone configuration is invalid.");
   expect(() =>
     resolveShippingZone({
       zones: [zone("same"), zone("same", { order: 1 })],
       destination: { country: "NG" },
     }),
-  ).toThrow("Published shipping-zone configuration is invalid.");
+  ).toThrow("Shipping-zone configuration is invalid.");
   expect(() =>
     resolveShippingZone({
       zones: [zone("bad", { postcodes: ["10*1"] })],
       destination: { country: "NG" },
     }),
-  ).toThrow("Published shipping-zone configuration is invalid.");
+  ).toThrow("Shipping-zone configuration is invalid.");
 });
 
-it("loads published zones from CMS storage, filters drafts and deletions, and pages results", async () => {
+it("loads saved private zones regardless of publication state, filters deletions, and pages results", async () => {
   const rows = Array.from({ length: 102 }, (_, index) => {
     const id = `zone-${String(index).padStart(3, "0")}`;
     return storedZone(id, { name: id, order: index, locations: [], postcodes: [] });
   });
   rows.push(
-    storedZone("draft", { name: "Draft", locations: [] }, { published: false }),
+    storedZone("private-config", { name: "Private config", locations: [] }, { published: false }),
     storedZone("deleted", { name: "Deleted", locations: [] }, { deletedAt: "2026-12-16" }),
   );
   const requests: Array<{ limit?: number; offset?: number; publishedOnly?: boolean }> = [];
   const storage: Pick<StorageOps, "queryDocuments"> = {
     async queryDocuments(query) {
       requests.push(query);
-      const eligible = rows.filter((row) => row.published && !row.deletedAt);
+      const eligible = rows.filter((row) => !row.deletedAt);
       const offset = query.offset ?? 0;
       const limit = query.limit ?? eligible.length;
       return { items: eligible.slice(offset, offset + limit), total: eligible.length };
     },
   };
 
-  const zones = await loadPublishedShippingZones(storage);
-  expect(zones).toHaveLength(102);
-  expect(zones.some((candidate) => candidate.id === "draft" || candidate.id === "deleted")).toBe(
-    false,
-  );
+  const zones = await loadShippingZones(storage);
+  expect(zones).toHaveLength(103);
+  expect(zones.some((candidate) => candidate.id === "private-config")).toBe(true);
+  expect(zones.some((candidate) => candidate.id === "deleted")).toBe(false);
   expect(
     requests.map(({ offset, limit, publishedOnly }) => [offset, limit, publishedOnly]),
   ).toEqual([
-    [0, 100, true],
-    [100, 100, true],
+    [0, 100, false],
+    [100, 100, false],
   ]);
 });
 
 it("fails closed when published zone storage is unavailable or malformed", async () => {
   await expect(
-    loadPublishedShippingZones({
+    loadShippingZones({
       async queryDocuments() {
         throw new Error("storage failure");
       },
     }),
-  ).rejects.toThrow("Published shipping zones are unavailable.");
+  ).rejects.toThrow("Shipping zones are unavailable.");
 
   await expect(
-    loadPublishedShippingZones({
+    loadShippingZones({
       async queryDocuments() {
         return {
           items: [
@@ -201,5 +200,5 @@ it("fails closed when published zone storage is unavailable or malformed", async
         };
       },
     }),
-  ).rejects.toThrow("Published shipping-zone configuration is invalid.");
+  ).rejects.toThrow("Shipping-zone configuration is invalid.");
 });
