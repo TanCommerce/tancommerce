@@ -5,7 +5,10 @@ export default defineConfig({
   staged: {
     "*": "vp check --fix",
   },
-  fmt: {},
+  fmt: {
+    // Changesets writes multi-paragraph notes with space-only blank lines.
+    ignorePatterns: ["**/CHANGELOG.md"],
+  },
   lint: {
     extends: [cloudflare],
     env: cloudflare.env,
