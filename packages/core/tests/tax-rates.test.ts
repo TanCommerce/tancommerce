@@ -1,6 +1,9 @@
 import { expect, it } from "vite-plus/test";
+import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
 import { matchShippingTaxRates, matchTaxRates } from "../src/index.ts";
 import type { TaxRateCandidate } from "../src/index.ts";
+import { loadPublishedTaxRateCandidates } from "../src/index.ts";
+import { taxRateCollection } from "../src/collections/index.ts";
 
 const wooMariaDbRates: ReadonlyArray<TaxRateCandidate> = [
   { id: 1, country: "US", region: "NY", priority: 1, rateBps: 500 },
@@ -234,4 +237,126 @@ it("fails closed for invalid rate configuration and rejects duplicate identities
       destination: { country: "US" },
     }),
   ).toThrow("Tax rate ids must be unique");
+});
+
+function storedRate(
+  id: string,
+  doc: IndexedDocumentRecord["doc"],
+  overrides: Partial<IndexedDocumentRecord> = {},
+): IndexedDocumentRecord {
+  return {
+    collection: taxRateCollection.name,
+    id,
+    doc,
+    updatedAt: "2026-12-16T00:00:00.000Z",
+    published: true,
+    locale: "en",
+    slug: null,
+    title: id,
+    publishAt: null,
+    unpublishAt: null,
+    deletedAt: null,
+    ...overrides,
+  };
+}
+
+it("loads published CMS rate rows, adapts locations, applies legacy defaults, and pages", async () => {
+  const rows = Array.from({ length: 101 }, (_, index) => {
+    const id = `rate-${String(index).padStart(3, "0")}`;
+    const doc: IndexedDocumentRecord["doc"] = { country: "NG", rateBps: 750 };
+    if (index === 0) {
+      Object.assign(doc, {
+        region: "LA",
+        priority: 2,
+        taxClass: "reduced-rate",
+        postcodes: [{ pattern: "101*" }],
+        cities: [{ city: "Lagos" }],
+        compound: true,
+        shipping: false,
+      });
+    }
+    return storedRate(id, doc);
+  });
+  rows.push(
+    storedRate("draft-rate", { country: "NG", rateBps: 900 }, { published: false }),
+    storedRate("deleted-rate", { country: "NG", rateBps: 900 }, { deletedAt: "2026-12-16" }),
+  );
+
+  const requests: Array<{ limit?: number; offset?: number; publishedOnly?: boolean }> = [];
+  const storage: Pick<StorageOps, "queryDocuments"> = {
+    async queryDocuments(query) {
+      requests.push(query);
+      const eligible = rows.filter((row) => row.published && !row.deletedAt);
+      const offset = query.offset ?? 0;
+      const limit = query.limit ?? eligible.length;
+      return { items: eligible.slice(offset, offset + limit), total: eligible.length };
+    },
+  };
+
+  const candidates = await loadPublishedTaxRateCandidates(storage);
+
+  expect(candidates).toHaveLength(101);
+  expect(candidates[0]).toEqual({
+    id: "rate-000",
+    country: "NG",
+    region: "LA",
+    rateBps: 750,
+    priority: 2,
+    taxClass: "reduced-rate",
+    postcodes: ["101*"],
+    cities: ["Lagos"],
+    compound: true,
+    shipping: false,
+  });
+  expect(candidates[1]).toEqual({
+    id: "rate-001",
+    country: "NG",
+    region: "",
+    rateBps: 750,
+    priority: 0,
+    taxClass: "",
+    postcodes: [],
+    cities: [],
+    compound: false,
+    shipping: true,
+  });
+  expect(requests).toHaveLength(2);
+  expect(requests.map(({ offset }) => offset)).toEqual([0, 100]);
+  expect(requests.every(({ publishedOnly }) => publishedOnly === true)).toBe(true);
+});
+
+it("fails closed for an invalid published tax-rate document", async () => {
+  const storage: Pick<StorageOps, "queryDocuments"> = {
+    async queryDocuments() {
+      return {
+        items: [
+          storedRate("invalid-rate", {
+            country: "NG",
+            rateBps: 750,
+            taxClass: "Reduced",
+          }),
+        ],
+        total: 1,
+      };
+    },
+  };
+
+  await expect(loadPublishedTaxRateCandidates(storage)).rejects.toMatchObject({
+    code: "CONFLICT",
+    details: { reason: "TAX_CONFIGURATION_INVALID" },
+  });
+});
+
+it("returns a generic failure when published tax records cannot be loaded", async () => {
+  const storage: Pick<StorageOps, "queryDocuments"> = {
+    async queryDocuments() {
+      throw new Error("private database detail");
+    },
+  };
+
+  await expect(loadPublishedTaxRateCandidates(storage)).rejects.toMatchObject({
+    code: "INTERNAL",
+    message: "Published tax rates are unavailable.",
+    details: { reason: "TAX_CONFIGURATION_UNAVAILABLE" },
+  });
 });
