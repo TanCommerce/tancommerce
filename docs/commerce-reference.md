@@ -2,31 +2,18 @@
 
 TanCommerce adds a product catalog to a TanStack CMS app. Staff publish products and variants in the CMS admin. Storefronts can read their SKUs, prices in minor units, and stock availability through `tancommerce/catalog`.
 
-The workspace catalog supports USD, EUR, GBP, NGN, GHS, KES, and ZAR. Current main versions are
-`tancommerce@0.1.0-alpha.8`, `@tancommerce/paystack@0.1.0-alpha.2`, and
-`@tancommerce/flutterwave@0.1.0-alpha.2`. The core alpha contains experimental multi-vendor payment
+The workspace catalog supports USD, EUR, GBP, NGN, GHS, KES, and ZAR. The core alpha contains experimental multi-vendor payment
 APIs, with Paystack and Flutterwave provided as separate adapters. Stripe two-seller checkout passed
 a local test-mode acceptance flow. Paystack split
 settlement and Flutterwave v4 seller transfers remain gated on account-specific provider evidence.
 Flutterwave's documented v4 API shapes are implemented, but v4 OAuth sandbox acceptance is still
-open. The core alpha.8 and both adapter alpha.2 packages are published on npm.
-Payment availability depends on the selected provider and account. The npm `latest` and `alpha` tags
-can point to different versions; check them before installing.
+open. Core and both provider adapters are published as prereleases. Payment availability depends on
+the selected provider and account. The npm `latest` and `alpha` tags can point to different
+versions; check the tags and package release notes before installing.
 
 ## Install the alpha
 
-Use Node 22.18+ with Git and pnpm. TanStack CMS packages are not published to npm yet, so the included script builds them locally from the compatible CMS revision `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`. Run these commands from your app directory. For a published checkout starter, follow the [creator guide](../packages/create/README.md).
-
-```bash
-build_dir=$(mktemp -d)
-npm pack tancommerce@0.1.0-alpha.8 --pack-destination "$build_dir"
-tar -xzf "$build_dir/tancommerce-0.1.0-alpha.8.tgz" -C "$build_dir"
-node "$build_dir/package/scripts/prepare-cms.mjs"
-pnpm --dir .tanstack-cms/core pack --pack-destination "$build_dir"
-pnpm add "$build_dir/tanstack-cms-core-0.1.0.tgz" tancommerce@0.1.0-alpha.8
-```
-
-The CMS peer tarball installs its declared runtime dependencies with the package manager. Use the built CMS packages from `.tanstack-cms` for any other `@tanstack/cms-*` dependencies your app mounts. Pack and install those packages from the generated directories, and point pnpm overrides for corresponding CMS packages at the same compatible versions so every package shares one CMS runtime. Avoid installing the generated package directories directly because directory links do not install their runtime dependencies.
+Use Node 22.18+ with Git and pnpm. Follow the [core installation guide](../packages/core/README.md#add-tancommerce-to-an-existing-cms-app) for an existing CMS app. It builds the CMS revision required by the selected core release and explains how to share that runtime with the host. For a published checkout starter, follow the [creator guide](../packages/create/README.md).
 
 Install only the provider adapters your server uses after installing the compatible core package. See the [Paystack guide](../packages/paystack/README.md) and [Flutterwave guide](../packages/flutterwave/README.md) for account setup, capability gates, webhooks, recovery, and provider-specific verification limits.
 

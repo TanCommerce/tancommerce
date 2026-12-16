@@ -32,13 +32,13 @@ Use Node.js 22.18 or newer and a compatible TanStack CMS installation. TanCommer
 
 ```bash
 build_dir=$(mktemp -d)
-pnpm pack tancommerce@alpha --pack-destination "$build_dir"
+(cd "$build_dir" && npm pack tancommerce@alpha)
 tar -xzf "$build_dir"/tancommerce-*.tgz -C "$build_dir"
 node "$build_dir/package/scripts/prepare-cms.mjs"
-pnpm add @tanstack/cms-core@file:.tanstack-cms/core tancommerce@alpha
+pnpm add @tanstack/cms-core@file:.tanstack-cms/core "$build_dir"/tancommerce-*.tgz
 ```
 
-The preparation script builds the TanStack CMS source revision used for this TanCommerce release into `.tanstack-cms`. Install other required CMS packages from their corresponding directories there, and configure pnpm overrides so the app uses the same CMS runtime.
+Keep the downloaded tarball available for future installs because the dependency points to that file. Installing the same archive used for preparation keeps the core package and CMS revision aligned. The preparation script builds the TanStack CMS source revision used for this TanCommerce release into `.tanstack-cms`. Install other required CMS packages from their corresponding directories there, and configure pnpm overrides so the app uses the same CMS runtime.
 
 Add the commerce definition to the CMS definition:
 
