@@ -1,5 +1,11 @@
 # tancommerce
 
+## 0.1.0-alpha.10
+
+### Patch Changes
+
+- a08ce6a: Fix the existing-host installation command in the package README.
+
 ## 0.1.0-alpha.9
 
 ### Minor Changes
