@@ -1,6 +1,7 @@
 /** Shared commerce entity types (scaffold surface; expand per phase). */
 
 import type { TaxPriceBasis } from "./tax.ts";
+import type { StoreWeightUnit } from "./weight-unit.ts";
 
 export type ProductType = "simple" | "variable" | "subscription" | "digital" | "bundle" | "grouped";
 
@@ -79,6 +80,10 @@ export type CheckoutAdjustmentItem = CartItem & {
   taxClass: string;
   /** Server-resolved catalog class for host shipping and tax policy. */
   shippingClassId?: string;
+  /** Per-item weight from the server-resolved catalog, present only for shipped products. */
+  weight?: number;
+  /** Store measurement unit used by the product's weight field. */
+  weightUnit?: StoreWeightUnit;
 };
 
 import type { createTancommerceDefinition } from "./plugin/definition.ts";

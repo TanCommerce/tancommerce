@@ -8,6 +8,8 @@ export type ShippingCostExpressionContext = {
   quantity: number;
   costMinor: number;
   currency: string;
+  /** Aggregate shippable weight in the store's configured weight unit. */
+  weight?: number;
 };
 
 type Rational = { numerator: bigint; denominator: bigint };
@@ -15,6 +17,10 @@ type FeeAttributes = {
   percent: string;
   minFee?: string;
   maxFee?: string;
+};
+type WeightAttributes = {
+  min?: string;
+  max?: string;
 };
 
 function gcd(left: bigint, right: bigint): bigint {
@@ -148,6 +154,103 @@ function parseFeeAttributes(input: string): FeeAttributes | null {
   };
 }
 
+function parseWeightAttributes(input: string): WeightAttributes | null {
+  let remaining = input.trim();
+  if (!remaining.startsWith("weight")) {
+    return null;
+  }
+  remaining = remaining.slice("weight".length).trim();
+  const attributes = new Map<string, string>();
+
+  while (remaining.length > 0) {
+    const match = /^(min|max)\s*=\s*(["'])([^"']*)\2(?:\s+|$)/.exec(remaining);
+    if (!match || attributes.has(match[1] ?? "")) {
+      return null;
+    }
+    const value = match[3] ?? "";
+    // WooCommerce's weight limits use a dot decimal separator and do not allow grouping.
+    if (!NUMBER_PATTERN.test(value)) {
+      return null;
+    }
+    const parsedValue = parseDecimal(value);
+    if (!parsedValue || parsedValue.numerator < 0n) {
+      return null;
+    }
+    attributes.set(match[1] ?? "", value);
+    remaining = remaining.slice(match[0].length).trim();
+  }
+
+  const minimum = attributes.get("min");
+  const maximum = attributes.get("max");
+  if (minimum !== undefined && maximum !== undefined) {
+    const min = parseDecimal(minimum);
+    const max = parseDecimal(maximum);
+    if (!min || !max || min.numerator * max.denominator > max.numerator * min.denominator) {
+      return null;
+    }
+  }
+  return {
+    ...(minimum !== undefined ? { min: minimum } : null),
+    ...(maximum !== undefined ? { max: maximum } : null),
+  };
+}
+
+function parseNumberRational(value: number): Rational | null {
+  if (!Number.isFinite(value)) {
+    return null;
+  }
+  const match = /^([0-9]+)(?:\.([0-9]+))?(?:e([+-]?\d+))?$/i.exec(value.toString());
+  if (!match) {
+    return null;
+  }
+  const fraction = match[2] ?? "";
+  const exponent = Number(match[3] ?? 0);
+  if (!Number.isSafeInteger(exponent)) {
+    return null;
+  }
+  const numerator = BigInt(`${match[1]}${fraction}`);
+  const scale = fraction.length - exponent;
+  return scale < 0
+    ? rational(numerator * 10n ** BigInt(-scale))
+    : rational(numerator, 10n ** BigInt(scale));
+}
+
+function compareRational(left: Rational, right: Rational): number {
+  const difference = left.numerator * right.denominator - right.numerator * left.denominator;
+  return difference < 0n ? -1 : difference > 0n ? 1 : 0;
+}
+
+function weightDecimal(weight: number, attributes: WeightAttributes): string | null {
+  if (!Number.isFinite(weight)) {
+    return null;
+  }
+  const nonnegativeWeight = Math.max(0, weight);
+  let normalized =
+    nonnegativeWeight < 0.0000005 ? rational(0n) : parseNumberRational(nonnegativeWeight);
+  if (!normalized) {
+    return null;
+  }
+  const minimum = attributes.min ? parseDecimal(attributes.min) : null;
+  const maximum = attributes.max ? parseDecimal(attributes.max) : null;
+  if (minimum && compareRational(normalized, minimum) < 0) {
+    normalized = minimum;
+  }
+  if (maximum && compareRational(normalized, maximum) > 0) {
+    normalized = maximum;
+  }
+  const scaled = rational(normalized.numerator * 1_000_000n, normalized.denominator);
+  if (!scaled) {
+    return null;
+  }
+  const rounded = roundHalfUp(scaled);
+  const whole = rounded / 1_000_000n;
+  const fractional = rounded % 1_000_000n;
+  if (fractional === 0n) {
+    return whole.toString();
+  }
+  return `${whole}.${fractional.toString().padStart(6, "0").replace(/0+$/, "")}`;
+}
+
 function feeValueMinor(
   attributes: FeeAttributes,
   costMinor: number,
@@ -206,6 +309,16 @@ function expandPlaceholders(
         expanded += String(context.quantity);
       } else if (placeholder === "cost") {
         expanded += minorToMajorDecimal(context.costMinor, fractionDigits);
+      } else if (placeholder.startsWith("weight")) {
+        const attributes = parseWeightAttributes(placeholder);
+        const weight =
+          attributes && context.weight !== undefined
+            ? weightDecimal(context.weight, attributes)
+            : null;
+        if (weight === null) {
+          return null;
+        }
+        expanded += weight;
       } else if (placeholder.startsWith("fee")) {
         const attributes = parseFeeAttributes(placeholder);
         const amountMinor = attributes
@@ -220,8 +333,7 @@ function expandPlaceholders(
         }
         expanded += minorToMajorDecimal(Number(amountMinor), fractionDigits);
       } else {
-        // Weight placeholders and third-party placeholders are unsupported until their
-        // catalog and host contracts can provide a verified value.
+        // Third-party placeholders are unsupported because the core cannot verify their values.
         return null;
       }
       cursor = closing + 1;
@@ -360,7 +472,7 @@ export function isSupportedShippingCostExpression(expression: string): boolean {
   }
   const expanded = expandPlaceholders(
     expression,
-    { quantity: 1, costMinor: 100, currency: "USD" },
+    { quantity: 1, costMinor: 100, currency: "USD", weight: 1 },
     2,
   );
   return expanded !== null && parseArithmetic(expanded) !== null;
