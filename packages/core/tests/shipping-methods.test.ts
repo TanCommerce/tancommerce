@@ -262,7 +262,7 @@ it("loads fixed shipping-class costs and rejects malformed or unpriced class rul
   }
 });
 
-it("preserves supported expressions and unsupported weight formulas for checkout classification", async () => {
+it("preserves supported quantity, fee, and weight formulas for checkout classification", async () => {
   const methods = await loadShippingMethodsForZone("zone-a", {
     async queryDocuments() {
       return {

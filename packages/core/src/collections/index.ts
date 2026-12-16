@@ -4,6 +4,7 @@ import { safeExternalUrl } from "../external-product.ts";
 import { isValidCouponCode, normalizeCouponCode } from "../coupon-code.ts";
 import { isCanonicalTaxClass } from "../tax-class.ts";
 import { shippingZoneConfigurationSchema } from "../shipping-zone-schema.ts";
+import { storeWeightUnitSchema } from "../weight-unit.ts";
 import { flatRateShippingClassSettingsSchema } from "../shipping-class-cost.ts";
 import { isSupportedShippingCostExpression } from "../shipping-cost-expression.ts";
 import {
@@ -29,6 +30,19 @@ const staffOnlyFieldAccess = { read: STAFF_ROLES } satisfies FieldAccess;
 function validateQuantity(value: unknown) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     return "Enter a non-negative whole number.";
+  }
+}
+
+function validateOptionalWeight(value: unknown) {
+  if (value === undefined || value === null || value === "") {
+    return;
+  }
+  if (
+    typeof value !== "string" ||
+    !/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) ||
+    !Number.isFinite(Number(value))
+  ) {
+    return "Enter a non-negative decimal weight using a period, or leave the field blank.";
   }
 }
 
@@ -219,6 +233,16 @@ export const productCollection = defineCollection({
       required: false,
       access: { read: STAFF_ROLES },
     },
+    {
+      name: "weight",
+      label: "Weight",
+      description:
+        "Weight in the store's configured weight unit. Variants inherit this value when blank.",
+      type: "text",
+      defaultValue: "",
+      access: staffOnlyFieldAccess,
+      validate: validateOptionalWeight,
+    },
   ],
 });
 
@@ -302,6 +326,16 @@ export const productVariantCollection = defineCollection({
       collection: "shipping_class",
       required: false,
       access: variantFieldAccess,
+    },
+    {
+      name: "weight",
+      label: "Weight Override",
+      description:
+        "Weight in the store's configured unit. Leave blank to inherit the product weight.",
+      type: "text",
+      defaultValue: "",
+      access: variantFieldAccess,
+      validate: validateOptionalWeight,
     },
   ],
 });
@@ -637,14 +671,14 @@ export const shippingMethodCollection = defineCollection({
       label: "Flat Rate Cost Formula",
       type: "text",
       description:
-        'Optional formula in store currency units. Supports [qty], [cost], and [fee percent="…" min_fee="…" max_fee="…"]. Weight formulas are rejected until product weights and store units are modeled.',
+        'Optional formula in store currency units. Supports [qty], [cost], [weight min="…" max="…"], and [fee percent="…" min_fee="…" max_fee="…"]. Weight uses the store measurement unit.',
       access: staffOnlyFieldAccess,
       validate(value, { doc }) {
         if (value === undefined || value === null || value === "") {
           return;
         }
         if (typeof value !== "string" || !isSupportedShippingCostExpression(value)) {
-          return "Use a supported formula with [qty], [cost], or [fee]. Weight-based formulas are not supported yet.";
+          return "Use a supported formula with [qty], [cost], [weight], or [fee].";
         }
         if (typeof doc.flatRateAmountMinor === "number" && doc.flatRateAmountMinor > 0) {
           return "Use either the fixed flat-rate cost or a cost formula.";
@@ -714,14 +748,14 @@ export const shippingMethodCollection = defineCollection({
       label: "No-Class Cost Formula",
       type: "text",
       description:
-        "Optional formula applied to shippable products without a shipping class. Formula amounts use store currency units.",
+        'Optional formula applied to shippable products without a shipping class. Supports [qty], [cost], [weight min="…" max="…"], and [fee].',
       access: staffOnlyFieldAccess,
       validate(value, { doc }) {
         if (value === undefined || value === null || value === "") {
           return;
         }
         if (typeof value !== "string" || !isSupportedShippingCostExpression(value)) {
-          return "Use a supported formula with [qty], [cost], or [fee]. Weight-based formulas are not supported yet.";
+          return "Use a supported formula with [qty], [cost], [weight], or [fee].";
         }
         if (
           typeof doc.flatRateNoClassAmountMinor === "number" &&
@@ -747,7 +781,7 @@ export const shippingMethodCollection = defineCollection({
       label: "Shipping Class Costs",
       type: "json",
       description:
-        'Each entry uses amountMinor or expression. Expressions support [qty], [cost], and [fee percent="…" min_fee="…" max_fee="…"].',
+        'Each entry uses amountMinor or expression. Expressions support [qty], [cost], [weight min="…" max="…"], and [fee].',
       defaultValue: [],
       access: staffOnlyFieldAccess,
       validate(value, { doc }) {
@@ -766,7 +800,7 @@ export const shippingMethodCollection = defineCollection({
           ({ expression }) => expression && !isSupportedShippingCostExpression(expression),
         )?.expression;
         return classExpression
-          ? "Use a supported formula with [qty], [cost], or [fee]. Weight-based formulas are not supported yet."
+          ? "Use a supported formula with [qty], [cost], [weight], or [fee]."
           : undefined;
       },
     },
@@ -960,13 +994,25 @@ export const storeSettingsCollection = defineCollection({
   titleField: "key",
   access: { ...staffOnlyAccess },
   fields: [
-    { name: "key", label: "Key", type: "text", required: true, access: staffOnlyFieldAccess },
+    {
+      name: "key",
+      label: "Key",
+      type: "text",
+      required: true,
+      access: staffOnlyFieldAccess,
+    },
     {
       name: "valueJson",
       label: "Value JSON",
+      description: "For key weight_unit, use kg, g, lbs, or oz. Missing settings default to lbs.",
       type: "textarea",
       required: true,
       access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        if (doc.key === "weight_unit" && !storeWeightUnitSchema.safeParse(value).success) {
+          return "Choose kg, g, lbs, or oz for the store weight unit.";
+        }
+      },
     },
   ],
 });

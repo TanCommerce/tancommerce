@@ -20,6 +20,7 @@ import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
 import { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
 import { loadShippingMethodsForZone } from "./shipping-methods.ts";
+import { loadStoreWeightUnit } from "./shipping-weight.ts";
 import {
   calculateFlatRateShippingAmount,
   flatRateShippingClassSettingsSchema,
@@ -293,6 +294,7 @@ export async function priceCheckoutCart(
   const selections = await Promise.all(
     cart.items.map(({ variantId, quantity }) => loadCatalogSelection(variantId, quantity)),
   );
+  const weightUnit = await loadStoreWeightUnit(transaction);
   const customTaxClasses = new Set(
     selections.map(({ taxProfile }) => taxProfile.taxClass).filter((taxClass) => taxClass !== ""),
   );
@@ -316,11 +318,12 @@ export async function priceCheckoutCart(
     .filter(({ requiresShipping }) => requiresShipping)
     .map(({ shippingClassId }) => shippingClassId);
   const adjustmentItems = selections.map(
-    ({ item, taxProfile, shippingClassId, requiresShipping }) => ({
+    ({ item, taxProfile, shippingClassId, requiresShipping, weight }) => ({
       ...item,
       lineSubtotal: item.unitAmount * item.quantity,
       ...taxProfile,
       ...(requiresShipping && shippingClassId ? { shippingClassId } : null),
+      ...(requiresShipping && weight !== undefined ? { weight, weightUnit } : null),
     }),
   );
   const currency = items[0]?.currency;
@@ -377,17 +380,20 @@ export async function priceCheckoutCart(
   const couponDiscountsByVariant = new Map(
     (coupon?.lineDiscounts ?? []).map(({ variantId, amount }) => [variantId, amount]),
   );
-  const shippingCostLines = selections.flatMap(({ item, shippingClassId, requiresShipping }) =>
-    requiresShipping
-      ? [
-          {
-            ...(shippingClassId ? { shippingClassId } : null),
-            quantity: item.quantity,
-            lineSubtotal:
-              item.unitAmount * item.quantity - (couponDiscountsByVariant.get(item.variantId) ?? 0),
-          },
-        ]
-      : [],
+  const shippingCostLines = selections.flatMap(
+    ({ item, shippingClassId, requiresShipping, weight }) =>
+      requiresShipping
+        ? [
+            {
+              ...(shippingClassId ? { shippingClassId } : null),
+              quantity: item.quantity,
+              lineSubtotal:
+                item.unitAmount * item.quantity -
+                (couponDiscountsByVariant.get(item.variantId) ?? 0),
+              ...(weight !== undefined ? { weight } : null),
+            },
+          ]
+        : [],
   );
   const computed = resolveAdjustments
     ? await resolveAdjustments({

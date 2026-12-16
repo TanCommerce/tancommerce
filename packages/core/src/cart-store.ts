@@ -36,6 +36,25 @@ const optionalShippingClassIdSchema = z.preprocess(
   z.string().trim().min(1).max(200).optional(),
 );
 
+function catalogWeight(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === "") {
+    return undefined;
+  }
+  const numericWeight =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && /^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)
+        ? Number(value)
+        : Number.NaN;
+  if (!Number.isFinite(numericWeight)) {
+    throw new CmsError("Product shipping weight could not be read.", "INTERNAL", {
+      reason: "PRODUCT_WEIGHT_INVALID",
+    });
+  }
+  // WooCommerce clamps negative legacy weights to zero. Collection validation rejects new ones.
+  return Math.max(0, numericWeight);
+}
+
 export function cartId(name: string, owner: string) {
   return `cart-${createHash("sha256")
     .update(JSON.stringify([name, owner]))
@@ -132,6 +151,8 @@ export async function loadCatalogSelection(
   productCategoryIds: Array<string>;
   requiresShipping: boolean;
   shippingClassId?: string;
+  /** Per-item weight in the private store weight unit. Shipped items without a weight use zero. */
+  weight?: number;
 }> {
   const productContext = systemContext(
     "Resolve a published product and private eligibility fields",
@@ -182,6 +203,8 @@ export async function loadCatalogSelection(
   if (!taxProfile.success) {
     throw new CmsError("Product tax configuration could not be read.", "INTERNAL");
   }
+  const requiresShipping = product.doc.productType !== "digital";
+  const weight = catalogWeight(record.doc.weight) ?? catalogWeight(product.doc.weight) ?? 0;
   return {
     item: {
       variantId,
@@ -193,9 +216,9 @@ export async function loadCatalogSelection(
     taxProfile: taxProfile.data,
     inventory: variant.trackInventory ? variant.inventory : null,
     productCategoryIds: [...productCategoryIds.data].sort(),
-    requiresShipping: product.doc.productType !== "digital",
-    ...(product.doc.productType !== "digital" &&
-    (variantShippingClass.data ?? productShippingClass.data)
+    requiresShipping,
+    ...(requiresShipping ? { weight } : null),
+    ...(requiresShipping && (variantShippingClass.data ?? productShippingClass.data)
       ? { shippingClassId: variantShippingClass.data ?? productShippingClass.data }
       : null),
   };

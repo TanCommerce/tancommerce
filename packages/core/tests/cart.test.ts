@@ -553,19 +553,29 @@ it("quotes quantity flat-rate formulas from the server and revalidates a changed
   });
 }, 20_000);
 
-it("rejects a weight formula while catalog weight and unit contracts are unavailable", async () => {
+it("accepts a flat-rate weight formula when its store currency is explicit", async () => {
+  await commitDocument("shipping_zone", "united-states", {
+    name: "United States",
+    order: 0,
+    locations: [],
+    postcodes: [],
+    published: false,
+  });
+  await commitDocument("shipping_method", "weight-rate", {
+    name: "Weight rate",
+    zone: "united-states",
+    type: "flat",
+    flatRateAmountMinor: 0,
+    flatRateCostExpression: "2 * [weight]",
+    flatRateCurrency: "USD",
+    enabled: true,
+    published: false,
+  });
   await expect(
-    commitDocument("shipping_method", "weight-rate", {
-      name: "Weight rate",
-      zone: "united-states",
-      type: "flat",
-      flatRateAmountMinor: 0,
-      flatRateCostExpression: "2 * [weight]",
-      flatRateCurrency: "USD",
-      enabled: true,
-      published: false,
-    }),
-  ).rejects.toThrow("Weight-based formulas are not supported yet.");
+    getAs(context, { collection: "shipping_method", id: "weight-rate" }),
+  ).resolves.toMatchObject({
+    doc: { flatRateCostExpression: "2 * [weight]", flatRateCurrency: "USD" },
+  });
 });
 
 it("bases percentage shipping fees on the coupon-discounted shippable line total", async () => {
