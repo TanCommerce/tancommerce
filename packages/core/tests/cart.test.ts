@@ -1,5 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { commitDocument, getAs, getStorage, listAs, listPending } from "@tanstack/cms-core/server";
+import {
+  commitDocument,
+  getAs,
+  getStorage,
+  listAs,
+  listPending,
+  publicContext,
+} from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
 import {
   confirmedCheckoutSchema,
@@ -17,6 +24,7 @@ import {
   confirm,
   writeVariant,
   setAdjustments,
+  resolveAdjustment,
   stripeFixture,
 } from "./checkout-fixture.ts";
 
@@ -234,6 +242,59 @@ it("quotes current catalog prices for the verified shopper without changing thei
   const changedCart = await (await quote(owner)).json();
   expect(quoteVersion(changedCart)).not.toBe(quoteVersion(body));
   expect(changedCart).toMatchObject({ result: { subtotal: 5400 } });
+}, 20_000);
+
+it("passes private server-derived product tax metadata to adjustments and binds it to the quote", async () => {
+  const forgedCartItem = await op("tancommerceSetCartItem", {
+    token: owner,
+    method: "POST",
+    input: {
+      variantId: "sand",
+      quantity: 1,
+      taxStatus: "none",
+      taxClass: "standard",
+    },
+  });
+  expect(forgedCartItem.status).toBe(400);
+
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  const reviewed = await (await quote(owner)).json();
+  expect(resolveAdjustment).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      items: [expect.objectContaining({ taxStatus: "taxable", taxClass: "" })],
+    }),
+  );
+  expect(JSON.stringify(reviewed)).not.toContain('"taxStatus"');
+  expect(JSON.stringify(reviewed)).not.toContain('"taxClass"');
+
+  const publicProduct = await getAs(publicContext(), { collection: "product", id: "mug" });
+  expect(publicProduct?.doc).not.toHaveProperty("taxStatus");
+  expect(publicProduct?.doc).not.toHaveProperty("taxClass");
+  const cartRecords = await listAs(context, { collection: "cart", populate: false });
+  expect(JSON.stringify(cartRecords.items[0]?.doc.items)).not.toMatch(/taxStatus|taxClass/);
+
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    published: true,
+    taxStatus: "shipping",
+    taxClass: "reduced-rate",
+  });
+  const changedQuote = await (await quote(owner)).json();
+  expect(resolveAdjustment).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      items: [expect.objectContaining({ taxStatus: "shipping", taxClass: "reduced-rate" })],
+    }),
+  );
+  expect(JSON.stringify(changedQuote)).not.toContain('"taxStatus"');
+  expect(JSON.stringify(changedQuote)).not.toContain('"taxClass"');
+  expect(quoteVersion(changedQuote)).not.toBe(quoteVersion(reviewed));
+
+  const staleConfirmation = await confirm(owner, quoteVersion(reviewed), randomUUID());
+  expect(staleConfirmation.status).toBe(409);
+  expect(await staleConfirmation.json()).toMatchObject({
+    error: { details: { reason: "QUOTE_CHANGED" } },
+  });
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
 }, 20_000);
 
 it("refuses to quote withdrawn catalog items, depleted stock or incompatible amounts", async () => {

@@ -35,6 +35,17 @@ export type CartItem = {
   currency: string;
 };
 
+export type ProductTaxStatus = "taxable" | "shipping" | "none";
+
+/** Server-derived current catalog data passed to the trusted checkout adjustment callback. */
+export type CheckoutAdjustmentItem = CartItem & {
+  lineSubtotal: number;
+  /** WooCommerce-compatible status inherited from the product for all of its variants. */
+  taxStatus: ProductTaxStatus;
+  /** Canonical class slug, with an empty string representing the standard class. */
+  taxClass: string;
+};
+
 import type { createTancommerceDefinition } from "./plugin/definition.ts";
 import type { CmsSession } from "@tanstack/cms-core";
 import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
@@ -348,7 +359,7 @@ export type StripeCheckoutOptions = {
   /** Return null when a configured adjustment or selected shipping method is unavailable. */
   resolveAdjustments?: (input: {
     request: Request;
-    items: ReadonlyArray<Readonly<CartItem>>;
+    items: ReadonlyArray<Readonly<CheckoutAdjustmentItem>>;
     currency: string;
     subtotal: number;
     /** Present only after core has validated the coupon against current server rules. */
