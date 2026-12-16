@@ -1,0 +1,242 @@
+import { expect, it } from "vite-plus/test";
+import { calculateCheckoutTax } from "../src/index.ts";
+import type { TaxRateCandidate } from "../src/index.ts";
+
+const rates: ReadonlyArray<TaxRateCandidate> = [
+  { id: "standard", country: "US", region: "NY", priority: 1, rateBps: 1000, shipping: true },
+  {
+    id: "reduced",
+    country: "US",
+    region: "NY",
+    priority: 1,
+    rateBps: 500,
+    taxClass: "reduced",
+    shipping: false,
+  },
+];
+
+const checkoutItems = [
+  {
+    variantId: "standard-shirt",
+    productId: "shirt",
+    quantity: 1,
+    unitAmount: 1000,
+    currency: "USD",
+    lineSubtotal: 1000,
+    taxStatus: "taxable",
+    taxClass: "",
+  },
+  {
+    variantId: "reduced-book",
+    productId: "book",
+    quantity: 1,
+    unitAmount: 500,
+    currency: "USD",
+    lineSubtotal: 500,
+    taxStatus: "taxable",
+    taxClass: "reduced",
+  },
+  {
+    variantId: "shipping-only",
+    productId: "shipping-only-product",
+    quantity: 1,
+    unitAmount: 200,
+    currency: "USD",
+    lineSubtotal: 200,
+    taxStatus: "shipping",
+    taxClass: "reduced",
+  },
+] as const;
+
+const checkoutCoupon = {
+  code: "SAVE",
+  discountType: "fixed_cart" as const,
+  discount: 170,
+  lineDiscounts: [
+    { variantId: "standard-shirt", amount: 100 },
+    { variantId: "reduced-book", amount: 50 },
+    { variantId: "shipping-only", amount: 20 },
+  ],
+  ruleRevision: 1,
+  freeShipping: false,
+};
+
+it("applies trusted coupon line discounts before exclusive product and shipping tax", () => {
+  expect(
+    calculateCheckoutTax({
+      items: checkoutItems,
+      coupon: checkoutCoupon,
+      taxClassSlugs: ["reduced"],
+      rates,
+      destination: { country: "US", region: "NY" },
+      priceBasis: "exclusive",
+      shipping: { amount: 500, taxClass: { mode: "inherit", classOrder: ["reduced"] } },
+    }),
+  ).toEqual({
+    lines: [
+      {
+        variantId: "standard-shirt",
+        taxClass: "",
+        amount: 900,
+        netAmount: 900,
+        taxes: [{ rateId: "standard", amount: 90 }],
+        taxAmount: 90,
+        grossAmount: 990,
+      },
+      {
+        variantId: "reduced-book",
+        taxClass: "reduced",
+        amount: 450,
+        netAmount: 450,
+        taxes: [{ rateId: "reduced", amount: 23 }],
+        taxAmount: 23,
+        grossAmount: 473,
+      },
+      {
+        variantId: "shipping-only",
+        taxClass: "reduced",
+        amount: 180,
+        netAmount: 180,
+        taxes: [],
+        taxAmount: 0,
+        grossAmount: 180,
+      },
+    ],
+    shipping: {
+      taxClass: "",
+      amount: 500,
+      netAmount: 500,
+      taxes: [{ rateId: "standard", amount: 50 }],
+      taxAmount: 50,
+      grossAmount: 550,
+    },
+    taxAmount: 163,
+  });
+});
+
+it("inherits the configured shipping class order and excludes non-shipping rates", () => {
+  const result = calculateCheckoutTax({
+    items: [
+      { variantId: "reduced-item", lineSubtotal: 100, taxStatus: "shipping", taxClass: "reduced" },
+      { variantId: "luxury-item", lineSubtotal: 100, taxStatus: "shipping", taxClass: "luxury" },
+      { variantId: "untaxed-item", lineSubtotal: 100, taxStatus: "none", taxClass: "" },
+    ],
+    taxClassSlugs: ["reduced", "luxury"],
+    rates: [
+      {
+        id: "reduced",
+        country: "GB",
+        priority: 1,
+        rateBps: 500,
+        taxClass: "reduced",
+        shipping: true,
+      },
+      {
+        id: "luxury",
+        country: "GB",
+        priority: 1,
+        rateBps: 2000,
+        taxClass: "luxury",
+        shipping: true,
+      },
+      {
+        id: "standard-no-shipping",
+        country: "GB",
+        priority: 1,
+        rateBps: 1000,
+        shipping: false,
+      },
+    ],
+    destination: { country: "GB" },
+    priceBasis: "exclusive",
+    shipping: { amount: 1000, taxClass: { mode: "inherit", classOrder: ["luxury", "reduced"] } },
+  });
+
+  expect(result.lines.map(({ taxAmount }) => taxAmount)).toEqual([0, 0, 0]);
+  expect(result.shipping).toEqual({
+    taxClass: "luxury",
+    amount: 1000,
+    netAmount: 1000,
+    taxes: [{ rateId: "luxury", amount: 200 }],
+    taxAmount: 200,
+    grossAmount: 1200,
+  });
+  expect(result.taxAmount).toBe(200);
+});
+
+it("rejects a coupon line discount that exceeds its current server subtotal", () => {
+  expect(() =>
+    calculateCheckoutTax({
+      items: [{ variantId: "variant", lineSubtotal: 100, taxStatus: "taxable", taxClass: "" }],
+      coupon: { discount: 101, lineDiscounts: [{ variantId: "variant", amount: 101 }] },
+      taxClassSlugs: [],
+      rates,
+      destination: { country: "US" },
+      priceBasis: "exclusive",
+      shipping: { amount: 0, taxClass: { mode: "none" } },
+    }),
+  ).toThrow(RangeError);
+});
+
+it("rejects discounts for lines absent from the server-derived cart", () => {
+  expect(() =>
+    calculateCheckoutTax({
+      items: [{ variantId: "variant", lineSubtotal: 100, taxStatus: "taxable", taxClass: "" }],
+      coupon: { discount: 1, lineDiscounts: [{ variantId: "other-variant", amount: 1 }] },
+      taxClassSlugs: [],
+      rates,
+      destination: { country: "US" },
+      priceBasis: "exclusive",
+      shipping: { amount: 0, taxClass: { mode: "none" } },
+    }),
+  ).toThrow(TypeError);
+});
+
+it("rejects a cart or shipping policy that references an unpublished tax class", () => {
+  expect(() =>
+    calculateCheckoutTax({
+      items: [
+        { variantId: "variant", lineSubtotal: 100, taxStatus: "taxable", taxClass: "reduced" },
+      ],
+      taxClassSlugs: [],
+      rates,
+      destination: { country: "US" },
+      priceBasis: "exclusive",
+      shipping: { amount: 0, taxClass: { mode: "none" } },
+    }),
+  ).toThrow("Checkout tax class is not published: reduced");
+});
+
+it("rejects coupon line allocations that do not reconcile to the validated coupon total", () => {
+  expect(() =>
+    calculateCheckoutTax({
+      items: [
+        { variantId: "first", lineSubtotal: 100, taxStatus: "taxable", taxClass: "" },
+        { variantId: "second", lineSubtotal: 100, taxStatus: "taxable", taxClass: "" },
+      ],
+      coupon: { discount: 10, lineDiscounts: [{ variantId: "first", amount: 10 }] },
+      taxClassSlugs: [],
+      rates,
+      destination: { country: "US" },
+      priceBasis: "exclusive",
+      shipping: { amount: 0, taxClass: { mode: "none" } },
+    }),
+  ).toThrow(RangeError);
+});
+
+it("rejects a combined checkout tax total outside safe integer range", () => {
+  const halfMax = Math.floor(Number.MAX_SAFE_INTEGER / 2) + 1;
+  expect(() =>
+    calculateCheckoutTax({
+      items: [
+        { variantId: "first", lineSubtotal: halfMax, taxStatus: "taxable", taxClass: "" },
+        { variantId: "second", lineSubtotal: halfMax, taxStatus: "taxable", taxClass: "" },
+      ],
+      taxClassSlugs: [],
+      rates: [{ id: "all", country: "US", priority: 1, rateBps: 10_000 }],
+      destination: { country: "US" },
+      priceBasis: "exclusive",
+      shipping: { amount: 0, taxClass: { mode: "none" } },
+    }),
+  ).toThrow(RangeError);
+});
