@@ -240,8 +240,15 @@ The CMS field currently defaults an omitted coupon currency to USD, so other-cur
 set it explicitly. This does not reproduce WooCommerce stores that compare limits against tax-inclusive
 displayed subtotals, or host-specific threshold policies.
 
-This coupon slice does not implement coupon usage limits, stacking, sale-item exclusions,
-free-shipping coupons, or seller-level marketplace discount allocation. Checkout rejects a coupon
+Global and per-shopper usage limits count active checkout holds and paid uses. Verified cancellation,
+expiry, and definitive payment failure release a held use. A successful refund does not return a
+consumed use. Per-shopper limits use the host's stable `ResolveCartOwner` identity. Guest usage is
+not aggregated by billing email as WooCommerce can do. Core does not yet provide a general
+single-store refund workflow, so coupon use behavior through an end-to-end refund has not been
+verified.
+
+This coupon slice does not implement stacking, sale-item exclusions, free-shipping coupons, or
+seller-level marketplace discount allocation. Checkout rejects a coupon
 when a host-provided discount is already present, and rejects coupons when the host configures
 marketplace seller allocation. These outcomes are explicit until those rules can be reserved and
 attributed atomically.

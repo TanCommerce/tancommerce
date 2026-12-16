@@ -377,6 +377,22 @@ export const couponCollection = defineCollection({
       },
     },
     {
+      name: "usageLimit",
+      label: "Usage Limit",
+      type: "number",
+      required: false,
+      defaultValue: 0,
+      validate: validateQuantity,
+    },
+    {
+      name: "usageLimitPerUser",
+      label: "Usage Limit Per Shopper",
+      type: "number",
+      required: false,
+      defaultValue: 0,
+      validate: validateQuantity,
+    },
+    {
       name: "currency",
       label: "Discount or spend-limit currency",
       type: "select",
@@ -540,6 +556,8 @@ export const checkoutAttemptCollection = defineCollection({
   fields: [
     { name: "cartKey", label: "Cart Key", type: "text", required: true, index: true },
     { name: "expiresAt", label: "Reservation Expiry", type: "number", required: true },
+    { name: "couponCode", label: "Coupon Usage Reservation", type: "text", index: true },
+    { name: "couponUserKey", label: "Private Coupon Shopper Key", type: "text", index: true },
     { name: "variantIds", label: "Reserved Variants", type: "json", required: true },
     { name: "quote", label: "Confirmed Quote", type: "json", required: true },
     { name: "marketplaceAllocation", label: "Private Marketplace Allocation", type: "json" },
