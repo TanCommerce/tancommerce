@@ -1,5 +1,15 @@
 # @tancommerce/min-max-quantity
 
+## 0.1.0-alpha.3
+
+### Patch Changes
+
+- 62265b0: Improve npm-facing package descriptions and setup guidance.
+- Updated dependencies [62265b0]
+- Updated dependencies [dcda2a0]
+- Updated dependencies [0eb4df4]
+  - tancommerce@0.1.0-alpha.8
+
 ## 0.1.0-alpha.2
 
 ### Minor Changes

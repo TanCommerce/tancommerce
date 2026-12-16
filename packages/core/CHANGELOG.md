@@ -1,5 +1,16 @@
 # tancommerce
 
+## 0.1.0-alpha.8
+
+### Minor Changes
+
+- dcda2a0: Expose validated, server-derived product tax status and class to trusted checkout adjustment callbacks.
+- 0eb4df4: Add a staff-managed additional tax-class catalog and reject checkout products that reference an unconfigured class.
+
+### Patch Changes
+
+- 62265b0: Improve npm-facing package descriptions and setup guidance.
+
 ## 0.1.0-alpha.7
 
 ### Patch Changes
