@@ -13,6 +13,12 @@ function verifyTypedCalls(client: CmsClient) {
   const quote = client.call("tancommerceGetCheckoutQuote", {});
   const applyCoupon = client.call("tancommerceApplyCoupon", { code: "SAVE10" });
   const removeCoupon = client.call("tancommerceRemoveCoupon", {});
+  const setDestination = client.call("tancommerceSetCheckoutDestination", {
+    destination: { country: "US", region: "CA", postcode: "94103" },
+  });
+  const clearDestination = client.call("tancommerceSetCheckoutDestination", {
+    destination: null,
+  });
   const confirmation = client.call("tancommerceConfirmCheckout", {
     quoteVersion: "review",
     requestId: "request",
@@ -26,6 +32,8 @@ function verifyTypedCalls(client: CmsClient) {
   expectTypeOf(quote).resolves.toHaveProperty("payableAmount");
   expectTypeOf(applyCoupon).resolves.toHaveProperty("couponCode");
   expectTypeOf(removeCoupon).resolves.toHaveProperty("items");
+  expectTypeOf(setDestination).resolves.toHaveProperty("checkoutDestination");
+  expectTypeOf(clearDestination).resolves.toHaveProperty("items");
   expectTypeOf(confirmation).resolves.toHaveProperty("id");
   expectTypeOf(status).resolves.toHaveProperty("paymentStatus");
   expectTypeOf(start).resolves.toHaveProperty("url");
@@ -45,6 +53,7 @@ it("exposes compile-time checkout contracts through the CMS client registration"
   expectTypeOf<RegisteredOpName>().toEqualTypeOf<
     | "tancommerceGetCart"
     | "tancommerceSetCartItem"
+    | "tancommerceSetCheckoutDestination"
     | "tancommerceApplyCoupon"
     | "tancommerceRemoveCoupon"
     | "tancommerceGetCheckoutQuote"

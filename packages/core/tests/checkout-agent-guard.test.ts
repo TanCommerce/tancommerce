@@ -18,6 +18,7 @@ const checkoutId = "checkout-" + "a".repeat(64);
 const operations = [
   ["tancommerceGetCart", {}],
   ["tancommerceSetCartItem", { variantId: "variant", quantity: 1 }],
+  ["tancommerceSetCheckoutDestination", { destination: { country: "US" } }],
   ["tancommerceGetCheckoutQuote", {}],
   [
     "tancommerceConfirmCheckout",

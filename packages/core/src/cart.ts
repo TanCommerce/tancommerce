@@ -1,6 +1,7 @@
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsSession } from "@tanstack/cms-core";
 import { z } from "zod";
+import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import { STAFF_ROLES } from "./access.ts";
 import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from "./types.ts";
 import { checkoutRecoveryOps } from "./checkout-recovery-ops.ts";
@@ -109,6 +110,18 @@ export function createCartOps(
     }),
     ...(checkout
       ? [
+          defineOp({
+            name: "tancommerceSetCheckoutDestination",
+            method: "POST",
+            access: "public",
+            description: "Set or clear the current shopper's checkout destination.",
+            input: z.strictObject({ destination: checkoutDestinationSchema.nullable() }),
+            async run({ destination }, { request, actor, session }) {
+              const { owner } = await requireOwner(request, actor, session);
+              const { updateCheckoutDestination } = await import("./cart-store.ts");
+              return updateCheckoutDestination(name, owner, destination);
+            },
+          }),
           defineOp({
             name: "tancommerceApplyCoupon",
             method: "POST",

@@ -172,6 +172,88 @@ it("keeps cart item order when quantities change and appends a removed item when
   });
 }, 20_000);
 
+it("stores a private checkout destination, passes it to host pricing, and invalidates old quotes", async () => {
+  await setItem(owner, "sand", 1);
+  const original = await (await quote(owner)).json();
+  const destination = {
+    country: "US",
+    region: "CA",
+    postcode: "94103",
+    city: "San Francisco",
+  };
+  const updated = await op("tancommerceSetCheckoutDestination", {
+    token: owner,
+    method: "POST",
+    input: { destination: { ...destination, country: " us ", postcode: " 94103 " } },
+  });
+
+  expect(updated.status).toBe(200);
+  expect(await updated.json()).toMatchObject({ result: { checkoutDestination: destination } });
+  const saved = await op("tancommerceGetCart", { token: owner });
+  expect(await saved.json()).toMatchObject({ result: { checkoutDestination: destination } });
+  const cartRecord = (await listAs(context, { collection: "cart", populate: false })).items[0];
+  expect(cartRecord?.doc).toMatchObject({ published: false, checkoutDestination: destination });
+
+  const reviewed = await (await quote(owner)).json();
+  const destinationQuoteVersion = quoteVersion(reviewed);
+  expect(resolveAdjustment).toHaveBeenLastCalledWith(
+    expect.objectContaining({ checkoutDestination: destination }),
+  );
+  expect(quoteVersion(reviewed)).not.toBe(quoteVersion(original));
+  expect(JSON.stringify(reviewed)).not.toContain("San Francisco");
+
+  const unchanged = await op("tancommerceSetCheckoutDestination", {
+    token: owner,
+    method: "POST",
+    input: { destination },
+  });
+  expect(unchanged.status).toBe(200);
+  expect(quoteVersion(await (await quote(owner)).json())).toBe(destinationQuoteVersion);
+
+  const forged = await op("tancommerceSetCheckoutDestination", {
+    token: owner,
+    method: "POST",
+    input: { destination: { ...destination, rateBps: 10_000 } },
+  });
+  expect(forged.status).toBe(400);
+  const invalidCountry = await op("tancommerceSetCheckoutDestination", {
+    token: owner,
+    method: "POST",
+    input: { destination: { ...destination, country: "USA" } },
+  });
+  expect(invalidCountry.status).toBe(400);
+
+  const stale = await confirm(owner, quoteVersion(original), randomUUID());
+  expect(stale.status).toBe(409);
+  expect(await stale.json()).toMatchObject({
+    error: { details: { reason: "QUOTE_CHANGED" } },
+  });
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
+
+  expect((await setItem(owner, "sand", 2)).status).toBe(200);
+  expect(await (await op("tancommerceGetCart", { token: owner })).json()).toMatchObject({
+    result: { checkoutDestination: destination },
+  });
+  const beforeClear = quoteVersion(await (await quote(owner)).json());
+  const cleared = await op("tancommerceSetCheckoutDestination", {
+    token: owner,
+    method: "POST",
+    input: { destination: null },
+  });
+  expect(cleared.status).toBe(200);
+  expect(await cleared.json()).not.toMatchObject({ result: { checkoutDestination: destination } });
+  const afterClear = await (await quote(owner)).json();
+  expect(quoteVersion(afterClear)).not.toBe(beforeClear);
+  expect(resolveAdjustment.mock.calls.at(-1)?.[0]).not.toHaveProperty("checkoutDestination");
+
+  const other = await op("tancommerceGetCart", { token: otherShopper });
+  expect(await other.json()).not.toMatchObject({ result: { checkoutDestination: destination } });
+  expect(
+    (await op("tancommerceSetCheckoutDestination", { input: { destination }, method: "POST" }))
+      .status,
+  ).toBe(401);
+}, 20_000);
+
 it("quotes current catalog prices for the verified shopper without changing their cart", async () => {
   expect((await setItem(owner, "sand", 2)).status).toBe(200);
   expect((await setItem(owner, "slate", 1)).status).toBe(200);

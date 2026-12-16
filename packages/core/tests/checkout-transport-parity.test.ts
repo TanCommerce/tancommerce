@@ -42,6 +42,11 @@ it("retains the operation input and output types at the runtime boundary", () =>
 const cases = [
   ["tancommerceGetCart", "GET", {}],
   ["tancommerceSetCartItem", "POST", { variantId: "sand", quantity: 1 }],
+  [
+    "tancommerceSetCheckoutDestination",
+    "POST",
+    { destination: { country: "US", region: "CA", postcode: "94103" } },
+  ],
   ["tancommerceApplyCoupon", "POST", { code: "SAVE10" }],
   ["tancommerceRemoveCoupon", "POST", {}],
   ["tancommerceGetCheckoutQuote", "GET", {}],
@@ -53,6 +58,15 @@ const cases = [
   ["tancommerceRetryPaymentConfirmation", "POST", { confirmationId: "missing" }],
   ["tancommerceRetryFulfillment", "POST", { orderId: "missing" }],
 ] as const;
+
+type OperationInput = Record<
+  string,
+  | string
+  | number
+  | boolean
+  | null
+  | { country: string; region?: string; postcode?: string; city?: string }
+>;
 
 function client(token?: string) {
   return createCmsClient({
@@ -72,7 +86,7 @@ function client(token?: string) {
 async function result(
   operation: string,
   method: "GET" | "POST",
-  input: Record<string, string | number | boolean>,
+  input: OperationInput,
   token?: string,
 ) {
   const response = await op(operation, { method, input, token });
@@ -82,11 +96,7 @@ async function result(
   return response.ok ? { result: body.result } : { error: body.error };
 }
 
-async function clientResult(
-  operation: string,
-  input: Record<string, string | number | boolean>,
-  token?: string,
-) {
+async function clientResult(operation: string, input: OperationInput, token?: string) {
   try {
     return { result: await client(token).call(operation, input) };
   } catch (error) {
