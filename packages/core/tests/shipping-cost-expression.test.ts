@@ -65,8 +65,39 @@ it("rounds decimal literals and percentage fees to the currency minor unit", () 
   ).toBe(201);
 });
 
+it("accepts locale decimal separators in arithmetic and fee attributes", () => {
+  expect(
+    [2, 3].map((quantity) =>
+      evaluateShippingCostExpression("10,50 + (2,25 * [qty])", {
+        quantity,
+        costMinor: 0,
+        currency: "USD",
+      }),
+    ),
+  ).toEqual([1500, 1725]);
+
+  expect(
+    evaluateShippingCostExpression('1,5 + 2.5 + [fee percent="7,5" min_fee="0,50"]', {
+      quantity: 1,
+      costMinor: 1000,
+      currency: "USD",
+    }),
+  ).toBe(475);
+
+  expect(
+    evaluateShippingCostExpression('[fee percent="75" max_fee="1,25"]', {
+      quantity: 1,
+      costMinor: 1000,
+      currency: "USD",
+    }),
+  ).toBe(125);
+});
+
 it("accepts only bounded arithmetic and known placeholders", () => {
   expect(isSupportedShippingCostExpression("2.50 * [qty] + [cost]")).toBe(true);
+  expect(isSupportedShippingCostExpression("1,5 + 2.5")).toBe(true);
+  expect(isSupportedShippingCostExpression("1.234,56")).toBe(false);
+  expect(isSupportedShippingCostExpression("1,234.56")).toBe(false);
   expect(isSupportedShippingCostExpression("[weight] * 2")).toBe(false);
   expect(isSupportedShippingCostExpression("[qty] + process.exit()")).toBe(false);
   expect(isSupportedShippingCostExpression("1 2")).toBe(false);

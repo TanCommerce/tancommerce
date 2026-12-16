@@ -272,10 +272,10 @@ it("preserves supported expressions and unsupported weight formulas for checkout
             zone: "zone-a",
             type: "flat",
             flatRateAmountMinor: 0,
-            flatRateCostExpression: "10 + (2 * [qty])",
+            flatRateCostExpression: "10,50 + (2,25 * [qty])",
             flatRateNoClassAmountMinor: 0,
-            flatRateNoClassCostExpression: '[fee percent="10" min_fee="2"]',
-            flatRateClassCosts: [{ shippingClassId: "heavy", expression: "1 + [qty]" }],
+            flatRateNoClassCostExpression: '[fee percent="10,5" min_fee="2,50"]',
+            flatRateClassCosts: [{ shippingClassId: "heavy", expression: "1,5 + [qty]" }],
             flatRateCurrency: "USD",
             enabled: true,
           }),
@@ -297,9 +297,9 @@ it("preserves supported expressions and unsupported weight formulas for checkout
   expect(methods).toMatchObject([
     {
       id: "formula",
-      flatRateCostExpression: "10 + (2 * [qty])",
-      flatRateNoClassCostExpression: '[fee percent="10" min_fee="2"]',
-      flatRateClassCosts: [{ shippingClassId: "heavy", expression: "1 + [qty]" }],
+      flatRateCostExpression: "10,50 + (2,25 * [qty])",
+      flatRateNoClassCostExpression: '[fee percent="10,5" min_fee="2,50"]',
+      flatRateClassCosts: [{ shippingClassId: "heavy", expression: "1,5 + [qty]" }],
     },
     { id: "weight", flatRateCostExpression: "2 * [weight]" },
   ]);
