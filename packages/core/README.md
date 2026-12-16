@@ -278,6 +278,17 @@ calculate shipping tax or exemptions, or serve as checkout adjustments. Hosts mu
 checkout tax from trusted server context through `resolveAdjustments`; these helpers do not establish
 tax parity.
 
+`matchTaxRates` selects already-loaded trusted rate candidates for a host-selected country, region,
+postcode, city, and canonical tax-class slug. It matches the pinned WooCommerce 11.3.2 fixtures for
+exact locations, trailing wildcards, numeric and alphanumeric ranges, specificity ordering, and one
+rate per priority. It currently normalizes postcodes by uppercasing and removing spaces and hyphens,
+with the US/PR/MN ZIP+4 range rule; it does not implement all WooCommerce country-specific postcode
+formatting and validation or WordPress filters. `matchShippingTaxRates` filters selected rates by
+their shipping flag. Neither helper queries the CMS `tax_rate` collection, chooses a taxable address,
+validates jurisdictional tax policy, nor feeds checkout totals. Persisted tax configuration and
+checkout integration remain separate parity work. The integer basis-point representation also does
+not represent every four-decimal WooCommerce percentage rate.
+
 To enable hosted checkout, pass `stripeCheckout: { successUrl, cancelUrl }` to the server plugin
 and set `STRIPE_SECRET_KEY` in the server environment. An optional `resolveAdjustments` callback
 calculates shipping, discounts, and tax from trusted server context during quote and confirmation.
