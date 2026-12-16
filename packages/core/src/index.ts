@@ -469,6 +469,7 @@ export {
 } from "./money.ts";
 export { calculateLineTax, calculateRegularLineTax, calculateSingleRateTax } from "./tax.ts";
 export { matchShippingTaxRates, matchTaxRates } from "./tax-rates.ts";
+export { loadPublishedTaxRateCandidates } from "./tax-rates.server.ts";
 
 export type {
   Cart,
