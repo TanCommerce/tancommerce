@@ -8,9 +8,9 @@
 
 TanCommerce is an independent commerce plugin for TanStack CMS. It builds on the CMS's schema, admin and runtime so developers can add a product catalog to a TanStack Start application and extend it with commerce workflows.
 
-> **Early development:** `tancommerce@0.1.0-alpha.0` is catalog-only. The `alpha` tag currently points to `0.1.0-alpha.1`, which adds private carts, platform-owned Stripe checkout and order recovery. TanCommerce is not an official TanStack product.
+> **Early development:** TanCommerce is not an official TanStack product. The coordinated `tancommerce@0.1.0-alpha.6` release adds experimental marketplace payment APIs, with companion packages `@tancommerce/paystack@0.1.0-alpha.0` and `@tancommerce/flutterwave@0.1.0-alpha.0`. The provider adapters remain opt-in and account-evidence gated.
 
-> **Workspace-only marketplace work:** The repository also contains experimental, server-priced multi-seller checkout with Stripe Connect, Paystack and Flutterwave adapters. These APIs are not part of the published alpha. Paystack split settlement and Flutterwave v4 seller transfers remain gated on verified provider-account evidence; see the provider guides before enabling them.
+> **Marketplace payments:** Stripe Connect, Paystack and Flutterwave use the same server-priced order and allocation boundaries. Stripe two-seller test-mode checkout passed a local acceptance flow. Paystack split settlement still requires verified seller subaccounts and authentic provider acceptance. Flutterwave v4 hosted orders and fulfillment-time transfers require a v4 sandbox account and account-specific verification. Payment-time Flutterwave splits are unsupported. Review the [Paystack guide](packages/paystack/README.md), [Flutterwave guide](packages/flutterwave/README.md), and [core marketplace safety notes](packages/core/README.md#enable-the-private-cart-and-checkout) before enabling provider capabilities.
 
 ## The starter
 
@@ -44,7 +44,7 @@ The local reference app combines a catalog, shopper checkout and the CMS admin. 
 
 [![Staff checkout recovery screen](docs-site/screenshots/admin-recovery.png)](docs-site/screenshots/admin-recovery.png)
 
-For the catalog alpha, see the [installation guide](packages/core/README.md#install-the-alpha). To run the local reference app, see the [starter guide](packages/starter/README.md). The [scaffold CLI](packages/create/README.md) is available on npm as `@tancommerce/create`.
+For the core and CMS-compatible installation steps, see the [installation guide](packages/core/README.md#install-the-alpha), then follow the provider-specific guide before installing an adapter. To run the local reference app, see the [starter guide](packages/starter/README.md). The [scaffold CLI](packages/create/README.md) is available on npm as `@tancommerce/create`.
 
 ## Add the catalog plugin
 
