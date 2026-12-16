@@ -1,3 +1,5 @@
+import { matchesPostcodeRule } from "./postcode-matching.ts";
+
 /** A trusted tax-rate row supplied to the pure matcher. */
 export type TaxRateCandidate = Readonly<{
   id: number | string;
@@ -99,77 +101,6 @@ function compareIds(left: number | string, right: number | string): number {
   return leftKey.text < rightKey.text ? -1 : leftKey.text > rightKey.text ? 1 : 0;
 }
 
-function numericPostcode(value: string): string {
-  let numeric = "";
-  for (const character of value) {
-    if (/^[0-9]$/.test(character)) {
-      numeric += character.padStart(2, "0");
-    } else if (/^[A-Z]$/.test(character)) {
-      numeric += String(character.charCodeAt(0) - 64).padStart(2, "0");
-    } else {
-      numeric += "00";
-    }
-  }
-  return numeric;
-}
-
-function postcodeMatchesRange(postcode: string, range: string, country: string): boolean {
-  const parts = range.split("...");
-  if (parts.length !== 2) {
-    return false;
-  }
-  const [rawMinimum, rawMaximum] = parts;
-  if (!rawMinimum || !rawMaximum) {
-    return false;
-  }
-  const minimum = normalizedPostcode(rawMinimum);
-  const maximum = normalizedPostcode(rawMaximum);
-  if (!minimum || !maximum) {
-    return false;
-  }
-
-  if (/^\d+$/.test(minimum) && /^\d+$/.test(maximum)) {
-    const maximumValue = BigInt(maximum);
-    const compare =
-      ["US", "PR", "MN"].includes(country) && /^\d{9}$/.test(postcode) && maximumValue < 100_000n
-        ? postcode.slice(0, 5)
-        : postcode;
-    if (!/^\d+$/.test(compare)) {
-      return false;
-    }
-    const compareValue = BigInt(compare);
-    return compareValue >= BigInt(minimum) && compareValue <= maximumValue;
-  }
-
-  const compareValue = numericPostcode(postcode);
-  const compareLength = compareValue.length;
-  const minimumValue = numericPostcode(minimum).padStart(compareLength, "0");
-  const maximumValue = numericPostcode(maximum).padStart(compareLength, "0");
-  return compareValue >= minimumValue && compareValue <= maximumValue;
-}
-
-function postcodeMatches(postcode: string, pattern: string, country: string): boolean {
-  if (pattern.includes("...")) {
-    return postcodeMatchesRange(postcode, pattern, country);
-  }
-  const normalizedPattern = normalizedPostcode(pattern);
-  if (!normalizedPattern) {
-    return false;
-  }
-  if (normalizedPattern === postcode) {
-    return true;
-  }
-
-  const wildcardPatterns = new Set<string>([`${postcode}*`]);
-  for (let length = 0; length < postcode.length; length += 1) {
-    wildcardPatterns.add(`${postcode.slice(0, length)}*`);
-  }
-  if (["US", "PR", "MN"].includes(country) && /^\d{9}$/.test(postcode)) {
-    wildcardPatterns.add(postcode.slice(0, 5));
-  }
-  return wildcardPatterns.has(normalizedPattern);
-}
-
 function normalizeCandidate(candidate: TaxRateCandidate, index: number): NormalizedCandidate {
   if (typeof candidate !== "object" || candidate === null) {
     throw new TypeError(`Tax rate at index ${index} must be an object`);
@@ -241,7 +172,8 @@ function candidateMatchCounts(
 
   if (candidate.postcodes.length > 0) {
     const matchingPostcodes = postcode
-      ? candidate.postcodes.filter((pattern) => postcodeMatches(postcode, pattern, country)).length
+      ? candidate.postcodes.filter((pattern) => matchesPostcodeRule(postcode, pattern, country))
+          .length
       : 0;
     if (matchingPostcodes === 0) {
       return undefined;

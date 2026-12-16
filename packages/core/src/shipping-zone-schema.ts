@@ -1,0 +1,55 @@
+import { z } from "zod";
+
+const countryCode = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z]{2}$/)
+  .transform((value) => value.toUpperCase());
+const regionCode = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .transform((value) => value.toUpperCase());
+
+export const shippingZoneLocationSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("country"), countryCode }),
+  z.strictObject({ type: z.literal("region"), countryCode, regionCode }),
+]);
+
+const postcodeRuleSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .refine((value) => !/[\r\n;,]/.test(value), "Use one postcode rule per array entry.")
+  .refine((value) => {
+    const rangeParts = value.split("...");
+    if (rangeParts.length > 1) {
+      return (
+        rangeParts.length === 2 &&
+        rangeParts.every((part) => part.trim().length > 0 && !part.includes("*"))
+      );
+    }
+    const wildcards = value.split("*").length - 1;
+    return wildcards === 0 || (wildcards === 1 && value.endsWith("*"));
+  }, "Use an exact postcode, a trailing wildcard, or a range separated by three dots.");
+
+export const shippingZoneConfigurationSchema = z
+  .strictObject({
+    order: z.int().nonnegative().safe().default(0),
+    locations: z.array(shippingZoneLocationSchema).default([]),
+    postcodes: z.array(postcodeRuleSchema).default([]),
+  })
+  .superRefine((zone, context) => {
+    if (zone.postcodes.length > 0 && zone.locations.length === 0) {
+      context.addIssue({
+        code: "custom",
+        path: ["locations"],
+        message: "Postcode rules must be limited to at least one country or region.",
+      });
+    }
+  });
+
+export type ShippingZoneLocation = z.infer<typeof shippingZoneLocationSchema>;
+export type ShippingZoneConfiguration = z.infer<typeof shippingZoneConfigurationSchema>;

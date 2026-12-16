@@ -52,7 +52,13 @@ it("keeps shipping and tax configuration private while allowing staff access", a
     {
       collection: "shipping_zone",
       id: "private-zone",
-      doc: { name: "Private zone", order: 0, published: true },
+      doc: {
+        name: "Private zone",
+        order: 0,
+        locations: [{ type: "country", countryCode: "NG" }],
+        postcodes: ["PRIVATE-SHIPPING-POSTCODE"],
+        published: true,
+      },
     },
     {
       collection: "shipping_method",
@@ -125,6 +131,7 @@ it("keeps shipping and tax configuration private while allowing staff access", a
     for (const marker of [
       "PRIVATE-FREE-SHIPPING",
       "Private zone",
+      "PRIVATE-SHIPPING-POSTCODE",
       "Private method",
       "Private tax rate",
       "PRIVATE-POSTCODE",
@@ -139,6 +146,16 @@ it("keeps shipping and tax configuration private while allowing staff access", a
       getAs(staff, { collection: setting.collection, id: setting.id }),
     ).resolves.toMatchObject({ id: setting.id });
   }
+
+  await expect(
+    commitDocument("shipping_zone", "invalid-shipping-zone", {
+      name: "Invalid country zone",
+      order: 10,
+      locations: [{ type: "country", countryCode: "NGA" }],
+      postcodes: [],
+      published: true,
+    }),
+  ).rejects.toThrow();
 }, 30_000);
 
 it("defaults legacy tax rates and rejects invalid matcher configuration", async () => {
