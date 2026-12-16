@@ -1,0 +1,96 @@
+import { expect, it } from "vite-plus/test";
+import {
+  evaluateShippingCostExpression,
+  isSupportedShippingCostExpression,
+} from "../src/shipping-cost-expression.ts";
+
+it("matches WooCommerce quantity-based flat-rate examples", () => {
+  expect(
+    [1, 2, 3].map((quantity) =>
+      evaluateShippingCostExpression("10 + (2 * [qty])", {
+        quantity,
+        costMinor: 0,
+        currency: "USD",
+      }),
+    ),
+  ).toEqual([1200, 1400, 1600]);
+});
+
+it("matches WooCommerce percentage flat-rate examples and fee bounds", () => {
+  const percentage = '10 + [fee percent="10"]';
+  expect(
+    [10, 20, 30].map((dollars) =>
+      evaluateShippingCostExpression(percentage, {
+        quantity: 1,
+        costMinor: dollars * 100,
+        currency: "USD",
+      }),
+    ),
+  ).toEqual([1100, 1200, 1300]);
+
+  const minimum = '10 + [fee percent="10" min_fee="4"]';
+  expect(
+    [20, 26, 42, 54].map((dollars) =>
+      evaluateShippingCostExpression(minimum, {
+        quantity: 1,
+        costMinor: dollars * 100,
+        currency: "USD",
+      }),
+    ),
+  ).toEqual([1400, 1400, 1420, 1540]);
+
+  expect(
+    evaluateShippingCostExpression('[fee percent="50" min_fee="2" max_fee="6"]', {
+      quantity: 1,
+      costMinor: 2000,
+      currency: "USD",
+    }),
+  ).toBe(600);
+});
+
+it("rounds decimal literals and percentage fees to the currency minor unit", () => {
+  expect(
+    evaluateShippingCostExpression("10.005", {
+      quantity: 1,
+      costMinor: 0,
+      currency: "USD",
+    }),
+  ).toBe(1001);
+  expect(
+    evaluateShippingCostExpression('[fee percent="10"]', {
+      quantity: 1,
+      costMinor: 2005,
+      currency: "USD",
+    }),
+  ).toBe(201);
+});
+
+it("accepts only bounded arithmetic and known placeholders", () => {
+  expect(isSupportedShippingCostExpression("2.50 * [qty] + [cost]")).toBe(true);
+  expect(isSupportedShippingCostExpression("[weight] * 2")).toBe(false);
+  expect(isSupportedShippingCostExpression("[qty] + process.exit()")).toBe(false);
+  expect(isSupportedShippingCostExpression("1 2")).toBe(false);
+  expect(isSupportedShippingCostExpression("1(2)")).toBe(false);
+  expect(isSupportedShippingCostExpression('[fee percent="10" unknown="1"]')).toBe(false);
+  expect(isSupportedShippingCostExpression("2 / 0")).toBe(false);
+  expect(
+    evaluateShippingCostExpression("2 / 0", { quantity: 1, costMinor: 0, currency: "USD" }),
+  ).toBeNull();
+});
+
+it("rejects negative and overflowing payable rates", () => {
+  expect(
+    evaluateShippingCostExpression("[qty] - 2", {
+      quantity: 1,
+      costMinor: 0,
+      currency: "USD",
+    }),
+  ).toBeNull();
+  expect(
+    evaluateShippingCostExpression("999999999999999 * 999999999999999", {
+      quantity: 1,
+      costMinor: 0,
+      currency: "USD",
+    }),
+  ).toBeNull();
+});

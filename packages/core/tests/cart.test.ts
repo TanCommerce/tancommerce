@@ -487,6 +487,181 @@ it("prices configured shipping classes per class or per order from current catal
   });
 }, 20_000);
 
+it("quotes quantity flat-rate formulas from the server and revalidates a changed rate", async () => {
+  expect((await setItem(owner, "sand", 2)).status).toBe(200);
+  await commitDocument("shipping_zone", "united-states", {
+    name: "United States",
+    order: 0,
+    locations: [{ type: "country", countryCode: "US" }],
+    postcodes: [],
+    published: false,
+  });
+  const method = {
+    name: "Quantity rate",
+    zone: "united-states",
+    type: "flat",
+    flatRateAmountMinor: 0,
+    flatRateCostExpression: "10 + (2 * [qty])",
+    flatRateCurrency: "USD",
+    enabled: true,
+    published: false,
+  };
+  await commitDocument("shipping_method", "quantity-rate", method);
+  await op("tancommerceSetCheckoutDestination", {
+    token: owner,
+    method: "POST",
+    input: { destination: { country: "US" } },
+  });
+  setCheckoutAdjustmentResolverEnabled(false);
+
+  const available = await (await quote(owner)).json();
+  expect(available).toMatchObject({
+    result: {
+      shippingMethods: [{ id: "quantity-rate", amount: 1400, currency: "USD" }],
+    },
+  });
+
+  expect(
+    (
+      await op("tancommerceSetCheckoutShippingMethod", {
+        token: owner,
+        method: "POST",
+        input: { shippingMethodId: "quantity-rate" },
+      })
+    ).status,
+  ).toBe(200);
+  const selectedRate = await (await quote(owner)).json();
+  expect(selectedRate).toMatchObject({
+    result: {
+      adjustments: { shipping: 1400, shippingMethodId: "quantity-rate" },
+      payableAmount: 6000,
+    },
+  });
+
+  const staleVersion = quoteVersion(selectedRate);
+  await commitDocument("shipping_method", "quantity-rate", {
+    ...method,
+    flatRateCostExpression: "10 + (3 * [qty])",
+  });
+  const staleConfirmation = await confirm(owner, staleVersion, randomUUID());
+  expect(staleConfirmation.status).toBe(409);
+  expect(await staleConfirmation.json()).toMatchObject({
+    error: { details: { reason: "QUOTE_CHANGED" } },
+  });
+  expect(await (await quote(owner)).json()).toMatchObject({
+    result: { adjustments: { shipping: 1600 }, payableAmount: 6200 },
+  });
+}, 20_000);
+
+it("rejects a weight formula while catalog weight and unit contracts are unavailable", async () => {
+  await expect(
+    commitDocument("shipping_method", "weight-rate", {
+      name: "Weight rate",
+      zone: "united-states",
+      type: "flat",
+      flatRateAmountMinor: 0,
+      flatRateCostExpression: "2 * [weight]",
+      flatRateCurrency: "USD",
+      enabled: true,
+      published: false,
+    }),
+  ).rejects.toThrow("Weight-based formulas are not supported yet.");
+});
+
+it("bases percentage shipping fees on the coupon-discounted shippable line total", async () => {
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  await commitDocument("coupon", "shipping-ten-percent", {
+    code: "SHIP10",
+    status: "active",
+    discountType: "percent",
+    amount: 1000,
+    currency: "USD",
+    published: false,
+  });
+  expect(
+    (
+      await op("tancommerceApplyCoupon", {
+        token: owner,
+        method: "POST",
+        input: { code: "SHIP10" },
+      })
+    ).status,
+  ).toBe(200);
+  await commitDocument("shipping_zone", "united-states", {
+    name: "United States",
+    order: 0,
+    locations: [{ type: "country", countryCode: "US" }],
+    postcodes: [],
+    published: false,
+  });
+  await commitDocument("shipping_method", "percentage-rate", {
+    name: "Percentage rate",
+    zone: "united-states",
+    type: "flat",
+    flatRateAmountMinor: 0,
+    flatRateCostExpression: '[fee percent="10"]',
+    flatRateCurrency: "USD",
+    enabled: true,
+    published: false,
+  });
+  await op("tancommerceSetCheckoutDestination", {
+    token: owner,
+    method: "POST",
+    input: { destination: { country: "US" } },
+  });
+  setCheckoutAdjustmentResolverEnabled(false);
+
+  const review = await (await quote(owner)).json();
+  expect(review).toMatchObject({
+    result: {
+      subtotal: 2300,
+      coupon: { discount: 230, lineDiscounts: [{ variantId: "sand", amount: 230 }] },
+      shippingMethods: [{ id: "percentage-rate", amount: 207, currency: "USD" }],
+    },
+  });
+}, 20_000);
+
+it("keeps quantity formulas available and marks cost formulas unsupported for unallocated host discounts", async () => {
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  await commitDocument("shipping_zone", "united-states", {
+    name: "United States",
+    order: 0,
+    locations: [{ type: "country", countryCode: "US" }],
+    postcodes: [],
+    published: false,
+  });
+  for (const [id, expression] of [
+    ["cost-rate", "[cost] * 0.1"],
+    ["quantity-rate", "2 * [qty]"],
+  ] as const) {
+    await commitDocument("shipping_method", id, {
+      name: id,
+      zone: "united-states",
+      type: "flat",
+      flatRateAmountMinor: 0,
+      flatRateCostExpression: expression,
+      flatRateCurrency: "USD",
+      enabled: true,
+      published: false,
+    });
+  }
+  await op("tancommerceSetCheckoutDestination", {
+    token: owner,
+    method: "POST",
+    input: { destination: { country: "US" } },
+  });
+  setAdjustments({ shipping: 0, discount: 100, tax: 0 });
+
+  const review = await (await quote(owner)).json();
+  expect(review).toMatchObject({
+    result: {
+      shippingMethodRequired: true,
+      shippingMethods: [{ id: "quantity-rate", amount: 200, currency: "USD" }],
+      unsupportedShippingMethodCount: 1,
+    },
+  });
+}, 20_000);
+
 it("fails closed and lets the owner clear a saved choice when host pricing stops resolving it", async () => {
   expect((await setItem(owner, "sand", 1)).status).toBe(200);
   await commitDocument("shipping_zone", "united-states", {
