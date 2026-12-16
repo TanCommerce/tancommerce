@@ -7,7 +7,11 @@ import { afterEach, beforeEach, expect, vi } from "vite-plus/test";
 import { z } from "zod";
 import { createScopedPaymentProviderRegistry } from "tancommerce/payment-provider";
 import type { WebhookVerifyInput } from "tancommerce/payment-provider";
-import type { ProviderCheckoutOptions, ProviderPaymentWebhookOptions } from "tancommerce";
+import type {
+  ProviderCheckoutOptions,
+  ProviderPaymentWebhookOptions,
+  TanCommerceOptions,
+} from "tancommerce";
 import { addToCart, cmsCheckoutRequest } from "../src/checkout-host.ts";
 import { createStorefrontCms } from "../src/checkout-server.ts";
 
@@ -64,17 +68,30 @@ const providerWebhook: ProviderPaymentWebhookOptions = {
   verify: async () => ({ status: "unresolved" }),
 };
 export const providerConnectionCheck = vi.fn(async () => ({ status: "authenticated" as const }));
+type ResolveCheckoutAdjustments = NonNullable<
+  NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveAdjustments"]
+>;
+let checkoutAdjustmentsResolver: ResolveCheckoutAdjustments | undefined;
 let dataDir: string | undefined;
+
+export function setCheckoutAdjustmentsResolver(resolver?: ResolveCheckoutAdjustments) {
+  checkoutAdjustmentsResolver = resolver;
+}
 
 beforeEach(async () => {
   vi.stubEnv("TANCOMMERCE_SITE_ORIGIN", origin);
   vi.stubEnv("TANCOMMERCE_SHOPPER_SECRET", "testing-only-storefront-cookie-signing-key");
+  checkoutAdjustmentsResolver = undefined;
   dataDir = await mkdtemp(join(tmpdir(), "tancommerce-starter-checkout-"));
   createStorefrontCms({
     dataDir,
     roles: { recovery: [] },
     authorizeCheckoutRecovery: (session) => session.user?.id === "granted",
     providerCheckout,
+    resolveCheckoutAdjustments: (input) =>
+      checkoutAdjustmentsResolver
+        ? checkoutAdjustmentsResolver(input)
+        : { shipping: 0, discount: 0, tax: 0 },
     providerConnectionChecks: {
       checks: [
         {
