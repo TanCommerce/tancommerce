@@ -760,6 +760,12 @@ export const cartCollection = defineCollection({
       type: "text",
       access: { read: [], write: [] },
     },
+    {
+      name: "checkoutDestination",
+      label: "Checkout Destination",
+      type: "json",
+      access: { read: [], write: [] },
+    },
   ],
 });
 

@@ -35,6 +35,14 @@ export type CartItem = {
   currency: string;
 };
 
+/** Shopper-supplied location for host-owned checkout destination and tax policy. */
+export type CheckoutDestination = {
+  country: string;
+  region?: string;
+  postcode?: string;
+  city?: string;
+};
+
 export type ProductTaxStatus = "taxable" | "shipping" | "none";
 
 export type CheckoutTaxBreakdown = {
@@ -77,7 +85,12 @@ import type { bindStripeMarketplaceDestinations } from "./marketplace-onboarding
 /** Resolve a stable, namespaced shopper or guest identity from host-verified credentials. */
 export type ResolveCartOwner = (request: Request) => string | null | Promise<string | null>;
 
-export type Cart = { items: Array<CartItem>; currency: string | null; couponCode?: string };
+export type Cart = {
+  items: Array<CartItem>;
+  currency: string | null;
+  couponCode?: string;
+  checkoutDestination?: CheckoutDestination;
+};
 
 export type CheckoutCoupon = {
   code: string;
@@ -385,6 +398,8 @@ export type StripeCheckoutOptions = {
     items: ReadonlyArray<Readonly<CheckoutAdjustmentItem>>;
     currency: string;
     subtotal: number;
+    /** Optional owner-scoped shopper location. The host still selects its configured address basis. */
+    checkoutDestination?: Readonly<CheckoutDestination>;
     /** Present only after core has validated the coupon against current server rules. */
     coupon?: Readonly<CheckoutCoupon>;
   }) => CheckoutAdjustmentResolution | null | Promise<CheckoutAdjustmentResolution | null>;

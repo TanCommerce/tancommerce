@@ -292,6 +292,7 @@ export async function priceCheckoutCart(
         items: adjustmentItems.map((item) => ({ ...item })),
         currency,
         subtotal,
+        ...(cart.checkoutDestination ? { checkoutDestination: cart.checkoutDestination } : null),
         ...(coupon ? { coupon } : null),
       })
     : { shipping: 0, discount: 0, tax: 0 };

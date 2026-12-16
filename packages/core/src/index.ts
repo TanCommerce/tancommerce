@@ -483,6 +483,7 @@ export type {
   CartItem,
   CheckoutAdjustmentItem,
   CheckoutQuote,
+  CheckoutDestination,
   CheckoutAdjustments,
   CheckoutAdjustmentResolution,
   CheckoutTaxBreakdown,

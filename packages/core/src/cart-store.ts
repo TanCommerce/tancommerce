@@ -5,6 +5,7 @@ import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, getAs, isCmsError, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { parseCatalogVariant } from "./catalog-variant.ts";
+import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
 import {
   cartCollection,
@@ -12,7 +13,7 @@ import {
   productCollection,
   productVariantCollection,
 } from "./collections/index.ts";
-import type { Cart, CartItem, ProductTaxStatus } from "./types.ts";
+import type { Cart, CartItem, CheckoutDestination, ProductTaxStatus } from "./types.ts";
 
 const context = systemContext("access the cart of a verified TanCommerce shopper");
 const cartItemsSchema = z.array(
@@ -35,9 +36,19 @@ export function cartId(name: string, owner: string) {
     .digest("hex")}`;
 }
 
+function isEmptyJsonObject(value: unknown): value is Record<string, never> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.keys(value).length === 0
+  );
+}
+
 async function readCart(id: string): Promise<{
   items: Array<CartItem>;
   couponCode?: string;
+  checkoutDestination?: CheckoutDestination;
   revision: number;
 }> {
   const record = await getAs(context, {
@@ -56,18 +67,37 @@ async function readCart(id: string): Promise<{
   if (!items.success || !couponCode.success || typeof record.doc._revision !== "number") {
     throw new CmsError("The cart could not be read.", "INTERNAL");
   }
+  let checkoutDestination: CheckoutDestination | undefined;
+  // CMS storage represents an unset optional JSON field as an empty object.
+  if (
+    record.doc.checkoutDestination !== undefined &&
+    record.doc.checkoutDestination !== null &&
+    !isEmptyJsonObject(record.doc.checkoutDestination)
+  ) {
+    const parsedDestination = checkoutDestinationSchema.safeParse(record.doc.checkoutDestination);
+    if (!parsedDestination.success) {
+      throw new CmsError("The checkout destination could not be read.", "INTERNAL");
+    }
+    checkoutDestination = parsedDestination.data;
+  }
   return {
     items: items.data,
     ...(couponCode.data ? { couponCode: couponCode.data } : null),
+    ...(checkoutDestination ? { checkoutDestination } : null),
     revision: record.doc._revision,
   };
 }
 
-function cartView(items: Array<CartItem>, couponCode?: string): Cart {
+function cartView(
+  items: Array<CartItem>,
+  couponCode?: string,
+  checkoutDestination?: CheckoutDestination,
+): Cart {
   return {
     items,
     currency: items[0]?.currency ?? null,
     ...(couponCode ? { couponCode } : null),
+    ...(checkoutDestination ? { checkoutDestination } : null),
   };
 }
 
@@ -144,8 +174,8 @@ export function readOwnedCart(name: string, owner: string) {
 }
 
 export async function getCart(name: string, owner: string) {
-  const { items, couponCode } = await readOwnedCart(name, owner);
-  return cartView(items, couponCode);
+  const { items, couponCode, checkoutDestination } = await readOwnedCart(name, owner);
+  return cartView(items, couponCode, checkoutDestination);
 }
 
 export async function updateCartCoupon(
@@ -170,6 +200,9 @@ export async function updateCartCoupon(
         {
           items: current.items,
           ...(couponCode ? { couponCode } : null),
+          ...(current.checkoutDestination
+            ? { checkoutDestination: current.checkoutDestination }
+            : null),
           published: false,
         },
         {
@@ -179,7 +212,7 @@ export async function updateCartCoupon(
           ctx: context,
         },
       );
-      return cartView(current.items, couponCode ?? undefined);
+      return cartView(current.items, couponCode ?? undefined, current.checkoutDestination);
     } catch (error) {
       if (!isCmsError(error) || error.code !== "CONFLICT") {
         throw error;
@@ -205,7 +238,7 @@ export async function setCartItem(
     const existingIndex = current.items.findIndex((line) => line.variantId === variantId);
     const items = current.items.filter((line) => line.variantId !== variantId);
     if (!item && items.length === current.items.length) {
-      return cartView(items, current.couponCode);
+      return cartView(items, current.couponCode, current.checkoutDestination);
     }
     if (item) {
       if (items.length > 0 && items[0]?.currency !== item.currency) {
@@ -228,6 +261,9 @@ export async function setCartItem(
         {
           items,
           ...(current.couponCode ? { couponCode: current.couponCode } : null),
+          ...(current.checkoutDestination
+            ? { checkoutDestination: current.checkoutDestination }
+            : null),
           published: false,
         },
         {
@@ -237,7 +273,47 @@ export async function setCartItem(
           ctx: context,
         },
       );
-      return cartView(items, current.couponCode);
+      return cartView(items, current.couponCode, current.checkoutDestination);
+    } catch (error) {
+      if (!isCmsError(error) || error.code !== "CONFLICT") {
+        throw error;
+      }
+    }
+  }
+  throw new CmsError("The cart changed. Retry the operation.", "CONFLICT");
+}
+
+export async function updateCheckoutDestination(
+  name: string,
+  owner: string,
+  checkoutDestination: CheckoutDestination | null,
+) {
+  const id = cartId(name, owner);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = await readCart(id);
+    if (
+      JSON.stringify(current.checkoutDestination ?? null) === JSON.stringify(checkoutDestination)
+    ) {
+      return cartView(current.items, current.couponCode, current.checkoutDestination);
+    }
+    try {
+      await commitDocument(
+        cartCollection.name,
+        id,
+        {
+          items: current.items,
+          ...(current.couponCode ? { couponCode: current.couponCode } : null),
+          ...(checkoutDestination ? { checkoutDestination } : null),
+          published: false,
+        },
+        {
+          actor: "tancommerce-cart",
+          expectedRevision: current.revision,
+          expectedPendingVersion: 0,
+          ctx: context,
+        },
+      );
+      return cartView(current.items, current.couponCode, checkoutDestination ?? undefined);
     } catch (error) {
       if (!isCmsError(error) || error.code !== "CONFLICT") {
         throw error;
