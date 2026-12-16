@@ -1,5 +1,17 @@
 # @tancommerce/create
 
+## 0.1.0-alpha.4
+
+### Minor Changes
+
+- 17ad136: Add safe external product catalog actions and prevent local checkout of external items.
+- 0060bef: Add a published product tag filter to the checkout starter.
+
+### Patch Changes
+
+- dde99a2: Add title ordering and page navigation to the checkout starter when the installed catalog supports browsing.
+- 8feedbe: Internal cleanup for CMS-aligned hygiene gates and pre-push intensity; no intentional public API change.
+
 ## 0.1.0-alpha.3
 
 ### Patch Changes

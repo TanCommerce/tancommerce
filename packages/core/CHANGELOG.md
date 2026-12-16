@@ -1,5 +1,23 @@
 # tancommerce
 
+## 0.1.0-alpha.4
+
+### Minor Changes
+
+- 7d5ae81: Add inclusive coupon spend limits against the current merchandise subtotal.
+- 50bd4b9: Add published product tag listing and catalog filtering.
+- 17ad136: Add safe external product catalog actions and prevent local checkout of external items.
+- b38dd97: Add an ordered grouped-product catalog projection and prevent grouped parent variants from being purchased.
+- de458dd: Redact raw variant fields from generic public CMS reads; use the catalog projection for shopper-visible variant data. Published variant IDs remain visible under the pinned CMS public-read behavior.
+  
+  Update the quantity-rule extension to resolve public variants safely when raw fields are protected. The core and extension releases must be coordinated for stores using the public quantity-rule operation.
+- 7bd21fd: Add private percent, fixed-product, and fixed-cart coupons to the checkout quote flow, with server-side validation, order pricing snapshots, and starter review controls.
+- 35c8a1c: Add product and category targeting to checkout coupons and align fixed-cart allocation with WooCommerce's per-quantity distribution.
+
+### Patch Changes
+
+- 8feedbe: Internal cleanup for CMS-aligned hygiene gates and pre-push intensity; no intentional public API change.
+
 ## 0.1.0-alpha.3
 
 ### Minor Changes

@@ -1,5 +1,25 @@
 # @tancommerce/min-max-quantity
 
+## 0.1.0-alpha.2
+
+### Minor Changes
+
+- de458dd: Redact raw variant fields from generic public CMS reads; use the catalog projection for shopper-visible variant data. Published variant IDs remain visible under the pinned CMS public-read behavior.
+  
+  Update the quantity-rule extension to resolve public variants safely when raw fields are protected. The core and extension releases must be coordinated for stores using the public quantity-rule operation.
+
+### Patch Changes
+
+- Updated dependencies [7d5ae81]
+- Updated dependencies [50bd4b9]
+- Updated dependencies [17ad136]
+- Updated dependencies [b38dd97]
+- Updated dependencies [8feedbe]
+- Updated dependencies [de458dd]
+- Updated dependencies [7bd21fd]
+- Updated dependencies [35c8a1c]
+  - tancommerce@0.1.0-alpha.4
+
 ## 0.1.0-alpha.1
 
 ### Patch Changes
