@@ -101,7 +101,7 @@ In an existing app, add these plugins to your existing configuration and retain 
 
 ## Contributing
 
-We welcome contributors interested in commerce, TanStack CMS integrations, documentation, accessibility, testing and developer experience. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and pull request guidance.
+We welcome contributors interested in commerce, TanStack CMS integrations, documentation, accessibility, testing and developer experience. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and pull request guidance and the [code of conduct](CODE_OF_CONDUCT.md) for community expectations. For help or a security report, see [support](SUPPORT.md) and the [security policy](SECURITY.md).
 
 Read [RESUME.md](RESUME.md) for the architecture, upstream integration and contribution rules. Shared CMS improvements should stand on their own and benefit the upstream project. Keep shopper and staff identities separate, calculate prices on the server, and keep provider secrets out of CMS documents.
 
