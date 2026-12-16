@@ -28,10 +28,11 @@ them using npm trusted publishing, and creates tags and GitHub releases.
 
 Prereleases use the `alpha` npm tag. The existing `latest` tag is not promoted
 by this workflow. Exiting prerelease mode and promoting a stable version is a
-separate release decision. Paystack and Flutterwave remain excluded while they
-are stubs; remove them from the Changesets ignore list and add release notes
-when they are ready. The starter application is private and is not published.
-The creator and quantity extension publish independently under the alpha tag.
+separate release decision. Paystack and Flutterwave are included in the
+experimental marketplace alpha with the compatible core APIs. Keep both
+providers on the `alpha` tag while account-specific payment and seller evidence
+remains open. The starter application is private and is not published. The
+creator and quantity extension publish independently under the alpha tag.
 
 The release workflow is `.github/workflows/release.yml`; trusted publisher
 settings must identify GitHub owner `TanCommerce`, repository `tancommerce`,
@@ -39,8 +40,12 @@ and workflow filename `release.yml`, with npm publish allowed. Configure trust
 for each publishable package in its npm settings or with `npm trust github`.
 Packages must exist on npm before their settings can be configured. New trust
 configurations expire unless used for a successful publish within two days.
-Do not publish placeholder packages merely to configure trust. GitHub Actions
-must also be permitted to create pull requests in repository settings.
+For a new package, publish its first real alpha artifact from an authorized npm
+maintainer session, then configure trusted publishing before the next release.
+This bootstraps publishing only and does not establish provider-account
+acceptance. Do not publish placeholder packages merely to configure trust.
+GitHub Actions must also be permitted to create pull requests in repository
+settings.
 
 GitHub's default Actions token does not trigger ordinary PR events when it opens
 the version PR, so the version job dispatches CI for its branch explicitly.
