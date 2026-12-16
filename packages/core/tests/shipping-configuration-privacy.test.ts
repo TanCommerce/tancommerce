@@ -67,6 +67,7 @@ it("keeps shipping and tax configuration private while allowing staff access", a
         name: "Private method",
         zone: "private-zone",
         type: "free",
+        order: 7,
         enabled: true,
         published: true,
       },
@@ -153,6 +154,16 @@ it("keeps shipping and tax configuration private while allowing staff access", a
       order: 10,
       locations: [{ type: "country", countryCode: "NGA" }],
       postcodes: [],
+      published: true,
+    }),
+  ).rejects.toThrow();
+
+  await expect(
+    commitDocument("shipping_method", "invalid-shipping-method-order", {
+      name: "Invalid order",
+      zone: "private-zone",
+      type: "flat",
+      order: -1,
       published: true,
     }),
   ).rejects.toThrow();

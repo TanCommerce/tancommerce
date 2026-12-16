@@ -1,0 +1,162 @@
+import { expect, it } from "vite-plus/test";
+import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
+import { loadShippingMethodsForZone } from "../src/index.ts";
+import { shippingMethodCollection } from "../src/collections/index.ts";
+
+function storedMethod(
+  id: string,
+  doc: IndexedDocumentRecord["doc"],
+  overrides: Partial<IndexedDocumentRecord> = {},
+): IndexedDocumentRecord {
+  return {
+    collection: shippingMethodCollection.name,
+    id,
+    doc,
+    updatedAt: "2026-12-16T00:00:00.000Z",
+    published: true,
+    locale: "en",
+    slug: null,
+    title: id,
+    publishAt: null,
+    unpublishAt: null,
+    deletedAt: null,
+    ...overrides,
+  };
+}
+
+it("loads only enabled methods for one zone and orders them without exposing private fields", async () => {
+  const rows = Array.from({ length: 102 }, (_, index) => {
+    const id = `bulk-${String(index).padStart(3, "0")}`;
+    return storedMethod(id, {
+      name: id,
+      zone: "zone-a",
+      type: "flat",
+      order: index + 10,
+      enabled: true,
+    });
+  });
+  rows.push(
+    storedMethod("legacy", { name: "Legacy free", zone: "zone-a", type: "free" }),
+    storedMethod(
+      "private",
+      {
+        name: "Private pickup",
+        zone: "zone-a",
+        type: "pickup",
+        order: 0,
+        enabled: true,
+        internalSecret: "must-not-leak",
+      },
+      { published: false },
+    ),
+    storedMethod("tie-b", {
+      name: "Tie B",
+      zone: "zone-a",
+      type: "weight",
+      order: 0,
+      enabled: true,
+    }),
+    storedMethod("disabled", {
+      name: "Disabled",
+      zone: "zone-a",
+      type: "flat",
+      order: 0,
+      enabled: false,
+    }),
+    storedMethod("wrong-zone", {
+      name: "Wrong zone",
+      zone: "zone-b",
+      type: "flat",
+      order: 0,
+      enabled: true,
+    }),
+    storedMethod(
+      "deleted",
+      {
+        name: "Deleted",
+        zone: "zone-a",
+        type: "flat",
+        order: 0,
+        enabled: true,
+      },
+      { deletedAt: "2026-12-16T00:00:00.000Z" },
+    ),
+  );
+
+  const requests: Array<Parameters<StorageOps["queryDocuments"]>[0]> = [];
+  const storage: Pick<StorageOps, "queryDocuments"> = {
+    async queryDocuments(query) {
+      requests.push(query);
+      const ordered = rows.toSorted((left, right) => left.id.localeCompare(right.id));
+      const offset = query.offset ?? 0;
+      const limit = query.limit ?? ordered.length;
+      return { items: ordered.slice(offset, offset + limit), total: ordered.length };
+    },
+  };
+
+  const methods = await loadShippingMethodsForZone("zone-a", storage);
+
+  expect(methods).toHaveLength(105);
+  expect(methods.slice(0, 4)).toEqual([
+    { id: "legacy", name: "Legacy free", zoneId: "zone-a", type: "free", order: 0 },
+    { id: "private", name: "Private pickup", zoneId: "zone-a", type: "pickup", order: 0 },
+    { id: "tie-b", name: "Tie B", zoneId: "zone-a", type: "weight", order: 0 },
+    { id: "bulk-000", name: "bulk-000", zoneId: "zone-a", type: "flat", order: 10 },
+  ]);
+  expect(methods.some((method) => method.id === "disabled" || method.id === "wrong-zone")).toBe(
+    false,
+  );
+  expect(methods.some((method) => method.id === "deleted")).toBe(false);
+  expect(JSON.stringify(methods)).not.toContain("must-not-leak");
+  expect(
+    requests.map(({ collections, offset, limit, publishedOnly, sort }) => [
+      collections,
+      offset,
+      limit,
+      publishedOnly,
+      sort,
+    ]),
+  ).toEqual([
+    [["shipping_method"], 0, 100, false, { field: "id", dir: "asc" }],
+    [["shipping_method"], 100, 100, false, { field: "id", dir: "asc" }],
+  ]);
+});
+
+it("fails closed for malformed enabled methods in the selected zone", async () => {
+  await expect(
+    loadShippingMethodsForZone("zone-a", {
+      async queryDocuments() {
+        return {
+          items: [
+            storedMethod("bad", {
+              name: "Invalid method",
+              zone: "zone-a",
+              type: "carrier-plugin-without-an-adapter",
+              order: -1,
+              enabled: true,
+            }),
+          ],
+          total: 1,
+        };
+      },
+    }),
+  ).rejects.toThrow("Shipping-method configuration is invalid.");
+});
+
+it("fails closed when method storage is unavailable or the zone input is invalid", async () => {
+  await expect(
+    loadShippingMethodsForZone("zone-a", {
+      async queryDocuments() {
+        throw new Error("storage failure");
+      },
+    }),
+  ).rejects.toThrow("Shipping methods are unavailable.");
+
+  await expect(
+    loadShippingMethodsForZone("  ", {
+      async queryDocuments() {
+        return { items: [], total: 0 };
+      },
+    }),
+  ).rejects.toThrow("Shipping zone ID is invalid.");
+});
