@@ -11,6 +11,7 @@ import {
   context,
   owner,
   otherShopper,
+  op,
   setItem,
   start,
   stripeFixture,
@@ -40,6 +41,47 @@ it("derives a stable Flutterwave v4 reference within its documented limit and ac
   );
   expect(providerCheckoutReference("paystack", scope, checkout)).toBe(`tc-${checkout}`);
 });
+
+it("rejects a restricted coupon email before initializing a hosted provider checkout", async () => {
+  await commitDocument("coupon", "provider-email-restricted", {
+    code: "PROVIDER-EMAIL-RESTRICTED",
+    status: "active",
+    discountType: "percent",
+    amount: 1000,
+    allowedBillingEmails: [{ email: "buyer@example.com" }],
+    published: false,
+  });
+  await setItem(owner, "sand", 1);
+  expect(
+    (
+      await op("tancommerceApplyCoupon", {
+        token: owner,
+        method: "POST",
+        input: { code: "PROVIDER-EMAIL-RESTRICTED" },
+      })
+    ).status,
+  ).toBe(200);
+  const attempt = await confirmShopper(owner);
+  const initialize = vi.fn(async () => ({
+    provider: "fixture",
+    url: "https://checkout.example/session",
+    sessionId: "restricted-session",
+  }));
+  const options = gateway(initialize);
+
+  await expect(
+    startProviderCheckout("tancommerce", "shopper:first", attempt.id, options, "other@example.com"),
+  ).rejects.toThrow("This coupon could not be applied to your cart.");
+  expect(initialize).not.toHaveBeenCalled();
+  expect(
+    (await getAs(context, { collection: "checkout_attempt", id: attempt.id }))?.doc,
+  ).toMatchObject({ providerAttempt: {}, providerIdentity: {} });
+
+  await expect(
+    startProviderCheckout("tancommerce", "shopper:first", attempt.id, options, "buyer@example.com"),
+  ).resolves.toMatchObject({ status: "ready", checkoutId: attempt.id });
+  expect(initialize).toHaveBeenCalledOnce();
+}, 30_000);
 
 it("uniquely claims a provider session across attempts and leaves a colliding claim unresolved", async () => {
   await setItem(owner, "sand", 1);

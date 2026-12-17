@@ -4,6 +4,7 @@ import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import type { StorageAdapter } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { cartId } from "./cart-store.ts";
+import { assertCouponBillingEmail } from "./coupon.ts";
 import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
 import {
   cartCollection,
@@ -200,6 +201,7 @@ export async function startProviderCheckout(
     ) {
       throw new CmsError("Review and confirm an active checkout.", "CONFLICT");
     }
+    await assertCouponBillingEmail(reservation.couponCodes, email, tx);
     let marketplace;
     if (hasMarketplaceState(row.doc)) {
       if (!options.marketplace || !requirements.marketplace) {

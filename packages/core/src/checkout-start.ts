@@ -3,6 +3,7 @@ import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import type { StorageAdapter } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { cartId } from "./cart-store.ts";
+import { assertCouponBillingEmail } from "./coupon.ts";
 import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
 import {
   cartCollection,
@@ -99,7 +100,14 @@ function activeReservation(doc: CheckoutDocument, marketplace?: MarketplaceStart
       reason: "REVIEW_REQUIRED",
     });
   }
-  return { payableAmount, currency, items, expiresAt: reservation.expiresAt, transferGroup };
+  return {
+    payableAmount,
+    currency,
+    items,
+    couponCodes: reservation.couponCodes,
+    expiresAt: reservation.expiresAt,
+    transferGroup,
+  };
 }
 
 function requireActive(expiresAt: number) {
@@ -224,6 +232,7 @@ async function startCheckout(
       throw new CmsError("Marketplace payment routing is unavailable.", "NOT_CONFIGURED");
     }
     const reservation = activeReservation(row.doc, marketplaceConfig);
+    await assertCouponBillingEmail(reservation.couponCodes, customerEmail, tx);
     const existing = readStripeRequest(row.doc);
     if (existing) {
       if (

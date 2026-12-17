@@ -37,6 +37,7 @@ async function createCoupon(
     excludedProductIds?: Array<string>;
     includedCategoryIds?: Array<string>;
     excludedCategoryIds?: Array<string>;
+    allowedBillingEmails?: Array<string>;
     minimumSpendAmount?: number;
     maximumSpendAmount?: number;
     usageLimit?: number;
@@ -46,7 +47,15 @@ async function createCoupon(
     freeShipping?: boolean;
   },
 ) {
-  await commitDocument("coupon", id, { status: "active", ...input, published: false });
+  const { allowedBillingEmails, ...coupon } = input;
+  await commitDocument("coupon", id, {
+    status: "active",
+    ...coupon,
+    ...(allowedBillingEmails
+      ? { allowedBillingEmails: allowedBillingEmails.map((email) => ({ email })) }
+      : null),
+    published: false,
+  });
 }
 
 function checkoutQuote(token: string) {
@@ -2386,4 +2395,61 @@ it("rejects unsupported coupon enablement settings", async () => {
     }),
   ).rejects.toThrow();
   expect(await getAs(context, { collection: "store_settings", id: "coupon-enabled" })).toBe(null);
+});
+
+it("checks restricted coupon billing email before creating a Stripe checkout", async () => {
+  await writeVariant("sand", { priceCents: 10_000, inventory: 10 });
+  await createCoupon("email-restricted", {
+    code: "EMAIL-RESTRICTED",
+    discountType: "percent",
+    amount: 1000,
+    allowedBillingEmails: ["VIP@example.com", "*@example.org"],
+  });
+  await setItem(owner, "sand", 1);
+  await applyCoupon("EMAIL-RESTRICTED");
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+
+  const rejected = await op("tancommerceStartCheckout", {
+    token: owner,
+    method: "POST",
+    input: { checkoutId: checkout.id, customerEmail: "other@example.net" },
+  });
+  expect(rejected.status).toBe(409);
+  const rejection = await rejected.json();
+  expect(rejection).toMatchObject({ error: { details: { reason: "COUPON_UNAVAILABLE" } } });
+  expect(JSON.stringify(rejection)).not.toContain("VIP@example.com");
+  expect(stripe.creates).toHaveLength(0);
+  expect(
+    (await getAs(context, { collection: "checkout_attempt", id: checkout.id }))?.doc,
+  ).toMatchObject({ stripeIdempotencyKey: "", stripeSessionId: "" });
+
+  const accepted = await op("tancommerceStartCheckout", {
+    token: owner,
+    method: "POST",
+    input: { checkoutId: checkout.id, customerEmail: "PROMO@EXAMPLE.ORG" },
+  });
+  expect(accepted.status).toBe(200);
+  expect(stripe.creates).toHaveLength(1);
+  expect(stripe.creates[0]?.form.get("customer_email")).toBe("PROMO@EXAMPLE.ORG");
+  const quote = await checkoutQuote(owner);
+  const quoteBody = await quote.json();
+  expect(JSON.stringify(quoteBody)).not.toContain("VIP@example.com");
+  expect(JSON.stringify(quoteBody)).not.toContain("example.org");
+}, 30_000);
+
+it("rejects malformed coupon billing email patterns in CMS validation", async () => {
+  await expect(
+    commitDocument("coupon", "invalid-email-restriction", {
+      code: "INVALID-EMAIL-RESTRICTION",
+      status: "active",
+      discountType: "percent",
+      amount: 1000,
+      allowedBillingEmails: [{ email: "not-an-email" }],
+      published: false,
+    }),
+  ).rejects.toThrow("allowedBillingEmails");
+  expect(await getAs(context, { collection: "coupon", id: "invalid-email-restriction" })).toBe(
+    null,
+  );
 });
