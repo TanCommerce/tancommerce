@@ -1,14 +1,11 @@
 import { expect, it, vi } from "vite-plus/test";
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
-import { commitDocument, getStorage } from "@tanstack/cms-core/server";
+import { commitDocument } from "@tanstack/cms-core/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import {
-  calculateCheckoutTax,
-  loadPublishedTaxClassSlugs,
-  loadPublishedTaxRateCandidates,
-} from "tancommerce";
+import { calculateCheckoutTax } from "tancommerce";
 import type { TanCommerceOptions } from "tancommerce";
+import { createCmsCheckoutTaxResolver } from "../src/checkout-server.ts";
 import {
   addToCart,
   setCheckoutDestination,
@@ -20,6 +17,26 @@ import {
   origin,
   setCheckoutAdjustmentsResolver,
 } from "./checkout-host-fixture.ts";
+
+it("returns unavailable before resolving shipping when there is no trusted destination", async () => {
+  const resolveShippingAmount = vi.fn(() => 500);
+  const resolver = createCmsCheckoutTaxResolver({
+    priceBasis: "exclusive",
+    resolveDestination: () => null,
+    resolveShippingAmount,
+  });
+
+  const result = await resolver({
+    request: new Request(origin),
+    items: [],
+    currency: "USD",
+    subtotal: 0,
+    shippingTaxClass: { mode: "inherit", classOrder: [] },
+  });
+
+  expect(result).toBeNull();
+  expect(resolveShippingAmount).not.toHaveBeenCalled();
+});
 
 it("passes a host checkout tax resolver into the storefront CMS quote", async () => {
   setCheckoutAdjustmentsResolver(({ items, coupon, currency }) => {
@@ -113,51 +130,22 @@ it("calculates taxable shipping from published CMS rates through the starter hos
   });
 
   const resolver = vi.fn(
-    async ({
-      items,
-      coupon,
-      checkoutDestination,
-      shippingMethodId,
-      shippingMethodTaxStatus,
-      shippingTaxClass,
-    }: Parameters<
-      NonNullable<NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveAdjustments"]>
-    >[0]) => {
-      if (!checkoutDestination) {
-        return null;
-      }
-
-      const method = shippingMethodId
-        ? await (await getStorage()).getDocument("shipping_method", shippingMethodId)
-        : null;
-      if (shippingMethodId && (!method || method.deletedAt)) {
-        return null;
-      }
-      const shipping = method
-        ? z.object({ flatRateAmountMinor: z.int().nonnegative().safe() }).parse(method.doc)
-            .flatRateAmountMinor
-        : 0;
-      const taxBreakdown = calculateCheckoutTax({
-        items,
-        ...(coupon ? { coupon } : null),
-        taxClassSlugs: [...(await loadPublishedTaxClassSlugs())],
-        rates: await loadPublishedTaxRateCandidates(),
-        destination: checkoutDestination,
-        priceBasis: "exclusive",
-        shipping: {
-          amount: shipping,
-          taxClass: shippingMethodTaxStatus === "none" ? { mode: "none" } : shippingTaxClass,
-        },
-      });
-
-      return {
-        shipping,
-        discount: 0,
-        tax: taxBreakdown.taxAmount,
-        taxBreakdown,
-        ...(shippingMethodId ? { shippingMethodId } : null),
-      };
-    },
+    createCmsCheckoutTaxResolver({
+      priceBasis: "exclusive",
+      resolveDestination: ({ checkoutDestination }) => checkoutDestination ?? null,
+      resolveShippingAmount: async ({ shippingMethodId }, storage) => {
+        const method = shippingMethodId
+          ? await storage.getDocument("shipping_method", shippingMethodId)
+          : null;
+        if (shippingMethodId && (!method || method.deletedAt)) {
+          return null;
+        }
+        return method
+          ? z.object({ flatRateAmountMinor: z.int().nonnegative().safe() }).parse(method.doc)
+              .flatRateAmountMinor
+          : 0;
+      },
+    }),
   );
   setCheckoutAdjustmentsResolver(resolver);
 
@@ -215,6 +203,39 @@ it("calculates taxable shipping from published CMS rates through the starter hos
       checkoutDestination: destination,
       shippingMethodId: "ground",
       shippingMethodTaxStatus: "taxable",
+      shippingTaxClass: { mode: "inherit", classOrder: ["reduced-rate"] },
+    }),
+  );
+
+  await commitDocument("shipping_method", "ground", {
+    name: "Ground delivery",
+    zone: "united-states",
+    type: "flat",
+    taxStatus: "none",
+    flatRateAmountMinor: 500,
+    flatRateCurrency: "USD",
+    enabled: true,
+    published: false,
+  });
+  const untaxedShippingQuote = await cmsOperation("tancommerceGetCheckoutQuote", {}, cookie);
+  expect(untaxedShippingQuote.status).toBe(200);
+  expect(await untaxedShippingQuote.json()).toMatchObject({
+    result: {
+      adjustments: {
+        shipping: 500,
+        tax: 115,
+        taxBreakdown: {
+          shipping: { taxClass: null, amount: 500, taxAmount: 0, taxes: [] },
+          taxAmount: 115,
+        },
+      },
+      payableAmount: 2915,
+    },
+  });
+  expect(resolver).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      shippingMethodId: "ground",
+      shippingMethodTaxStatus: "none",
       shippingTaxClass: { mode: "inherit", classOrder: ["reduced-rate"] },
     }),
   );
