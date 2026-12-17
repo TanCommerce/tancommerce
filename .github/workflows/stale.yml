@@ -1,0 +1,63 @@
+name: Label inactive items
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+  issues:
+    types: [reopened, edited]
+  # zizmor: ignore[dangerous-triggers] Only metadata from the event is used and no PR code is checked out.
+  issue_comment:
+    types: [created]
+  # zizmor: ignore[dangerous-triggers] Only metadata from the event is used and no PR code is checked out.
+  pull_request_target:
+    types: [reopened, synchronize, edited]
+  pull_request_review:
+    types: [submitted]
+permissions: {}
+jobs:
+  label:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            try {
+              await github.rest.issues.getLabel({ owner, repo, name: 'stale' });
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.issues.createLabel({ owner, repo, name: 'stale', color: 'ededed', description: 'Inactive for 90 days' });
+            }
+            const before = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+            const inactive = [];
+            for await (const response of github.paginate.iterator(github.rest.issues.listForRepo, { owner, repo, state: 'open', sort: 'updated', direction: 'asc', per_page: 100 })) {
+              for (const item of response.data) {
+                if (item.updated_at >= before) break;
+                if (!item.labels.some(label => label.name === 'stale')) inactive.push(item.number);
+              }
+              if (response.data.some(item => item.updated_at >= before)) break;
+            }
+            for (const issue_number of inactive) {
+              const { data: current } = await github.rest.issues.get({ owner, repo, issue_number });
+              if (current.state === 'open' && current.updated_at < before) {
+                await github.rest.issues.addLabels({ owner, repo, issue_number, labels: ['stale'] });
+              }
+            }
+  clear:
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' && github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const item = context.payload.issue || context.payload.pull_request;
+            if (item?.labels?.some(label => label.name === 'stale')) {
+              await github.rest.issues.removeLabel({ ...context.repo, issue_number: item.number, name: 'stale' });
+            }
