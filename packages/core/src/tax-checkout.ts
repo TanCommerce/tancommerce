@@ -84,7 +84,8 @@ function sumSafeAmounts(values: ReadonlyArray<number>): number {
   return Number(sum);
 }
 
-function resolveShippingTaxClass(
+/** Resolve the shipping class from trusted cart items and store policy. */
+export function resolveCheckoutShippingTaxClass(
   items: ReadonlyArray<CheckoutTaxItem>,
   configuration: CheckoutShippingTaxClass,
 ): string | null {
@@ -217,7 +218,7 @@ export function calculateCheckoutTax(input: {
     };
   });
 
-  const shippingTaxClass = resolveShippingTaxClass(items, parsed.data.shipping.taxClass);
+  const shippingTaxClass = resolveCheckoutShippingTaxClass(items, parsed.data.shipping.taxClass);
   const shippingRates =
     shippingTaxClass === null
       ? []

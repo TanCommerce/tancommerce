@@ -17,6 +17,7 @@ import { resolveMarketplaceGovernance } from "./marketplace-governance.ts";
 import { calculateCoupon } from "./coupon.ts";
 import { freeShippingMethodRuleSchema, isFreeShippingAvailable } from "./shipping-free.ts";
 import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
+import { resolveCheckoutShippingTaxClass } from "./tax-checkout.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
 import { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
 import { loadShippingMethodsForZone } from "./shipping-methods.ts";
@@ -187,15 +188,29 @@ function validCheckoutTaxBreakdown(input: {
     discount: number;
     lineDiscounts: ReadonlyArray<{ variantId: string; amount: number }>;
   };
+  expectedShippingTaxClass?: string | null;
   shipping: number;
   tax: number;
 }): boolean {
-  const { taxBreakdown, items, subtotal, discount, coupon, shipping, tax } = input;
+  const {
+    taxBreakdown,
+    items,
+    subtotal,
+    discount,
+    coupon,
+    expectedShippingTaxClass,
+    shipping,
+    tax,
+  } = input;
   if (
     taxBreakdown.taxAmount !== tax ||
     taxBreakdown.lines.length !== items.length ||
     taxBreakdown.shipping.amount !== shipping ||
-    !validTaxAmounts(taxBreakdown.shipping, "exclusive")
+    !validTaxAmounts(taxBreakdown.shipping, "exclusive") ||
+    (expectedShippingTaxClass !== undefined &&
+      taxBreakdown.shipping.taxAmount > 0 &&
+      (expectedShippingTaxClass === null ||
+        taxBreakdown.shipping.taxClass !== expectedShippingTaxClass))
   ) {
     return false;
   }
@@ -468,6 +483,12 @@ export async function priceCheckoutCart(
   if (cart.shippingMethodId && parsed.data.shippingMethodId !== cart.shippingMethodId) {
     throw unavailableShippingSelection();
   }
+  const expectedShippingTaxClass =
+    !shippingTaxClassConfiguration ||
+    preselectedMethod?.taxStatus === "none" ||
+    (!preselectedMethod && parsed.data.shippingMethodId !== undefined)
+      ? undefined
+      : resolveCheckoutShippingTaxClass(adjustmentItems, shippingTaxClassConfiguration.policy);
   if (
     parsed.data.taxBreakdown &&
     !validCheckoutTaxBreakdown({
@@ -476,6 +497,7 @@ export async function priceCheckoutCart(
       subtotal,
       discount: parsed.data.discount,
       ...(coupon ? { coupon } : null),
+      ...(expectedShippingTaxClass !== undefined ? { expectedShippingTaxClass } : null),
       shipping: parsed.data.shipping,
       tax: parsed.data.tax,
     })
