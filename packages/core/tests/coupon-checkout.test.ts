@@ -1,4 +1,4 @@
-import { commitDocument, getAs, listAs, publicContext } from "@tanstack/cms-core/server";
+import { commitDocument, getAs, listAs, publicContext, saveAs } from "@tanstack/cms-core/server";
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -1675,7 +1675,7 @@ it("persists the same confirmed pricing snapshot for a verified alternate provid
   });
 }, 30_000);
 
-it("stacks compatible coupons in cart order and reserves each applied code", async () => {
+it("preserves coupon input order while applying WooCommerce independent tie-breaks", async () => {
   await writeVariant("sand", { priceCents: 10_000, inventory: 10 });
   await createCoupon("stack-first", {
     code: "STACK-FIRST",
@@ -1703,17 +1703,41 @@ it("stacks compatible coupons in cart order and reserves each applied code", asy
     .object({
       result: z.object({
         adjustments: z.object({ discount: z.number() }),
-        coupons: z.array(z.object({ code: z.string(), discount: z.number() })),
+        coupons: z.array(
+          z.object({
+            code: z.string(),
+            discount: z.number(),
+            calculationMode: z.enum(["independent", "sequential"]),
+            calculationPolicyRevision: z.number(),
+            calculationOrder: z.number(),
+          }),
+        ),
       }),
     })
     .parse(await quoteResponse.json()).result;
   expect(quote).toMatchObject({
     adjustments: { discount: 2000 },
     coupons: [
-      { code: "STACK-FIRST", discount: 1000 },
-      { code: "STACK-SECOND", discount: 1000 },
+      {
+        code: "STACK-FIRST",
+        discount: 1000,
+        calculationMode: "independent",
+        calculationPolicyRevision: 0,
+        calculationOrder: 1,
+      },
+      {
+        code: "STACK-SECOND",
+        discount: 1000,
+        calculationMode: "independent",
+        calculationPolicyRevision: 0,
+        calculationOrder: 0,
+      },
     ],
   });
+  expect(resolveAdjustment.mock.calls.at(-1)?.[0].coupons?.map(({ code }) => code)).toEqual([
+    "STACK-FIRST",
+    "STACK-SECOND",
+  ]);
 
   const duplicate = await op("tancommerceApplyCoupon", {
     token: owner,
@@ -1733,8 +1757,8 @@ it("stacks compatible coupons in cart order and reserves each applied code", asy
     couponCodes: ["STACK-FIRST", "STACK-SECOND"],
   });
   expect(readReservation(reservation?.doc).quote.coupons).toMatchObject([
-    { code: "STACK-FIRST", discount: 1000, freeShipping: false },
-    { code: "STACK-SECOND", discount: 1000, freeShipping: false },
+    { code: "STACK-FIRST", discount: 1000, freeShipping: false, calculationOrder: 1 },
+    { code: "STACK-SECOND", discount: 1000, freeShipping: false, calculationOrder: 0 },
   ]);
 
   const consumedCoupon = await op("tancommerceApplyCoupon", {
@@ -1743,6 +1767,291 @@ it("stacks compatible coupons in cart order and reserves each applied code", asy
     input: { code: "STACK-SECOND" },
   });
   expect(consumedCoupon.status).toBe(409);
+}, 30_000);
+
+it("calculates same-priority coupons in shopper order when sequential discounts are enabled", async () => {
+  await commitDocument("store_settings", "coupon-calculation", {
+    key: "coupon_calculation",
+    valueJson: "sequential",
+    published: false,
+  });
+  const publicSetting = await getAs(publicContext(), {
+    collection: "store_settings",
+    id: "coupon-calculation",
+  });
+  expect(publicSetting?.doc.valueJson).toBeUndefined();
+  await expect(
+    saveAs(publicContext(), {
+      collection: "store_settings",
+      id: "public-coupon-calculation",
+      doc: { key: "coupon_calculation", valueJson: "independent" },
+    }),
+  ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  await writeVariant("sand", { priceCents: 10_000, inventory: 10 });
+  await createCoupon("sequential-first", {
+    code: "SEQUENTIAL-FIRST",
+    discountType: "percent",
+    amount: 2000,
+  });
+  await createCoupon("sequential-second", {
+    code: "SEQUENTIAL-SECOND",
+    discountType: "percent",
+    amount: 1000,
+  });
+  await setItem(owner, "sand", 1);
+  await applyCoupon("SEQUENTIAL-FIRST");
+  await applyCoupon("SEQUENTIAL-SECOND");
+
+  const quoteResponse = await checkoutQuote(owner);
+  expect(quoteResponse.status).toBe(200);
+  const quote = z
+    .object({
+      result: z.object({
+        adjustments: z.object({ discount: z.number() }),
+        coupons: z.array(
+          z.object({
+            code: z.string(),
+            discount: z.number(),
+            calculationMode: z.enum(["independent", "sequential"]),
+            calculationPolicyRevision: z.number(),
+            calculationOrder: z.number(),
+          }),
+        ),
+      }),
+    })
+    .parse(await quoteResponse.json()).result;
+  expect(quote.adjustments.discount).toBe(2800);
+  expect(quote.coupons).toMatchObject([
+    {
+      code: "SEQUENTIAL-FIRST",
+      discount: 2000,
+      calculationMode: "sequential",
+      calculationPolicyRevision: 1,
+      calculationOrder: 0,
+    },
+    {
+      code: "SEQUENTIAL-SECOND",
+      discount: 800,
+      calculationMode: "sequential",
+      calculationPolicyRevision: 1,
+      calculationOrder: 1,
+    },
+  ]);
+
+  const confirmed = await confirm(owner, await getQuoteVersion(owner), crypto.randomUUID());
+  expect(confirmed.status).toBe(200);
+  const checkoutId = z
+    .object({ result: z.object({ id: z.string() }) })
+    .parse(await confirmed.json()).result.id;
+  const reservation = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
+  expect(readReservation(reservation?.doc).quote.coupons).toMatchObject([
+    {
+      code: "SEQUENTIAL-FIRST",
+      discount: 2000,
+      calculationMode: "sequential",
+      calculationPolicyRevision: 1,
+      calculationOrder: 0,
+    },
+    {
+      code: "SEQUENTIAL-SECOND",
+      discount: 800,
+      calculationMode: "sequential",
+      calculationPolicyRevision: 1,
+      calculationOrder: 1,
+    },
+  ]);
+}, 30_000);
+
+it("orders different coupon types by WooCommerce priority", async () => {
+  await writeVariant("sand", { priceCents: 10_000, inventory: 10 });
+  await createCoupon("type-priority-percent", {
+    code: "TYPE-PRIORITY-PERCENT",
+    discountType: "percent",
+    amount: 1000,
+  });
+  await createCoupon("type-priority-fixed-product", {
+    code: "TYPE-PRIORITY-FIXED-PRODUCT",
+    discountType: "fixed_product",
+    amount: 500,
+    currency: "USD",
+  });
+  await setItem(owner, "sand", 1);
+  await applyCoupon("TYPE-PRIORITY-PERCENT");
+  await applyCoupon("TYPE-PRIORITY-FIXED-PRODUCT");
+
+  const quoteResponse = await checkoutQuote(owner);
+  expect(quoteResponse.status).toBe(200);
+  const quote = z
+    .object({
+      result: z.object({
+        adjustments: z.object({ discount: z.number() }),
+        coupons: z.array(
+          z.object({
+            code: z.string(),
+            discount: z.number(),
+            calculationOrder: z.number(),
+          }),
+        ),
+      }),
+    })
+    .parse(await quoteResponse.json()).result;
+  expect(quote.adjustments.discount).toBe(1500);
+  expect(quote.coupons).toMatchObject([
+    { code: "TYPE-PRIORITY-PERCENT", discount: 1000, calculationOrder: 1 },
+    { code: "TYPE-PRIORITY-FIXED-PRODUCT", discount: 500, calculationOrder: 0 },
+  ]);
+  expect(resolveAdjustment.mock.calls.at(-1)?.[0].coupons?.map(({ code }) => code)).toEqual([
+    "TYPE-PRIORITY-PERCENT",
+    "TYPE-PRIORITY-FIXED-PRODUCT",
+  ]);
+}, 30_000);
+
+it("uses amount as the independent same-type coupon tie-break", async () => {
+  await writeVariant("sand", { priceCents: 10_000, inventory: 10 });
+  await createCoupon("amount-first-large", {
+    code: "AMOUNT-FIRST-LARGE",
+    discountType: "percent",
+    amount: 2000,
+  });
+  await createCoupon("amount-second-small", {
+    code: "AMOUNT-SECOND-SMALL",
+    discountType: "percent",
+    amount: 1000,
+  });
+  await setItem(owner, "sand", 1);
+  await applyCoupon("AMOUNT-FIRST-LARGE");
+  await applyCoupon("AMOUNT-SECOND-SMALL");
+
+  const quoteResponse = await checkoutQuote(owner);
+  expect(quoteResponse.status).toBe(200);
+  const quote = z
+    .object({
+      result: z.object({
+        adjustments: z.object({ discount: z.number() }),
+        coupons: z.array(
+          z.object({ code: z.string(), discount: z.number(), calculationOrder: z.number() }),
+        ),
+      }),
+    })
+    .parse(await quoteResponse.json()).result;
+  expect(quote.adjustments.discount).toBe(3000);
+  expect(quote.coupons).toMatchObject([
+    { code: "AMOUNT-FIRST-LARGE", discount: 2000, calculationOrder: 1 },
+    { code: "AMOUNT-SECOND-SMALL", discount: 1000, calculationOrder: 0 },
+  ]);
+}, 30_000);
+
+it("prioritizes item limits ahead of application order in sequential mode", async () => {
+  await commitDocument("store_settings", "coupon-calculation", {
+    key: "coupon_calculation",
+    valueJson: "sequential",
+    published: false,
+  });
+  await writeVariant("sand", { priceCents: 10_000, inventory: 10 });
+  await createCoupon("item-limit-first-wide", {
+    code: "ITEM-LIMIT-FIRST-WIDE",
+    discountType: "percent",
+    amount: 2000,
+    limitUsageToItems: 2,
+  });
+  await createCoupon("item-limit-second-narrow", {
+    code: "ITEM-LIMIT-SECOND-NARROW",
+    discountType: "percent",
+    amount: 1000,
+    limitUsageToItems: 1,
+  });
+  await setItem(owner, "sand", 2);
+  await applyCoupon("ITEM-LIMIT-FIRST-WIDE");
+  await applyCoupon("ITEM-LIMIT-SECOND-NARROW");
+
+  const quoteResponse = await checkoutQuote(owner);
+  expect(quoteResponse.status).toBe(200);
+  const quote = z
+    .object({
+      result: z.object({
+        adjustments: z.object({ discount: z.number() }),
+        coupons: z.array(
+          z.object({
+            code: z.string(),
+            discount: z.number(),
+            calculationMode: z.enum(["independent", "sequential"]),
+            calculationOrder: z.number(),
+          }),
+        ),
+      }),
+    })
+    .parse(await quoteResponse.json()).result;
+  expect(quote.adjustments.discount).toBe(4800);
+  expect(quote.coupons).toMatchObject([
+    {
+      code: "ITEM-LIMIT-FIRST-WIDE",
+      discount: 3800,
+      calculationMode: "sequential",
+      calculationOrder: 1,
+    },
+    {
+      code: "ITEM-LIMIT-SECOND-NARROW",
+      discount: 1000,
+      calculationMode: "sequential",
+      calculationOrder: 0,
+    },
+  ]);
+}, 30_000);
+
+it("rejects unsupported coupon calculation modes", async () => {
+  await expect(
+    commitDocument("store_settings", "coupon-calculation", {
+      key: "coupon_calculation",
+      valueJson: "in-the-future",
+      published: false,
+    }),
+  ).rejects.toThrow();
+  expect(await getAs(context, { collection: "store_settings", id: "coupon-calculation" })).toBe(
+    null,
+  );
+});
+
+it("invalidates a reviewed quote when coupon calculation policy changes without changing its total", async () => {
+  await commitDocument("store_settings", "coupon-calculation", {
+    key: "coupon_calculation",
+    valueJson: "sequential",
+    published: false,
+  });
+  await writeVariant("sand", { priceCents: 10_000, inventory: 10 });
+  await createCoupon("z-fixed-coupon", {
+    code: "Z-FIXED-COUPON",
+    discountType: "fixed_product",
+    amount: 500,
+    currency: "USD",
+  });
+  await createCoupon("a-fixed-coupon", {
+    code: "A-FIXED-COUPON",
+    discountType: "fixed_product",
+    amount: 500,
+    currency: "USD",
+  });
+  await setItem(owner, "sand", 1);
+  await applyCoupon("Z-FIXED-COUPON");
+  await applyCoupon("A-FIXED-COUPON");
+  const reviewedVersion = await getQuoteVersion(owner);
+
+  const setting = await getAs(context, {
+    collection: "store_settings",
+    id: "coupon-calculation",
+  });
+  const settingRevision = z.number().int().positive().parse(setting?.doc._revision);
+  await commitDocument(
+    "store_settings",
+    "coupon-calculation",
+    { key: "coupon_calculation", valueJson: "independent", published: false },
+    { expectedRevision: settingRevision },
+  );
+
+  const staleConfirmation = await confirm(owner, reviewedVersion, crypto.randomUUID());
+  expect(staleConfirmation.status).toBe(409);
+  const currentVersion = await getQuoteVersion(owner);
+  expect(currentVersion).not.toBe(reviewedVersion);
+  expect((await confirm(owner, currentVersion, crypto.randomUUID())).status).toBe(200);
 }, 30_000);
 
 it("replaces prior coupons with an individual-use coupon and rejects later stacking", async () => {

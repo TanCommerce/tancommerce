@@ -1091,7 +1091,7 @@ export const storeSettingsCollection = defineCollection({
       name: "valueJson",
       label: "Value JSON",
       description:
-        "For weight_unit, use kg, g, lbs, or oz. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>.",
+        "For weight_unit, use kg, g, lbs, or oz. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential.",
       type: "textarea",
       required: true,
       access: staffOnlyFieldAccess,
@@ -1104,6 +1104,9 @@ export const storeSettingsCollection = defineCollection({
           !storeShippingTaxClassValueSchema.safeParse(value).success
         ) {
           return "Choose inherit, standard, or class:<published tax-class slug>.";
+        }
+        if (doc.key === "coupon_calculation" && value !== "independent" && value !== "sequential") {
+          return "Choose independent or sequential coupon calculations.";
         }
       },
     },
