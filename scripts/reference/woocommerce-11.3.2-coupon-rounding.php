@@ -89,6 +89,19 @@ class DiscountFixture extends WC_Discounts {
         return $this->discountsInInputOrder($items);
     }
 
+    public function applyFixedProductToEligibleItems(
+        array $items,
+        CouponFixture $coupon,
+        array $eligibleKeys
+    ): array {
+        $this->initialize($items, $coupon);
+        // WooCommerce selects coupon-eligible products before its fixed-product calculation.
+        // This harness isolates that calculation and receives the selected keys explicitly.
+        $eligibleItems = array_intersect_key($this->items, array_fill_keys($eligibleKeys, true));
+        $this->apply_coupon_fixed_product($coupon, $eligibleItems);
+        return $this->discountsInInputOrder($items);
+    }
+
     public function applyFixedThenPercent(
         array $items,
         CouponFixture $fixedCoupon,
@@ -141,6 +154,10 @@ $fixedCartLines = [
     'slate' => item('slate', 6000, 1),
     'third' => item('third', 10_000, 1),
 ];
+$includedProductLines = [
+    'mug' => item('mug', 2000, 3),
+    'plate' => item('plate', 3000, 1),
+];
 
 $sequential = new DiscountFixture();
 $sequentialAmounts = $sequential->applyFixedThenPercent(
@@ -156,6 +173,12 @@ $result = [
     'ten percent coupon limited to two items' => percentCase($itemLimitLines, 10, 2),
     'five-dollar fixed-product coupon limited to two items' =>
         (new DiscountFixture())->applyFixedProduct($itemLimitLines, new CouponFixture('FIXED', 5, 2)),
+    'ten-dollar fixed-product coupon on three included items' =>
+        (new DiscountFixture())->applyFixedProductToEligibleItems(
+            $includedProductLines,
+            new CouponFixture('FIXED', 10),
+            ['mug']
+        ),
     'one-cent fixed-product then sequential 50 percent limited to two units' => $sequentialAmounts,
     'ten-dollar fixed-cart coupon with descending unit prices' =>
         (new DiscountFixture())->applyFixedCart($fixedCartLines, new CouponFixture('CART', 10)),
