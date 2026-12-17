@@ -1,5 +1,27 @@
 # tancommerce
 
+## 0.1.0-alpha.12
+
+### Minor Changes
+
+- 5f3c242: Add a private store setting to enable or disable coupon codes.
+- b767463: Support private WooCommerce-compatible allowed billing emails on coupons and reject mismatches before hosted checkout starts.
+- 3eb719a: Add configured fixed-cost local pickup methods to checkout quotes.
+- 710351b: Include eligible free-shipping methods in server-priced checkout quote discovery.
+- 50a6bef: Load the store shipping-tax class policy from private CMS settings and pass it to checkout pricing with quote invalidation when that policy changes.
+- 449f8c3: Support WooCommerce-compatible item limits for percentage and fixed-product coupons.
+- 6539e02: Support private shipping-method tax status in trusted checkout pricing.
+- da234d0: Support private independent and sequential coupon calculation policies with WooCommerce-compatible ordering.
+- 12ef781: Reject checkout tax breakdowns that charge shipping tax under a class different from the server-resolved store policy or when no inherited class applies.
+
+### Patch Changes
+
+- f10a51e: Support continent-based shipping zone locations using the WooCommerce 11.3.2 country mapping.
+- c3e66f9: Apply the upstream CMS content theme fix while it is under review.
+- 4d3967d: Support ordered coupon stacking and WooCommerce-style individual-use coupons.
+- 6ca6506: Support private product weights and flat-rate weight formulas.
+- 4be990d: Match WooCommerce 11.3.2 percentage coupon remainder rounding and price-ordered discount allocation.
+
 ## 0.1.0-alpha.11
 
 ### Patch Changes
