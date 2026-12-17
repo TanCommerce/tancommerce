@@ -21,6 +21,8 @@ import { isCanonicalTaxClass } from "./tax-class.ts";
 import { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
 import { loadShippingMethodsForZone } from "./shipping-methods.ts";
 import { loadStoreWeightUnit } from "./shipping-weight.ts";
+import { loadStoreShippingTaxClassPolicy } from "./shipping-tax-class.server.ts";
+import type { CheckoutShippingTaxClass } from "./shipping-tax-class.ts";
 import {
   calculateFlatRateShippingAmount,
   flatRateShippingClassSettingsSchema,
@@ -296,6 +298,9 @@ export async function priceCheckoutCart(
     cart.items.map(({ variantId, quantity }) => loadCatalogSelection(variantId, quantity)),
   );
   const weightUnit = await loadStoreWeightUnit(transaction);
+  const shippingTaxClassConfiguration = resolveAdjustments
+    ? await loadStoreShippingTaxClassPolicy(transaction)
+    : undefined;
   const customTaxClasses = new Set(
     selections.map(({ taxProfile }) => taxProfile.taxClass).filter((taxClass) => taxClass !== ""),
   );
@@ -436,6 +441,9 @@ export async function priceCheckoutCart(
         ...(cart.checkoutDestination ? { checkoutDestination: cart.checkoutDestination } : null),
         ...(cart.shippingMethodId ? { shippingMethodId: cart.shippingMethodId } : null),
         ...(preselectedMethod ? { shippingMethodTaxStatus: preselectedMethod.taxStatus } : null),
+        shippingTaxClass:
+          shippingTaxClassConfiguration?.policy ??
+          ({ mode: "inherit", classOrder: [] } satisfies CheckoutShippingTaxClass),
         ...(coupon ? { coupon } : null),
       })
     : {
@@ -799,6 +807,7 @@ export async function priceCheckoutCart(
         payableAmount,
         ...(freeShippingThreshold ? [freeShippingThreshold] : []),
         ...(shippingMethodRevision ? [shippingMethodRevision] : []),
+        ...(shippingTaxClassConfiguration ? [shippingTaxClassConfiguration.version] : []),
         shippingMethods,
         unsupportedShippingMethodCount,
         ...(coupon ? [coupon, selections.map(({ productCategoryIds }) => productCategoryIds)] : []),

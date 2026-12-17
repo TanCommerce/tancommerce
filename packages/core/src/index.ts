@@ -477,6 +477,12 @@ export type {
 export { matchShippingTaxRates, matchTaxRates } from "./tax-rates.ts";
 export { loadPublishedTaxRateCandidates } from "./tax-rates.server.ts";
 export { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
+export {
+  loadStoreShippingTaxClassPolicy,
+  STORE_SHIPPING_TAX_CLASS_SETTING_ID,
+  STORE_SHIPPING_TAX_CLASS_SETTING_KEY,
+} from "./shipping-tax-class.server.ts";
+export type { StoreShippingTaxClassPolicy } from "./shipping-tax-class.server.ts";
 export type { ShippingZoneCandidate, ShippingZoneDestination } from "./shipping-zones.ts";
 export type { ShippingZoneLocation } from "./shipping-zone-schema.ts";
 export { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";

@@ -137,10 +137,51 @@ it("keeps class management staff-only and rejects invalid or duplicate class slu
     commitDocument("tax_class", "invalid", { name: "Invalid", slug: "Reduced Rate" }),
   ).rejects.toThrow();
   await expect(
+    commitDocument("tax_class", "reserved-standard", { name: "Standard", slug: "standard" }),
+  ).rejects.toThrow();
+  await expect(
     commitDocument("tax_class", "duplicate", {
       name: "Duplicate",
       slug: "reduced-rate",
     }),
   ).rejects.toThrow();
+  await expect(
+    commitDocument("tax_class", "invalid-order", {
+      name: "Invalid order",
+      slug: "invalid-order",
+      order: -1,
+    }),
+  ).rejects.toThrow();
+  await commitDocument("store_settings", "shipping-tax-class", {
+    key: "shipping_tax_class",
+    valueJson: "inherit",
+    published: false,
+  });
+  const publicSetting = await getAs(publicContext(), {
+    collection: "store_settings",
+    id: "shipping-tax-class",
+  });
+  expect(publicSetting?.doc.valueJson).toBeUndefined();
+  await expect(
+    commitDocument("store_settings", "invalid-shipping-tax-class", {
+      key: "shipping_tax_class",
+      valueJson: "Not A Slug",
+      published: false,
+    }),
+  ).rejects.toThrow();
+  await expect(
+    commitDocument("store_settings", "global-no-tax", {
+      key: "shipping_tax_class",
+      valueJson: "none",
+      published: false,
+    }),
+  ).rejects.toThrow();
+  await expect(
+    saveAs(publicContext(), {
+      collection: "store_settings",
+      id: "public-shipping-tax-class",
+      doc: { key: "shipping_tax_class", valueJson: "none" },
+    }),
+  ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   expect(taxClassCollection.access?.publish).toContain("admin");
 }, 30_000);

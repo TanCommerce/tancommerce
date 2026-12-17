@@ -2,6 +2,7 @@
 
 import type { TaxPriceBasis } from "./tax.ts";
 import type { StoreWeightUnit } from "./weight-unit.ts";
+import type { CheckoutShippingTaxClass } from "./shipping-tax-class.ts";
 
 export type ProductType = "simple" | "variable" | "subscription" | "digital" | "bundle" | "grouped";
 
@@ -416,6 +417,8 @@ export type StripeCheckoutOptions = {
     shippingMethodId?: string;
     /** Tax status from the private selected method record. Older methods default to taxable. */
     shippingMethodTaxStatus?: "taxable" | "none";
+    /** Server-loaded store policy for shipping tax. Method-level `none` still takes precedence. */
+    shippingTaxClass: CheckoutShippingTaxClass;
     /** Present only after core has validated the coupon against current server rules. */
     coupon?: Readonly<CheckoutCoupon>;
   }) => CheckoutAdjustmentResolution | null | Promise<CheckoutAdjustmentResolution | null>;

@@ -2,9 +2,10 @@ import { defineCollection } from "@tanstack/cms-core/definition";
 import type { FieldAccess } from "@tanstack/cms-core/definition";
 import { safeExternalUrl } from "../external-product.ts";
 import { isValidCouponCode, normalizeCouponCode } from "../coupon-code.ts";
-import { isCanonicalTaxClass } from "../tax-class.ts";
+import { isAdditionalTaxClassSlug } from "../tax-class.ts";
 import { shippingZoneConfigurationSchema } from "../shipping-zone-schema.ts";
 import { storeWeightUnitSchema } from "../weight-unit.ts";
+import { storeShippingTaxClassValueSchema } from "../shipping-tax-class.ts";
 import { flatRateShippingClassSettingsSchema } from "../shipping-class-cost.ts";
 import { isSupportedShippingCostExpression } from "../shipping-cost-expression.ts";
 import {
@@ -47,7 +48,7 @@ function validateOptionalWeight(value: unknown) {
 }
 
 function validateTaxClass(value: unknown) {
-  if (!isCanonicalTaxClass(value)) {
+  if (value !== "" && !isAdditionalTaxClassSlug(value)) {
     return "Enter an empty standard class or a lowercase tax-class slug.";
   }
 }
@@ -988,8 +989,22 @@ export const taxClassCollection = defineCollection({
       unique: true,
       access: staffOnlyFieldAccess,
       validate(value) {
-        if (typeof value !== "string" || !/^[a-z0-9][a-z0-9_-]*$/.test(value)) {
+        if (!isAdditionalTaxClassSlug(value)) {
           return "Enter a unique lowercase slug. The standard class is reserved.";
+        }
+      },
+    },
+    {
+      name: "order",
+      label: "Shipping tax-class priority",
+      description:
+        "Lower values are considered first when shipping tax is inherited from mixed-class carts.",
+      type: "number",
+      defaultValue: 0,
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+          return "Enter a non-negative whole-number tax-class priority.";
         }
       },
     },
@@ -1012,13 +1027,20 @@ export const storeSettingsCollection = defineCollection({
     {
       name: "valueJson",
       label: "Value JSON",
-      description: "For key weight_unit, use kg, g, lbs, or oz. Missing settings default to lbs.",
+      description:
+        "For weight_unit, use kg, g, lbs, or oz. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>.",
       type: "textarea",
       required: true,
       access: staffOnlyFieldAccess,
       validate(value, { doc }) {
         if (doc.key === "weight_unit" && !storeWeightUnitSchema.safeParse(value).success) {
           return "Choose kg, g, lbs, or oz for the store weight unit.";
+        }
+        if (
+          doc.key === "shipping_tax_class" &&
+          !storeShippingTaxClassValueSchema.safeParse(value).success
+        ) {
+          return "Choose inherit, standard, or class:<published tax-class slug>.";
         }
       },
     },
