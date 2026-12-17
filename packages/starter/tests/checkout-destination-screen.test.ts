@@ -131,6 +131,18 @@ it("saves a shopper-selected configured flat rate and keeps payment blocked unti
   expect(payment).toHaveProperty("disabled", true);
 });
 
+it("renders an eligible free-shipping choice from checkout quote data", async () => {
+  await renderCheckout(true, {
+    ...checkoutReview(true),
+    shippingMethodSelectionEnabled: true,
+    shippingMethods: [{ id: "free", name: "Free delivery", amount: 0, currency: "USD" }],
+    shippingMethodRequired: true,
+  });
+
+  const freeShippingOption = screen.getByRole("radio", { name: /Free delivery/ });
+  expect(freeShippingOption.closest("label")?.textContent).toContain("$0.00");
+});
+
 it("lets the shopper clear a shipping method that became unavailable", async () => {
   saveDestination.mockResolvedValue({ updated: true });
   await renderCheckout(true, { shippingMethodUnavailable: true });

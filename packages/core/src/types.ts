@@ -453,7 +453,7 @@ export type CheckoutQuote = {
   payableAmount: number;
   /** True until the shopper chooses an enabled method in the matched zone. */
   shippingMethodRequired?: boolean;
-  /** Flat-rate choices repriced for this cart and matched destination. */
+  /** Eligible flat-rate and free-shipping choices for this cart and matched destination. */
   shippingMethods?: Array<{ id: string; name: string; amount: number; currency: string }>;
   /** Enabled methods that need host-specific selection or pricing behavior. */
   unsupportedShippingMethodCount?: number;
