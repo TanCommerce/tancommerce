@@ -4,10 +4,12 @@ import { z } from "zod";
 import type { RegisteredOpInput } from "@tanstack/cms-core";
 import { useLiveQuery } from "@tanstack/react-db";
 import { formatMoney } from "tancommerce/money";
+import type { Money } from "tancommerce/money";
 import { Button } from "./components/ui/button.tsx";
 import { ProductImage } from "./product-image.tsx";
 import { cartSchema, createPrivateCartCollection } from "./cart-collection.ts";
 import { loadCartProducts } from "./cart-products.functions.ts";
+import { SalePrice } from "./sale-price.tsx";
 import {
   Sheet,
   SheetContent,
@@ -23,7 +25,7 @@ type Product = {
   id: string;
   title: string;
   image: string | null;
-  variants?: Array<{ id: string }>;
+  variants?: Array<{ id: string; price?: Money; regularPrice?: Money }>;
 };
 
 export function CartDrawer({ products }: { products: Array<Product> }) {
@@ -129,6 +131,15 @@ export function CartDrawer({ products }: { products: Array<Product> }) {
               const product =
                 cartProducts.find((entry) => entry.id === item.productId) ??
                 products.find((entry) => entry.id === item.productId);
+              const variant = product?.variants?.find((entry) => entry.id === item.variantId);
+              const salePriceMatchesCart = variant?.price?.amount === item.unitAmount;
+              const totalRegularPrice =
+                salePriceMatchesCart && variant?.regularPrice
+                  ? {
+                      currency: item.currency,
+                      amount: variant.regularPrice.amount * item.quantity,
+                    }
+                  : undefined;
               return (
                 <div key={item.variantId} className="flex gap-3 border-b border-border pb-4">
                   {product?.image && (
@@ -141,12 +152,13 @@ export function CartDrawer({ products }: { products: Array<Product> }) {
                   )}
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <strong>{product?.title ?? item.variantId}</strong>
-                    <span>
-                      {formatMoney({
+                    <SalePrice
+                      price={{
                         amount: item.unitAmount * item.quantity,
                         currency: item.currency,
-                      })}
-                    </span>
+                      }}
+                      regularPrice={totalRegularPrice}
+                    />
                     <div className="flex items-center gap-2">
                       <Button
                         variant="outline"

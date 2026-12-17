@@ -1,6 +1,5 @@
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
-import { formatMoney } from "tancommerce/money";
 import heroImage from "../assets/ceramics-hero.jpg";
 import mugImage from "../assets/stoneware-mug.jpg";
 import { CartAction } from "./cart-actions.tsx";
@@ -10,6 +9,7 @@ import { DemoBanner } from "../demo-banner.tsx";
 import { CatalogSearch } from "../catalog-search.tsx";
 import { CatalogPagination, CatalogReset } from "../catalog-pagination.tsx";
 import { ExternalProductAction } from "../external-product-action.tsx";
+import { SalePrice } from "../sale-price.tsx";
 import { GroupedProductOptions } from "../grouped-product-options.tsx";
 import { catalogSearchSchema, readCatalogView } from "../catalog-view.ts";
 import { Badge } from "../components/ui/badge.tsx";
@@ -169,7 +169,12 @@ function Catalog() {
                             <li key={variant.id}>
                               <div className="shop-variant-detail">
                                 <span>{variant.sku}</span>
-                                <strong>{formatMoney(variant.price)}</strong>
+                                <strong>
+                                  <SalePrice
+                                    price={variant.price}
+                                    regularPrice={variant.regularPrice}
+                                  />
+                                </strong>
                               </div>
                               <div className="shop-variant-action">
                                 <Badge variant={variant.inStock ? "secondary" : "outline"}>

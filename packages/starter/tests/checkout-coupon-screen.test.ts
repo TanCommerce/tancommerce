@@ -112,7 +112,8 @@ it("lists stacked coupons in order and removes only the selected code", async ()
         variantId: "mug-sand",
         quantity: 2,
         unitAmount: 2300,
-        lineSubtotal: 4600,
+        lineSubtotal: 4140,
+        regularUnitAmount: 2500,
         title: "Stoneware Mug",
         image: null,
       },
@@ -156,6 +157,9 @@ it("lists stacked coupons in order and removes only the selected code", async ()
     }),
   );
 
+  expect(screen.getByText("$50.00").tagName).toBe("DEL");
+  expect(screen.getAllByText("$46.00").some((element) => element.tagName === "INS")).toBe(true);
+  expect(screen.getByText(/After coupons \$41\.40/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Remove FIRST10" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Remove SECOND10" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Remove FIRST10" }));

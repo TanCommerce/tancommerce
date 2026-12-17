@@ -23,6 +23,7 @@ import {
 } from "../checkout-host.ts";
 import { CartAction } from "./cart-actions.tsx";
 import { ProductImage } from "../product-image.tsx";
+import { SalePrice } from "../sale-price.tsx";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "../components/ui/field.tsx";
 import { Input } from "../components/ui/input.tsx";
 import type { CompatibleCatalogApi } from "../catalog-api.ts";
@@ -216,7 +217,16 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
   const productDetails = new Map(
     products.flatMap((product) =>
       product.variants.map(
-        (variant) => [variant.id, { title: product.title, image: product.image }] as const,
+        (variant) =>
+          [
+            variant.id,
+            {
+              title: product.title,
+              image: product.image,
+              price: variant.price,
+              regularPrice: variant.regularPrice,
+            },
+          ] as const,
       ),
     ),
   );
@@ -234,6 +244,12 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       ...item,
       title: productDetails.get(item.variantId)?.title ?? item.variantId,
       image: productDetails.get(item.variantId)?.image ?? null,
+      ...(productDetails.get(item.variantId)?.price?.amount === item.unitAmount &&
+      productDetails.get(item.variantId)?.regularPrice
+        ? {
+            regularUnitAmount: productDetails.get(item.variantId)?.regularPrice?.amount,
+          }
+        : null),
     })),
   };
 });
@@ -531,8 +547,28 @@ function Checkout() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap justify-between gap-2">
                         <strong>{item.title}</strong>
-                        <strong>{money(item.lineSubtotal)}</strong>
+                        <strong>
+                          <SalePrice
+                            price={{
+                              amount: item.unitAmount * item.quantity,
+                              currency: review.currency,
+                            }}
+                            regularPrice={
+                              typeof item.regularUnitAmount === "number"
+                                ? {
+                                    amount: item.regularUnitAmount * item.quantity,
+                                    currency: review.currency,
+                                  }
+                                : undefined
+                            }
+                          />
+                        </strong>
                       </div>
+                      {item.lineSubtotal !== item.unitAmount * item.quantity && (
+                        <p className="text-sm text-muted-foreground">
+                          After coupons {money(item.lineSubtotal)}
+                        </p>
+                      )}
                       <p className="text-sm text-muted-foreground">
                         {money(item.unitAmount)} each · {item.variantId}
                       </p>
