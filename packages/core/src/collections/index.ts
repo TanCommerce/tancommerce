@@ -690,6 +690,36 @@ export const couponCollection = defineCollection({
       access: staffOnlyFieldAccess,
     },
     {
+      name: "variantRestrictions",
+      label: "Product Variant Restrictions",
+      type: "group",
+      access: staffOnlyFieldAccess,
+      fields: [
+        {
+          name: "includedVariantIds",
+          label: "Included Product Variants",
+          description:
+            "Specific variants that qualify. A product target still includes all its variants.",
+          type: "relation",
+          collection: "product_variant",
+          many: true,
+          required: false,
+          access: staffOnlyFieldAccess,
+        },
+        {
+          name: "excludedVariantIds",
+          label: "Excluded Product Variants",
+          description:
+            "Specific variants excluded from product discounts or fixed-cart eligibility.",
+          type: "relation",
+          collection: "product_variant",
+          many: true,
+          required: false,
+          access: staffOnlyFieldAccess,
+        },
+      ],
+    },
+    {
       name: "includedCategoryIds",
       label: "Included Categories",
       type: "relation",
