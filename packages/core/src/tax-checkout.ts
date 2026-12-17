@@ -51,6 +51,14 @@ const checkoutTaxInputSchema = z.strictObject({
     postcode: z.string().optional(),
     city: z.string().optional(),
   }),
+  baseDestination: z
+    .object({
+      country: z.string(),
+      region: z.string().optional(),
+      postcode: z.string().optional(),
+      city: z.string().optional(),
+    })
+    .optional(),
   priceBasis: z.enum(["exclusive", "inclusive"]),
   shipping: z.strictObject({
     amount: z.int().nonnegative().safe(),
@@ -115,7 +123,10 @@ export function resolveCheckoutShippingTaxClass(
  * Compose line-level checkout tax from trusted, server-derived cart data.
  * The host supplies the tax destination, published rate candidates, shipping amount, and
  * shipping-class policy. Product prices can be tax-inclusive or tax-exclusive. Shipping amounts
- * are tax-exclusive. This helper does not select an address or configure store policy.
+ * are tax-exclusive. For inclusive prices, `baseDestination` identifies the location whose tax is
+ * already included in the catalog amount. When provided, the amount is recalculated by removing
+ * base tax before applying destination tax. This helper does not select an address or configure
+ * store policy.
  */
 export function calculateCheckoutTax(input: {
   items: ReadonlyArray<CheckoutTaxItem>;
@@ -127,6 +138,7 @@ export function calculateCheckoutTax(input: {
   taxClassSlugs: ReadonlyArray<string>;
   rates: ReadonlyArray<TaxRateCandidate>;
   destination: TaxDestination;
+  baseDestination?: TaxDestination;
   priceBasis: TaxPriceBasis;
   shipping: { amount: number; taxClass: CheckoutShippingTaxClass };
 }): CheckoutTaxCalculation {
@@ -184,6 +196,13 @@ export function calculateCheckoutTax(input: {
     destination: parsed.data.destination,
     taxClass: "",
   });
+  if (parsed.data.priceBasis === "inclusive" && parsed.data.baseDestination) {
+    matchTaxRates({
+      rates: parsed.data.rates,
+      destination: parsed.data.baseDestination,
+      taxClass: "",
+    });
+  }
 
   const lines = items.map((item) => {
     const discount = discounts.get(item.variantId) ?? 0;
@@ -199,14 +218,30 @@ export function calculateCheckoutTax(input: {
             taxClass: item.taxClass,
           })
         : [];
+    const baseTaxCalculation =
+      parsed.data.priceBasis === "inclusive" && parsed.data.baseDestination
+        ? calculateLineTax({
+            priceAmount: amount,
+            rates:
+              item.taxStatus === "taxable"
+                ? matchTaxRates({
+                    rates: parsed.data.rates,
+                    destination: parsed.data.baseDestination,
+                    taxClass: item.taxClass,
+                  })
+                : [],
+            priceBasis: "inclusive",
+          })
+        : undefined;
     const calculation = calculateLineTax({
-      priceAmount: amount,
+      priceAmount: baseTaxCalculation?.netAmount ?? amount,
       rates,
-      priceBasis: parsed.data.priceBasis,
+      priceBasis: baseTaxCalculation ? "exclusive" : parsed.data.priceBasis,
     });
     return {
       variantId: item.variantId,
       taxClass: item.taxClass,
+      ...(baseTaxCalculation ? { baseTaxAmount: baseTaxCalculation.taxAmount } : null),
       amount,
       netAmount: calculation.netAmount,
       taxes: rates.flatMap((rate, index) => {

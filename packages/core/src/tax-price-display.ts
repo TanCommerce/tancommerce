@@ -18,6 +18,14 @@ const displayInputSchema = z.strictObject({
     postcode: z.string().optional(),
     city: z.string().optional(),
   }),
+  baseDestination: z
+    .object({
+      country: z.string(),
+      region: z.string().optional(),
+      postcode: z.string().optional(),
+      city: z.string().optional(),
+    })
+    .optional(),
   rates: z.array(
     z.strictObject({
       id: z.union([z.string(), z.number()]),
@@ -41,6 +49,7 @@ export function displayCatalogTaxPrice(input: {
   taxClass: string;
   priceBasis: TaxPriceBasis;
   displayBasis: TaxPriceBasis;
+  baseDestination?: TaxDestination;
   destination: TaxDestination;
   rates: ReadonlyArray<TaxRateCandidate>;
   publishedTaxClasses?: ReadonlySet<string>;
@@ -56,18 +65,42 @@ export function displayCatalogTaxPrice(input: {
   ) {
     throw new TypeError("Catalog tax display class is not published");
   }
-  if (parsed.data.priceBasis === parsed.data.displayBasis || parsed.data.taxStatus !== "taxable") {
+  if (
+    (parsed.data.priceBasis === parsed.data.displayBasis &&
+      !(parsed.data.priceBasis === "inclusive" && parsed.data.baseDestination)) ||
+    parsed.data.taxStatus !== "taxable"
+  ) {
     return parsed.data.amount;
   }
 
-  const rates = matchTaxRates({
+  const destinationRates = matchTaxRates({
     rates: parsed.data.rates,
     destination: parsed.data.destination,
     taxClass: parsed.data.taxClass,
   });
+  if (parsed.data.priceBasis === "inclusive") {
+    const baseRates = matchTaxRates({
+      rates: parsed.data.rates,
+      destination: parsed.data.baseDestination ?? parsed.data.destination,
+      taxClass: parsed.data.taxClass,
+    });
+    const baseCalculation = calculateLineTax({
+      priceAmount: parsed.data.amount,
+      rates: baseRates,
+      priceBasis: "inclusive",
+    });
+    const destinationCalculation = calculateLineTax({
+      priceAmount: baseCalculation.netAmount,
+      rates: destinationRates,
+      priceBasis: "exclusive",
+    });
+    return parsed.data.displayBasis === "inclusive"
+      ? destinationCalculation.grossAmount
+      : destinationCalculation.netAmount;
+  }
   const calculation = calculateLineTax({
     priceAmount: parsed.data.amount,
-    rates,
+    rates: destinationRates,
     priceBasis: parsed.data.priceBasis,
   });
   return parsed.data.displayBasis === "inclusive" ? calculation.grossAmount : calculation.netAmount;

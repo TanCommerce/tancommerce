@@ -10,6 +10,8 @@ const breakdown = z.object({
   lines: z.array(
     z.object({
       variantId: z.string(),
+      taxClass: z.string().optional(),
+      baseTaxAmount: amount.optional(),
       amount,
       netAmount: amount,
       grossAmount: amount,
@@ -75,11 +77,15 @@ export const loadCartTaxPresentation = createServerFn({ method: "GET" }).handler
     const cart = z
       .object({
         result: z.object({
+          items: z.array(z.object({ variantId: z.string(), productId: z.string() })).optional(),
           checkoutDestination: destination.optional(),
           billingDestination: destination.optional(),
         }),
       })
       .safeParse(cartBody).data?.result;
+    const productIdByVariant = new Map(
+      cart?.items?.map((item) => [item.variantId, item.productId]) ?? [],
+    );
 
     const discounts = new Map<string, bigint>();
     for (const appliedCoupon of result.coupons ?? (result.coupon ? [result.coupon] : [])) {
@@ -98,6 +104,7 @@ export const loadCartTaxPresentation = createServerFn({ method: "GET" }).handler
       totalDiscount: result.adjustments.discount,
       items: result.items.map((item) => ({
         variantId: item.variantId,
+        productId: productIdByVariant.get(item.variantId),
         unitAmount: item.unitAmount,
         quantity: item.quantity,
         discount: Number(discounts.get(item.variantId) ?? 0n),

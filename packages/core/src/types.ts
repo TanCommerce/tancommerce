@@ -55,6 +55,8 @@ export type CheckoutTaxBreakdown = {
   lines: Array<{
     variantId: string;
     taxClass: string;
+    /** Tax removed from the entered amount at the shop base location. */
+    baseTaxAmount?: number;
     amount: number;
     netAmount: number;
     taxes: Array<{ rateId: number | string; amount: number }>;

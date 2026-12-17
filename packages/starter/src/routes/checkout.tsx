@@ -40,6 +40,8 @@ const taxBreakdownForDisplay = z.object({
   lines: z.array(
     z.object({
       variantId: z.string(),
+      taxClass: z.string().optional(),
+      baseTaxAmount: amount.optional(),
       amount,
       netAmount: amount,
       grossAmount: amount,
@@ -83,7 +85,13 @@ const quote = z.object({
     .optional(),
   unsupportedShippingMethodCount: amount.optional(),
   items: z.array(
-    z.object({ variantId: z.string(), quantity: amount, unitAmount: amount, lineSubtotal: amount }),
+    z.object({
+      variantId: z.string(),
+      productId: z.string().optional(),
+      quantity: amount,
+      unitAmount: amount,
+      lineSubtotal: amount,
+    }),
   ),
   adjustments: z.object({
     shipping: amount,
@@ -293,6 +301,7 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
     totalDiscount: result.adjustments.discount,
     items: result.items.map((item) => ({
       variantId: item.variantId,
+      productId: item.productId,
       unitAmount: item.unitAmount,
       quantity: item.quantity,
       discount: Number(discountByVariant.get(item.variantId) ?? 0n),

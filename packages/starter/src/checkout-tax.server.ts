@@ -73,17 +73,31 @@ export function createCmsCheckoutTaxResolver(
     }
 
     storage ??= await getStorage();
-    storePolicy ??=
-      options.priceBasis === undefined ? await loadStoreCheckoutTaxPolicy(storage) : undefined;
     const shipping = await options.resolveShippingAmount(input, storage);
     if (shipping === null) {
       return null;
     }
 
-    const priceBasis =
-      typeof options.priceBasis === "function"
-        ? await options.priceBasis(input, storage)
-        : (options.priceBasis ?? storePolicy?.priceBasis ?? "exclusive");
+    let priceBasis: TaxPriceBasis;
+    if (typeof options.priceBasis === "function") {
+      priceBasis = await options.priceBasis(input, storage);
+    } else if (options.priceBasis !== undefined) {
+      priceBasis = options.priceBasis;
+    } else {
+      storePolicy ??= await loadStoreCheckoutTaxPolicy(storage);
+      priceBasis = storePolicy.priceBasis;
+    }
+    if (priceBasis === "inclusive") {
+      storePolicy ??= await loadStoreCheckoutTaxPolicy(storage);
+    }
+    const baseDestination = priceBasis === "inclusive" ? storePolicy?.shopTaxAddress : undefined;
+    if (priceBasis === "inclusive" && !baseDestination) {
+      throw new CmsError(
+        "Configure the store tax address before calculating inclusive product prices.",
+        "CONFLICT",
+        { reason: "TAX_BASE_DESTINATION_REQUIRED" },
+      );
+    }
     const [taxClassSlugs, rates] = await Promise.all([
       loadPublishedTaxClassSlugs(storage),
       loadPublishedTaxRateCandidates(storage),
@@ -118,6 +132,7 @@ export function createCmsCheckoutTaxResolver(
       taxClassSlugs: [...taxClassSlugs],
       rates,
       destination,
+      ...(baseDestination ? { baseDestination } : null),
       priceBasis,
       shipping: {
         amount: shipping,

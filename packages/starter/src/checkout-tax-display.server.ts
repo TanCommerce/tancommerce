@@ -1,13 +1,16 @@
 import {
   calculateLineTax,
+  displayCatalogTaxPrice,
+  loadPublishedProductTaxProfiles,
+  loadPublishedTaxClassSlugs,
   loadPublishedTaxRateCandidates,
   loadPublishedTaxRateDisplayNames,
   loadStoreCheckoutTaxPolicy,
   loadStorePriceDisplaySuffix as loadCoreStorePriceDisplaySuffix,
 } from "tancommerce";
+import type { PublishedProductTaxProfile } from "tancommerce";
 import { buildCheckoutTaxPriceDisplay, buildCheckoutTaxDisplayLines } from "./tax-display.tsx";
 import type { CheckoutTaxBreakdownForDisplay } from "./tax-display.tsx";
-import { sameTaxDestination } from "./tax-location.ts";
 
 export async function loadStorePriceDisplaySuffix(): Promise<string> {
   return loadCoreStorePriceDisplaySuffix();
@@ -19,6 +22,7 @@ export async function loadCheckoutTaxPresentation(input: {
   priceBasis?: "inclusive" | "exclusive";
   items: ReadonlyArray<{
     variantId: string;
+    productId?: string;
     unitAmount: number;
     quantity: number;
     discount: number;
@@ -71,9 +75,9 @@ export async function loadCheckoutTaxPresentation(input: {
     taxAmount: input.total,
     ...(input.breakdown ? { breakdown: input.breakdown } : null),
   });
-  const inclusiveLocationVerified =
-    priceBasis !== "inclusive" || sameTaxDestination(policy.shopTaxAddress, selectedTaxDestination);
-  if (!inclusiveLocationVerified) {
+  const inclusiveLocationResolved =
+    priceBasis !== "inclusive" || Boolean(policy.shopTaxAddress && selectedTaxDestination);
+  if (!inclusiveLocationResolved) {
     priceDisplay = { ...priceDisplay, available: false };
   }
 
@@ -100,15 +104,68 @@ export async function loadCheckoutTaxPresentation(input: {
   let displaySubtotal = Number(originalTotal);
   let displayDiscount =
     policy.taxDisplayCart === priceBasis ? input.totalDiscount : Number(discountTotal);
-  if (priceDisplay.available && input.breakdown && policy.taxDisplayCart !== priceBasis) {
+  const hasBasePriceAdjustment = Boolean(
+    input.breakdown?.lines.some(
+      (line) => line.baseTaxAmount !== undefined && line.amount !== line.grossAmount,
+    ),
+  );
+  if (
+    priceDisplay.available &&
+    input.breakdown &&
+    (policy.taxDisplayCart !== priceBasis || hasBasePriceAdjustment)
+  ) {
     try {
-      const candidates = await loadPublishedTaxRateCandidates();
+      const baseAdjustedItems = input.items.filter((item) =>
+        input.breakdown?.lines.some(
+          (line) => line.variantId === item.variantId && line.baseTaxAmount !== undefined,
+        ),
+      );
+      const productIds = baseAdjustedItems.map((item) => {
+        if (!item.productId?.trim()) {
+          throw new Error("Inclusive checkout tax breakdown is missing its product identity");
+        }
+        return item.productId;
+      });
+      const [candidates, publishedTaxClasses, productTaxProfiles] = await Promise.all([
+        loadPublishedTaxRateCandidates(),
+        loadPublishedTaxClassSlugs(),
+        productIds.length > 0
+          ? loadPublishedProductTaxProfiles(productIds)
+          : Promise.resolve<ReadonlyMap<string, PublishedProductTaxProfile>>(new Map()),
+      ]);
       const ratesById = new Map(candidates.map((rate) => [String(rate.id), rate]));
       const originalAmounts = new Map<string, number>();
       for (const item of input.items) {
         const line = input.breakdown.lines.find(({ variantId }) => variantId === item.variantId);
         if (!line) {
           throw new Error("Checkout tax breakdown is missing a cart line");
+        }
+        const originalAmount = Number(BigInt(item.unitAmount) * BigInt(item.quantity));
+        if (line.baseTaxAmount !== undefined) {
+          if (!policy.shopTaxAddress || !selectedTaxDestination) {
+            throw new Error("Inclusive checkout tax breakdown is missing its trusted locations");
+          }
+          const productTaxProfile = item.productId
+            ? productTaxProfiles.get(item.productId)
+            : undefined;
+          if (!productTaxProfile || line.taxClass !== productTaxProfile.taxClass) {
+            throw new Error("Inclusive checkout tax breakdown does not match its product profile");
+          }
+          originalAmounts.set(
+            item.variantId,
+            displayCatalogTaxPrice({
+              amount: originalAmount,
+              taxStatus: productTaxProfile.taxStatus,
+              taxClass: productTaxProfile.taxClass,
+              priceBasis,
+              displayBasis: policy.taxDisplayCart,
+              baseDestination: policy.shopTaxAddress,
+              destination: selectedTaxDestination,
+              rates: candidates,
+              publishedTaxClasses,
+            }),
+          );
+          continue;
         }
         const rates = line.taxes.map(({ rateId }) => {
           const rate = ratesById.get(String(rateId));
@@ -118,7 +175,7 @@ export async function loadCheckoutTaxPresentation(input: {
           return { rateBps: rate.rateBps, compound: rate.compound ?? false };
         });
         const original = calculateLineTax({
-          priceAmount: Number(BigInt(item.unitAmount) * BigInt(item.quantity)),
+          priceAmount: originalAmount,
           rates,
           priceBasis,
         });
@@ -143,7 +200,7 @@ export async function loadCheckoutTaxPresentation(input: {
       if (input.totalDiscount < enteredLineDiscount) {
         throw new Error("Checkout discount total does not reconcile");
       }
-      if (policy.taxDisplayCart === priceBasis) {
+      if (policy.taxDisplayCart === priceBasis && !hasBasePriceAdjustment) {
         displayDiscount = input.totalDiscount;
       } else if (input.totalDiscount === enteredLineDiscount) {
         displayDiscount = displayedLineDiscount;
@@ -166,8 +223,8 @@ export async function loadCheckoutTaxPresentation(input: {
     taxDisplayUnavailable: !priceDisplay.available,
     taxDisplayMessage: priceDisplay.available
       ? ""
-      : priceBasis === "inclusive" && !inclusiveLocationVerified
-        ? "Inclusive prices use the shop tax location. Checkout is paused because the selected or resolved tax location does not match that base location."
+      : priceBasis === "inclusive" && !inclusiveLocationResolved
+        ? "Inclusive prices need a configured shop tax address and resolved checkout tax location."
         : "The configured tax price display is unavailable for this checkout. Payment is paused until the host supplies a matching tax breakdown.",
     displayLineAmounts: Object.fromEntries(priceDisplay.lineAmounts),
     displayOriginalLineAmounts,

@@ -4,8 +4,11 @@ import { commitDocument } from "@tanstack/cms-core/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { calculateCheckoutTax } from "tancommerce";
+import { readCatalog } from "tancommerce/catalog";
 import type { TanCommerceOptions } from "tancommerce";
 import { createCmsCheckoutTaxResolver } from "../src/checkout-server.ts";
+import { loadCatalogTaxPricePresentation } from "../src/catalog-tax-display.server.ts";
+import { loadCheckoutTaxPresentation } from "../src/checkout-tax-display.server.ts";
 import {
   addToCart,
   setCheckoutBillingDestination,
@@ -47,6 +50,10 @@ it("selects the private billing tax basis and price-inclusion policy", async () 
   await commitDocument("store_settings", "prices-include-tax", {
     key: "prices_include_tax",
     valueJson: "yes",
+  });
+  await commitDocument("store_settings", "shop-tax-address", {
+    key: "shop_tax_address",
+    valueJson: '{"country":"US","region":"CA"}',
   });
   await commitDocument("tax_rate", "standard-us-ca", {
     name: "US California",
@@ -97,17 +104,40 @@ it("selects the private billing tax basis and price-inclusion policy", async () 
       lines: [
         {
           amount: 2300,
-          netAmount: 2054,
-          taxes: [{ rateId: "standard-ca-on", amount: 246 }],
-          taxAmount: 246,
-          grossAmount: 2300,
+          baseTaxAmount: 110,
+          netAmount: 2190,
+          taxes: [{ rateId: "standard-ca-on", amount: 263 }],
+          taxAmount: 263,
+          grossAmount: 2453,
         },
       ],
-      taxAmount: 246,
+      taxAmount: 263,
     },
     adjustmentVersion: expect.any(String),
   });
   expect(JSON.stringify(result)).not.toContain("Ontario");
+});
+
+it("requires the store tax address before resolving inclusive checkout prices", async () => {
+  await commitDocument("store_settings", "prices-include-tax", {
+    key: "prices_include_tax",
+    valueJson: "yes",
+  });
+  const resolver = createCmsCheckoutTaxResolver({ resolveShippingAmount: () => 0 });
+
+  await expect(
+    resolver({
+      request: new Request(origin),
+      items: [],
+      currency: "USD",
+      subtotal: 0,
+      checkoutDestination: { country: "FR" },
+      shippingTaxClass: { mode: "none" },
+    }),
+  ).rejects.toMatchObject({
+    code: "CONFLICT",
+    details: { reason: "TAX_BASE_DESTINATION_REQUIRED" },
+  });
 });
 
 it("requires billing location for billing tax and uses the configured shop base when selected", async () => {
@@ -258,7 +288,8 @@ it("passes a host checkout tax resolver into the storefront CMS quote", async ()
   const cookie = await createCart();
   const quote = await cmsOperation("tancommerceGetCheckoutQuote", {}, cookie);
   expect(quote.status).toBe(200);
-  expect(await quote.json()).toMatchObject({
+  const quoteBody: unknown = await quote.json();
+  expect(quoteBody).toMatchObject({
     result: {
       adjustments: {
         tax: 230,
@@ -279,6 +310,171 @@ it("passes a host checkout tax resolver into the storefront CMS quote", async ()
       payableAmount: 2530,
     },
   });
+});
+
+it("prices an inclusive cart from the shop base rate to the checkout destination", async () => {
+  setCheckoutAdjustmentsResolver(({ items }) => {
+    const breakdown = calculateCheckoutTax({
+      items,
+      taxClassSlugs: [],
+      rates: [
+        { id: "uk-standard", country: "GB", priority: 1, rateBps: 2000 },
+        { id: "fr-standard", country: "FR", priority: 1, rateBps: 1900 },
+      ],
+      baseDestination: { country: "GB" },
+      destination: { country: "FR" },
+      priceBasis: "inclusive",
+      shipping: { amount: 0, taxClass: { mode: "none" } },
+    });
+    return { shipping: 0, discount: 0, tax: breakdown.taxAmount, taxBreakdown: breakdown };
+  });
+
+  const cookie = await createCart();
+  const quote = await cmsOperation("tancommerceGetCheckoutQuote", {}, cookie);
+  expect(quote.status).toBe(200);
+  const quoteBody: unknown = await quote.json();
+  expect(quoteBody).not.toHaveProperty("result.adjustments.taxBreakdown.lines.0.taxStatus");
+  expect(quoteBody).toMatchObject({
+    result: {
+      adjustments: {
+        tax: 364,
+        taxBreakdown: {
+          priceBasis: "inclusive",
+          lines: [
+            {
+              amount: 2300,
+              baseTaxAmount: 383,
+              netAmount: 1917,
+              taxAmount: 364,
+              grossAmount: 2281,
+            },
+          ],
+        },
+      },
+      payableAmount: 2281,
+    },
+  });
+});
+
+it("rejects an inclusive tax breakdown whose base-tax removal does not reconcile", async () => {
+  setCheckoutAdjustmentsResolver(({ items }) => {
+    const breakdown = calculateCheckoutTax({
+      items,
+      taxClassSlugs: [],
+      rates: [
+        { id: "uk-standard", country: "GB", priority: 1, rateBps: 2000 },
+        { id: "fr-standard", country: "FR", priority: 1, rateBps: 1900 },
+      ],
+      baseDestination: { country: "GB" },
+      destination: { country: "FR" },
+      priceBasis: "inclusive",
+      shipping: { amount: 0, taxClass: { mode: "none" } },
+    });
+    const invalidBreakdown = {
+      ...breakdown,
+      lines: breakdown.lines.map((line) => ({ ...line, baseTaxAmount: 0 })),
+    };
+    return {
+      shipping: 0,
+      discount: 0,
+      tax: breakdown.taxAmount,
+      taxBreakdown: invalidBreakdown,
+    };
+  });
+
+  const cookie = await createCart();
+  const quote = await cmsOperation("tancommerceGetCheckoutQuote", {}, cookie);
+
+  expect(quote.status).toBe(409);
+  expect(await quote.json()).toMatchObject({
+    error: { details: { reason: "TAX_BREAKDOWN_INVALID" } },
+  });
+});
+
+it("shows base-adjusted inclusive prices in the catalog and checkout presentation", async () => {
+  await commitDocument("store_settings", "tax-calculation-based-on", {
+    key: "tax_calculation_based_on",
+    valueJson: "shipping",
+  });
+  await commitDocument("store_settings", "prices-include-tax", {
+    key: "prices_include_tax",
+    valueJson: "yes",
+  });
+  await commitDocument("store_settings", "shop-tax-address", {
+    key: "shop_tax_address",
+    valueJson: '{"country":"GB"}',
+  });
+  await commitDocument("tax_rate", "uk-standard", {
+    name: "United Kingdom standard",
+    country: "GB",
+    rateBps: 2000,
+    priority: 1,
+    taxClass: "",
+    shipping: true,
+    published: true,
+  });
+  await commitDocument("tax_rate", "fr-standard", {
+    name: "France standard",
+    country: "FR",
+    rateBps: 1900,
+    priority: 1,
+    taxClass: "",
+    shipping: true,
+    published: true,
+  });
+
+  const cookie = await createCart();
+  const destinationResponse = await setCheckoutDestination(
+    new Request(origin + "/checkout/destination", {
+      method: "POST",
+      headers: { origin, cookie, "content-type": "application/json" },
+    }),
+    { country: "FR" },
+  );
+  expect(destinationResponse.status).toBe(200);
+  const catalog = await loadCatalogTaxPricePresentation(
+    new Request(origin + "/products", { headers: { cookie } }),
+    await readCatalog(),
+  );
+
+  expect(catalog.taxDisplayUnavailable).toBe(false);
+  expect(catalog.products[0]?.variants[0]?.price.amount).toBe(2281);
+
+  const breakdown = calculateCheckoutTax({
+    items: [{ variantId: "sand", lineSubtotal: 2300, taxStatus: "taxable", taxClass: "" }],
+    taxClassSlugs: [],
+    rates: [
+      { id: "uk-standard", country: "GB", priority: 1, rateBps: 2000 },
+      { id: "fr-standard", country: "FR", priority: 1, rateBps: 1900 },
+    ],
+    baseDestination: { country: "GB" },
+    destination: { country: "FR" },
+    priceBasis: "inclusive",
+    shipping: { amount: 0, taxClass: { mode: "none" } },
+  });
+  const checkout = await loadCheckoutTaxPresentation({
+    total: breakdown.taxAmount,
+    totalDiscount: 0,
+    items: [{ variantId: "sand", productId: "mug", unitAmount: 2300, quantity: 1, discount: 0 }],
+    shippingAmount: 0,
+    shippingDestination: { country: "FR" },
+    breakdown,
+  });
+
+  expect(checkout.taxDisplayUnavailable).toBe(false);
+  expect(checkout.displayOriginalLineAmounts.sand).toBe(2281);
+  expect(checkout.displayLineAmounts.sand).toBe(2281);
+  expect(checkout.displaySubtotal).toBe(2281);
+
+  const checkoutWithoutProductIdentity = await loadCheckoutTaxPresentation({
+    total: breakdown.taxAmount,
+    totalDiscount: 0,
+    items: [{ variantId: "sand", unitAmount: 2300, quantity: 1, discount: 0 }],
+    shippingAmount: 0,
+    shippingDestination: { country: "FR" },
+    breakdown,
+  });
+  expect(checkoutWithoutProductIdentity.taxDisplayUnavailable).toBe(true);
 });
 
 it("calculates taxable shipping from published CMS rates through the starter host", async () => {
