@@ -109,7 +109,7 @@ discount is listed in the review. Shoppers can remove a single coupon or clear t
 individual-use coupon replaces earlier coupons after it validates and blocks later stacking. The
 quote and eventual paid order retain every accepted coupon and line allocation. The current scope
 supports percent, fixed-product, and fixed-cart discounts with included and excluded
-product/category targeting, optional sale-item exclusion, and free-shipping coupons for a
+product/category/brand targeting, optional sale-item exclusion, and free-shipping coupons for a
 host-selected free method. A host that
 uses a minimum requirement must return the displayed subtotal, discount tax, and tax-inclusion mode
 from its trusted adjustment resolver so core can recheck the method rule. The starter tax resolver

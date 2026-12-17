@@ -12,7 +12,11 @@ import { isValidCouponBillingEmailPattern, matchesCouponBillingEmail } from "./c
 import { cartId, loadCatalogSelection, updateCartCoupons } from "./cart-store.ts";
 import type { CartItem, CheckoutCoupon } from "./types.ts";
 
-type CouponItem = CartItem & { productCategoryIds: ReadonlyArray<string>; onSale: boolean };
+type CouponItem = CartItem & {
+  productCategoryIds: ReadonlyArray<string>;
+  productBrandIds: ReadonlyArray<string>;
+  onSale: boolean;
+};
 
 const couponRuleSchema = z
   .object({
@@ -27,6 +31,8 @@ const couponRuleSchema = z
     excludedProductIds: z.array(z.string().min(1)).default([]),
     includedCategoryIds: z.array(z.string().min(1)).default([]),
     excludedCategoryIds: z.array(z.string().min(1)).default([]),
+    includedBrandIds: z.array(z.string().min(1)).default([]),
+    excludedBrandIds: z.array(z.string().min(1)).default([]),
     excludeSaleItems: z.boolean().default(false),
     allowedBillingEmails: z
       .array(z.object({ email: z.string().trim().max(254) }))
@@ -481,11 +487,15 @@ async function calculateCouponRule(
     ids.includes(item.productId);
   const matchesCategory = (item: CouponItem, ids: ReadonlyArray<string>) =>
     item.productCategoryIds.some((id) => ids.includes(id));
+  const matchesBrand = (item: CouponItem, ids: ReadonlyArray<string>) =>
+    item.productBrandIds.some((id) => ids.includes(id));
   if (
     (coupon.includedProductIds.length > 0 &&
       !itemsWithRemainingPrice.some((item) => matchesProduct(item, coupon.includedProductIds))) ||
     (coupon.includedCategoryIds.length > 0 &&
-      !itemsWithRemainingPrice.some((item) => matchesCategory(item, coupon.includedCategoryIds)))
+      !itemsWithRemainingPrice.some((item) => matchesCategory(item, coupon.includedCategoryIds))) ||
+    (coupon.includedBrandIds.length > 0 &&
+      !itemsWithRemainingPrice.some((item) => matchesBrand(item, coupon.includedBrandIds)))
   ) {
     throw genericCouponError();
   }
@@ -496,7 +506,8 @@ async function calculateCouponRule(
     itemsWithRemainingPrice.some(
       (item) =>
         matchesProduct(item, coupon.excludedProductIds) ||
-        matchesCategory(item, coupon.excludedCategoryIds),
+        matchesCategory(item, coupon.excludedCategoryIds) ||
+        matchesBrand(item, coupon.excludedBrandIds),
     )
   ) {
     throw genericCouponError();
@@ -504,17 +515,21 @@ async function calculateCouponRule(
 
   const hasIncludedProducts = coupon.includedProductIds.length > 0;
   const hasIncludedCategories = coupon.includedCategoryIds.length > 0;
+  const hasIncludedBrands = coupon.includedBrandIds.length > 0;
   const eligibleItems = restrictedCartCoupon
     ? itemsWithRemainingPrice
     : itemsWithRemainingPrice.filter((item) => {
-        const hasAnyInclusion = hasIncludedProducts || hasIncludedCategories;
-        const included =
-          !hasAnyInclusion ||
+        const hasAnyCatalogInclusion = hasIncludedProducts || hasIncludedCategories;
+        const includedByProductOrCategory =
+          !hasAnyCatalogInclusion ||
           (hasIncludedProducts && matchesProduct(item, coupon.includedProductIds)) ||
           (hasIncludedCategories && matchesCategory(item, coupon.includedCategoryIds));
+        const includedByBrand = !hasIncludedBrands || matchesBrand(item, coupon.includedBrandIds);
+        const included = includedByProductOrCategory && includedByBrand;
         const excluded =
           matchesProduct(item, coupon.excludedProductIds) ||
-          matchesCategory(item, coupon.excludedCategoryIds);
+          matchesCategory(item, coupon.excludedCategoryIds) ||
+          matchesBrand(item, coupon.excludedBrandIds);
         return included && !excluded;
       });
   if (!restrictedCartCoupon && eligibleItems.length === 0) {
@@ -715,9 +730,10 @@ export async function applyCouponToCart(name: string, owner: string, rawCode: st
     );
     await calculateCoupons(
       nextCodes,
-      selections.map(({ item, productCategoryIds, onSale }) => ({
+      selections.map(({ item, productCategoryIds, productBrandIds, onSale }) => ({
         ...item,
         productCategoryIds,
+        productBrandIds,
         onSale,
       })),
       cartCurrency,
