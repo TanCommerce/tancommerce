@@ -4,8 +4,12 @@ import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/stora
 import { z } from "zod";
 import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import { storeSettingsCollection } from "./collections/index.ts";
-import { priceDisplaySuffixSchema, taxTotalDisplaySchema } from "./tax-display.ts";
-import type { TaxTotalDisplay } from "./tax-display.ts";
+import {
+  priceDisplaySuffixSchema,
+  taxPriceDisplaySchema,
+  taxTotalDisplaySchema,
+} from "./tax-display.ts";
+import type { TaxPriceDisplay, TaxTotalDisplay } from "./tax-display.ts";
 import type { CheckoutDestination } from "./types.ts";
 
 export const STORE_TAX_CALCULATION_BASED_ON_SETTING_ID = "tax-calculation-based-on";
@@ -16,6 +20,10 @@ export const STORE_PRICES_INCLUDE_TAX_SETTING_ID = "prices-include-tax";
 export const STORE_PRICES_INCLUDE_TAX_SETTING_KEY = "prices_include_tax";
 export const STORE_TAX_TOTAL_DISPLAY_SETTING_ID = "tax-total-display";
 export const STORE_TAX_TOTAL_DISPLAY_SETTING_KEY = "tax_total_display";
+export const STORE_TAX_DISPLAY_SHOP_SETTING_ID = "tax-display-shop";
+export const STORE_TAX_DISPLAY_SHOP_SETTING_KEY = "tax_display_shop";
+export const STORE_TAX_DISPLAY_CART_SETTING_ID = "tax-display-cart";
+export const STORE_TAX_DISPLAY_CART_SETTING_KEY = "tax_display_cart";
 export const STORE_PRICE_DISPLAY_SUFFIX_SETTING_ID = "price-display-suffix";
 export const STORE_PRICE_DISPLAY_SUFFIX_SETTING_KEY = "price_display_suffix";
 
@@ -28,6 +36,8 @@ type StoreTaxSettingRecord = Pick<IndexedDocumentRecord, "doc" | "deletedAt"> | 
 export type StoreCheckoutTaxPolicy = Readonly<{
   calculationBasedOn: z.infer<typeof taxCalculationBasedOnSchema>;
   priceBasis: "exclusive" | "inclusive";
+  taxDisplayShop: TaxPriceDisplay;
+  taxDisplayCart: TaxPriceDisplay;
   taxTotalDisplay: TaxTotalDisplay;
   priceDisplaySuffix: string;
   shopTaxAddress?: CheckoutDestination;
@@ -88,6 +98,8 @@ export function storeCheckoutTaxPolicyFromRecords(input: {
   shopTaxAddress?: StoreTaxSettingRecord;
   pricesIncludeTax?: StoreTaxSettingRecord;
   taxTotalDisplay?: StoreTaxSettingRecord;
+  taxDisplayShop?: StoreTaxSettingRecord;
+  taxDisplayCart?: StoreTaxSettingRecord;
   priceDisplaySuffix?: StoreTaxSettingRecord;
 }): StoreCheckoutTaxPolicy {
   const basisSetting = settingValue(
@@ -105,6 +117,14 @@ export function storeCheckoutTaxPolicyFromRecords(input: {
   const taxTotalDisplaySetting = settingValue(
     input.taxTotalDisplay ?? null,
     STORE_TAX_TOTAL_DISPLAY_SETTING_KEY,
+  );
+  const taxDisplayShopSetting = settingValue(
+    input.taxDisplayShop ?? null,
+    STORE_TAX_DISPLAY_SHOP_SETTING_KEY,
+  );
+  const taxDisplayCartSetting = settingValue(
+    input.taxDisplayCart ?? null,
+    STORE_TAX_DISPLAY_CART_SETTING_KEY,
   );
   const priceDisplaySuffixSetting = settingValue(
     input.priceDisplaySuffix ?? null,
@@ -135,9 +155,29 @@ export function storeCheckoutTaxPolicyFromRecords(input: {
       : priceDisplaySuffixSchema.safeParse(priceDisplaySuffixSetting.value).success
         ? priceDisplaySuffixSchema.parse(priceDisplaySuffixSetting.value)
         : null;
+  const enteredPriceBasis = pricesIncludeTax === "yes" ? "inclusive" : "exclusive";
+  const taxDisplayShop =
+    taxDisplayShopSetting.value === undefined
+      ? enteredPriceBasis
+      : taxPriceDisplaySchema.safeParse(taxDisplayShopSetting.value).success
+        ? taxPriceDisplaySchema.parse(taxDisplayShopSetting.value)
+        : null;
+  const taxDisplayCart =
+    taxDisplayCartSetting.value === undefined
+      ? enteredPriceBasis
+      : taxPriceDisplaySchema.safeParse(taxDisplayCartSetting.value).success
+        ? taxPriceDisplaySchema.parse(taxDisplayCartSetting.value)
+        : null;
   const shopTaxAddress = parseShopTaxAddress(addressSetting.value);
 
-  if (!calculationBasedOn || !pricesIncludeTax || !taxTotalDisplay || priceDisplaySuffix === null) {
+  if (
+    !calculationBasedOn ||
+    !pricesIncludeTax ||
+    !taxTotalDisplay ||
+    !taxDisplayShop ||
+    !taxDisplayCart ||
+    priceDisplaySuffix === null
+  ) {
     throw invalidStoreCheckoutTaxPolicy();
   }
   if (calculationBasedOn === "base" && !shopTaxAddress) {
@@ -146,7 +186,9 @@ export function storeCheckoutTaxPolicyFromRecords(input: {
 
   return {
     calculationBasedOn,
-    priceBasis: pricesIncludeTax === "yes" ? "inclusive" : "exclusive",
+    priceBasis: enteredPriceBasis,
+    taxDisplayShop,
+    taxDisplayCart,
     taxTotalDisplay,
     priceDisplaySuffix,
     ...(shopTaxAddress ? { shopTaxAddress } : null),
@@ -176,6 +218,8 @@ export async function loadStoreCheckoutTaxPolicy(
       source.getDocument(storeSettingsCollection.name, STORE_SHOP_TAX_ADDRESS_SETTING_ID),
       source.getDocument(storeSettingsCollection.name, STORE_PRICES_INCLUDE_TAX_SETTING_ID),
       source.getDocument(storeSettingsCollection.name, STORE_TAX_TOTAL_DISPLAY_SETTING_ID),
+      source.getDocument(storeSettingsCollection.name, STORE_TAX_DISPLAY_SHOP_SETTING_ID),
+      source.getDocument(storeSettingsCollection.name, STORE_TAX_DISPLAY_CART_SETTING_ID),
       source.getDocument(storeSettingsCollection.name, STORE_PRICE_DISPLAY_SUFFIX_SETTING_ID),
     ]);
   } catch {
@@ -188,7 +232,9 @@ export async function loadStoreCheckoutTaxPolicy(
       shopTaxAddress: records[1],
       pricesIncludeTax: records[2],
       taxTotalDisplay: records[3],
-      priceDisplaySuffix: records[4],
+      taxDisplayShop: records[4],
+      taxDisplayCart: records[5],
+      priceDisplaySuffix: records[6],
     });
   } catch (error) {
     if (error instanceof CmsError) {

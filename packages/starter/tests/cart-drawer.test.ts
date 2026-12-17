@@ -6,12 +6,48 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 import { CartDrawer } from "../src/cart-drawer.tsx";
 import { loadCartProducts } from "../src/cart-products.functions.ts";
 
+type CartTaxPresentation =
+  | { available: false; message: string }
+  | {
+      available: true;
+      currency: string;
+      subtotal: number;
+      priceDisplaySuffix: string;
+      taxDisplayCart: "inclusive" | "exclusive";
+      taxPriceBasis: "inclusive" | "exclusive";
+      lines: Array<{
+        variantId: string;
+        unitAmount: number;
+        quantity: number;
+        amount: number;
+        originalAmount: number;
+      }>;
+    };
+
+const { getCartTaxPresentation } = vi.hoisted(() => ({
+  getCartTaxPresentation: vi.fn(async (): Promise<CartTaxPresentation> => ({
+    available: false,
+    message: "Tax-adjusted cart prices are unavailable.",
+  })),
+}));
+
 vi.mock("../src/cart-products.functions.ts", () => ({ loadCartProducts: vi.fn(async () => []) }));
+vi.mock("../src/cart-tax-presentation.functions.ts", () => ({
+  loadCartTaxPresentation: vi.fn(),
+}));
+vi.mock("@tanstack/react-start", async (importOriginal) => {
+  // oxlint-disable-next-line typescript/consistent-type-imports
+  const original = await importOriginal<typeof import("@tanstack/react-start")>();
+  return { ...original, useServerFn: () => getCartTaxPresentation };
+});
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.mocked(loadCartProducts).mockReset().mockResolvedValue([]);
+  getCartTaxPresentation
+    .mockReset()
+    .mockResolvedValue({ available: false, message: "Tax-adjusted cart prices are unavailable." });
   Reflect.deleteProperty(Element.prototype, "getAnimations");
 });
 
@@ -66,6 +102,23 @@ it("shows the private cart count and opens the shopper's item in a drawer", asyn
       }),
     ),
   );
+  getCartTaxPresentation.mockResolvedValue({
+    available: true,
+    currency: "USD",
+    subtotal: 4800,
+    priceDisplaySuffix: "",
+    taxDisplayCart: "exclusive",
+    taxPriceBasis: "exclusive",
+    lines: [
+      {
+        variantId: "sand",
+        unitAmount: 2400,
+        quantity: 2,
+        amount: 4800,
+        originalAmount: 4800,
+      },
+    ],
+  });
   render(
     createElement(CartDrawer, {
       products: [
@@ -95,7 +148,43 @@ it("shows the private cart count and opens the shopper's item in a drawer", asyn
     true,
   );
   expect(screen.getByText("Mug")).toBeTruthy();
-  expect(screen.getByText("$100.00").tagName).toBe("DEL");
-  expect(screen.getAllByText("$48.00")).toHaveLength(2);
-  expect(screen.getAllByText("$48.00")[0]?.tagName).toBe("INS");
+  expect((await screen.findByText("$100.00")).tagName).toBe("DEL");
+  expect(await screen.findAllByText("$48.00")).toHaveLength(2);
+  expect((await screen.findAllByText("$48.00"))[0]?.tagName).toBe("INS");
+});
+
+it("does not show stale local prices when the server quote is unavailable", async () => {
+  Object.defineProperty(Element.prototype, "getAnimations", {
+    configurable: true,
+    value: () => [],
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        result: {
+          items: [
+            { variantId: "sand", productId: "mug", quantity: 2, unitAmount: 2400, currency: "USD" },
+          ],
+          currency: "USD",
+        },
+      }),
+    ),
+  );
+  render(
+    createElement(CartDrawer, {
+      products: [
+        {
+          id: "mug",
+          title: "Mug",
+          image: null,
+          variants: [{ id: "sand", price: { amount: 2400, currency: "USD" } }],
+        },
+      ],
+    }),
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Cart, 2 items" }));
+  expect(await screen.findByText("Tax-adjusted cart prices are unavailable.")).toBeTruthy();
+  expect(screen.queryByText("$48.00")).toBeNull();
 });

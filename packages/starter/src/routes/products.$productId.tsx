@@ -1,5 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { Badge } from "../components/ui/badge.tsx";
 import {
@@ -15,6 +16,7 @@ import { ProductImage } from "../product-image.tsx";
 import { ExternalProductAction } from "../external-product-action.tsx";
 import { GroupedProductOptions } from "../grouped-product-options.tsx";
 import { SalePrice } from "../sale-price.tsx";
+import { loadCatalogTaxPricePresentation } from "../catalog-tax-display.server.ts";
 import type { CompatibleCatalogApi } from "../catalog-api.ts";
 import "./storefront.css";
 
@@ -22,7 +24,6 @@ const loadProduct = createServerFn({ method: "GET" })
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data }) => {
     const api: CompatibleCatalogApi = await import("tancommerce/catalog");
-    const { loadStorePriceDisplaySuffix } = await import("../checkout-tax-display.server.ts");
     const product =
       typeof api.readCatalogProduct === "function"
         ? await api.readCatalogProduct(data.id)
@@ -30,8 +31,12 @@ const loadProduct = createServerFn({ method: "GET" })
     if (!product) {
       return null;
     }
-    const priceDisplaySuffix = await loadStorePriceDisplaySuffix();
-    return { product, priceDisplaySuffix };
+    const presentation = await loadCatalogTaxPricePresentation(getRequest(), [product]);
+    return {
+      product: presentation.products[0] ?? product,
+      priceDisplaySuffix: presentation.priceDisplaySuffix,
+      taxDisplayMessage: presentation.taxDisplayMessage,
+    };
   });
 
 export const Route = createFileRoute("/products/$productId")({
@@ -50,9 +55,9 @@ export const Route = createFileRoute("/products/$productId")({
 });
 
 function ProductDetail() {
-  const { product, priceDisplaySuffix } = Route.useLoaderData();
+  const { product, priceDisplaySuffix, taxDisplayMessage } = Route.useLoaderData();
   return (
-    <StoreShell products={[product]} priceDisplaySuffix={priceDisplaySuffix}>
+    <StoreShell products={[product]} taxDisplayMessage={taxDisplayMessage}>
       <div className="py-10">
         <div className="grid gap-8 md:grid-cols-2 md:gap-12">
           {product.image ? (

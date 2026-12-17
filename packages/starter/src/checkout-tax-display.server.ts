@@ -1,10 +1,13 @@
 import {
+  calculateLineTax,
+  loadPublishedTaxRateCandidates,
   loadPublishedTaxRateDisplayNames,
   loadStoreCheckoutTaxPolicy,
   loadStorePriceDisplaySuffix as loadCoreStorePriceDisplaySuffix,
 } from "tancommerce";
-import { buildCheckoutTaxDisplayLines } from "./tax-display.tsx";
+import { buildCheckoutTaxPriceDisplay, buildCheckoutTaxDisplayLines } from "./tax-display.tsx";
 import type { CheckoutTaxBreakdownForDisplay } from "./tax-display.tsx";
+import { sameTaxDestination } from "./tax-location.ts";
 
 export async function loadStorePriceDisplaySuffix(): Promise<string> {
   return loadCoreStorePriceDisplaySuffix();
@@ -12,6 +15,17 @@ export async function loadStorePriceDisplaySuffix(): Promise<string> {
 
 export async function loadCheckoutTaxPresentation(input: {
   total: number;
+  totalDiscount: number;
+  priceBasis?: "inclusive" | "exclusive";
+  items: ReadonlyArray<{
+    variantId: string;
+    unitAmount: number;
+    quantity: number;
+    discount: number;
+  }>;
+  shippingAmount: number;
+  shippingDestination?: { country: string; region?: string; postcode?: string; city?: string };
+  billingDestination?: { country: string; region?: string; postcode?: string; city?: string };
   breakdown?: CheckoutTaxBreakdownForDisplay;
 }) {
   const policy = await loadStoreCheckoutTaxPolicy();
@@ -28,9 +42,138 @@ export async function loadCheckoutTaxPresentation(input: {
     }
   }
 
+  const priceBasis = input.breakdown
+    ? (input.breakdown.priceBasis ?? "exclusive")
+    : (input.priceBasis ?? policy.priceBasis);
+  const selectedTaxDestination =
+    policy.calculationBasedOn === "base"
+      ? policy.shopTaxAddress
+      : policy.calculationBasedOn === "billing"
+        ? input.billingDestination
+        : input.shippingDestination;
+  const items = input.items.map((item) => {
+    const original = BigInt(item.unitAmount) * BigInt(item.quantity);
+    const discount = BigInt(item.discount);
+    const discounted = original - discount;
+    if (original > BigInt(Number.MAX_SAFE_INTEGER) || discount > original || discounted < 0n) {
+      throw new RangeError("Checkout display amount is outside the safe minor-unit range");
+    }
+    return {
+      ...item,
+      lineSubtotal: Number(discounted),
+    };
+  });
+  let priceDisplay = buildCheckoutTaxPriceDisplay({
+    displayBasis: policy.taxDisplayCart,
+    priceBasis,
+    items,
+    shippingAmount: input.shippingAmount,
+    taxAmount: input.total,
+    ...(input.breakdown ? { breakdown: input.breakdown } : null),
+  });
+  const inclusiveLocationVerified =
+    priceBasis !== "inclusive" || sameTaxDestination(policy.shopTaxAddress, selectedTaxDestination);
+  if (!inclusiveLocationVerified) {
+    priceDisplay = { ...priceDisplay, available: false };
+  }
+
+  let displayOriginalLineAmounts = Object.fromEntries(
+    input.items.map((item) => {
+      const amount = BigInt(item.unitAmount) * BigInt(item.quantity);
+      if (amount > BigInt(Number.MAX_SAFE_INTEGER)) {
+        throw new RangeError("Checkout display amount is outside the safe minor-unit range");
+      }
+      return [item.variantId, Number(amount)];
+    }),
+  );
+  const originalTotal = input.items.reduce(
+    (total, item) => total + BigInt(item.unitAmount) * BigInt(item.quantity),
+    0n,
+  );
+  const discountTotal = input.items.reduce((total, item) => total + BigInt(item.discount), 0n);
+  if (
+    originalTotal > BigInt(Number.MAX_SAFE_INTEGER) ||
+    discountTotal > BigInt(Number.MAX_SAFE_INTEGER)
+  ) {
+    throw new RangeError("Checkout display total is outside the safe minor-unit range");
+  }
+  let displaySubtotal = Number(originalTotal);
+  let displayDiscount =
+    policy.taxDisplayCart === priceBasis ? input.totalDiscount : Number(discountTotal);
+  if (priceDisplay.available && input.breakdown && policy.taxDisplayCart !== priceBasis) {
+    try {
+      const candidates = await loadPublishedTaxRateCandidates();
+      const ratesById = new Map(candidates.map((rate) => [String(rate.id), rate]));
+      const originalAmounts = new Map<string, number>();
+      for (const item of input.items) {
+        const line = input.breakdown.lines.find(({ variantId }) => variantId === item.variantId);
+        if (!line) {
+          throw new Error("Checkout tax breakdown is missing a cart line");
+        }
+        const rates = line.taxes.map(({ rateId }) => {
+          const rate = ratesById.get(String(rateId));
+          if (!rate) {
+            throw new Error("Checkout tax display rate is no longer published");
+          }
+          return { rateBps: rate.rateBps, compound: rate.compound ?? false };
+        });
+        const original = calculateLineTax({
+          priceAmount: Number(BigInt(item.unitAmount) * BigInt(item.quantity)),
+          rates,
+          priceBasis,
+        });
+        originalAmounts.set(
+          item.variantId,
+          policy.taxDisplayCart === "inclusive" ? original.grossAmount : original.netAmount,
+        );
+      }
+
+      const displayedDiscounts = input.items.map((item) => {
+        const original = originalAmounts.get(item.variantId);
+        const discounted = priceDisplay.lineAmounts.get(item.variantId);
+        if (original === undefined || discounted === undefined || discounted > original) {
+          throw new Error("Checkout display discount does not reconcile");
+        }
+        return original - discounted;
+      });
+      displayOriginalLineAmounts = Object.fromEntries(originalAmounts);
+      displaySubtotal = [...originalAmounts.values()].reduce((total, amount) => total + amount, 0);
+      const displayedLineDiscount = displayedDiscounts.reduce((total, amount) => total + amount, 0);
+      const enteredLineDiscount = input.items.reduce((total, item) => total + item.discount, 0);
+      if (input.totalDiscount < enteredLineDiscount) {
+        throw new Error("Checkout discount total does not reconcile");
+      }
+      if (policy.taxDisplayCart === priceBasis) {
+        displayDiscount = input.totalDiscount;
+      } else if (input.totalDiscount === enteredLineDiscount) {
+        displayDiscount = displayedLineDiscount;
+      } else {
+        throw new Error("Discounted shipping cannot be converted to the configured display basis");
+      }
+      if (!Number.isSafeInteger(displaySubtotal) || !Number.isSafeInteger(displayDiscount)) {
+        throw new RangeError("Checkout display totals exceed the safe minor-unit range");
+      }
+    } catch {
+      priceDisplay = { ...priceDisplay, available: false };
+    }
+  }
+
   return {
     priceDisplaySuffix: policy.priceDisplaySuffix,
     taxTotalDisplay: policy.taxTotalDisplay,
+    taxDisplayCart: policy.taxDisplayCart,
+    taxPriceBasis: priceBasis,
+    taxDisplayUnavailable: !priceDisplay.available,
+    taxDisplayMessage: priceDisplay.available
+      ? ""
+      : priceBasis === "inclusive" && !inclusiveLocationVerified
+        ? "Inclusive prices use the shop tax location. Checkout is paused because the selected or resolved tax location does not match that base location."
+        : "The configured tax price display is unavailable for this checkout. Payment is paused until the host supplies a matching tax breakdown.",
+    displayLineAmounts: Object.fromEntries(priceDisplay.lineAmounts),
+    displayOriginalLineAmounts,
+    displaySubtotal,
+    displayDiscount,
+    displayShippingAmount: priceDisplay.shippingAmount,
     taxDisplayLines: buildCheckoutTaxDisplayLines({
       total: input.total,
       display: policy.taxTotalDisplay,

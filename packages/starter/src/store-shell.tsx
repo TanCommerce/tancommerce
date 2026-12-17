@@ -7,11 +7,11 @@ import { DemoBanner } from "./demo-banner.tsx";
 export function StoreShell({
   children,
   products,
-  priceDisplaySuffix = "",
+  taxDisplayMessage = "",
 }: {
   children: ReactNode;
   products?: Array<CatalogProduct>;
-  priceDisplaySuffix?: string;
+  taxDisplayMessage?: string;
 }) {
   return (
     <div className="storefront mx-auto flex min-h-screen w-full max-w-7xl flex-col px-5 sm:px-8">
@@ -29,11 +29,21 @@ export function StoreShell({
         </nav>
         <div className="ml-auto">
           <ClientOnly fallback={<a href="/checkout">Cart</a>}>
-            <CartDrawer products={products ?? []} priceDisplaySuffix={priceDisplaySuffix} />
+            <CartDrawer products={products ?? []} taxDisplayMessage={taxDisplayMessage} />
           </ClientOnly>
         </div>
       </header>
-      <main className="flex-1">{children}</main>
+      <main className="flex-1">
+        {taxDisplayMessage ? (
+          <p
+            role="status"
+            className="m-0 border-b border-border py-3 text-sm text-muted-foreground"
+          >
+            {taxDisplayMessage}
+          </p>
+        ) : null}
+        {children}
+      </main>
       <footer className="mt-16 flex flex-wrap justify-between gap-8 border-t border-border py-10 text-sm">
         <div>
           <strong>TanCommerce</strong>

@@ -100,13 +100,25 @@ form. A store configured with `tax_calculation_based_on=billing` must enable bil
 can collect the required tax location. Both forms use private CMS cart operations and refresh the
 server-priced quote. They collect country, region, postcode, and city only. They are not full billing
 or delivery address forms.
-The native CMS Store Settings collection also accepts `tax_total_display` as `single` or
-`itemized`, and `price_display_suffix` as up to 256 characters of literal text. Checkout itemizes
-published tax-rate names and combines merchandise and shipping tax when `itemized` is selected. The
-configured suffix appears after catalog, grouped-product, cart-drawer, product-detail, and checkout
-item prices. Dynamic price tokens are rejected because the starter does not yet calculate separate
-shop-display prices for each tax destination. These settings use the CMS's native staff-only
-collection editor. There is no separate tax-settings screen.
+The native CMS Store Settings collection also accepts `tax_display_shop` and `tax_display_cart` as
+`inclusive` or `exclusive`, `tax_total_display` as `single` or `itemized`, and
+`price_display_suffix` as up to 256 characters of literal text. Shop and cart display bases are
+independent and default to `prices_include_tax`. The storefront uses the configured tax location,
+published product tax profiles, and published tax rates to display a converted catalog price. It
+uses the shopper's saved shipping or billing location when available, then the configured shop tax
+address. Without a usable location it leaves the entered price unchanged and shows a status message.
+Checkout and the cart drawer use the server-owned quote breakdown for converted line and shipping
+prices. The payable quote total remains authoritative and is unchanged by display settings. If a
+cross-basis conversion cannot be reconciled, the starter hides converted amounts and pauses payment.
+That includes quotes without a detailed breakdown and cross-basis coupons that discount shipping.
+Tax-inclusive catalog prices use the shop's base tax rate. Destination-based inclusive checkout is
+supported only when the selected tax location matches the configured shop tax location. Unknown or
+different locations show entered catalog prices with a warning and pause checkout because core
+does not yet adjust inclusive base prices for another destination's rate.
+Tax-total itemization uses published rate names and includes shipping tax. The literal suffix appears
+after catalog, grouped-product, cart-drawer, product-detail, and checkout item prices. Dynamic price
+tokens are unsupported. These settings use the CMS's native staff-only collection editor. There is
+no separate tax-settings screen.
 When the form is enabled and the saved destination matches a shipping zone, the review page lists
 configured flat-rate, local-pickup, and currently eligible free-shipping methods in that zone. The shopper's
 method ID is stored in the private cart,
