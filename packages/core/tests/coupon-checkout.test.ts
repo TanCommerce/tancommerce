@@ -957,6 +957,30 @@ it("matches WooCommerce fixed-product and fixed-cart allocation examples", async
   ]);
 }, 30_000);
 
+it("applies a fixed-product coupon only to included products", async () => {
+  await commitDocument("product", "mug", { title: "Mug", published: true });
+  await commitDocument("product", "plate", { title: "Plate", published: true });
+  await writeVariant("mug-line", { product: "mug", priceCents: 2000, inventory: 10 });
+  await writeVariant("plate-line", { product: "plate", priceCents: 3000, inventory: 10 });
+  await setItem(owner, "mug-line", 3);
+  await setItem(owner, "plate-line", 1);
+  await createCoupon("fixed-product-inclusion", {
+    code: "MUG-FIXED-10",
+    discountType: "fixed_product",
+    amount: 1000,
+    currency: "USD",
+    includedProductIds: ["mug"],
+  });
+
+  await applyCoupon("MUG-FIXED-10");
+  const quote = await readCouponDiscountQuote();
+  expect(quote.adjustments.discount).toBe(3000);
+  expect(quote.coupon.lineDiscounts).toEqual([
+    { variantId: "mug-line", amount: 3000 },
+    { variantId: "plate-line", amount: 0 },
+  ]);
+}, 30_000);
+
 it("limits percentage and fixed-product coupons to X eligible items, while fixed-cart ignores the item limit", async () => {
   await writeVariant("sand", { priceCents: 1000, inventory: 10 });
   await writeVariant("slate", { priceCents: 2000, inventory: 10 });
