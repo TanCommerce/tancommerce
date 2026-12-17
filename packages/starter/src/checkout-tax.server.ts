@@ -57,6 +57,7 @@ function couponPricingFromTaxContext(
     destination?: TaxDestination;
     taxExempt: boolean;
     priceBasis: TaxPriceBasis;
+    rounding: "line" | "subtotal";
     baseDestination?: TaxDestination;
     rates: Awaited<ReturnType<typeof loadPublishedTaxRateCandidates>>;
     taxClassSlugs: ReadonlySet<string>;
@@ -74,6 +75,7 @@ function couponPricingFromTaxContext(
       destination: context.destination ?? context.baseDestination,
       baseDestination: context.baseDestination,
       priceBasis: context.priceBasis,
+      rounding: context.rounding,
       taxExempt: true,
       shipping: { amount: 0, taxClass: { mode: "none" } },
     });
@@ -89,6 +91,7 @@ function couponPricingFromTaxContext(
         context.storePolicyVersion,
         context.taxExempt,
         context.priceBasis,
+        context.rounding,
         context.baseDestination ?? null,
         context.rates,
         [...context.taxClassSlugs].sort(),
@@ -173,6 +176,7 @@ async function resolveCmsCheckoutCouponPricing(
     ...(destination ? { destination } : null),
     taxExempt,
     priceBasis,
+    rounding: storePolicy.rounding,
     ...(baseDestination ? { baseDestination } : null),
     rates,
     taxClassSlugs,
@@ -226,6 +230,7 @@ export function createCmsCheckoutTaxResolver(
     if (priceBasis === "inclusive") {
       storePolicy ??= await loadStoreCheckoutTaxPolicy(storage);
     }
+    storePolicy ??= await loadStoreCheckoutTaxPolicy(storage);
     const baseDestination = priceBasis === "inclusive" ? storePolicy?.shopTaxAddress : undefined;
     if (priceBasis === "inclusive" && !baseDestination) {
       throw new CmsError(
@@ -266,6 +271,7 @@ export function createCmsCheckoutTaxResolver(
         destination,
         taxExempt,
         priceBasis,
+        rounding: storePolicy.rounding,
         ...(baseDestination ? { baseDestination } : null),
         rates,
         taxClassSlugs,
@@ -318,6 +324,7 @@ export function createCmsCheckoutTaxResolver(
       destination,
       ...(baseDestination ? { baseDestination } : null),
       priceBasis,
+      rounding: storePolicy.rounding,
       taxExempt,
       shipping: {
         amount: shipping,

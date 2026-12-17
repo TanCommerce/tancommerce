@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isCanonicalTaxClass } from "./tax-class.ts";
-import { calculateLineTax } from "./tax.ts";
+import { calculateLineTax, calculateSubtotalLineTaxes } from "./tax.ts";
 import type { TaxDestination, TaxRateCandidate } from "./tax-rates.ts";
 import { matchShippingTaxRates, matchTaxRates } from "./tax-rates.ts";
 import type { CheckoutTaxBreakdown, ProductTaxStatus } from "./types.ts";
@@ -60,6 +60,7 @@ const checkoutTaxInputSchema = z.strictObject({
     })
     .optional(),
   priceBasis: z.enum(["exclusive", "inclusive"]),
+  rounding: z.enum(["line", "subtotal"]).default("line"),
   taxExempt: z.boolean().optional(),
   shipping: z.strictObject({
     amount: z.int().nonnegative().safe(),
@@ -85,12 +86,43 @@ export type CheckoutTaxCalculation = Omit<CheckoutTaxBreakdown, "priceBasis"> & 
   priceBasis: TaxPriceBasis;
 };
 
+export type CheckoutTaxRounding = "line" | "subtotal";
+
+type CheckoutTaxRowInput = {
+  priceAmount: number;
+  rates: ReturnType<typeof matchTaxRates>;
+  priceBasis: TaxPriceBasis;
+};
+
 function sumSafeAmounts(values: ReadonlyArray<number>): number {
   const sum = values.reduce((total, amount) => total + BigInt(amount), 0n);
   if (sum > BigInt(Number.MAX_SAFE_INTEGER)) {
     throw new RangeError("Checkout tax total exceeds the safe integer minor-unit range");
   }
   return Number(sum);
+}
+
+function calculateTaxRows(rows: ReadonlyArray<CheckoutTaxRowInput>, rounding: CheckoutTaxRounding) {
+  if (rounding === "subtotal") {
+    return calculateSubtotalLineTaxes(
+      rows.map((row) => ({
+        priceAmount: row.priceAmount,
+        rates: row.rates.map((rate) => ({
+          rateId: rate.id,
+          rateBps: rate.rateBps,
+          compound: rate.compound,
+        })),
+        priceBasis: row.priceBasis,
+      })),
+    );
+  }
+  return rows.map((row) =>
+    calculateLineTax({
+      priceAmount: row.priceAmount,
+      rates: row.rates,
+      priceBasis: row.priceBasis,
+    }),
+  );
 }
 
 /** Resolve the shipping class from trusted cart items and store policy. */
@@ -121,7 +153,7 @@ export function resolveCheckoutShippingTaxClass(
 }
 
 /**
- * Compose line-level checkout tax from trusted, server-derived cart data.
+ * Compose checkout tax from trusted, server-derived cart data using line or subtotal rounding.
  * The host supplies the tax destination, published rate candidates, shipping amount, and
  * shipping-class policy. Product prices can be tax-inclusive or tax-exclusive. Shipping amounts
  * are tax-exclusive. For inclusive prices, `baseDestination` identifies the location whose tax is
@@ -143,6 +175,8 @@ export function calculateCheckoutTax(input: {
   destination: TaxDestination;
   baseDestination?: TaxDestination;
   priceBasis: TaxPriceBasis;
+  /** Select per-line or subtotal rounding. The default is per-line rounding. */
+  rounding?: CheckoutTaxRounding;
   /** Trusted server-derived shopper tax status. Never pass a client-provided exemption claim. */
   taxExempt?: boolean;
   shipping: { amount: number; taxClass: CheckoutShippingTaxClass };
@@ -218,7 +252,7 @@ export function calculateCheckoutTax(input: {
     });
   }
 
-  const lines = items.map((item) => {
+  const itemInputs = items.map((item) => {
     const discount = discounts.get(item.variantId) ?? 0;
     if (discount > item.lineSubtotal) {
       throw new RangeError(`Checkout tax discount exceeds line subtotal: ${item.variantId}`);
@@ -232,30 +266,77 @@ export function calculateCheckoutTax(input: {
             taxClass: item.taxClass,
           })
         : [];
-    const baseTaxCalculation =
-      parsed.data.priceBasis === "inclusive" && parsed.data.baseDestination
-        ? calculateLineTax({
-            priceAmount: taxExempt ? item.lineSubtotal : amount,
-            rates:
-              item.taxStatus === "taxable"
-                ? matchTaxRates({
-                    rates: parsed.data.rates,
-                    destination: parsed.data.baseDestination,
-                    taxClass: item.taxClass,
-                  })
-                : [],
-            priceBasis: "inclusive",
+    const baseRates =
+      parsed.data.priceBasis === "inclusive" &&
+      parsed.data.baseDestination &&
+      item.taxStatus === "taxable"
+        ? matchTaxRates({
+            rates: parsed.data.rates,
+            destination: parsed.data.baseDestination,
+            taxClass: item.taxClass,
           })
-        : undefined;
+        : [];
+    return { item, amount, rates, baseRates };
+  });
+
+  const hasBaseDestination =
+    parsed.data.priceBasis === "inclusive" && parsed.data.baseDestination !== undefined;
+  const baseTaxCalculations = hasBaseDestination
+    ? calculateTaxRows(
+        itemInputs.map(({ item, amount, baseRates }) => ({
+          priceAmount: taxExempt ? item.lineSubtotal : amount,
+          rates: baseRates,
+          priceBasis: "inclusive",
+        })),
+        parsed.data.rounding,
+      )
+    : undefined;
+
+  const lineTaxInputs = itemInputs.map(({ item, amount, rates }, index) => {
+    const baseTaxCalculation = baseTaxCalculations?.[index];
     const taxAdjustedAmount = baseTaxCalculation ? amount - baseTaxCalculation.taxAmount : amount;
     if (taxAdjustedAmount < 0) {
       throw new RangeError("Checkout coupon discount exceeds the tax-adjusted line amount");
     }
-    const calculation = calculateLineTax({
+    return {
       priceAmount: taxAdjustedAmount,
       rates,
       priceBasis: baseTaxCalculation ? "exclusive" : parsed.data.priceBasis,
-    });
+      item,
+      amount,
+      baseTaxCalculation,
+    };
+  });
+
+  const shippingTaxClass = resolveCheckoutShippingTaxClass(items, parsed.data.shipping.taxClass);
+  const shippingRates =
+    shippingTaxClass === null || taxExempt
+      ? []
+      : matchShippingTaxRates({
+          rates: parsed.data.rates,
+          destination: parsed.data.destination,
+          taxClass: shippingTaxClass,
+        });
+  const calculations = calculateTaxRows(
+    [
+      ...lineTaxInputs.map(({ priceAmount, rates, priceBasis }) => ({
+        priceAmount,
+        rates,
+        priceBasis,
+      })),
+      {
+        priceAmount: parsed.data.shipping.amount,
+        rates: shippingRates,
+        priceBasis: "exclusive",
+      },
+    ],
+    parsed.data.rounding,
+  );
+  const lines = lineTaxInputs.map(({ item, amount, rates, baseTaxCalculation }, index) => {
+    const calculation = calculations[index];
+    if (!calculation) {
+      throw new RangeError("Checkout tax calculation did not return every product line");
+    }
     return {
       variantId: item.variantId,
       taxClass: item.taxClass,
@@ -270,21 +351,10 @@ export function calculateCheckoutTax(input: {
       grossAmount: calculation.grossAmount,
     };
   });
-
-  const shippingTaxClass = resolveCheckoutShippingTaxClass(items, parsed.data.shipping.taxClass);
-  const shippingRates =
-    shippingTaxClass === null || taxExempt
-      ? []
-      : matchShippingTaxRates({
-          rates: parsed.data.rates,
-          destination: parsed.data.destination,
-          taxClass: shippingTaxClass,
-        });
-  const shippingCalculation = calculateLineTax({
-    priceAmount: parsed.data.shipping.amount,
-    rates: shippingRates,
-    priceBasis: "exclusive",
-  });
+  const shippingCalculation = calculations[lines.length];
+  if (!shippingCalculation) {
+    throw new RangeError("Checkout tax calculation did not return shipping");
+  }
   const shipping = {
     taxClass: shippingTaxClass,
     amount: parsed.data.shipping.amount,

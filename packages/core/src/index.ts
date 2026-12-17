@@ -486,6 +486,7 @@ export type {
   CheckoutShippingTaxClass,
   CheckoutTaxCalculation,
   CheckoutTaxItem,
+  CheckoutTaxRounding,
 } from "./tax-checkout.ts";
 export { matchShippingTaxRates, matchTaxRates } from "./tax-rates.ts";
 export { loadPublishedTaxRateCandidates } from "./tax-rates.server.ts";
@@ -504,6 +505,8 @@ export {
   STORE_SHOP_TAX_ADDRESS_SETTING_KEY,
   STORE_PRICES_INCLUDE_TAX_SETTING_ID,
   STORE_PRICES_INCLUDE_TAX_SETTING_KEY,
+  STORE_TAX_ROUND_AT_SUBTOTAL_SETTING_ID,
+  STORE_TAX_ROUND_AT_SUBTOTAL_SETTING_KEY,
   STORE_TAX_TOTAL_DISPLAY_SETTING_ID,
   STORE_TAX_TOTAL_DISPLAY_SETTING_KEY,
   STORE_TAX_DISPLAY_SHOP_SETTING_ID,

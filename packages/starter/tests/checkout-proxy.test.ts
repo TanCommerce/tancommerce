@@ -123,6 +123,78 @@ it("selects the private billing tax basis and price-inclusion policy", async () 
   expect(JSON.stringify(result)).not.toContain("Ontario");
 });
 
+it("applies private subtotal tax rounding and invalidates quotes when the setting changes", async () => {
+  await commitDocument("store_settings", "tax-round-at-subtotal", {
+    key: "tax_round_at_subtotal",
+    valueJson: "yes",
+  });
+  await commitDocument("tax_rate", "standard-us-subtotal", {
+    name: "US standard",
+    country: "US",
+    rateBps: 1000,
+    priority: 1,
+    taxClass: "",
+    shipping: true,
+    published: true,
+  });
+  const resolver = createCmsCheckoutTaxResolver({
+    resolveDestination: () => ({ country: "US" }),
+    priceBasis: "exclusive",
+    resolveShippingAmount: () => 0,
+  });
+  const input = {
+    request: new Request(origin),
+    items: [
+      {
+        variantId: "first",
+        productId: "product-first",
+        quantity: 1,
+        unitAmount: 3,
+        currency: "USD",
+        lineSubtotal: 3,
+        taxStatus: "taxable" as const,
+        taxClass: "",
+      },
+      {
+        variantId: "second",
+        productId: "product-second",
+        quantity: 1,
+        unitAmount: 3,
+        currency: "USD",
+        lineSubtotal: 3,
+        taxStatus: "taxable" as const,
+        taxClass: "",
+      },
+    ],
+    currency: "USD",
+    subtotal: 6,
+    shippingTaxClass: { mode: "none" as const },
+  };
+
+  const subtotal = await resolver(input);
+  expect(subtotal).toMatchObject({
+    tax: 1,
+    taxBreakdown: {
+      lines: [{ taxAmount: 1 }, { taxAmount: 0 }],
+      taxAmount: 1,
+    },
+  });
+
+  await commitDocument("store_settings", "tax-round-at-subtotal", {
+    key: "tax_round_at_subtotal",
+    valueJson: "no",
+  });
+  const perLine = await resolver(input);
+  expect(perLine).toMatchObject({
+    tax: 0,
+    taxBreakdown: {
+      lines: [{ taxAmount: 0 }, { taxAmount: 0 }],
+      taxAmount: 0,
+    },
+  });
+  expect(perLine?.adjustmentVersion).not.toBe(subtotal?.adjustmentVersion);
+});
+
 it("requires the store tax address before resolving inclusive checkout prices", async () => {
   await commitDocument("store_settings", "prices-include-tax", {
     key: "prices_include_tax",
