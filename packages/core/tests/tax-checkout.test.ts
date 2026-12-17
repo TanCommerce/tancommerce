@@ -153,6 +153,99 @@ it("extracts inclusive product tax after coupon while calculating shipping tax e
   });
 });
 
+it("replaces base tax on inclusive prices with the matched destination tax", () => {
+  expect(
+    calculateCheckoutTax({
+      items: [
+        {
+          variantId: "inclusive-product",
+          lineSubtotal: 12_000,
+          taxStatus: "taxable",
+          taxClass: "",
+        },
+      ],
+      taxClassSlugs: [],
+      rates: [
+        { id: "uk-standard", country: "GB", priority: 1, rateBps: 2000 },
+        { id: "fr-standard", country: "FR", priority: 1, rateBps: 1900 },
+      ],
+      baseDestination: { country: "GB" },
+      destination: { country: "FR" },
+      priceBasis: "inclusive",
+      shipping: { amount: 0, taxClass: { mode: "none" } },
+    }),
+  ).toEqual({
+    priceBasis: "inclusive",
+    lines: [
+      {
+        variantId: "inclusive-product",
+        taxClass: "",
+        amount: 12_000,
+        baseTaxAmount: 2000,
+        netAmount: 10_000,
+        taxes: [{ rateId: "fr-standard", amount: 1900 }],
+        taxAmount: 1900,
+        grossAmount: 11_900,
+      },
+    ],
+    shipping: {
+      taxClass: null,
+      amount: 0,
+      netAmount: 0,
+      taxes: [],
+      taxAmount: 0,
+      grossAmount: 0,
+    },
+    taxAmount: 1900,
+  });
+});
+
+it("applies inclusive coupon allocations before replacing base tax", () => {
+  const result = calculateCheckoutTax({
+    items: [
+      { variantId: "inclusive-product", lineSubtotal: 12_000, taxStatus: "taxable", taxClass: "" },
+    ],
+    coupon: { discount: 1000, lineDiscounts: [{ variantId: "inclusive-product", amount: 1000 }] },
+    taxClassSlugs: [],
+    rates: [
+      { id: "uk-standard", country: "GB", priority: 1, rateBps: 2000 },
+      { id: "fr-standard", country: "FR", priority: 1, rateBps: 1900 },
+    ],
+    baseDestination: { country: "GB" },
+    destination: { country: "FR" },
+    priceBasis: "inclusive",
+    shipping: { amount: 0, taxClass: { mode: "none" } },
+  });
+
+  expect(result.lines[0]).toMatchObject({
+    amount: 11_000,
+    baseTaxAmount: 1833,
+    netAmount: 9167,
+    taxAmount: 1742,
+    grossAmount: 10_909,
+  });
+});
+
+it("removes the base tax when no destination rate applies and leaves non-taxable prices unchanged", () => {
+  const result = calculateCheckoutTax({
+    items: [
+      { variantId: "outside-country", lineSubtotal: 12_000, taxStatus: "taxable", taxClass: "" },
+      { variantId: "non-taxable", lineSubtotal: 12_000, taxStatus: "none", taxClass: "" },
+    ],
+    taxClassSlugs: [],
+    rates: [{ id: "uk-standard", country: "GB", priority: 1, rateBps: 2000 }],
+    baseDestination: { country: "GB" },
+    destination: { country: "US" },
+    priceBasis: "inclusive",
+    shipping: { amount: 0, taxClass: { mode: "none" } },
+  });
+
+  expect(result.lines).toMatchObject([
+    { amount: 12_000, baseTaxAmount: 2000, netAmount: 10_000, taxAmount: 0, grossAmount: 10_000 },
+    { amount: 12_000, baseTaxAmount: 0, netAmount: 12_000, taxAmount: 0, grossAmount: 12_000 },
+  ]);
+});
+
 it("inherits the configured shipping class order and excludes non-shipping rates", () => {
   const result = calculateCheckoutTax({
     items: [

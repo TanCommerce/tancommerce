@@ -39,6 +39,7 @@ const checkoutTaxRateAmountSchema = z.strictObject({
 const checkoutTaxLineSchema = z.strictObject({
   variantId: z.string().min(1),
   taxClass: z.string().refine(isCanonicalTaxClass),
+  baseTaxAmount: safeMinorAmountSchema.optional(),
   amount: safeMinorAmountSchema,
   netAmount: safeMinorAmountSchema,
   taxes: z.array(checkoutTaxRateAmountSchema),
@@ -178,6 +179,7 @@ function validTaxAmounts(
   row: {
     amount: number;
     netAmount: number;
+    baseTaxAmount?: number;
     taxes: ReadonlyArray<{ amount: number }>;
     taxAmount: number;
     grossAmount: number;
@@ -186,8 +188,15 @@ function validTaxAmounts(
 ): boolean {
   const rateTax = safeSum(row.taxes.map(({ amount }) => amount));
   const gross = BigInt(row.netAmount) + BigInt(row.taxAmount);
+  const validBasisAmount =
+    priceBasis === "inclusive"
+      ? row.baseTaxAmount === undefined
+        ? row.amount === row.grossAmount
+        : row.baseTaxAmount <= row.amount &&
+          BigInt(row.amount) - BigInt(row.baseTaxAmount) === BigInt(row.netAmount)
+      : row.amount === row.netAmount;
   return (
-    row.amount === (priceBasis === "inclusive" ? row.grossAmount : row.netAmount) &&
+    validBasisAmount &&
     rateTax === row.taxAmount &&
     gross <= BigInt(Number.MAX_SAFE_INTEGER) &&
     row.grossAmount === Number(gross)
@@ -262,6 +271,14 @@ function validCheckoutTaxBreakdown(input: {
       lineDiscount > item.lineSubtotal ||
       line.amount > item.lineSubtotal ||
       (coupon && line.amount !== item.lineSubtotal - lineDiscount)
+    ) {
+      return false;
+    }
+    if (
+      line.baseTaxAmount !== undefined &&
+      (taxBreakdown.priceBasis !== "inclusive" ||
+        line.baseTaxAmount > line.amount ||
+        (item.taxStatus !== "taxable" && line.baseTaxAmount !== 0))
     ) {
       return false;
     }
@@ -844,17 +861,17 @@ export async function priceCheckoutCart(
       }
     }
   }
-  const inclusiveLineTax =
-    adjustments.taxBreakdown?.priceBasis === "inclusive"
-      ? adjustments.taxBreakdown.lines.reduce((total, line) => total + BigInt(line.taxAmount), 0n)
-      : 0n;
-  const payableAmount = Number(
-    BigInt(subtotal) +
+  const inclusiveBreakdown =
+    adjustments.taxBreakdown?.priceBasis === "inclusive" ? adjustments.taxBreakdown : undefined;
+  const payableTotal = inclusiveBreakdown
+    ? inclusiveBreakdown.lines.reduce((total, line) => total + BigInt(line.grossAmount), 0n) +
+      BigInt(inclusiveBreakdown.shipping.grossAmount) -
+      (BigInt(adjustments.discount) - BigInt(couponDiscount))
+    : BigInt(subtotal) +
       BigInt(adjustments.shipping) -
       BigInt(adjustments.discount) +
-      BigInt(adjustments.tax) -
-      inclusiveLineTax,
-  );
+      BigInt(adjustments.tax);
+  const payableAmount = Number(payableTotal);
   if (!Number.isSafeInteger(payableAmount) || payableAmount <= 0) {
     throw new CmsError("The payable checkout amount is invalid.", "CONFLICT");
   }

@@ -6,6 +6,8 @@ export type CheckoutTaxBreakdownForDisplay = Readonly<{
   priceBasis?: TaxPriceBasis;
   lines: ReadonlyArray<{
     variantId?: string;
+    taxClass?: string;
+    baseTaxAmount?: number;
     amount?: number;
     netAmount?: number;
     grossAmount?: number;
@@ -34,6 +36,8 @@ type DetailedCheckoutTaxBreakdown = Readonly<{
   priceBasis?: TaxPriceBasis;
   lines: ReadonlyArray<{
     variantId: string;
+    taxClass?: string;
+    baseTaxAmount?: number;
     amount: number;
     netAmount: number;
     grossAmount: number;
@@ -101,7 +105,11 @@ export function buildCheckoutTaxPriceDisplay(input: {
         !line ||
         line.amount !== item.lineSubtotal ||
         BigInt(line.netAmount) + BigInt(line.taxAmount) !== BigInt(line.grossAmount) ||
-        (breakdownPriceBasis === "inclusive" && line.amount !== line.grossAmount) ||
+        (breakdownPriceBasis === "inclusive" &&
+          (line.baseTaxAmount === undefined
+            ? line.amount !== line.grossAmount
+            : line.baseTaxAmount > line.amount ||
+              BigInt(line.amount) - BigInt(line.baseTaxAmount) !== BigInt(line.netAmount))) ||
         (breakdownPriceBasis === "exclusive" && line.amount !== line.netAmount)
       );
     }) ||

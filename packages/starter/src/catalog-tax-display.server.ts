@@ -9,7 +9,6 @@ import {
 import type { TaxDestination } from "tancommerce";
 import type { CatalogProduct } from "tancommerce/catalog";
 import { cmsCheckoutRequest } from "./checkout-host.ts";
-import { sameTaxDestination } from "./tax-location.ts";
 
 const cartDestinationSchema = z.object({
   country: z
@@ -82,6 +81,7 @@ function transformProduct(
   rates: Awaited<ReturnType<typeof loadPublishedTaxRateCandidates>>,
   publishedTaxClasses: ReadonlySet<string>,
   destination: TaxDestination,
+  baseDestination: TaxDestination,
   priceBasis: "exclusive" | "inclusive",
   displayBasis: "exclusive" | "inclusive",
 ): CatalogProduct {
@@ -101,6 +101,7 @@ function transformProduct(
         priceBasis,
         displayBasis,
         destination,
+        baseDestination,
         rates,
         publishedTaxClasses,
       });
@@ -161,16 +162,12 @@ export async function loadCatalogTaxPricePresentation(
       taxDisplayMessage: `Prices are shown as entered. ${policy.taxDisplayShop === "inclusive" ? "Tax-inclusive" : "Tax-exclusive"} prices need a tax location.`,
     };
   }
-  if (
-    policy.priceBasis === "inclusive" &&
-    !sameTaxDestination(policy.shopTaxAddress, destination)
-  ) {
+  if (policy.priceBasis === "inclusive" && !policy.shopTaxAddress) {
     return {
       ...unchanged,
       priceDisplaySuffix: "",
       taxDisplayUnavailable: true,
-      taxDisplayMessage:
-        "Inclusive catalog prices are based on the shop tax location. A different or incomplete shopper location cannot be displayed safely yet.",
+      taxDisplayMessage: "Inclusive catalog prices need a configured shop tax address.",
     };
   }
 
@@ -189,6 +186,7 @@ export async function loadCatalogTaxPricePresentation(
           rates,
           publishedTaxClasses,
           destination,
+          policy.shopTaxAddress ?? destination,
           policy.priceBasis,
           policy.taxDisplayShop,
         ),

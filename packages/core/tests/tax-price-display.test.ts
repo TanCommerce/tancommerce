@@ -41,6 +41,42 @@ it("shows the tax-exclusive amount for an inclusive catalog price", () => {
   ).toBe(2054);
 });
 
+it("uses the shop base rate before applying a destination rate to an inclusive catalog price", () => {
+  expect(
+    displayCatalogTaxPrice({
+      amount: 12_000,
+      taxStatus: "taxable",
+      taxClass: "",
+      priceBasis: "inclusive",
+      displayBasis: "inclusive",
+      baseDestination: { country: "GB" },
+      destination: { country: "FR" },
+      rates: [
+        { id: "uk-standard", country: "GB", priority: 1, rateBps: 2000 },
+        { id: "fr-standard", country: "FR", priority: 1, rateBps: 1900 },
+      ],
+    }),
+  ).toBe(11_900);
+});
+
+it("shows the base-net amount for an exclusive display of an inclusive cross-location price", () => {
+  expect(
+    displayCatalogTaxPrice({
+      amount: 12_000,
+      taxStatus: "taxable",
+      taxClass: "",
+      priceBasis: "inclusive",
+      displayBasis: "exclusive",
+      baseDestination: { country: "GB" },
+      destination: { country: "FR" },
+      rates: [
+        { id: "uk-standard", country: "GB", priority: 1, rateBps: 2000 },
+        { id: "fr-standard", country: "FR", priority: 1, rateBps: 1900 },
+      ],
+    }),
+  ).toBe(10_000);
+});
+
 it("does not transform prices when the configured display basis matches the catalog", () => {
   expect(
     displayCatalogTaxPrice({
