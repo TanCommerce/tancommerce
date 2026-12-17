@@ -1,6 +1,7 @@
 import { defineEventHandler } from "@tanstack/cms-core";
 import type { CmsPluginRuntime } from "@tanstack/cms-core";
 import { createCartOps } from "../cart.ts";
+import { taxRateCsvOps } from "../tax-rate-csv-ops.ts";
 import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from "../types.ts";
 
 /**
@@ -8,33 +9,39 @@ import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from
  * Money-moving ops must use trusted `commitDocument` and must not stage into
  * the agent review queue. Agents/MCP should not get checkout by default.
  */
-export function createTancommerceRuntime(cart?: {
-  name: string;
-  resolveOwner: ResolveCartOwner;
-  checkout?: boolean;
-  stripeCheckout?: StripeCheckoutOptions;
-  resolveShopperKind?: TanCommerceOptions["resolveShopperKind"];
-  authorizeCheckoutRecovery?: TanCommerceOptions["authorizeCheckoutRecovery"];
-  authorizeGlobalMarketplaceRecovery?: TanCommerceOptions["authorizeGlobalMarketplaceRecovery"];
-  guestOrderRecovery?: TanCommerceOptions["guestOrderRecovery"];
-  validationExtensions?: TanCommerceOptions["validationExtensions"];
-  marketplace?: TanCommerceOptions["marketplace"];
-  marketplaceAudit?: TanCommerceOptions["marketplaceAudit"];
-  marketplaceFulfillment?: TanCommerceOptions["marketplaceFulfillment"];
-  marketplaceRefund?: TanCommerceOptions["marketplaceRefund"];
-  paymentException?: TanCommerceOptions["paymentException"];
-  marketplaceRecovery?: TanCommerceOptions["marketplaceRecovery"];
-  marketplaceSellerView?: TanCommerceOptions["marketplaceSellerView"];
-  marketplaceOnboarding?: TanCommerceOptions["marketplaceOnboarding"];
-  stripeMarketplace?: TanCommerceOptions["stripeMarketplace"];
-  providerCheckout?: TanCommerceOptions["providerCheckout"];
-  providerConnectionChecks?: TanCommerceOptions["providerConnectionChecks"];
-}): CmsPluginRuntime {
+export function createTancommerceRuntime(
+  cart?: {
+    name: string;
+    resolveOwner: ResolveCartOwner;
+    checkout?: boolean;
+    stripeCheckout?: StripeCheckoutOptions;
+    resolveShopperKind?: TanCommerceOptions["resolveShopperKind"];
+    authorizeCheckoutRecovery?: TanCommerceOptions["authorizeCheckoutRecovery"];
+    authorizeGlobalMarketplaceRecovery?: TanCommerceOptions["authorizeGlobalMarketplaceRecovery"];
+    guestOrderRecovery?: TanCommerceOptions["guestOrderRecovery"];
+    validationExtensions?: TanCommerceOptions["validationExtensions"];
+    marketplace?: TanCommerceOptions["marketplace"];
+    marketplaceAudit?: TanCommerceOptions["marketplaceAudit"];
+    marketplaceFulfillment?: TanCommerceOptions["marketplaceFulfillment"];
+    marketplaceRefund?: TanCommerceOptions["marketplaceRefund"];
+    paymentException?: TanCommerceOptions["paymentException"];
+    marketplaceRecovery?: TanCommerceOptions["marketplaceRecovery"];
+    marketplaceSellerView?: TanCommerceOptions["marketplaceSellerView"];
+    marketplaceOnboarding?: TanCommerceOptions["marketplaceOnboarding"];
+    stripeMarketplace?: TanCommerceOptions["stripeMarketplace"];
+    providerCheckout?: TanCommerceOptions["providerCheckout"];
+    providerConnectionChecks?: TanCommerceOptions["providerConnectionChecks"];
+  },
+  taxRates = false,
+): CmsPluginRuntime {
   const recovery = cart?.guestOrderRecovery;
   return {
-    ops: cart
-      ? createCartOps(cart.name, cart.resolveOwner, cart.checkout, cart.stripeCheckout, cart)
-      : [],
+    ops: [
+      ...(cart
+        ? createCartOps(cart.name, cart.resolveOwner, cart.checkout, cart.stripeCheckout, cart)
+        : []),
+      ...(taxRates ? taxRateCsvOps() : []),
+    ],
     eventHandlers: recovery
       ? [
           defineEventHandler({

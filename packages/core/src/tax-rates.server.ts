@@ -39,13 +39,17 @@ export function taxRateCandidateFromDocument(id: string, doc: unknown): TaxRateC
 
   return {
     id,
-    country: parsed.data.country,
-    region: parsed.data.region,
+    country: parsed.data.country === "*" ? "" : parsed.data.country,
+    region: parsed.data.region === "*" ? "" : parsed.data.region,
     rateBps: parsed.data.rateBps,
     priority: parsed.data.priority,
     taxClass: parsed.data.taxClass,
-    postcodes: parsed.data.postcodes.map(({ pattern }) => pattern),
-    cities: parsed.data.cities.map(({ city }) => city),
+    postcodes: parsed.data.postcodes.some(({ pattern }) => pattern === "*")
+      ? []
+      : parsed.data.postcodes.map(({ pattern }) => pattern),
+    cities: parsed.data.cities.some(({ city }) => city === "*")
+      ? []
+      : parsed.data.cities.map(({ city }) => city),
     compound: parsed.data.compound,
     shipping: parsed.data.shipping,
   };

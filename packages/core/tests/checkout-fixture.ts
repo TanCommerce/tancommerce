@@ -36,6 +36,7 @@ export const guest = randomUUID();
 export const staff = randomUUID();
 export const editor = randomUUID();
 export const grantedStaff = randomUUID();
+export const viewer = randomUUID();
 const sessions = new Map<string, string>([
   [owner, "shopper:first"],
   [otherShopper, "shopper:second"],
@@ -525,14 +526,16 @@ beforeEach(async () => {
       getUser: ({ request }) =>
         session(request) === staff
           ? { id: "staff", name: "Editor", email: "editor@example.test", role: "admin" }
-          : session(request) === editor || session(request) === grantedStaff
-            ? {
-                id: session(request) === editor ? "editor" : "grantedStaff",
-                name: "Editor",
-                email: "editor@example.test",
-                role: "editor",
-              }
-            : null,
+          : session(request) === viewer
+            ? { id: "viewer", name: "Viewer", email: "viewer@example.test", role: "viewer" }
+            : session(request) === editor || session(request) === grantedStaff
+              ? {
+                  id: session(request) === editor ? "editor" : "grantedStaff",
+                  name: "Editor",
+                  email: "editor@example.test",
+                  role: "editor",
+                }
+              : null,
     },
   });
   await commitDocument("product", "mug", { title: "Mug", published: true });

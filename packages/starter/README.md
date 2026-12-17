@@ -85,7 +85,12 @@ an owner-selected method it also receives the method's server-loaded `shippingMe
 (`taxable` by default for existing method records, or `none`). Use this value when selecting the
 shipping policy passed to `calculateCheckoutTax`. Core rejects a nonzero shipping-tax allocation
 for a method with status `none`. The status is staff-only and is not included in shopper method
-options. The
+options. The starter's `/admin/tax-rates` page can preview and import or export the WooCommerce
+ten-column tax-rate CSV when the checkout definition includes the tax-rate collection. Import and
+export require an admin or editor session with the corresponding CMS permission. Imports are
+limited to 1 MiB and 5,000 rows, accept the English header order, and create additional records
+instead of updating existing ones. Rates with more than two decimal places are unsupported. See
+the core package README for the complete format and limitations. The
 host owns destination selection and must validate any shopper location before using it. Set
 `TANCOMMERCE_CHECKOUT_DESTINATION_INPUT=true` to show the review page's optional country, region,
 postcode, and city form. Enable this only when `resolveCheckoutAdjustments` validates and applies the
