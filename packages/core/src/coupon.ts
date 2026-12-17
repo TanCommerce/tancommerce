@@ -280,6 +280,84 @@ function fixedCartLineDiscounts(
   }));
 }
 
+type CouponBasis = { numerator: bigint; denominator: bigint };
+
+function greatestCommonDivisor(left: bigint, right: bigint): bigint {
+  let a = left;
+  let b = right;
+  while (b !== 0n) {
+    [a, b] = [b, a % b];
+  }
+  return a;
+}
+
+function addCouponBasis(total: CouponBasis, line: CouponBasis): CouponBasis {
+  const commonDenominator = greatestCommonDivisor(total.denominator, line.denominator);
+  const numerator =
+    total.numerator * (line.denominator / commonDenominator) +
+    line.numerator * (total.denominator / commonDenominator);
+  const denominator = (total.denominator / commonDenominator) * line.denominator;
+  const divisor = greatestCommonDivisor(numerator, denominator);
+  return { numerator: numerator / divisor, denominator: denominator / divisor };
+}
+
+function roundCouponHalfDown(value: CouponBasis): bigint {
+  const whole = value.numerator / value.denominator;
+  const remainder = value.numerator % value.denominator;
+  return remainder * 2n > value.denominator ? whole + 1n : whole;
+}
+
+function wooOrderedCouponItems(items: ReadonlyArray<CouponItem>): Array<CouponItem> {
+  return [...items].sort((left, right) => right.unitAmount - left.unitAmount);
+}
+
+function applyPercentageCouponRemainder(
+  items: ReadonlyArray<CouponItem>,
+  availableAmounts: ReadonlyMap<string, bigint>,
+  selectedQuantities: ReadonlyMap<string, number>,
+  discountByVariant: Map<string, bigint>,
+  amountBasisPoints: number,
+  mode: CouponCalculationMode,
+) {
+  let cartBasis: CouponBasis = { numerator: 0n, denominator: 1n };
+  let allocated = 0n;
+  for (const item of items) {
+    const selectedQuantity = selectedQuantities.get(item.variantId) ?? 0;
+    if (selectedQuantity === 0) {
+      continue;
+    }
+    const available = availableAmounts.get(item.variantId) ?? 0n;
+    const quantity = BigInt(item.quantity);
+    const selected = BigInt(selectedQuantity);
+    const lineBasis =
+      mode === "sequential"
+        ? { numerator: available * selected, denominator: quantity }
+        : { numerator: BigInt(item.unitAmount) * selected, denominator: 1n };
+    cartBasis = addCouponBasis(cartBasis, lineBasis);
+    allocated += discountByVariant.get(item.variantId) ?? 0n;
+  }
+
+  const target = roundCouponHalfDown({
+    numerator: cartBasis.numerator * BigInt(amountBasisPoints),
+    denominator: cartBasis.denominator * 10_000n,
+  });
+  let remainder = target - allocated;
+  for (const item of items) {
+    if (remainder <= 0n) {
+      break;
+    }
+    const available = availableAmounts.get(item.variantId) ?? 0n;
+    let discount = discountByVariant.get(item.variantId) ?? 0n;
+    for (let quantity = 0; quantity < item.quantity && remainder > 0n; quantity++) {
+      if (discount < available) {
+        discount++;
+        remainder--;
+      }
+    }
+    discountByVariant.set(item.variantId, discount);
+  }
+}
+
 async function findCoupon(code: string, transaction?: StorageOps) {
   const storage = transaction ?? (await getStorage());
   const matches = await storage.queryDocuments({
@@ -401,20 +479,20 @@ async function calculateCouponRule(
   if (!restrictedCartCoupon && eligibleItems.length === 0) {
     throw genericCouponError();
   }
-  const eligibleVariantIds = new Set(eligibleItems.map(({ variantId }) => variantId));
+  const orderedEligibleItems = wooOrderedCouponItems(eligibleItems);
   let remainingItemLimit = coupon.limitUsageToItems;
+  const hasItemLimit = coupon.discountType !== "fixed_cart" && remainingItemLimit > 0;
+  const selectedQuantities = new Map<string, number>();
+  const discountByVariant = new Map<string, bigint>();
 
-  const lineDiscounts = items.map((item) => {
-    if (!eligibleVariantIds.has(item.variantId)) {
-      return { variantId: item.variantId, amount: 0 };
-    }
-    const appliesItemLimit = coupon.discountType !== "fixed_cart" && remainingItemLimit > 0;
-    const discountedQuantity = appliesItemLimit
+  for (const item of orderedEligibleItems) {
+    const discountedQuantity = hasItemLimit
       ? Math.min(item.quantity, remainingItemLimit)
       : item.quantity;
-    if (appliesItemLimit) {
+    if (hasItemLimit) {
       remainingItemLimit -= discountedQuantity;
     }
+    selectedQuantities.set(item.variantId, discountedQuantity);
     const originalLineSubtotal = BigInt(item.unitAmount) * BigInt(item.quantity);
     const availableLineSubtotal = availableAmounts.get(item.variantId) ?? 0n;
     const quantity = BigInt(item.quantity);
@@ -424,10 +502,6 @@ async function calculateCouponRule(
     const availableToDiscount =
       availablePerItem * selectedQuantity +
       (availableRemainder < selectedQuantity ? availableRemainder : selectedQuantity);
-    const priceBasis =
-      calculationPolicy.mode === "sequential"
-        ? availableToDiscount
-        : BigInt(item.unitAmount) * selectedQuantity;
     if (
       originalLineSubtotal > BigInt(Number.MAX_SAFE_INTEGER) ||
       availableToDiscount > BigInt(Number.MAX_SAFE_INTEGER)
@@ -436,19 +510,38 @@ async function calculateCouponRule(
     }
     let amount = 0n;
     if (coupon.discountType === "percent") {
-      const requested = (priceBasis * BigInt(coupon.amount)) / 10_000n;
-      amount = requested < availableToDiscount ? requested : availableToDiscount;
+      const basisNumerator =
+        calculationPolicy.mode === "sequential"
+          ? availableLineSubtotal * selectedQuantity
+          : BigInt(item.unitAmount) * selectedQuantity;
+      const basisDenominator = calculationPolicy.mode === "sequential" ? quantity : 1n;
+      const requested = (basisNumerator * BigInt(coupon.amount)) / (basisDenominator * 10_000n);
+      amount = requested < availableLineSubtotal ? requested : availableLineSubtotal;
     } else if (coupon.discountType === "fixed_product") {
       const requested = BigInt(coupon.amount) * BigInt(discountedQuantity);
       amount = requested < availableToDiscount ? requested : availableToDiscount;
     }
-    return { variantId: item.variantId, amount: Number(amount) };
-  });
+    discountByVariant.set(item.variantId, amount);
+  }
+
+  if (coupon.discountType === "percent") {
+    applyPercentageCouponRemainder(
+      orderedEligibleItems,
+      availableAmounts,
+      selectedQuantities,
+      discountByVariant,
+      coupon.amount,
+      calculationPolicy.mode,
+    );
+  }
 
   const allocated =
     coupon.discountType === "fixed_cart"
-      ? fixedCartLineDiscounts(eligibleItems, coupon.amount, availableAmounts)
-      : lineDiscounts;
+      ? fixedCartLineDiscounts(orderedEligibleItems, coupon.amount, availableAmounts)
+      : orderedEligibleItems.map(({ variantId }) => ({
+          variantId,
+          amount: Number(discountByVariant.get(variantId) ?? 0n),
+        }));
   const allocatedByVariant = new Map(allocated.map(({ variantId, amount }) => [variantId, amount]));
   const reconciled = items.map(({ variantId }) => ({
     variantId,
