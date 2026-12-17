@@ -100,6 +100,11 @@ it("keeps shipping and tax configuration private while allowing staff access", a
       id: "private-setting",
       doc: { key: "taxRegistration", valueJson: "PRIVATE-TAX-REGISTRATION", published: true },
     },
+    {
+      collection: "store_settings",
+      id: "coupon-enabled",
+      doc: { key: "coupon_enabled", valueJson: "yes", published: true },
+    },
   ] as const;
 
   for (const setting of settings) {

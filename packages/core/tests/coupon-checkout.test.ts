@@ -2172,3 +2172,105 @@ it("reads legacy checkout reservations with CMS's empty JSON default for coupon 
 
   expect(reservation.couponCodes).toEqual([]);
 });
+
+it("disabling coupons rejects application and checkout but still allows removal", async () => {
+  await writeVariant("sand", { priceCents: 10_000, inventory: 10 });
+  await createCoupon("enabled-first", {
+    code: "ENABLED-FIRST",
+    discountType: "percent",
+    amount: 1000,
+  });
+  await createCoupon("enabled-second", {
+    code: "ENABLED-SECOND",
+    discountType: "percent",
+    amount: 500,
+  });
+  await setItem(owner, "sand", 1);
+  await applyCoupon("ENABLED-FIRST");
+
+  await commitDocument("store_settings", "coupon-enabled", {
+    key: "coupon_enabled",
+    valueJson: "no",
+    published: false,
+  });
+
+  const rejectedApplication = await op("tancommerceApplyCoupon", {
+    token: owner,
+    method: "POST",
+    input: { code: "ENABLED-SECOND" },
+  });
+  expect(rejectedApplication.status).toBe(409);
+  expect(await (await op("tancommerceGetCart", { token: owner })).json()).toMatchObject({
+    result: { couponCodes: ["ENABLED-FIRST"] },
+  });
+  expect((await checkoutQuote(owner)).status).toBe(409);
+
+  await removeCoupon();
+  expect(await (await checkoutQuote(owner)).json()).toMatchObject({
+    result: { adjustments: { discount: 0 } },
+  });
+}, 30_000);
+
+it("defaults coupons to enabled and binds reviewed quotes to the enablement setting revision", async () => {
+  await writeVariant("sand", { priceCents: 10_000, inventory: 10 });
+  await createCoupon("enabled-default", {
+    code: "ENABLED-DEFAULT",
+    discountType: "percent",
+    amount: 1000,
+  });
+  await setItem(owner, "sand", 1);
+  await applyCoupon("ENABLED-DEFAULT");
+
+  const reviewedVersion = await getQuoteVersion(owner);
+  const initialQuote = z
+    .object({
+      result: z.object({
+        coupons: z.array(z.object({ couponEnabledPolicyRevision: z.number() })),
+      }),
+    })
+    .parse(await (await checkoutQuote(owner)).json()).result;
+  expect(initialQuote.coupons[0]?.couponEnabledPolicyRevision).toBe(0);
+
+  await commitDocument("store_settings", "coupon-enabled", {
+    key: "coupon_enabled",
+    valueJson: "no",
+    published: false,
+  });
+  await commitDocument("store_settings", "coupon-enabled", {
+    key: "coupon_enabled",
+    valueJson: "yes",
+    published: false,
+  });
+
+  const currentQuote = z
+    .object({
+      result: z.object({
+        version: z.hash("sha256"),
+        coupons: z.array(z.object({ couponEnabledPolicyRevision: z.number() })),
+      }),
+    })
+    .parse(await (await checkoutQuote(owner)).json()).result;
+  expect(currentQuote.coupons[0]?.couponEnabledPolicyRevision).toBe(2);
+  expect(currentQuote.version).not.toBe(reviewedVersion);
+  expect((await confirm(owner, reviewedVersion, randomUUID())).status).toBe(409);
+  const confirmation = await confirm(owner, currentQuote.version, randomUUID());
+  expect(confirmation.status).toBe(200);
+  const checkoutId = z
+    .object({ result: z.object({ id: z.string() }) })
+    .parse(await confirmation.json()).result.id;
+  expect(
+    readReservation((await getAs(context, { collection: "checkout_attempt", id: checkoutId }))?.doc)
+      .quote.coupons?.[0]?.couponEnabledPolicyRevision,
+  ).toBe(2);
+}, 30_000);
+
+it("rejects unsupported coupon enablement settings", async () => {
+  await expect(
+    commitDocument("store_settings", "coupon-enabled", {
+      key: "coupon_enabled",
+      valueJson: "sometimes",
+      published: false,
+    }),
+  ).rejects.toThrow();
+  expect(await getAs(context, { collection: "store_settings", id: "coupon-enabled" })).toBe(null);
+});

@@ -68,6 +68,8 @@ const genericCouponError = () =>
 const couponCalculationModeSchema = z.enum(["independent", "sequential"]);
 const couponCalculationSettingId = "coupon-calculation";
 const couponCalculationSettingKey = "coupon_calculation";
+const couponEnabledSettingId = "coupon-enabled";
+const couponEnabledSettingKey = "coupon_enabled";
 
 type CouponCalculationMode = z.infer<typeof couponCalculationModeSchema>;
 
@@ -101,6 +103,39 @@ async function loadCouponCalculationMode(
     });
   }
   return { mode: parsed.data.valueJson, revision: revision.data };
+}
+
+async function loadCouponEnabled(transaction?: StorageOps): Promise<{
+  enabled: boolean;
+  revision: number;
+}> {
+  let storage: StorageOps;
+  try {
+    storage = transaction ?? (await getStorage());
+  } catch {
+    throw new CmsError("Coupon settings are unavailable.", "INTERNAL");
+  }
+
+  let setting: Awaited<ReturnType<StorageOps["getDocument"]>>;
+  try {
+    setting = await storage.getDocument(storeSettingsCollection.name, couponEnabledSettingId);
+  } catch {
+    throw new CmsError("Coupon settings are unavailable.", "INTERNAL");
+  }
+  if (!setting || setting.deletedAt) {
+    return { enabled: true, revision: 0 };
+  }
+
+  const parsed = z
+    .object({ key: z.literal(couponEnabledSettingKey), valueJson: z.enum(["yes", "no"]) })
+    .safeParse(setting.doc);
+  const revision = z.int().nonnegative().safeParse(setting.doc._revision);
+  if (!parsed.success || !revision.success) {
+    throw new CmsError("Coupon settings are invalid.", "CONFLICT", {
+      reason: "COUPON_SETTINGS_INVALID",
+    });
+  }
+  return { enabled: parsed.data.valueJson === "yes", revision: revision.data };
 }
 
 function cartMerchandiseSubtotal(items: ReadonlyArray<CartItem>) {
@@ -447,6 +482,10 @@ export async function calculateCoupons(
   if (new Set(codes).size !== codes.length) {
     throw genericCouponError();
   }
+  const couponEnabled = codes.length > 0 ? await loadCouponEnabled(transaction) : null;
+  if (couponEnabled && !couponEnabled.enabled) {
+    throw genericCouponError();
+  }
 
   const prepared: Array<{
     code: string;
@@ -501,7 +540,12 @@ export async function calculateCoupons(
       discountsByVariant,
       { ...configuredPolicy, order },
     );
-    applied.push({ position, coupon: result });
+    applied.push({
+      position,
+      coupon: couponEnabled
+        ? { ...result, couponEnabledPolicyRevision: couponEnabled.revision }
+        : result,
+    });
     for (const line of result.lineDiscounts) {
       discountsByVariant.set(
         line.variantId,
