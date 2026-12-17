@@ -74,7 +74,6 @@ jobs:
           gh workflow run zizmor.yml --ref changeset-release/main
           gh workflow run codeql.yml --ref changeset-release/main
 
-
       - name: Approve the generated version PR CodeQL run when required
         if: steps.version.outputs.pr-number != ''
         env:
