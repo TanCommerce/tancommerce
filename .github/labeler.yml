@@ -6,7 +6,13 @@ starter:
       - any-glob-to-any-file: ["packages/starter/**", "packages/create/**"]
 payments:
   - changed-files:
-      - any-glob-to-any-file: ["packages/paystack/**", "packages/flutterwave/**", "packages/core/src/**/*stripe*", "packages/core/src/payment-provider/**"]
+      - any-glob-to-any-file:
+          [
+            "packages/paystack/**",
+            "packages/flutterwave/**",
+            "packages/core/src/**/*stripe*",
+            "packages/core/src/payment-provider/**",
+          ]
 documentation:
   - changed-files:
       - any-glob-to-any-file: ["docs/**", "docs-site/**", "**/*.md"]
