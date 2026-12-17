@@ -3,6 +3,8 @@ import { getStorage } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { catalogCurrencies, shippingMethodCollection } from "./collections/index.ts";
+import { freeShippingMethodRuleSchema } from "./shipping-free.ts";
+import type { FreeShippingMethodRule } from "./shipping-free.ts";
 import {
   flatRateShippingClassSettingsSchema,
   optionalShippingCostExpressionSchema,
@@ -26,6 +28,10 @@ const shippingMethodDocumentSchema = z
     flatRateNoClassCostExpression: optionalShippingCostExpressionSchema,
     flatRateClassCalculation: z.enum(["class", "order"]).default("class"),
     flatRateClassCosts: z.array(shippingClassCostSchema).default([]),
+    freeShippingRequirement: z.unknown().optional(),
+    freeShippingMinimumAmount: z.unknown().optional(),
+    freeShippingCurrency: z.unknown().optional(),
+    freeShippingIgnoreDiscounts: z.unknown().optional(),
     enabled: z.boolean().default(true),
   })
   .superRefine((method, context) => {
@@ -76,6 +82,10 @@ export type ShippingMethodCandidate = {
   flatRateClassCosts?: Array<ShippingClassCost>;
 };
 
+type CheckoutShippingMethodCandidate = ShippingMethodCandidate & {
+  freeShippingRule?: FreeShippingMethodRule;
+};
+
 function invalidShippingMethodConfiguration() {
   return new CmsError("Shipping-method configuration is invalid.", "CONFLICT", {
     reason: "SHIPPING_METHOD_CONFIGURATION_INVALID",
@@ -92,8 +102,12 @@ function unavailableShippingMethods() {
 function shippingMethodCandidateFromParsedDocument(
   id: string,
   doc: z.infer<typeof shippingMethodDocumentSchema>,
-): ShippingMethodCandidate {
+): CheckoutShippingMethodCandidate {
   if (!id.trim() || !doc.enabled) {
+    throw invalidShippingMethodConfiguration();
+  }
+  const freeRule = doc.type === "free" ? freeShippingMethodRuleSchema.safeParse(doc) : undefined;
+  if (freeRule && !freeRule.success) {
     throw invalidShippingMethodConfiguration();
   }
   return {
@@ -124,6 +138,11 @@ function shippingMethodCandidateFromParsedDocument(
             : null),
         }
       : null),
+    ...(doc.type === "free"
+      ? {
+          freeShippingRule: freeRule?.data,
+        }
+      : null),
   };
 }
 
@@ -133,10 +152,10 @@ const SHIPPING_METHOD_PAGE_SIZE = 100;
  * Load enabled saved methods for a host-resolved zone through server-side CMS storage.
  * Editorial publication state does not control private operational settings.
  */
-export async function loadShippingMethodsForZone(
+async function loadShippingMethodsWithRules(
   zoneId: string,
   storage?: Pick<StorageOps, "queryDocuments">,
-): Promise<Array<ShippingMethodCandidate>> {
+): Promise<Array<CheckoutShippingMethodCandidate>> {
   if (typeof zoneId !== "string" || !zoneId.trim()) {
     throw new CmsError("Shipping zone ID is invalid.", "CONFLICT", {
       reason: "SHIPPING_ZONE_ID_INVALID",
@@ -151,7 +170,7 @@ export async function loadShippingMethodsForZone(
     throw unavailableShippingMethods();
   }
 
-  const methods: Array<ShippingMethodCandidate> = [];
+  const methods: Array<CheckoutShippingMethodCandidate> = [];
   let offset = 0;
   while (true) {
     let page: Awaited<ReturnType<StorageOps["queryDocuments"]>>;
@@ -197,4 +216,21 @@ export async function loadShippingMethodsForZone(
     }
     return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
   });
+}
+
+/** Load enabled shipping methods with private rules for server-side checkout pricing. */
+export function loadCheckoutShippingMethodsForZone(
+  zoneId: string,
+  storage?: Pick<StorageOps, "queryDocuments">,
+) {
+  return loadShippingMethodsWithRules(zoneId, storage);
+}
+
+/** Adapt private checkout rules to the public server-side method discovery contract. */
+export async function loadShippingMethodsForZone(
+  zoneId: string,
+  storage?: Pick<StorageOps, "queryDocuments">,
+): Promise<Array<ShippingMethodCandidate>> {
+  const methods = await loadShippingMethodsWithRules(zoneId, storage);
+  return methods.map(({ freeShippingRule: _freeShippingRule, ...method }) => method);
 }

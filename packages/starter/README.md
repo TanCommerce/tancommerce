@@ -90,13 +90,14 @@ postcode, and city form. Enable this only when `resolveCheckoutAdjustments` vali
 shopper location under an explicit host address-basis policy. The form uses the private CMS cart
 operation and refreshes the server-priced quote. It is not a full billing or delivery address form.
 When the form is enabled and the saved destination matches a shipping zone, the review page lists
-configured flat-rate methods in that zone. The shopper's method ID is stored in the private cart,
+configured flat-rate and currently eligible free-shipping methods in that zone. The shopper's
+method ID is stored in the private cart,
 and core checks the current zone, method, currency, configured amount, and method revision before
 checkout. A quote with configured methods cannot be confirmed until a method is selected. If a host
 provides `resolveCheckoutAdjustments`, it receives the saved `shippingMethodId` and must return that
 same ID with the server-derived adjustments. Without a resolver, core calculates configured flat
-rates directly. The starter does not yet select conditional free, pickup, or weight methods, and it
-does not provide shipping-zone or rate administration, carrier quotes, shipping-class cost formulas,
+rates directly. The starter does not select pickup or weight methods, and it does not provide
+shipping-zone or rate administration, carrier quotes, shipping-class cost formulas,
 or tax settings administration. Core applies configured fixed shipping-class costs to the quoted
 flat rate. Hosts can build richer rate administration and dynamic carrier flows using the CMS
 operation and resolver.
@@ -186,21 +187,21 @@ pass them through the host's `providerCheckout`, provider connection and webhook
 Flutterwave v4 requires the OAuth client ID and client secret below; the v3 `FLUTTERWAVE_SECRET_KEY`
 is not a v4 credential.
 
-| Variable                                 | Purpose                                                                                                   |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `TANCOMMERCE_SITE_ORIGIN`                | Canonical storefront origin for Stripe returns and recovery links. Use HTTPS for guest recovery.          |
-| `TANCOMMERCE_CHECKOUT_DESTINATION_INPUT` | Show the limited destination form and flat-rate selector only when the host validates this address basis. |
-| `DATABASE_URL`                           | Optional PostgreSQL connection for hosted stores; leave unset to use local PGlite.                        |
-| `DATABASE_URL_UNPOOLED`                  | Direct PostgreSQL connection for CMS migrations when the runtime URL is pooled.                           |
-| `TANCOMMERCE_SHOPPER_SECRET`             | Stable, randomly generated server secret of at least 32 characters for signed guest sessions.             |
-| `STRIPE_SECRET_KEY`                      | Stripe server key for the platform account. Use a test key for verification.                              |
-| `STRIPE_WEBHOOK_SECRET`                  | Signing secret for the same Stripe account's destination at `/api/stripe/webhook`.                        |
-| `PAYSTACK_SECRET_KEY`                    | Paystack server key for the configured account and environment. Use a test key for verification.          |
-| `PAYSTACK_WEBHOOK_SECRET`                | Signing secret for the same Paystack account's `/api/paystack/webhook` destination.                       |
-| `FLUTTERWAVE_CLIENT_ID`                  | Flutterwave v4 OAuth client ID for the configured account and environment.                                |
-| `FLUTTERWAVE_CLIENT_SECRET`              | Flutterwave v4 OAuth client secret; keep it server-only.                                                  |
-| `FLUTTERWAVE_WEBHOOK_SECRET`             | Secret used to verify the exact raw-body v4 webhook signature.                                            |
-| `TANCOMMERCE_RECOVERY_KEY`               | Separate stable, randomly generated server secret of at least 32 characters for guest recovery.           |
+| Variable                                 | Purpose                                                                                                                          |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `TANCOMMERCE_SITE_ORIGIN`                | Canonical storefront origin for Stripe returns and recovery links. Use HTTPS for guest recovery.                                 |
+| `TANCOMMERCE_CHECKOUT_DESTINATION_INPUT` | Show the limited destination form and eligible flat-rate/free-shipping selector only when the host validates this address basis. |
+| `DATABASE_URL`                           | Optional PostgreSQL connection for hosted stores; leave unset to use local PGlite.                                               |
+| `DATABASE_URL_UNPOOLED`                  | Direct PostgreSQL connection for CMS migrations when the runtime URL is pooled.                                                  |
+| `TANCOMMERCE_SHOPPER_SECRET`             | Stable, randomly generated server secret of at least 32 characters for signed guest sessions.                                    |
+| `STRIPE_SECRET_KEY`                      | Stripe server key for the platform account. Use a test key for verification.                                                     |
+| `STRIPE_WEBHOOK_SECRET`                  | Signing secret for the same Stripe account's destination at `/api/stripe/webhook`.                                               |
+| `PAYSTACK_SECRET_KEY`                    | Paystack server key for the configured account and environment. Use a test key for verification.                                 |
+| `PAYSTACK_WEBHOOK_SECRET`                | Signing secret for the same Paystack account's `/api/paystack/webhook` destination.                                              |
+| `FLUTTERWAVE_CLIENT_ID`                  | Flutterwave v4 OAuth client ID for the configured account and environment.                                                       |
+| `FLUTTERWAVE_CLIENT_SECRET`              | Flutterwave v4 OAuth client secret; keep it server-only.                                                                         |
+| `FLUTTERWAVE_WEBHOOK_SECRET`             | Secret used to verify the exact raw-body v4 webhook signature.                                                                   |
+| `TANCOMMERCE_RECOVERY_KEY`               | Separate stable, randomly generated server secret of at least 32 characters for guest recovery.                                  |
 
 Subscribe the Stripe destination to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `checkout.session.expired`. After adding an item, review the server-priced total at `/checkout`. The Stripe return opens the persisted status at `/checkout/result`, where the owner can explicitly cancel an unpaid session.
 

@@ -20,7 +20,7 @@ import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
 import { resolveCheckoutShippingTaxClass } from "./tax-checkout.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
 import { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
-import { loadShippingMethodsForZone } from "./shipping-methods.ts";
+import { loadCheckoutShippingMethodsForZone } from "./shipping-methods.ts";
 import { loadStoreWeightUnit } from "./shipping-weight.ts";
 import { loadStoreShippingTaxClassPolicy } from "./shipping-tax-class.server.ts";
 import type { CheckoutShippingTaxClass } from "./shipping-tax-class.ts";
@@ -537,54 +537,83 @@ export async function priceCheckoutCart(
       const storage = transaction ?? (await getStorage());
       const zones = await loadShippingZones(storage);
       const zone = resolveShippingZone({ zones, destination: cart.checkoutDestination });
-      const methods = zone ? await loadShippingMethodsForZone(zone.id, storage) : [];
+      const methods = zone ? await loadCheckoutShippingMethodsForZone(zone.id, storage) : [];
       shippingMethodRequired = !cart.shippingMethodId && methods.length > 0;
-      const flatRates = methods.filter(
-        (method) =>
-          method.type === "flat" &&
-          (!method.flatRateCurrency || method.flatRateCurrency === currency),
-      );
-      unsupportedShippingMethodCount = methods.length - flatRates.length;
-      if (flatRates.length > 0) {
+      const flatRates = methods.filter((method) => method.type === "flat");
+      if (
+        flatRates.some((method) => !method.flatRateCurrency || method.flatRateCurrency === currency)
+      ) {
         await assertKnownShippingClasses(
           storage,
           shippingClassIds.flatMap((shippingClassId) => (shippingClassId ? [shippingClassId] : [])),
         );
       }
-      shippingMethods = flatRates.flatMap((method) => {
-        const amount = calculateFlatRateShippingAmount(
-          {
-            flatRateAmountMinor: method.flatRateAmountMinor ?? 0,
-            ...(method.flatRateCostExpression
-              ? { flatRateCostExpression: method.flatRateCostExpression }
-              : null),
-            flatRateNoClassAmountMinor: method.flatRateNoClassAmountMinor ?? 0,
-            ...(method.flatRateNoClassCostExpression
-              ? { flatRateNoClassCostExpression: method.flatRateNoClassCostExpression }
-              : null),
-            flatRateClassCalculation: method.flatRateClassCalculation ?? "class",
-            flatRateClassCosts: method.flatRateClassCosts ?? [],
-          },
-          shippingClassIds,
-          {
-            lines: shippingCostLines,
-            currency,
-            lineCostsAvailable: adjustments.discount === (coupon?.discount ?? 0),
-          },
-        );
-        if (amount === null) {
-          unsupportedShippingMethodCount += 1;
-          return [];
-        }
-        return [
-          {
+      shippingMethods = [];
+      for (const method of methods) {
+        if (method.type === "flat") {
+          if (method.flatRateCurrency && method.flatRateCurrency !== currency) {
+            unsupportedShippingMethodCount += 1;
+            continue;
+          }
+          const amount = calculateFlatRateShippingAmount(
+            {
+              flatRateAmountMinor: method.flatRateAmountMinor ?? 0,
+              ...(method.flatRateCostExpression
+                ? { flatRateCostExpression: method.flatRateCostExpression }
+                : null),
+              flatRateNoClassAmountMinor: method.flatRateNoClassAmountMinor ?? 0,
+              ...(method.flatRateNoClassCostExpression
+                ? { flatRateNoClassCostExpression: method.flatRateNoClassCostExpression }
+                : null),
+              flatRateClassCalculation: method.flatRateClassCalculation ?? "class",
+              flatRateClassCosts: method.flatRateClassCosts ?? [],
+            },
+            shippingClassIds,
+            {
+              lines: shippingCostLines,
+              currency,
+              lineCostsAvailable: adjustments.discount === (coupon?.discount ?? 0),
+            },
+          );
+          if (amount === null) {
+            unsupportedShippingMethodCount += 1;
+            continue;
+          }
+          shippingMethods.push({
             id: method.id,
             name: method.name,
             amount,
             currency: method.flatRateCurrency ?? currency,
-          },
-        ];
-      });
+          });
+          continue;
+        }
+        if (method.type === "free") {
+          if (!method.freeShippingRule) {
+            throw unavailableShippingSelection();
+          }
+          const needsMinimum =
+            method.freeShippingRule.freeShippingMinimumAmount > 0 &&
+            ["minimum_amount", "either", "both"].includes(
+              method.freeShippingRule.freeShippingRequirement,
+            );
+          if (
+            (needsMinimum && !freeShippingThreshold) ||
+            !isFreeShippingAvailable(method.freeShippingRule, {
+              currency,
+              displayedSubtotal: freeShippingThreshold?.displayedSubtotal ?? subtotal,
+              discount: adjustments.discount,
+              discountTax: freeShippingThreshold?.discountTax ?? 0,
+              pricesIncludeTax: freeShippingThreshold?.pricesIncludeTax ?? false,
+              couponFreeShipping: coupon?.freeShipping ?? false,
+            })
+          ) {
+            continue;
+          }
+          shippingMethods.push({ id: method.id, name: method.name, amount: 0, currency });
+          continue;
+        }
+        unsupportedShippingMethodCount += 1;
+      }
     } catch {
       throw unavailableShippingSelection();
     }

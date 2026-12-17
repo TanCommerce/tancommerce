@@ -679,8 +679,8 @@ function Checkout() {
                   Shipping method
                 </h2>
                 <p className="m-0 text-sm text-muted-foreground">
-                  Choose a configured flat-rate method for this destination. The store rechecks its
-                  availability and price before payment.
+                  Choose a configured flat-rate or eligible free-shipping method for this
+                  destination. The store rechecks its availability and price before payment.
                 </p>
                 {review.shippingMethods.length > 0 ? (
                   <fieldset className="flex flex-col gap-3 border-0 p-0">
@@ -710,8 +710,8 @@ function Checkout() {
                 ) : (
                   <p role="status" className="m-0 text-sm text-muted-foreground">
                     {review.unsupportedShippingMethodCount > 0
-                      ? "This starter can select fixed flat rates. Other configured shipping methods need a host rate resolver and selection screen."
-                      : "No enabled shipping methods match this destination."}
+                      ? "Other configured shipping methods need a host rate resolver and selection screen."
+                      : "No shipping methods are currently available for this cart and destination."}
                   </p>
                 )}
               </section>

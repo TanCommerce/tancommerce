@@ -46,11 +46,16 @@ async function createCoupon(
   await commitDocument("coupon", id, { status: "active", ...input, published: false });
 }
 
+function checkoutQuote(token: string) {
+  return op("tancommerceGetCheckoutQuote", { token });
+}
+
 it("supports validated free-shipping-only coupons for configured free methods", async () => {
   await writeVariant("sand", { priceCents: 5000, inventory: 10 });
   await commitDocument("shipping_zone", "domestic", {
     name: "Domestic",
     order: 0,
+    locations: [{ type: "country", countryCode: "US" }],
     published: false,
   });
   await commitDocument("shipping_method", "free", {
@@ -70,6 +75,18 @@ it("supports validated free-shipping-only coupons for configured free methods", 
   await setItem(owner, "sand", 1);
   expect(
     (
+      await op("tancommerceSetCheckoutDestination", {
+        token: owner,
+        method: "POST",
+        input: { destination: { country: "US" } },
+      })
+    ).status,
+  ).toBe(200);
+  expect(await (await checkoutQuote(owner)).json()).toMatchObject({
+    result: { shippingMethodRequired: true, shippingMethods: [] },
+  });
+  expect(
+    (
       await op("tancommerceApplyCoupon", {
         token: owner,
         method: "POST",
@@ -77,9 +94,28 @@ it("supports validated free-shipping-only coupons for configured free methods", 
       })
     ).status,
   ).toBe(200);
+  const discovered = await checkoutQuote(owner);
+  expect(discovered.status).toBe(200);
+  expect(await discovered.json()).toMatchObject({
+    result: {
+      shippingMethods: [{ id: "free", name: "Free shipping", amount: 0, currency: "USD" }],
+    },
+  });
+  expect(JSON.stringify(await (await checkoutQuote(owner)).json())).not.toContain(
+    "freeShippingRequirement",
+  );
+  expect(
+    (
+      await op("tancommerceSetCheckoutShippingMethod", {
+        token: owner,
+        method: "POST",
+        input: { shippingMethodId: "free" },
+      })
+    ).status,
+  ).toBe(200);
   setAdjustments({ shipping: 0, discount: 0, tax: 0, shippingMethodId: "free" });
 
-  const quoteResponse = await op("tancommerceGetCheckoutQuote", { token: owner });
+  const quoteResponse = await checkoutQuote(owner);
   expect(quoteResponse.status).toBe(200);
   const result = z
     .object({
@@ -99,6 +135,103 @@ it("supports validated free-shipping-only coupons for configured free methods", 
     code: "FREE-DELIVERY",
     freeShipping: true,
     discount: 0,
+  });
+}, 30_000);
+
+it("discovers minimum free shipping only with a matching server threshold", async () => {
+  await writeVariant("sand", { priceCents: 5500, inventory: 10 });
+  await commitDocument("shipping_zone", "domestic", {
+    name: "Domestic",
+    order: 0,
+    locations: [{ type: "country", countryCode: "US" }],
+    published: false,
+  });
+  await commitDocument("shipping_method", "minimum-usd", {
+    name: "Free over $50",
+    zone: "domestic",
+    type: "free",
+    order: 0,
+    freeShippingRequirement: "minimum_amount",
+    freeShippingMinimumAmount: 5000,
+    freeShippingCurrency: "USD",
+    published: false,
+  });
+  await commitDocument("shipping_method", "minimum-eur", {
+    name: "Free over €50",
+    zone: "domestic",
+    type: "free",
+    order: 1,
+    freeShippingRequirement: "minimum_amount",
+    freeShippingMinimumAmount: 5000,
+    freeShippingCurrency: "EUR",
+    published: false,
+  });
+  await commitDocument("shipping_method", "minimum-ignore-discounts", {
+    name: "Free over $50 before discounts",
+    zone: "domestic",
+    type: "free",
+    order: 2,
+    freeShippingRequirement: "minimum_amount",
+    freeShippingMinimumAmount: 5000,
+    freeShippingCurrency: "USD",
+    freeShippingIgnoreDiscounts: true,
+    published: false,
+  });
+  await setItem(owner, "sand", 1);
+  await op("tancommerceSetCheckoutDestination", {
+    token: owner,
+    method: "POST",
+    input: { destination: { country: "US" } },
+  });
+  setAdjustments({ shipping: 0, discount: 1000, tax: 0 });
+  const missingThreshold = await checkoutQuote(owner);
+  expect(missingThreshold.status).toBe(200);
+  expect(await missingThreshold.json()).toMatchObject({
+    result: { shippingMethods: [], unsupportedShippingMethodCount: 0 },
+  });
+
+  setAdjustments({
+    shipping: 0,
+    discount: 1000,
+    tax: 0,
+    freeShippingThreshold: {
+      displayedSubtotal: 5500,
+      discountTax: 0,
+      pricesIncludeTax: false,
+    },
+  });
+  const afterDiscount = await checkoutQuote(owner);
+  expect(await afterDiscount.json()).toMatchObject({
+    result: {
+      shippingMethods: [
+        {
+          id: "minimum-ignore-discounts",
+          name: "Free over $50 before discounts",
+          amount: 0,
+          currency: "USD",
+        },
+      ],
+      unsupportedShippingMethodCount: 0,
+    },
+  });
+
+  setAdjustments({
+    shipping: 0,
+    discount: 0,
+    tax: 0,
+    freeShippingThreshold: {
+      displayedSubtotal: 5500,
+      discountTax: 0,
+      pricesIncludeTax: false,
+    },
+  });
+  expect(await (await checkoutQuote(owner)).json()).toMatchObject({
+    result: {
+      shippingMethods: [
+        { id: "minimum-usd", amount: 0, currency: "USD" },
+        { id: "minimum-ignore-discounts", amount: 0, currency: "USD" },
+      ],
+    },
   });
 }, 30_000);
 
@@ -323,6 +456,7 @@ it("rejects unavailable or incorrectly priced free-shipping selections", async (
   await commitDocument("shipping_zone", "domestic", {
     name: "Domestic",
     order: 0,
+    locations: [{ type: "country", countryCode: "US" }],
     published: false,
   });
   await commitDocument("shipping_method", "free", {
@@ -339,6 +473,11 @@ it("rejects unavailable or incorrectly priced free-shipping selections", async (
     amount: 1000,
   });
   await setItem(owner, "sand", 1);
+  await op("tancommerceSetCheckoutDestination", {
+    token: owner,
+    method: "POST",
+    input: { destination: { country: "US" } },
+  });
   expect(
     (
       await op("tancommerceApplyCoupon", {
@@ -348,6 +487,10 @@ it("rejects unavailable or incorrectly priced free-shipping selections", async (
       })
     ).status,
   ).toBe(200);
+  setAdjustments({ shipping: 0, discount: 0, tax: 0 });
+  const ordinaryCouponQuote = await op("tancommerceGetCheckoutQuote", { token: owner });
+  expect(ordinaryCouponQuote.status).toBe(200);
+  expect(await ordinaryCouponQuote.json()).toMatchObject({ result: { shippingMethods: [] } });
   setAdjustments({ shipping: 0, discount: 0, tax: 0, shippingMethodId: "free" });
   expect((await op("tancommerceGetCheckoutQuote", { token: owner })).status).toBe(409);
 
