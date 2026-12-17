@@ -1091,7 +1091,7 @@ export const storeSettingsCollection = defineCollection({
       name: "valueJson",
       label: "Value JSON",
       description:
-        "For weight_unit, use kg, g, lbs, or oz. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential.",
+        "For weight_unit, use kg, g, lbs, or oz. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no.",
       type: "textarea",
       required: true,
       access: staffOnlyFieldAccess,
@@ -1107,6 +1107,9 @@ export const storeSettingsCollection = defineCollection({
         }
         if (doc.key === "coupon_calculation" && value !== "independent" && value !== "sequential") {
           return "Choose independent or sequential coupon calculations.";
+        }
+        if (doc.key === "coupon_enabled" && value !== "yes" && value !== "no") {
+          return "Choose yes or no to enable coupon codes.";
         }
       },
     },

@@ -64,6 +64,7 @@ const reservationSchema = z.object({
         calculationMode: z.enum(["independent", "sequential"]).optional(),
         calculationPolicyRevision: z.int().nonnegative().optional(),
         calculationOrder: z.int().nonnegative().optional(),
+        couponEnabledPolicyRevision: z.int().nonnegative().optional(),
       })
       .optional(),
     coupons: z
@@ -80,6 +81,7 @@ const reservationSchema = z.object({
           calculationMode: z.enum(["independent", "sequential"]).optional(),
           calculationPolicyRevision: z.int().nonnegative().optional(),
           calculationOrder: z.int().nonnegative().optional(),
+          couponEnabledPolicyRevision: z.int().nonnegative().optional(),
         }),
       )
       .optional(),

@@ -119,6 +119,8 @@ export type CheckoutCoupon = {
   calculationMode?: "independent" | "sequential";
   calculationPolicyRevision?: number;
   calculationOrder?: number;
+  /** Optional for checkout snapshots created before coupon enablement was configured. */
+  couponEnabledPolicyRevision?: number;
 };
 
 /** Extensions must return only shopper-safe issue details and a stable rule version. */
