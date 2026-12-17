@@ -2,6 +2,7 @@ import { commitDocument, getAs, listAs, publicContext, saveAs } from "@tanstack/
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
+import { couponCollection } from "../src/collections/index.ts";
 import { readReservation } from "../src/checkout-store.ts";
 import {
   checkoutEvent,
@@ -24,6 +25,18 @@ import {
   writeVariant,
 } from "./checkout-fixture.ts";
 
+it("exposes variation coupon targets as native relation fields in a nested group", () => {
+  const field = couponCollection.fields.find(({ name }) => name === "variantRestrictions");
+
+  expect(field).toMatchObject({
+    type: "group",
+    fields: [
+      { name: "includedVariantIds", type: "relation", collection: "product_variant", many: true },
+      { name: "excludedVariantIds", type: "relation", collection: "product_variant", many: true },
+    ],
+  });
+});
+
 async function createCoupon(
   id: string,
   input: {
@@ -35,8 +48,10 @@ async function createCoupon(
     expiresAt?: string;
     includedProductIds?: Array<string>;
     excludedProductIds?: Array<string>;
-    includedVariantIds?: Array<string>;
-    excludedVariantIds?: Array<string>;
+    variantRestrictions?: {
+      includedVariantIds?: Array<string>;
+      excludedVariantIds?: Array<string>;
+    };
     includedCategoryIds?: Array<string>;
     excludedCategoryIds?: Array<string>;
     includedBrandIds?: Array<string>;
@@ -1499,7 +1514,7 @@ it("targets coupon product variations independently from their parent and siblin
     code: "NAVY-ONLY",
     discountType: "percent",
     amount: 1000,
-    includedVariantIds: ["shirt-navy"],
+    variantRestrictions: { includedVariantIds: ["shirt-navy"] },
   });
   await applyCoupon("NAVY-ONLY");
   let quote = await readCouponDiscountQuote();
@@ -1530,7 +1545,7 @@ it("targets coupon product variations independently from their parent and siblin
     discountType: "percent",
     amount: 1000,
     includedProductIds: ["shirt"],
-    excludedVariantIds: ["shirt-navy"],
+    variantRestrictions: { excludedVariantIds: ["shirt-navy"] },
   });
   await applyCoupon("SHIRT-EXCEPT-NAVY");
   quote = await readCouponDiscountQuote();
@@ -1571,7 +1586,7 @@ it("uses variation targets to validate fixed-cart coupons and reject excluded va
     discountType: "fixed_cart",
     amount: 900,
     currency: "USD",
-    includedVariantIds: ["shirt-sand"],
+    variantRestrictions: { includedVariantIds: ["shirt-sand"] },
   });
   await applyCoupon("SAND-QUALIFIES-CART");
   const quote = await readCouponDiscountQuote();
@@ -1585,8 +1600,10 @@ it("uses variation targets to validate fixed-cart coupons and reject excluded va
     discountType: "fixed_cart",
     amount: 900,
     currency: "USD",
-    includedVariantIds: ["shirt-sand"],
-    excludedVariantIds: ["shirt-navy"],
+    variantRestrictions: {
+      includedVariantIds: ["shirt-sand"],
+      excludedVariantIds: ["shirt-navy"],
+    },
   });
   const rejected = await op("tancommerceApplyCoupon", {
     token: owner,
@@ -1621,14 +1638,14 @@ it("counts a fully discounted variation when validating a later fixed-cart coupo
     discountType: "fixed_product",
     amount: 1000,
     currency: "USD",
-    includedVariantIds: ["shirt-navy"],
+    variantRestrictions: { includedVariantIds: ["shirt-navy"] },
   });
   await createCoupon("cart-coupon-targets-free-variation", {
     code: "CART-REQUIRES-NAVY",
     discountType: "fixed_cart",
     amount: 500,
     currency: "USD",
-    includedVariantIds: ["shirt-navy"],
+    variantRestrictions: { includedVariantIds: ["shirt-navy"] },
   });
   await applyCoupon("FREE-NAVY");
   await applyCoupon("CART-REQUIRES-NAVY");
@@ -1683,7 +1700,7 @@ it("invalidates a reviewed quote when variation coupon targeting changes", async
     code: "VARIATION-REVISION",
     discountType: "percent",
     amount: 1000,
-    includedVariantIds: ["shirt-navy"],
+    variantRestrictions: { includedVariantIds: ["shirt-navy"] },
   });
   await applyCoupon("VARIATION-REVISION");
   const reviewedVersion = await getQuoteVersion(owner);
@@ -1692,7 +1709,7 @@ it("invalidates a reviewed quote when variation coupon targeting changes", async
     status: "active",
     discountType: "percent",
     amount: 1000,
-    includedVariantIds: ["shirt-sand"],
+    variantRestrictions: { includedVariantIds: ["shirt-sand"] },
     published: false,
   });
 

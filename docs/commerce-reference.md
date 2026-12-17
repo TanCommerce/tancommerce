@@ -230,8 +230,9 @@ Coupons can target included or excluded products and categories. Product and cat
 rules are each required to match the cart. Percentage and fixed-product discounts apply only to
 eligible lines, and a coupon is rejected when every line is excluded. A fixed-cart coupon rejects
 the cart when any excluded product or category is present. Product IDs also match their parent
-product for variants. Staff can select specific variants through the private `includedVariantIds`
-and `excludedVariantIds` relations. A variation target matches only that variant, while a parent
+product for variants. Staff can select specific variants through the private
+`variantRestrictions.includedVariantIds` and `variantRestrictions.excludedVariantIds` relations.
+A variation target matches only that variant, while a parent
 product target matches each of its variants. Fixed-cart coupons require an included target in the
 cart and reject when any excluded target is present, then allocate the discount across all cart
 lines. The server resolves target IDs from the current catalog, and changing the saved coupon rule
