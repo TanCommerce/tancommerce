@@ -146,6 +146,17 @@ export const productTagCollection = defineCollection({
   ],
 });
 
+export const productBrandCollection = defineCollection({
+  name: "product_brand",
+  label: "Product Brands",
+  titleField: "name",
+  access: { ...publicCatalogAccess },
+  fields: [
+    { name: "name", label: "Name", type: "text", required: true },
+    { name: "slug", label: "Slug", type: "slug", from: "name" },
+  ],
+});
+
 export const productCollection = defineCollection({
   name: "product",
   label: "Products",
@@ -172,6 +183,15 @@ export const productCollection = defineCollection({
       label: "Tags",
       type: "relation",
       collection: "product_tag",
+      many: true,
+      required: false,
+      access: { read: STAFF_ROLES },
+    },
+    {
+      name: "brands",
+      label: "Brands",
+      type: "relation",
+      collection: "product_brand",
       many: true,
       required: false,
       access: { read: STAFF_ROLES },
@@ -683,6 +703,24 @@ export const couponCollection = defineCollection({
       label: "Excluded Categories",
       type: "relation",
       collection: "product_category",
+      many: true,
+      required: false,
+      access: staffOnlyFieldAccess,
+    },
+    {
+      name: "includedBrandIds",
+      label: "Included Brands",
+      type: "relation",
+      collection: "product_brand",
+      many: true,
+      required: false,
+      access: staffOnlyFieldAccess,
+    },
+    {
+      name: "excludedBrandIds",
+      label: "Excluded Brands",
+      type: "relation",
+      collection: "product_brand",
       many: true,
       required: false,
       access: staffOnlyFieldAccess,
@@ -2103,6 +2141,7 @@ export const downloadGrantCollection = defineCollection({
 export const tancommerceCollections = [
   productCategoryCollection,
   productTagCollection,
+  productBrandCollection,
   productCollection,
   productVariantCollection,
   shippingClassCollection,
