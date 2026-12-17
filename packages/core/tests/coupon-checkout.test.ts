@@ -2,6 +2,7 @@ import { commitDocument, getAs, listAs, publicContext } from "@tanstack/cms-core
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
+import { readReservation } from "../src/checkout-store.ts";
 import {
   checkoutEvent,
   confirm,
@@ -41,6 +42,7 @@ async function createCoupon(
     usageLimit?: number;
     usageLimitPerUser?: number;
     limitUsageToItems?: number;
+    individualUse?: boolean;
     freeShipping?: boolean;
   },
 ) {
@@ -1672,3 +1674,192 @@ it("persists the same confirmed pricing snapshot for a verified alternate provid
     },
   });
 }, 30_000);
+
+it("stacks compatible coupons in cart order and reserves each applied code", async () => {
+  await writeVariant("sand", { priceCents: 10_000, inventory: 10 });
+  await createCoupon("stack-first", {
+    code: "STACK-FIRST",
+    discountType: "percent",
+    amount: 1000,
+  });
+  await createCoupon("stack-second", {
+    code: "STACK-SECOND",
+    discountType: "percent",
+    amount: 1000,
+    usageLimit: 1,
+  });
+  await setItem(owner, "sand", 1);
+  await applyCoupon("STACK-FIRST");
+  await applyCoupon("STACK-SECOND");
+
+  const cart = await op("tancommerceGetCart", { token: owner });
+  expect(await cart.json()).toMatchObject({
+    result: { couponCode: "STACK-FIRST", couponCodes: ["STACK-FIRST", "STACK-SECOND"] },
+  });
+
+  const quoteResponse = await checkoutQuote(owner);
+  expect(quoteResponse.status).toBe(200);
+  const quote = z
+    .object({
+      result: z.object({
+        adjustments: z.object({ discount: z.number() }),
+        coupons: z.array(z.object({ code: z.string(), discount: z.number() })),
+      }),
+    })
+    .parse(await quoteResponse.json()).result;
+  expect(quote).toMatchObject({
+    adjustments: { discount: 2000 },
+    coupons: [
+      { code: "STACK-FIRST", discount: 1000 },
+      { code: "STACK-SECOND", discount: 1000 },
+    ],
+  });
+
+  const duplicate = await op("tancommerceApplyCoupon", {
+    token: owner,
+    method: "POST",
+    input: { code: "STACK-FIRST" },
+  });
+  expect(duplicate.status).toBe(409);
+
+  const confirmed = await confirm(owner, await getQuoteVersion(owner), crypto.randomUUID());
+  expect(confirmed.status).toBe(200);
+  const checkoutId = z
+    .object({ result: z.object({ id: z.string() }) })
+    .parse(await confirmed.json()).result.id;
+  const reservation = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
+  expect(reservation?.doc).toMatchObject({
+    couponCode: "STACK-FIRST",
+    couponCodes: ["STACK-FIRST", "STACK-SECOND"],
+  });
+  expect(readReservation(reservation?.doc).quote.coupons).toMatchObject([
+    { code: "STACK-FIRST", discount: 1000, freeShipping: false },
+    { code: "STACK-SECOND", discount: 1000, freeShipping: false },
+  ]);
+
+  const consumedCoupon = await op("tancommerceApplyCoupon", {
+    token: otherShopper,
+    method: "POST",
+    input: { code: "STACK-SECOND" },
+  });
+  expect(consumedCoupon.status).toBe(409);
+}, 30_000);
+
+it("replaces prior coupons with an individual-use coupon and rejects later stacking", async () => {
+  await writeVariant("sand", { priceCents: 10_000, inventory: 10 });
+  await createCoupon("stackable", {
+    code: "STACKABLE",
+    discountType: "percent",
+    amount: 1000,
+  });
+  await createCoupon("solo", {
+    code: "SOLO",
+    discountType: "percent",
+    amount: 2000,
+    individualUse: true,
+  });
+  await createCoupon("unavailable-solo", {
+    code: "UNAVAILABLE-SOLO",
+    discountType: "percent",
+    amount: 2000,
+    individualUse: true,
+    minimumSpendAmount: 20_000,
+    currency: "USD",
+  });
+  await createCoupon("later-stackable", {
+    code: "LATER-STACKABLE",
+    discountType: "percent",
+    amount: 500,
+  });
+  await setItem(owner, "sand", 1);
+  await applyCoupon("STACKABLE");
+  const unavailableReplacement = await op("tancommerceApplyCoupon", {
+    token: owner,
+    method: "POST",
+    input: { code: "UNAVAILABLE-SOLO" },
+  });
+  expect(unavailableReplacement.status).toBe(409);
+  expect(await (await op("tancommerceGetCart", { token: owner })).json()).toMatchObject({
+    result: { couponCodes: ["STACKABLE"] },
+  });
+  await applyCoupon("SOLO");
+
+  const cart = await op("tancommerceGetCart", { token: owner });
+  const beforeRejectedCoupon = await cart.json();
+  expect(beforeRejectedCoupon).toMatchObject({
+    result: { couponCode: "SOLO", couponCodes: ["SOLO"] },
+  });
+  const rejected = await op("tancommerceApplyCoupon", {
+    token: owner,
+    method: "POST",
+    input: { code: "LATER-STACKABLE" },
+  });
+  expect(rejected.status).toBe(409);
+  expect(await (await op("tancommerceGetCart", { token: owner })).json()).toEqual(
+    beforeRejectedCoupon,
+  );
+}, 30_000);
+
+it("removes one applied coupon or clears the whole stack", async () => {
+  await writeVariant("sand", { priceCents: 10_000, inventory: 10 });
+  await createCoupon("remove-first", {
+    code: "REMOVE-FIRST",
+    discountType: "percent",
+    amount: 1000,
+  });
+  await createCoupon("remove-second", {
+    code: "REMOVE-SECOND",
+    discountType: "percent",
+    amount: 2000,
+  });
+  await setItem(owner, "sand", 1);
+  await applyCoupon("REMOVE-FIRST");
+  await applyCoupon("REMOVE-SECOND");
+
+  expect(
+    (
+      await op("tancommerceRemoveCoupon", {
+        token: owner,
+        method: "POST",
+        input: { code: "REMOVE-FIRST" },
+      })
+    ).status,
+  ).toBe(200);
+  expect(await (await op("tancommerceGetCart", { token: owner })).json()).toMatchObject({
+    result: { couponCode: "REMOVE-SECOND", couponCodes: ["REMOVE-SECOND"] },
+  });
+  expect(await (await checkoutQuote(owner)).json()).toMatchObject({
+    result: {
+      adjustments: { discount: 2000 },
+      coupon: { code: "REMOVE-SECOND", discount: 2000 },
+      coupons: [{ code: "REMOVE-SECOND", discount: 2000 }],
+    },
+  });
+
+  await removeCoupon();
+  expect(await (await op("tancommerceGetCart", { token: owner })).json()).toMatchObject({
+    result: { items: [{ variantId: "sand" }], currency: "USD" },
+  });
+  const clearedQuote = z
+    .object({ result: z.object({ adjustments: z.object({ discount: z.number() }) }) })
+    .parse(await (await checkoutQuote(owner)).json()).result;
+  expect(clearedQuote.adjustments.discount).toBe(0);
+  expect(clearedQuote).not.toHaveProperty("coupon");
+  expect(clearedQuote).not.toHaveProperty("coupons");
+}, 30_000);
+
+it("reads legacy checkout reservations with CMS's empty JSON default for coupon codes", () => {
+  const reservation = readReservation({
+    cartKey: "cart-owner",
+    expiresAt: Date.now() + 60_000,
+    couponCodes: {},
+    quote: {
+      version: "a".repeat(64),
+      currency: "USD",
+      subtotal: 1000,
+      items: [{ variantId: "sand", quantity: 1 }],
+    },
+  });
+
+  expect(reservation.couponCodes).toEqual([]);
+});

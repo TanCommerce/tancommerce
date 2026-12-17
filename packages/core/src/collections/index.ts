@@ -513,6 +513,15 @@ export const couponCollection = defineCollection({
       validate: validateQuantity,
     },
     {
+      name: "individualUse",
+      label: "Individual Use Only",
+      description: "Do not combine this coupon with other coupon codes.",
+      type: "boolean",
+      required: false,
+      defaultValue: false,
+      access: staffOnlyFieldAccess,
+    },
+    {
       name: "limitUsageToItems",
       label: "Limit Discounted Items (0 = unlimited)",
       description:
@@ -1129,6 +1138,13 @@ export const cartCollection = defineCollection({
       access: { read: [], write: [] },
     },
     {
+      name: "couponCodes",
+      label: "Applied Coupon Codes",
+      description: "Private ordered coupon codes for shopper cart repricing.",
+      type: "json",
+      access: { read: [], write: [] },
+    },
+    {
       name: "checkoutDestination",
       label: "Checkout Destination",
       type: "json",
@@ -1160,6 +1176,13 @@ export const checkoutAttemptCollection = defineCollection({
     { name: "cartKey", label: "Cart Key", type: "text", required: true, index: true },
     { name: "expiresAt", label: "Reservation Expiry", type: "number", required: true },
     { name: "couponCode", label: "Coupon Usage Reservation", type: "text", index: true },
+    {
+      name: "couponCodes",
+      label: "Coupon Usage Reservations",
+      description: "Every coupon code reserved by this checkout.",
+      type: "json",
+      access: { read: [], write: [] },
+    },
     { name: "couponUserKey", label: "Private Coupon Shopper Key", type: "text", index: true },
     { name: "variantIds", label: "Reserved Variants", type: "json", required: true },
     { name: "quote", label: "Confirmed Quote", type: "json", required: true },

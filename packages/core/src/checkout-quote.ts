@@ -14,7 +14,7 @@ import type { CommerceValidationExtension } from "./types.ts";
 import { validateCommerce } from "./validation.ts";
 import { createMarketplaceAllocation } from "./marketplace-allocation.ts";
 import { resolveMarketplaceGovernance } from "./marketplace-governance.ts";
-import { calculateCoupon } from "./coupon.ts";
+import { calculateCoupons } from "./coupon.ts";
 import { freeShippingMethodRuleSchema, isFreeShippingAvailable } from "./shipping-free.ts";
 import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
 import { resolveCheckoutShippingTaxClass } from "./tax-checkout.ts";
@@ -400,8 +400,8 @@ export async function priceCheckoutCart(
     }
   }
 
-  let coupon: Awaited<ReturnType<typeof calculateCoupon>> | undefined;
-  if (cart.couponCode) {
+  let coupons: Array<Awaited<ReturnType<typeof calculateCoupons>>[number]> = [];
+  if (cart.couponCodes.length > 0) {
     if (marketplace) {
       throw new CmsError(
         "Coupons are not available for marketplace checkout until seller discount allocation is configured.",
@@ -409,17 +409,39 @@ export async function priceCheckoutCart(
         { reason: "COUPON_MARKETPLACE_UNSUPPORTED" },
       );
     }
-    coupon = await calculateCoupon(
-      cart.couponCode,
+    coupons = await calculateCoupons(
+      cart.couponCodes,
       selections.map(({ item, productCategoryIds }) => ({ ...item, productCategoryIds })),
       currency,
       transaction,
       cartId(name, owner),
     );
   }
-  const couponDiscountsByVariant = new Map(
-    (coupon?.lineDiscounts ?? []).map(({ variantId, amount }) => [variantId, amount]),
-  );
+  const couponDiscountByVariant = new Map<string, number>();
+  let couponDiscountTotal = 0n;
+  for (const appliedCoupon of coupons) {
+    couponDiscountTotal += BigInt(appliedCoupon.discount);
+    for (const line of appliedCoupon.lineDiscounts) {
+      couponDiscountByVariant.set(
+        line.variantId,
+        (couponDiscountByVariant.get(line.variantId) ?? 0) + line.amount,
+      );
+    }
+  }
+  if (couponDiscountTotal > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new CmsError("The coupon discount is too large.", "CONFLICT");
+  }
+  const couponDiscount = Number(couponDiscountTotal);
+  const couponSummary =
+    coupons.length > 0
+      ? {
+          discount: couponDiscount,
+          lineDiscounts: items.map(({ variantId }) => ({
+            variantId,
+            amount: couponDiscountByVariant.get(variantId) ?? 0,
+          })),
+        }
+      : undefined;
   const shippingCostLines = selections.flatMap(
     ({ item, shippingClassId, requiresShipping, weight }) =>
       requiresShipping
@@ -429,7 +451,7 @@ export async function priceCheckoutCart(
               quantity: item.quantity,
               lineSubtotal:
                 item.unitAmount * item.quantity -
-                (couponDiscountsByVariant.get(item.variantId) ?? 0),
+                (couponDiscountByVariant.get(item.variantId) ?? 0),
               ...(weight !== undefined ? { weight } : null),
             },
           ]
@@ -478,7 +500,8 @@ export async function priceCheckoutCart(
         shippingTaxClass:
           shippingTaxClassConfiguration?.policy ??
           ({ mode: "inherit", classOrder: [] } satisfies CheckoutShippingTaxClass),
-        ...(coupon ? { coupon } : null),
+        ...(coupons.length === 1 ? { coupon: coupons[0] } : null),
+        ...(coupons.length > 0 ? { coupons } : null),
       })
     : {
         shipping: 0,
@@ -515,7 +538,7 @@ export async function priceCheckoutCart(
       items: adjustmentItems,
       subtotal,
       discount: parsed.data.discount,
-      ...(coupon ? { coupon } : null),
+      ...(couponSummary ? { coupon: couponSummary } : null),
       ...(expectedShippingTaxClass !== undefined ? { expectedShippingTaxClass } : null),
       shipping: parsed.data.shipping,
       tax: parsed.data.tax,
@@ -538,7 +561,7 @@ export async function priceCheckoutCart(
   }
   const { freeShippingThreshold, ...resolvedAdjustments } = parsed.data;
   let adjustments = resolvedAdjustments;
-  if (coupon) {
+  if (coupons.length > 0) {
     if (adjustments.discount !== 0) {
       throw new CmsError(
         "A coupon cannot be combined with another checkout discount.",
@@ -546,7 +569,7 @@ export async function priceCheckoutCart(
         { reason: "COUPON_STACKING_UNSUPPORTED" },
       );
     }
-    adjustments = { ...adjustments, discount: coupon.discount };
+    adjustments = { ...adjustments, discount: couponDiscount };
   }
   let shippingMethodRequired = false;
   let shippingMethods: NonNullable<CheckoutQuote["shippingMethods"]> = [];
@@ -591,7 +614,7 @@ export async function priceCheckoutCart(
             {
               lines: shippingCostLines,
               currency,
-              lineCostsAvailable: adjustments.discount === (coupon?.discount ?? 0),
+              lineCostsAvailable: adjustments.discount === couponDiscount,
             },
           );
           if (amount === null) {
@@ -623,7 +646,7 @@ export async function priceCheckoutCart(
               discount: adjustments.discount,
               discountTax: freeShippingThreshold?.discountTax ?? 0,
               pricesIncludeTax: freeShippingThreshold?.pricesIncludeTax ?? false,
-              couponFreeShipping: coupon?.freeShipping ?? false,
+              couponFreeShipping: coupons.some(({ freeShipping }) => freeShipping),
             })
           ) {
             continue;
@@ -743,7 +766,7 @@ export async function priceCheckoutCart(
         {
           lines: shippingCostLines,
           currency,
-          lineCostsAvailable: adjustments.discount === (coupon?.discount ?? 0),
+          lineCostsAvailable: adjustments.discount === couponDiscount,
         },
       );
       if (flatRateAmount === null) {
@@ -806,7 +829,7 @@ export async function priceCheckoutCart(
           discount: adjustments.discount,
           discountTax: freeShippingThreshold?.discountTax ?? 0,
           pricesIncludeTax: freeShippingThreshold?.pricesIncludeTax ?? false,
-          couponFreeShipping: coupon?.freeShipping ?? false,
+          couponFreeShipping: coupons.some(({ freeShipping }) => freeShipping),
         }) ||
         adjustments.shipping !== 0
       ) {
@@ -904,7 +927,9 @@ export async function priceCheckoutCart(
         ...(shippingTaxClassConfiguration ? [shippingTaxClassConfiguration.version] : []),
         shippingMethods,
         unsupportedShippingMethodCount,
-        ...(coupon ? [coupon, selections.map(({ productCategoryIds }) => productCategoryIds)] : []),
+        ...(coupons.length > 0
+          ? [coupons, selections.map(({ productCategoryIds }) => productCategoryIds)]
+          : []),
         selections.map(({ inventory }) => inventory === null),
         validationVersions,
         ...(marketplaceAllocation ? [marketplaceAllocation] : []),
@@ -922,7 +947,8 @@ export async function priceCheckoutCart(
       payableAmount,
       ...(shippingMethodRequired ? { shippingMethodRequired: true } : null),
       ...(cart.checkoutDestination ? { shippingMethods, unsupportedShippingMethodCount } : null),
-      ...(coupon ? { coupon } : null),
+      ...(coupons.length > 0 ? { coupons } : null),
+      ...(coupons.length === 1 ? { coupon: coupons[0] } : null),
     },
     inventory: new Map(selections.map(({ item, inventory }) => [item.variantId, inventory])),
     marketplaceAllocation,

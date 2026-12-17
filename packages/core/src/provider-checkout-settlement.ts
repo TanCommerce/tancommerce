@@ -249,6 +249,7 @@ export async function reconcileProviderCheckout(input: Input): Promise<"paid" | 
         adjustments: state.quote.adjustments,
         payableAmount: state.quote.payableAmount,
         ...(state.quote.coupon ? { coupon: state.quote.coupon } : null),
+        ...(state.quote.coupons ? { coupons: state.quote.coupons } : null),
       },
       status: "paid",
       paymentStatus: "paid",

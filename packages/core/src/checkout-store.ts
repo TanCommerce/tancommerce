@@ -18,12 +18,21 @@ const context = systemContext("reserve stock for a verified TanCommerce shopper"
 const reservationDuration = 15 * 60 * 1000;
 const collection = checkoutAttemptCollection.name;
 const uniqueChecks = new WeakMap<StorageAdapter, { fingerprint: string; ready: Promise<void> }>();
+const emptyJsonObject = (value: unknown) =>
+  typeof value === "object" &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.keys(value).length === 0;
 const reservationSchema = z.object({
   cartKey: z.string(),
   expiresAt: z.int().positive(),
   couponCode: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.string().min(1).max(64).optional(),
+  ),
+  couponCodes: z.preprocess(
+    (value) => (value === undefined || value === null || emptyJsonObject(value) ? [] : value),
+    z.array(z.string().min(1).max(64)),
   ),
   couponUserKey: z.preprocess(
     (value) => (value === "" ? undefined : value),
@@ -51,7 +60,22 @@ const reservationSchema = z.object({
           z.object({ variantId: z.string().min(1), amount: z.int().nonnegative() }),
         ),
         ruleRevision: z.int().nonnegative().optional(),
+        freeShipping: z.boolean().default(false),
       })
+      .optional(),
+    coupons: z
+      .array(
+        z.object({
+          code: z.string().min(1).max(64),
+          discountType: z.enum(["percent", "fixed_product", "fixed_cart"]),
+          discount: z.int().nonnegative(),
+          lineDiscounts: z.array(
+            z.object({ variantId: z.string().min(1), amount: z.int().nonnegative() }),
+          ),
+          ruleRevision: z.int().nonnegative().optional(),
+          freeShipping: z.boolean().default(false),
+        }),
+      )
       .optional(),
   }),
 });
@@ -256,12 +280,20 @@ export async function confirmCheckout(
     }
 
     const expiresAt = now + reservationDuration;
+    const appliedCoupons = quote.coupons ?? (quote.coupon ? [quote.coupon] : []);
+    const appliedCouponCodes = appliedCoupons.map(({ code }) => code);
     const attempt = {
       cartKey,
       expiresAt,
       variantIds,
       quote,
-      ...(quote.coupon ? { couponCode: quote.coupon.code, couponUserKey: cartKey } : null),
+      ...(appliedCouponCodes.length > 0
+        ? {
+            couponCode: appliedCouponCodes[0],
+            couponCodes: appliedCouponCodes,
+            couponUserKey: cartKey,
+          }
+        : null),
     };
     if (marketplaceAllocation) {
       Object.assign(attempt, { marketplaceAllocation, marketplaceEnabled: true });
