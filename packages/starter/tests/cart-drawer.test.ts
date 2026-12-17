@@ -4,11 +4,48 @@ import { createAgent } from "@ui-sdk/react/agent";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { CartDrawer } from "../src/cart-drawer.tsx";
+import { loadCartProducts } from "../src/cart-products.functions.ts";
+
+vi.mock("../src/cart-products.functions.ts", () => ({ loadCartProducts: vi.fn(async () => []) }));
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.mocked(loadCartProducts).mockReset().mockResolvedValue([]);
   Reflect.deleteProperty(Element.prototype, "getAnimations");
+});
+
+it("loads details for cart items absent from the displayed catalog page", async () => {
+  Object.defineProperty(Element.prototype, "getAnimations", {
+    configurable: true,
+    value: () => [],
+  });
+  vi.mocked(loadCartProducts).mockResolvedValue([
+    { id: "other", title: "Other product", image: null },
+  ]);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        result: {
+          items: [
+            {
+              variantId: "other-variant",
+              productId: "other",
+              quantity: 1,
+              unitAmount: 500,
+              currency: "USD",
+            },
+          ],
+          currency: "USD",
+        },
+      }),
+    ),
+  );
+  render(createElement(CartDrawer, { products: [] }));
+  await waitFor(() => expect(loadCartProducts).toHaveBeenCalledWith({ data: { ids: ["other"] } }));
+  fireEvent.click(screen.getByRole("button", { name: "Cart, 1 item" }));
+  expect(await screen.findByText("Other product")).toBeTruthy();
 });
 
 it("shows the private cart count and opens the shopper's item in a drawer", async () => {

@@ -61,14 +61,24 @@ export function searchCatalog(
   );
 }
 
-async function listPublished(collection: string, protectedFields = false) {
+async function listPublished(
+  collection: string,
+  protectedFields = false,
+  productIds?: Array<string>,
+) {
   const context = protectedFields
     ? systemContext("Resolve published variant fields for the public catalog", { mode: "live" })
     : publicContext();
   const records: Array<ReadResult> = [];
   let cursor: string | undefined;
   do {
-    const page = await listAs(context, { collection, cursor, populate: false, limit: 100 });
+    const page = await listAs(context, {
+      collection,
+      cursor,
+      populate: false,
+      limit: 100,
+      ...(productIds ? { where: { product: { in: productIds } } } : null),
+    });
     records.push(...page.items);
     cursor = page.nextCursor;
   } while (cursor);
@@ -76,7 +86,7 @@ async function listPublished(collection: string, protectedFields = false) {
 }
 
 // Only read protected relation fields for IDs already visible to public callers.
-async function readPublicCatalogLinks(collection: string, rows: Array<ReadResult>) {
+async function readPublicCatalogLinks(collection: string, rows: ReadonlyArray<ReadResult>) {
   const context = systemContext("Resolve protected fields for published catalog records", {
     mode: "live",
   });
@@ -150,6 +160,21 @@ export async function readCatalogTags(): Promise<Array<CatalogTag>> {
 export async function readCatalog(
   options: { search?: string; categoryId?: string; tagId?: string } = {},
 ): Promise<Array<CatalogProduct>> {
+  return readCatalogSelection(options);
+}
+
+/** Read one public catalog product without loading unrelated products or variants. */
+export async function readCatalogProduct(id: string): Promise<CatalogProduct | null> {
+  if (!id) {
+    return null;
+  }
+  return (await readCatalogSelection({}, id))[0] ?? null;
+}
+
+async function readCatalogSelection(
+  options: { search?: string; categoryId?: string; tagId?: string },
+  productId?: string,
+): Promise<Array<CatalogProduct>> {
   let selectedCategories: Set<string> | undefined;
   if (options.categoryId !== undefined) {
     const categories = await listPublished(productCategoryCollection.name);
@@ -184,10 +209,22 @@ export async function readCatalog(
       return [];
     }
   }
-  const [products, variants] = await Promise.all([
-    listPublished(productCollection.name),
-    listPublished(productVariantCollection.name, true),
-  ]);
+  const selectedProduct = productId
+    ? await getAs(publicContext(), {
+        collection: productCollection.name,
+        id: productId,
+        populate: false,
+      })
+    : undefined;
+  if (productId && !selectedProduct) {
+    return [];
+  }
+  const [products, allVariants] = selectedProduct
+    ? ([[selectedProduct], undefined] as const)
+    : await Promise.all([
+        listPublished(productCollection.name),
+        listPublished(productVariantCollection.name, true),
+      ]);
   const needsRelations = selectedCategories || options.tagId !== undefined;
   const protectedProducts = needsRelations
     ? products
@@ -197,6 +234,43 @@ export async function readCatalog(
     : undefined;
 
   const publicProducts = new Map(products.map(({ id, doc }) => [id, doc]));
+
+  if (productId && selectedProduct?.doc.productType === "grouped") {
+    const children = productLinks?.get(productId)?.groupedProducts;
+    if (Array.isArray(children)) {
+      const ids = [...new Set(children.filter((id): id is string => typeof id === "string"))];
+      for (let offset = 0; offset < ids.length; offset += 32) {
+        const rows = await Promise.all(
+          ids
+            .slice(offset, offset + 32)
+            .map((id) =>
+              getAs(publicContext(), { collection: productCollection.name, id, populate: false }),
+            ),
+        );
+        for (const row of rows) {
+          if (row) {
+            publicProducts.set(row.id, row.doc);
+          }
+        }
+      }
+    }
+  }
+
+  const variants: Array<ReadResult> = [];
+  if (productId) {
+    const ids = [...publicProducts.keys()];
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      variants.push(
+        ...(await listPublished(
+          productVariantCollection.name,
+          true,
+          ids.slice(offset, offset + 100),
+        )),
+      );
+    }
+  } else {
+    variants.push(...(allVariants ?? []));
+  }
 
   const variantsByProduct = new Map<string, Array<CatalogVariant>>();
   for (const row of variants) {

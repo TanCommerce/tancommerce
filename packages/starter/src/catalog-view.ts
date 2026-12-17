@@ -57,14 +57,13 @@ export async function readCatalogView(
   }: { q: string; category: string; tag?: string; page?: number; order?: CatalogOrder },
 ) {
   const tagsAvailable = Boolean(api.readCatalogTags);
-  const [catalog, categories, tags] = await Promise.all([
-    api.readCatalog(),
+  const [categories, tags] = await Promise.all([
     api.readCatalogCategories?.() ?? Promise.resolve([]),
     api.readCatalogTags?.() ?? Promise.resolve([]),
   ]);
   if (tag && !tagsAvailable) {
     return {
-      catalog,
+      catalog: [],
       categories,
       tags,
       tagsAvailable,
@@ -82,8 +81,17 @@ export async function readCatalogView(
       ...(category ? { categoryId: category } : null),
       ...(tag ? { tagId: tag } : null),
     });
-    return { catalog, categories, tags, tagsAvailable, products, pagination, unavailable: false };
+    return {
+      catalog: products,
+      categories,
+      tags,
+      tagsAvailable,
+      products,
+      pagination,
+      unavailable: false,
+    };
   }
+  const catalog = await api.readCatalog();
   if (page !== undefined || order !== undefined) {
     return {
       catalog,

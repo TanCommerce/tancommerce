@@ -54,7 +54,8 @@ it("passes the selected search, category, order and page to the public browsing 
     order: "title-desc",
   });
   expect(view.products).toEqual([plate]);
-  expect(view.catalog).toEqual([mug, plate]);
+  expect(view.catalog).toEqual([plate]);
+  expect(readCatalog).not.toHaveBeenCalled();
   expect(view.pagination).toMatchObject({ page: 2, pageCount: 3, total: 25 });
 });
 
@@ -131,7 +132,7 @@ it("passes an enabled tag with search, category, order and page to the browsing 
   );
   expect(view.tags).toEqual([{ id: "ceramic", name: "Ceramic" }]);
   expect(view.products).toEqual([mug]);
-  expect(view.catalog).toEqual([mug, plate]);
+  expect(view.catalog).toEqual([mug]);
   expect(browseCatalog).toHaveBeenCalledWith({
     search: "mug",
     categoryId: "table",

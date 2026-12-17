@@ -1,15 +1,8 @@
-import { createServerFn } from "@tanstack/react-start";
 import { ClientOnly } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { CatalogProduct } from "tancommerce/catalog";
 import { CartDrawer } from "./cart-drawer.tsx";
 import { DemoBanner } from "./demo-banner.tsx";
-
-const loadNavigationCatalog = createServerFn({ method: "GET" }).handler(async () => {
-  const { readCatalog } = await import("tancommerce/catalog");
-  return readCatalog();
-});
 
 export function StoreShell({
   children,
@@ -18,24 +11,6 @@ export function StoreShell({
   children: ReactNode;
   products?: Array<CatalogProduct>;
 }) {
-  const [navigationProducts, setNavigationProducts] = useState<Array<CatalogProduct>>(
-    products ?? [],
-  );
-  useEffect(() => {
-    if (!products) {
-      let active = true;
-      void loadNavigationCatalog()
-        .then((items) => {
-          if (active) {
-            setNavigationProducts(items);
-          }
-        })
-        .catch(() => {});
-      return () => {
-        active = false;
-      };
-    }
-  }, [products]);
   return (
     <div className="storefront mx-auto flex min-h-screen w-full max-w-7xl flex-col px-5 sm:px-8">
       <DemoBanner />
@@ -52,7 +27,7 @@ export function StoreShell({
         </nav>
         <div className="ml-auto">
           <ClientOnly fallback={<a href="/checkout">Cart</a>}>
-            <CartDrawer products={products ?? navigationProducts} />
+            <CartDrawer products={products ?? []} />
           </ClientOnly>
         </div>
       </header>

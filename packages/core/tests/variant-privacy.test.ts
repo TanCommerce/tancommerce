@@ -8,14 +8,15 @@ import {
   closeStore,
   commitDocument,
   getAs,
+  getStorage,
   listAs,
   publicContext,
   searchAs,
   siteReadContext,
 } from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
-import { afterEach, expect, it } from "vite-plus/test";
-import { readCatalog } from "../src/catalog.ts";
+import { afterEach, expect, it, vi } from "vite-plus/test";
+import { readCatalog, readCatalogProduct } from "../src/catalog.ts";
 import { loadCatalogSelection } from "../src/cart-store.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 
@@ -84,6 +85,8 @@ it("redacts variant fields through generic public get, list and search", async (
 it("projects only published variants of public parents and validates cart selections", async () => {
   await seed();
   const catalog = await readCatalog();
+  expect(await readCatalogProduct("public-parent")).toEqual(catalog[0]);
+  expect(await readCatalogProduct("draft-parent")).toBeNull();
   expect(catalog).toMatchObject([
     {
       id: "public-parent",
@@ -105,6 +108,28 @@ it("projects only published variants of public parents and validates cart select
     code: "NOT_FOUND",
   });
   await expect(loadCatalogSelection("draft-child", 1)).rejects.toMatchObject({ code: "NOT_FOUND" });
+}, 30_000);
+
+it("constrains the variant query to the requested public product", async () => {
+  await seed();
+  const storage = await getStorage();
+  const query = vi.spyOn(storage, "queryDocuments");
+  try {
+    await readCatalogProduct("public-parent");
+    const variants = query.mock.calls
+      .map(([input]) => input)
+      .filter((input) => input.collections?.includes("product_variant"));
+    expect(variants.length).toBeGreaterThan(0);
+    for (const input of variants) {
+      expect(input.where).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ field: "product", op: "in", value: ["public-parent"] }),
+        ]),
+      );
+    }
+  } finally {
+    query.mockRestore();
+  }
 }, 30_000);
 
 it("withdraws catalog and cart access when a variant's parent is unpublished", async () => {
