@@ -1548,8 +1548,42 @@ it("rejects unknown, disabled, expired and mixed-currency coupons without storin
   expect(cart.result).not.toHaveProperty("couponCode");
 }, 30_000);
 
+it("matches WooCommerce's coupon expiry second boundary", async () => {
+  const expiresAt = Math.floor(Date.now() / 1000) * 1000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(expiresAt + 999);
+  try {
+    await writeVariant("sand", { priceCents: 2300, inventory: 10 });
+    await setItem(owner, "sand", 1);
+    await createCoupon("expires-at-second-boundary", {
+      code: "EXPIRES-AT-SECOND-BOUNDARY",
+      discountType: "percent",
+      amount: 1000,
+      expiresAt: new Date(expiresAt).toISOString(),
+    });
+
+    const eligible = await op("tancommerceApplyCoupon", {
+      token: owner,
+      method: "POST",
+      input: { code: "EXPIRES-AT-SECOND-BOUNDARY" },
+    });
+    expect(eligible.status).toBe(200);
+    expect((await readCouponDiscountQuote()).adjustments.discount).toBe(230);
+
+    clock.mockReturnValue(expiresAt + 1000);
+    const expired = await op("tancommerceApplyCoupon", {
+      token: owner,
+      method: "POST",
+      input: { code: "EXPIRES-AT-SECOND-BOUNDARY" },
+    });
+    expect(expired.status).toBe(409);
+  } finally {
+    clock.mockRestore();
+  }
+}, 30_000);
+
 it("rejects a reviewed quote after its coupon expires without creating a checkout reservation", async () => {
   const startedAt = Date.now();
+  const couponExpiresAt = startedAt + 60_000;
   const clock = vi.spyOn(Date, "now").mockReturnValue(startedAt);
   try {
     await writeVariant("sand", { priceCents: 2300, inventory: 10 });
@@ -1558,12 +1592,12 @@ it("rejects a reviewed quote after its coupon expires without creating a checkou
       code: "EXPIRES-AFTER-REVIEW",
       discountType: "percent",
       amount: 1000,
-      expiresAt: new Date(startedAt + 60_000).toISOString(),
+      expiresAt: new Date(couponExpiresAt).toISOString(),
     });
     await applyCoupon("EXPIRES-AFTER-REVIEW");
     const reviewedVersion = await getQuoteVersion(owner);
 
-    clock.mockReturnValue(startedAt + 60_001);
+    clock.mockReturnValue((Math.floor(couponExpiresAt / 1000) + 1) * 1000);
     const requestId = crypto.randomUUID();
     const expired = await confirm(owner, reviewedVersion, requestId);
     expect(expired.status).toBe(409);
