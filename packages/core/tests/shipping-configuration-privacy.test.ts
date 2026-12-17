@@ -45,6 +45,7 @@ it("keeps shipping and tax configuration private while allowing staff access", a
         status: "active",
         discountType: "fixed_cart",
         amount: 0,
+        allowedBillingEmails: [{ email: "PRIVATE-BILLING-EMAIL@example.com" }],
         freeShipping: true,
         published: true,
       },
@@ -142,6 +143,7 @@ it("keeps shipping and tax configuration private while allowing staff access", a
     const publicRead = JSON.stringify([publicGet, publicList]);
     for (const marker of [
       "PRIVATE-FREE-SHIPPING",
+      "PRIVATE-BILLING-EMAIL@example.com",
       "Private zone",
       "PRIVATE-SHIPPING-POSTCODE",
       "Private method",
@@ -165,6 +167,12 @@ it("keeps shipping and tax configuration private while allowing staff access", a
         : { id: setting.id },
     );
   }
+
+  await expect(getAs(staff, { collection: "coupon", id: "private-coupon" })).resolves.toMatchObject(
+    {
+      doc: { allowedBillingEmails: [{ email: "PRIVATE-BILLING-EMAIL@example.com" }] },
+    },
+  );
 
   await expect(
     commitDocument("shipping_zone", "invalid-shipping-zone", {

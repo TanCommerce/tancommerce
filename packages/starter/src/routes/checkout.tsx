@@ -796,7 +796,8 @@ function Checkout() {
                 onChange={(event) => setEmail(event.currentTarget.value)}
               />
               <FieldDescription id="checkout-email-description">
-                This email will be prefilled on the secure payment page.
+                This email is checked against coupon restrictions and prefilled on the secure
+                payment page.
               </FieldDescription>
             </Field>
             {paymentProviders.length > 1 && (

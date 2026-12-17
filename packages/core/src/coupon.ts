@@ -8,6 +8,7 @@ import {
   storeSettingsCollection,
 } from "./collections/index.ts";
 import { isValidCouponCode, normalizeCouponCode } from "./coupon-code.ts";
+import { isValidCouponBillingEmailPattern, matchesCouponBillingEmail } from "./coupon-email.ts";
 import { cartId, loadCatalogSelection, updateCartCoupons } from "./cart-store.ts";
 import type { CartItem, CheckoutCoupon } from "./types.ts";
 
@@ -26,6 +27,20 @@ const couponRuleSchema = z
     excludedProductIds: z.array(z.string().min(1)).default([]),
     includedCategoryIds: z.array(z.string().min(1)).default([]),
     excludedCategoryIds: z.array(z.string().min(1)).default([]),
+    allowedBillingEmails: z
+      .array(z.object({ email: z.string().trim().max(254) }))
+      .default([])
+      .superRefine((entries, context) => {
+        entries.forEach(({ email }, index) => {
+          if (!isValidCouponBillingEmailPattern(email)) {
+            context.addIssue({
+              code: "custom",
+              path: [index, "email"],
+              message: "Enter a valid email address or asterisk wildcard pattern.",
+            });
+          }
+        });
+      }),
     minimumSpendAmount: z
       .preprocess(
         (value) => (value === "" ? undefined : value),
@@ -394,6 +409,25 @@ async function findCoupon(code: string, transaction?: StorageOps) {
     throw genericCouponError();
   }
   return { id: current.id, ...parsed.data, ruleRevision };
+}
+
+/** Re-check private billing-email restrictions before creating a payment-provider session. */
+export async function assertCouponBillingEmail(
+  codes: ReadonlyArray<string>,
+  billingEmail: string | undefined,
+  transaction?: StorageOps,
+) {
+  for (const rawCode of codes) {
+    const coupon = await findCoupon(requireCouponCode(rawCode), transaction);
+    if (
+      !matchesCouponBillingEmail(
+        billingEmail,
+        coupon.allowedBillingEmails.map(({ email }) => email),
+      )
+    ) {
+      throw genericCouponError();
+    }
+  }
 }
 
 async function calculateCouponRule(

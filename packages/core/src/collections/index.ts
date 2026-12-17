@@ -2,6 +2,7 @@ import { defineCollection } from "@tanstack/cms-core/definition";
 import type { FieldAccess } from "@tanstack/cms-core/definition";
 import { safeExternalUrl } from "../external-product.ts";
 import { isValidCouponCode, normalizeCouponCode } from "../coupon-code.ts";
+import { isValidCouponBillingEmailPattern } from "../coupon-email.ts";
 import { isAdditionalTaxClassSlug } from "../tax-class.ts";
 import { shippingZoneConfigurationSchema } from "../shipping-zone-schema.ts";
 import { storeWeightUnitSchema } from "../weight-unit.ts";
@@ -573,6 +574,28 @@ export const couponCollection = defineCollection({
       collection: "product_category",
       many: true,
       required: false,
+      access: staffOnlyFieldAccess,
+    },
+    {
+      name: "allowedBillingEmails",
+      label: "Allowed Billing Emails",
+      description: "A coupon can be used only with a matching checkout email. Use * as a wildcard.",
+      type: "array",
+      defaultValue: [],
+      fields: [
+        {
+          name: "email",
+          label: "Email or wildcard pattern",
+          type: "text",
+          required: true,
+          access: staffOnlyFieldAccess,
+          validate(value) {
+            if (!isValidCouponBillingEmailPattern(value)) {
+              return "Enter a valid email address or asterisk wildcard such as *@example.com.";
+            }
+          },
+        },
+      ],
       access: staffOnlyFieldAccess,
     },
     { name: "expiresAt", label: "Expires At", type: "datetime", access: staffOnlyFieldAccess },
