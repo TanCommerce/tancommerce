@@ -1,16 +1,21 @@
+import { randomUUID } from "node:crypto";
 import { commitDocument, getAs, listAs, runEventDispatch } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
+import { z } from "zod";
 import { setMailAdapter, handleGuestOrderRecovery } from "../src/index.ts";
 import {
   checkoutEvent,
+  confirm,
   confirmShopper,
   context,
   errors,
   guest,
+  getQuoteVersion,
   op,
   origin,
   owner,
   recovery,
+  setAdjustments,
   setItem,
   start,
   stripeFixture,
@@ -141,6 +146,48 @@ it.each(["paid", "partially_refunded", "refunded"])(
     }
   },
 );
+
+it("recovers a zero-total guest order through its saved email without treating it as captured payment", async () => {
+  const email = "free-order@example.test";
+  setAdjustments({ shipping: 0, discount: 2300, tax: 0 });
+  await setItem(guest, "sand", 1);
+  const confirmed = await confirm(guest, await getQuoteVersion(guest), randomUUID(), email);
+  expect(confirmed.status).toBe(200);
+  const result = z
+    .object({ result: z.object({ id: z.string() }) })
+    .parse(await confirmed.json()).result;
+  expect(await getAs(context, { collection: "order", id: result.id })).toMatchObject({
+    doc: { amount: 0, paymentStatus: "no_payment_required", customerEmail: email },
+  });
+
+  const mail = new Array<{ to: string | Array<string>; text: string }>();
+  setMailAdapter({
+    send: async (message) => {
+      mail.push(message);
+      return {};
+    },
+  });
+  try {
+    expect((await call("request", { orderReference: result.id, email })).status).toBe(202);
+    await runEventDispatch();
+    expect(mail).toHaveLength(1);
+    expect(mail[0].to).toBe(email);
+    const token = mail[0].text.match(/#([A-Za-z0-9_-]+)/)?.[1];
+    expect(token).toBeTruthy();
+    const redeemed = await call("redeem", { token });
+    expect(redeemed.status).toBe(303);
+    const cookie = redeemed.headers.get("set-cookie") ?? "";
+    const viewed = await call("order", undefined, cookie.split(";")[0]);
+    expect(await viewed.json()).toMatchObject({
+      orderReference: result.id,
+      amount: 0,
+      currency: "USD",
+      fulfillmentStatus: "ready",
+    });
+  } finally {
+    setMailAdapter(null);
+  }
+}, 20_000);
 
 it("reconciles missing Stripe email, suppresses repeat requests, and rotates retried links", async () => {
   const recipient = "shopper@example.test";

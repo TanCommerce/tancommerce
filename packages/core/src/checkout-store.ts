@@ -7,8 +7,10 @@ import { cartId, readOwnedCart } from "./cart-store.ts";
 import { checkoutAdjustmentsSchema, priceCheckoutCart } from "./checkout-quote.ts";
 import type { CheckoutPricing } from "./checkout-quote.ts";
 import {
+  cartCollection,
   catalogCurrencies,
   checkoutAttemptCollection,
+  orderCollection,
   productCollection,
   productVariantCollection,
 } from "./collections/index.ts";
@@ -38,7 +40,9 @@ const reservationSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),
   ),
-  paymentStatus: z.enum(["pending", "paid", "failed", "expired"]).default("pending"),
+  paymentStatus: z
+    .enum(["pending", "paid", "failed", "expired", "no_payment_required"])
+    .default("pending"),
   reservationState: z.enum(["held", "released", "consumed"]).default("held"),
   shopperKind: z.preprocess(
     (value) => (value === "" ? undefined : value),
@@ -50,7 +54,7 @@ const reservationSchema = z.object({
     subtotal: z.int().nonnegative(),
     items: z.array(z.object({ variantId: z.string(), quantity: z.int().positive() })),
     adjustments: checkoutAdjustmentsSchema.optional(),
-    payableAmount: z.int().positive().optional(),
+    payableAmount: z.int().nonnegative().optional(),
     coupon: z
       .object({
         code: z.string().min(1).max(64),
@@ -101,24 +105,27 @@ function confirmation(
   {
     expiresAt,
     quote,
+    orderId,
   }: {
     expiresAt: number;
     quote: Pick<CheckoutQuote, "version" | "currency" | "subtotal"> &
       Partial<Pick<CheckoutQuote, "adjustments" | "payableAmount">>;
+    orderId?: string;
   },
 ): ConfirmedCheckout {
   const base = {
     id,
-    status: "reserved" as const,
-    expiresAt: new Date(expiresAt).toISOString(),
     quoteVersion: quote.version,
     currency: quote.currency,
     subtotal: quote.subtotal,
   };
+  const completed = orderId
+    ? { ...base, status: "completed" as const, orderId }
+    : { ...base, status: "reserved" as const, expiresAt: new Date(expiresAt).toISOString() };
   if (quote.adjustments && quote.payableAmount !== undefined) {
-    return { ...base, adjustments: quote.adjustments, payableAmount: quote.payableAmount };
+    return { ...completed, adjustments: quote.adjustments, payableAmount: quote.payableAmount };
   }
-  return base;
+  return completed;
 }
 
 export async function getCheckoutStorage() {
@@ -185,6 +192,7 @@ export async function confirmCheckout(
   requestId: string,
   pricing: CheckoutPricing,
   shopperKind?: "guest" | "account",
+  customerEmail?: string,
 ): Promise<ConfirmedCheckout> {
   const storage = await getCheckoutStorage();
   const cartKey = cartId(name, owner);
@@ -192,6 +200,7 @@ export async function confirmCheckout(
     .update(JSON.stringify([cartKey, requestId.toLowerCase()]))
     .digest("hex")}`;
   return storage.transaction(async (tx) => {
+    const cartRecord = await tx.getDocument(cartCollection.name, cartKey);
     const cart = await readOwnedCart(name, owner);
     const previous = await tx.getDocument(collection, id);
     if (previous) {
@@ -200,6 +209,29 @@ export async function confirmCheckout(
         throw new CmsError("Use a new request ID to confirm a different quote.", "CONFLICT", {
           reason: "REQUEST_ID_REUSED",
         });
+      }
+      if (previous.deletedAt) {
+        throw new CmsError(
+          "The reservation expired. Review a new quote to try again.",
+          "CONFLICT",
+          { reason: "RESERVATION_EXPIRED" },
+        );
+      }
+      if (
+        reservation.paymentStatus === "no_payment_required" &&
+        reservation.reservationState === "consumed"
+      ) {
+        const order = await tx.getDocument(orderCollection.name, id);
+        if (
+          order &&
+          !order.deletedAt &&
+          order.doc.checkoutAttemptId === id &&
+          order.doc.amount === 0 &&
+          order.doc.paymentStatus === "no_payment_required"
+        ) {
+          return confirmation(id, { ...reservation, orderId: order.id });
+        }
+        throw new CmsError("The completed no-payment order could not be read.", "INTERNAL");
       }
       if (previous.deletedAt || reservation.expiresAt <= Date.now()) {
         throw new CmsError(
@@ -290,11 +322,26 @@ export async function confirmCheckout(
     const expiresAt = now + reservationDuration;
     const appliedCoupons = quote.coupons ?? (quote.coupon ? [quote.coupon] : []);
     const appliedCouponCodes = appliedCoupons.map(({ code }) => code);
+    if (quote.payableAmount === 0 && marketplaceAllocation) {
+      throw new CmsError(
+        "Zero-total marketplace checkout is not supported yet. Use a positive-total order or a non-marketplace checkout.",
+        "CONFLICT",
+        { reason: "MARKETPLACE_ZERO_TOTAL_UNSUPPORTED" },
+      );
+    }
+
+    const noPaymentRequired = quote.payableAmount === 0;
     const attempt = {
       cartKey,
       expiresAt,
       variantIds,
       quote,
+      ...(noPaymentRequired
+        ? {
+            paymentStatus: "no_payment_required",
+            reservationState: "consumed",
+          }
+        : null),
       ...(appliedCouponCodes.length > 0
         ? {
             couponCode: appliedCouponCodes[0],
@@ -303,6 +350,102 @@ export async function confirmCheckout(
           }
         : null),
     };
+    if (noPaymentRequired) {
+      const quantities = new Map<string, number>();
+      for (const item of quote.items) {
+        quantities.set(item.variantId, (quantities.get(item.variantId) ?? 0) + item.quantity);
+      }
+      const inventoryChanges = [];
+      for (const row of variants) {
+        const quantity = quantities.get(row.id) ?? 0;
+        if (quantity === 0 || inventory.get(row.id) === null) {
+          continue;
+        }
+        const stock = z.int().nonnegative().safeParse(row.doc.inventory);
+        const revision = z.int().positive().safeParse(row.doc._revision);
+        if (
+          row.doc.trackInventory !== true ||
+          !stock.success ||
+          !revision.success ||
+          stock.data < quantity
+        ) {
+          throw new CmsError("Some items are already reserved. Review your cart.", "CONFLICT", {
+            reason: "STOCK_UNAVAILABLE",
+          });
+        }
+        inventoryChanges.push({
+          row,
+          inventory: stock.data - quantity,
+        });
+      }
+      for (const change of inventoryChanges) {
+        await commitDocument(
+          productVariantCollection.name,
+          change.row.id,
+          { ...change.row.doc, inventory: change.inventory },
+          {
+            actor: "tancommerce-checkout",
+            expectedRevision: z.int().positive().parse(change.row.doc._revision),
+            expectedPendingVersion: 0,
+            ctx: context,
+          },
+        );
+      }
+      const cartRevision = z.int().positive().safeParse(cartRecord?.doc._revision);
+      if (!cartRecord || cartRecord.deletedAt || !cartRevision.success) {
+        throw new CmsError("The cart could not be completed safely.", "CONFLICT");
+      }
+      await commitDocument(
+        cartCollection.name,
+        cartKey,
+        { items: [], published: false },
+        {
+          actor: "tancommerce-checkout",
+          expectedRevision: cartRevision.data,
+          expectedPendingVersion: 0,
+          ctx: context,
+        },
+      );
+      await commitDocument(
+        orderCollection.name,
+        id,
+        {
+          checkoutAttemptId: id,
+          orderNumber: id,
+          amount: 0,
+          currency: quote.currency,
+          items: quote.items,
+          pricingSnapshot: {
+            currency: quote.currency,
+            subtotal: quote.subtotal,
+            adjustments: quote.adjustments,
+            payableAmount: 0,
+            ...(quote.coupon ? { coupon: quote.coupon } : null),
+            ...(quote.coupons ? { coupons: quote.coupons } : null),
+          },
+          status: "processing",
+          paymentStatus: "no_payment_required",
+          fulfillmentStatus: "ready",
+          ...(shopperKind ? { shopperKind } : null),
+          ...(customerEmail ? { customerEmail } : null),
+          published: false,
+        },
+        {
+          actor: "tancommerce-checkout",
+          expectedRevision: 0,
+          expectedPendingVersion: 0,
+          ctx: context,
+        },
+      );
+      Object.assign(attempt, {
+        completedEffects: [
+          "no_payment_required",
+          "order",
+          "reservation",
+          ...inventoryChanges.map(({ row }) => `inventory:${row.id}`),
+        ],
+      });
+    }
     if (marketplaceAllocation) {
       Object.assign(attempt, { marketplaceAllocation, marketplaceEnabled: true });
     }
@@ -320,6 +463,9 @@ export async function confirmCheckout(
         ctx: context,
       },
     );
-    return confirmation(id, attempt);
+    return confirmation(id, {
+      ...attempt,
+      ...(noPaymentRequired ? { orderId: id } : null),
+    });
   });
 }

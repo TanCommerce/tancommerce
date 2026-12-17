@@ -513,18 +513,27 @@ export type CheckoutQuote = {
   }>;
 };
 
-export type ConfirmedCheckout = {
-  id: string;
-  status: "reserved";
+type ConfirmedCheckoutQuote = {
   quoteVersion: string;
   currency: string;
   subtotal: number;
-  /** ISO timestamp when the stock hold expires. */
-  expiresAt: string;
 } & (
   | Pick<CheckoutQuote, "adjustments" | "payableAmount">
   | { adjustments?: never; payableAmount?: never }
 );
+
+export type ConfirmedCheckout =
+  | ({
+      id: string;
+      status: "reserved";
+      /** ISO timestamp when the stock hold expires. */
+      expiresAt: string;
+    } & ConfirmedCheckoutQuote)
+  | ({
+      id: string;
+      status: "completed";
+      orderId: string;
+    } & ConfirmedCheckoutQuote);
 
 /** The host locks its verified seller identity and grant until the order read commits. */
 export type MarketplaceSellerViewConfig = {

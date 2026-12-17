@@ -22,6 +22,9 @@ export async function cancelCheckout(name: string, owner: string, checkoutId: st
   const cancelled = { checkoutId, outcome: "cancelled" as const };
   const paid = { checkoutId, outcome: "payment_detected" as const };
   const reservation = readReservation(row.doc);
+  if (reservation.paymentStatus === "no_payment_required") {
+    return { checkoutId, outcome: "already_completed" as const };
+  }
   if (reservation.paymentStatus === "paid") {
     return paid;
   }

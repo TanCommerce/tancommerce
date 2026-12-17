@@ -73,5 +73,5 @@ export async function checkoutCommand<T>(
 
 export const cancellationResult = z.object({
   checkoutId: z.string(),
-  outcome: z.enum(["cancelled", "pending", "payment_detected"]),
+  outcome: z.enum(["cancelled", "pending", "payment_detected", "already_completed"]),
 });

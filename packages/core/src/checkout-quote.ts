@@ -937,8 +937,15 @@ export async function priceCheckoutCart(
       BigInt(adjustments.discount) +
       BigInt(adjustments.tax);
   const payableAmount = Number(payableTotal);
-  if (!Number.isSafeInteger(payableAmount) || payableAmount <= 0) {
+  if (!Number.isSafeInteger(payableAmount) || payableAmount < 0) {
     throw new CmsError("The payable checkout amount is invalid.", "CONFLICT");
+  }
+  if (marketplace && payableAmount === 0) {
+    throw new CmsError(
+      "Zero-total marketplace checkout is not supported yet. Use a positive-total order or a non-marketplace checkout.",
+      "CONFLICT",
+      { reason: "MARKETPLACE_ZERO_TOTAL_UNSUPPORTED" },
+    );
   }
   let marketplaceAllocation: ReturnType<typeof createMarketplaceAllocation> | undefined;
   if (marketplace) {

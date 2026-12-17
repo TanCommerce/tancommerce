@@ -196,11 +196,16 @@ export async function getQuoteVersion(token: string) {
   return quoteVersion(await response.json());
 }
 
-export function confirm(token: string | undefined, version: string, requestId: string) {
+export function confirm(
+  token: string | undefined,
+  version: string,
+  requestId: string,
+  customerEmail?: string,
+) {
   return op("tancommerceConfirmCheckout", {
     token,
     method: "POST",
-    input: { quoteVersion: version, requestId },
+    input: { quoteVersion: version, requestId, ...(customerEmail ? { customerEmail } : null) },
   });
 }
 

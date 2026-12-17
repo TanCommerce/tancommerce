@@ -73,6 +73,19 @@ function enabled(options: GuestOrderRecoveryOptions) {
   );
 }
 
+function isRecoverableGuestOrder(doc: unknown) {
+  const order = z
+    .object({ amount: z.int().nonnegative(), status: z.string(), paymentStatus: z.string() })
+    .safeParse(doc);
+  return (
+    order.success &&
+    (hasCapturedOrderPayment(order.data.paymentStatus) ||
+      (order.data.amount === 0 &&
+        order.data.status === "processing" &&
+        order.data.paymentStatus === "no_payment_required"))
+  );
+}
+
 function reply(data: JsonValue, status = 200) {
   return Response.json(data, { status, headers });
 }
@@ -122,7 +135,7 @@ async function verifiedGuestEmail(orderReference: string) {
     !order ||
     order.deletedAt ||
     order.doc.shopperKind !== "guest" ||
-    !hasCapturedOrderPayment(order.doc.paymentStatus)
+    !isRecoverableGuestOrder(order.doc)
   ) {
     return null;
   }
@@ -175,7 +188,7 @@ async function verifiedGuestEmail(orderReference: string) {
       !latest ||
       latest.deletedAt ||
       latest.doc.shopperKind !== "guest" ||
-      !hasCapturedOrderPayment(latest.doc.paymentStatus)
+      !isRecoverableGuestOrder(latest.doc)
     ) {
       return;
     }
@@ -347,14 +360,14 @@ async function readOrder(request: Request, options: GuestOrderRecoveryOptions) {
   if (
     !order ||
     order.deletedAt ||
-    !hasCapturedOrderPayment(order.doc.paymentStatus) ||
+    !isRecoverableGuestOrder(order.doc) ||
     order.doc.shopperKind !== "guest"
   ) {
     return missing();
   }
   const view = z
     .object({
-      amount: z.int().positive(),
+      amount: z.int().nonnegative(),
       currency: z.string(),
       fulfillmentStatus: z.enum(["ready", "exception"]),
       items: z.array(
