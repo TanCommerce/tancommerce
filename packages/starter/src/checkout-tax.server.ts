@@ -28,6 +28,11 @@ export type CmsCheckoutTaxResolverOptions = Readonly<{
         input: CmsCheckoutTaxResolverInput,
         storage: CmsCheckoutTaxStorage,
       ) => TaxPriceBasis | Promise<TaxPriceBasis>);
+  /** Resolve exemption from the host-authenticated shopper and host-owned evidence. */
+  resolveTaxExempt?: (
+    input: CmsCheckoutTaxResolverInput,
+    storage: CmsCheckoutTaxStorage,
+  ) => boolean | Promise<boolean>;
   /** Return the server-derived selected shipping amount, or null when the method is unavailable. */
   resolveShippingAmount: (
     input: CmsCheckoutTaxResolverInput,
@@ -78,6 +83,15 @@ export function createCmsCheckoutTaxResolver(
       return null;
     }
 
+    const taxExempt = options.resolveTaxExempt
+      ? await options.resolveTaxExempt(input, storage)
+      : false;
+    if (typeof taxExempt !== "boolean") {
+      throw new CmsError("The shopper tax status could not be verified.", "CONFLICT", {
+        reason: "TAX_EXEMPTION_UNAVAILABLE",
+      });
+    }
+
     let priceBasis: TaxPriceBasis;
     if (typeof options.priceBasis === "function") {
       priceBasis = await options.priceBasis(input, storage);
@@ -103,6 +117,13 @@ export function createCmsCheckoutTaxResolver(
       loadPublishedTaxRateCandidates(storage),
     ]);
     const coupons = input.coupons ?? (input.coupon ? [input.coupon] : []);
+    if (taxExempt && priceBasis === "inclusive" && coupons.length > 0) {
+      throw new CmsError(
+        "Coupons cannot be combined with tax-exempt inclusive prices until coupon allocation uses the tax-adjusted amount.",
+        "CONFLICT",
+        { reason: "TAX_EXEMPT_COUPON_UNSUPPORTED" },
+      );
+    }
     const couponDiscount = coupons.reduce((total, coupon) => total + BigInt(coupon.discount), 0n);
     if (couponDiscount > BigInt(Number.MAX_SAFE_INTEGER)) {
       throw new RangeError("Checkout coupon discount exceeds the safe integer minor-unit range");
@@ -134,6 +155,7 @@ export function createCmsCheckoutTaxResolver(
       destination,
       ...(baseDestination ? { baseDestination } : null),
       priceBasis,
+      taxExempt,
       shipping: {
         amount: shipping,
         taxClass:
@@ -147,7 +169,7 @@ export function createCmsCheckoutTaxResolver(
       discount: 0,
       tax: taxBreakdown.taxAmount,
       taxBreakdown,
-      ...(storePolicy ? { adjustmentVersion: storePolicy.version } : null),
+      adjustmentVersion: `${storePolicy?.version ?? "host-tax-policy"}:tax-exempt-${taxExempt ? "yes" : "no"}`,
       ...(input.shippingMethodId ? { shippingMethodId: input.shippingMethodId } : null),
     };
   };
