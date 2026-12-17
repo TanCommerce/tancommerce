@@ -10,6 +10,7 @@ import { saleDateSchema, storeTimeZoneSchema } from "../sale-pricing.ts";
 import { storeShippingTaxClassValueSchema } from "../shipping-tax-class.ts";
 import { flatRateShippingClassSettingsSchema } from "../shipping-class-cost.ts";
 import { isSupportedShippingCostExpression } from "../shipping-cost-expression.ts";
+import { checkoutDestinationSchema } from "../checkout-destination.ts";
 import {
   privateCommerceAccess,
   publicCatalogAccess,
@@ -1301,7 +1302,7 @@ export const storeSettingsCollection = defineCollection({
       name: "valueJson",
       label: "Value JSON",
       description:
-        "For weight_unit, use kg, g, lbs, or oz. For time_zone, use an IANA time zone such as America/New_York. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no.",
+        "For weight_unit, use kg, g, lbs, or oz. For time_zone, use an IANA time zone such as America/New_York. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no. For tax_calculation_based_on, use shipping, billing, or base. For shop_tax_address, enter JSON with country and optional region, postcode, and city. For prices_include_tax, use yes or no.",
       type: "textarea",
       required: true,
       access: staffOnlyFieldAccess,
@@ -1323,6 +1324,28 @@ export const storeSettingsCollection = defineCollection({
         }
         if (doc.key === "coupon_enabled" && value !== "yes" && value !== "no") {
           return "Choose yes or no to enable coupon codes.";
+        }
+        if (
+          doc.key === "tax_calculation_based_on" &&
+          value !== "shipping" &&
+          value !== "billing" &&
+          value !== "base"
+        ) {
+          return "Choose shipping, billing, or base for the tax calculation address.";
+        }
+        if (doc.key === "prices_include_tax" && value !== "yes" && value !== "no") {
+          return "Choose yes or no to indicate whether catalog prices include tax.";
+        }
+        if (doc.key === "shop_tax_address") {
+          let address: unknown;
+          try {
+            address = typeof value === "string" ? JSON.parse(value) : null;
+          } catch {
+            return "Enter the shop tax location as JSON with a two-letter country code.";
+          }
+          if (!checkoutDestinationSchema.safeParse(address).success) {
+            return "Enter the shop tax location as JSON with a two-letter country code.";
+          }
         }
       },
     },
@@ -1366,6 +1389,12 @@ export const cartCollection = defineCollection({
     {
       name: "checkoutDestination",
       label: "Checkout Destination",
+      type: "json",
+      access: { read: [], write: [] },
+    },
+    {
+      name: "billingDestination",
+      label: "Billing Destination",
       type: "json",
       access: { read: [], write: [] },
     },

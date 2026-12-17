@@ -104,6 +104,8 @@ export type Cart = {
   couponCodes?: Array<string>;
   /** The first applied coupon, retained for callers written for the single-coupon API. */
   couponCode?: string;
+  /** Shopper-supplied checkout location used only when the store selects billing tax basis. */
+  billingDestination?: CheckoutDestination;
   checkoutDestination?: CheckoutDestination;
   shippingMethodId?: string;
 };
@@ -155,6 +157,8 @@ export type CheckoutAdjustments = {
 
 /** Additional trusted inputs used to evaluate free-shipping thresholds. */
 export type CheckoutAdjustmentResolution = CheckoutAdjustments & {
+  /** Opaque server policy revision included in the quote version, never returned to shoppers. */
+  adjustmentVersion?: string;
   /** Required when a selected free-shipping method has a minimum amount rule. */
   freeShippingThreshold?: {
     /** Merchandise subtotal as shown to the shopper, before coupon discounts. */
@@ -422,6 +426,8 @@ export type StripeCheckoutOptions = {
     subtotal: number;
     /** Optional owner-scoped shopper location. The host still selects its configured address basis. */
     checkoutDestination?: Readonly<CheckoutDestination>;
+    /** Optional owner-scoped billing location for stores configured to tax by billing address. */
+    billingDestination?: Readonly<CheckoutDestination>;
     /** Owner-scoped selected method. The host derives the shipping amount from server configuration. */
     shippingMethodId?: string;
     /** Tax status from the private selected method record. Older methods default to taxable. */
