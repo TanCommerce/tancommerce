@@ -36,8 +36,25 @@ const taxRateAmount = z.object({
   amount,
 });
 const taxBreakdownForDisplay = z.object({
-  lines: z.array(z.object({ taxes: z.array(taxRateAmount) })),
-  shipping: z.object({ taxes: z.array(taxRateAmount) }),
+  priceBasis: z.enum(["exclusive", "inclusive"]).optional(),
+  lines: z.array(
+    z.object({
+      variantId: z.string(),
+      amount,
+      netAmount: amount,
+      grossAmount: amount,
+      taxAmount: amount,
+      taxes: z.array(taxRateAmount),
+    }),
+  ),
+  shipping: z.object({
+    amount,
+    netAmount: amount,
+    grossAmount: amount,
+    taxAmount: amount,
+    taxes: z.array(taxRateAmount),
+  }),
+  taxAmount: amount,
 });
 const checkoutDestination = z
   .strictObject({
@@ -228,10 +245,20 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
     return null;
   }
   const { loadCheckoutTaxPresentation } = await import("../checkout-tax-display.server.ts");
-  const taxPresentation = await loadCheckoutTaxPresentation({
-    total: result.adjustments.tax,
-    ...(result.adjustments.taxBreakdown ? { breakdown: result.adjustments.taxBreakdown } : null),
-  });
+  const discountByVariant = new Map<string, bigint>();
+  for (const coupon of result.coupons ?? (result.coupon ? [result.coupon] : [])) {
+    for (const line of coupon.lineDiscounts) {
+      discountByVariant.set(
+        line.variantId,
+        (discountByVariant.get(line.variantId) ?? 0n) + BigInt(line.amount),
+      );
+    }
+  }
+  for (const discount of discountByVariant.values()) {
+    if (discount > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new RangeError("Checkout discount is outside the safe minor-unit range");
+    }
+  }
   const checkoutDestinationInputEnabled =
     process.env.TANCOMMERCE_CHECKOUT_DESTINATION_INPUT === "true";
   const billingDestinationInputEnabled =
@@ -241,28 +268,40 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
   let selectedShippingMethodId: string | undefined;
   let shippingMethods: Array<z.infer<typeof availableShippingMethod>> = [];
   let unsupportedShippingMethodCount = 0;
-  if (checkoutDestinationInputEnabled || billingDestinationInputEnabled) {
-    const cartResponse = await cmsCheckoutRequest(getRequest(), "tancommerceGetCart", {});
-    if (cartResponse.ok) {
-      const cartBody: unknown = await cartResponse.json();
-      const savedCart = z
-        .object({
-          result: z.object({
-            checkoutDestination: checkoutDestination.optional(),
-            billingDestination: checkoutDestination.optional(),
-            shippingMethodId: z.string().optional(),
-          }),
-        })
-        .safeParse(cartBody).data?.result;
-      savedDestination = savedCart?.checkoutDestination;
-      savedBillingDestination = savedCart?.billingDestination;
-      selectedShippingMethodId = savedCart?.shippingMethodId;
-    }
-    if (checkoutDestinationInputEnabled && savedDestination) {
-      shippingMethods = result.shippingMethods ?? [];
-      unsupportedShippingMethodCount = result.unsupportedShippingMethodCount ?? 0;
-    }
+  const cartResponse = await cmsCheckoutRequest(getRequest(), "tancommerceGetCart", {});
+  if (cartResponse.ok) {
+    const cartBody: unknown = await cartResponse.json();
+    const savedCart = z
+      .object({
+        result: z.object({
+          checkoutDestination: checkoutDestination.optional(),
+          billingDestination: checkoutDestination.optional(),
+          shippingMethodId: z.string().optional(),
+        }),
+      })
+      .safeParse(cartBody).data?.result;
+    savedDestination = savedCart?.checkoutDestination;
+    savedBillingDestination = savedCart?.billingDestination;
+    selectedShippingMethodId = savedCart?.shippingMethodId;
   }
+  if (checkoutDestinationInputEnabled && savedDestination) {
+    shippingMethods = result.shippingMethods ?? [];
+    unsupportedShippingMethodCount = result.unsupportedShippingMethodCount ?? 0;
+  }
+  const taxPresentation = await loadCheckoutTaxPresentation({
+    total: result.adjustments.tax,
+    totalDiscount: result.adjustments.discount,
+    items: result.items.map((item) => ({
+      variantId: item.variantId,
+      unitAmount: item.unitAmount,
+      quantity: item.quantity,
+      discount: Number(discountByVariant.get(item.variantId) ?? 0n),
+    })),
+    shippingAmount: result.adjustments.shipping,
+    ...(savedDestination ? { shippingDestination: savedDestination } : null),
+    ...(savedBillingDestination ? { billingDestination: savedBillingDestination } : null),
+    ...(result.adjustments.taxBreakdown ? { breakdown: result.adjustments.taxBreakdown } : null),
+  });
   const api: CompatibleCatalogApi = await import("tancommerce/catalog");
   let products;
   if (typeof api.readCatalogProduct === "function") {
@@ -312,9 +351,16 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
     unsupportedShippingMethodCount,
     items: result.items.map((item) => ({
       ...item,
+      displayAmount: taxPresentation.taxDisplayUnavailable
+        ? null
+        : (taxPresentation.displayOriginalLineAmounts[item.variantId] ?? null),
+      afterCouponDisplayAmount: taxPresentation.taxDisplayUnavailable
+        ? null
+        : (taxPresentation.displayLineAmounts[item.variantId] ?? null),
       title: productDetails.get(item.variantId)?.title ?? item.variantId,
       image: productDetails.get(item.variantId)?.image ?? null,
-      ...(productDetails.get(item.variantId)?.price?.amount === item.unitAmount &&
+      ...(taxPresentation.taxPriceBasis === taxPresentation.taxDisplayCart &&
+      productDetails.get(item.variantId)?.price?.amount === item.unitAmount &&
       productDetails.get(item.variantId)?.regularPrice
         ? {
             regularUnitAmount: productDetails.get(item.variantId)?.regularPrice?.amount,
@@ -794,6 +840,10 @@ function Checkout() {
     ) {
       return;
     }
+    if (review.taxDisplayUnavailable) {
+      setNotice(review.taxDisplayMessage);
+      return;
+    }
     if (review.shippingMethodRequired) {
       setNotice("Select an available shipping method before continuing.");
       return;
@@ -860,7 +910,7 @@ function Checkout() {
   }
 
   return (
-    <StoreShell priceDisplaySuffix={review.priceDisplaySuffix}>
+    <StoreShell taxDisplayMessage={review.taxDisplayUnavailable ? review.taxDisplayMessage : ""}>
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 py-10 sm:py-16">
         <a href="/">Back to catalog</a>
         <h1 className="m-0 text-3xl font-semibold tracking-tight sm:text-4xl">Review your order</h1>
@@ -871,80 +921,94 @@ function Checkout() {
           <CardContent className="flex flex-col gap-4">
             <h2 className="m-0 text-lg font-semibold">Order summary</h2>
             <ul className="m-0 flex list-none flex-col gap-5 p-0">
-              {review.items.map((item) => (
-                <li key={item.variantId}>
-                  <div className="flex items-start gap-4">
-                    {item.image ? (
-                      <ProductImage
-                        src={item.image}
-                        alt=""
-                        width={96}
-                        sizes="96px"
-                        className="size-20 shrink-0 rounded-lg object-cover sm:size-24"
-                      />
-                    ) : (
-                      <div
-                        aria-hidden="true"
-                        className="size-20 shrink-0 rounded-lg bg-muted sm:size-24"
-                      />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap justify-between gap-2">
-                        <strong>{item.title}</strong>
-                        <strong>
-                          <SalePrice
-                            price={{
-                              amount: item.unitAmount * item.quantity,
-                              currency: review.currency,
-                            }}
-                            regularPrice={
-                              typeof item.regularUnitAmount === "number"
-                                ? {
-                                    amount: item.regularUnitAmount * item.quantity,
-                                    currency: review.currency,
-                                  }
-                                : undefined
-                            }
-                            suffix={review.priceDisplaySuffix}
-                          />
-                        </strong>
-                      </div>
-                      {item.lineSubtotal !== item.unitAmount * item.quantity && (
-                        <p className="text-sm text-muted-foreground">
-                          After coupons {money(item.lineSubtotal)}
-                        </p>
-                      )}
-                      <p className="text-sm text-muted-foreground">
-                        {money(item.unitAmount)} each · {item.variantId}
-                      </p>
-                      <div className="flex flex-wrap items-end gap-3">
-                        <CartAction
-                          variantId={item.variantId}
-                          showQuantity
-                          initialQuantity={item.quantity}
-                          editing
+              {review.items.map((item) => {
+                const displayAmount =
+                  item.displayAmount === undefined
+                    ? item.unitAmount * item.quantity
+                    : item.displayAmount;
+                const afterCouponDisplayAmount =
+                  item.afterCouponDisplayAmount === undefined
+                    ? item.lineSubtotal
+                    : item.afterCouponDisplayAmount;
+                return (
+                  <li key={item.variantId}>
+                    <div className="flex items-start gap-4">
+                      {item.image ? (
+                        <ProductImage
+                          src={item.image}
+                          alt=""
+                          width={96}
+                          sizes="96px"
+                          className="size-20 shrink-0 rounded-lg object-cover sm:size-24"
                         />
-                        <form
-                          method="post"
-                          action="/checkout/cart"
-                          aria-label={`Remove ${item.title} from cart`}
-                        >
-                          <input type="hidden" name="quantity" value="0" />
-                          <Button
-                            variant="ghost"
-                            type="submit"
-                            name="variantId"
-                            value={item.variantId}
-                            aria-label={`Remove ${item.title}`}
+                      ) : (
+                        <div
+                          aria-hidden="true"
+                          className="size-20 shrink-0 rounded-lg bg-muted sm:size-24"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap justify-between gap-2">
+                          <strong>{item.title}</strong>
+                          <strong>
+                            {displayAmount === null ? (
+                              "Price unavailable"
+                            ) : (
+                              <SalePrice
+                                price={{ amount: displayAmount, currency: review.currency }}
+                                regularPrice={
+                                  typeof item.regularUnitAmount === "number"
+                                    ? {
+                                        amount: item.regularUnitAmount * item.quantity,
+                                        currency: review.currency,
+                                      }
+                                    : undefined
+                                }
+                                suffix={review.priceDisplaySuffix}
+                              />
+                            )}
+                          </strong>
+                        </div>
+                        {item.lineSubtotal !== item.unitAmount * item.quantity &&
+                          afterCouponDisplayAmount !== null && (
+                            <p className="text-sm text-muted-foreground">
+                              After coupons {money(afterCouponDisplayAmount)}
+                            </p>
+                          )}
+                        <p className="text-sm text-muted-foreground">
+                          {displayAmount === null
+                            ? `Tax-adjusted price unavailable · ${item.variantId}`
+                            : `${money(displayAmount)} line total · ${item.variantId}`}
+                        </p>
+                        <div className="flex flex-wrap items-end gap-3">
+                          <CartAction
+                            variantId={item.variantId}
+                            showQuantity
+                            initialQuantity={item.quantity}
+                            editing
+                          />
+                          <form
+                            method="post"
+                            action="/checkout/cart"
+                            aria-label={`Remove ${item.title} from cart`}
                           >
-                            Remove
-                          </Button>
-                        </form>
+                            <input type="hidden" name="quantity" value="0" />
+                            <Button
+                              variant="ghost"
+                              type="submit"
+                              name="variantId"
+                              value={item.variantId}
+                              aria-label={`Remove ${item.title}`}
+                            >
+                              Remove
+                            </Button>
+                          </form>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
             {review.priceChanges.length > 0 && (
               <section>
@@ -1079,18 +1143,29 @@ function Checkout() {
             )}
             <dl className="m-0 grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 border-t border-border pt-4 [&_dd]:m-0 [&_dd]:text-right">
               <dt>Subtotal</dt>
-              <dd>{money(review.subtotal)}</dd>
+              <dd>
+                {review.taxDisplayUnavailable
+                  ? "Unavailable"
+                  : money(review.displaySubtotal ?? review.subtotal)}
+              </dd>
               <dt>Shipping</dt>
               <dd>
                 {review.shippingMethodRequired
                   ? "Select a method to calculate"
-                  : money(review.adjustments.shipping)}
+                  : review.taxDisplayUnavailable
+                    ? "Unavailable"
+                    : money(review.displayShippingAmount ?? review.adjustments.shipping)}
               </dd>
               <dt>Discount</dt>
-              <dd>{money(review.adjustments.discount)}</dd>
+              <dd>
+                {review.taxDisplayUnavailable
+                  ? "Unavailable"
+                  : money(review.displayDiscount ?? review.adjustments.discount)}
+              </dd>
               <CheckoutTaxRows
                 currency={review.currency}
                 lines={review.taxDisplayLines ?? [{ label: "Tax", amount: review.adjustments.tax }]}
+                inclusive={review.taxDisplayCart === "inclusive"}
               />
               <dt>Total</dt>
               <dd>
@@ -1152,7 +1227,12 @@ function Checkout() {
           <div className="flex flex-wrap gap-3">
             <Button
               type="submit"
-              disabled={busy || couponBusy || Boolean(review.shippingMethodRequired)}
+              disabled={
+                busy ||
+                couponBusy ||
+                Boolean(review.shippingMethodRequired) ||
+                Boolean(review.taxDisplayUnavailable)
+              }
               data-agent-confirm="Starts payment for this order"
             >
               {busy

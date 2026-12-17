@@ -11,7 +11,11 @@ import { storeShippingTaxClassValueSchema } from "../shipping-tax-class.ts";
 import { flatRateShippingClassSettingsSchema } from "../shipping-class-cost.ts";
 import { isSupportedShippingCostExpression } from "../shipping-cost-expression.ts";
 import { checkoutDestinationSchema } from "../checkout-destination.ts";
-import { priceDisplaySuffixSchema, taxTotalDisplaySchema } from "../tax-display.ts";
+import {
+  priceDisplaySuffixSchema,
+  taxPriceDisplaySchema,
+  taxTotalDisplaySchema,
+} from "../tax-display.ts";
 import {
   privateCommerceAccess,
   publicCatalogAccess,
@@ -1303,7 +1307,7 @@ export const storeSettingsCollection = defineCollection({
       name: "valueJson",
       label: "Value JSON",
       description:
-        "For weight_unit, use kg, g, lbs, or oz. For time_zone, use an IANA time zone such as America/New_York. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no. For tax_calculation_based_on, use shipping, billing, or base. For shop_tax_address, enter JSON with country and optional region, postcode, and city. For prices_include_tax, use yes or no. For tax_total_display, use single or itemized. For price_display_suffix, enter up to 256 characters of literal text. Dynamic price tokens are not supported by the starter.",
+        "For weight_unit, use kg, g, lbs, or oz. For time_zone, use an IANA time zone such as America/New_York. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no. For tax_calculation_based_on, use shipping, billing, or base. For shop_tax_address, enter JSON with country and optional region, postcode, and city. For prices_include_tax, use yes or no. For tax_display_shop and tax_display_cart, choose inclusive or exclusive. For tax_total_display, use single or itemized. For price_display_suffix, enter up to 256 characters of literal text. Dynamic price tokens are not supported by the starter.",
       type: "textarea",
       required: true,
       access: staffOnlyFieldAccess,
@@ -1336,6 +1340,12 @@ export const storeSettingsCollection = defineCollection({
         }
         if (doc.key === "prices_include_tax" && value !== "yes" && value !== "no") {
           return "Choose yes or no to indicate whether catalog prices include tax.";
+        }
+        if (
+          (doc.key === "tax_display_shop" || doc.key === "tax_display_cart") &&
+          !taxPriceDisplaySchema.safeParse(value).success
+        ) {
+          return "Choose inclusive or exclusive to set the storefront price display.";
         }
         if (doc.key === "tax_total_display" && !taxTotalDisplaySchema.safeParse(value).success) {
           return "Choose single or itemized for checkout tax totals.";

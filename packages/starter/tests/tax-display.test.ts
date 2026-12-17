@@ -2,7 +2,11 @@
 import { createElement } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vite-plus/test";
-import { buildCheckoutTaxDisplayLines, CheckoutTaxRows } from "../src/tax-display.tsx";
+import {
+  buildCheckoutTaxDisplayLines,
+  buildCheckoutTaxPriceDisplay,
+  CheckoutTaxRows,
+} from "../src/tax-display.tsx";
 
 afterEach(cleanup);
 
@@ -73,4 +77,85 @@ it("renders merchant tax names as text", () => {
 
   expect(screen.getByText('<img src=x onerror="alert(1)">')).toBeTruthy();
   expect(container.querySelector("img")).toBeNull();
+});
+
+it("converts cart prices from the trusted quote breakdown without changing its payable total", () => {
+  const detailedBreakdown = {
+    priceBasis: "exclusive" as const,
+    lines: [
+      {
+        variantId: "mug",
+        amount: 2054,
+        netAmount: 2054,
+        grossAmount: 2300,
+        taxAmount: 246,
+        taxes: [{ rateId: "ca", amount: 246 }],
+      },
+    ],
+    shipping: {
+      amount: 1000,
+      netAmount: 1000,
+      grossAmount: 1120,
+      taxAmount: 120,
+      taxes: [{ rateId: "ca", amount: 120 }],
+    },
+    taxAmount: 366,
+  };
+  expect(
+    buildCheckoutTaxPriceDisplay({
+      displayBasis: "inclusive",
+      priceBasis: "exclusive",
+      items: [{ variantId: "mug", lineSubtotal: 2054 }],
+      shippingAmount: 1000,
+      taxAmount: 366,
+      breakdown: detailedBreakdown,
+    }),
+  ).toEqual({
+    available: true,
+    lineAmounts: new Map([["mug", 2300]]),
+    shippingAmount: 1120,
+  });
+});
+
+it("fails closed when a tax-basis conversion cannot reconcile the quote", () => {
+  expect(
+    buildCheckoutTaxPriceDisplay({
+      displayBasis: "inclusive",
+      priceBasis: "exclusive",
+      items: [{ variantId: "mug", lineSubtotal: 2054 }],
+      shippingAmount: 1000,
+      taxAmount: 366,
+    }).available,
+  ).toBe(false);
+});
+
+it("keeps entered line amounts available when the display basis already matches", () => {
+  expect(
+    buildCheckoutTaxPriceDisplay({
+      displayBasis: "exclusive",
+      priceBasis: "exclusive",
+      items: [{ variantId: "mug", lineSubtotal: 2054 }],
+      shippingAmount: 0,
+      taxAmount: 246,
+    }),
+  ).toMatchObject({
+    available: true,
+    lineAmounts: new Map([["mug", 2054]]),
+    shippingAmount: 0,
+  });
+});
+
+it("labels the tax amount as already included in inclusive display prices", () => {
+  const { container } = render(
+    createElement(
+      "dl",
+      null,
+      createElement(CheckoutTaxRows, {
+        currency: "USD",
+        lines: [{ label: "Tax", amount: 246 }],
+        inclusive: true,
+      }),
+    ),
+  );
+  expect(container.textContent).toContain("Tax included in prices");
 });

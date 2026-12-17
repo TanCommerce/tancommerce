@@ -41,6 +41,8 @@ it("defaults legacy stores to shipping-location tax and exclusive catalog prices
   await expect(loadStoreCheckoutTaxPolicy(storageWith([]))).resolves.toMatchObject({
     calculationBasedOn: "shipping",
     priceBasis: "exclusive",
+    taxDisplayShop: "exclusive",
+    taxDisplayCart: "exclusive",
     taxTotalDisplay: "itemized",
     priceDisplaySuffix: "",
     version: expect.any(String),
@@ -52,14 +54,30 @@ it("loads billing tax basis and inclusive prices from private store settings", a
     record("tax-calculation-based-on", "tax_calculation_based_on", "billing", 3),
     record("prices-include-tax", "prices_include_tax", "yes", 4),
     record("tax-total-display", "tax_total_display", "single", 5),
-    record("price-display-suffix", "price_display_suffix", " incl. tax", 6),
+    record("tax-display-shop", "tax_display_shop", "exclusive", 6),
+    record("tax-display-cart", "tax_display_cart", "inclusive", 7),
+    record("price-display-suffix", "price_display_suffix", " incl. tax", 8),
   ]);
 
   await expect(loadStoreCheckoutTaxPolicy(storage)).resolves.toMatchObject({
     calculationBasedOn: "billing",
     priceBasis: "inclusive",
+    taxDisplayShop: "exclusive",
+    taxDisplayCart: "inclusive",
     taxTotalDisplay: "single",
     priceDisplaySuffix: " incl. tax",
+  });
+});
+
+it("defaults both tax display locations to the entered inclusive catalog price basis", async () => {
+  await expect(
+    loadStoreCheckoutTaxPolicy(
+      storageWith([record("prices-include-tax", "prices_include_tax", "yes")]),
+    ),
+  ).resolves.toMatchObject({
+    priceBasis: "inclusive",
+    taxDisplayShop: "inclusive",
+    taxDisplayCart: "inclusive",
   });
 });
 
@@ -75,6 +93,8 @@ it("does not change the financial quote version for display-only settings", asyn
     storageWith([
       record("tax-total-display", "tax_total_display", "single"),
       record("price-display-suffix", "price_display_suffix", " incl. tax"),
+      record("tax-display-shop", "tax_display_shop", "exclusive"),
+      record("tax-display-cart", "tax_display_cart", "inclusive"),
     ]),
   );
 
@@ -127,6 +147,12 @@ it("fails closed for missing, malformed, or mismatched tax policy settings", asy
       storageWith([record("tax-total-display", "tax_total_display", "combined")]),
     ),
   ).rejects.toMatchObject({ details: { reason: "STORE_CHECKOUT_TAX_POLICY_INVALID" } });
+
+  for (const key of ["tax_display_shop", "tax_display_cart"] as const) {
+    await expect(
+      loadStoreCheckoutTaxPolicy(storageWith([record(key.replaceAll("_", "-"), key, "included")])),
+    ).rejects.toMatchObject({ details: { reason: "STORE_CHECKOUT_TAX_POLICY_INVALID" } });
+  }
 
   await expect(
     loadStoreCheckoutTaxPolicy(

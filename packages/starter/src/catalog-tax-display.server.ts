@@ -1,0 +1,206 @@
+import { z } from "zod";
+import {
+  displayCatalogTaxPrice,
+  loadPublishedProductTaxProfiles,
+  loadPublishedTaxClassSlugs,
+  loadPublishedTaxRateCandidates,
+  loadStoreCheckoutTaxPolicy,
+} from "tancommerce";
+import type { TaxDestination } from "tancommerce";
+import type { CatalogProduct } from "tancommerce/catalog";
+import { cmsCheckoutRequest } from "./checkout-host.ts";
+import { sameTaxDestination } from "./tax-location.ts";
+
+const cartDestinationSchema = z.object({
+  country: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z]{2}$/),
+  region: z.string().trim().max(128).optional(),
+  postcode: z.string().trim().max(32).optional(),
+  city: z.string().trim().max(128).optional(),
+});
+const cartForTaxDisplaySchema = z.object({
+  result: z.object({
+    checkoutDestination: cartDestinationSchema.optional(),
+    billingDestination: cartDestinationSchema.optional(),
+  }),
+});
+
+export type CatalogTaxPricePresentation = Readonly<{
+  products: Array<CatalogProduct>;
+  priceDisplaySuffix: string;
+  taxDisplayUnavailable: boolean;
+  taxDisplayMessage: string;
+}>;
+
+function productIds(products: ReadonlyArray<CatalogProduct>): Array<string> {
+  return [
+    ...new Set(
+      products.flatMap((product) => [
+        product.id,
+        ...(product.groupedChildren?.map((child) => child.id) ?? []),
+      ]),
+    ),
+  ];
+}
+
+function taxDestinationFromCart(
+  request: Request,
+  calculationBasedOn: "shipping" | "billing" | "base",
+  shopTaxAddress: TaxDestination | undefined,
+): Promise<TaxDestination | undefined> {
+  if (calculationBasedOn === "base") {
+    return Promise.resolve(shopTaxAddress);
+  }
+  return cmsCheckoutRequest(request, "tancommerceGetCart", {})
+    .then(async (response) => {
+      if (!response.ok) {
+        return shopTaxAddress;
+      }
+      const body: unknown = await response.json();
+      const cart = cartForTaxDisplaySchema.safeParse(body).data?.result;
+      const selected =
+        calculationBasedOn === "shipping" ? cart?.checkoutDestination : cart?.billingDestination;
+      return (
+        (selected
+          ? {
+              country: selected.country.toUpperCase(),
+              ...(selected.region ? { region: selected.region } : null),
+              ...(selected.postcode ? { postcode: selected.postcode } : null),
+              ...(selected.city ? { city: selected.city } : null),
+            }
+          : undefined) ?? shopTaxAddress
+      );
+    })
+    .catch(() => shopTaxAddress);
+}
+
+function transformProduct(
+  product: CatalogProduct,
+  profiles: Awaited<ReturnType<typeof loadPublishedProductTaxProfiles>>,
+  rates: Awaited<ReturnType<typeof loadPublishedTaxRateCandidates>>,
+  publishedTaxClasses: ReadonlySet<string>,
+  destination: TaxDestination,
+  priceBasis: "exclusive" | "inclusive",
+  displayBasis: "exclusive" | "inclusive",
+): CatalogProduct {
+  const displayVariant = (
+    productId: string,
+    variant: CatalogProduct["variants"][number],
+  ): CatalogProduct["variants"][number] => {
+    const profile = profiles.get(productId);
+    if (!profile) {
+      throw new Error("A published catalog product tax profile is missing.");
+    }
+    const convert = (amount: number) =>
+      displayCatalogTaxPrice({
+        amount,
+        taxStatus: profile.taxStatus,
+        taxClass: profile.taxClass,
+        priceBasis,
+        displayBasis,
+        destination,
+        rates,
+        publishedTaxClasses,
+      });
+    return {
+      ...variant,
+      price: { ...variant.price, amount: convert(variant.price.amount) },
+      ...(variant.regularPrice
+        ? {
+            regularPrice: { ...variant.regularPrice, amount: convert(variant.regularPrice.amount) },
+          }
+        : null),
+    };
+  };
+
+  return {
+    ...product,
+    variants: product.variants.map((variant) => displayVariant(product.id, variant)),
+    ...(product.groupedChildren
+      ? {
+          groupedChildren: product.groupedChildren.map((child) => ({
+            ...child,
+            variants: child.variants.map((variant) => displayVariant(child.id, variant)),
+          })),
+        }
+      : null),
+  };
+}
+
+/** Resolve catalog prices server-side using private product tax profiles and published rates. */
+export async function loadCatalogTaxPricePresentation(
+  request: Request,
+  products: ReadonlyArray<CatalogProduct>,
+): Promise<CatalogTaxPricePresentation> {
+  const policy = await loadStoreCheckoutTaxPolicy();
+  const unchanged = {
+    products: [...products],
+    priceDisplaySuffix: policy.priceDisplaySuffix,
+    taxDisplayUnavailable: false,
+    taxDisplayMessage: "",
+  };
+  if (
+    products.length === 0 ||
+    (policy.taxDisplayShop === policy.priceBasis && policy.priceBasis !== "inclusive")
+  ) {
+    return unchanged;
+  }
+
+  const destination = await taxDestinationFromCart(
+    request,
+    policy.calculationBasedOn,
+    policy.shopTaxAddress,
+  );
+  if (!destination) {
+    return {
+      ...unchanged,
+      priceDisplaySuffix: "",
+      taxDisplayUnavailable: true,
+      taxDisplayMessage: `Prices are shown as entered. ${policy.taxDisplayShop === "inclusive" ? "Tax-inclusive" : "Tax-exclusive"} prices need a tax location.`,
+    };
+  }
+  if (
+    policy.priceBasis === "inclusive" &&
+    !sameTaxDestination(policy.shopTaxAddress, destination)
+  ) {
+    return {
+      ...unchanged,
+      priceDisplaySuffix: "",
+      taxDisplayUnavailable: true,
+      taxDisplayMessage:
+        "Inclusive catalog prices are based on the shop tax location. A different or incomplete shopper location cannot be displayed safely yet.",
+    };
+  }
+
+  try {
+    const profiles = await loadPublishedProductTaxProfiles(productIds(products));
+    const [rates, publishedTaxClasses] = await Promise.all([
+      loadPublishedTaxRateCandidates(),
+      loadPublishedTaxClassSlugs(),
+    ]);
+    return {
+      ...unchanged,
+      products: products.map((product) =>
+        transformProduct(
+          product,
+          profiles,
+          rates,
+          publishedTaxClasses,
+          destination,
+          policy.priceBasis,
+          policy.taxDisplayShop,
+        ),
+      ),
+    };
+  } catch {
+    return {
+      ...unchanged,
+      priceDisplaySuffix: "",
+      taxDisplayUnavailable: true,
+      taxDisplayMessage:
+        "Tax-adjusted storefront prices are unavailable. Prices are shown as entered.",
+    };
+  }
+}

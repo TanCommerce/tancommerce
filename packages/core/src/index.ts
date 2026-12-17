@@ -479,6 +479,9 @@ export {
 } from "./money.ts";
 export { calculateLineTax, calculateRegularLineTax, calculateSingleRateTax } from "./tax.ts";
 export { calculateCheckoutTax } from "./tax-checkout.ts";
+export { displayCatalogTaxPrice } from "./tax-price-display.ts";
+export { loadPublishedProductTaxProfiles } from "./catalog-tax-profile.server.ts";
+export type { PublishedProductTaxProfile } from "./catalog-tax-profile.server.ts";
 export type {
   CheckoutShippingTaxClass,
   CheckoutTaxCalculation,
@@ -503,10 +506,15 @@ export {
   STORE_PRICES_INCLUDE_TAX_SETTING_KEY,
   STORE_TAX_TOTAL_DISPLAY_SETTING_ID,
   STORE_TAX_TOTAL_DISPLAY_SETTING_KEY,
+  STORE_TAX_DISPLAY_SHOP_SETTING_ID,
+  STORE_TAX_DISPLAY_SHOP_SETTING_KEY,
+  STORE_TAX_DISPLAY_CART_SETTING_ID,
+  STORE_TAX_DISPLAY_CART_SETTING_KEY,
   STORE_PRICE_DISPLAY_SUFFIX_SETTING_ID,
   STORE_PRICE_DISPLAY_SUFFIX_SETTING_KEY,
 } from "./store-checkout-tax-policy.server.ts";
 export type { StoreCheckoutTaxPolicy } from "./store-checkout-tax-policy.server.ts";
+export type { TaxPriceDisplay, TaxTotalDisplay } from "./tax-display.ts";
 export { loadStorePriceDisplaySuffix } from "./store-checkout-tax-policy.server.ts";
 export { loadPublishedTaxRateDisplayNames } from "./tax-rates.server.ts";
 export type { ShippingZoneCandidate, ShippingZoneDestination } from "./shipping-zones.ts";
