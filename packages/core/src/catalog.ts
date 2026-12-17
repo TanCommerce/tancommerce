@@ -10,11 +10,14 @@ import {
 } from "./collections/index.ts";
 import type { Money } from "./money.ts";
 import { safeExternalUrl } from "./external-product.ts";
+import { loadStoreTimeZone } from "./store-time-zone.ts";
 
 export interface CatalogVariant {
   id: string;
   sku: string;
   price: Money;
+  regularPrice?: Money;
+  onSale?: true;
   inStock: boolean;
 }
 
@@ -272,9 +275,12 @@ async function readCatalogSelection(
     variants.push(...(allVariants ?? []));
   }
 
+  const hasSalePrice = variants.some(({ doc }) => doc.salePriceEnabled === true);
+  const timeZone = hasSalePrice ? await loadStoreTimeZone() : "UTC";
+  const now = Date.now();
   const variantsByProduct = new Map<string, Array<CatalogVariant>>();
   for (const row of variants) {
-    const parsed = parseCatalogVariant(row);
+    const parsed = parseCatalogVariant(row, { now, timeZone });
     if (!parsed) {
       continue;
     }
@@ -284,6 +290,9 @@ async function readCatalogSelection(
       id,
       sku,
       price: { currency, amount },
+      ...(parsed.onSale
+        ? { regularPrice: { currency, amount: parsed.regularAmount }, onSale: true as const }
+        : null),
       inStock,
     };
     const siblings = variantsByProduct.get(product);

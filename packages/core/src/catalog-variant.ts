@@ -1,8 +1,12 @@
 import type { ReadResult } from "@tanstack/cms-core";
 import { catalogCurrencies } from "./collections/index.ts";
+import { activeSalePrice } from "./sale-pricing.ts";
 
 /** Validate the variant fields used by both catalog views and cart writes. */
-export function parseCatalogVariant({ id, doc }: ReadResult) {
+export function parseCatalogVariant(
+  { id, doc }: ReadResult,
+  options: { now?: number; timeZone?: string } = {},
+) {
   const { product, sku, priceCents, currency, inventory, isActive, trackInventory, stockStatus } =
     doc;
   const supportedCurrency = catalogCurrencies.find((code) => code === currency);
@@ -23,11 +27,21 @@ export function parseCatalogVariant({ id, doc }: ReadResult) {
     return null;
   }
 
+  const salePrice = activeSalePrice({
+    regularPrice: priceCents,
+    enabled: doc.salePriceEnabled === true,
+    salePrice: doc.salePriceCents,
+    startsOn: doc.saleStartsOn,
+    endsOn: doc.saleEndsOn,
+    ...options,
+  });
   return {
     id,
     product,
     sku,
-    amount: priceCents,
+    amount: salePrice ?? priceCents,
+    regularAmount: priceCents,
+    onSale: salePrice !== null,
     currency: supportedCurrency,
     inventory,
     trackInventory: trackInventory !== false,

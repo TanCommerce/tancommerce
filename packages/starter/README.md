@@ -25,6 +25,8 @@ vp run --filter @tancommerce/starter dev
 
 With seed data, open `/` to see the Stoneware Mug with an in-stock variant and an out-of-stock variant. Under `/admin/content`, open **Product Variants** and change the price of `DEMO-MUG-SAND` from `2400` to `2900` cents. Keep **Published** checked, click **Publish changes**, and reload the storefront to see the new price.
 
+For a scheduled sale, enable **Enable sale price**, enter a lower amount in **Sale price (minor units)**, and optionally set **Sale starts on** and **Sale ends on**. Enter only the amount digits, without a currency symbol. Those dates use the store time zone. Add a private **Store Settings** record with id `time-zone`, key `time_zone`, and an IANA zone such as `Africa/Lagos` if the default UTC calendar is not the store's calendar. On the storefront and grouped-product list, an active sale shows the regular amount and sale amount. Cart and checkout prices are recalculated from current server-side catalog data, so a sale that starts or ends while an item is in the cart appears as a quote price change.
+
 With the current workspace version of TanCommerce, new demo variants are seeded with inventory tracking disabled; the slate mug is marked out of stock. Existing catalog records are preserved by the seed script and can be updated in the CMS admin. These inventory settings are available in `tancommerce@0.1.0-alpha.1`, not the catalog-only `0.1.0-alpha.0`.
 
 Add a product image using the **Product image** field in the CMS. Published images appear on the storefront; products without an image show a placeholder. The demo seed includes a locally bundled mug image for new demo records and does not overwrite existing products.

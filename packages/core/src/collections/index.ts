@@ -6,6 +6,7 @@ import { isValidCouponBillingEmailPattern } from "../coupon-email.ts";
 import { isAdditionalTaxClassSlug } from "../tax-class.ts";
 import { shippingZoneConfigurationSchema } from "../shipping-zone-schema.ts";
 import { storeWeightUnitSchema } from "../weight-unit.ts";
+import { saleDateSchema, storeTimeZoneSchema } from "../sale-pricing.ts";
 import { storeShippingTaxClassValueSchema } from "../shipping-tax-class.ts";
 import { flatRateShippingClassSettingsSchema } from "../shipping-class-cost.ts";
 import { isSupportedShippingCostExpression } from "../shipping-cost-expression.ts";
@@ -32,6 +33,61 @@ const staffOnlyFieldAccess = { read: STAFF_ROLES } satisfies FieldAccess;
 function validateQuantity(value: unknown) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     return "Enter a non-negative whole number.";
+  }
+}
+
+type SalePriceDocument = {
+  priceCents?: unknown;
+  salePriceEnabled?: unknown;
+  salePriceCents?: unknown;
+  saleStartsOn?: unknown;
+  saleEndsOn?: unknown;
+};
+
+function salePriceAmount(value: unknown): number | null {
+  const amount =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && /^(?:0|[1-9]\d*)$/.test(value)
+        ? Number(value)
+        : null;
+  return amount !== null && Number.isSafeInteger(amount) && amount >= 0 ? amount : null;
+}
+
+function validateSalePrice(value: unknown, { doc }: { doc: SalePriceDocument }) {
+  if (doc.salePriceEnabled !== true) {
+    return;
+  }
+  const amount = salePriceAmount(value);
+  if (amount === null) {
+    return "Enter a non-negative whole-number sale price in minor units.";
+  }
+  if (typeof doc.priceCents === "number" && amount >= doc.priceCents) {
+    return "Sale price must be lower than the regular price.";
+  }
+}
+
+function validateSaleDate(
+  field: "saleStartsOn" | "saleEndsOn",
+  value: unknown,
+  { doc }: { doc: SalePriceDocument },
+) {
+  if (value === undefined || value === null || value === "") {
+    return;
+  }
+  if (typeof value !== "string" || !saleDateSchema.safeParse(value).success) {
+    return "Enter a valid sale calendar date.";
+  }
+  if (doc.salePriceEnabled !== true) {
+    return;
+  }
+  const otherDate = field === "saleStartsOn" ? doc.saleEndsOn : doc.saleStartsOn;
+  if (typeof otherDate === "string" && saleDateSchema.safeParse(otherDate).success) {
+    const start = field === "saleStartsOn" ? value : otherDate;
+    const end = field === "saleEndsOn" ? value : otherDate;
+    if (start > end) {
+      return "Sale start date must be on or before the end date.";
+    }
   }
 }
 
@@ -277,11 +333,66 @@ export const productVariantCollection = defineCollection({
     },
     {
       name: "priceCents",
-      label: "Price (cents)",
+      label: "Regular price (minor units)",
       type: "number",
       required: true,
       access: variantFieldAccess,
-      validate: validateQuantity,
+      validate(value, { doc }) {
+        const quantityError = validateQuantity(value);
+        if (quantityError) {
+          return quantityError;
+        }
+        const salePrice = salePriceAmount(doc.salePriceCents);
+        if (
+          doc.salePriceEnabled === true &&
+          salePrice !== null &&
+          typeof value === "number" &&
+          salePrice >= value
+        ) {
+          return "Sale price must be lower than the regular price.";
+        }
+      },
+    },
+    {
+      name: "salePriceEnabled",
+      label: "Enable sale price",
+      description: "Turn on a discounted amount and optionally schedule when it applies.",
+      type: "boolean",
+      defaultValue: false,
+      access: variantFieldAccess,
+    },
+    {
+      name: "salePriceCents",
+      label: "Sale price (minor units)",
+      description: "The discounted amount must be lower than the regular price.",
+      type: "text",
+      defaultValue: "",
+      required: true,
+      showWhen: { field: "salePriceEnabled", equals: true },
+      access: variantFieldAccess,
+      validate: validateSalePrice,
+    },
+    {
+      name: "saleStartsOn",
+      label: "Sale starts on",
+      description: "Optional store-local calendar date. A sale starts at midnight on this date.",
+      type: "date",
+      showWhen: { field: "salePriceEnabled", equals: true },
+      access: variantFieldAccess,
+      validate(value, context) {
+        return validateSaleDate("saleStartsOn", value, context);
+      },
+    },
+    {
+      name: "saleEndsOn",
+      label: "Sale ends on",
+      description: "Optional inclusive store-local date. A sale ends at 11:59 pm on this date.",
+      type: "date",
+      showWhen: { field: "salePriceEnabled", equals: true },
+      access: variantFieldAccess,
+      validate(value, context) {
+        return validateSaleDate("saleEndsOn", value, context);
+      },
     },
     {
       name: "currency",
@@ -1114,13 +1225,16 @@ export const storeSettingsCollection = defineCollection({
       name: "valueJson",
       label: "Value JSON",
       description:
-        "For weight_unit, use kg, g, lbs, or oz. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no.",
+        "For weight_unit, use kg, g, lbs, or oz. For time_zone, use an IANA time zone such as America/New_York. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no.",
       type: "textarea",
       required: true,
       access: staffOnlyFieldAccess,
       validate(value, { doc }) {
         if (doc.key === "weight_unit" && !storeWeightUnitSchema.safeParse(value).success) {
           return "Choose kg, g, lbs, or oz for the store weight unit.";
+        }
+        if (doc.key === "time_zone" && !storeTimeZoneSchema.safeParse(value).success) {
+          return "Enter a supported IANA time zone such as America/New_York.";
         }
         if (
           doc.key === "shipping_tax_class" &&

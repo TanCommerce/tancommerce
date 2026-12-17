@@ -20,6 +20,19 @@ export const loadCartProducts = createServerFn({ method: "POST" })
       );
     }
     return products.flatMap((product) =>
-      product ? [{ id: product.id, title: product.title, image: product.image }] : [],
+      product
+        ? [
+            {
+              id: product.id,
+              title: product.title,
+              image: product.image,
+              variants: product.variants.map(({ id, price, regularPrice }) => ({
+                id,
+                price,
+                regularPrice,
+              })),
+            },
+          ]
+        : [],
     );
   });

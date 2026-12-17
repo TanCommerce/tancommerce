@@ -1,5 +1,5 @@
-import { formatMoney } from "tancommerce/money";
 import type { CatalogProduct } from "tancommerce/catalog";
+import { SalePrice } from "./sale-price.tsx";
 import { Badge } from "./components/ui/badge.tsx";
 import {
   Card,
@@ -38,7 +38,9 @@ export function GroupedProductOptions({
                     className="flex flex-wrap items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3">
-                      <strong>{formatMoney(variant.price)}</strong>
+                      <strong>
+                        <SalePrice price={variant.price} regularPrice={variant.regularPrice} />
+                      </strong>
                       <Badge variant={variant.inStock ? "secondary" : "outline"}>
                         {variant.inStock ? "In stock" : "Out of stock"}
                       </Badge>

@@ -74,6 +74,45 @@ jobs:
           gh workflow run zizmor.yml --ref changeset-release/main
           gh workflow run codeql.yml --ref changeset-release/main
 
+      - name: Approve the generated version PR CodeQL run when required
+        if: steps.version.outputs.pr-number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.version.outputs.pr-number }}
+        run: |
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+          echo "$pr" | jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .user.login == "github-actions[bot]" and
+            .head.repo.full_name == $repo and .head.ref == "changeset-release/main" and
+            .base.ref == "main" and .state == "open"' >/dev/null
+          sha=$(echo "$pr" | jq -r '.head.sha')
+          gh api "repos/$GITHUB_REPOSITORY/commits/$sha" | jq -e '
+            .author.login == "github-actions[bot]" and .commit.verification.verified == true' >/dev/null
+          attempts=0
+          while [ "$attempts" -lt 36 ]; do
+            attempts=$((attempts + 1))
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/codeql.yml/runs?event=pull_request&head_sha=$sha&per_page=100")
+            run=$(echo "$runs" | jq -c --arg sha "$sha" --argjson number "$PR_NUMBER" '
+              [.workflow_runs[] | select(.head_sha == $sha and any(.pull_requests[]?; .number == $number))] | first // empty')
+            if [ -n "$run" ]; then
+              status=$(echo "$run" | jq -r '.status')
+              conclusion=$(echo "$run" | jq -r '.conclusion // ""')
+              if [ "$status" = waiting ] || [ "$conclusion" = action_required ]; then
+                run_id=$(echo "$run" | jq -r '.id')
+                current_sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
+                test "$current_sha" = "$sha"
+                gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/approve"
+                exit 0
+              fi
+              if [ "$status" = in_progress ] || [ "$status" = completed ]; then
+                exit 0
+              fi
+            fi
+            sleep 5
+          done
+          echo "CodeQL pull request run was not created for version PR $PR_NUMBER" >&2
+          exit 1
+
   pack:
     needs: select
     if: needs.select.outputs.mode == 'publish'
