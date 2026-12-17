@@ -111,6 +111,57 @@ it("rejects inclusive-price marketplace checkout before resolving seller allocat
   expect(resolve).not.toHaveBeenCalled();
 }, 20_000);
 
+it("keeps exempt inclusive-price checkout outside marketplace allocation", async () => {
+  await setItem(owner, "sand", 1);
+  const resolve = vi.fn(async () => ({
+    marketplaceId: "market-a",
+    policyRevision: "v1",
+    defaultCommissionBps: 1000,
+    feeBearer: "platform" as const,
+    routing: "payment" as const,
+    lines: [{ variantId: "sand", sellerId: "seller-a" }],
+    discounts: [],
+  }));
+  const pricing = {
+    request: new Request(origin),
+    marketplace: { lockForCheckout: async () => {}, resolve },
+    resolveAdjustments: async () => ({
+      shipping: 0,
+      discount: 0,
+      tax: 0,
+      taxBreakdown: {
+        priceBasis: "inclusive" as const,
+        lines: [
+          {
+            variantId: "sand",
+            taxClass: "",
+            baseTaxAmount: 383,
+            amount: 2300,
+            netAmount: 1917,
+            taxes: [],
+            taxAmount: 0,
+            grossAmount: 1917,
+          },
+        ],
+        shipping: {
+          taxClass: null,
+          amount: 0,
+          netAmount: 0,
+          taxes: [],
+          taxAmount: 0,
+          grossAmount: 0,
+        },
+        taxAmount: 0,
+      },
+    }),
+  };
+
+  await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow(
+    "Inclusive product tax is not supported for marketplace checkout.",
+  );
+  expect(resolve).not.toHaveBeenCalled();
+}, 20_000);
+
 it("does not start an ordinary Stripe payment when orphaned marketplace routing exists", async () => {
   await setItem(owner, "sand", 1);
   const result = await confirmShopper(owner);

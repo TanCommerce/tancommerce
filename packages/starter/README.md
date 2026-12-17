@@ -82,6 +82,18 @@ and the default price basis is exclusive. The helper treats shipping costs as ex
 Inclusive product tax is not yet supported with marketplace seller allocation.
 Core validates and retains the returned breakdown with the quote and paid order. The executable
 starter integration example is in `tests/checkout-proxy.test.ts`.
+
+To apply a shopper tax exemption, configure `resolveTaxExempt(input, storage)` on
+`createCmsCheckoutTaxResolver`. It must derive a literal boolean from the host-authenticated
+shopper and the host's current exemption evidence. A shopper-supplied field is not authoritative.
+With no callback the checkout remains taxable. A callback failure or non-boolean result fails
+closed. The decision is re-resolved for checkout confirmation and changes invalidate the reviewed
+quote. Inclusive taxable prices require the configured shop tax address so the helper can remove
+the included base tax. Coupon combinations with tax-exempt inclusive prices currently return an
+explicit unsupported result. Customer exemption is host-owned because TanStack CMS treats store
+customers as host actors with sessions separate from CMS staff, as described in its pinned
+[actor model](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/actors.md).
+
 The resolver runs for checkout quotes and confirmations across configured payment providers. For
 an owner-selected method it also receives the method's server-loaded `shippingMethodTaxStatus`
 (`taxable` by default for existing method records, or `none`). Use this value when selecting the

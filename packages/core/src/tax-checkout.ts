@@ -60,6 +60,7 @@ const checkoutTaxInputSchema = z.strictObject({
     })
     .optional(),
   priceBasis: z.enum(["exclusive", "inclusive"]),
+  taxExempt: z.boolean().optional(),
   shipping: z.strictObject({
     amount: z.int().nonnegative().safe(),
     taxClass: z.discriminatedUnion("mode", [
@@ -125,8 +126,10 @@ export function resolveCheckoutShippingTaxClass(
  * shipping-class policy. Product prices can be tax-inclusive or tax-exclusive. Shipping amounts
  * are tax-exclusive. For inclusive prices, `baseDestination` identifies the location whose tax is
  * already included in the catalog amount. When provided, the amount is recalculated by removing
- * base tax before applying destination tax. This helper does not select an address or configure
- * store policy.
+ * base tax before applying destination tax. `taxExempt` is a trusted server-derived decision. An
+ * exempt checkout suppresses product and shipping tax, and inclusive taxable prices require a
+ * base destination so their embedded base tax can be removed. This helper does not select an
+ * address, determine exemption eligibility, or configure store policy.
  */
 export function calculateCheckoutTax(input: {
   items: ReadonlyArray<CheckoutTaxItem>;
@@ -140,6 +143,8 @@ export function calculateCheckoutTax(input: {
   destination: TaxDestination;
   baseDestination?: TaxDestination;
   priceBasis: TaxPriceBasis;
+  /** Trusted server-derived shopper tax status. Never pass a client-provided exemption claim. */
+  taxExempt?: boolean;
   shipping: { amount: number; taxClass: CheckoutShippingTaxClass };
 }): CheckoutTaxCalculation {
   const parsed = checkoutTaxInputSchema.safeParse(input);
@@ -147,6 +152,15 @@ export function calculateCheckoutTax(input: {
     throw new TypeError("Checkout tax input is invalid");
   }
   const items = parsed.data.items;
+  const taxExempt = parsed.data.taxExempt ?? false;
+  if (
+    taxExempt &&
+    parsed.data.priceBasis === "inclusive" &&
+    !parsed.data.baseDestination &&
+    items.some((item) => item.taxStatus === "taxable")
+  ) {
+    throw new TypeError("Tax-exempt inclusive prices require a base destination");
+  }
   const taxClassSlugs = new Set(parsed.data.taxClassSlugs);
   if (taxClassSlugs.size !== parsed.data.taxClassSlugs.length) {
     throw new TypeError("Published checkout tax classes must be unique");
@@ -211,7 +225,7 @@ export function calculateCheckoutTax(input: {
     }
     const amount = item.lineSubtotal - discount;
     const rates =
-      item.taxStatus === "taxable"
+      item.taxStatus === "taxable" && !taxExempt
         ? matchTaxRates({
             rates: parsed.data.rates,
             destination: parsed.data.destination,
@@ -255,7 +269,7 @@ export function calculateCheckoutTax(input: {
 
   const shippingTaxClass = resolveCheckoutShippingTaxClass(items, parsed.data.shipping.taxClass);
   const shippingRates =
-    shippingTaxClass === null
+    shippingTaxClass === null || taxExempt
       ? []
       : matchShippingTaxRates({
           rates: parsed.data.rates,

@@ -200,6 +200,101 @@ it("replaces base tax on inclusive prices with the matched destination tax", () 
   });
 });
 
+it("removes base tax from an inclusive price for a trusted tax-exempt checkout and waives shipping tax", () => {
+  const result = calculateCheckoutTax({
+    items: [
+      { variantId: "inclusive-product", lineSubtotal: 12_000, taxStatus: "taxable", taxClass: "" },
+      { variantId: "untaxed-product", lineSubtotal: 500, taxStatus: "none", taxClass: "" },
+    ],
+    taxClassSlugs: [],
+    rates: [
+      { id: "uk-standard", country: "GB", priority: 1, rateBps: 2000 },
+      { id: "fr-standard", country: "FR", priority: 1, rateBps: 1900 },
+    ],
+    baseDestination: { country: "GB" },
+    destination: { country: "FR" },
+    priceBasis: "inclusive",
+    taxExempt: true,
+    shipping: { amount: 500, taxClass: { mode: "class", slug: "" } },
+  });
+
+  expect(result).toEqual({
+    priceBasis: "inclusive",
+    lines: [
+      {
+        variantId: "inclusive-product",
+        taxClass: "",
+        baseTaxAmount: 2000,
+        amount: 12_000,
+        netAmount: 10_000,
+        taxes: [],
+        taxAmount: 0,
+        grossAmount: 10_000,
+      },
+      {
+        variantId: "untaxed-product",
+        taxClass: "",
+        baseTaxAmount: 0,
+        amount: 500,
+        netAmount: 500,
+        taxes: [],
+        taxAmount: 0,
+        grossAmount: 500,
+      },
+    ],
+    shipping: {
+      taxClass: "",
+      amount: 500,
+      netAmount: 500,
+      taxes: [],
+      taxAmount: 0,
+      grossAmount: 500,
+    },
+    taxAmount: 0,
+  });
+});
+
+it("requires a base tax destination before removing tax from an inclusive exempt price", () => {
+  expect(() =>
+    calculateCheckoutTax({
+      items: [
+        {
+          variantId: "inclusive-product",
+          lineSubtotal: 12_000,
+          taxStatus: "taxable",
+          taxClass: "",
+        },
+      ],
+      taxClassSlugs: [],
+      rates,
+      destination: { country: "US", region: "NY" },
+      priceBasis: "inclusive",
+      taxExempt: true,
+      shipping: { amount: 0, taxClass: { mode: "none" } },
+    }),
+  ).toThrow("Tax-exempt inclusive prices require a base destination");
+});
+
+it("waives exclusive product and shipping tax for a trusted tax-exempt checkout", () => {
+  const result = calculateCheckoutTax({
+    items: [
+      { variantId: "exclusive-product", lineSubtotal: 1000, taxStatus: "taxable", taxClass: "" },
+    ],
+    taxClassSlugs: [],
+    rates,
+    destination: { country: "US", region: "NY" },
+    priceBasis: "exclusive",
+    taxExempt: true,
+    shipping: { amount: 500, taxClass: { mode: "class", slug: "" } },
+  });
+
+  expect(result).toMatchObject({
+    lines: [{ amount: 1000, netAmount: 1000, taxes: [], taxAmount: 0, grossAmount: 1000 }],
+    shipping: { amount: 500, netAmount: 500, taxes: [], taxAmount: 0, grossAmount: 500 },
+    taxAmount: 0,
+  });
+});
+
 it("applies inclusive coupon allocations before replacing base tax", () => {
   const result = calculateCheckoutTax({
     items: [

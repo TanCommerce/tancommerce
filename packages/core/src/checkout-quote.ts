@@ -575,7 +575,9 @@ export async function priceCheckoutCart(
   if (
     marketplace &&
     parsed.data.taxBreakdown?.priceBasis === "inclusive" &&
-    parsed.data.taxBreakdown.lines.some((line) => line.taxAmount > 0)
+    parsed.data.taxBreakdown.lines.some(
+      (line) => line.taxAmount > 0 || (line.baseTaxAmount !== undefined && line.baseTaxAmount > 0),
+    )
   ) {
     throw new CmsError(
       "Inclusive product tax is not supported for marketplace checkout.",

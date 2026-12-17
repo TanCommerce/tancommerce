@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vite-plus/test";
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
-import { commitDocument } from "@tanstack/cms-core/server";
+import { commitDocument, getAs } from "@tanstack/cms-core/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { calculateCheckoutTax } from "tancommerce";
@@ -18,6 +18,7 @@ import {
 import {
   cmsOperation,
   createCart,
+  context,
   origin,
   setCheckoutAdjustmentsResolver,
 } from "./checkout-host-fixture.ts";
@@ -352,6 +353,215 @@ it("prices an inclusive cart from the shop base rate to the checkout destination
         },
       },
       payableAmount: 2281,
+    },
+  });
+});
+
+it("uses host-verified tax exemption instead of a shopper-supplied claim", async () => {
+  await commitDocument("store_settings", "prices-include-tax", {
+    key: "prices_include_tax",
+    valueJson: "yes",
+  });
+  await commitDocument("store_settings", "shop-tax-address", {
+    key: "shop_tax_address",
+    valueJson: '{"country":"GB"}',
+  });
+  await commitDocument("tax_rate", "uk-standard", {
+    name: "United Kingdom standard",
+    country: "GB",
+    rateBps: 2000,
+    priority: 1,
+    taxClass: "",
+    shipping: true,
+    published: true,
+  });
+  await commitDocument("tax_rate", "fr-standard", {
+    name: "France standard",
+    country: "FR",
+    rateBps: 1900,
+    priority: 1,
+    taxClass: "",
+    shipping: true,
+    published: true,
+  });
+
+  let hostVerifiedExemption = false;
+  const resolveTaxExempt = vi.fn(() => hostVerifiedExemption);
+  const resolver = createCmsCheckoutTaxResolver({
+    resolveDestination: () => ({ country: "FR" }),
+    priceBasis: "inclusive",
+    resolveShippingAmount: () => 0,
+    resolveTaxExempt,
+  });
+  const input = {
+    request: new Request(origin, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ taxExempt: true }),
+    }),
+    items: [
+      {
+        variantId: "mug-sand",
+        productId: "mug",
+        quantity: 1,
+        unitAmount: 2300,
+        currency: "USD",
+        lineSubtotal: 2300,
+        taxStatus: "taxable" as const,
+        taxClass: "",
+      },
+    ],
+    currency: "USD",
+    subtotal: 2300,
+    shippingTaxClass: { mode: "none" as const },
+  };
+
+  const ordinary = await resolver(input);
+  expect(ordinary).toMatchObject({
+    taxBreakdown: {
+      lines: [{ baseTaxAmount: 383, netAmount: 1917, taxAmount: 364, grossAmount: 2281 }],
+      taxAmount: 364,
+    },
+  });
+
+  hostVerifiedExemption = true;
+  const exempt = await resolver({
+    ...input,
+    request: new Request(origin, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ taxExempt: false }),
+    }),
+  });
+  expect(exempt).toMatchObject({
+    tax: 0,
+    taxBreakdown: {
+      lines: [{ baseTaxAmount: 383, netAmount: 1917, taxes: [], taxAmount: 0, grossAmount: 1917 }],
+      shipping: { taxAmount: 0, taxes: [] },
+      taxAmount: 0,
+    },
+  });
+  expect(exempt?.adjustmentVersion).not.toBe(ordinary?.adjustmentVersion);
+  expect(resolveTaxExempt).toHaveBeenCalledTimes(2);
+
+  await expect(
+    resolver({
+      ...input,
+      coupons: [
+        {
+          code: "SAVE",
+          discountType: "fixed_cart",
+          discount: 100,
+          lineDiscounts: [{ variantId: "mug-sand", amount: 100 }],
+          ruleRevision: 1,
+          freeShipping: false,
+        },
+      ],
+    }),
+  ).rejects.toMatchObject({
+    code: "CONFLICT",
+    details: { reason: "TAX_EXEMPT_COUPON_UNSUPPORTED" },
+  });
+
+  const unresolvedOptions: Parameters<typeof createCmsCheckoutTaxResolver>[0] = {
+    resolveDestination: () => ({ country: "FR" }),
+    priceBasis: "inclusive",
+    resolveShippingAmount: () => 0,
+  };
+  Object.defineProperty(unresolvedOptions, "resolveTaxExempt", { value: () => undefined });
+  const unresolved = createCmsCheckoutTaxResolver(unresolvedOptions);
+  await expect(unresolved(input)).rejects.toMatchObject({
+    code: "CONFLICT",
+    details: { reason: "TAX_EXEMPTION_UNAVAILABLE" },
+  });
+});
+
+it("rejects the reviewed quote when the host-verified exemption changes", async () => {
+  await commitDocument("store_settings", "prices-include-tax", {
+    key: "prices_include_tax",
+    valueJson: "yes",
+  });
+  await commitDocument("store_settings", "shop-tax-address", {
+    key: "shop_tax_address",
+    valueJson: '{"country":"GB"}',
+  });
+  await commitDocument("tax_rate", "uk-standard", {
+    name: "United Kingdom standard",
+    country: "GB",
+    rateBps: 2000,
+    priority: 1,
+    taxClass: "",
+    shipping: true,
+    published: true,
+  });
+  await commitDocument("tax_rate", "fr-standard", {
+    name: "France standard",
+    country: "FR",
+    rateBps: 1900,
+    priority: 1,
+    taxClass: "",
+    shipping: true,
+    published: true,
+  });
+
+  let hostVerifiedExemption = false;
+  setCheckoutAdjustmentsResolver(
+    createCmsCheckoutTaxResolver({
+      resolveDestination: () => ({ country: "FR" }),
+      priceBasis: "inclusive",
+      resolveShippingAmount: () => 0,
+      resolveTaxExempt: () => hostVerifiedExemption,
+    }),
+  );
+  const cookie = await createCart();
+  const reviewed = await cmsOperation("tancommerceGetCheckoutQuote", {}, cookie);
+  const reviewedBody: unknown = await reviewed.json();
+  expect(reviewedBody).toMatchObject({ result: { payableAmount: 2281 } });
+
+  hostVerifiedExemption = true;
+  const current = await cmsOperation("tancommerceGetCheckoutQuote", {}, cookie);
+  const currentBody: unknown = await current.json();
+  expect(currentBody).toMatchObject({
+    result: {
+      payableAmount: 1917,
+      adjustments: { tax: 0, taxBreakdown: { lines: [{ baseTaxAmount: 383, grossAmount: 1917 }] } },
+    },
+  });
+  expect(JSON.stringify(currentBody)).not.toContain("tax-exempt-yes");
+
+  const reviewedVersion = z
+    .object({ result: z.object({ version: z.string() }) })
+    .parse(reviewedBody).result.version;
+  const confirmation = await cmsOperation(
+    "tancommerceConfirmCheckout",
+    { quoteVersion: reviewedVersion, requestId: randomUUID() },
+    cookie,
+    "POST",
+  );
+  expect(confirmation.status).toBe(409);
+  expect(await confirmation.json()).toMatchObject({
+    error: { details: { reason: "QUOTE_CHANGED" } },
+  });
+
+  const currentVersion = z.object({ result: z.object({ version: z.string() }) }).parse(currentBody)
+    .result.version;
+  const accepted = await cmsOperation(
+    "tancommerceConfirmCheckout",
+    { quoteVersion: currentVersion, requestId: randomUUID() },
+    cookie,
+    "POST",
+  );
+  expect(accepted.status).toBe(200);
+  const acceptedId = z.object({ result: z.object({ id: z.string() }) }).parse(await accepted.json())
+    .result.id;
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: acceptedId });
+  expect(attempt?.doc).toMatchObject({
+    quote: {
+      adjustments: {
+        tax: 0,
+        taxBreakdown: { lines: [{ baseTaxAmount: 383, grossAmount: 1917 }] },
+      },
+      payableAmount: 1917,
     },
   });
 });
