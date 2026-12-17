@@ -86,6 +86,8 @@ jobs:
             .head.repo.full_name == $repo and .head.ref == "changeset-release/main" and
             .base.ref == "main" and .state == "open"' >/dev/null
           sha=$(echo "$pr" | jq -r '.head.sha')
+          gh api "repos/$GITHUB_REPOSITORY/commits/$sha" | jq -e '
+            .author.login == "github-actions[bot]" and .commit.verification.verified == true' >/dev/null
           attempts=0
           while [ "$attempts" -lt 36 ]; do
             attempts=$((attempts + 1))
@@ -97,6 +99,8 @@ jobs:
               conclusion=$(echo "$run" | jq -r '.conclusion // ""')
               if [ "$status" = waiting ] || [ "$conclusion" = action_required ]; then
                 run_id=$(echo "$run" | jq -r '.id')
+                current_sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
+                test "$current_sha" = "$sha"
                 gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/approve"
                 exit 0
               fi
