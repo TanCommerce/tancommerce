@@ -22,6 +22,7 @@ catalog:
   "@tanstack/react-db": 1.0.0-rc.1.8
   "@tanstack/react-router": 1.171.0
   "@tanstack/react-start": ^1.170.1
+  "@tanstack/react-table": ^9.3.1
   "@tanstack/router-core": 1.172.0
   "@tanstack/router-plugin": 1.170.1
   "@tanstack/start-client-core": 1.170.40
