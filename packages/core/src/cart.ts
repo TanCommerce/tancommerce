@@ -182,12 +182,14 @@ export function createCartOps(
             name: "tancommerceConfirmCheckout",
             method: "POST",
             access: "public",
-            description: "Confirm a reviewed quote and reserve the current shopper's stock.",
+            description:
+              "Confirm a reviewed quote, reserve stock for payable orders, and complete valid zero-total orders without a payment provider.",
             input: z.strictObject({
               quoteVersion: z.hash("sha256"),
               requestId: z.uuid(),
+              customerEmail: z.string().trim().max(254).pipe(z.email()).optional(),
             }),
-            async run({ quoteVersion, requestId }, { request, actor, session }) {
+            async run({ quoteVersion, requestId, customerEmail }, { request, actor, session }) {
               const shopper = await requireOwner(request, actor, session);
               const { confirmCheckout } = await import("./checkout-store.ts");
               return confirmCheckout(
@@ -203,6 +205,7 @@ export function createCartOps(
                   marketplace: options.marketplace,
                 },
                 await options.resolveShopperKind?.(shopper.request),
+                customerEmail,
               );
             },
           }),

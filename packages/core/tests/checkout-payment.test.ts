@@ -38,6 +38,94 @@ function startWithEmail(input: { checkoutId: string; customerEmail: string }) {
   return op("tancommerceStartCheckout", { token: owner, method: "POST", input });
 }
 
+it("completes a zero-total checkout without contacting Stripe and returns the same order on retry", async () => {
+  setAdjustments({ shipping: 0, discount: 2300, tax: 0 });
+  await setItem(owner, "sand", 1);
+  const quoteVersion = await getQuoteVersion(owner);
+  const requestId = randomUUID();
+  const stripe = stripeFixture();
+
+  const firstResponse = await confirm(owner, quoteVersion, requestId, "buyer@example.test");
+  expect(firstResponse.status).toBe(200);
+  const first = z
+    .object({
+      result: z.object({
+        id: z.string(),
+        status: z.literal("completed"),
+        payableAmount: z.literal(0),
+        orderId: z.string(),
+      }),
+    })
+    .parse(await firstResponse.json()).result;
+  const checkoutId = first.id;
+  expect(first.orderId).toBe(checkoutId);
+
+  expect((await start(owner, checkoutId)).status).toBe(409);
+  expect(stripe.creates).toHaveLength(0);
+  expect(await (await checkoutStatus(owner, checkoutId)).json()).toMatchObject({
+    result: {
+      paymentStatus: "no_payment_required",
+      orderId: checkoutId,
+      fulfillmentStatus: "ready",
+    },
+  });
+  expect(await getAs(context, { collection: "order", id: checkoutId })).toMatchObject({
+    doc: {
+      amount: 0,
+      status: "processing",
+      paymentStatus: "no_payment_required",
+      fulfillmentStatus: "ready",
+      customerEmail: "buyer@example.test",
+    },
+  });
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    3,
+  );
+  expect((await listAs(context, { collection: "cart" })).items).toMatchObject([
+    { doc: { items: [] } },
+  ]);
+
+  const retry = await confirm(owner, quoteVersion, requestId);
+  expect(retry.status).toBe(200);
+  expect(await retry.json()).toMatchObject({
+    result: { id: checkoutId, status: "completed", orderId: checkoutId, payableAmount: 0 },
+  });
+  expect((await listAs(context, { collection: "order" })).items).toHaveLength(1);
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    3,
+  );
+  expect((await checkoutStatus(otherShopper, checkoutId)).status).toBe(404);
+}, 20_000);
+
+it("does not oversell when distinct zero-total checkout confirmations race", async () => {
+  setAdjustments({ shipping: 0, discount: 2300, tax: 0 });
+  await writeVariant("sand", { inventory: 1 });
+  await setItem(owner, "sand", 1);
+  const quoteVersion = await getQuoteVersion(owner);
+  const responses = await Promise.all([
+    confirm(owner, quoteVersion, randomUUID()),
+    confirm(owner, quoteVersion, randomUUID()),
+  ]);
+
+  expect(responses.map(({ status }) => status).sort((a, b) => a - b)).toEqual([200, 409]);
+  expect((await listAs(context, { collection: "order" })).items).toHaveLength(1);
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    0,
+  );
+}, 20_000);
+
+it("rejects negative totals before a zero-payment order or stock movement is written", async () => {
+  setAdjustments({ shipping: 0, discount: 2301, tax: 0 });
+  await setItem(owner, "sand", 1);
+
+  const response = await op("tancommerceGetCheckoutQuote", { token: owner });
+  expect(response.status).toBe(409);
+  expect((await listAs(context, { collection: "order" })).items).toHaveLength(0);
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    4,
+  );
+}, 20_000);
+
 it("does not settle an ordinary Stripe payment after marketplace routing appears", async () => {
   await setItem(owner, "sand", 1);
   const checkout = await confirmShopper(owner);

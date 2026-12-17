@@ -61,6 +61,29 @@ it("keeps ordinary checkout attempts free of marketplace allocation state", asyn
   expect(stripe.creates).toHaveLength(1);
 });
 
+it("returns an explicit unsupported outcome for zero-total marketplace confirmation", async () => {
+  await setItem(owner, "sand", 1);
+  const pricing = {
+    request: new Request(origin),
+    resolveAdjustments: async () => ({ shipping: 0, discount: 2300, tax: 0 }),
+    marketplace: {
+      lockForCheckout: async () => {},
+      resolve: async () => ({
+        marketplaceId: "market-a",
+        policyRevision: "v1",
+        defaultCommissionBps: 1000,
+        feeBearer: "platform" as const,
+        routing: "payment" as const,
+        lines: [{ variantId: "sand", sellerId: "seller-a" }],
+        discounts: [{ id: "full-discount", amount: 2300, eligibleLineIds: ["sand"] }],
+      }),
+    },
+  };
+  await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow(
+    "Zero-total marketplace checkout is not supported yet",
+  );
+}, 20_000);
+
 it("rejects inclusive-price marketplace checkout before resolving seller allocation", async () => {
   await setItem(owner, "sand", 1);
   const resolve = vi.fn(async () => ({

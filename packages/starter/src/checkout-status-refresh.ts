@@ -5,7 +5,7 @@ const maxChecks = 10;
 
 export function useCheckoutStatusRefresh(
   checkoutId: string | undefined,
-  paymentStatus: "pending" | "paid" | "failed" | "expired" | undefined,
+  paymentStatus: "pending" | "paid" | "failed" | "expired" | "no_payment_required" | undefined,
   refresh: () => Promise<void>,
 ) {
   const [completedId, setCompletedId] = useState<string>();

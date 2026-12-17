@@ -867,18 +867,23 @@ function Checkout() {
           : { version: review.version, requestId: crypto.randomUUID() };
       retry.current = request;
       saveCheckoutBookmark(request);
-      const checkoutId =
-        request.checkoutId ??
-        (
-          await checkoutCommand(
-            "tancommerceConfirmCheckout",
-            { quoteVersion: review.version, requestId: request.requestId },
-            z.object({ id: z.string() }),
-          )
-        ).id;
+      const confirmation = await checkoutCommand(
+        "tancommerceConfirmCheckout",
+        {
+          quoteVersion: review.version,
+          requestId: request.requestId,
+          ...(email.trim() ? { customerEmail: email.trim() } : null),
+        },
+        z.object({ id: z.string(), status: z.enum(["reserved", "completed"]) }),
+      );
+      const checkoutId = confirmation.id;
       retry.current = { ...request, checkoutId };
       saveCheckoutBookmark(retry.current);
       setConfirmedId(checkoutId);
+      if (confirmation.status === "completed") {
+        window.location.assign("/checkout/result?checkoutId=" + encodeURIComponent(checkoutId));
+        return;
+      }
       if (selectedProvider && paymentProviders.length > 1) {
         await startPayment(checkoutId, selectedProvider);
         return;
@@ -924,7 +929,8 @@ function Checkout() {
         <a href="/">Back to catalog</a>
         <h1 className="m-0 text-3xl font-semibold tracking-tight sm:text-4xl">Review your order</h1>
         <p className="m-0 text-muted-foreground">
-          Check your items and total before continuing to secure payment.
+          Check your items and total before{" "}
+          {review.payableAmount === 0 ? "completing your order." : "continuing to secure payment."}
         </p>
         <Card aria-label="Order summary">
           <CardContent className="flex flex-col gap-4">
@@ -1207,8 +1213,8 @@ function Checkout() {
                 onChange={(event) => setEmail(event.currentTarget.value)}
               />
               <FieldDescription id="checkout-email-description">
-                This email is checked against coupon restrictions and prefilled on the secure
-                payment page.
+                This email is checked against coupon restrictions, prefilled for secure payment, and
+                saved with a completed order.
               </FieldDescription>
             </Field>
             {paymentProviders.length > 1 && (
@@ -1242,13 +1248,21 @@ function Checkout() {
                 Boolean(review.shippingMethodRequired) ||
                 Boolean(review.taxDisplayUnavailable)
               }
-              data-agent-confirm="Starts payment for this order"
+              data-agent-confirm={
+                review.payableAmount === 0
+                  ? "Completes this order without payment"
+                  : "Starts payment for this order"
+              }
             >
               {busy
-                ? "Preparing checkout…"
-                : paymentProviders.length > 1
-                  ? "Pay with selected method"
-                  : "Continue to secure payment"}
+                ? review.payableAmount === 0
+                  ? "Completing order…"
+                  : "Preparing checkout…"
+                : review.payableAmount === 0
+                  ? "Complete order"
+                  : paymentProviders.length > 1
+                    ? "Pay with selected method"
+                    : "Continue to secure payment"}
             </Button>
             <Button
               variant="outline"
