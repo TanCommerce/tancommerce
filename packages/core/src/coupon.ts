@@ -12,7 +12,7 @@ import { isValidCouponBillingEmailPattern, matchesCouponBillingEmail } from "./c
 import { cartId, loadCatalogSelection, updateCartCoupons } from "./cart-store.ts";
 import type { CartItem, CheckoutCoupon } from "./types.ts";
 
-type CouponItem = CartItem & { productCategoryIds: ReadonlyArray<string> };
+type CouponItem = CartItem & { productCategoryIds: ReadonlyArray<string>; onSale: boolean };
 
 const couponRuleSchema = z
   .object({
@@ -27,6 +27,7 @@ const couponRuleSchema = z
     excludedProductIds: z.array(z.string().min(1)).default([]),
     includedCategoryIds: z.array(z.string().min(1)).default([]),
     excludedCategoryIds: z.array(z.string().min(1)).default([]),
+    excludeSaleItems: z.boolean().default(false),
     allowedBillingEmails: z
       .array(z.object({ email: z.string().trim().max(254) }))
       .default([])
@@ -448,6 +449,9 @@ async function calculateCouponRule(
   },
 ): Promise<CheckoutCoupon> {
   await assertCouponUsageAvailable(coupon, transaction, shopperKey);
+  if (coupon.excludeSaleItems && items.some((item) => item.onSale)) {
+    throw genericCouponError();
+  }
   const subtotal = cartMerchandiseSubtotal(items);
   const availableAmounts = new Map(
     items.map((item) => {
@@ -711,7 +715,11 @@ export async function applyCouponToCart(name: string, owner: string, rawCode: st
     );
     await calculateCoupons(
       nextCodes,
-      selections.map(({ item, productCategoryIds }) => ({ ...item, productCategoryIds })),
+      selections.map(({ item, productCategoryIds, onSale }) => ({
+        ...item,
+        productCategoryIds,
+        onSale,
+      })),
       cartCurrency,
       undefined,
       cartId(name, owner),

@@ -160,6 +160,8 @@ export async function loadCatalogSelection(
   quantity: number,
 ): Promise<{
   item: CartItem;
+  /** Server-derived sale eligibility, kept out of persisted and public cart shapes. */
+  onSale: boolean;
   taxProfile: { taxStatus: ProductTaxStatus; taxClass: string };
   inventory: number | null;
   productCategoryIds: Array<string>;
@@ -228,6 +230,7 @@ export async function loadCatalogSelection(
       unitAmount: variant.amount,
       currency: variant.currency,
     },
+    onSale: variant.onSale,
     taxProfile: taxProfile.data,
     inventory: variant.trackInventory ? variant.inventory : null,
     productCategoryIds: [...productCategoryIds.data].sort(),

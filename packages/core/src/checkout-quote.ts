@@ -411,7 +411,11 @@ export async function priceCheckoutCart(
     }
     coupons = await calculateCoupons(
       cart.couponCodes,
-      selections.map(({ item, productCategoryIds }) => ({ ...item, productCategoryIds })),
+      selections.map(({ item, productCategoryIds, onSale }) => ({
+        ...item,
+        productCategoryIds,
+        onSale,
+      })),
       currency,
       transaction,
       cartId(name, owner),
