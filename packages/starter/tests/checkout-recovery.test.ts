@@ -4,6 +4,7 @@ import { createRoutes } from "@tanstack/cms-ui-react/virtual-routes";
 import { expect, it } from "vite-plus/test";
 import { definition } from "../src/cms.definition.ts";
 import { checkoutRoutes } from "../src/checkout-routes.ts";
+import { staffCheckoutDefinition } from "../src/staff-checkout.definition.ts";
 import { cmsOperation, confirmCart, context, createCart } from "./checkout-host-fixture.ts";
 
 const list = (kind: string, cookie: string) =>
@@ -18,6 +19,8 @@ it("registers staff recovery and exposes both private retry workflows to authori
   const routes = createRoutes(definition, { custom: checkoutRoutes });
   expect(JSON.stringify(routes)).toContain("admin.checkout-recovery.tsx");
   expect(JSON.stringify(routes)).toContain("admin.marketplace-recovery.tsx");
+  expect(JSON.stringify(checkoutRoutes)).not.toContain("admin.marketplace-recovery.tsx");
+  expect(JSON.stringify(staffCheckoutDefinition)).toContain("/marketplace-recovery");
   expect(JSON.stringify(routes)).toContain("seller.orders.tsx");
   expect(JSON.stringify(routes)).toContain("admin.payment-providers.tsx");
   expect(JSON.stringify(routes)).toContain("api.paystack.webhook.ts");
