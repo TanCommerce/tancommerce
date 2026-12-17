@@ -41,12 +41,23 @@ it("defaults legacy stores to shipping-location tax and exclusive catalog prices
   await expect(loadStoreCheckoutTaxPolicy(storageWith([]))).resolves.toMatchObject({
     calculationBasedOn: "shipping",
     priceBasis: "exclusive",
+    rounding: "line",
     taxDisplayShop: "exclusive",
     taxDisplayCart: "exclusive",
     taxTotalDisplay: "itemized",
     priceDisplaySuffix: "",
     version: expect.any(String),
   });
+});
+
+it("loads subtotal tax rounding into the quote policy version", async () => {
+  const line = await loadStoreCheckoutTaxPolicy(storageWith([]));
+  const subtotal = await loadStoreCheckoutTaxPolicy(
+    storageWith([record("tax-round-at-subtotal", "tax_round_at_subtotal", "yes", 4)]),
+  );
+
+  expect(subtotal.rounding).toBe("subtotal");
+  expect(subtotal.version).not.toBe(line.version);
 });
 
 it("loads billing tax basis and inclusive prices from private store settings", async () => {
@@ -141,6 +152,12 @@ it("fails closed for missing, malformed, or mismatched tax policy settings", asy
   ).rejects.toMatchObject({
     details: { reason: "STORE_CHECKOUT_TAX_POLICY_INVALID" },
   });
+
+  await expect(
+    loadStoreCheckoutTaxPolicy(
+      storageWith([record("tax-round-at-subtotal", "tax_round_at_subtotal", "sometimes")]),
+    ),
+  ).rejects.toMatchObject({ details: { reason: "STORE_CHECKOUT_TAX_POLICY_INVALID" } });
 
   await expect(
     loadStoreCheckoutTaxPolicy(

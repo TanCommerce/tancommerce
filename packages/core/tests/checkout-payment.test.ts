@@ -11,6 +11,7 @@ import {
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { readCatalog } from "../src/catalog.ts";
+import { calculateCheckoutTax } from "../src/tax-checkout.ts";
 import {
   owner,
   otherShopper,
@@ -1479,6 +1480,42 @@ it("retains line and shipping tax allocations in the paid order pricing snapshot
   expect(order?.doc).toMatchObject({
     amount: 2530,
     pricingSnapshot: { adjustments: { tax: 230, taxBreakdown } },
+  });
+}, 20_000);
+
+it("retains subtotal-rounded tax allocation in the paid order pricing snapshot", async () => {
+  await writeVariant("sand", { priceCents: 3 });
+  await writeVariant("slate", { priceCents: 3 });
+  const taxBreakdown = calculateCheckoutTax({
+    items: [
+      { variantId: "sand", lineSubtotal: 3, taxStatus: "taxable", taxClass: "" },
+      { variantId: "slate", lineSubtotal: 3, taxStatus: "taxable", taxClass: "" },
+    ],
+    taxClassSlugs: [],
+    rates: [{ id: "standard-us", country: "US", priority: 1, rateBps: 1000 }],
+    destination: { country: "US" },
+    priceBasis: "exclusive",
+    rounding: "subtotal",
+    shipping: { amount: 0, taxClass: { mode: "none" } },
+  });
+  setAdjustments({ shipping: 0, discount: 0, tax: taxBreakdown.taxAmount, taxBreakdown });
+  await setItem(owner, "sand", 1);
+  await setItem(owner, "slate", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  if (!session) {
+    throw new Error("Stripe checkout session was not created.");
+  }
+  stripe.capture(session);
+
+  expect((await webhook(checkoutEvent("evt_subtotalroundedtax", session))).status).toBe(204);
+  const order = await getAs(context, { collection: "order", id: checkout.id });
+  expect(order?.doc).toMatchObject({
+    amount: 7,
+    pricingSnapshot: { adjustments: { tax: 1, taxBreakdown } },
   });
 }, 20_000);
 

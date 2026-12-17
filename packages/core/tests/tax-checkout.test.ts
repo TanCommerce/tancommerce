@@ -500,3 +500,149 @@ it("rejects a combined checkout tax total outside safe integer range", () => {
     }),
   ).toThrow(RangeError);
 });
+
+it("rounds product tax after subtotal aggregation and assigns minor-unit remainders deterministically", () => {
+  const input = {
+    items: [
+      { variantId: "first", lineSubtotal: 3, taxStatus: "taxable" as const, taxClass: "" },
+      { variantId: "second", lineSubtotal: 3, taxStatus: "taxable" as const, taxClass: "" },
+    ],
+    taxClassSlugs: [],
+    rates: [{ id: "standard", country: "US", priority: 1, rateBps: 1000 }],
+    destination: { country: "US" },
+    priceBasis: "exclusive" as const,
+    rounding: "subtotal" as const,
+    shipping: { amount: 0, taxClass: { mode: "none" as const } },
+  } as Parameters<typeof calculateCheckoutTax>[0];
+
+  expect(calculateCheckoutTax(input)).toEqual({
+    priceBasis: "exclusive",
+    lines: [
+      {
+        variantId: "first",
+        taxClass: "",
+        amount: 3,
+        netAmount: 3,
+        taxes: [{ rateId: "standard", amount: 1 }],
+        taxAmount: 1,
+        grossAmount: 4,
+      },
+      {
+        variantId: "second",
+        taxClass: "",
+        amount: 3,
+        netAmount: 3,
+        taxes: [{ rateId: "standard", amount: 0 }],
+        taxAmount: 0,
+        grossAmount: 3,
+      },
+    ],
+    shipping: {
+      taxClass: null,
+      amount: 0,
+      netAmount: 0,
+      taxes: [],
+      taxAmount: 0,
+      grossAmount: 0,
+    },
+    taxAmount: 1,
+  });
+});
+
+it("keeps per-line rounding as the default and applies coupon allocation before subtotal rounding", () => {
+  const items = [
+    { variantId: "first", lineSubtotal: 3, taxStatus: "taxable" as const, taxClass: "" },
+    { variantId: "second", lineSubtotal: 3, taxStatus: "taxable" as const, taxClass: "" },
+  ];
+  const common = {
+    items,
+    taxClassSlugs: [],
+    rates: [{ id: "standard", country: "US", priority: 1, rateBps: 1000 }],
+    destination: { country: "US" },
+    priceBasis: "exclusive" as const,
+    shipping: { amount: 0, taxClass: { mode: "none" as const } },
+  };
+
+  expect(calculateCheckoutTax(common).taxAmount).toBe(0);
+  expect(
+    calculateCheckoutTax({
+      ...common,
+      rounding: "subtotal",
+      coupon: {
+        discount: 1,
+        lineDiscounts: [
+          { variantId: "first", amount: 1 },
+          { variantId: "second", amount: 0 },
+        ],
+      },
+    }).lines.map(({ taxAmount }) => taxAmount),
+  ).toEqual([0, 1]);
+});
+
+it("aggregates product and shipping tax at the subtotal boundary", () => {
+  const result = calculateCheckoutTax({
+    items: [{ variantId: "item", lineSubtotal: 3, taxStatus: "taxable", taxClass: "" }],
+    taxClassSlugs: [],
+    rates: [{ id: "standard", country: "US", priority: 1, rateBps: 1000, shipping: true }],
+    destination: { country: "US" },
+    priceBasis: "exclusive",
+    rounding: "subtotal",
+    shipping: { amount: 3, taxClass: { mode: "class", slug: "" } },
+  });
+
+  expect(result).toMatchObject({
+    lines: [{ taxAmount: 1 }],
+    shipping: { taxAmount: 0 },
+    taxAmount: 1,
+  });
+});
+
+it("rounds combined subtotal tax across multiple selected rates", () => {
+  const result = calculateCheckoutTax({
+    items: [{ variantId: "item", lineSubtotal: 4, taxStatus: "taxable", taxClass: "" }],
+    taxClassSlugs: [],
+    rates: [
+      { id: "first", country: "US", priority: 1, rateBps: 1000 },
+      { id: "second", country: "US", priority: 2, rateBps: 1000 },
+    ],
+    destination: { country: "US" },
+    priceBasis: "exclusive",
+    rounding: "subtotal",
+    shipping: { amount: 0, taxClass: { mode: "none" } },
+  });
+
+  expect(result).toMatchObject({
+    lines: [
+      {
+        taxes: [
+          { rateId: "first", amount: 1 },
+          { rateId: "second", amount: 0 },
+        ],
+        taxAmount: 1,
+        grossAmount: 5,
+      },
+    ],
+    taxAmount: 1,
+  });
+});
+
+it("reconciles inclusive subtotal rounding to the entered gross amounts", () => {
+  const result = calculateCheckoutTax({
+    items: [
+      { variantId: "first", lineSubtotal: 3, taxStatus: "taxable", taxClass: "" },
+      { variantId: "second", lineSubtotal: 3, taxStatus: "taxable", taxClass: "" },
+    ],
+    taxClassSlugs: [],
+    rates: [{ id: "standard", country: "US", priority: 1, rateBps: 1000 }],
+    destination: { country: "US" },
+    priceBasis: "inclusive",
+    rounding: "subtotal",
+    shipping: { amount: 0, taxClass: { mode: "none" } },
+  });
+
+  expect(result.lines).toMatchObject([
+    { amount: 3, netAmount: 2, taxAmount: 1, grossAmount: 3 },
+    { amount: 3, netAmount: 3, taxAmount: 0, grossAmount: 3 },
+  ]);
+  expect(result.taxAmount).toBe(1);
+});

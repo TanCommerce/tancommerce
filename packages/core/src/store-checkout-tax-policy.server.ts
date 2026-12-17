@@ -18,6 +18,8 @@ export const STORE_SHOP_TAX_ADDRESS_SETTING_ID = "shop-tax-address";
 export const STORE_SHOP_TAX_ADDRESS_SETTING_KEY = "shop_tax_address";
 export const STORE_PRICES_INCLUDE_TAX_SETTING_ID = "prices-include-tax";
 export const STORE_PRICES_INCLUDE_TAX_SETTING_KEY = "prices_include_tax";
+export const STORE_TAX_ROUND_AT_SUBTOTAL_SETTING_ID = "tax-round-at-subtotal";
+export const STORE_TAX_ROUND_AT_SUBTOTAL_SETTING_KEY = "tax_round_at_subtotal";
 export const STORE_TAX_TOTAL_DISPLAY_SETTING_ID = "tax-total-display";
 export const STORE_TAX_TOTAL_DISPLAY_SETTING_KEY = "tax_total_display";
 export const STORE_TAX_DISPLAY_SHOP_SETTING_ID = "tax-display-shop";
@@ -30,12 +32,14 @@ export const STORE_PRICE_DISPLAY_SUFFIX_SETTING_KEY = "price_display_suffix";
 const storeSettingSchema = z.object({ key: z.string(), valueJson: z.unknown() });
 const taxCalculationBasedOnSchema = z.enum(["shipping", "billing", "base"]);
 const pricesIncludeTaxSchema = z.enum(["yes", "no"]);
+const taxRoundAtSubtotalSchema = z.enum(["yes", "no"]);
 
 type StoreTaxSettingRecord = Pick<IndexedDocumentRecord, "doc" | "deletedAt"> | null;
 
 export type StoreCheckoutTaxPolicy = Readonly<{
   calculationBasedOn: z.infer<typeof taxCalculationBasedOnSchema>;
   priceBasis: "exclusive" | "inclusive";
+  rounding: "line" | "subtotal";
   taxDisplayShop: TaxPriceDisplay;
   taxDisplayCart: TaxPriceDisplay;
   taxTotalDisplay: TaxTotalDisplay;
@@ -97,6 +101,7 @@ export function storeCheckoutTaxPolicyFromRecords(input: {
   calculationBasedOn?: StoreTaxSettingRecord;
   shopTaxAddress?: StoreTaxSettingRecord;
   pricesIncludeTax?: StoreTaxSettingRecord;
+  taxRoundAtSubtotal?: StoreTaxSettingRecord;
   taxTotalDisplay?: StoreTaxSettingRecord;
   taxDisplayShop?: StoreTaxSettingRecord;
   taxDisplayCart?: StoreTaxSettingRecord;
@@ -113,6 +118,10 @@ export function storeCheckoutTaxPolicyFromRecords(input: {
   const pricesSetting = settingValue(
     input.pricesIncludeTax ?? null,
     STORE_PRICES_INCLUDE_TAX_SETTING_KEY,
+  );
+  const roundingSetting = settingValue(
+    input.taxRoundAtSubtotal ?? null,
+    STORE_TAX_ROUND_AT_SUBTOTAL_SETTING_KEY,
   );
   const taxTotalDisplaySetting = settingValue(
     input.taxTotalDisplay ?? null,
@@ -142,6 +151,12 @@ export function storeCheckoutTaxPolicyFromRecords(input: {
       ? "no"
       : pricesIncludeTaxSchema.safeParse(pricesSetting.value).success
         ? pricesIncludeTaxSchema.parse(pricesSetting.value)
+        : null;
+  const taxRoundAtSubtotal =
+    roundingSetting.value === undefined
+      ? "no"
+      : taxRoundAtSubtotalSchema.safeParse(roundingSetting.value).success
+        ? taxRoundAtSubtotalSchema.parse(roundingSetting.value)
         : null;
   const taxTotalDisplay =
     taxTotalDisplaySetting.value === undefined
@@ -173,6 +188,7 @@ export function storeCheckoutTaxPolicyFromRecords(input: {
   if (
     !calculationBasedOn ||
     !pricesIncludeTax ||
+    !taxRoundAtSubtotal ||
     !taxTotalDisplay ||
     !taxDisplayShop ||
     !taxDisplayCart ||
@@ -187,6 +203,7 @@ export function storeCheckoutTaxPolicyFromRecords(input: {
   return {
     calculationBasedOn,
     priceBasis: enteredPriceBasis,
+    rounding: taxRoundAtSubtotal === "yes" ? "subtotal" : "line",
     taxDisplayShop,
     taxDisplayCart,
     taxTotalDisplay,
@@ -196,6 +213,7 @@ export function storeCheckoutTaxPolicyFromRecords(input: {
       [basisSetting.revision, basisSetting.value ?? "shipping"],
       [addressSetting.revision, shopTaxAddress ?? null],
       [pricesSetting.revision, pricesSetting.value ?? "no"],
+      [roundingSetting.revision, taxRoundAtSubtotal],
     ]),
   };
 }
@@ -217,6 +235,7 @@ export async function loadStoreCheckoutTaxPolicy(
       source.getDocument(storeSettingsCollection.name, STORE_TAX_CALCULATION_BASED_ON_SETTING_ID),
       source.getDocument(storeSettingsCollection.name, STORE_SHOP_TAX_ADDRESS_SETTING_ID),
       source.getDocument(storeSettingsCollection.name, STORE_PRICES_INCLUDE_TAX_SETTING_ID),
+      source.getDocument(storeSettingsCollection.name, STORE_TAX_ROUND_AT_SUBTOTAL_SETTING_ID),
       source.getDocument(storeSettingsCollection.name, STORE_TAX_TOTAL_DISPLAY_SETTING_ID),
       source.getDocument(storeSettingsCollection.name, STORE_TAX_DISPLAY_SHOP_SETTING_ID),
       source.getDocument(storeSettingsCollection.name, STORE_TAX_DISPLAY_CART_SETTING_ID),
@@ -231,10 +250,11 @@ export async function loadStoreCheckoutTaxPolicy(
       calculationBasedOn: records[0],
       shopTaxAddress: records[1],
       pricesIncludeTax: records[2],
-      taxTotalDisplay: records[3],
-      taxDisplayShop: records[4],
-      taxDisplayCart: records[5],
-      priceDisplaySuffix: records[6],
+      taxRoundAtSubtotal: records[3],
+      taxTotalDisplay: records[4],
+      taxDisplayShop: records[5],
+      taxDisplayCart: records[6],
+      priceDisplaySuffix: records[7],
     });
   } catch (error) {
     if (error instanceof CmsError) {

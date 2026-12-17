@@ -78,7 +78,8 @@ shipping policy. The starter also exports `createCmsCheckoutTaxResolver` from
 `calculateCheckoutTax`. It reads the private store tax settings by default. Configure an optional
 destination callback or price basis callback to override the saved policy, and provide the
 server-derived shipping amount callback. The default address basis is the saved shipping location,
-and the default price basis is exclusive. The helper treats shipping costs as exclusive of tax.
+and the default price basis is exclusive. It honors `tax_round_at_subtotal` from private Store
+Settings, defaulting to per-line rounding. The helper treats shipping costs as exclusive of tax.
 Inclusive product tax is not yet supported with marketplace seller allocation.
 Core validates and retains the returned breakdown with the quote and paid order. The executable
 starter integration example is in `tests/checkout-proxy.test.ts`.
