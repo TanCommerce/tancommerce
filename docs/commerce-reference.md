@@ -230,7 +230,14 @@ Coupons can target included or excluded products and categories. Product and cat
 rules are each required to match the cart. Percentage and fixed-product discounts apply only to
 eligible lines, and a coupon is rejected when every line is excluded. A fixed-cart coupon rejects
 the cart when any excluded product or category is present. Product IDs also match their parent
-product for variants.
+product for variants. Staff can select specific variants through the private `includedVariantIds`
+and `excludedVariantIds` relations. A variation target matches only that variant, while a parent
+product target matches each of its variants. Fixed-cart coupons require an included target in the
+cart and reject when any excluded target is present, then allocate the discount across all cart
+lines. The server resolves target IDs from the current catalog, and changing the saved coupon rule
+invalidates a reviewed quote. These fields use TanStack CMS relation fields and the host's existing
+admin forms. TanCommerce stores CMS document IDs, so imports must map WooCommerce's numeric product
+and variation IDs explicitly. The checked source is the WooCommerce 11.3.2 [coupon selector](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/meta-boxes/class-wc-meta-box-coupon-data.php#L191-L209), [per-product matcher](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-coupon.php#L1021-L1060), [fixed-cart inclusion validator](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-discounts.php#L820-L859), and [fixed-cart exclusion validator](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-discounts.php#L1046-L1097).
 
 Optional coupon spend limits are inclusive and use the current merchandise subtotal in minor units
 before shipping and tax adjustments. Threshold rules require a coupon currency matching the cart.

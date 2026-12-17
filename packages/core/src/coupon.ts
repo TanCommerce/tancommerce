@@ -29,6 +29,8 @@ const couponRuleSchema = z
     expiresAt: z.preprocess((value) => (value === "" ? undefined : value), z.string().optional()),
     includedProductIds: z.array(z.string().min(1)).default([]),
     excludedProductIds: z.array(z.string().min(1)).default([]),
+    includedVariantIds: z.array(z.string().min(1)).default([]),
+    excludedVariantIds: z.array(z.string().min(1)).default([]),
     includedCategoryIds: z.array(z.string().min(1)).default([]),
     excludedCategoryIds: z.array(z.string().min(1)).default([]),
     includedBrandIds: z.array(z.string().min(1)).default([]),
@@ -485,17 +487,21 @@ async function calculateCouponRule(
 
   const matchesProduct = (item: CouponItem, ids: ReadonlyArray<string>) =>
     ids.includes(item.productId);
+  const matchesVariant = (item: CouponItem, ids: ReadonlyArray<string>) =>
+    ids.includes(item.variantId);
   const matchesCategory = (item: CouponItem, ids: ReadonlyArray<string>) =>
     item.productCategoryIds.some((id) => ids.includes(id));
   const matchesBrand = (item: CouponItem, ids: ReadonlyArray<string>) =>
     item.productBrandIds.some((id) => ids.includes(id));
   if (
     (coupon.includedProductIds.length > 0 &&
-      !itemsWithRemainingPrice.some((item) => matchesProduct(item, coupon.includedProductIds))) ||
+      !items.some((item) => matchesProduct(item, coupon.includedProductIds))) ||
+    (coupon.includedVariantIds.length > 0 &&
+      !items.some((item) => matchesVariant(item, coupon.includedVariantIds))) ||
     (coupon.includedCategoryIds.length > 0 &&
-      !itemsWithRemainingPrice.some((item) => matchesCategory(item, coupon.includedCategoryIds))) ||
+      !items.some((item) => matchesCategory(item, coupon.includedCategoryIds))) ||
     (coupon.includedBrandIds.length > 0 &&
-      !itemsWithRemainingPrice.some((item) => matchesBrand(item, coupon.includedBrandIds)))
+      !items.some((item) => matchesBrand(item, coupon.includedBrandIds)))
   ) {
     throw genericCouponError();
   }
@@ -503,9 +509,10 @@ async function calculateCouponRule(
   const restrictedCartCoupon = coupon.discountType === "fixed_cart";
   if (
     restrictedCartCoupon &&
-    itemsWithRemainingPrice.some(
+    items.some(
       (item) =>
         matchesProduct(item, coupon.excludedProductIds) ||
+        matchesVariant(item, coupon.excludedVariantIds) ||
         matchesCategory(item, coupon.excludedCategoryIds) ||
         matchesBrand(item, coupon.excludedBrandIds),
     )
@@ -514,20 +521,24 @@ async function calculateCouponRule(
   }
 
   const hasIncludedProducts = coupon.includedProductIds.length > 0;
+  const hasIncludedVariants = coupon.includedVariantIds.length > 0;
   const hasIncludedCategories = coupon.includedCategoryIds.length > 0;
   const hasIncludedBrands = coupon.includedBrandIds.length > 0;
   const eligibleItems = restrictedCartCoupon
     ? itemsWithRemainingPrice
     : itemsWithRemainingPrice.filter((item) => {
-        const hasAnyCatalogInclusion = hasIncludedProducts || hasIncludedCategories;
-        const includedByProductOrCategory =
+        const hasAnyCatalogInclusion =
+          hasIncludedProducts || hasIncludedVariants || hasIncludedCategories;
+        const includedByCatalog =
           !hasAnyCatalogInclusion ||
           (hasIncludedProducts && matchesProduct(item, coupon.includedProductIds)) ||
+          (hasIncludedVariants && matchesVariant(item, coupon.includedVariantIds)) ||
           (hasIncludedCategories && matchesCategory(item, coupon.includedCategoryIds));
         const includedByBrand = !hasIncludedBrands || matchesBrand(item, coupon.includedBrandIds);
-        const included = includedByProductOrCategory && includedByBrand;
+        const included = includedByCatalog && includedByBrand;
         const excluded =
           matchesProduct(item, coupon.excludedProductIds) ||
+          matchesVariant(item, coupon.excludedVariantIds) ||
           matchesCategory(item, coupon.excludedCategoryIds) ||
           matchesBrand(item, coupon.excludedBrandIds);
         return included && !excluded;
