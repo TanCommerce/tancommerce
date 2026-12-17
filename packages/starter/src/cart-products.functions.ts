@@ -13,7 +13,12 @@ export const loadCartProducts = createServerFn({ method: "POST" })
       return (await api.readCatalog()).filter((product) => ids.has(product.id));
     }
     const lookup = api.readCatalogProduct;
-    const products = await Promise.all(data.ids.map((id) => lookup(id)));
+    const products = [];
+    for (let offset = 0; offset < data.ids.length; offset += 8) {
+      products.push(
+        ...(await Promise.all(data.ids.slice(offset, offset + 8).map((id) => lookup(id)))),
+      );
+    }
     return products.flatMap((product) =>
       product ? [{ id: product.id, title: product.title, image: product.image }] : [],
     );

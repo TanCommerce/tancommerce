@@ -37,14 +37,22 @@ export function CartDrawer({ products }: { products: Array<Product> }) {
   useEffect(() => {
     let active = true;
     const ids = z.array(z.string()).parse(JSON.parse(productIds));
-    void Promise.all(
-      Array.from({ length: Math.ceil(ids.length / 100) }, (_, index) =>
-        loadCartProducts({ data: { ids: ids.slice(index * 100, (index + 1) * 100) } }),
-      ),
-    )
-      .then((pages) => {
+    async function loadPages() {
+      const products: Array<Product> = [];
+      for (let offset = 0; offset < ids.length; offset += 100) {
+        if (!active) {
+          break;
+        }
+        products.push(
+          ...(await loadCartProducts({ data: { ids: ids.slice(offset, offset + 100) } })),
+        );
+      }
+      return products;
+    }
+    void loadPages()
+      .then((items) => {
         if (active) {
-          setCartProducts(pages.flat());
+          setCartProducts(items);
         }
       })
       .catch(() => {
