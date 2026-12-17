@@ -49,6 +49,7 @@ function checkoutReview(checkoutDestinationInputEnabled: boolean) {
     adjustments: { shipping: 0, discount: 0, tax: 0 },
     priceChanges: [],
     checkoutDestinationInputEnabled,
+    billingDestinationInputEnabled: false,
     shippingMethodSelectionEnabled: false,
     shippingMethods: [] as Array<{ id: string; name: string; amount: number; currency: string }>,
     unsupportedShippingMethodCount: 0,
@@ -57,7 +58,16 @@ function checkoutReview(checkoutDestinationInputEnabled: boolean) {
   };
 }
 
-type CheckoutReview = ReturnType<typeof checkoutReview> | { shippingMethodUnavailable: true };
+type CheckoutReview =
+  | ReturnType<typeof checkoutReview>
+  | { shippingMethodUnavailable: true }
+  | {
+      billingDestinationRequired: true;
+      billingDestinationInputEnabled: boolean;
+      checkoutDestinationInputEnabled?: boolean;
+      checkoutDestination?: { country: string; region?: string; postcode?: string; city?: string };
+      billingDestination?: { country: string; region?: string; postcode?: string; city?: string };
+    };
 
 async function renderCheckout(enabled: boolean, data: CheckoutReview = checkoutReview(enabled)) {
   const { Route } = await import("../src/routes/checkout.tsx");
@@ -92,7 +102,9 @@ it("renders the opt-in destination form and refreshes after save and clear", asy
   fireEvent.click(screen.getByRole("button", { name: "Update destination" }));
 
   await waitFor(() =>
-    expect(screen.getByRole("status").textContent).toContain("totals have been refreshed"),
+    expect(screen.getByText(/Checkout destination saved/).textContent).toContain(
+      "totals have been refreshed",
+    ),
   );
   expect(saveDestination).toHaveBeenCalledWith({
     data: { destination: { country: "GB", region: "ON", postcode: "M5V 2T6", city: "Toronto" } },
@@ -100,7 +112,9 @@ it("renders the opt-in destination form and refreshes after save and clear", asy
 
   fireEvent.click(screen.getByRole("button", { name: "Clear destination" }));
   await waitFor(() =>
-    expect(screen.getByRole("status").textContent).toContain("Checkout destination cleared"),
+    expect(screen.getByText(/Checkout destination cleared/).textContent).toContain(
+      "totals have been refreshed",
+    ),
   );
   expect(saveDestination).toHaveBeenLastCalledWith({ data: { destination: null } });
 });
@@ -109,6 +123,60 @@ it("omits the destination fields unless the host enables them", async () => {
   await renderCheckout(false);
   expect(screen.queryByRole("heading", { name: "Checkout destination" })).toBeNull();
   expect(screen.queryByLabelText("Country code")).toBeNull();
+});
+
+it("renders an enabled billing location form and saves its distinct cart value", async () => {
+  saveDestination.mockResolvedValue({ updated: true });
+  await renderCheckout(true, {
+    ...checkoutReview(true),
+    billingDestinationInputEnabled: true,
+    billingDestination: { country: "CA", region: "ON" },
+  });
+
+  expect(screen.getByLabelText("Billing country code")).toHaveProperty("value", "CA");
+  fireEvent.change(screen.getByLabelText("Billing country code"), { target: { value: "gb" } });
+  fireEvent.change(screen.getByLabelText("Billing region or state"), {
+    target: { value: "ON" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save billing location" }));
+
+  await waitFor(() => expect(screen.getByText(/Billing location saved/)).toBeTruthy());
+  expect(saveDestination).toHaveBeenCalledWith({
+    data: { destination: { country: "GB", region: "ON" } },
+  });
+});
+
+it("offers billing location entry when billing tax policy blocks checkout", async () => {
+  saveDestination.mockResolvedValue({ updated: true });
+  await renderCheckout(true, {
+    billingDestinationRequired: true,
+    billingDestinationInputEnabled: true,
+  });
+
+  expect(screen.getByRole("heading", { name: "Billing location required for tax" })).toBeTruthy();
+  expect(screen.getByLabelText("Billing country code")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Save billing location" })).toBeTruthy();
+});
+
+it("keeps shipping destination entry available when billing tax also requires a billing location", async () => {
+  saveDestination.mockResolvedValue({ updated: true });
+  await renderCheckout(true, {
+    billingDestinationRequired: true,
+    billingDestinationInputEnabled: true,
+    checkoutDestinationInputEnabled: true,
+    checkoutDestination: { country: "US", region: "CA", postcode: "94103" },
+    billingDestination: { country: "CA", region: "ON" },
+  });
+
+  expect(screen.getByLabelText("Country code")).toHaveProperty("value", "US");
+  expect(screen.getByLabelText("Billing country code")).toHaveProperty("value", "CA");
+  fireEvent.change(screen.getByLabelText("Country code"), { target: { value: "GB" } });
+  fireEvent.click(screen.getByRole("button", { name: "Update destination" }));
+
+  await waitFor(() => expect(screen.getByText(/Checkout destination saved/)).toBeTruthy());
+  expect(saveDestination).toHaveBeenCalledWith({
+    data: { destination: { country: "GB", region: "CA", postcode: "94103" } },
+  });
 });
 
 it("saves a shopper-selected configured flat rate and keeps payment blocked until repricing", async () => {
@@ -125,7 +193,9 @@ it("saves a shopper-selected configured flat rate and keeps payment blocked unti
   expect(screen.getByText("$8.50")).toBeTruthy();
   fireEvent.click(screen.getByRole("radio", { name: /Standard delivery/ }));
   await waitFor(() =>
-    expect(screen.getByRole("status").textContent).toContain("Shipping method saved"),
+    expect(
+      screen.getByText("Shipping method saved. Your totals have been refreshed."),
+    ).toBeTruthy(),
   );
   expect(saveDestination).toHaveBeenCalledWith({ data: { shippingMethodId: "standard" } });
   expect(payment).toHaveProperty("disabled", true);
@@ -156,7 +226,9 @@ it("renders and saves a local-pickup choice with its configured cart-wide price"
   expect(pickupOption.closest("label")?.textContent).toContain("$4.25");
   fireEvent.click(pickupOption);
   await waitFor(() =>
-    expect(screen.getByRole("status").textContent).toContain("Shipping method saved"),
+    expect(
+      screen.getByText("Shipping method saved. Your totals have been refreshed."),
+    ).toBeTruthy(),
   );
   expect(saveDestination).toHaveBeenCalledWith({ data: { shippingMethodId: "pickup" } });
 });
@@ -167,7 +239,9 @@ it("lets the shopper clear a shipping method that became unavailable", async () 
 
   fireEvent.click(screen.getByRole("button", { name: "Clear unavailable shipping method" }));
   await waitFor(() =>
-    expect(screen.getByRole("status").textContent).toContain("Unavailable shipping method cleared"),
+    expect(
+      screen.getByText("Unavailable shipping method cleared. Review your order again."),
+    ).toBeTruthy(),
   );
   expect(saveDestination).toHaveBeenCalledWith({ data: { shippingMethodId: null } });
 });

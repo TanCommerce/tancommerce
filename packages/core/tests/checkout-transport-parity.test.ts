@@ -47,6 +47,11 @@ const cases = [
     "POST",
     { destination: { country: "US", region: "CA", postcode: "94103" } },
   ],
+  [
+    "tancommerceSetCheckoutBillingDestination",
+    "POST",
+    { destination: { country: "CA", region: "ON", postcode: "M5V 2T6" } },
+  ],
   ["tancommerceApplyCoupon", "POST", { code: "SAVE10" }],
   ["tancommerceRemoveCoupon", "POST", {}],
   ["tancommerceGetCheckoutQuote", "GET", {}],

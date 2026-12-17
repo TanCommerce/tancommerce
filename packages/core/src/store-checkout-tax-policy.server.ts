@@ -1,0 +1,231 @@
+import { CmsError } from "@tanstack/cms-core";
+import { getStorage } from "@tanstack/cms-core/server";
+import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
+import { z } from "zod";
+import { checkoutDestinationSchema } from "./checkout-destination.ts";
+import { storeSettingsCollection } from "./collections/index.ts";
+import { priceDisplaySuffixSchema, taxTotalDisplaySchema } from "./tax-display.ts";
+import type { TaxTotalDisplay } from "./tax-display.ts";
+import type { CheckoutDestination } from "./types.ts";
+
+export const STORE_TAX_CALCULATION_BASED_ON_SETTING_ID = "tax-calculation-based-on";
+export const STORE_TAX_CALCULATION_BASED_ON_SETTING_KEY = "tax_calculation_based_on";
+export const STORE_SHOP_TAX_ADDRESS_SETTING_ID = "shop-tax-address";
+export const STORE_SHOP_TAX_ADDRESS_SETTING_KEY = "shop_tax_address";
+export const STORE_PRICES_INCLUDE_TAX_SETTING_ID = "prices-include-tax";
+export const STORE_PRICES_INCLUDE_TAX_SETTING_KEY = "prices_include_tax";
+export const STORE_TAX_TOTAL_DISPLAY_SETTING_ID = "tax-total-display";
+export const STORE_TAX_TOTAL_DISPLAY_SETTING_KEY = "tax_total_display";
+export const STORE_PRICE_DISPLAY_SUFFIX_SETTING_ID = "price-display-suffix";
+export const STORE_PRICE_DISPLAY_SUFFIX_SETTING_KEY = "price_display_suffix";
+
+const storeSettingSchema = z.object({ key: z.string(), valueJson: z.unknown() });
+const taxCalculationBasedOnSchema = z.enum(["shipping", "billing", "base"]);
+const pricesIncludeTaxSchema = z.enum(["yes", "no"]);
+
+type StoreTaxSettingRecord = Pick<IndexedDocumentRecord, "doc" | "deletedAt"> | null;
+
+export type StoreCheckoutTaxPolicy = Readonly<{
+  calculationBasedOn: z.infer<typeof taxCalculationBasedOnSchema>;
+  priceBasis: "exclusive" | "inclusive";
+  taxTotalDisplay: TaxTotalDisplay;
+  priceDisplaySuffix: string;
+  shopTaxAddress?: CheckoutDestination;
+  /** Private policy revision included in the checkout quote version. */
+  version: string;
+}>;
+
+function invalidStoreCheckoutTaxPolicy() {
+  return new CmsError("Store checkout tax configuration is invalid.", "CONFLICT", {
+    reason: "STORE_CHECKOUT_TAX_POLICY_INVALID",
+  });
+}
+
+function unavailableStoreCheckoutTaxPolicy() {
+  return new CmsError("Store checkout tax configuration is unavailable.", "INTERNAL", {
+    reason: "STORE_CHECKOUT_TAX_POLICY_UNAVAILABLE",
+  });
+}
+
+function settingValue(
+  record: StoreTaxSettingRecord,
+  expectedKey: string,
+): { value: unknown; revision: number } {
+  if (!record || record.deletedAt) {
+    return { value: undefined, revision: 0 };
+  }
+  const parsed = storeSettingSchema.safeParse(record.doc);
+  const revision = z.int().nonnegative().safe().safeParse(record.doc._revision);
+  if (!parsed.success || parsed.data.key !== expectedKey || !revision.success) {
+    throw invalidStoreCheckoutTaxPolicy();
+  }
+  return { value: parsed.data.valueJson, revision: revision.data };
+}
+
+function parseShopTaxAddress(value: unknown): CheckoutDestination | undefined {
+  if (value === undefined || value === "") {
+    return undefined;
+  }
+  if (typeof value !== "string") {
+    throw invalidStoreCheckoutTaxPolicy();
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(value);
+  } catch {
+    throw invalidStoreCheckoutTaxPolicy();
+  }
+  const parsed = checkoutDestinationSchema.safeParse(json);
+  if (!parsed.success) {
+    throw invalidStoreCheckoutTaxPolicy();
+  }
+  return parsed.data;
+}
+
+/** Resolve private store tax settings, applying WooCommerce's shipping/exclusive defaults. */
+export function storeCheckoutTaxPolicyFromRecords(input: {
+  calculationBasedOn?: StoreTaxSettingRecord;
+  shopTaxAddress?: StoreTaxSettingRecord;
+  pricesIncludeTax?: StoreTaxSettingRecord;
+  taxTotalDisplay?: StoreTaxSettingRecord;
+  priceDisplaySuffix?: StoreTaxSettingRecord;
+}): StoreCheckoutTaxPolicy {
+  const basisSetting = settingValue(
+    input.calculationBasedOn ?? null,
+    STORE_TAX_CALCULATION_BASED_ON_SETTING_KEY,
+  );
+  const addressSetting = settingValue(
+    input.shopTaxAddress ?? null,
+    STORE_SHOP_TAX_ADDRESS_SETTING_KEY,
+  );
+  const pricesSetting = settingValue(
+    input.pricesIncludeTax ?? null,
+    STORE_PRICES_INCLUDE_TAX_SETTING_KEY,
+  );
+  const taxTotalDisplaySetting = settingValue(
+    input.taxTotalDisplay ?? null,
+    STORE_TAX_TOTAL_DISPLAY_SETTING_KEY,
+  );
+  const priceDisplaySuffixSetting = settingValue(
+    input.priceDisplaySuffix ?? null,
+    STORE_PRICE_DISPLAY_SUFFIX_SETTING_KEY,
+  );
+
+  const calculationBasedOn =
+    basisSetting.value === undefined
+      ? "shipping"
+      : taxCalculationBasedOnSchema.safeParse(basisSetting.value).success
+        ? taxCalculationBasedOnSchema.parse(basisSetting.value)
+        : null;
+  const pricesIncludeTax =
+    pricesSetting.value === undefined
+      ? "no"
+      : pricesIncludeTaxSchema.safeParse(pricesSetting.value).success
+        ? pricesIncludeTaxSchema.parse(pricesSetting.value)
+        : null;
+  const taxTotalDisplay =
+    taxTotalDisplaySetting.value === undefined
+      ? "itemized"
+      : taxTotalDisplaySchema.safeParse(taxTotalDisplaySetting.value).success
+        ? taxTotalDisplaySchema.parse(taxTotalDisplaySetting.value)
+        : null;
+  const priceDisplaySuffix =
+    priceDisplaySuffixSetting.value === undefined
+      ? ""
+      : priceDisplaySuffixSchema.safeParse(priceDisplaySuffixSetting.value).success
+        ? priceDisplaySuffixSchema.parse(priceDisplaySuffixSetting.value)
+        : null;
+  const shopTaxAddress = parseShopTaxAddress(addressSetting.value);
+
+  if (!calculationBasedOn || !pricesIncludeTax || !taxTotalDisplay || priceDisplaySuffix === null) {
+    throw invalidStoreCheckoutTaxPolicy();
+  }
+  if (calculationBasedOn === "base" && !shopTaxAddress) {
+    throw invalidStoreCheckoutTaxPolicy();
+  }
+
+  return {
+    calculationBasedOn,
+    priceBasis: pricesIncludeTax === "yes" ? "inclusive" : "exclusive",
+    taxTotalDisplay,
+    priceDisplaySuffix,
+    ...(shopTaxAddress ? { shopTaxAddress } : null),
+    version: JSON.stringify([
+      [basisSetting.revision, basisSetting.value ?? "shipping"],
+      [addressSetting.revision, shopTaxAddress ?? null],
+      [pricesSetting.revision, pricesSetting.value ?? "no"],
+    ]),
+  };
+}
+
+/** Load tax calculation basis and catalog price policy from private store settings. */
+export async function loadStoreCheckoutTaxPolicy(
+  storage?: Pick<StorageOps, "getDocument">,
+): Promise<StoreCheckoutTaxPolicy> {
+  let source: Pick<StorageOps, "getDocument">;
+  try {
+    source = storage ?? (await getStorage());
+  } catch {
+    throw unavailableStoreCheckoutTaxPolicy();
+  }
+
+  let records: Array<Awaited<ReturnType<StorageOps["getDocument"]>>>;
+  try {
+    records = await Promise.all([
+      source.getDocument(storeSettingsCollection.name, STORE_TAX_CALCULATION_BASED_ON_SETTING_ID),
+      source.getDocument(storeSettingsCollection.name, STORE_SHOP_TAX_ADDRESS_SETTING_ID),
+      source.getDocument(storeSettingsCollection.name, STORE_PRICES_INCLUDE_TAX_SETTING_ID),
+      source.getDocument(storeSettingsCollection.name, STORE_TAX_TOTAL_DISPLAY_SETTING_ID),
+      source.getDocument(storeSettingsCollection.name, STORE_PRICE_DISPLAY_SUFFIX_SETTING_ID),
+    ]);
+  } catch {
+    throw unavailableStoreCheckoutTaxPolicy();
+  }
+
+  try {
+    return storeCheckoutTaxPolicyFromRecords({
+      calculationBasedOn: records[0],
+      shopTaxAddress: records[1],
+      pricesIncludeTax: records[2],
+      taxTotalDisplay: records[3],
+      priceDisplaySuffix: records[4],
+    });
+  } catch (error) {
+    if (error instanceof CmsError) {
+      throw error;
+    }
+    throw invalidStoreCheckoutTaxPolicy();
+  }
+}
+
+/** Load only the customer-facing literal price suffix for storefront catalog rendering. */
+export async function loadStorePriceDisplaySuffix(
+  storage?: Pick<StorageOps, "getDocument">,
+): Promise<string> {
+  let source: Pick<StorageOps, "getDocument">;
+  try {
+    source = storage ?? (await getStorage());
+  } catch {
+    throw unavailableStoreCheckoutTaxPolicy();
+  }
+
+  let record: Awaited<ReturnType<StorageOps["getDocument"]>>;
+  try {
+    record = await source.getDocument(
+      storeSettingsCollection.name,
+      STORE_PRICE_DISPLAY_SUFFIX_SETTING_ID,
+    );
+  } catch {
+    throw unavailableStoreCheckoutTaxPolicy();
+  }
+
+  const setting = settingValue(record, STORE_PRICE_DISPLAY_SUFFIX_SETTING_KEY);
+  if (setting.value === undefined) {
+    return "";
+  }
+  const parsed = priceDisplaySuffixSchema.safeParse(setting.value);
+  if (!parsed.success) {
+    throw invalidStoreCheckoutTaxPolicy();
+  }
+  return parsed.data;
+}

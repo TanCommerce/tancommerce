@@ -34,6 +34,23 @@
   margin-block: 1.5rem;
 }
 
+.cms-commerce-admin section {
+  margin-block: 1.5rem;
+}
+
+.cms-commerce-admin h2 {
+  color: var(--cms-admin-fg-strong);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.cms-commerce-admin__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block: 0.75rem;
+}
+
 .cms-commerce-admin input,
 .cms-commerce-admin select {
   min-height: 2.5rem;

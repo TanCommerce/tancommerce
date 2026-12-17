@@ -123,6 +123,18 @@ export function createCartOps(
             },
           }),
           defineOp({
+            name: "tancommerceSetCheckoutBillingDestination",
+            method: "POST",
+            access: "public",
+            description: "Set or clear the current shopper's billing location for checkout tax.",
+            input: z.strictObject({ destination: checkoutDestinationSchema.nullable() }),
+            async run({ destination }, { request, actor, session }) {
+              const { owner } = await requireOwner(request, actor, session);
+              const { updateCheckoutBillingDestination } = await import("./cart-store.ts");
+              return updateCheckoutBillingDestination(name, owner, destination);
+            },
+          }),
+          defineOp({
             name: "tancommerceSetCheckoutShippingMethod",
             method: "POST",
             access: "public",

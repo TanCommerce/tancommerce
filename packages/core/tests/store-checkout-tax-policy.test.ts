@@ -1,0 +1,159 @@
+import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
+import { expect, it } from "vite-plus/test";
+import {
+  loadStoreCheckoutTaxPolicy,
+  loadStorePriceDisplaySuffix,
+} from "../src/store-checkout-tax-policy.server.ts";
+
+function record(
+  id: string,
+  key: string,
+  valueJson: IndexedDocumentRecord["doc"]["valueJson"],
+  revision = 1,
+): IndexedDocumentRecord {
+  return {
+    collection: "store_settings",
+    id,
+    doc: { key, valueJson, _revision: revision },
+    updatedAt: "2026-12-17T00:00:00.000Z",
+    published: true,
+    locale: "en",
+    slug: null,
+    title: id,
+    publishAt: null,
+    unpublishAt: null,
+    deletedAt: null,
+  };
+}
+
+function storageWith(
+  settings: ReadonlyArray<IndexedDocumentRecord>,
+): Pick<StorageOps, "getDocument"> {
+  const byId = new Map(settings.map((setting) => [setting.id, setting]));
+  return {
+    async getDocument(collection, id) {
+      return collection === "store_settings" ? (byId.get(id) ?? null) : null;
+    },
+  };
+}
+
+it("defaults legacy stores to shipping-location tax and exclusive catalog prices", async () => {
+  await expect(loadStoreCheckoutTaxPolicy(storageWith([]))).resolves.toMatchObject({
+    calculationBasedOn: "shipping",
+    priceBasis: "exclusive",
+    taxTotalDisplay: "itemized",
+    priceDisplaySuffix: "",
+    version: expect.any(String),
+  });
+});
+
+it("loads billing tax basis and inclusive prices from private store settings", async () => {
+  const storage = storageWith([
+    record("tax-calculation-based-on", "tax_calculation_based_on", "billing", 3),
+    record("prices-include-tax", "prices_include_tax", "yes", 4),
+    record("tax-total-display", "tax_total_display", "single", 5),
+    record("price-display-suffix", "price_display_suffix", " incl. tax", 6),
+  ]);
+
+  await expect(loadStoreCheckoutTaxPolicy(storage)).resolves.toMatchObject({
+    calculationBasedOn: "billing",
+    priceBasis: "inclusive",
+    taxTotalDisplay: "single",
+    priceDisplaySuffix: " incl. tax",
+  });
+});
+
+it("loads the storefront suffix without requiring checkout tax policy", async () => {
+  const suffix = record("price-display-suffix", "price_display_suffix", " incl. tax");
+  await expect(loadStorePriceDisplaySuffix(storageWith([suffix]))).resolves.toBe(" incl. tax");
+  await expect(loadStorePriceDisplaySuffix(storageWith([]))).resolves.toBe("");
+});
+
+it("does not change the financial quote version for display-only settings", async () => {
+  const baseline = await loadStoreCheckoutTaxPolicy(storageWith([]));
+  const displaySettings = await loadStoreCheckoutTaxPolicy(
+    storageWith([
+      record("tax-total-display", "tax_total_display", "single"),
+      record("price-display-suffix", "price_display_suffix", " incl. tax"),
+    ]),
+  );
+
+  expect(displaySettings.version).toBe(baseline.version);
+});
+
+it("validates and normalizes the shop base tax location", async () => {
+  const storage = storageWith([
+    record("tax-calculation-based-on", "tax_calculation_based_on", "base"),
+    record(
+      "shop-tax-address",
+      "shop_tax_address",
+      '{"country":"us","region":"CA","postcode":"94103","city":"San Francisco"}',
+    ),
+  ]);
+
+  await expect(loadStoreCheckoutTaxPolicy(storage)).resolves.toMatchObject({
+    calculationBasedOn: "base",
+    shopTaxAddress: { country: "US", region: "CA", postcode: "94103", city: "San Francisco" },
+  });
+});
+
+it("fails closed for missing, malformed, or mismatched tax policy settings", async () => {
+  await expect(
+    loadStoreCheckoutTaxPolicy(
+      storageWith([record("tax-calculation-based-on", "tax_calculation_based_on", "base")]),
+    ),
+  ).rejects.toMatchObject({
+    details: { reason: "STORE_CHECKOUT_TAX_POLICY_INVALID" },
+  });
+
+  await expect(
+    loadStoreCheckoutTaxPolicy(
+      storageWith([record("tax-calculation-based-on", "tax_calculation_based_on", "customer")]),
+    ),
+  ).rejects.toMatchObject({
+    details: { reason: "STORE_CHECKOUT_TAX_POLICY_INVALID" },
+  });
+
+  await expect(
+    loadStoreCheckoutTaxPolicy(
+      storageWith([record("prices-include-tax", "prices_include_tax", "sometimes")]),
+    ),
+  ).rejects.toMatchObject({
+    details: { reason: "STORE_CHECKOUT_TAX_POLICY_INVALID" },
+  });
+
+  await expect(
+    loadStoreCheckoutTaxPolicy(
+      storageWith([record("tax-total-display", "tax_total_display", "combined")]),
+    ),
+  ).rejects.toMatchObject({ details: { reason: "STORE_CHECKOUT_TAX_POLICY_INVALID" } });
+
+  await expect(
+    loadStoreCheckoutTaxPolicy(
+      storageWith([
+        record("price-display-suffix", "price_display_suffix", "{price_including_tax}"),
+      ]),
+    ),
+  ).rejects.toMatchObject({ details: { reason: "STORE_CHECKOUT_TAX_POLICY_INVALID" } });
+
+  await expect(
+    loadStoreCheckoutTaxPolicy(
+      storageWith([record("shop-tax-address", "shop_tax_address", "not-json")]),
+    ),
+  ).rejects.toMatchObject({
+    details: { reason: "STORE_CHECKOUT_TAX_POLICY_INVALID" },
+  });
+});
+
+it("reports private storage failures without exposing backend details", async () => {
+  const unavailable: Pick<StorageOps, "getDocument"> = {
+    async getDocument() {
+      throw new Error("private storage detail");
+    },
+  };
+
+  await expect(loadStoreCheckoutTaxPolicy(unavailable)).rejects.toMatchObject({
+    code: "INTERNAL",
+    details: { reason: "STORE_CHECKOUT_TAX_POLICY_UNAVAILABLE" },
+  });
+});

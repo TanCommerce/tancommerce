@@ -74,6 +74,7 @@ function isEmptyJsonObject(value: unknown): value is Record<string, never> {
 async function readCart(id: string): Promise<{
   items: Array<CartItem>;
   couponCodes: Array<string>;
+  billingDestination?: CheckoutDestination;
   checkoutDestination?: CheckoutDestination;
   shippingMethodId?: string;
   revision: number;
@@ -129,9 +130,22 @@ async function readCart(id: string): Promise<{
     }
     checkoutDestination = parsedDestination.data;
   }
+  let billingDestination: CheckoutDestination | undefined;
+  if (
+    record.doc.billingDestination !== undefined &&
+    record.doc.billingDestination !== null &&
+    !isEmptyJsonObject(record.doc.billingDestination)
+  ) {
+    const parsedDestination = checkoutDestinationSchema.safeParse(record.doc.billingDestination);
+    if (!parsedDestination.success) {
+      throw new CmsError("The billing destination could not be read.", "INTERNAL");
+    }
+    billingDestination = parsedDestination.data;
+  }
   return {
     items: items.data,
     couponCodes: appliedCoupons,
+    ...(billingDestination ? { billingDestination } : null),
     ...(checkoutDestination ? { checkoutDestination } : null),
     ...(shippingMethodId.data ? { shippingMethodId: shippingMethodId.data } : null),
     revision: record.doc._revision,
@@ -143,6 +157,7 @@ function cartView(
   couponCodes: ReadonlyArray<string> = [],
   checkoutDestination?: CheckoutDestination,
   shippingMethodId?: string,
+  billingDestination?: CheckoutDestination,
 ): Cart {
   return {
     items,
@@ -150,6 +165,7 @@ function cartView(
     ...(couponCodes.length > 0
       ? { couponCode: couponCodes[0], couponCodes: [...couponCodes] }
       : null),
+    ...(billingDestination ? { billingDestination } : null),
     ...(checkoutDestination ? { checkoutDestination } : null),
     ...(shippingMethodId ? { shippingMethodId } : null),
   };
@@ -250,11 +266,9 @@ export function readOwnedCart(name: string, owner: string) {
 }
 
 export async function getCart(name: string, owner: string) {
-  const { items, couponCodes, checkoutDestination, shippingMethodId } = await readOwnedCart(
-    name,
-    owner,
-  );
-  return cartView(items, couponCodes, checkoutDestination, shippingMethodId);
+  const { items, couponCodes, checkoutDestination, shippingMethodId, billingDestination } =
+    await readOwnedCart(name, owner);
+  return cartView(items, couponCodes, checkoutDestination, shippingMethodId, billingDestination);
 }
 
 export async function updateCartCoupons(
@@ -287,6 +301,9 @@ export async function updateCartCoupons(
           ...(nextCouponCodes.length > 0
             ? { couponCode: nextCouponCodes[0], couponCodes: nextCouponCodes }
             : null),
+          ...(current.billingDestination
+            ? { billingDestination: current.billingDestination }
+            : null),
           ...(current.checkoutDestination
             ? { checkoutDestination: current.checkoutDestination }
             : null),
@@ -305,6 +322,7 @@ export async function updateCartCoupons(
         nextCouponCodes,
         current.checkoutDestination,
         current.shippingMethodId,
+        current.billingDestination,
       );
     } catch (error) {
       if (!isCmsError(error) || error.code !== "CONFLICT") {
@@ -336,6 +354,7 @@ export async function setCartItem(
         current.couponCodes,
         current.checkoutDestination,
         current.shippingMethodId,
+        current.billingDestination,
       );
     }
     if (item) {
@@ -361,6 +380,9 @@ export async function setCartItem(
           ...(current.couponCodes.length > 0
             ? { couponCode: current.couponCodes[0], couponCodes: current.couponCodes }
             : null),
+          ...(current.billingDestination
+            ? { billingDestination: current.billingDestination }
+            : null),
           ...(current.checkoutDestination
             ? { checkoutDestination: current.checkoutDestination }
             : null),
@@ -381,6 +403,7 @@ export async function setCartItem(
         current.couponCodes,
         current.checkoutDestination,
         items.length > 0 ? current.shippingMethodId : undefined,
+        current.billingDestination,
       );
     } catch (error) {
       if (!isCmsError(error) || error.code !== "CONFLICT") {
@@ -407,6 +430,7 @@ export async function updateCheckoutDestination(
         current.couponCodes,
         current.checkoutDestination,
         current.shippingMethodId,
+        current.billingDestination,
       );
     }
     try {
@@ -418,6 +442,9 @@ export async function updateCheckoutDestination(
           ...(current.couponCodes.length > 0
             ? { couponCode: current.couponCodes[0], couponCodes: current.couponCodes }
             : null),
+          ...(current.billingDestination
+            ? { billingDestination: current.billingDestination }
+            : null),
           ...(checkoutDestination ? { checkoutDestination } : null),
           published: false,
         },
@@ -428,7 +455,69 @@ export async function updateCheckoutDestination(
           ctx: context,
         },
       );
-      return cartView(current.items, current.couponCodes, checkoutDestination ?? undefined);
+      return cartView(
+        current.items,
+        current.couponCodes,
+        checkoutDestination ?? undefined,
+        undefined,
+        current.billingDestination,
+      );
+    } catch (error) {
+      if (!isCmsError(error) || error.code !== "CONFLICT") {
+        throw error;
+      }
+    }
+  }
+  throw new CmsError("The cart changed. Retry the operation.", "CONFLICT");
+}
+
+export async function updateCheckoutBillingDestination(
+  name: string,
+  owner: string,
+  billingDestination: CheckoutDestination | null,
+) {
+  const id = cartId(name, owner);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = await readCart(id);
+    if (JSON.stringify(current.billingDestination ?? null) === JSON.stringify(billingDestination)) {
+      return cartView(
+        current.items,
+        current.couponCodes,
+        current.checkoutDestination,
+        current.shippingMethodId,
+        current.billingDestination,
+      );
+    }
+    try {
+      await commitDocument(
+        cartCollection.name,
+        id,
+        {
+          items: current.items,
+          ...(current.couponCodes.length > 0
+            ? { couponCode: current.couponCodes[0], couponCodes: current.couponCodes }
+            : null),
+          ...(billingDestination ? { billingDestination } : null),
+          ...(current.checkoutDestination
+            ? { checkoutDestination: current.checkoutDestination }
+            : null),
+          ...(current.shippingMethodId ? { shippingMethodId: current.shippingMethodId } : null),
+          published: false,
+        },
+        {
+          actor: "tancommerce-cart",
+          expectedRevision: current.revision,
+          expectedPendingVersion: 0,
+          ctx: context,
+        },
+      );
+      return cartView(
+        current.items,
+        current.couponCodes,
+        current.checkoutDestination,
+        current.shippingMethodId,
+        billingDestination ?? undefined,
+      );
     } catch (error) {
       if (!isCmsError(error) || error.code !== "CONFLICT") {
         throw error;
@@ -464,7 +553,13 @@ export async function updateCheckoutShippingMethod(
       selectedId = shippingMethodId;
     }
     if (current.shippingMethodId === selectedId) {
-      return cartView(current.items, current.couponCodes, current.checkoutDestination, selectedId);
+      return cartView(
+        current.items,
+        current.couponCodes,
+        current.checkoutDestination,
+        selectedId,
+        current.billingDestination,
+      );
     }
     try {
       await commitDocument(
@@ -474,6 +569,9 @@ export async function updateCheckoutShippingMethod(
           items: current.items,
           ...(current.couponCodes.length > 0
             ? { couponCode: current.couponCodes[0], couponCodes: current.couponCodes }
+            : null),
+          ...(current.billingDestination
+            ? { billingDestination: current.billingDestination }
             : null),
           ...(current.checkoutDestination
             ? { checkoutDestination: current.checkoutDestination }
@@ -488,7 +586,13 @@ export async function updateCheckoutShippingMethod(
           ctx: context,
         },
       );
-      return cartView(current.items, current.couponCodes, current.checkoutDestination, selectedId);
+      return cartView(
+        current.items,
+        current.couponCodes,
+        current.checkoutDestination,
+        selectedId,
+        current.billingDestination,
+      );
     } catch (error) {
       if (!isCmsError(error) || error.code !== "CONFLICT") {
         throw error;

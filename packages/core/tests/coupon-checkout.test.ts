@@ -2,6 +2,7 @@ import { commitDocument, getAs, listAs, publicContext, saveAs } from "@tanstack/
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
+import { couponCollection } from "../src/collections/index.ts";
 import { readReservation } from "../src/checkout-store.ts";
 import {
   checkoutEvent,
@@ -24,6 +25,18 @@ import {
   writeVariant,
 } from "./checkout-fixture.ts";
 
+it("exposes variation coupon targets as native relation fields in a nested group", () => {
+  const field = couponCollection.fields.find(({ name }) => name === "variantRestrictions");
+
+  expect(field).toMatchObject({
+    type: "group",
+    fields: [
+      { name: "includedVariantIds", type: "relation", collection: "product_variant", many: true },
+      { name: "excludedVariantIds", type: "relation", collection: "product_variant", many: true },
+    ],
+  });
+});
+
 async function createCoupon(
   id: string,
   input: {
@@ -35,6 +48,10 @@ async function createCoupon(
     expiresAt?: string;
     includedProductIds?: Array<string>;
     excludedProductIds?: Array<string>;
+    variantRestrictions?: {
+      includedVariantIds?: Array<string>;
+      excludedVariantIds?: Array<string>;
+    };
     includedCategoryIds?: Array<string>;
     excludedCategoryIds?: Array<string>;
     includedBrandIds?: Array<string>;
@@ -1476,6 +1493,233 @@ it("matches product and category coupon targets across different cart lines", as
     { variantId: "cup-line", amount: 0 },
     { variantId: "plate-line", amount: 300 },
   ]);
+}, 30_000);
+
+it("targets coupon product variations independently from their parent and sibling variants", async () => {
+  await commitDocument("product", "shirt", { title: "Shirt", published: true });
+  await writeVariant("shirt-navy", {
+    product: "shirt",
+    priceCents: 4000,
+    inventory: 10,
+  });
+  await writeVariant("shirt-sand", {
+    product: "shirt",
+    priceCents: 3000,
+    inventory: 10,
+  });
+  await setItem(owner, "shirt-navy", 1);
+  await setItem(owner, "shirt-sand", 1);
+
+  await createCoupon("variation-inclusion", {
+    code: "NAVY-ONLY",
+    discountType: "percent",
+    amount: 1000,
+    variantRestrictions: { includedVariantIds: ["shirt-navy"] },
+  });
+  await applyCoupon("NAVY-ONLY");
+  let quote = await readCouponDiscountQuote();
+  expect(quote.adjustments.discount).toBe(400);
+  expect(quote.coupon.lineDiscounts).toEqual([
+    { variantId: "shirt-navy", amount: 400 },
+    { variantId: "shirt-sand", amount: 0 },
+  ]);
+
+  await removeCoupon();
+  await createCoupon("parent-product-inclusion", {
+    code: "ALL-SHIRTS",
+    discountType: "percent",
+    amount: 1000,
+    includedProductIds: ["shirt"],
+  });
+  await applyCoupon("ALL-SHIRTS");
+  quote = await readCouponDiscountQuote();
+  expect(quote.adjustments.discount).toBe(700);
+  expect(quote.coupon.lineDiscounts).toEqual([
+    { variantId: "shirt-navy", amount: 400 },
+    { variantId: "shirt-sand", amount: 300 },
+  ]);
+
+  await removeCoupon();
+  await createCoupon("parent-with-variant-exclusion", {
+    code: "SHIRT-EXCEPT-NAVY",
+    discountType: "percent",
+    amount: 1000,
+    includedProductIds: ["shirt"],
+    variantRestrictions: { excludedVariantIds: ["shirt-navy"] },
+  });
+  await applyCoupon("SHIRT-EXCEPT-NAVY");
+  quote = await readCouponDiscountQuote();
+  expect(quote.adjustments.discount).toBe(300);
+  expect(quote.coupon.lineDiscounts).toEqual([
+    { variantId: "shirt-navy", amount: 0 },
+    { variantId: "shirt-sand", amount: 300 },
+  ]);
+
+  const publicCoupons = await listAs(publicContext(), { collection: "coupon", populate: false });
+  expect(publicCoupons.items).toEqual([]);
+}, 30_000);
+
+it("uses variation targets to validate fixed-cart coupons and reject excluded variants", async () => {
+  await commitDocument("product", "shirt", { title: "Shirt", published: true });
+  await commitDocument("product", "plate", { title: "Plate", published: true });
+  await writeVariant("shirt-navy", {
+    product: "shirt",
+    priceCents: 4000,
+    inventory: 10,
+  });
+  await writeVariant("shirt-sand", {
+    product: "shirt",
+    priceCents: 3000,
+    inventory: 10,
+  });
+  await writeVariant("plate-blue", {
+    product: "plate",
+    priceCents: 2000,
+    inventory: 10,
+  });
+  await setItem(owner, "shirt-navy", 1);
+  await setItem(owner, "shirt-sand", 1);
+  await setItem(owner, "plate-blue", 1);
+
+  await createCoupon("fixed-cart-variation-inclusion", {
+    code: "SAND-QUALIFIES-CART",
+    discountType: "fixed_cart",
+    amount: 900,
+    currency: "USD",
+    variantRestrictions: { includedVariantIds: ["shirt-sand"] },
+  });
+  await applyCoupon("SAND-QUALIFIES-CART");
+  const quote = await readCouponDiscountQuote();
+  expect(quote.adjustments.discount).toBe(900);
+  expect(quote.coupon.lineDiscounts.reduce((total, line) => total + line.amount, 0)).toBe(900);
+  expect(quote.coupon.lineDiscounts).toHaveLength(3);
+
+  await removeCoupon();
+  await createCoupon("fixed-cart-variation-exclusion", {
+    code: "NO-NAVY-CART",
+    discountType: "fixed_cart",
+    amount: 900,
+    currency: "USD",
+    variantRestrictions: {
+      includedVariantIds: ["shirt-sand"],
+      excludedVariantIds: ["shirt-navy"],
+    },
+  });
+  const rejected = await op("tancommerceApplyCoupon", {
+    token: owner,
+    method: "POST",
+    input: { code: "NO-NAVY-CART" },
+  });
+  expect(rejected.status).toBe(409);
+  expect(
+    z.object({ error: z.object({ message: z.string() }) }).parse(await rejected.json()).error
+      .message,
+  ).toBe("This coupon could not be applied to your cart.");
+}, 30_000);
+
+it("counts a fully discounted variation when validating a later fixed-cart coupon", async () => {
+  await commitDocument("product", "shirt", { title: "Shirt", published: true });
+  await commitDocument("product", "plate", { title: "Plate", published: true });
+  await writeVariant("shirt-navy", {
+    product: "shirt",
+    priceCents: 1000,
+    inventory: 10,
+  });
+  await writeVariant("plate-blue", {
+    product: "plate",
+    priceCents: 3000,
+    inventory: 10,
+  });
+  await setItem(owner, "shirt-navy", 1);
+  await setItem(owner, "plate-blue", 1);
+
+  await createCoupon("full-variation-discount", {
+    code: "FREE-NAVY",
+    discountType: "fixed_product",
+    amount: 1000,
+    currency: "USD",
+    variantRestrictions: { includedVariantIds: ["shirt-navy"] },
+  });
+  await createCoupon("cart-coupon-targets-free-variation", {
+    code: "CART-REQUIRES-NAVY",
+    discountType: "fixed_cart",
+    amount: 500,
+    currency: "USD",
+    variantRestrictions: { includedVariantIds: ["shirt-navy"] },
+  });
+  await applyCoupon("FREE-NAVY");
+  await applyCoupon("CART-REQUIRES-NAVY");
+
+  const quote = z
+    .object({
+      result: z.object({
+        adjustments: z.object({ discount: z.number() }),
+        coupons: z.array(
+          z.object({
+            code: z.string(),
+            lineDiscounts: z.array(z.object({ variantId: z.string(), amount: z.number() })),
+          }),
+        ),
+      }),
+    })
+    .parse(await (await checkoutQuote(owner)).json()).result;
+  expect(quote.adjustments.discount).toBe(1500);
+  expect(quote.coupons).toMatchObject([
+    {
+      code: "FREE-NAVY",
+      lineDiscounts: [
+        { variantId: "shirt-navy", amount: 1000 },
+        { variantId: "plate-blue", amount: 0 },
+      ],
+    },
+    {
+      code: "CART-REQUIRES-NAVY",
+      lineDiscounts: [
+        { variantId: "shirt-navy", amount: 0 },
+        { variantId: "plate-blue", amount: 500 },
+      ],
+    },
+  ]);
+}, 30_000);
+
+it("invalidates a reviewed quote when variation coupon targeting changes", async () => {
+  await commitDocument("product", "shirt", { title: "Shirt", published: true });
+  await writeVariant("shirt-navy", {
+    product: "shirt",
+    priceCents: 4000,
+    inventory: 10,
+  });
+  await writeVariant("shirt-sand", {
+    product: "shirt",
+    priceCents: 4000,
+    inventory: 10,
+  });
+  await setItem(owner, "shirt-navy", 1);
+  await setItem(owner, "shirt-sand", 1);
+  await createCoupon("variation-target-revision", {
+    code: "VARIATION-REVISION",
+    discountType: "percent",
+    amount: 1000,
+    variantRestrictions: { includedVariantIds: ["shirt-navy"] },
+  });
+  await applyCoupon("VARIATION-REVISION");
+  const reviewedVersion = await getQuoteVersion(owner);
+  await commitDocument("coupon", "variation-target-revision", {
+    code: "VARIATION-REVISION",
+    status: "active",
+    discountType: "percent",
+    amount: 1000,
+    variantRestrictions: { includedVariantIds: ["shirt-sand"] },
+    published: false,
+  });
+
+  const stale = await confirm(owner, reviewedVersion, crypto.randomUUID());
+  expect(stale.status).toBe(409);
+  expect(
+    z
+      .object({ error: z.object({ details: z.object({ reason: z.string() }).optional() }) })
+      .parse(await stale.json()).error.details,
+  ).toMatchObject({ reason: "QUOTE_CHANGED" });
 }, 30_000);
 
 it("invalidates a reviewed quote when coupon restrictions change without changing its discount", async () => {

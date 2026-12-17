@@ -107,11 +107,48 @@ it("keeps shipping and tax configuration private while allowing staff access", a
       id: "coupon-enabled",
       doc: { key: "coupon_enabled", valueJson: "yes", published: true },
     },
+    {
+      collection: "store_settings",
+      id: "tax-calculation-based-on",
+      doc: { key: "tax_calculation_based_on", valueJson: "billing", published: true },
+    },
+    {
+      collection: "store_settings",
+      id: "shop-tax-address",
+      doc: {
+        key: "shop_tax_address",
+        valueJson: '{"country":"US","region":"PRIVATE-BASE-TAX-ADDRESS"}',
+        published: true,
+      },
+    },
+    {
+      collection: "store_settings",
+      id: "prices-include-tax",
+      doc: { key: "prices_include_tax", valueJson: "yes", published: true },
+    },
   ] as const;
 
   for (const setting of settings) {
     await commitDocument(setting.collection, setting.id, setting.doc);
   }
+  await expect(
+    commitDocument("store_settings", "invalid-tax-basis", {
+      key: "tax_calculation_based_on",
+      valueJson: "customer",
+    }),
+  ).rejects.toThrow();
+  await expect(
+    commitDocument("store_settings", "invalid-shop-tax-address", {
+      key: "shop_tax_address",
+      valueJson: "not-json",
+    }),
+  ).rejects.toThrow();
+  await expect(
+    commitDocument("store_settings", "invalid-prices-include-tax", {
+      key: "prices_include_tax",
+      valueJson: "sometimes",
+    }),
+  ).rejects.toThrow();
 
   const staff = accessContext({
     mode: "edit",
@@ -153,6 +190,8 @@ it("keeps shipping and tax configuration private while allowing staff access", a
       "10 + [qty]",
       "987654",
       "Private tax rate",
+      "PRIVATE-BASE-TAX-ADDRESS",
+      '"billing"',
       "PRIVATE-POSTCODE",
       "PRIVATE-CITY",
       "reduced-rate",

@@ -1,0 +1,275 @@
+import { commitDocument, getStorage } from "@tanstack/cms-core/server";
+import { expect, it, vi } from "vite-plus/test";
+import { z } from "zod";
+import { loadPublishedTaxRateCandidates, matchTaxRates, parseTaxRateCsv } from "../src/index.ts";
+import { editor, op, owner, staff, viewer } from "./checkout-fixture.ts";
+
+const header =
+  "Country code,State code,Postcode / ZIP,City,Rate %,Tax name,Priority,Compound,Shipping,Tax class";
+const issue = z.object({ row: z.number(), field: z.string(), message: z.string() });
+const importResultSchema = z.object({
+  result: z.object({
+    status: z.enum(["ready", "invalid", "imported"]),
+    count: z.number(),
+    errors: z.array(issue),
+  }),
+});
+const exportResultSchema = z.object({
+  result: z.object({ csv: z.string(), count: z.number() }),
+});
+
+function importResult(value: unknown) {
+  return importResultSchema.parse(value).result;
+}
+
+function exportResult(value: unknown) {
+  return exportResultSchema.parse(value).result;
+}
+
+async function taxRateRows() {
+  const storage = await getStorage();
+  return storage.queryDocuments({
+    collections: ["tax_rate"],
+    publishedOnly: true,
+    limit: 100,
+    offset: 0,
+  });
+}
+
+it("previews and imports published rates, then exports the same fields", async () => {
+  await commitDocument("tax_class", "reduced-rate", {
+    name: "Reduced Rate",
+    slug: "reduced-rate",
+    published: true,
+  });
+  const csv =
+    `${header}\nUS,CA,94103;94104,"San Francisco; Oakland",8.25,` +
+    `"VAT, local",1,1,0,reduced-rate`;
+  const previewResponse = await op("tancommercePreviewTaxRateCsv", {
+    token: staff,
+    method: "POST",
+    input: { csv },
+  });
+  expect(previewResponse.status).toBe(200);
+  expect(importResult(await previewResponse.json())).toMatchObject({
+    status: "ready",
+    count: 1,
+    errors: [],
+  });
+
+  const importResponse = await op("tancommerceImportTaxRateCsv", {
+    token: staff,
+    method: "POST",
+    input: { csv },
+  });
+  expect(importResponse.status, await importResponse.clone().text()).toBe(200);
+  expect(importResult(await importResponse.json())).toMatchObject({
+    status: "imported",
+    count: 1,
+    errors: [],
+  });
+
+  const rows = await taxRateRows();
+  expect(rows.items).toHaveLength(1);
+  expect(rows.items[0]?.doc).toMatchObject({
+    name: "VAT, local",
+    country: "US",
+    region: "CA",
+    rateBps: 825,
+    priority: 1,
+    taxClass: "reduced-rate",
+    compound: true,
+    shipping: false,
+    published: true,
+  });
+
+  const exportResponse = await op("tancommerceExportTaxRates", { token: staff });
+  expect(exportResponse.status).toBe(200);
+  const exported = exportResult(await exportResponse.json());
+  expect(exported).toMatchObject({
+    count: 1,
+    csv: expect.stringContaining('"VAT, local"'),
+  });
+  expect(parseTaxRateCsv(exported.csv, new Set(["reduced-rate"]))).toMatchObject({
+    errors: [],
+    rows: [
+      {
+        row: 2,
+        name: "VAT, local",
+        country: "US",
+        region: "CA",
+        postcodes: ["94103", "94104"],
+        cities: ["San Francisco", "Oakland"],
+        rateBps: 825,
+        priority: 1,
+        compound: true,
+        shipping: false,
+        taxClass: "reduced-rate",
+      },
+    ],
+  });
+});
+
+it("validates every row before writing any tax rates", async () => {
+  const csv = `${header}\nUS,CA,*,*,8.25,Valid,1,0,1,\nUS,CA,*,*,8.875,Unsupported,1,0,1,`;
+  const previewResponse = await op("tancommercePreviewTaxRateCsv", {
+    token: staff,
+    method: "POST",
+    input: { csv },
+  });
+  expect(importResult(await previewResponse.json())).toMatchObject({
+    status: "invalid",
+    count: 0,
+    errors: [expect.objectContaining({ row: 3, field: "rate" })],
+  });
+
+  const importResponse = await op("tancommerceImportTaxRateCsv", {
+    token: staff,
+    method: "POST",
+    input: { csv },
+  });
+  expect(importResponse.status).toBe(200);
+  expect(importResult(await importResponse.json())).toMatchObject({
+    status: "invalid",
+    count: 0,
+  });
+  expect((await taxRateRows()).items).toHaveLength(0);
+});
+
+it("rejects batch and composite storage before importing any rates", async () => {
+  const storage = await getStorage();
+  const original = Object.getOwnPropertyDescriptor(storage, "transactionMode");
+  const transaction = vi.spyOn(storage, "transaction");
+  const csv = `${header}\nUS,CA,*,*,8.25,Sales tax,1,0,1,`;
+
+  try {
+    for (const transactionMode of ["batch", "composite"] as const) {
+      Object.defineProperty(storage, "transactionMode", {
+        configurable: true,
+        value: transactionMode,
+      });
+      const response = await op("tancommerceImportTaxRateCsv", {
+        token: staff,
+        method: "POST",
+        input: { csv },
+      });
+      expect(response.status).toBeGreaterThanOrEqual(400);
+      expect(await response.json()).toMatchObject({ error: { code: "NOT_CONFIGURED" } });
+      expect(transaction).not.toHaveBeenCalled();
+      expect((await taxRateRows()).items).toHaveLength(0);
+    }
+  } finally {
+    transaction.mockRestore();
+    if (original) {
+      Object.defineProperty(storage, "transactionMode", original);
+    } else {
+      Reflect.deleteProperty(storage, "transactionMode");
+    }
+  }
+});
+
+it("imports wildcard locations as unrestricted for destinations without a postcode", async () => {
+  const csv = `${header}\n*,*,*,*,8.25,Global VAT,1,0,1,`;
+  const response = await op("tancommerceImportTaxRateCsv", {
+    token: editor,
+    method: "POST",
+    input: { csv },
+  });
+  expect(response.status).toBe(200);
+  expect(importResult(await response.json())).toMatchObject({ status: "imported", count: 1 });
+
+  const rates = await loadPublishedTaxRateCandidates();
+  expect(matchTaxRates({ rates, destination: { country: "US" } })).toMatchObject([
+    { rateBps: 825, taxClass: "" },
+  ]);
+});
+
+it("requires an authenticated CMS staff member for tax-rate operations", async () => {
+  const csv = `${header}\nUS,CA,*,*,8.25,VAT,1,0,1,`;
+  for (const token of [undefined, owner, viewer]) {
+    const previewResponse = await op("tancommercePreviewTaxRateCsv", {
+      token,
+      method: "POST",
+      input: { csv },
+    });
+    expect(previewResponse.status).not.toBe(200);
+    const importResponse = await op("tancommerceImportTaxRateCsv", {
+      token,
+      method: "POST",
+      input: { csv },
+    });
+    expect(importResponse.status).not.toBe(200);
+    const exportResponse = await op("tancommerceExportTaxRates", { token });
+    expect(exportResponse.status).not.toBe(200);
+  }
+  expect((await taxRateRows()).items).toHaveLength(0);
+});
+
+it("rejects cross-origin CSV imports before writing tax-rate records", async () => {
+  const response = await op("tancommerceImportTaxRateCsv", {
+    token: staff,
+    method: "POST",
+    requestOrigin: "https://attacker.example.test",
+    input: { csv: `${header}\nUS,CA,*,*,8.25,Sales tax,1,0,1,` },
+  });
+
+  expect(response.status).toBeGreaterThanOrEqual(400);
+  expect((await taxRateRows()).items).toHaveLength(0);
+});
+
+it("rolls back earlier imported rows when a later CMS commit conflicts", async () => {
+  await commitDocument("tax_rate", "tax-rate-00000000-0000-4000-8000-000000000002", {
+    name: "Existing tax rate",
+    country: "US",
+    region: "CA",
+    rateBps: 500,
+    priority: 1,
+    taxClass: "",
+    postcodes: [],
+    cities: [],
+    compound: false,
+    shipping: true,
+    published: true,
+  });
+  const idSequence = vi
+    .spyOn(globalThis.crypto, "randomUUID")
+    .mockReturnValueOnce("00000000-0000-4000-8000-000000000001")
+    .mockReturnValueOnce("00000000-0000-4000-8000-000000000002");
+  try {
+    const csv = `${header}\nUS,CA,*,*,8.25,First rate,1,0,1,\nUS,CA,*,*,9.25,Second rate,1,0,1,`;
+    const response = await op("tancommerceImportTaxRateCsv", {
+      token: staff,
+      method: "POST",
+      input: { csv },
+    });
+    expect(response.status, await response.clone().text()).toBe(409);
+    const rows = await taxRateRows();
+    expect(rows.items).toHaveLength(1);
+    expect(rows.items[0]).toMatchObject({
+      id: "tax-rate-00000000-0000-4000-8000-000000000002",
+      doc: { name: "Existing tax rate" },
+    });
+  } finally {
+    idSequence.mockRestore();
+  }
+});
+
+it("does not include unpublished tax-rate documents in export", async () => {
+  await commitDocument("tax_rate", "draft-tax-rate", {
+    name: "Draft rate",
+    country: "US",
+    region: "CA",
+    rateBps: 825,
+    priority: 1,
+    taxClass: "",
+    postcodes: [],
+    cities: [],
+    compound: false,
+    shipping: true,
+    published: false,
+  });
+
+  const response = await op("tancommerceExportTaxRates", { token: staff });
+  expect(response.status).toBe(200);
+  expect(exportResult(await response.json())).toMatchObject({ count: 0, csv: header + "\n" });
+});

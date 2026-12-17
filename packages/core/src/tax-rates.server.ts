@@ -39,13 +39,17 @@ export function taxRateCandidateFromDocument(id: string, doc: unknown): TaxRateC
 
   return {
     id,
-    country: parsed.data.country,
-    region: parsed.data.region,
+    country: parsed.data.country === "*" ? "" : parsed.data.country,
+    region: parsed.data.region === "*" ? "" : parsed.data.region,
     rateBps: parsed.data.rateBps,
     priority: parsed.data.priority,
     taxClass: parsed.data.taxClass,
-    postcodes: parsed.data.postcodes.map(({ pattern }) => pattern),
-    cities: parsed.data.cities.map(({ city }) => city),
+    postcodes: parsed.data.postcodes.some(({ pattern }) => pattern === "*")
+      ? []
+      : parsed.data.postcodes.map(({ pattern }) => pattern),
+    cities: parsed.data.cities.some(({ city }) => city === "*")
+      ? []
+      : parsed.data.cities.map(({ city }) => city),
     compound: parsed.data.compound,
     shipping: parsed.data.shipping,
   };
@@ -94,4 +98,55 @@ export async function loadPublishedTaxRateCandidates(
   }
 
   return candidates;
+}
+
+/** Load only the customer-facing names for published rates selected in a checkout breakdown. */
+export async function loadPublishedTaxRateDisplayNames(
+  rateIds: ReadonlyArray<number | string>,
+  storage?: Pick<StorageOps, "getDocument">,
+): Promise<Array<{ rateId: string; name: string }>> {
+  let source: Pick<StorageOps, "getDocument">;
+  try {
+    source = storage ?? (await getStorage());
+  } catch {
+    throw unavailableTaxConfiguration();
+  }
+
+  const ids = [...new Set(rateIds.map(String))];
+  let records: Array<Awaited<ReturnType<StorageOps["getDocument"]>>>;
+  try {
+    records = await Promise.all(ids.map((id) => source.getDocument(taxRateCollection.name, id)));
+  } catch {
+    throw unavailableTaxConfiguration();
+  }
+
+  return records.flatMap((record, index) => {
+    if (!record || !record.published || record.deletedAt) {
+      return [];
+    }
+    const value = record.doc.name;
+    if (typeof value !== "string") {
+      return [];
+    }
+    const characters: Array<string> = [];
+    for (const character of value) {
+      const code = character.codePointAt(0) ?? 0;
+      if (code >= 32 && (code < 127 || code > 159)) {
+        characters.push(character);
+      }
+    }
+    let name = characters.join("").trim();
+    let codePoints = 0;
+    let end = 0;
+    for (const character of name) {
+      if (codePoints === 128) {
+        break;
+      }
+      codePoints += 1;
+      end += character.length;
+    }
+    name = name.slice(0, end);
+    const rateId = ids[index];
+    return name && rateId ? [{ rateId, name }] : [];
+  });
 }

@@ -1,9 +1,11 @@
+import { CmsError } from "@tanstack/cms-core";
 import { getStorage } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import {
   calculateCheckoutTax,
   loadPublishedTaxClassSlugs,
   loadPublishedTaxRateCandidates,
+  loadStoreCheckoutTaxPolicy,
 } from "tancommerce";
 import type { TanCommerceOptions, TaxDestination, TaxPriceBasis } from "tancommerce";
 
@@ -15,12 +17,12 @@ export type CmsCheckoutTaxResolverInput = Parameters<CheckoutAdjustmentResolver>
 export type CmsCheckoutTaxStorage = Pick<StorageOps, "getDocument" | "queryDocuments">;
 
 export type CmsCheckoutTaxResolverOptions = Readonly<{
-  /** The host selects the tax address and validates any shopper-provided location. */
-  resolveDestination: (
+  /** Override store settings with a host-selected tax address when needed. */
+  resolveDestination?: (
     input: CmsCheckoutTaxResolverInput,
   ) => TaxDestination | null | Promise<TaxDestination | null>;
-  /** The host selects whether product prices include tax for this checkout. */
-  priceBasis:
+  /** Override the private store setting for whether product prices include tax. */
+  priceBasis?:
     | TaxPriceBasis
     | ((
         input: CmsCheckoutTaxResolverInput,
@@ -38,12 +40,41 @@ export function createCmsCheckoutTaxResolver(
   options: CmsCheckoutTaxResolverOptions,
 ): CheckoutAdjustmentResolver {
   return async (input) => {
-    const destination = await options.resolveDestination(input);
+    let destination: TaxDestination | null;
+    let storage: CmsCheckoutTaxStorage | undefined;
+    let storePolicy: Awaited<ReturnType<typeof loadStoreCheckoutTaxPolicy>> | undefined;
+    if (options.resolveDestination) {
+      destination = await options.resolveDestination(input);
+      if (!destination && options.priceBasis !== undefined) {
+        return null;
+      }
+    } else {
+      storage = await getStorage();
+      storePolicy = await loadStoreCheckoutTaxPolicy(storage);
+      switch (storePolicy.calculationBasedOn) {
+        case "shipping":
+          destination = input.checkoutDestination ?? null;
+          break;
+        case "billing":
+          if (!input.billingDestination) {
+            throw new CmsError("Enter a billing location to calculate tax.", "CONFLICT", {
+              reason: "TAX_BILLING_DESTINATION_REQUIRED",
+            });
+          }
+          destination = input.billingDestination;
+          break;
+        case "base":
+          destination = storePolicy.shopTaxAddress ?? null;
+          break;
+      }
+    }
     if (!destination) {
       return null;
     }
 
-    const storage = await getStorage();
+    storage ??= await getStorage();
+    storePolicy ??=
+      options.priceBasis === undefined ? await loadStoreCheckoutTaxPolicy(storage) : undefined;
     const shipping = await options.resolveShippingAmount(input, storage);
     if (shipping === null) {
       return null;
@@ -52,7 +83,7 @@ export function createCmsCheckoutTaxResolver(
     const priceBasis =
       typeof options.priceBasis === "function"
         ? await options.priceBasis(input, storage)
-        : options.priceBasis;
+        : (options.priceBasis ?? storePolicy?.priceBasis ?? "exclusive");
     const [taxClassSlugs, rates] = await Promise.all([
       loadPublishedTaxClassSlugs(storage),
       loadPublishedTaxRateCandidates(storage),
@@ -101,6 +132,7 @@ export function createCmsCheckoutTaxResolver(
       discount: 0,
       tax: taxBreakdown.taxAmount,
       taxBreakdown,
+      ...(storePolicy ? { adjustmentVersion: storePolicy.version } : null),
       ...(input.shippingMethodId ? { shippingMethodId: input.shippingMethodId } : null),
     };
   };

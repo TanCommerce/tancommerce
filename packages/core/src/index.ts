@@ -27,6 +27,7 @@ import { definePlugin } from "@tanstack/cms-core";
 import {
   cartCollection,
   checkoutAttemptCollection,
+  taxRateCollection,
   marketplacePolicyCollection,
   marketplaceSellerCollection,
   marketplaceAuditCollection,
@@ -138,9 +139,18 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         providerCheckout: options.providerCheckout,
         providerConnectionChecks: options.providerConnectionChecks,
       },
+      definition.collections?.some(({ name }) => name === taxRateCollection.name) ?? false,
     ),
   });
 }
+
+export {
+  parseTaxRateCsv,
+  serializeTaxRateCsv,
+  TAX_RATE_CSV_HEADERS,
+  TAX_RATE_CSV_MAX_BYTES,
+  TAX_RATE_CSV_MAX_ROWS,
+} from "./tax-rate-csv.ts";
 
 export { createTancommerceDefinition, tancommerceDefinition, TANCOMMERCE_PLUGIN_NAME };
 
@@ -483,6 +493,22 @@ export {
   STORE_SHIPPING_TAX_CLASS_SETTING_KEY,
 } from "./shipping-tax-class.server.ts";
 export type { StoreShippingTaxClassPolicy } from "./shipping-tax-class.server.ts";
+export {
+  loadStoreCheckoutTaxPolicy,
+  STORE_TAX_CALCULATION_BASED_ON_SETTING_ID,
+  STORE_TAX_CALCULATION_BASED_ON_SETTING_KEY,
+  STORE_SHOP_TAX_ADDRESS_SETTING_ID,
+  STORE_SHOP_TAX_ADDRESS_SETTING_KEY,
+  STORE_PRICES_INCLUDE_TAX_SETTING_ID,
+  STORE_PRICES_INCLUDE_TAX_SETTING_KEY,
+  STORE_TAX_TOTAL_DISPLAY_SETTING_ID,
+  STORE_TAX_TOTAL_DISPLAY_SETTING_KEY,
+  STORE_PRICE_DISPLAY_SUFFIX_SETTING_ID,
+  STORE_PRICE_DISPLAY_SUFFIX_SETTING_KEY,
+} from "./store-checkout-tax-policy.server.ts";
+export type { StoreCheckoutTaxPolicy } from "./store-checkout-tax-policy.server.ts";
+export { loadStorePriceDisplaySuffix } from "./store-checkout-tax-policy.server.ts";
+export { loadPublishedTaxRateDisplayNames } from "./tax-rates.server.ts";
 export type { ShippingZoneCandidate, ShippingZoneDestination } from "./shipping-zones.ts";
 export type { ShippingZoneLocation } from "./shipping-zone-schema.ts";
 export { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
