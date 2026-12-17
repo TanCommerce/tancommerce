@@ -19,6 +19,12 @@ function verifyTypedCalls(client: CmsClient) {
   const clearDestination = client.call("tancommerceSetCheckoutDestination", {
     destination: null,
   });
+  const setBillingDestination = client.call("tancommerceSetCheckoutBillingDestination", {
+    destination: { country: "CA", region: "ON", postcode: "M5V 2T6" },
+  });
+  const clearBillingDestination = client.call("tancommerceSetCheckoutBillingDestination", {
+    destination: null,
+  });
   const setShippingMethod = client.call("tancommerceSetCheckoutShippingMethod", {
     shippingMethodId: "standard",
   });
@@ -40,6 +46,8 @@ function verifyTypedCalls(client: CmsClient) {
   expectTypeOf(removeCoupon).resolves.toHaveProperty("items");
   expectTypeOf(setDestination).resolves.toHaveProperty("checkoutDestination");
   expectTypeOf(clearDestination).resolves.toHaveProperty("items");
+  expectTypeOf(setBillingDestination).resolves.toHaveProperty("billingDestination");
+  expectTypeOf(clearBillingDestination).resolves.toHaveProperty("items");
   expectTypeOf(setShippingMethod).resolves.toHaveProperty("shippingMethodId");
   expectTypeOf(clearShippingMethod).resolves.toHaveProperty("items");
   expectTypeOf(confirmation).resolves.toHaveProperty("id");
@@ -67,6 +75,7 @@ it("exposes compile-time checkout contracts through the CMS client registration"
     | "tancommerceGetCart"
     | "tancommerceSetCartItem"
     | "tancommerceSetCheckoutDestination"
+    | "tancommerceSetCheckoutBillingDestination"
     | "tancommerceSetCheckoutShippingMethod"
     | "tancommerceApplyCoupon"
     | "tancommerceRemoveCoupon"

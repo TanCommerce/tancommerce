@@ -8,6 +8,7 @@ import type { TanCommerceOptions } from "tancommerce";
 import { createCmsCheckoutTaxResolver } from "../src/checkout-server.ts";
 import {
   addToCart,
+  setCheckoutBillingDestination,
   setCheckoutDestination,
   setCheckoutShippingMethod,
 } from "../src/checkout-host.ts";
@@ -36,6 +37,154 @@ it("returns unavailable before resolving shipping when there is no trusted desti
 
   expect(result).toBeNull();
   expect(resolveShippingAmount).not.toHaveBeenCalled();
+});
+
+it("selects the private billing tax basis and price-inclusion policy", async () => {
+  await commitDocument("store_settings", "tax-calculation-based-on", {
+    key: "tax_calculation_based_on",
+    valueJson: "billing",
+  });
+  await commitDocument("store_settings", "prices-include-tax", {
+    key: "prices_include_tax",
+    valueJson: "yes",
+  });
+  await commitDocument("tax_rate", "standard-us-ca", {
+    name: "US California",
+    country: "US",
+    region: "CA",
+    rateBps: 500,
+    priority: 1,
+    taxClass: "",
+    shipping: true,
+    published: true,
+  });
+  await commitDocument("tax_rate", "standard-ca-on", {
+    name: "Canada Ontario",
+    country: "CA",
+    region: "ON",
+    rateBps: 1200,
+    priority: 1,
+    taxClass: "",
+    shipping: true,
+    published: true,
+  });
+
+  const resolver = createCmsCheckoutTaxResolver({ resolveShippingAmount: () => 0 });
+  const result = await resolver({
+    request: new Request(origin),
+    items: [
+      {
+        variantId: "mug-sand",
+        productId: "mug",
+        quantity: 1,
+        unitAmount: 2300,
+        currency: "USD",
+        lineSubtotal: 2300,
+        taxStatus: "taxable",
+        taxClass: "",
+      },
+    ],
+    currency: "USD",
+    subtotal: 2300,
+    checkoutDestination: { country: "US", region: "CA" },
+    billingDestination: { country: "CA", region: "ON" },
+    shippingTaxClass: { mode: "none" },
+  });
+
+  expect(result).toMatchObject({
+    taxBreakdown: {
+      priceBasis: "inclusive",
+      lines: [
+        {
+          amount: 2300,
+          netAmount: 2054,
+          taxes: [{ rateId: "standard-ca-on", amount: 246 }],
+          taxAmount: 246,
+          grossAmount: 2300,
+        },
+      ],
+      taxAmount: 246,
+    },
+    adjustmentVersion: expect.any(String),
+  });
+  expect(JSON.stringify(result)).not.toContain("Ontario");
+});
+
+it("requires billing location for billing tax and uses the configured shop base when selected", async () => {
+  await commitDocument("store_settings", "tax-calculation-based-on", {
+    key: "tax_calculation_based_on",
+    valueJson: "billing",
+  });
+  await commitDocument("tax_rate", "standard-ca-base", {
+    name: "Canada Ontario",
+    country: "CA",
+    region: "ON",
+    rateBps: 1200,
+    priority: 1,
+    taxClass: "",
+    shipping: true,
+    published: true,
+  });
+  await commitDocument("tax_rate", "standard-us-ca", {
+    name: "US California",
+    country: "US",
+    region: "CA",
+    rateBps: 500,
+    priority: 1,
+    taxClass: "",
+    shipping: true,
+    published: true,
+  });
+  const resolver = createCmsCheckoutTaxResolver({ resolveShippingAmount: () => 0 });
+  const input = {
+    request: new Request(origin),
+    items: [
+      {
+        variantId: "mug-sand",
+        productId: "mug",
+        quantity: 1,
+        unitAmount: 2300,
+        currency: "USD",
+        lineSubtotal: 2300,
+        taxStatus: "taxable" as const,
+        taxClass: "",
+      },
+    ],
+    currency: "USD",
+    subtotal: 2300,
+    checkoutDestination: { country: "US", region: "CA" },
+    shippingTaxClass: { mode: "none" as const },
+  };
+
+  await expect(resolver(input)).rejects.toMatchObject({
+    code: "CONFLICT",
+    details: { reason: "TAX_BILLING_DESTINATION_REQUIRED" },
+  });
+
+  await commitDocument("store_settings", "tax-calculation-based-on", {
+    key: "tax_calculation_based_on",
+    valueJson: "shipping",
+  });
+  const shippingResult = await resolver({
+    ...input,
+    billingDestination: { country: "CA", region: "ON" },
+  });
+  expect(shippingResult).toMatchObject({
+    taxBreakdown: { lines: [{ taxes: [{ rateId: "standard-us-ca" }] }] },
+  });
+
+  await commitDocument("store_settings", "tax-calculation-based-on", {
+    key: "tax_calculation_based_on",
+    valueJson: "base",
+  });
+  await commitDocument("store_settings", "shop-tax-address", {
+    key: "shop_tax_address",
+    valueJson: '{"country":"CA","region":"ON"}',
+  });
+  const baseResult = await resolver(input);
+  expect(baseResult).toMatchObject({
+    taxBreakdown: { lines: [{ taxes: [{ rateId: "standard-ca-base" }] }] },
+  });
 });
 
 it("aggregates every validated coupon before calculating checkout tax", async () => {
@@ -349,6 +498,43 @@ it("saves the private shopper destination through the same-origin CMS operation"
       headers: { origin: "https://untrusted.example", cookie, "content-type": "application/json" },
     }),
     { country: "GB" },
+  );
+  expect(rejected.status).toBe(403);
+}, 30_000);
+
+it("saves a separate same-origin billing tax location without exposing it in the quote", async () => {
+  const cookie = await createCart();
+  const destination = { country: "CA", region: "ON", postcode: "M5V 2T6", city: "Toronto" };
+  const resolveCheckoutAdjustments = vi.fn(() => ({
+    shipping: 0,
+    discount: 0,
+    tax: 0,
+    adjustmentVersion: "billing-policy-1",
+  }));
+  setCheckoutAdjustmentsResolver(resolveCheckoutAdjustments);
+  const response = await setCheckoutBillingDestination(
+    new Request(origin + "/checkout/billing", {
+      method: "POST",
+      headers: { origin, cookie, "content-type": "application/json" },
+    }),
+    destination,
+  );
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ result: { billingDestination: destination } });
+  const quote = await cmsOperation("tancommerceGetCheckoutQuote", {}, cookie);
+  expect(quote.status).toBe(200);
+  expect(resolveCheckoutAdjustments).toHaveBeenLastCalledWith(
+    expect.objectContaining({ billingDestination: destination }),
+  );
+  expect(JSON.stringify(await quote.json())).not.toContain("Toronto");
+
+  const rejected = await setCheckoutBillingDestination(
+    new Request(origin + "/checkout/billing", {
+      method: "POST",
+      headers: { origin: "https://untrusted.example", cookie, "content-type": "application/json" },
+    }),
+    { country: "US" },
   );
   expect(rejected.status).toBe(403);
 }, 30_000);

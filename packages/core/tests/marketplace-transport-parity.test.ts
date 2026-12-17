@@ -45,6 +45,7 @@ const inputByName = {
   tancommerceGetCart: {},
   tancommerceSetCartItem: { variantId: "sku-a", quantity: 1 },
   tancommerceSetCheckoutDestination: { destination: { country: "US", region: "CA" } },
+  tancommerceSetCheckoutBillingDestination: { destination: { country: "CA", region: "ON" } },
   tancommerceSetCheckoutShippingMethod: { shippingMethodId: "standard" },
   tancommerceApplyCoupon: { code: "SAVE10" },
   tancommerceRemoveCoupon: {},

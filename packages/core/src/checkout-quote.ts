@@ -69,6 +69,7 @@ export const checkoutAdjustmentsSchema = z.object({
 });
 
 const checkoutAdjustmentResolutionSchema = checkoutAdjustmentsSchema.extend({
+  adjustmentVersion: z.string().min(1).optional(),
   freeShippingThreshold: z
     .object({
       displayedSubtotal: z.int().nonnegative().safe(),
@@ -500,6 +501,7 @@ export async function priceCheckoutCart(
         currency,
         subtotal,
         ...(cart.checkoutDestination ? { checkoutDestination: cart.checkoutDestination } : null),
+        ...(cart.billingDestination ? { billingDestination: cart.billingDestination } : null),
         ...(cart.shippingMethodId ? { shippingMethodId: cart.shippingMethodId } : null),
         ...(preselectedMethod ? { shippingMethodTaxStatus: preselectedMethod.taxStatus } : null),
         shippingTaxClass:
@@ -564,7 +566,7 @@ export async function priceCheckoutCart(
       { reason: "MARKETPLACE_INCLUSIVE_TAX_UNSUPPORTED" },
     );
   }
-  const { freeShippingThreshold, ...resolvedAdjustments } = parsed.data;
+  const { freeShippingThreshold, adjustmentVersion, ...resolvedAdjustments } = parsed.data;
   let adjustments = resolvedAdjustments;
   if (coupons.length > 0) {
     if (adjustments.discount !== 0) {
@@ -927,6 +929,7 @@ export async function priceCheckoutCart(
         adjustmentItems,
         adjustments,
         payableAmount,
+        ...(adjustmentVersion ? [adjustmentVersion] : []),
         ...(freeShippingThreshold ? [freeShippingThreshold] : []),
         ...(shippingMethodRevision ? [shippingMethodRevision] : []),
         ...(shippingTaxClassConfiguration ? [shippingTaxClassConfiguration.version] : []),

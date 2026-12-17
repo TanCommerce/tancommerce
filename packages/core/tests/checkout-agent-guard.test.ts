@@ -19,6 +19,7 @@ const operations = [
   ["tancommerceGetCart", {}],
   ["tancommerceSetCartItem", { variantId: "variant", quantity: 1 }],
   ["tancommerceSetCheckoutDestination", { destination: { country: "US" } }],
+  ["tancommerceSetCheckoutBillingDestination", { destination: { country: "US" } }],
   ["tancommerceGetCheckoutQuote", {}],
   [
     "tancommerceConfirmCheckout",

@@ -493,6 +493,16 @@ export {
   STORE_SHIPPING_TAX_CLASS_SETTING_KEY,
 } from "./shipping-tax-class.server.ts";
 export type { StoreShippingTaxClassPolicy } from "./shipping-tax-class.server.ts";
+export {
+  loadStoreCheckoutTaxPolicy,
+  STORE_TAX_CALCULATION_BASED_ON_SETTING_ID,
+  STORE_TAX_CALCULATION_BASED_ON_SETTING_KEY,
+  STORE_SHOP_TAX_ADDRESS_SETTING_ID,
+  STORE_SHOP_TAX_ADDRESS_SETTING_KEY,
+  STORE_PRICES_INCLUDE_TAX_SETTING_ID,
+  STORE_PRICES_INCLUDE_TAX_SETTING_KEY,
+} from "./store-checkout-tax-policy.server.ts";
+export type { StoreCheckoutTaxPolicy } from "./store-checkout-tax-policy.server.ts";
 export type { ShippingZoneCandidate, ShippingZoneDestination } from "./shipping-zones.ts";
 export type { ShippingZoneLocation } from "./shipping-zone-schema.ts";
 export { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
