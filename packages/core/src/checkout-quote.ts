@@ -411,9 +411,10 @@ export async function priceCheckoutCart(
     }
     coupons = await calculateCoupons(
       cart.couponCodes,
-      selections.map(({ item, productCategoryIds, onSale }) => ({
+      selections.map(({ item, productCategoryIds, productBrandIds, onSale }) => ({
         ...item,
         productCategoryIds,
+        productBrandIds,
         onSale,
       })),
       currency,
@@ -932,7 +933,13 @@ export async function priceCheckoutCart(
         shippingMethods,
         unsupportedShippingMethodCount,
         ...(coupons.length > 0
-          ? [coupons, selections.map(({ productCategoryIds }) => productCategoryIds)]
+          ? [
+              coupons,
+              selections.map(({ productCategoryIds, productBrandIds }) => ({
+                productCategoryIds,
+                productBrandIds,
+              })),
+            ]
           : []),
         selections.map(({ inventory }) => inventory === null),
         validationVersions,

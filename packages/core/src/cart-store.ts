@@ -165,6 +165,7 @@ export async function loadCatalogSelection(
   taxProfile: { taxStatus: ProductTaxStatus; taxClass: string };
   inventory: number | null;
   productCategoryIds: Array<string>;
+  productBrandIds: Array<string>;
   requiresShipping: boolean;
   shippingClassId?: string;
   /** Per-item weight in the private store weight unit. Shipped items without a weight use zero. */
@@ -210,7 +211,8 @@ export async function loadCatalogSelection(
     throw new CmsError("There is insufficient stock for that quantity.", "CONFLICT");
   }
   const productCategoryIds = z.array(z.string().min(1)).safeParse(product.doc.categories ?? []);
-  if (!productCategoryIds.success) {
+  const productBrandIds = z.array(z.string().min(1)).safeParse(product.doc.brands ?? []);
+  if (!productCategoryIds.success || !productBrandIds.success) {
     throw new CmsError("Product eligibility could not be read.", "INTERNAL");
   }
   const taxProfile = productTaxProfileSchema.safeParse({
@@ -234,6 +236,7 @@ export async function loadCatalogSelection(
     taxProfile: taxProfile.data,
     inventory: variant.trackInventory ? variant.inventory : null,
     productCategoryIds: [...productCategoryIds.data].sort(),
+    productBrandIds: [...productBrandIds.data].sort(),
     requiresShipping,
     ...(requiresShipping ? { weight } : null),
     ...(requiresShipping && (variantShippingClass.data ?? productShippingClass.data)

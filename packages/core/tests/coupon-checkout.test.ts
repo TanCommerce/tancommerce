@@ -37,6 +37,8 @@ async function createCoupon(
     excludedProductIds?: Array<string>;
     includedCategoryIds?: Array<string>;
     excludedCategoryIds?: Array<string>;
+    includedBrandIds?: Array<string>;
+    excludedBrandIds?: Array<string>;
     allowedBillingEmails?: Array<string>;
     minimumSpendAmount?: number;
     maximumSpendAmount?: number;
@@ -831,6 +833,203 @@ it("rechecks sale-item coupon eligibility when a scheduled sale begins before ch
   expect(await endedSaleQuote.json()).toMatchObject({
     result: { adjustments: { discount: 300 } },
   });
+}, 30_000);
+
+it("applies WooCommerce brand inclusion and exclusion to eligible product lines", async () => {
+  await commitDocument("product_brand", "brand-a", {
+    name: "Brand A",
+    slug: "brand-a",
+    published: true,
+  });
+  await commitDocument("product_brand", "brand-b", {
+    name: "Brand B",
+    slug: "brand-b",
+    published: true,
+  });
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    brands: ["brand-a"],
+    published: true,
+  });
+  await commitDocument("product", "plate", {
+    title: "Plate",
+    brands: ["brand-b"],
+    published: true,
+  });
+  await writeVariant("brand-a-variant", { product: "mug", priceCents: 5000, inventory: 10 });
+  await writeVariant("brand-b-variant", { product: "plate", priceCents: 2000, inventory: 10 });
+  await setItem(owner, "brand-a-variant", 1);
+  await setItem(owner, "brand-b-variant", 1);
+  await createCoupon("brand-line-coupon", {
+    code: "BRAND-LINE",
+    discountType: "percent",
+    amount: 1000,
+    includedBrandIds: ["brand-a"],
+    excludedBrandIds: ["brand-b"],
+  });
+
+  const publicProduct = await getAs(publicContext(), {
+    collection: "product",
+    id: "mug",
+    populate: false,
+  });
+  expect(publicProduct?.doc).not.toHaveProperty("brands");
+  expect(
+    await listAs(publicContext(), { collection: "product_brand", populate: false }),
+  ).toMatchObject({
+    items: [expect.objectContaining({ id: "brand-a" }), expect.objectContaining({ id: "brand-b" })],
+  });
+  expect(await listAs(publicContext(), { collection: "coupon", populate: false })).toMatchObject({
+    items: [],
+  });
+
+  await applyCoupon("BRAND-LINE");
+  const quote = await readCouponDiscountQuote();
+  expect(quote.adjustments.discount).toBe(500);
+  expect(quote.coupon.lineDiscounts).toEqual([
+    { variantId: "brand-a-variant", amount: 500 },
+    { variantId: "brand-b-variant", amount: 0 },
+  ]);
+}, 30_000);
+
+it("rejects excluded-brand fixed-cart and all-excluded product coupons", async () => {
+  await commitDocument("product_brand", "brand-a", {
+    name: "Brand A",
+    slug: "brand-a",
+    published: true,
+  });
+  await commitDocument("product_brand", "brand-b", {
+    name: "Brand B",
+    slug: "brand-b",
+    published: true,
+  });
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    brands: ["brand-a"],
+    published: true,
+  });
+  await commitDocument("product", "plate", {
+    title: "Plate",
+    brands: ["brand-b"],
+    published: true,
+  });
+  await writeVariant("brand-a-variant", { product: "mug", priceCents: 5000, inventory: 10 });
+  await writeVariant("brand-b-variant", { product: "plate", priceCents: 2000, inventory: 10 });
+  await setItem(owner, "brand-a-variant", 1);
+  await setItem(owner, "brand-b-variant", 1);
+  await createCoupon("brand-fixed-cart", {
+    code: "BRAND-FIXED-CART",
+    discountType: "fixed_cart",
+    amount: 500,
+    currency: "USD",
+    excludedBrandIds: ["brand-b"],
+  });
+  const fixedCart = await op("tancommerceApplyCoupon", {
+    token: owner,
+    method: "POST",
+    input: { code: "BRAND-FIXED-CART" },
+  });
+  expect(fixedCart.status).toBe(409);
+  expect(await (await checkoutQuote(owner)).json()).not.toMatchObject({
+    result: { coupon: { code: "BRAND-FIXED-CART" } },
+  });
+
+  await setItem(owner, "brand-a-variant", 0);
+  await createCoupon("brand-all-excluded", {
+    code: "BRAND-ALL-EXCLUDED",
+    discountType: "percent",
+    amount: 1000,
+    excludedBrandIds: ["brand-b"],
+  });
+  const allExcluded = await op("tancommerceApplyCoupon", {
+    token: owner,
+    method: "POST",
+    input: { code: "BRAND-ALL-EXCLUDED" },
+  });
+  expect(allExcluded.status).toBe(409);
+}, 30_000);
+
+it("validates included brands before distributing a fixed-cart coupon across all cart lines", async () => {
+  await commitDocument("product_brand", "brand-a", {
+    name: "Brand A",
+    slug: "brand-a",
+    published: true,
+  });
+  await commitDocument("product_brand", "brand-b", {
+    name: "Brand B",
+    slug: "brand-b",
+    published: true,
+  });
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    brands: ["brand-a"],
+    published: true,
+  });
+  await commitDocument("product", "plate", {
+    title: "Plate",
+    brands: ["brand-b"],
+    published: true,
+  });
+  await writeVariant("brand-a-variant", { product: "mug", priceCents: 5000, inventory: 10 });
+  await writeVariant("brand-b-variant", { product: "plate", priceCents: 2000, inventory: 10 });
+  await setItem(owner, "brand-a-variant", 1);
+  await setItem(owner, "brand-b-variant", 1);
+  await createCoupon("brand-fixed-cart-inclusion", {
+    code: "BRAND-FIXED-CART-INCLUSION",
+    discountType: "fixed_cart",
+    amount: 700,
+    currency: "USD",
+    includedBrandIds: ["brand-a"],
+  });
+
+  await applyCoupon("BRAND-FIXED-CART-INCLUSION");
+  const quote = await readCouponDiscountQuote();
+  expect(quote.adjustments.discount).toBe(700);
+  expect(quote.coupon.lineDiscounts).toEqual([
+    { variantId: "brand-a-variant", amount: 350 },
+    { variantId: "brand-b-variant", amount: 350 },
+  ]);
+}, 30_000);
+
+it("invalidates a reviewed quote after product brand eligibility changes", async () => {
+  await commitDocument("product_brand", "brand-a", {
+    name: "Brand A",
+    slug: "brand-a",
+    published: true,
+  });
+  await commitDocument("product_brand", "brand-c", {
+    name: "Brand C",
+    slug: "brand-c",
+    published: true,
+  });
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    brands: ["brand-a"],
+    published: true,
+  });
+  await writeVariant("brand-reviewed-variant", {
+    product: "mug",
+    priceCents: 5000,
+    inventory: 10,
+  });
+  await setItem(owner, "brand-reviewed-variant", 1);
+  await createCoupon("brand-reviewed-coupon", {
+    code: "BRAND-REVIEWED",
+    discountType: "percent",
+    amount: 1000,
+    includedBrandIds: ["brand-a", "brand-c"],
+  });
+  await applyCoupon("BRAND-REVIEWED");
+  const reviewedVersion = await getQuoteVersion(owner);
+
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    brands: ["brand-c"],
+    published: true,
+  });
+  const staleConfirmation = await confirm(owner, reviewedVersion, randomUUID());
+  expect(staleConfirmation.status).toBe(409);
+  expect((await checkoutQuote(owner)).status).toBe(200);
 }, 30_000);
 
 it("distributes percentage rounding remainder in WooCommerce cart-item order", async () => {
