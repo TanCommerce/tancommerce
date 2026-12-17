@@ -1,9 +1,13 @@
 import { expect, it, vi } from "vite-plus/test";
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
-import { commitDocument } from "@tanstack/cms-core/server";
+import { commitDocument, getStorage } from "@tanstack/cms-core/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { calculateCheckoutTax } from "tancommerce";
+import {
+  calculateCheckoutTax,
+  loadPublishedTaxClassSlugs,
+  loadPublishedTaxRateCandidates,
+} from "tancommerce";
 import type { TanCommerceOptions } from "tancommerce";
 import {
   addToCart,
@@ -56,6 +60,164 @@ it("passes a host checkout tax resolver into the storefront CMS quote", async ()
       payableAmount: 2530,
     },
   });
+});
+
+it("calculates taxable shipping from published CMS rates through the starter host", async () => {
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    taxClass: "reduced-rate",
+    published: true,
+  });
+  await commitDocument("tax_class", "reduced-rate", {
+    name: "Reduced rate",
+    slug: "reduced-rate",
+    order: 0,
+    published: true,
+  });
+  await commitDocument("tax_rate", "standard-ca", {
+    name: "California standard",
+    country: "US",
+    region: "CA",
+    rateBps: 1000,
+    priority: 1,
+    taxClass: "",
+    shipping: true,
+    published: true,
+  });
+  await commitDocument("tax_rate", "reduced-ca", {
+    name: "California reduced",
+    country: "US",
+    region: "CA",
+    rateBps: 500,
+    priority: 1,
+    taxClass: "reduced-rate",
+    shipping: true,
+    published: true,
+  });
+  await commitDocument("shipping_zone", "united-states", {
+    name: "United States",
+    order: 0,
+    locations: [{ type: "country", countryCode: "US" }],
+    postcodes: [],
+    published: false,
+  });
+  await commitDocument("shipping_method", "ground", {
+    name: "Ground delivery",
+    zone: "united-states",
+    type: "flat",
+    taxStatus: "taxable",
+    flatRateAmountMinor: 500,
+    flatRateCurrency: "USD",
+    enabled: true,
+    published: false,
+  });
+
+  const resolver = vi.fn(
+    async ({
+      items,
+      coupon,
+      checkoutDestination,
+      shippingMethodId,
+      shippingMethodTaxStatus,
+      shippingTaxClass,
+    }: Parameters<
+      NonNullable<NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveAdjustments"]>
+    >[0]) => {
+      if (!checkoutDestination) {
+        return null;
+      }
+
+      const method = shippingMethodId
+        ? await (await getStorage()).getDocument("shipping_method", shippingMethodId)
+        : null;
+      if (shippingMethodId && (!method || method.deletedAt)) {
+        return null;
+      }
+      const shipping = method
+        ? z.object({ flatRateAmountMinor: z.int().nonnegative().safe() }).parse(method.doc)
+            .flatRateAmountMinor
+        : 0;
+      const taxBreakdown = calculateCheckoutTax({
+        items,
+        ...(coupon ? { coupon } : null),
+        taxClassSlugs: [...(await loadPublishedTaxClassSlugs())],
+        rates: await loadPublishedTaxRateCandidates(),
+        destination: checkoutDestination,
+        priceBasis: "exclusive",
+        shipping: {
+          amount: shipping,
+          taxClass: shippingMethodTaxStatus === "none" ? { mode: "none" } : shippingTaxClass,
+        },
+      });
+
+      return {
+        shipping,
+        discount: 0,
+        tax: taxBreakdown.taxAmount,
+        taxBreakdown,
+        ...(shippingMethodId ? { shippingMethodId } : null),
+      };
+    },
+  );
+  setCheckoutAdjustmentsResolver(resolver);
+
+  const cookie = await createCart();
+  const destination = { country: "US", region: "CA" };
+  const destinationResponse = await setCheckoutDestination(
+    new Request(origin + "/checkout/destination", {
+      method: "POST",
+      headers: { origin, cookie, "content-type": "application/json" },
+    }),
+    destination,
+  );
+  expect(destinationResponse.status).toBe(200);
+
+  const selectionResponse = await setCheckoutShippingMethod(
+    new Request(origin + "/checkout/shipping", {
+      method: "POST",
+      headers: { origin, cookie, "content-type": "application/json" },
+    }),
+    "ground",
+  );
+  expect(selectionResponse.status).toBe(200);
+
+  const quote = await cmsOperation("tancommerceGetCheckoutQuote", {}, cookie);
+  expect(quote.status).toBe(200);
+  expect(await quote.json()).toMatchObject({
+    result: {
+      adjustments: {
+        shipping: 500,
+        tax: 140,
+        taxBreakdown: {
+          lines: [
+            {
+              variantId: "sand",
+              taxClass: "reduced-rate",
+              amount: 2300,
+              taxAmount: 115,
+              taxes: [{ rateId: "reduced-ca", amount: 115 }],
+            },
+          ],
+          shipping: {
+            taxClass: "reduced-rate",
+            amount: 500,
+            taxAmount: 25,
+            taxes: [{ rateId: "reduced-ca", amount: 25 }],
+          },
+          taxAmount: 140,
+        },
+      },
+      payableAmount: 2940,
+    },
+  });
+  expect(resolver).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      checkoutDestination: destination,
+      shippingMethodId: "ground",
+      shippingMethodTaxStatus: "taxable",
+      shippingTaxClass: { mode: "inherit", classOrder: ["reduced-rate"] },
+    }),
+  );
 });
 
 it("fails closed when the host checkout adjustment resolver is unavailable", async () => {
