@@ -446,7 +446,13 @@ export function checkoutEvent(
 
 export function writeVariant(
   id: string,
-  overrides: Partial<typeof variant> & { shippingClass?: string } = {},
+  overrides: Partial<typeof variant> & {
+    shippingClass?: string;
+    salePriceEnabled?: boolean;
+    salePriceCents?: string;
+    saleStartsOn?: string;
+    saleEndsOn?: string;
+  } = {},
 ) {
   return commitDocument("product_variant", id, { ...variant, sku: id.toUpperCase(), ...overrides });
 }

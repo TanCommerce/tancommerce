@@ -688,6 +688,14 @@ export const couponCollection = defineCollection({
       access: staffOnlyFieldAccess,
     },
     {
+      name: "excludeSaleItems",
+      label: "Exclude Sale Items",
+      description: "Reject this coupon when the cart contains any item with an active sale price.",
+      type: "boolean",
+      defaultValue: false,
+      access: staffOnlyFieldAccess,
+    },
+    {
       name: "allowedBillingEmails",
       label: "Allowed Billing Emails",
       description: "A coupon can be used only with a matching checkout email. Use * as a wildcard.",

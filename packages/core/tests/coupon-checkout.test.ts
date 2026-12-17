@@ -45,6 +45,7 @@ async function createCoupon(
     limitUsageToItems?: number;
     individualUse?: boolean;
     freeShipping?: boolean;
+    excludeSaleItems?: boolean;
   },
 ) {
   const { allowedBillingEmails, ...coupon } = input;
@@ -715,6 +716,121 @@ it("applies a private percentage coupon from server-owned rules to the reviewed 
     .object({ result: z.record(z.string(), z.unknown()) })
     .parse(await (await op("tancommerceGetCart", { token: otherShopper })).json());
   expect(otherCart.result).not.toHaveProperty("couponCode");
+}, 30_000);
+
+it("defaults sale-item exclusion off for legacy coupons and applies discounts to the active sale price", async () => {
+  await writeVariant("sale-item", {
+    priceCents: 3000,
+    salePriceEnabled: true,
+    salePriceCents: "2000",
+    inventory: 10,
+  });
+  await setItem(owner, "sale-item", 1);
+  await createCoupon("legacy-sale-coupon", {
+    code: "LEGACY-SALE",
+    discountType: "percent",
+    amount: 1000,
+  });
+
+  await applyCoupon("LEGACY-SALE");
+  const quote = await readCouponDiscountQuote();
+  expect(quote.adjustments.discount).toBe(200);
+  expect(quote.coupon.lineDiscounts).toEqual([{ variantId: "sale-item", amount: 200 }]);
+}, 30_000);
+
+it("rejects every coupon type when any server-priced cart line is on sale", async () => {
+  await writeVariant("sale-item", {
+    priceCents: 3000,
+    salePriceEnabled: true,
+    salePriceCents: "2000",
+    inventory: 10,
+  });
+  await writeVariant("regular-item", { priceCents: 1500, inventory: 10 });
+  await setItem(owner, "sale-item", 1);
+  await setItem(owner, "regular-item", 1);
+
+  const couponTypes = [
+    { id: "sale-percent", discountType: "percent" as const, amount: 1000 },
+    {
+      id: "sale-fixed-product",
+      discountType: "fixed_product" as const,
+      amount: 100,
+      currency: "USD",
+    },
+    {
+      id: "sale-fixed-cart",
+      discountType: "fixed_cart" as const,
+      amount: 100,
+      currency: "USD",
+    },
+  ];
+
+  for (const { id, ...rule } of couponTypes) {
+    const code = id.toUpperCase();
+    await createCoupon(id, { code, ...rule, excludeSaleItems: true });
+    const response = await op("tancommerceApplyCoupon", {
+      token: owner,
+      method: "POST",
+      input: { code },
+    });
+    expect(response.status).toBe(409);
+    expect(
+      z.object({ error: z.object({ message: z.string() }) }).parse(await response.json()).error
+        .message,
+    ).toBe("This coupon could not be applied to your cart.");
+    expect(await (await op("tancommerceGetCart", { token: owner })).json()).not.toMatchObject({
+      result: { couponCode: code },
+    });
+  }
+
+  const forgedSaleStatus = await op("tancommerceApplyCoupon", {
+    token: owner,
+    method: "POST",
+    input: { code: "SALE-PERCENT", onSale: false },
+  });
+  expect(forgedSaleStatus.status).toBe(400);
+  await setItem(owner, "regular-item", 0);
+  const allSaleItems = await op("tancommerceApplyCoupon", {
+    token: owner,
+    method: "POST",
+    input: { code: "SALE-PERCENT" },
+  });
+  expect(allSaleItems.status).toBe(409);
+  expect((await checkoutQuote(owner)).status).toBe(200);
+}, 30_000);
+
+it("rechecks sale-item coupon eligibility when a scheduled sale begins before checkout", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-17T23:59:59.999Z"));
+  await writeVariant("scheduled-sale-item", {
+    priceCents: 3000,
+    salePriceEnabled: true,
+    salePriceCents: "2000",
+    saleStartsOn: "2026-12-18",
+    saleEndsOn: "2026-12-18",
+    inventory: 10,
+  });
+  await setItem(owner, "scheduled-sale-item", 1);
+  await createCoupon("scheduled-sale-exclusion", {
+    code: "NO-SCHEDULED-SALE",
+    discountType: "percent",
+    amount: 1000,
+    excludeSaleItems: true,
+  });
+  await applyCoupon("NO-SCHEDULED-SALE");
+  const reviewedVersion = await getQuoteVersion(owner);
+
+  vi.setSystemTime(new Date("2026-12-18T00:00:00.000Z"));
+  const staleConfirmation = await confirm(owner, reviewedVersion, randomUUID());
+  expect(staleConfirmation.status).toBe(409);
+  expect((await checkoutQuote(owner)).status).toBe(409);
+
+  vi.setSystemTime(new Date("2026-12-19T00:00:00.000Z"));
+  const endedSaleQuote = await checkoutQuote(owner);
+  expect(endedSaleQuote.status).toBe(200);
+  expect(await endedSaleQuote.json()).toMatchObject({
+    result: { adjustments: { discount: 300 } },
+  });
 }, 30_000);
 
 it("distributes percentage rounding remainder in WooCommerce cart-item order", async () => {
