@@ -89,10 +89,17 @@ shopper and the host's current exemption evidence. A shopper-supplied field is n
 With no callback the checkout remains taxable. A callback failure or non-boolean result fails
 closed. The decision is re-resolved for checkout confirmation and changes invalidate the reviewed
 quote. Inclusive taxable prices require the configured shop tax address so the helper can remove
-the included base tax. Coupon combinations with tax-exempt inclusive prices currently return an
-explicit unsupported result. Customer exemption is host-owned because TanStack CMS treats store
+the included base tax. Use the paired resolver below for inclusive tax-exempt coupon pricing.
+Customer exemption is host-owned because TanStack CMS treats store
 customers as host actors with sessions separate from CMS staff, as described in its pinned
 [actor model](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/actors.md).
+
+For coupon checkouts with tax-exempt inclusive prices, use `createCmsCheckoutTaxResolvers` and pass
+both callbacks through `resolveCheckoutCouponPricing` and `resolveCheckoutAdjustments`. This pair
+removes the matched base tax before coupon eligibility, minimum-spend checks, and allocation. Coupon
+application and quote generation both recalculate the trusted basis. Confirmation rejects a changed
+tax decision or price basis. Hosts that provide only `resolveAdjustments` receive the explicit
+`TAX_EXEMPT_COUPON_PRICING_REQUIRED` failure for this combination.
 
 The resolver runs for checkout quotes and confirmations across configured payment providers. For
 an owner-selected method it also receives the method's server-loaded `shippingMethodTaxStatus`

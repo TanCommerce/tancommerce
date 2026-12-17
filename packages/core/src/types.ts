@@ -89,6 +89,28 @@ export type CheckoutAdjustmentItem = CartItem & {
   weightUnit?: StoreWeightUnit;
 };
 
+/** Trusted per-line prices used only as the basis for validating checkout coupons. */
+export type CheckoutCouponPricingResolution = {
+  lineSubtotals: ReadonlyArray<{ variantId: string; lineSubtotal: number }>;
+  /** Binds coupon pricing to the host policy used to derive these amounts. */
+  version: string;
+};
+
+export type CheckoutCouponPricingInput = {
+  request: Request;
+  items: ReadonlyArray<Readonly<CheckoutAdjustmentItem>>;
+  currency: string;
+  subtotal: number;
+  shippingTaxClass: CheckoutShippingTaxClass;
+  shippingMethodId?: string;
+  checkoutDestination?: Readonly<CheckoutDestination>;
+  billingDestination?: Readonly<CheckoutDestination>;
+};
+
+export type CheckoutCouponPricingResolver = (
+  input: CheckoutCouponPricingInput,
+) => CheckoutCouponPricingResolution | null | Promise<CheckoutCouponPricingResolution | null>;
+
 import type { createTancommerceDefinition } from "./plugin/definition.ts";
 import type { CmsSession } from "@tanstack/cms-core";
 import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
@@ -420,6 +442,8 @@ export type MarketplaceOnboardingConfig = {
 export type StripeCheckoutOptions = {
   successUrl: string;
   cancelUrl: string;
+  /** Resolve trusted line amounts before the core validates coupon eligibility and allocation. */
+  resolveCouponPricing?: CheckoutCouponPricingResolver;
   /** Return null when a configured adjustment or selected shipping method is unavailable. */
   resolveAdjustments?: (input: {
     request: Request;
@@ -440,6 +464,8 @@ export type StripeCheckoutOptions = {
     coupon?: Readonly<CheckoutCoupon>;
     /** All validated coupons in their cart application order. */
     coupons?: ReadonlyArray<Readonly<CheckoutCoupon>>;
+    /** Trusted pricing basis returned by `resolveCouponPricing`. */
+    couponPricing?: Readonly<CheckoutCouponPricingResolution>;
   }) => CheckoutAdjustmentResolution | null | Promise<CheckoutAdjustmentResolution | null>;
 };
 

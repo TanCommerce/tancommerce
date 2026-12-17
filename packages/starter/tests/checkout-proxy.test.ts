@@ -6,7 +6,10 @@ import { z } from "zod";
 import { calculateCheckoutTax } from "tancommerce";
 import { readCatalog } from "tancommerce/catalog";
 import type { TanCommerceOptions } from "tancommerce";
-import { createCmsCheckoutTaxResolver } from "../src/checkout-server.ts";
+import {
+  createCmsCheckoutTaxResolver,
+  createCmsCheckoutTaxResolvers,
+} from "../src/checkout-server.ts";
 import { loadCatalogTaxPricePresentation } from "../src/catalog-tax-display.server.ts";
 import { loadCheckoutTaxPresentation } from "../src/checkout-tax-display.server.ts";
 import {
@@ -21,6 +24,7 @@ import {
   context,
   origin,
   setCheckoutAdjustmentsResolver,
+  setCheckoutCouponPricingResolver,
 } from "./checkout-host-fixture.ts";
 
 it("returns unavailable before resolving shipping when there is no trusted destination", async () => {
@@ -460,7 +464,7 @@ it("uses host-verified tax exemption instead of a shopper-supplied claim", async
     }),
   ).rejects.toMatchObject({
     code: "CONFLICT",
-    details: { reason: "TAX_EXEMPT_COUPON_UNSUPPORTED" },
+    details: { reason: "TAX_EXEMPT_COUPON_PRICING_REQUIRED" },
   });
 
   const unresolvedOptions: Parameters<typeof createCmsCheckoutTaxResolver>[0] = {
@@ -475,6 +479,151 @@ it("uses host-verified tax exemption instead of a shopper-supplied claim", async
     details: { reason: "TAX_EXEMPTION_UNAVAILABLE" },
   });
 });
+
+it("validates and applies coupons to the tax-adjusted amount for an exempt inclusive price", async () => {
+  await commitDocument("store_settings", "prices-include-tax", {
+    key: "prices_include_tax",
+    valueJson: "yes",
+  });
+  await commitDocument("store_settings", "shop-tax-address", {
+    key: "shop_tax_address",
+    valueJson: '{"country":"GB"}',
+  });
+  await commitDocument("tax_rate", "uk-standard", {
+    name: "United Kingdom standard",
+    country: "GB",
+    rateBps: 2000,
+    priority: 1,
+    taxClass: "",
+    shipping: true,
+    published: true,
+  });
+  await commitDocument("product_variant", "sand", {
+    product: "mug",
+    priceCents: 2400,
+    currency: "USD",
+    inventory: 1,
+    sku: "SAND",
+    published: true,
+  });
+  await commitDocument("coupon", "exempt-ten-percent", {
+    code: "EXEMPT10",
+    status: "active",
+    discountType: "percent",
+    amount: 1000,
+    published: false,
+  });
+
+  const taxResolvers = createCmsCheckoutTaxResolvers({
+    resolveDestination: () => ({ country: "GB" }),
+    priceBasis: "inclusive",
+    resolveTaxExempt: () => true,
+    resolveShippingAmount: () => 0,
+  });
+  setCheckoutCouponPricingResolver(taxResolvers.resolveCouponPricing);
+  setCheckoutAdjustmentsResolver(taxResolvers.resolveAdjustments);
+
+  const cookie = await createCart();
+  const applied = await cmsOperation(
+    "tancommerceApplyCoupon",
+    { code: "EXEMPT10" },
+    cookie,
+    "POST",
+  );
+  expect(applied.status).toBe(200);
+
+  const response = await cmsOperation("tancommerceGetCheckoutQuote", {}, cookie);
+  const quoteResponse: unknown = await response.json();
+  expect(response.status, JSON.stringify(quoteResponse)).toBe(200);
+  expect(quoteResponse).toMatchObject({
+    result: {
+      subtotal: 2400,
+      adjustments: {
+        discount: 200,
+        tax: 0,
+        taxBreakdown: {
+          priceBasis: "inclusive",
+          lines: [
+            {
+              variantId: "sand",
+              amount: 2200,
+              baseTaxAmount: 400,
+              netAmount: 1800,
+              taxAmount: 0,
+              grossAmount: 1800,
+            },
+          ],
+        },
+      },
+      payableAmount: 1800,
+      coupon: {
+        discount: 200,
+        lineDiscounts: [{ variantId: "sand", amount: 200 }],
+      },
+    },
+  });
+}, 30_000);
+
+it("rejects a coupon quote when host tax exemption changes during pricing", async () => {
+  await commitDocument("store_settings", "prices-include-tax", {
+    key: "prices_include_tax",
+    valueJson: "yes",
+  });
+  await commitDocument("store_settings", "shop-tax-address", {
+    key: "shop_tax_address",
+    valueJson: '{"country":"GB"}',
+  });
+  await commitDocument("tax_rate", "uk-standard", {
+    name: "United Kingdom standard",
+    country: "GB",
+    rateBps: 2000,
+    priority: 1,
+    taxClass: "",
+    shipping: true,
+    published: true,
+  });
+  await commitDocument("product_variant", "sand", {
+    product: "mug",
+    priceCents: 2400,
+    currency: "USD",
+    inventory: 1,
+    sku: "SAND",
+    published: true,
+  });
+  await commitDocument("coupon", "exempt-ten-percent", {
+    code: "EXEMPT10",
+    status: "active",
+    discountType: "percent",
+    amount: 1000,
+    published: false,
+  });
+
+  let exemptionResolution = 0;
+  const taxResolvers = createCmsCheckoutTaxResolvers({
+    resolveDestination: () => ({ country: "GB" }),
+    priceBasis: "inclusive",
+    resolveTaxExempt: () => exemptionResolution++ >= 2,
+    resolveShippingAmount: () => 0,
+  });
+  setCheckoutCouponPricingResolver(taxResolvers.resolveCouponPricing);
+  setCheckoutAdjustmentsResolver(taxResolvers.resolveAdjustments);
+
+  const cookie = await createCart();
+  const applied = await cmsOperation(
+    "tancommerceApplyCoupon",
+    { code: "EXEMPT10" },
+    cookie,
+    "POST",
+  );
+  expect(applied.status).toBe(200);
+
+  const response = await cmsOperation("tancommerceGetCheckoutQuote", {}, cookie);
+  const responseBody: unknown = await response.json();
+  expect(response.status, JSON.stringify(responseBody)).toBe(409);
+  expect(responseBody).toMatchObject({
+    error: { details: { reason: "COUPON_PRICING_CHANGED" } },
+  });
+}, 30_000);
 
 it("rejects the reviewed quote when the host-verified exemption changes", async () => {
   await commitDocument("store_settings", "prices-include-tax", {

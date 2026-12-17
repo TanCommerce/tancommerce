@@ -9,7 +9,12 @@ import {
   shippingClassCollection,
   shippingMethodCollection,
 } from "./collections/index.ts";
-import type { CheckoutQuote, MarketplaceCheckoutConfig, StripeCheckoutOptions } from "./types.ts";
+import type {
+  CheckoutCouponPricingResolution,
+  CheckoutQuote,
+  MarketplaceCheckoutConfig,
+  StripeCheckoutOptions,
+} from "./types.ts";
 import type { CommerceValidationExtension } from "./types.ts";
 import { validateCommerce } from "./validation.ts";
 import { createMarketplaceAllocation } from "./marketplace-allocation.ts";
@@ -59,6 +64,12 @@ const checkoutTaxBreakdownSchema = z.strictObject({
   lines: z.array(checkoutTaxLineSchema),
   shipping: checkoutShippingTaxSchema,
   taxAmount: safeMinorAmountSchema,
+});
+const checkoutCouponPricingResolutionSchema = z.strictObject({
+  lineSubtotals: z.array(
+    z.strictObject({ variantId: z.string().min(1), lineSubtotal: safeMinorAmountSchema }),
+  ),
+  version: z.string().min(1).max(512),
 });
 
 export const checkoutAdjustmentsSchema = z.object({
@@ -164,6 +175,7 @@ async function assertKnownShippingClasses(storage: StorageOps, shippingClassIds:
 
 export type CheckoutPricing = {
   request: Request;
+  resolveCouponPricing?: StripeCheckoutOptions["resolveCouponPricing"];
   resolveAdjustments?: StripeCheckoutOptions["resolveAdjustments"];
   validationExtensions?: Array<CommerceValidationExtension>;
   marketplace?: MarketplaceCheckoutConfig;
@@ -340,7 +352,14 @@ export async function priceCheckoutCart(
   name: string,
   owner: string,
   cart: Awaited<ReturnType<typeof readOwnedCart>>,
-  { request, resolveAdjustments, validationExtensions, marketplace, transaction }: CheckoutPricing,
+  {
+    request,
+    resolveCouponPricing,
+    resolveAdjustments,
+    validationExtensions,
+    marketplace,
+    transaction,
+  }: CheckoutPricing,
 ): Promise<{
   quote: CheckoutQuote;
   inventory: Map<string, number | null>;
@@ -419,6 +438,10 @@ export async function priceCheckoutCart(
   }
 
   let coupons: Array<Awaited<ReturnType<typeof calculateCoupons>>[number]> = [];
+  let couponPricing: CheckoutCouponPricingResolution | undefined;
+  const couponLineSubtotals = new Map(
+    items.map(({ variantId, lineSubtotal }) => [variantId, lineSubtotal]),
+  );
   if (cart.couponCodes.length > 0) {
     if (marketplace) {
       throw new CmsError(
@@ -427,10 +450,49 @@ export async function priceCheckoutCart(
         { reason: "COUPON_MARKETPLACE_UNSUPPORTED" },
       );
     }
+    if (resolveCouponPricing) {
+      const resolvedPricing = await resolveCouponPricing({
+        request,
+        items: adjustmentItems.map((item) => ({ ...item })),
+        currency,
+        subtotal,
+        shippingTaxClass:
+          shippingTaxClassConfiguration?.policy ??
+          ({ mode: "inherit", classOrder: [] } satisfies CheckoutShippingTaxClass),
+        ...(cart.shippingMethodId ? { shippingMethodId: cart.shippingMethodId } : null),
+        ...(cart.checkoutDestination ? { checkoutDestination: cart.checkoutDestination } : null),
+        ...(cart.billingDestination ? { billingDestination: cart.billingDestination } : null),
+      });
+      const parsedPricing = checkoutCouponPricingResolutionSchema.safeParse(resolvedPricing);
+      const pricedLines = new Map(
+        parsedPricing.success
+          ? parsedPricing.data.lineSubtotals.map((line) => [line.variantId, line.lineSubtotal])
+          : [],
+      );
+      if (
+        !parsedPricing.success ||
+        pricedLines.size !== parsedPricing.data.lineSubtotals.length ||
+        pricedLines.size !== items.length ||
+        items.some((item) => {
+          const amount = pricedLines.get(item.variantId);
+          return amount === undefined || amount > item.lineSubtotal;
+        })
+      ) {
+        throw new CmsError("Checkout coupon pricing is unavailable.", "CONFLICT", {
+          reason: "COUPON_PRICING_UNAVAILABLE",
+        });
+      }
+      couponPricing = parsedPricing.data;
+      couponLineSubtotals.clear();
+      for (const line of couponPricing.lineSubtotals) {
+        couponLineSubtotals.set(line.variantId, line.lineSubtotal);
+      }
+    }
     coupons = await calculateCoupons(
       cart.couponCodes,
       selections.map(({ item, productCategoryIds, productBrandIds, onSale }) => ({
         ...item,
+        lineSubtotal: couponLineSubtotals.get(item.variantId) ?? item.unitAmount * item.quantity,
         productCategoryIds,
         productBrandIds,
         onSale,
@@ -473,7 +535,7 @@ export async function priceCheckoutCart(
               ...(shippingClassId ? { shippingClassId } : null),
               quantity: item.quantity,
               lineSubtotal:
-                item.unitAmount * item.quantity -
+                (couponLineSubtotals.get(item.variantId) ?? item.unitAmount * item.quantity) -
                 (couponDiscountByVariant.get(item.variantId) ?? 0),
               ...(weight !== undefined ? { weight } : null),
             },
@@ -526,6 +588,7 @@ export async function priceCheckoutCart(
           ({ mode: "inherit", classOrder: [] } satisfies CheckoutShippingTaxClass),
         ...(coupons.length === 1 ? { coupon: coupons[0] } : null),
         ...(coupons.length > 0 ? { coupons } : null),
+        ...(couponPricing ? { couponPricing } : null),
       })
     : {
         shipping: 0,
@@ -954,6 +1017,7 @@ export async function priceCheckoutCart(
         ...(shippingTaxClassConfiguration ? [shippingTaxClassConfiguration.version] : []),
         shippingMethods,
         unsupportedShippingMethodCount,
+        ...(couponPricing ? [couponPricing.version] : []),
         ...(coupons.length > 0
           ? [
               coupons,

@@ -71,17 +71,26 @@ export const providerConnectionCheck = vi.fn(async () => ({ status: "authenticat
 type ResolveCheckoutAdjustments = NonNullable<
   NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveAdjustments"]
 >;
+type ResolveCheckoutCouponPricing = NonNullable<
+  NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveCouponPricing"]
+>;
 let checkoutAdjustmentsResolver: ResolveCheckoutAdjustments | undefined;
+let checkoutCouponPricingResolver: ResolveCheckoutCouponPricing | undefined;
 let dataDir: string | undefined;
 
 export function setCheckoutAdjustmentsResolver(resolver?: ResolveCheckoutAdjustments) {
   checkoutAdjustmentsResolver = resolver;
 }
 
+export function setCheckoutCouponPricingResolver(resolver?: ResolveCheckoutCouponPricing) {
+  checkoutCouponPricingResolver = resolver;
+}
+
 beforeEach(async () => {
   vi.stubEnv("TANCOMMERCE_SITE_ORIGIN", origin);
   vi.stubEnv("TANCOMMERCE_SHOPPER_SECRET", "testing-only-storefront-cookie-signing-key");
   checkoutAdjustmentsResolver = undefined;
+  checkoutCouponPricingResolver = undefined;
   dataDir = await mkdtemp(join(tmpdir(), "tancommerce-starter-checkout-"));
   createStorefrontCms({
     dataDir,
@@ -92,6 +101,16 @@ beforeEach(async () => {
       checkoutAdjustmentsResolver
         ? checkoutAdjustmentsResolver(input)
         : { shipping: 0, discount: 0, tax: 0 },
+    resolveCheckoutCouponPricing: (input) =>
+      checkoutCouponPricingResolver
+        ? checkoutCouponPricingResolver(input)
+        : {
+            lineSubtotals: input.items.map(({ variantId, lineSubtotal }) => ({
+              variantId,
+              lineSubtotal,
+            })),
+            version: "fixture-unadjusted-price-basis",
+          },
     providerConnectionChecks: {
       checks: [
         {
