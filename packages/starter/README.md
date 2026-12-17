@@ -102,12 +102,17 @@ rate administration, carrier quotes, shipping-class cost formulas, or tax settin
 flat rate. Hosts can build richer rate administration and dynamic carrier flows using the CMS
 operation and resolver.
 When the checkout definition includes coupons, shoppers can apply or remove a server-validated code
-on the review page. The quote and eventual paid order retain the accepted discount. The current
-scope supports percent, fixed-product, and fixed-cart discounts with included and excluded
+on the review page. Compatible coupons stack in the order entered, and each accepted coupon and
+discount is listed in the review. Shoppers can remove a single coupon or clear the whole stack. An
+individual-use coupon replaces earlier coupons after it validates and blocks later stacking. The
+quote and eventual paid order retain every accepted coupon and line allocation. The current scope
+supports percent, fixed-product, and fixed-cart discounts with included and excluded
 product/category targeting, plus free-shipping coupons for a host-selected free method. A host that
 uses a minimum requirement must return the displayed subtotal, discount tax, and tax-inclusion mode
-from its trusted adjustment resolver so core can recheck the method rule. The demo does not provide
-a destination-zone or package-rate engine. Coupon stacking, sale-item exclusions, and marketplace
+from its trusted adjustment resolver so core can recheck the method rule. The starter tax resolver
+aggregates the validated coupons before calculating line tax. Custom resolvers receive the ordered
+`coupons` array, and should aggregate its allocations before calling `calculateCheckoutTax`. The
+demo does not provide a destination-zone or package-rate engine. Sale-item exclusions and marketplace
 seller discount allocation are unsupported. Global and per-shopper usage
 limits count active checkout holds and paid uses. Verified cancellation, expiry, and definitive
 payment failure release a held use, while refunds do not return a consumed use. Core does not yet

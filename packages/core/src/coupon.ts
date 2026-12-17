@@ -4,7 +4,7 @@ import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { checkoutAttemptCollection, couponCollection } from "./collections/index.ts";
 import { isValidCouponCode, normalizeCouponCode } from "./coupon-code.ts";
-import { cartId, loadCatalogSelection, updateCartCoupon } from "./cart-store.ts";
+import { cartId, loadCatalogSelection, updateCartCoupons } from "./cart-store.ts";
 import type { CartItem, CheckoutCoupon } from "./types.ts";
 
 type CouponItem = CartItem & { productCategoryIds: ReadonlyArray<string> };
@@ -36,6 +36,7 @@ const couponRuleSchema = z
       .default(0),
     usageLimit: z.number().int().nonnegative().safe().default(0),
     usageLimitPerUser: z.number().int().nonnegative().safe().default(0),
+    individualUse: z.boolean().default(false),
     limitUsageToItems: z.number().int().nonnegative().safe().default(0),
   })
   .superRefine((coupon, context) => {
@@ -85,7 +86,14 @@ async function assertCouponUsageAvailable(
   const storage = transaction ?? (await getStorage());
   const reservations = await storage.queryDocuments({
     collections: [checkoutAttemptCollection.name],
-    where: [{ field: "couponCode", value: coupon.code, scalar: true }],
+    where: [
+      {
+        or: [
+          { field: "couponCode", value: coupon.code, scalar: true },
+          { field: "couponCodes", value: coupon.code },
+        ],
+      },
+    ],
   });
   const now = Date.now();
   const uses = reservations.items.filter(
@@ -122,19 +130,21 @@ function requireCouponCode(value: string) {
 function fixedCartLineDiscounts(
   items: ReadonlyArray<CartItem>,
   requestedAmount: number,
+  availableAmounts?: ReadonlyMap<string, bigint>,
 ): Array<{ variantId: string; amount: number }> {
-  const lineSubtotals = items.map(({ unitAmount, quantity }) => {
-    const amount = BigInt(unitAmount) * BigInt(quantity);
-    if (amount > BigInt(Number.MAX_SAFE_INTEGER)) {
+  const safeLineSubtotals = items.map((item) => {
+    const original = BigInt(item.unitAmount) * BigInt(item.quantity);
+    const available = availableAmounts?.get(item.variantId) ?? original;
+    if (available < 0n || available > BigInt(Number.MAX_SAFE_INTEGER)) {
       throw genericCouponError();
     }
-    return amount;
+    return available;
   });
   const discounts = items.map(() => 0n);
   let remaining = BigInt(requestedAmount);
 
   while (remaining > 0n) {
-    const eligibleIndexes = lineSubtotals.flatMap((subtotal, index) =>
+    const eligibleIndexes = safeLineSubtotals.flatMap((subtotal, index) =>
       subtotal > (discounts[index] ?? 0n) ? [index] : [],
     );
     const itemCount = eligibleIndexes.reduce(
@@ -150,7 +160,7 @@ function fixedCartLineDiscounts(
       let applied = 0n;
       for (const index of eligibleIndexes) {
         const item = items[index];
-        const subtotal = lineSubtotals[index];
+        const subtotal = safeLineSubtotals[index];
         const current = discounts[index];
         if (!item || subtotal === undefined || current === undefined) {
           continue;
@@ -170,7 +180,7 @@ function fixedCartLineDiscounts(
 
     for (const index of eligibleIndexes) {
       const item = items[index];
-      const subtotal = lineSubtotals[index];
+      const subtotal = safeLineSubtotals[index];
       if (!item || subtotal === undefined) {
         continue;
       }
@@ -231,17 +241,30 @@ async function findCoupon(code: string, transaction?: StorageOps) {
   return { ...parsed.data, ruleRevision };
 }
 
-export async function calculateCoupon(
-  rawCode: string,
+async function calculateCouponRule(
+  code: string,
+  coupon: Awaited<ReturnType<typeof findCoupon>>,
   items: ReadonlyArray<CouponItem>,
   currency: string,
-  transaction?: StorageOps,
-  shopperKey?: string,
+  transaction: StorageOps | undefined,
+  shopperKey: string | undefined,
+  previousDiscounts: ReadonlyMap<string, number> = new Map(),
 ): Promise<CheckoutCoupon> {
-  const code = requireCouponCode(rawCode);
-  const coupon = await findCoupon(code, transaction);
   await assertCouponUsageAvailable(coupon, transaction, shopperKey);
   const subtotal = cartMerchandiseSubtotal(items);
+  const availableAmounts = new Map(
+    items.map((item) => {
+      const original = BigInt(item.unitAmount) * BigInt(item.quantity);
+      const previous = BigInt(previousDiscounts.get(item.variantId) ?? 0);
+      if (previous < 0n || previous > original) {
+        throw genericCouponError();
+      }
+      return [item.variantId, original - previous] as const;
+    }),
+  );
+  const itemsWithRemainingPrice = items.filter(
+    (item) => (availableAmounts.get(item.variantId) ?? 0n) > 0n,
+  );
   const hasSpendLimit = coupon.minimumSpendAmount > 0 || coupon.maximumSpendAmount > 0;
   if (
     (((coupon.discountType !== "percent" && coupon.amount > 0) || hasSpendLimit) &&
@@ -259,9 +282,9 @@ export async function calculateCoupon(
     item.productCategoryIds.some((id) => ids.includes(id));
   if (
     (coupon.includedProductIds.length > 0 &&
-      !items.some((item) => matchesProduct(item, coupon.includedProductIds))) ||
+      !itemsWithRemainingPrice.some((item) => matchesProduct(item, coupon.includedProductIds))) ||
     (coupon.includedCategoryIds.length > 0 &&
-      !items.some((item) => matchesCategory(item, coupon.includedCategoryIds)))
+      !itemsWithRemainingPrice.some((item) => matchesCategory(item, coupon.includedCategoryIds)))
   ) {
     throw genericCouponError();
   }
@@ -269,7 +292,7 @@ export async function calculateCoupon(
   const restrictedCartCoupon = coupon.discountType === "fixed_cart";
   if (
     restrictedCartCoupon &&
-    items.some(
+    itemsWithRemainingPrice.some(
       (item) =>
         matchesProduct(item, coupon.excludedProductIds) ||
         matchesCategory(item, coupon.excludedCategoryIds),
@@ -281,8 +304,8 @@ export async function calculateCoupon(
   const hasIncludedProducts = coupon.includedProductIds.length > 0;
   const hasIncludedCategories = coupon.includedCategoryIds.length > 0;
   const eligibleItems = restrictedCartCoupon
-    ? items
-    : items.filter((item) => {
+    ? itemsWithRemainingPrice
+    : itemsWithRemainingPrice.filter((item) => {
         const hasAnyInclusion = hasIncludedProducts || hasIncludedCategories;
         const included =
           !hasAnyInclusion ||
@@ -310,23 +333,36 @@ export async function calculateCoupon(
     if (appliesItemLimit) {
       remainingItemLimit -= discountedQuantity;
     }
-    const lineSubtotal = BigInt(item.unitAmount) * BigInt(discountedQuantity);
-    if (lineSubtotal > BigInt(Number.MAX_SAFE_INTEGER)) {
+    const originalLineSubtotal = BigInt(item.unitAmount) * BigInt(item.quantity);
+    const availableLineSubtotal = availableAmounts.get(item.variantId) ?? 0n;
+    const quantity = BigInt(item.quantity);
+    const selectedQuantity = BigInt(discountedQuantity);
+    const availablePerItem = availableLineSubtotal / quantity;
+    const availableRemainder = availableLineSubtotal % quantity;
+    const availableToDiscount =
+      availablePerItem * selectedQuantity +
+      (availableRemainder < selectedQuantity ? availableRemainder : selectedQuantity);
+    const priceBasis = BigInt(item.unitAmount) * selectedQuantity;
+    if (
+      originalLineSubtotal > BigInt(Number.MAX_SAFE_INTEGER) ||
+      availableToDiscount > BigInt(Number.MAX_SAFE_INTEGER)
+    ) {
       throw genericCouponError();
     }
     let amount = 0n;
     if (coupon.discountType === "percent") {
-      amount = (lineSubtotal * BigInt(coupon.amount)) / 10_000n;
+      const requested = (priceBasis * BigInt(coupon.amount)) / 10_000n;
+      amount = requested < availableToDiscount ? requested : availableToDiscount;
     } else if (coupon.discountType === "fixed_product") {
       const requested = BigInt(coupon.amount) * BigInt(discountedQuantity);
-      amount = requested < lineSubtotal ? requested : lineSubtotal;
+      amount = requested < availableToDiscount ? requested : availableToDiscount;
     }
     return { variantId: item.variantId, amount: Number(amount) };
   });
 
   const allocated =
     coupon.discountType === "fixed_cart"
-      ? fixedCartLineDiscounts(eligibleItems, coupon.amount)
+      ? fixedCartLineDiscounts(eligibleItems, coupon.amount, availableAmounts)
       : lineDiscounts;
   const allocatedByVariant = new Map(allocated.map(({ variantId, amount }) => [variantId, amount]));
   const reconciled = items.map(({ variantId }) => ({
@@ -347,9 +383,63 @@ export async function calculateCoupon(
   };
 }
 
+export async function calculateCoupons(
+  rawCodes: ReadonlyArray<string>,
+  items: ReadonlyArray<CouponItem>,
+  currency: string,
+  transaction?: StorageOps,
+  shopperKey?: string,
+): Promise<Array<CheckoutCoupon>> {
+  const codes = rawCodes.map(requireCouponCode);
+  if (new Set(codes).size !== codes.length) {
+    throw genericCouponError();
+  }
+
+  const applied: Array<CheckoutCoupon> = [];
+  const discountsByVariant = new Map<string, number>();
+  let existingIndividualUse = false;
+  for (const code of codes) {
+    const coupon = await findCoupon(code, transaction);
+    if ((existingIndividualUse || coupon.individualUse) && codes.length > 1) {
+      throw genericCouponError();
+    }
+    const result = await calculateCouponRule(
+      code,
+      coupon,
+      items,
+      currency,
+      transaction,
+      shopperKey,
+      discountsByVariant,
+    );
+    applied.push(result);
+    for (const line of result.lineDiscounts) {
+      discountsByVariant.set(
+        line.variantId,
+        (discountsByVariant.get(line.variantId) ?? 0) + line.amount,
+      );
+    }
+    existingIndividualUse ||= coupon.individualUse;
+  }
+  return applied;
+}
+
 export async function applyCouponToCart(name: string, owner: string, rawCode: string) {
   const code = requireCouponCode(rawCode);
-  const cart = await updateCartCoupon(name, owner, code, async (items) => {
+  const cart = await updateCartCoupons(name, owner, [code], async (items, currentCodes) => {
+    if (currentCodes.some((current) => requireCouponCode(current) === code)) {
+      throw genericCouponError();
+    }
+    const incomingCoupon = await findCoupon(code);
+    let nextCodes = [...currentCodes, code];
+    if (incomingCoupon.individualUse) {
+      nextCodes = [code];
+    } else {
+      const currentCoupons = await Promise.all(currentCodes.map((current) => findCoupon(current)));
+      if (currentCoupons.some((current) => current.individualUse)) {
+        throw genericCouponError();
+      }
+    }
     const cartCurrency = items[0]?.currency;
     if (!cartCurrency) {
       throw genericCouponError();
@@ -357,17 +447,21 @@ export async function applyCouponToCart(name: string, owner: string, rawCode: st
     const selections = await Promise.all(
       items.map(({ variantId, quantity }) => loadCatalogSelection(variantId, quantity)),
     );
-    await calculateCoupon(
-      code,
+    await calculateCoupons(
+      nextCodes,
       selections.map(({ item, productCategoryIds }) => ({ ...item, productCategoryIds })),
       cartCurrency,
       undefined,
       cartId(name, owner),
     );
+    return nextCodes;
   });
   return cart;
 }
 
-export async function removeCouponFromCart(name: string, owner: string) {
-  return updateCartCoupon(name, owner, null);
+export async function removeCouponFromCart(name: string, owner: string, rawCode?: string) {
+  const code = rawCode === undefined ? undefined : requireCouponCode(rawCode);
+  return updateCartCoupons(name, owner, [], (_items, currentCodes) =>
+    code ? currentCodes.filter((current) => requireCouponCode(current) !== code) : [],
+  );
 }

@@ -91,9 +91,82 @@ it("applies a coupon through the server operation and announces its result", asy
     }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Remove unavailable coupon" }));
-  await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Coupon removed"));
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toContain("All coupons removed"),
+  );
   expect(fetchMock).toHaveBeenLastCalledWith(
     "/api/cms/v1/ops/tancommerceRemoveCoupon",
     expect.objectContaining({ method: "POST", body: "{}" }),
+  );
+}, 30_000);
+
+it("lists stacked coupons in order and removes only the selected code", async () => {
+  const { Route } = await import("../src/routes/checkout.tsx");
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    version: "f".repeat(64),
+    currency: "USD",
+    subtotal: 4600,
+    payableAmount: 4140,
+    items: [
+      {
+        variantId: "mug-sand",
+        quantity: 2,
+        unitAmount: 2300,
+        lineSubtotal: 4600,
+        title: "Stoneware Mug",
+        image: null,
+      },
+    ],
+    adjustments: { shipping: 0, discount: 460, tax: 0 },
+    coupons: [
+      {
+        code: "FIRST10",
+        discountType: "percent",
+        discount: 230,
+        lineDiscounts: [{ variantId: "mug-sand", amount: 230 }],
+        ruleRevision: 1,
+        freeShipping: false,
+      },
+      {
+        code: "SECOND10",
+        discountType: "percent",
+        discount: 230,
+        lineDiscounts: [{ variantId: "mug-sand", amount: 230 }],
+        ruleRevision: 1,
+        freeShipping: false,
+      },
+    ],
+    priceChanges: [],
+  });
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ result: { couponCode: "SECOND10", couponCodes: ["SECOND10"] } }),
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Checkout route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(Screen),
+    }),
+  );
+
+  expect(screen.getByRole("button", { name: "Remove FIRST10" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Remove SECOND10" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Remove FIRST10" }));
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toContain("Coupon FIRST10 removed"),
+  );
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/cms/v1/ops/tancommerceRemoveCoupon",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ code: "FIRST10" }),
+    }),
   );
 }, 30_000);

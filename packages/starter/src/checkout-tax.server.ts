@@ -57,9 +57,33 @@ export function createCmsCheckoutTaxResolver(
       loadPublishedTaxClassSlugs(storage),
       loadPublishedTaxRateCandidates(storage),
     ]);
+    const coupons = input.coupons ?? (input.coupon ? [input.coupon] : []);
+    const couponDiscount = coupons.reduce((total, coupon) => total + BigInt(coupon.discount), 0n);
+    if (couponDiscount > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new RangeError("Checkout coupon discount exceeds the safe integer minor-unit range");
+    }
+    const couponLineDiscounts = new Map<string, number>();
+    for (const coupon of coupons) {
+      for (const line of coupon.lineDiscounts) {
+        couponLineDiscounts.set(
+          line.variantId,
+          (couponLineDiscounts.get(line.variantId) ?? 0) + line.amount,
+        );
+      }
+    }
     const taxBreakdown = calculateCheckoutTax({
       items: input.items,
-      ...(input.coupon ? { coupon: input.coupon } : null),
+      ...(coupons.length > 0
+        ? {
+            coupon: {
+              discount: Number(couponDiscount),
+              lineDiscounts: input.items.map(({ variantId }) => ({
+                variantId,
+                amount: couponLineDiscounts.get(variantId) ?? 0,
+              })),
+            },
+          }
+        : null),
       taxClassSlugs: [...taxClassSlugs],
       rates,
       destination,

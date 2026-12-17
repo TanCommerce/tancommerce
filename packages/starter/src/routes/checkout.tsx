@@ -69,7 +69,20 @@ const quote = z.object({
       discount: amount,
       lineDiscounts: z.array(z.object({ variantId: z.string(), amount })),
       ruleRevision: amount,
+      freeShipping: z.boolean(),
     })
+    .optional(),
+  coupons: z
+    .array(
+      z.object({
+        code: z.string(),
+        discountType: z.enum(["percent", "fixed_product", "fixed_cart"]),
+        discount: amount,
+        lineDiscounts: z.array(z.object({ variantId: z.string(), amount })),
+        ruleRevision: amount,
+        freeShipping: z.boolean(),
+      }),
+    )
     .optional(),
   priceChanges: z.array(
     z.object({
@@ -229,11 +242,7 @@ function Checkout() {
   const [couponBusy, setCouponBusy] = useState(false);
   const [destinationBusy, setDestinationBusy] = useState(false);
   const [shippingMethodBusy, setShippingMethodBusy] = useState(false);
-  const [couponCode, setCouponCode] = useState(
-    review && ("couponUnavailable" in review || "shippingMethodUnavailable" in review)
-      ? ""
-      : (review?.coupon?.code ?? ""),
-  );
+  const [couponCode, setCouponCode] = useState("");
   const [notice, setNotice] = useState("");
   const [confirmedId, setConfirmedId] = useState<string>();
   const [email, setEmail] = useState("");
@@ -269,7 +278,7 @@ function Checkout() {
                 <Button
                   variant="outline"
                   disabled={couponBusy}
-                  onClick={() => void updateCoupon(true)}
+                  onClick={() => void updateCoupon(null)}
                 >
                   {couponBusy ? "Removing…" : "Remove unavailable coupon"}
                 </Button>
@@ -313,17 +322,28 @@ function Checkout() {
         );
     window.location.assign(payment.url);
   }
-  async function updateCoupon(remove = false) {
+  async function updateCoupon(removeCode?: string | null) {
+    const remove = removeCode !== undefined;
     setCouponBusy(true);
     setNotice("");
     try {
       const result = await checkoutCommand(
         remove ? "tancommerceRemoveCoupon" : "tancommerceApplyCoupon",
-        remove ? {} : { code: couponCode },
-        z.object({ couponCode: z.string().optional() }),
+        remove ? (removeCode ? { code: removeCode } : {}) : { code: couponCode },
+        z.object({
+          couponCode: z.string().optional(),
+          couponCodes: z.array(z.string()).optional(),
+        }),
       );
-      setCouponCode(result.couponCode ?? "");
-      setNotice(remove ? "Coupon removed." : `Coupon ${result.couponCode} applied.`);
+      setCouponCode("");
+      const appliedCode = result.couponCodes?.at(-1) ?? result.couponCode;
+      setNotice(
+        remove
+          ? removeCode
+            ? `Coupon ${removeCode} removed.`
+            : "All coupons removed."
+          : `Coupon ${appliedCode} applied.`,
+      );
       await router.invalidate();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Coupon could not be updated.");
@@ -546,11 +566,21 @@ function Checkout() {
               <h2 id="checkout-coupon-heading" className="m-0 text-lg font-semibold">
                 Coupon code
               </h2>
-              {review.coupon && (
-                <p className="m-0 text-sm text-muted-foreground">
-                  {review.coupon.code} saves {money(review.coupon.discount)} on this order.
-                </p>
-              )}
+              {(review.coupons ?? (review.coupon ? [review.coupon] : [])).map((coupon) => (
+                <div key={coupon.code} className="flex items-center justify-between gap-3">
+                  <p className="m-0 text-sm text-muted-foreground">
+                    {coupon.code} saves {money(coupon.discount)} on this order.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={couponBusy}
+                    onClick={() => void updateCoupon(coupon.code)}
+                  >
+                    Remove {coupon.code}
+                  </Button>
+                </div>
+              ))}
               <div className="flex flex-wrap items-end gap-3">
                 <Field className="min-w-56 flex-1">
                   <FieldLabel htmlFor="checkout-coupon-code">Enter a coupon code</FieldLabel>
@@ -575,14 +605,14 @@ function Checkout() {
                 >
                   {couponBusy ? "Checking…" : "Apply coupon"}
                 </Button>
-                {review.coupon && (
+                {(review.coupons?.length ?? (review.coupon ? 1 : 0)) > 1 && (
                   <Button
                     type="button"
                     variant="ghost"
                     disabled={couponBusy}
-                    onClick={() => void updateCoupon(true)}
+                    onClick={() => void updateCoupon(null)}
                   >
-                    Remove coupon
+                    Remove all coupons
                   </Button>
                 )}
               </div>

@@ -100,6 +100,9 @@ export type ResolveCartOwner = (request: Request) => string | null | Promise<str
 export type Cart = {
   items: Array<CartItem>;
   currency: string | null;
+  /** Applied shopper coupons in the order the shopper added them. */
+  couponCodes?: Array<string>;
+  /** The first applied coupon, retained for callers written for the single-coupon API. */
   couponCode?: string;
   checkoutDestination?: CheckoutDestination;
   shippingMethodId?: string;
@@ -421,6 +424,8 @@ export type StripeCheckoutOptions = {
     shippingTaxClass: CheckoutShippingTaxClass;
     /** Present only after core has validated the coupon against current server rules. */
     coupon?: Readonly<CheckoutCoupon>;
+    /** All validated coupons in their cart application order. */
+    coupons?: ReadonlyArray<Readonly<CheckoutCoupon>>;
   }) => CheckoutAdjustmentResolution | null | Promise<CheckoutAdjustmentResolution | null>;
 };
 
@@ -457,6 +462,9 @@ export type CheckoutQuote = {
   shippingMethods?: Array<{ id: string; name: string; amount: number; currency: string }>;
   /** Enabled methods that need host-specific selection or pricing behavior. */
   unsupportedShippingMethodCount?: number;
+  /** Validated coupons in cart application order. */
+  coupons?: Array<CheckoutCoupon>;
+  /** Present for the single-coupon compatibility shape. */
   coupon?: CheckoutCoupon;
   priceChanges: Array<{
     variantId: string;

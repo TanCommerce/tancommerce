@@ -72,7 +72,7 @@ function isEmptyJsonObject(value: unknown): value is Record<string, never> {
 
 async function readCart(id: string): Promise<{
   items: Array<CartItem>;
-  couponCode?: string;
+  couponCodes: Array<string>;
   checkoutDestination?: CheckoutDestination;
   shippingMethodId?: string;
   revision: number;
@@ -84,12 +84,18 @@ async function readCart(id: string): Promise<{
     populate: false,
   });
   if (!record) {
-    return { items: [], revision: 0 };
+    return { items: [], couponCodes: [], revision: 0 };
   }
   const items = cartItemsSchema.safeParse(record.doc.items);
-  const couponCode = z
+  const legacyCouponCode = z
     .preprocess((value) => (value === "" ? undefined : value), z.string().min(1).max(64).optional())
     .safeParse(record.doc.couponCode);
+  const couponCodes = z
+    .preprocess(
+      (value) => (isEmptyJsonObject(value) ? undefined : value),
+      z.array(z.string().min(1).max(64)).optional(),
+    )
+    .safeParse(record.doc.couponCodes);
   const shippingMethodId = z
     .preprocess(
       (value) => (value === "" ? undefined : value),
@@ -98,10 +104,15 @@ async function readCart(id: string): Promise<{
     .safeParse(record.doc.shippingMethodId);
   if (
     !items.success ||
-    !couponCode.success ||
+    !legacyCouponCode.success ||
+    !couponCodes.success ||
     !shippingMethodId.success ||
     typeof record.doc._revision !== "number"
   ) {
+    throw new CmsError("The cart could not be read.", "INTERNAL");
+  }
+  const appliedCoupons = couponCodes.data ?? (legacyCouponCode.data ? [legacyCouponCode.data] : []);
+  if (legacyCouponCode.data && appliedCoupons[0] !== legacyCouponCode.data) {
     throw new CmsError("The cart could not be read.", "INTERNAL");
   }
   let checkoutDestination: CheckoutDestination | undefined;
@@ -119,7 +130,7 @@ async function readCart(id: string): Promise<{
   }
   return {
     items: items.data,
-    ...(couponCode.data ? { couponCode: couponCode.data } : null),
+    couponCodes: appliedCoupons,
     ...(checkoutDestination ? { checkoutDestination } : null),
     ...(shippingMethodId.data ? { shippingMethodId: shippingMethodId.data } : null),
     revision: record.doc._revision,
@@ -128,14 +139,16 @@ async function readCart(id: string): Promise<{
 
 function cartView(
   items: Array<CartItem>,
-  couponCode?: string,
+  couponCodes: ReadonlyArray<string> = [],
   checkoutDestination?: CheckoutDestination,
   shippingMethodId?: string,
 ): Cart {
   return {
     items,
     currency: items[0]?.currency ?? null,
-    ...(couponCode ? { couponCode } : null),
+    ...(couponCodes.length > 0
+      ? { couponCode: couponCodes[0], couponCodes: [...couponCodes] }
+      : null),
     ...(checkoutDestination ? { checkoutDestination } : null),
     ...(shippingMethodId ? { shippingMethodId } : null),
   };
@@ -229,27 +242,33 @@ export function readOwnedCart(name: string, owner: string) {
 }
 
 export async function getCart(name: string, owner: string) {
-  const { items, couponCode, checkoutDestination, shippingMethodId } = await readOwnedCart(
+  const { items, couponCodes, checkoutDestination, shippingMethodId } = await readOwnedCart(
     name,
     owner,
   );
-  return cartView(items, couponCode, checkoutDestination, shippingMethodId);
+  return cartView(items, couponCodes, checkoutDestination, shippingMethodId);
 }
 
-export async function updateCartCoupon(
+export async function updateCartCoupons(
   name: string,
   owner: string,
-  couponCode: string | null,
-  validate?: (items: ReadonlyArray<CartItem>) => Promise<void>,
+  couponCodes: ReadonlyArray<string>,
+  validate?: (
+    items: ReadonlyArray<CartItem>,
+    currentCouponCodes: ReadonlyArray<string>,
+  ) => Promise<ReadonlyArray<string>> | ReadonlyArray<string>,
 ) {
   const id = cartId(name, owner);
   for (let attempt = 0; attempt < 3; attempt++) {
     const current = await readCart(id);
-    if (couponCode) {
-      if (current.items.length === 0) {
+    let nextCouponCodes = [...couponCodes];
+    if (validate) {
+      if (couponCodes.length > 0 && current.items.length === 0) {
         throw new CmsError("Add an item before applying a coupon.", "CONFLICT");
       }
-      await validate?.(current.items);
+      nextCouponCodes = [...(await validate(current.items, current.couponCodes))];
+    } else if (couponCodes.length > 0 && current.items.length === 0) {
+      throw new CmsError("Add an item before applying a coupon.", "CONFLICT");
     }
     try {
       await commitDocument(
@@ -257,7 +276,9 @@ export async function updateCartCoupon(
         id,
         {
           items: current.items,
-          ...(couponCode ? { couponCode } : null),
+          ...(nextCouponCodes.length > 0
+            ? { couponCode: nextCouponCodes[0], couponCodes: nextCouponCodes }
+            : null),
           ...(current.checkoutDestination
             ? { checkoutDestination: current.checkoutDestination }
             : null),
@@ -273,7 +294,7 @@ export async function updateCartCoupon(
       );
       return cartView(
         current.items,
-        couponCode ?? undefined,
+        nextCouponCodes,
         current.checkoutDestination,
         current.shippingMethodId,
       );
@@ -304,7 +325,7 @@ export async function setCartItem(
     if (!item && items.length === current.items.length) {
       return cartView(
         items,
-        current.couponCode,
+        current.couponCodes,
         current.checkoutDestination,
         current.shippingMethodId,
       );
@@ -329,7 +350,9 @@ export async function setCartItem(
         id,
         {
           items,
-          ...(current.couponCode ? { couponCode: current.couponCode } : null),
+          ...(current.couponCodes.length > 0
+            ? { couponCode: current.couponCodes[0], couponCodes: current.couponCodes }
+            : null),
           ...(current.checkoutDestination
             ? { checkoutDestination: current.checkoutDestination }
             : null),
@@ -347,7 +370,7 @@ export async function setCartItem(
       );
       return cartView(
         items,
-        current.couponCode,
+        current.couponCodes,
         current.checkoutDestination,
         items.length > 0 ? current.shippingMethodId : undefined,
       );
@@ -373,7 +396,7 @@ export async function updateCheckoutDestination(
     ) {
       return cartView(
         current.items,
-        current.couponCode,
+        current.couponCodes,
         current.checkoutDestination,
         current.shippingMethodId,
       );
@@ -384,7 +407,9 @@ export async function updateCheckoutDestination(
         id,
         {
           items: current.items,
-          ...(current.couponCode ? { couponCode: current.couponCode } : null),
+          ...(current.couponCodes.length > 0
+            ? { couponCode: current.couponCodes[0], couponCodes: current.couponCodes }
+            : null),
           ...(checkoutDestination ? { checkoutDestination } : null),
           published: false,
         },
@@ -395,7 +420,7 @@ export async function updateCheckoutDestination(
           ctx: context,
         },
       );
-      return cartView(current.items, current.couponCode, checkoutDestination ?? undefined);
+      return cartView(current.items, current.couponCodes, checkoutDestination ?? undefined);
     } catch (error) {
       if (!isCmsError(error) || error.code !== "CONFLICT") {
         throw error;
@@ -431,7 +456,7 @@ export async function updateCheckoutShippingMethod(
       selectedId = shippingMethodId;
     }
     if (current.shippingMethodId === selectedId) {
-      return cartView(current.items, current.couponCode, current.checkoutDestination, selectedId);
+      return cartView(current.items, current.couponCodes, current.checkoutDestination, selectedId);
     }
     try {
       await commitDocument(
@@ -439,7 +464,9 @@ export async function updateCheckoutShippingMethod(
         id,
         {
           items: current.items,
-          ...(current.couponCode ? { couponCode: current.couponCode } : null),
+          ...(current.couponCodes.length > 0
+            ? { couponCode: current.couponCodes[0], couponCodes: current.couponCodes }
+            : null),
           ...(current.checkoutDestination
             ? { checkoutDestination: current.checkoutDestination }
             : null),
@@ -453,7 +480,7 @@ export async function updateCheckoutShippingMethod(
           ctx: context,
         },
       );
-      return cartView(current.items, current.couponCode, current.checkoutDestination, selectedId);
+      return cartView(current.items, current.couponCodes, current.checkoutDestination, selectedId);
     } catch (error) {
       if (!isCmsError(error) || error.code !== "CONFLICT") {
         throw error;

@@ -153,12 +153,13 @@ export function createCartOps(
             name: "tancommerceRemoveCoupon",
             method: "POST",
             access: "public",
-            description: "Remove the coupon from the current shopper's cart.",
-            input: z.strictObject({}),
-            async run(_input, { request, actor, session }) {
+            description:
+              "Remove one coupon from the current shopper's cart, or clear all coupons when no code is supplied.",
+            input: z.strictObject({ code: z.string().min(1).max(128).optional() }),
+            async run({ code }, { request, actor, session }) {
               const { owner } = await requireOwner(request, actor, session);
               const { removeCouponFromCart } = await import("./coupon.ts");
-              return removeCouponFromCart(name, owner);
+              return removeCouponFromCart(name, owner, code);
             },
           }),
           defineOp({

@@ -38,6 +38,59 @@ it("returns unavailable before resolving shipping when there is no trusted desti
   expect(resolveShippingAmount).not.toHaveBeenCalled();
 });
 
+it("aggregates every validated coupon before calculating checkout tax", async () => {
+  const resolver = createCmsCheckoutTaxResolver({
+    priceBasis: "exclusive",
+    resolveDestination: () => ({ country: "US", region: "CA" }),
+    resolveShippingAmount: () => 0,
+  });
+  const result = await resolver({
+    request: new Request(origin),
+    items: [
+      {
+        variantId: "mug-sand",
+        productId: "mug",
+        quantity: 1,
+        unitAmount: 10_000,
+        currency: "USD",
+        lineSubtotal: 10_000,
+        taxStatus: "taxable",
+        taxClass: "",
+      },
+    ],
+    currency: "USD",
+    subtotal: 10_000,
+    shippingTaxClass: { mode: "none" },
+    coupons: [
+      {
+        code: "FIRST10",
+        discountType: "percent",
+        discount: 1000,
+        lineDiscounts: [{ variantId: "mug-sand", amount: 1000 }],
+        ruleRevision: 1,
+        freeShipping: false,
+      },
+      {
+        code: "NEXT20",
+        discountType: "percent",
+        discount: 2000,
+        lineDiscounts: [{ variantId: "mug-sand", amount: 2000 }],
+        ruleRevision: 1,
+        freeShipping: false,
+      },
+    ],
+  });
+
+  expect(result).toMatchObject({
+    shipping: 0,
+    discount: 0,
+    tax: 0,
+    taxBreakdown: {
+      lines: [{ variantId: "mug-sand", amount: 7000, taxAmount: 0 }],
+    },
+  });
+});
+
 it("passes a host checkout tax resolver into the storefront CMS quote", async () => {
   setCheckoutAdjustmentsResolver(({ items, coupon, currency }) => {
     const breakdown = calculateCheckoutTax({

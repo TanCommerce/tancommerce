@@ -196,6 +196,7 @@ export async function settleStripeCheckout(
             adjustments: reservation.quote.adjustments,
             payableAmount: reservation.quote.payableAmount,
             ...(reservation.quote.coupon ? { coupon: reservation.quote.coupon } : null),
+            ...(reservation.quote.coupons ? { coupons: reservation.quote.coupons } : null),
           },
           status: "paid",
           paymentStatus: "paid",
