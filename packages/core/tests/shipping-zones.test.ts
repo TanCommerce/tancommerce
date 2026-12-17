@@ -3,6 +3,7 @@ import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/stora
 import { loadShippingZones, resolveShippingZone } from "../src/index.ts";
 import type { ShippingZoneCandidate } from "../src/index.ts";
 import { shippingZoneCollection } from "../src/collections/index.ts";
+import { shippingZoneCandidateFromDocument } from "../src/shipping-zones.ts";
 
 function zone(
   id: string,
@@ -122,6 +123,125 @@ it("requires a destination country and a postcode when a matching zone is postco
     name: "world",
   });
   expect(resolveShippingZone({ zones, destination: { country: "" } })).toBeNull();
+});
+
+it("matches WooCommerce 11.3.2 continent membership and first matching zone order", () => {
+  const zones = [
+    zone("africa", {
+      order: 10,
+      locations: [{ type: "continent", continentCode: "AF" }],
+    }),
+    zone("north-america", {
+      order: 20,
+      locations: [{ type: "continent", continentCode: "NA" }],
+    }),
+    zone("oceania", {
+      order: 30,
+      locations: [{ type: "continent", continentCode: "OC" }],
+    }),
+    zone("asia", {
+      order: 40,
+      locations: [{ type: "continent", continentCode: "AS" }],
+    }),
+    zone("europe", {
+      order: 50,
+      locations: [{ type: "continent", continentCode: "EU" }],
+    }),
+    zone("antarctica", {
+      order: 60,
+      locations: [{ type: "continent", continentCode: "AN" }],
+    }),
+    zone("south-america", {
+      order: 70,
+      locations: [{ type: "continent", continentCode: "SA" }],
+    }),
+  ];
+
+  expect(resolveShippingZone({ zones, destination: { country: "NG" } })).toEqual({
+    id: "africa",
+    name: "africa",
+  });
+  expect(resolveShippingZone({ zones, destination: { country: "us" } })).toEqual({
+    id: "north-america",
+    name: "north-america",
+  });
+  expect(resolveShippingZone({ zones, destination: { country: "NZ" } })).toEqual({
+    id: "oceania",
+    name: "oceania",
+  });
+  // Cyprus is assigned to Asia in the pinned WooCommerce 11.3.2 country mapping.
+  expect(resolveShippingZone({ zones, destination: { country: "CY" } })).toEqual({
+    id: "asia",
+    name: "asia",
+  });
+  expect(resolveShippingZone({ zones, destination: { country: "DE" } })).toEqual({
+    id: "europe",
+    name: "europe",
+  });
+  expect(resolveShippingZone({ zones, destination: { country: "AQ" } })).toEqual({
+    id: "antarctica",
+    name: "antarctica",
+  });
+  expect(resolveShippingZone({ zones, destination: { country: "BR" } })).toEqual({
+    id: "south-america",
+    name: "south-america",
+  });
+  expect(resolveShippingZone({ zones, destination: { country: "ZZ" } })).toBeNull();
+  expect(
+    resolveShippingZone({
+      zones: [...zones, zone("world", { order: 99 })],
+      destination: { country: "ZZ" },
+    }),
+  ).toEqual({ id: "world", name: "world" });
+
+  expect(
+    resolveShippingZone({
+      zones: [
+        zone("country-override", {
+          order: 1,
+          locations: [{ type: "country", countryCode: "NG" }],
+        }),
+        zone("continent-match", {
+          order: 2,
+          locations: [{ type: "continent", continentCode: "AF" }],
+        }),
+      ],
+      destination: { country: "NG" },
+    }),
+  ).toEqual({ id: "country-override", name: "country-override" });
+});
+
+it("applies postcode limits to continent zones and rejects unsupported continent codes", () => {
+  expect(
+    resolveShippingZone({
+      zones: [
+        zone("africa-postcode", {
+          locations: [{ type: "continent", continentCode: "AF" }],
+          postcodes: ["10*"],
+        }),
+        zone("world", { order: 99 }),
+      ],
+      destination: { country: "NG", postcode: "10101" },
+    }),
+  ).toEqual({ id: "africa-postcode", name: "africa-postcode" });
+
+  expect(
+    shippingZoneCandidateFromDocument("normalized", {
+      name: "Normalized",
+      order: 0,
+      locations: [{ type: "continent", continentCode: " af " }],
+      postcodes: [],
+    }).locations,
+  ).toEqual([{ type: "continent", continentCode: "AF" }]);
+
+  expect(() =>
+    shippingZoneCandidateFromDocument("invalid", {
+      name: "Invalid",
+      order: 0,
+      locations: [{ type: "continent", continentCode: "ZZ" }],
+      postcodes: [],
+    }),
+  ).toThrow("Shipping-zone configuration is invalid.");
 });
 
 it("rejects ambiguous fallback zones, duplicate IDs and invalid zone configuration", () => {

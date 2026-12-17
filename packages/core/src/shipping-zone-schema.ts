@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { shippingContinentCodes } from "./shipping-zone-continents.ts";
 
 const countryCode = z
   .string()
@@ -11,10 +12,16 @@ const regionCode = z
   .min(1)
   .max(64)
   .transform((value) => value.toUpperCase());
+const continentCode = z
+  .string()
+  .trim()
+  .transform((value) => value.toUpperCase())
+  .pipe(z.enum(shippingContinentCodes));
 
 export const shippingZoneLocationSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("country"), countryCode }),
   z.strictObject({ type: z.literal("region"), countryCode, regionCode }),
+  z.strictObject({ type: z.literal("continent"), continentCode }),
 ]);
 
 const postcodeRuleSchema = z
@@ -46,7 +53,7 @@ export const shippingZoneConfigurationSchema = z
       context.addIssue({
         code: "custom",
         path: ["locations"],
-        message: "Postcode rules must be limited to at least one country or region.",
+        message: "Postcode rules must be limited to at least one country, region, or continent.",
       });
     }
   });

@@ -575,7 +575,7 @@ export const shippingZoneCollection = defineCollection({
     },
     {
       name: "locations",
-      label: "Country and Region Locations",
+      label: "Country, Region, and Continent Locations",
       type: "json",
       defaultValue: [],
       access: staffOnlyFieldAccess,
