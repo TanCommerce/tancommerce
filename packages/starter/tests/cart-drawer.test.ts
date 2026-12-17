@@ -21,7 +21,7 @@ it("loads details for cart items absent from the displayed catalog page", async 
     value: () => [],
   });
   vi.mocked(loadCartProducts).mockResolvedValue([
-    { id: "other", title: "Other product", image: null },
+    { id: "other", title: "Other product", image: null, variants: [] },
   ]);
   vi.stubGlobal(
     "fetch",
@@ -73,7 +73,13 @@ it("shows the private cart count and opens the shopper's item in a drawer", asyn
           id: "mug",
           title: "Mug",
           image: null,
-          variants: [{ id: "sand" }],
+          variants: [
+            {
+              id: "sand",
+              price: { amount: 2400, currency: "USD" },
+              regularPrice: { amount: 5000, currency: "USD" },
+            },
+          ],
         },
       ],
     }),
@@ -89,5 +95,7 @@ it("shows the private cart count and opens the shopper's item in a drawer", asyn
     true,
   );
   expect(screen.getByText("Mug")).toBeTruthy();
+  expect(screen.getByText("$100.00").tagName).toBe("DEL");
   expect(screen.getAllByText("$48.00")).toHaveLength(2);
+  expect(screen.getAllByText("$48.00")[0]?.tagName).toBe("INS");
 });

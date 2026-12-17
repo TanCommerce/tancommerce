@@ -8,6 +8,7 @@ import { parseCatalogVariant } from "./catalog-variant.ts";
 import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import { loadShippingMethodsForZone } from "./shipping-methods.ts";
 import { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
+import { loadStoreTimeZone } from "./store-time-zone.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
 import {
   cartCollection,
@@ -181,7 +182,8 @@ export async function loadCatalogSelection(
       populate: false,
     },
   );
-  const variant = record && parseCatalogVariant(record);
+  const timeZone = record?.doc.salePriceEnabled === true ? await loadStoreTimeZone() : "UTC";
+  const variant = record && parseCatalogVariant(record, { timeZone });
   const product = variant
     ? await getAs(productContext, {
         collection: productCollection.name,

@@ -1,7 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { formatMoney } from "tancommerce/money";
 import { Badge } from "../components/ui/badge.tsx";
 import {
   Card,
@@ -15,6 +14,7 @@ import { StoreShell } from "../store-shell.tsx";
 import { ProductImage } from "../product-image.tsx";
 import { ExternalProductAction } from "../external-product-action.tsx";
 import { GroupedProductOptions } from "../grouped-product-options.tsx";
+import { SalePrice } from "../sale-price.tsx";
 import type { CompatibleCatalogApi } from "../catalog-api.ts";
 import "./storefront.css";
 
@@ -82,7 +82,9 @@ function ProductDetail() {
             {product.variants.map((variant) => (
               <Card key={variant.id}>
                 <CardHeader>
-                  <CardTitle>{formatMoney(variant.price)}</CardTitle>
+                  <CardTitle>
+                    <SalePrice price={variant.price} regularPrice={variant.regularPrice} />
+                  </CardTitle>
                   <CardDescription>{variant.sku}</CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col items-start gap-4">
