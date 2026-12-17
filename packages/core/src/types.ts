@@ -115,6 +115,10 @@ export type CheckoutCoupon = {
   lineDiscounts: Array<{ variantId: string; amount: number }>;
   ruleRevision: number;
   freeShipping: boolean;
+  /** Optional for checkout snapshots created before calculation policy metadata existed. */
+  calculationMode?: "independent" | "sequential";
+  calculationPolicyRevision?: number;
+  calculationOrder?: number;
 };
 
 /** Extensions must return only shopper-safe issue details and a stable rule version. */

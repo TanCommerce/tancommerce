@@ -2,7 +2,11 @@ import { CmsError } from "@tanstack/cms-core";
 import { getStorage } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
-import { checkoutAttemptCollection, couponCollection } from "./collections/index.ts";
+import {
+  checkoutAttemptCollection,
+  couponCollection,
+  storeSettingsCollection,
+} from "./collections/index.ts";
 import { isValidCouponCode, normalizeCouponCode } from "./coupon-code.ts";
 import { cartId, loadCatalogSelection, updateCartCoupons } from "./cart-store.ts";
 import type { CartItem, CheckoutCoupon } from "./types.ts";
@@ -60,6 +64,44 @@ const genericCouponError = () =>
   new CmsError("This coupon could not be applied to your cart.", "CONFLICT", {
     reason: "COUPON_UNAVAILABLE",
   });
+
+const couponCalculationModeSchema = z.enum(["independent", "sequential"]);
+const couponCalculationSettingId = "coupon-calculation";
+const couponCalculationSettingKey = "coupon_calculation";
+
+type CouponCalculationMode = z.infer<typeof couponCalculationModeSchema>;
+
+async function loadCouponCalculationMode(
+  transaction?: StorageOps,
+): Promise<{ mode: CouponCalculationMode; revision: number }> {
+  let storage: StorageOps;
+  try {
+    storage = transaction ?? (await getStorage());
+  } catch {
+    throw new CmsError("Coupon calculation settings are unavailable.", "INTERNAL");
+  }
+
+  let setting: Awaited<ReturnType<StorageOps["getDocument"]>>;
+  try {
+    setting = await storage.getDocument(storeSettingsCollection.name, couponCalculationSettingId);
+  } catch {
+    throw new CmsError("Coupon calculation settings are unavailable.", "INTERNAL");
+  }
+  if (!setting || setting.deletedAt) {
+    return { mode: "independent", revision: 0 };
+  }
+
+  const parsed = z
+    .object({ key: z.literal(couponCalculationSettingKey), valueJson: couponCalculationModeSchema })
+    .safeParse(setting.doc);
+  const revision = z.int().nonnegative().safeParse(setting.doc._revision);
+  if (!parsed.success || !revision.success) {
+    throw new CmsError("Coupon calculation settings are invalid.", "CONFLICT", {
+      reason: "COUPON_CALCULATION_SETTINGS_INVALID",
+    });
+  }
+  return { mode: parsed.data.valueJson, revision: revision.data };
+}
 
 function cartMerchandiseSubtotal(items: ReadonlyArray<CartItem>) {
   const subtotal = items.reduce(
@@ -238,7 +280,7 @@ async function findCoupon(code: string, transaction?: StorageOps) {
   ) {
     throw genericCouponError();
   }
-  return { ...parsed.data, ruleRevision };
+  return { id: current.id, ...parsed.data, ruleRevision };
 }
 
 async function calculateCouponRule(
@@ -248,7 +290,12 @@ async function calculateCouponRule(
   currency: string,
   transaction: StorageOps | undefined,
   shopperKey: string | undefined,
-  previousDiscounts: ReadonlyMap<string, number> = new Map(),
+  previousDiscounts: ReadonlyMap<string, number>,
+  calculationPolicy: {
+    mode: CouponCalculationMode;
+    revision: number;
+    order: number;
+  },
 ): Promise<CheckoutCoupon> {
   await assertCouponUsageAvailable(coupon, transaction, shopperKey);
   const subtotal = cartMerchandiseSubtotal(items);
@@ -342,7 +389,10 @@ async function calculateCouponRule(
     const availableToDiscount =
       availablePerItem * selectedQuantity +
       (availableRemainder < selectedQuantity ? availableRemainder : selectedQuantity);
-    const priceBasis = BigInt(item.unitAmount) * selectedQuantity;
+    const priceBasis =
+      calculationPolicy.mode === "sequential"
+        ? availableToDiscount
+        : BigInt(item.unitAmount) * selectedQuantity;
     if (
       originalLineSubtotal > BigInt(Number.MAX_SAFE_INTEGER) ||
       availableToDiscount > BigInt(Number.MAX_SAFE_INTEGER)
@@ -380,6 +430,9 @@ async function calculateCouponRule(
     lineDiscounts: reconciled,
     ruleRevision: coupon.ruleRevision,
     freeShipping: coupon.freeShipping,
+    calculationMode: calculationPolicy.mode,
+    calculationPolicyRevision: calculationPolicy.revision,
+    calculationOrder: calculationPolicy.order,
   };
 }
 
@@ -395,14 +448,49 @@ export async function calculateCoupons(
     throw genericCouponError();
   }
 
-  const applied: Array<CheckoutCoupon> = [];
-  const discountsByVariant = new Map<string, number>();
+  const prepared: Array<{
+    code: string;
+    coupon: Awaited<ReturnType<typeof findCoupon>>;
+    position: number;
+  }> = [];
   let existingIndividualUse = false;
-  for (const code of codes) {
+  for (const [position, code] of codes.entries()) {
     const coupon = await findCoupon(code, transaction);
     if ((existingIndividualUse || coupon.individualUse) && codes.length > 1) {
       throw genericCouponError();
     }
+    prepared.push({ code, coupon, position });
+    existingIndividualUse ||= coupon.individualUse;
+  }
+
+  const configuredPolicy =
+    prepared.length > 1
+      ? await loadCouponCalculationMode(transaction)
+      : { mode: "independent" as const, revision: 0 };
+  const sortOrder = { fixed_product: 1, percent: 2, fixed_cart: 3 } as const;
+  prepared.sort((left, right) => {
+    const typeOrder = sortOrder[left.coupon.discountType] - sortOrder[right.coupon.discountType];
+    if (typeOrder !== 0) {
+      return typeOrder;
+    }
+    if (left.coupon.limitUsageToItems !== right.coupon.limitUsageToItems) {
+      return left.coupon.limitUsageToItems - right.coupon.limitUsageToItems;
+    }
+    if (configuredPolicy.mode === "sequential" && left.position !== right.position) {
+      return left.position - right.position;
+    }
+    if (left.coupon.amount !== right.coupon.amount) {
+      return left.coupon.amount - right.coupon.amount;
+    }
+    if (left.coupon.id === right.coupon.id) {
+      return 0;
+    }
+    return left.coupon.id < right.coupon.id ? 1 : -1;
+  });
+
+  const applied: Array<{ position: number; coupon: CheckoutCoupon }> = [];
+  const discountsByVariant = new Map<string, number>();
+  for (const [order, { code, coupon, position }] of prepared.entries()) {
     const result = await calculateCouponRule(
       code,
       coupon,
@@ -411,17 +499,17 @@ export async function calculateCoupons(
       transaction,
       shopperKey,
       discountsByVariant,
+      { ...configuredPolicy, order },
     );
-    applied.push(result);
+    applied.push({ position, coupon: result });
     for (const line of result.lineDiscounts) {
       discountsByVariant.set(
         line.variantId,
         (discountsByVariant.get(line.variantId) ?? 0) + line.amount,
       );
     }
-    existingIndividualUse ||= coupon.individualUse;
   }
-  return applied;
+  return applied.sort((left, right) => left.position - right.position).map(({ coupon }) => coupon);
 }
 
 export async function applyCouponToCart(name: string, owner: string, rawCode: string) {
