@@ -13,8 +13,10 @@ import { CartAction } from "./routes/cart-actions.tsx";
 /** Render grouped products as ordered, independently purchasable child lines. */
 export function GroupedProductOptions({
   product,
+  priceDisplaySuffix = "",
 }: {
   product: Pick<CatalogProduct, "title" | "groupedChildren">;
+  priceDisplaySuffix?: string;
 }) {
   if (!product.groupedChildren?.length) {
     return <p role="status">No products are currently available in this group.</p>;
@@ -39,7 +41,11 @@ export function GroupedProductOptions({
                   >
                     <div className="flex items-center gap-3">
                       <strong>
-                        <SalePrice price={variant.price} regularPrice={variant.regularPrice} />
+                        <SalePrice
+                          price={variant.price}
+                          regularPrice={variant.regularPrice}
+                          suffix={priceDisplaySuffix}
+                        />
                       </strong>
                       <Badge variant={variant.inStock ? "secondary" : "outline"}>
                         {variant.inStock ? "In stock" : "Out of stock"}

@@ -28,3 +28,14 @@ it("shows one amount when the product has no active sale", () => {
   expect(container.textContent).toBe("$50.00");
   expect(container.querySelector("del, ins")).toBeNull();
 });
+
+it("appends the configured literal suffix as escaped text", () => {
+  const { container } = render(
+    createElement(SalePrice, {
+      price: { amount: 5000, currency: "USD" },
+      suffix: '<img src=x onerror="alert(1)">',
+    }),
+  );
+  expect(container.textContent).toContain('<img src=x onerror="alert(1)">');
+  expect(container.querySelector("img")).toBeNull();
+});

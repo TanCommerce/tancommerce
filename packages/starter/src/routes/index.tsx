@@ -28,7 +28,12 @@ const loadCatalog = createServerFn({ method: "GET" })
   .validator(catalogSearchSchema)
   .handler(async ({ data }) => {
     const api = await import("tancommerce/catalog");
-    return readCatalogView(api, data);
+    const { loadStorePriceDisplaySuffix } = await import("../checkout-tax-display.server.ts");
+    const [view, priceDisplaySuffix] = await Promise.all([
+      readCatalogView(api, data),
+      loadStorePriceDisplaySuffix(),
+    ]);
+    return { ...view, priceDisplaySuffix };
   });
 export const Route = createFileRoute("/")({
   validateSearch: catalogSearchSchema,
@@ -45,8 +50,16 @@ export const Route = createFileRoute("/")({
 });
 
 function Catalog() {
-  const { catalog, products, categories, tags, tagsAvailable, pagination, unavailable } =
-    Route.useLoaderData();
+  const {
+    catalog,
+    products,
+    categories,
+    tags,
+    tagsAvailable,
+    pagination,
+    unavailable,
+    priceDisplaySuffix,
+  } = Route.useLoaderData();
   const { q, category, tag, page: requestedPage, order: requestedOrder } = Route.useSearch();
   const page = requestedPage ?? 1;
   const order = requestedOrder ?? "title-asc";
@@ -76,7 +89,7 @@ function Catalog() {
           <a href="#shop">Shop</a>
           <a href="#about">About</a>
           <ClientOnly fallback={<a href="/checkout">Cart</a>}>
-            <CartDrawer products={catalog} />
+            <CartDrawer products={catalog} priceDisplaySuffix={priceDisplaySuffix} />
           </ClientOnly>
         </nav>
       </header>
@@ -163,7 +176,12 @@ function Catalog() {
                       </CardHeader>
                       <CardContent>
                         <ExternalProductAction product={product} />
-                        {product.groupedChildren && <GroupedProductOptions product={product} />}
+                        {product.groupedChildren && (
+                          <GroupedProductOptions
+                            product={product}
+                            priceDisplaySuffix={priceDisplaySuffix}
+                          />
+                        )}
                         <ul className="shop-variants">
                           {product.variants.map((variant) => (
                             <li key={variant.id}>
@@ -173,6 +191,7 @@ function Catalog() {
                                   <SalePrice
                                     price={variant.price}
                                     regularPrice={variant.regularPrice}
+                                    suffix={priceDisplaySuffix}
                                   />
                                 </strong>
                               </div>

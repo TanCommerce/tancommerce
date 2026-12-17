@@ -28,7 +28,13 @@ type Product = {
   variants?: Array<{ id: string; price?: Money; regularPrice?: Money }>;
 };
 
-export function CartDrawer({ products }: { products: Array<Product> }) {
+export function CartDrawer({
+  products,
+  priceDisplaySuffix = "",
+}: {
+  products: Array<Product>;
+  priceDisplaySuffix?: string;
+}) {
   const [collection] = useState(() => createPrivateCartCollection());
   const { data, isLoadingError, isSyncError } = useLiveQuery({
     query: (q) => q.from({ cart: collection }),
@@ -158,6 +164,7 @@ export function CartDrawer({ products }: { products: Array<Product> }) {
                         currency: item.currency,
                       }}
                       regularPrice={totalRegularPrice}
+                      suffix={priceDisplaySuffix}
                     />
                     <div className="flex items-center gap-2">
                       <Button
