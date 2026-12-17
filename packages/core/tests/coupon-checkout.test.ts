@@ -40,6 +40,7 @@ async function createCoupon(
     maximumSpendAmount?: number;
     usageLimit?: number;
     usageLimitPerUser?: number;
+    limitUsageToItems?: number;
     freeShipping?: boolean;
   },
 ) {
@@ -48,6 +49,36 @@ async function createCoupon(
 
 function checkoutQuote(token: string) {
   return op("tancommerceGetCheckoutQuote", { token });
+}
+
+async function readCouponDiscountQuote() {
+  const response = await checkoutQuote(owner);
+  expect(response.status).toBe(200);
+  return z
+    .object({
+      result: z.object({
+        adjustments: z.object({ discount: z.number() }),
+        coupon: z.object({
+          lineDiscounts: z.array(z.object({ variantId: z.string(), amount: z.number() })),
+        }),
+      }),
+    })
+    .parse(await response.json()).result;
+}
+
+async function applyCoupon(code: string) {
+  const response = await op("tancommerceApplyCoupon", {
+    token: owner,
+    method: "POST",
+    input: { code },
+  });
+  expect(response.status).toBe(200);
+}
+
+async function removeCoupon() {
+  expect(
+    (await op("tancommerceRemoveCoupon", { token: owner, method: "POST", input: {} })).status,
+  ).toBe(200);
 }
 
 it("supports validated free-shipping-only coupons for configured free methods", async () => {
@@ -802,6 +833,76 @@ it("matches WooCommerce fixed-product and fixed-cart allocation examples", async
   ]);
 }, 30_000);
 
+it("limits percentage and fixed-product coupons to X eligible items, while fixed-cart ignores the item limit", async () => {
+  await writeVariant("sand", { priceCents: 1000, inventory: 10 });
+  await writeVariant("slate", { priceCents: 2000, inventory: 10 });
+  await setItem(owner, "sand", 1);
+  await setItem(owner, "slate", 3);
+
+  await createCoupon("limited-percent", {
+    code: "LIMIT-PERCENT",
+    discountType: "percent",
+    amount: 1000,
+    limitUsageToItems: 2,
+  });
+  await applyCoupon("LIMIT-PERCENT");
+  let quote = await readCouponDiscountQuote();
+  expect(quote.adjustments.discount).toBe(300);
+  expect(quote.coupon.lineDiscounts).toEqual([
+    { variantId: "sand", amount: 100 },
+    { variantId: "slate", amount: 200 },
+  ]);
+  await removeCoupon();
+
+  await createCoupon("limited-fixed-product", {
+    code: "LIMIT-FIXED-PRODUCT",
+    discountType: "fixed_product",
+    amount: 500,
+    currency: "USD",
+    limitUsageToItems: 2,
+  });
+  await applyCoupon("LIMIT-FIXED-PRODUCT");
+  quote = await readCouponDiscountQuote();
+  expect(quote.adjustments.discount).toBe(1000);
+  expect(quote.coupon.lineDiscounts).toEqual([
+    { variantId: "sand", amount: 500 },
+    { variantId: "slate", amount: 500 },
+  ]);
+  await removeCoupon();
+
+  await createCoupon("limited-fixed-cart", {
+    code: "LIMIT-FIXED-CART",
+    discountType: "fixed_cart",
+    amount: 300,
+    currency: "USD",
+    limitUsageToItems: 1,
+  });
+  await applyCoupon("LIMIT-FIXED-CART");
+  quote = await readCouponDiscountQuote();
+  expect(quote.adjustments.discount).toBe(300);
+  expect(quote.coupon.lineDiscounts).toEqual([
+    { variantId: "sand", amount: 75 },
+    { variantId: "slate", amount: 225 },
+  ]);
+}, 30_000);
+
+it("rejects negative, fractional, and unsafe coupon item limits", async () => {
+  for (const [id, limitUsageToItems] of [
+    ["negative-item-limit", -1],
+    ["fractional-item-limit", 1.5],
+    ["unsafe-item-limit", Number.MAX_SAFE_INTEGER + 1],
+  ] as const) {
+    await expect(
+      createCoupon(id, {
+        code: id,
+        discountType: "percent",
+        amount: 1000,
+        limitUsageToItems,
+      }),
+    ).rejects.toThrow();
+  }
+});
+
 it("matches product and category coupon targets across different cart lines", async () => {
   await commitDocument("product_category", "cups", { name: "Cups", published: true });
   await commitDocument("product_category", "plates", { name: "Plates", published: true });
@@ -920,6 +1021,7 @@ it("invalidates a reviewed quote when coupon restrictions change without changin
     code: "RULE-REVISION",
     discountType: "percent",
     amount: 1000,
+    limitUsageToItems: 0,
     includedProductIds: ["mug"],
   });
   expect(
@@ -937,6 +1039,7 @@ it("invalidates a reviewed quote when coupon restrictions change without changin
     status: "active",
     discountType: "percent",
     amount: 1000,
+    limitUsageToItems: 2,
     includedProductIds: ["mug"],
     excludedProductIds: ["draft-mug"],
     published: false,
