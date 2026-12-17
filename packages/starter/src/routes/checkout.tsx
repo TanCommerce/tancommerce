@@ -25,11 +25,20 @@ import {
 import { CartAction } from "./cart-actions.tsx";
 import { ProductImage } from "../product-image.tsx";
 import { SalePrice } from "../sale-price.tsx";
+import { CheckoutTaxRows } from "../tax-display.tsx";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "../components/ui/field.tsx";
 import { Input } from "../components/ui/input.tsx";
 import type { CompatibleCatalogApi } from "../catalog-api.ts";
 
 const amount = z.int().nonnegative();
+const taxRateAmount = z.object({
+  rateId: z.union([z.string(), z.number()]),
+  amount,
+});
+const taxBreakdownForDisplay = z.object({
+  lines: z.array(z.object({ taxes: z.array(taxRateAmount) })),
+  shipping: z.object({ taxes: z.array(taxRateAmount) }),
+});
 const checkoutDestination = z
   .strictObject({
     country: z
@@ -63,6 +72,7 @@ const quote = z.object({
     shipping: amount,
     discount: amount,
     tax: amount,
+    taxBreakdown: taxBreakdownForDisplay.optional(),
     shippingMethodId: z.string().optional(),
   }),
   coupon: z
@@ -217,6 +227,11 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
   if (!result) {
     return null;
   }
+  const { loadCheckoutTaxPresentation } = await import("../checkout-tax-display.server.ts");
+  const taxPresentation = await loadCheckoutTaxPresentation({
+    total: result.adjustments.tax,
+    ...(result.adjustments.taxBreakdown ? { breakdown: result.adjustments.taxBreakdown } : null),
+  });
   const checkoutDestinationInputEnabled =
     process.env.TANCOMMERCE_CHECKOUT_DESTINATION_INPUT === "true";
   const billingDestinationInputEnabled =
@@ -284,6 +299,7 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
   );
   return {
     ...result,
+    ...taxPresentation,
     checkoutDestinationInputEnabled,
     billingDestinationInputEnabled,
     ...(savedDestination ? { checkoutDestination: savedDestination } : null),
@@ -844,7 +860,7 @@ function Checkout() {
   }
 
   return (
-    <StoreShell>
+    <StoreShell priceDisplaySuffix={review.priceDisplaySuffix}>
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 py-10 sm:py-16">
         <a href="/">Back to catalog</a>
         <h1 className="m-0 text-3xl font-semibold tracking-tight sm:text-4xl">Review your order</h1>
@@ -889,6 +905,7 @@ function Checkout() {
                                   }
                                 : undefined
                             }
+                            suffix={review.priceDisplaySuffix}
                           />
                         </strong>
                       </div>
@@ -1071,8 +1088,10 @@ function Checkout() {
               </dd>
               <dt>Discount</dt>
               <dd>{money(review.adjustments.discount)}</dd>
-              <dt>Tax</dt>
-              <dd>{money(review.adjustments.tax)}</dd>
+              <CheckoutTaxRows
+                currency={review.currency}
+                lines={review.taxDisplayLines ?? [{ label: "Tax", amount: review.adjustments.tax }]}
+              />
               <dt>Total</dt>
               <dd>
                 <strong>{money(review.payableAmount)}</strong>

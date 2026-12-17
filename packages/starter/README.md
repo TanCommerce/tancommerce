@@ -100,6 +100,13 @@ form. A store configured with `tax_calculation_based_on=billing` must enable bil
 can collect the required tax location. Both forms use private CMS cart operations and refresh the
 server-priced quote. They collect country, region, postcode, and city only. They are not full billing
 or delivery address forms.
+The native CMS Store Settings collection also accepts `tax_total_display` as `single` or
+`itemized`, and `price_display_suffix` as up to 256 characters of literal text. Checkout itemizes
+published tax-rate names and combines merchandise and shipping tax when `itemized` is selected. The
+configured suffix appears after catalog, grouped-product, cart-drawer, product-detail, and checkout
+item prices. Dynamic price tokens are rejected because the starter does not yet calculate separate
+shop-display prices for each tax destination. These settings use the CMS's native staff-only
+collection editor. There is no separate tax-settings screen.
 When the form is enabled and the saved destination matches a shipping zone, the review page lists
 configured flat-rate, local-pickup, and currently eligible free-shipping methods in that zone. The shopper's
 method ID is stored in the private cart,
@@ -109,7 +116,7 @@ provides `resolveCheckoutAdjustments`, it receives the saved `shippingMethodId` 
 same ID with the server-derived adjustments. Without a resolver, core calculates configured flat
 rates and fixed local-pickup costs directly. The starter generic selector can save a pickup method,
 but it does not collect a pickup location or schedule. The starter does not provide shipping-zone or
-rate administration, carrier quotes, shipping-class cost formulas, or tax settings administration. Core applies configured fixed shipping-class costs to the quoted
+rate administration, carrier quotes, shipping-class cost formulas, or a dedicated tax-settings screen. Core applies configured fixed shipping-class costs to the quoted
 flat rate. Hosts can build richer rate administration and dynamic carrier flows using the CMS
 operation and resolver.
 When the checkout definition includes coupons, shoppers can apply or remove a server-validated code

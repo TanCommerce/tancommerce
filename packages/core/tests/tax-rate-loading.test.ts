@@ -9,6 +9,7 @@ import { afterEach, expect, it } from "vite-plus/test";
 import {
   createTancommerceDefinition,
   loadPublishedTaxRateCandidates,
+  loadPublishedTaxRateDisplayNames,
   tancommerce,
 } from "../src/index.ts";
 
@@ -67,4 +68,7 @@ it("loads only published tax rates from TanStack CMS storage", async () => {
       shipping: false,
     },
   ]);
+  await expect(
+    loadPublishedTaxRateDisplayNames(["published-rate", "draft-rate", "missing-rate"]),
+  ).resolves.toEqual([{ rateId: "published-rate", name: "Published rate" }]);
 });

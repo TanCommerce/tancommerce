@@ -99,3 +99,54 @@ export async function loadPublishedTaxRateCandidates(
 
   return candidates;
 }
+
+/** Load only the customer-facing names for published rates selected in a checkout breakdown. */
+export async function loadPublishedTaxRateDisplayNames(
+  rateIds: ReadonlyArray<number | string>,
+  storage?: Pick<StorageOps, "getDocument">,
+): Promise<Array<{ rateId: string; name: string }>> {
+  let source: Pick<StorageOps, "getDocument">;
+  try {
+    source = storage ?? (await getStorage());
+  } catch {
+    throw unavailableTaxConfiguration();
+  }
+
+  const ids = [...new Set(rateIds.map(String))];
+  let records: Array<Awaited<ReturnType<StorageOps["getDocument"]>>>;
+  try {
+    records = await Promise.all(ids.map((id) => source.getDocument(taxRateCollection.name, id)));
+  } catch {
+    throw unavailableTaxConfiguration();
+  }
+
+  return records.flatMap((record, index) => {
+    if (!record || !record.published || record.deletedAt) {
+      return [];
+    }
+    const value = record.doc.name;
+    if (typeof value !== "string") {
+      return [];
+    }
+    const characters: Array<string> = [];
+    for (const character of value) {
+      const code = character.codePointAt(0) ?? 0;
+      if (code >= 32 && (code < 127 || code > 159)) {
+        characters.push(character);
+      }
+    }
+    let name = characters.join("").trim();
+    let codePoints = 0;
+    let end = 0;
+    for (const character of name) {
+      if (codePoints === 128) {
+        break;
+      }
+      codePoints += 1;
+      end += character.length;
+    }
+    name = name.slice(0, end);
+    const rateId = ids[index];
+    return name && rateId ? [{ rateId, name }] : [];
+  });
+}

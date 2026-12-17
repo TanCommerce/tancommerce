@@ -22,11 +22,16 @@ const loadProduct = createServerFn({ method: "GET" })
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data }) => {
     const api: CompatibleCatalogApi = await import("tancommerce/catalog");
+    const { loadStorePriceDisplaySuffix } = await import("../checkout-tax-display.server.ts");
     const product =
       typeof api.readCatalogProduct === "function"
         ? await api.readCatalogProduct(data.id)
         : (await api.readCatalog()).find((entry) => entry.id === data.id);
-    return product ? { product } : null;
+    if (!product) {
+      return null;
+    }
+    const priceDisplaySuffix = await loadStorePriceDisplaySuffix();
+    return { product, priceDisplaySuffix };
   });
 
 export const Route = createFileRoute("/products/$productId")({
@@ -45,9 +50,9 @@ export const Route = createFileRoute("/products/$productId")({
 });
 
 function ProductDetail() {
-  const { product } = Route.useLoaderData();
+  const { product, priceDisplaySuffix } = Route.useLoaderData();
   return (
-    <StoreShell products={[product]}>
+    <StoreShell products={[product]} priceDisplaySuffix={priceDisplaySuffix}>
       <div className="py-10">
         <div className="grid gap-8 md:grid-cols-2 md:gap-12">
           {product.image ? (
@@ -78,12 +83,18 @@ function ProductDetail() {
               )}
             </div>
             <ExternalProductAction product={product} />
-            {product.groupedChildren && <GroupedProductOptions product={product} />}
+            {product.groupedChildren && (
+              <GroupedProductOptions product={product} priceDisplaySuffix={priceDisplaySuffix} />
+            )}
             {product.variants.map((variant) => (
               <Card key={variant.id}>
                 <CardHeader>
                   <CardTitle>
-                    <SalePrice price={variant.price} regularPrice={variant.regularPrice} />
+                    <SalePrice
+                      price={variant.price}
+                      regularPrice={variant.regularPrice}
+                      suffix={priceDisplaySuffix}
+                    />
                   </CardTitle>
                   <CardDescription>{variant.sku}</CardDescription>
                 </CardHeader>

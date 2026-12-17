@@ -501,8 +501,14 @@ export {
   STORE_SHOP_TAX_ADDRESS_SETTING_KEY,
   STORE_PRICES_INCLUDE_TAX_SETTING_ID,
   STORE_PRICES_INCLUDE_TAX_SETTING_KEY,
+  STORE_TAX_TOTAL_DISPLAY_SETTING_ID,
+  STORE_TAX_TOTAL_DISPLAY_SETTING_KEY,
+  STORE_PRICE_DISPLAY_SUFFIX_SETTING_ID,
+  STORE_PRICE_DISPLAY_SUFFIX_SETTING_KEY,
 } from "./store-checkout-tax-policy.server.ts";
 export type { StoreCheckoutTaxPolicy } from "./store-checkout-tax-policy.server.ts";
+export { loadStorePriceDisplaySuffix } from "./store-checkout-tax-policy.server.ts";
+export { loadPublishedTaxRateDisplayNames } from "./tax-rates.server.ts";
 export type { ShippingZoneCandidate, ShippingZoneDestination } from "./shipping-zones.ts";
 export type { ShippingZoneLocation } from "./shipping-zone-schema.ts";
 export { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
