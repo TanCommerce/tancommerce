@@ -36,6 +36,8 @@ for later changes, and record the exact revision used for compatibility evidence
 
 The catalog alpha builds TanStack CMS `main` at `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`. It uses upstream definition and runtime imports, the CMS admin for authoring, and PGlite for local storage. See the [starter instructions](./packages/starter/README.md) for the staff-to-storefront flow.
 
+`cms:prepare` applies a temporary content-page theme patch from [TanStack CMS PR #81](https://github.com/TanStack/cms/pull/81). Remove `cms-content-theme.patch` and its application when the CMS pin includes the merged fix, then recheck light and dark admin views.
+
 The storefront reads published products and active, published variants. The catalog-only definition excludes transactional collections; the workspace checkout opts into private cart and checkout operations. Keep verifying privacy against the CMS public read path, which can include published documents despite collection-level read rules.
 
 The [starter](./packages/starter/README.md) has an optional demo catalog, and the [create CLI](./packages/create/README.md) builds a standalone app with pinned package versions. See the [core installation guide](./packages/core/README.md#add-tancommerce-to-an-existing-cms-app) for the definition/runtime integration.
