@@ -708,6 +708,119 @@ it("applies a private percentage coupon from server-owned rules to the reviewed 
   expect(otherCart.result).not.toHaveProperty("couponCode");
 }, 30_000);
 
+it("distributes percentage rounding remainder in WooCommerce cart-item order", async () => {
+  for (const id of ["cent-a", "cent-b", "cent-c", "cent-d"]) {
+    await writeVariant(id, { priceCents: 1, inventory: 10 });
+    expect((await setItem(owner, id, 1)).status).toBe(200);
+  }
+  await createCoupon("half-off-cent-lines", {
+    code: "HALF-CENT-LINES",
+    discountType: "percent",
+    amount: 5000,
+  });
+  await applyCoupon("HALF-CENT-LINES");
+
+  const quote = await readCouponDiscountQuote();
+  expect(quote.adjustments.discount).toBe(2);
+  expect(quote.coupon.lineDiscounts).toEqual([
+    { variantId: "cent-a", amount: 1 },
+    { variantId: "cent-b", amount: 1 },
+    { variantId: "cent-c", amount: 0 },
+    { variantId: "cent-d", amount: 0 },
+  ]);
+}, 30_000);
+
+it("rounds percentage half ties down before allocating line remainders", async () => {
+  for (const id of ["half-a", "half-b", "half-c"]) {
+    await writeVariant(id, { priceCents: 1, inventory: 10 });
+    expect((await setItem(owner, id, 1)).status).toBe(200);
+  }
+  await createCoupon("half-tie", {
+    code: "HALF-TIE",
+    discountType: "percent",
+    amount: 5000,
+  });
+  await applyCoupon("HALF-TIE");
+
+  const quote = await readCouponDiscountQuote();
+  expect(quote.adjustments.discount).toBe(1);
+  expect(quote.coupon.lineDiscounts).toEqual([
+    { variantId: "half-a", amount: 1 },
+    { variantId: "half-b", amount: 0 },
+    { variantId: "half-c", amount: 0 },
+  ]);
+}, 30_000);
+
+it("allocates a percentage remainder across units in one quantity line", async () => {
+  await writeVariant("cent-triple", { priceCents: 1, inventory: 10 });
+  expect((await setItem(owner, "cent-triple", 3)).status).toBe(200);
+  await createCoupon("sixty-percent-cent-triple", {
+    code: "SIXTY-PERCENT-CENT-TRIPLE",
+    discountType: "percent",
+    amount: 6000,
+  });
+  await applyCoupon("SIXTY-PERCENT-CENT-TRIPLE");
+
+  const quote = await readCouponDiscountQuote();
+  expect(quote.adjustments.discount).toBe(2);
+  expect(quote.coupon.lineDiscounts).toEqual([{ variantId: "cent-triple", amount: 2 }]);
+}, 30_000);
+
+it("rounds sequential percentage coupons on the remaining quantity-line value", async () => {
+  await commitDocument("store_settings", "coupon-calculation", {
+    key: "coupon_calculation",
+    valueJson: "sequential",
+    published: false,
+  });
+  await writeVariant("cent-bundle", { priceCents: 3, inventory: 10 });
+  await setItem(owner, "cent-bundle", 3);
+  await createCoupon("one-cent-product", {
+    code: "ONE-CENT-PRODUCT",
+    discountType: "fixed_product",
+    amount: 1,
+    currency: "USD",
+    limitUsageToItems: 1,
+  });
+  await createCoupon("sequential-half", {
+    code: "SEQUENTIAL-HALF",
+    discountType: "percent",
+    amount: 5000,
+    limitUsageToItems: 2,
+  });
+  await applyCoupon("ONE-CENT-PRODUCT");
+  await applyCoupon("SEQUENTIAL-HALF");
+
+  const response = await checkoutQuote(owner);
+  expect(response.status).toBe(200);
+  const quote = z
+    .object({
+      result: z.object({
+        adjustments: z.object({ discount: z.number() }),
+        coupons: z.array(
+          z.object({
+            code: z.string(),
+            discount: z.number(),
+            lineDiscounts: z.array(z.object({ variantId: z.string(), amount: z.number() })),
+          }),
+        ),
+      }),
+    })
+    .parse(await response.json()).result;
+  expect(quote.adjustments.discount).toBe(4);
+  expect(quote.coupons).toMatchObject([
+    {
+      code: "ONE-CENT-PRODUCT",
+      discount: 1,
+      lineDiscounts: [{ variantId: "cent-bundle", amount: 1 }],
+    },
+    {
+      code: "SEQUENTIAL-HALF",
+      discount: 3,
+      lineDiscounts: [{ variantId: "cent-bundle", amount: 3 }],
+    },
+  ]);
+}, 30_000);
+
 it("normalizes coupon codes before uniqueness checks and rejects client price fields", async () => {
   await createCoupon("normalized", {
     code: " ｓｕｍｍｅｒ ",
@@ -793,9 +906,9 @@ it("matches WooCommerce fixed-product and fixed-cart allocation examples", async
     .parse(await (await op("tancommerceGetCheckoutQuote", { token: owner })).json()).result;
   expect(quote.adjustments.discount).toBe(1000);
   expect(quote.coupon.lineDiscounts).toEqual([
-    { variantId: "sand", amount: 334 },
+    { variantId: "sand", amount: 333 },
     { variantId: "slate", amount: 333 },
-    { variantId: "third", amount: 333 },
+    { variantId: "third", amount: 334 },
   ]);
 
   await op("tancommerceRemoveCoupon", { token: owner, method: "POST", input: {} });
@@ -849,10 +962,10 @@ it("limits percentage and fixed-product coupons to X eligible items, while fixed
   });
   await applyCoupon("LIMIT-PERCENT");
   let quote = await readCouponDiscountQuote();
-  expect(quote.adjustments.discount).toBe(300);
+  expect(quote.adjustments.discount).toBe(400);
   expect(quote.coupon.lineDiscounts).toEqual([
-    { variantId: "sand", amount: 100 },
-    { variantId: "slate", amount: 200 },
+    { variantId: "sand", amount: 0 },
+    { variantId: "slate", amount: 400 },
   ]);
   await removeCoupon();
 
@@ -867,8 +980,8 @@ it("limits percentage and fixed-product coupons to X eligible items, while fixed
   quote = await readCouponDiscountQuote();
   expect(quote.adjustments.discount).toBe(1000);
   expect(quote.coupon.lineDiscounts).toEqual([
-    { variantId: "sand", amount: 500 },
-    { variantId: "slate", amount: 500 },
+    { variantId: "sand", amount: 0 },
+    { variantId: "slate", amount: 1000 },
   ]);
   await removeCoupon();
 
