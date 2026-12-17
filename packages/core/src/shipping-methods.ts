@@ -24,6 +24,8 @@ const shippingMethodDocumentSchema = z
     flatRateAmountMinor: z.int().nonnegative().safe().default(0),
     flatRateCostExpression: optionalShippingCostExpressionSchema,
     flatRateCurrency: z.enum(catalogCurrencies).optional(),
+    pickupCostMinor: z.int().nonnegative().safe().default(0),
+    pickupCurrency: z.enum(catalogCurrencies).optional(),
     flatRateNoClassAmountMinor: z.int().nonnegative().safe().default(0),
     flatRateNoClassCostExpression: optionalShippingCostExpressionSchema,
     flatRateClassCalculation: z.enum(["class", "order"]).default("class"),
@@ -63,6 +65,13 @@ const shippingMethodDocumentSchema = z
         message: "Choose the currency for the flat rate cost.",
       });
     }
+    if (method.type === "pickup" && method.pickupCostMinor > 0 && !method.pickupCurrency) {
+      context.addIssue({
+        code: "custom",
+        path: ["pickupCurrency"],
+        message: "Choose the currency for the local pickup cost.",
+      });
+    }
   });
 const shippingMethodZoneSchema = z.object({ zone: z.string().trim().min(1) }).passthrough();
 
@@ -76,6 +85,8 @@ export type ShippingMethodCandidate = {
   flatRateAmountMinor?: number;
   flatRateCostExpression?: string;
   flatRateCurrency?: string;
+  pickupCostMinor?: number;
+  pickupCurrency?: string;
   flatRateNoClassAmountMinor?: number;
   flatRateNoClassCostExpression?: string;
   flatRateClassCalculation?: "class" | "order";
@@ -136,6 +147,12 @@ function shippingMethodCandidateFromParsedDocument(
           ...(doc.flatRateClassCosts.length > 0
             ? { flatRateClassCosts: doc.flatRateClassCosts }
             : null),
+        }
+      : null),
+    ...(doc.type === "pickup" && (doc.pickupCostMinor > 0 || doc.pickupCurrency)
+      ? {
+          pickupCostMinor: doc.pickupCostMinor,
+          ...(doc.pickupCurrency ? { pickupCurrency: doc.pickupCurrency } : null),
         }
       : null),
     ...(doc.type === "free"

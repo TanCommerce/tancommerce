@@ -90,15 +90,15 @@ postcode, and city form. Enable this only when `resolveCheckoutAdjustments` vali
 shopper location under an explicit host address-basis policy. The form uses the private CMS cart
 operation and refreshes the server-priced quote. It is not a full billing or delivery address form.
 When the form is enabled and the saved destination matches a shipping zone, the review page lists
-configured flat-rate and currently eligible free-shipping methods in that zone. The shopper's
+configured flat-rate, local-pickup, and currently eligible free-shipping methods in that zone. The shopper's
 method ID is stored in the private cart,
 and core checks the current zone, method, currency, configured amount, and method revision before
 checkout. A quote with configured methods cannot be confirmed until a method is selected. If a host
 provides `resolveCheckoutAdjustments`, it receives the saved `shippingMethodId` and must return that
 same ID with the server-derived adjustments. Without a resolver, core calculates configured flat
-rates directly. The starter does not select pickup or weight methods, and it does not provide
-shipping-zone or rate administration, carrier quotes, shipping-class cost formulas,
-or tax settings administration. Core applies configured fixed shipping-class costs to the quoted
+rates and fixed local-pickup costs directly. The starter generic selector can save a pickup method,
+but it does not collect a pickup location or schedule. The starter does not provide shipping-zone or
+rate administration, carrier quotes, shipping-class cost formulas, or tax settings administration. Core applies configured fixed shipping-class costs to the quoted
 flat rate. Hosts can build richer rate administration and dynamic carrier flows using the CMS
 operation and resolver.
 When the checkout definition includes coupons, shoppers can apply or remove a server-validated code

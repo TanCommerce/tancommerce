@@ -143,6 +143,24 @@ it("renders an eligible free-shipping choice from checkout quote data", async ()
   expect(freeShippingOption.closest("label")?.textContent).toContain("$0.00");
 });
 
+it("renders and saves a local-pickup choice with its configured cart-wide price", async () => {
+  saveDestination.mockResolvedValue({ updated: true });
+  await renderCheckout(true, {
+    ...checkoutReview(true),
+    shippingMethodSelectionEnabled: true,
+    shippingMethods: [{ id: "pickup", name: "Collect from store", amount: 425, currency: "USD" }],
+    shippingMethodRequired: true,
+  });
+
+  const pickupOption = screen.getByRole("radio", { name: /Collect from store/ });
+  expect(pickupOption.closest("label")?.textContent).toContain("$4.25");
+  fireEvent.click(pickupOption);
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toContain("Shipping method saved"),
+  );
+  expect(saveDestination).toHaveBeenCalledWith({ data: { shippingMethodId: "pickup" } });
+});
+
 it("lets the shopper clear a shipping method that became unavailable", async () => {
   saveDestination.mockResolvedValue({ updated: true });
   await renderCheckout(true, { shippingMethodUnavailable: true });
