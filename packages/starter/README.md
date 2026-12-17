@@ -71,10 +71,13 @@ The public list contains provider labels and capabilities, never connected accou
 Hosts can pass `resolveCheckoutAdjustments` to `createStorefrontCms` for server-owned shipping,
 discount, and tax calculation. For example, a resolver can call `calculateCheckoutTax` with the
 server-derived items and coupon plus host-selected destination, published rate candidates, and
-shipping policy. Set `priceBasis: "inclusive"` when catalog line prices already include product
-tax, or `"exclusive"` when tax is added to product prices. The helper treats shipping costs as
+shipping policy. The starter also exports `createCmsCheckoutTaxResolver` from
+`src/checkout-server.ts`. It loads published tax rates and classes from CMS storage and calls
+`calculateCheckoutTax`. Configure its destination callback, price basis, and server-derived shipping
+amount callback for the host's address and shipping policies. The helper treats shipping costs as
 exclusive of tax. Inclusive product tax is not yet supported with marketplace seller allocation.
-Core validates and retains the returned breakdown with the quote and paid order.
+Core validates and retains the returned breakdown with the quote and paid order. The executable
+starter integration example is in `tests/checkout-proxy.test.ts`.
 The resolver runs for checkout quotes and confirmations across configured payment providers. For
 an owner-selected method it also receives the method's server-loaded `shippingMethodTaxStatus`
 (`taxable` by default for existing method records, or `none`). Use this value when selecting the

@@ -11,6 +11,13 @@ import { staffCheckoutDefinition } from "./staff-checkout.definition.ts";
 import { configureProviderWebhooks } from "./provider-webhooks.server.ts";
 import type { StarterProviderWebhooks } from "./provider-webhooks.server.ts";
 
+export { createCmsCheckoutTaxResolver } from "./checkout-tax.server.ts";
+export type {
+  CmsCheckoutTaxResolverInput,
+  CmsCheckoutTaxResolverOptions,
+  CmsCheckoutTaxStorage,
+} from "./checkout-tax.server.ts";
+
 export function createStorefrontCms(options: {
   dataDir: string;
   connectionString?: string;
