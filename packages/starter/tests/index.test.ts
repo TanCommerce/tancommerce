@@ -120,14 +120,14 @@ it.skipIf(!("readCatalogCategories" in catalogApi))(
     const view = await readCatalogView(catalogApi, { q: "mug", category: "table" });
     expect(view.categories.map(({ id }) => id).sort()).toEqual(["cups", "table"]);
     expect(view.products.map(({ id }) => id)).toEqual(["mug"]);
-    expect(view.catalog.map(({ id }) => id).sort()).toEqual(["mug", "plate"]);
+    expect(view.catalog.map(({ id }) => id)).toEqual(["mug"]);
     expect((await readCatalogView(catalogApi, { q: "", category: "draft" })).products).toEqual([]);
   },
   20_000,
 );
 
 it.skipIf(!("browseCatalog" in catalogApi))(
-  "browses stable pages from a real CMS while retaining all public products for the cart",
+  "browses stable pages from a real CMS without returning unrelated products",
   async () => {
     dataDir = await mkdtemp(join(tmpdir(), "tancommerce-catalog-pages-"));
     defineCms(definition, {
@@ -167,7 +167,7 @@ it.skipIf(!("browseCatalog" in catalogApi))(
       order: "title-asc",
     });
     expect(second.products.map(({ id }) => id)).toEqual(["cup-13"]);
-    expect(second.catalog).toHaveLength(13);
+    expect(second.catalog).toHaveLength(1);
     const descending = await readCatalogView(catalogApi, {
       q: "cup",
       category: "",
@@ -242,7 +242,7 @@ it.skipIf(!("readCatalogTags" in catalogApi))(
     const view = await readCatalogView(catalogApi, { q: "mug", category: "cups", tag: "ceramic" });
     expect(view.tags.map(({ id }) => id)).toEqual(["ceramic"]);
     expect(view.products.map(({ id }) => id)).toEqual(["mug"]);
-    expect(view.catalog.map(({ id }) => id).sort()).toEqual(["mug", "plate"]);
+    expect(view.catalog.map(({ id }) => id)).toEqual(["mug"]);
     expect(
       (await readCatalogView(catalogApi, { q: "", category: "", tag: "private-tag" })).products,
     ).toEqual([]);

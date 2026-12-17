@@ -7,6 +7,7 @@ import { formatMoney } from "tancommerce/money";
 import { Button } from "./components/ui/button.tsx";
 import { ProductImage } from "./product-image.tsx";
 import { cartSchema, createPrivateCartCollection } from "./cart-collection.ts";
+import { loadCartProducts } from "./cart-products.functions.ts";
 import {
   Sheet,
   SheetContent,
@@ -18,7 +19,12 @@ import {
 } from "./components/ui/sheet.tsx";
 
 type SetCartItemInput = RegisteredOpInput<"tancommerceSetCartItem">;
-type Product = { id: string; title: string; image: string | null; variants: Array<{ id: string }> };
+type Product = {
+  id: string;
+  title: string;
+  image: string | null;
+  variants?: Array<{ id: string }>;
+};
 
 export function CartDrawer({ products }: { products: Array<Product> }) {
   const [collection] = useState(() => createPrivateCartCollection());
@@ -26,6 +32,30 @@ export function CartDrawer({ products }: { products: Array<Product> }) {
     query: (q) => q.from({ cart: collection }),
   });
   const cart = data?.[0]?.cart ?? { items: [], currency: null };
+  const [cartProducts, setCartProducts] = useState<Array<Product>>([]);
+  const productIds = JSON.stringify([...new Set(cart.items.map((item) => item.productId))].sort());
+  useEffect(() => {
+    let active = true;
+    const ids = z.array(z.string()).parse(JSON.parse(productIds));
+    void Promise.all(
+      Array.from({ length: Math.ceil(ids.length / 100) }, (_, index) =>
+        loadCartProducts({ data: { ids: ids.slice(index * 100, (index + 1) * 100) } }),
+      ),
+    )
+      .then((pages) => {
+        if (active) {
+          setCartProducts(pages.flat());
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setCartProducts([]);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [productIds]);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -88,7 +118,9 @@ export function CartDrawer({ products }: { products: Array<Product> }) {
               <p className="text-muted-foreground">Your cart is empty.</p>
             )}
             {cart.items.map((item) => {
-              const product = products.find((entry) => entry.id === item.productId);
+              const product =
+                cartProducts.find((entry) => entry.id === item.productId) ??
+                products.find((entry) => entry.id === item.productId);
               return (
                 <div key={item.variantId} className="flex gap-3 border-b border-border pb-4">
                   {product?.image && (

@@ -25,6 +25,7 @@ import { CartAction } from "./cart-actions.tsx";
 import { ProductImage } from "../product-image.tsx";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "../components/ui/field.tsx";
 import { Input } from "../components/ui/input.tsx";
+import type { CompatibleCatalogApi } from "../catalog-api.ts";
 
 const amount = z.int().nonnegative();
 const checkoutDestination = z
@@ -194,8 +195,24 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       unsupportedShippingMethodCount = result.unsupportedShippingMethodCount ?? 0;
     }
   }
-  const { readCatalog } = await import("tancommerce/catalog");
-  const products = await readCatalog();
+  const api: CompatibleCatalogApi = await import("tancommerce/catalog");
+  let products;
+  if (typeof api.readCatalogProduct === "function") {
+    const lookup = api.readCatalogProduct;
+    const cartResponse = await cmsCheckoutRequest(getRequest(), "tancommerceGetCart", {});
+    const cartBody: unknown = cartResponse.ok ? await cartResponse.json() : null;
+    const cart = z
+      .object({ result: z.object({ items: z.array(z.object({ productId: z.string() })) }) })
+      .safeParse(cartBody).data?.result;
+    const ids = [...new Set(cart?.items.map((item) => item.productId) ?? [])];
+    products = [];
+    for (let offset = 0; offset < ids.length; offset += 32) {
+      const rows = await Promise.all(ids.slice(offset, offset + 32).map((id) => lookup(id)));
+      products.push(...rows.filter((product) => product !== null));
+    }
+  } else {
+    products = await api.readCatalog();
+  }
   const productDetails = new Map(
     products.flatMap((product) =>
       product.variants.map(

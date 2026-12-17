@@ -74,13 +74,14 @@ This registers the catalog. To use carts and checkout, create the definition wit
 Call catalog APIs from server code, such as a route loader. Queries include published products and their published, active variants:
 
 ```ts
-import { readCatalog } from "tancommerce/catalog";
+import { readCatalog, readCatalogProduct } from "tancommerce/catalog";
 
 const products = await readCatalog();
 const matching = await readCatalog({ search: "mug" });
+const product = await readCatalogProduct("product-id");
 ```
 
-Catalog search and filtering operate over the visible catalog. Choose where and how often to query based on the size of your store.
+`readCatalogProduct` returns one visible product or `null`, including visible grouped children and their variants. It uses CMS public reads and limits variant queries to those products. Catalog browsing, search, and filtering still load and process the visible catalog in memory. Choose where and how often to query based on the size of your store.
 
 ## Checkout requirements
 

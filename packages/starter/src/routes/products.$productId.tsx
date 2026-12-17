@@ -15,15 +15,18 @@ import { StoreShell } from "../store-shell.tsx";
 import { ProductImage } from "../product-image.tsx";
 import { ExternalProductAction } from "../external-product-action.tsx";
 import { GroupedProductOptions } from "../grouped-product-options.tsx";
+import type { CompatibleCatalogApi } from "../catalog-api.ts";
 import "./storefront.css";
 
 const loadProduct = createServerFn({ method: "GET" })
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data }) => {
-    const { readCatalog } = await import("tancommerce/catalog");
-    const products = await readCatalog();
-    const product = products.find((entry) => entry.id === data.id);
-    return product ? { product, products } : null;
+    const api: CompatibleCatalogApi = await import("tancommerce/catalog");
+    const product =
+      typeof api.readCatalogProduct === "function"
+        ? await api.readCatalogProduct(data.id)
+        : (await api.readCatalog()).find((entry) => entry.id === data.id);
+    return product ? { product } : null;
   });
 
 export const Route = createFileRoute("/products/$productId")({
@@ -42,9 +45,9 @@ export const Route = createFileRoute("/products/$productId")({
 });
 
 function ProductDetail() {
-  const { product, products } = Route.useLoaderData();
+  const { product } = Route.useLoaderData();
   return (
-    <StoreShell products={products}>
+    <StoreShell products={[product]}>
       <div className="py-10">
         <div className="grid gap-8 md:grid-cols-2 md:gap-12">
           {product.image ? (

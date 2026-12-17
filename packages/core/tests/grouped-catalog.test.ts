@@ -13,7 +13,7 @@ import {
 } from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
-import { readCatalog } from "../src/catalog.ts";
+import { readCatalog, readCatalogProduct } from "../src/catalog.ts";
 import { productCollection } from "../src/collections/index.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 import {
@@ -57,6 +57,9 @@ it("projects only public simple children in the saved order and hides relation I
   await seedGroupedCatalogFixture();
 
   const group = (await readCatalog()).find((product) => product.id === "group");
+  expect(await readCatalogProduct("group")).toEqual(group);
+  expect(await readCatalogProduct("draft")).toBeNull();
+  expect(await readCatalogProduct("missing")).toBeNull();
   expect(group).toMatchObject({
     variants: [],
     groupedChildren: [
@@ -104,7 +107,7 @@ it("projects only public simple children in the saved order and hides relation I
     "legacy-simple",
     "first",
   ]);
-});
+}, 30_000);
 
 it("prevents deleting a referenced child until the merchant unlinks it", async () => {
   await startCms();
