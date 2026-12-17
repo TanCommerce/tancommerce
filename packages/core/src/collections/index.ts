@@ -513,6 +513,17 @@ export const couponCollection = defineCollection({
       validate: validateQuantity,
     },
     {
+      name: "limitUsageToItems",
+      label: "Limit Discounted Items (0 = unlimited)",
+      description:
+        "Maximum eligible item quantity discounted by percentage or fixed-product coupons. Fixed-cart discounts ignore this limit.",
+      type: "number",
+      required: false,
+      defaultValue: 0,
+      access: staffOnlyFieldAccess,
+      validate: validateQuantity,
+    },
+    {
       name: "currency",
       label: "Discount or spend-limit currency",
       type: "select",

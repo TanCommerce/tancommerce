@@ -36,6 +36,7 @@ const couponRuleSchema = z
       .default(0),
     usageLimit: z.number().int().nonnegative().safe().default(0),
     usageLimitPerUser: z.number().int().nonnegative().safe().default(0),
+    limitUsageToItems: z.number().int().nonnegative().safe().default(0),
   })
   .superRefine((coupon, context) => {
     if (coupon.amount === 0 && !coupon.freeShipping) {
@@ -296,12 +297,20 @@ export async function calculateCoupon(
     throw genericCouponError();
   }
   const eligibleVariantIds = new Set(eligibleItems.map(({ variantId }) => variantId));
+  let remainingItemLimit = coupon.limitUsageToItems;
 
   const lineDiscounts = items.map((item) => {
     if (!eligibleVariantIds.has(item.variantId)) {
       return { variantId: item.variantId, amount: 0 };
     }
-    const lineSubtotal = BigInt(item.unitAmount) * BigInt(item.quantity);
+    const appliesItemLimit = coupon.discountType !== "fixed_cart" && remainingItemLimit > 0;
+    const discountedQuantity = appliesItemLimit
+      ? Math.min(item.quantity, remainingItemLimit)
+      : item.quantity;
+    if (appliesItemLimit) {
+      remainingItemLimit -= discountedQuantity;
+    }
+    const lineSubtotal = BigInt(item.unitAmount) * BigInt(discountedQuantity);
     if (lineSubtotal > BigInt(Number.MAX_SAFE_INTEGER)) {
       throw genericCouponError();
     }
@@ -309,7 +318,7 @@ export async function calculateCoupon(
     if (coupon.discountType === "percent") {
       amount = (lineSubtotal * BigInt(coupon.amount)) / 10_000n;
     } else if (coupon.discountType === "fixed_product") {
-      const requested = BigInt(coupon.amount) * BigInt(item.quantity);
+      const requested = BigInt(coupon.amount) * BigInt(discountedQuantity);
       amount = requested < lineSubtotal ? requested : lineSubtotal;
     }
     return { variantId: item.variantId, amount: Number(amount) };
