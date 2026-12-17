@@ -70,6 +70,8 @@ it("keeps shipping and tax configuration private while allowing staff access", a
         flatRateAmountMinor: 0,
         flatRateCostExpression: "10 + [qty]",
         flatRateCurrency: "USD",
+        pickupCostMinor: 987_654,
+        pickupCurrency: "USD",
         taxStatus: "none",
         order: 7,
         enabled: true,
@@ -140,6 +142,7 @@ it("keeps shipping and tax configuration private while allowing staff access", a
       "Private method",
       "taxStatus",
       "10 + [qty]",
+      "987654",
       "Private tax rate",
       "PRIVATE-POSTCODE",
       "PRIVATE-CITY",
@@ -151,7 +154,11 @@ it("keeps shipping and tax configuration private while allowing staff access", a
 
     await expect(
       getAs(staff, { collection: setting.collection, id: setting.id }),
-    ).resolves.toMatchObject({ id: setting.id });
+    ).resolves.toMatchObject(
+      setting.collection === "shipping_method"
+        ? { id: setting.id, doc: { pickupCostMinor: 987_654, pickupCurrency: "USD" } }
+        : { id: setting.id },
+    );
   }
 
   await expect(

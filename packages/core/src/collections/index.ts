@@ -734,6 +734,49 @@ export const shippingMethodCollection = defineCollection({
       },
     },
     {
+      name: "pickupCostMinor",
+      label: "Local Pickup Cost (minor units)",
+      description: "Optional fixed cost for the entire cart when Type is pickup.",
+      type: "number",
+      defaultValue: 0,
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+          return "Enter a non-negative whole-number pickup cost in minor units.";
+        }
+        if (
+          doc.type === "pickup" &&
+          value > 0 &&
+          !catalogCurrencies.some((currency) => currency === doc.pickupCurrency)
+        ) {
+          return "Choose the currency for the local pickup cost.";
+        }
+      },
+    },
+    {
+      name: "pickupCurrency",
+      label: "Local Pickup Currency",
+      description: "Required for a non-zero pickup cost when Type is pickup.",
+      type: "select",
+      options: catalogCurrencies,
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        if (value === undefined || value === null || value === "") {
+          if (
+            doc.type === "pickup" &&
+            typeof doc.pickupCostMinor === "number" &&
+            doc.pickupCostMinor > 0
+          ) {
+            return "Choose the currency for the local pickup cost.";
+          }
+          return;
+        }
+        if (!catalogCurrencies.some((currency) => currency === value)) {
+          return "Choose a supported currency for the local pickup cost.";
+        }
+      },
+    },
+    {
       name: "flatRateNoClassAmountMinor",
       label: "No Shipping Class Cost (minor units)",
       type: "number",

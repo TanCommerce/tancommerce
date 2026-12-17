@@ -206,6 +206,85 @@ it("defaults legacy shipping methods to taxable and exposes none only to trusted
   ).rejects.toThrow("Shipping-method configuration is invalid.");
 });
 
+it("loads an optional fixed pickup charge and requires its currency when non-zero", async () => {
+  const methods = await loadShippingMethodsForZone("zone-a", {
+    async queryDocuments() {
+      return {
+        items: [
+          storedMethod("free-pickup", {
+            name: "Store pickup",
+            zone: "zone-a",
+            type: "pickup",
+            enabled: true,
+          }),
+          storedMethod("paid-pickup", {
+            name: "Paid pickup",
+            zone: "zone-a",
+            type: "pickup",
+            pickupCostMinor: 425,
+            pickupCurrency: "USD",
+            enabled: true,
+          }),
+        ],
+        total: 2,
+      };
+    },
+  });
+
+  expect(methods).toMatchObject([
+    { id: "free-pickup", type: "pickup", taxStatus: "taxable" },
+    {
+      id: "paid-pickup",
+      type: "pickup",
+      taxStatus: "taxable",
+      pickupCostMinor: 425,
+      pickupCurrency: "USD",
+    },
+  ]);
+  expect(methods[0]).not.toHaveProperty("pickupCostMinor");
+
+  await expect(
+    loadShippingMethodsForZone("zone-a", {
+      async queryDocuments() {
+        return {
+          items: [
+            storedMethod("missing-currency", {
+              name: "Invalid paid pickup",
+              zone: "zone-a",
+              type: "pickup",
+              pickupCostMinor: 425,
+              enabled: true,
+            }),
+          ],
+          total: 1,
+        };
+      },
+    }),
+  ).rejects.toThrow("Shipping-method configuration is invalid.");
+});
+
+it("rejects an unsupported configured pickup currency", async () => {
+  await expect(
+    loadShippingMethodsForZone("zone-a", {
+      async queryDocuments() {
+        return {
+          items: [
+            storedMethod("invalid-currency", {
+              name: "Invalid pickup",
+              zone: "zone-a",
+              type: "pickup",
+              pickupCostMinor: 425,
+              pickupCurrency: "ZZZ",
+              enabled: true,
+            }),
+          ],
+          total: 1,
+        };
+      },
+    }),
+  ).rejects.toThrow("Shipping-method configuration is invalid.");
+});
+
 it("fails closed for malformed enabled methods in the selected zone", async () => {
   await expect(
     loadShippingMethodsForZone("zone-a", {

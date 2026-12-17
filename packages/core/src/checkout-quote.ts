@@ -86,6 +86,8 @@ const selectedShippingMethodSchema = z
     flatRateAmountMinor: safeMinorAmountSchema.default(0),
     flatRateCostExpression: optionalShippingCostExpressionSchema,
     flatRateCurrency: z.enum(catalogCurrencies).optional(),
+    pickupCostMinor: safeMinorAmountSchema.default(0),
+    pickupCurrency: z.enum(catalogCurrencies).optional(),
     flatRateNoClassAmountMinor: safeMinorAmountSchema.default(0),
     flatRateNoClassCostExpression: optionalShippingCostExpressionSchema,
     flatRateClassCalculation: z.enum(["class", "order"]).default("class"),
@@ -120,7 +122,24 @@ const selectedShippingMethodSchema = z
         message: "Choose the currency for the flat rate cost.",
       });
     }
+    if (method.type === "pickup" && method.pickupCostMinor > 0 && !method.pickupCurrency) {
+      context.addIssue({
+        code: "custom",
+        path: ["pickupCurrency"],
+        message: "Choose the currency for the local pickup cost.",
+      });
+    }
   });
+
+function pickupShippingAmount(
+  method: { pickupCostMinor?: number; pickupCurrency?: string },
+  currency: string,
+) {
+  if (method.pickupCurrency && method.pickupCurrency !== currency) {
+    return null;
+  }
+  return method.pickupCostMinor ?? 0;
+}
 
 function unavailableShippingSelection() {
   return new CmsError(
@@ -612,6 +631,20 @@ export async function priceCheckoutCart(
           shippingMethods.push({ id: method.id, name: method.name, amount: 0, currency });
           continue;
         }
+        if (method.type === "pickup") {
+          const amount = pickupShippingAmount(method, currency);
+          if (amount === null) {
+            unsupportedShippingMethodCount += 1;
+            continue;
+          }
+          shippingMethods.push({
+            id: method.id,
+            name: method.name,
+            amount,
+            currency: method.pickupCurrency ?? currency,
+          });
+          continue;
+        }
         unsupportedShippingMethodCount += 1;
       }
     } catch {
@@ -719,6 +752,16 @@ export async function priceCheckoutCart(
       if (!resolveAdjustments) {
         adjustments = { ...adjustments, shipping: flatRateAmount };
       } else if (adjustments.shipping !== flatRateAmount) {
+        throw unavailableShippingSelection();
+      }
+    } else if (method.type === "pickup") {
+      const pickupAmount = pickupShippingAmount(method, currency);
+      if (pickupAmount === null) {
+        throw unavailableShippingSelection();
+      }
+      if (!resolveAdjustments) {
+        adjustments = { ...adjustments, shipping: pickupAmount };
+      } else if (adjustments.shipping !== pickupAmount) {
         throw unavailableShippingSelection();
       }
     } else if (!resolveAdjustments && method.type !== "free") {
