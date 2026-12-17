@@ -27,6 +27,7 @@ import { definePlugin } from "@tanstack/cms-core";
 import {
   cartCollection,
   checkoutAttemptCollection,
+  taxRateCollection,
   marketplacePolicyCollection,
   marketplaceSellerCollection,
   marketplaceAuditCollection,
@@ -138,9 +139,18 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         providerCheckout: options.providerCheckout,
         providerConnectionChecks: options.providerConnectionChecks,
       },
+      definition.collections?.some(({ name }) => name === taxRateCollection.name) ?? false,
     ),
   });
 }
+
+export {
+  parseTaxRateCsv,
+  serializeTaxRateCsv,
+  TAX_RATE_CSV_HEADERS,
+  TAX_RATE_CSV_MAX_BYTES,
+  TAX_RATE_CSV_MAX_ROWS,
+} from "./tax-rate-csv.ts";
 
 export { createTancommerceDefinition, tancommerceDefinition, TANCOMMERCE_PLUGIN_NAME };
 

@@ -1151,7 +1151,7 @@ export const taxRateCollection = defineCollection({
   name: "tax_rate",
   label: "Tax Rates",
   titleField: "name",
-  access: { ...staffOnlyAccess },
+  access: { ...staffOnlyAccess, publish: STAFF_ROLES },
   fields: [
     { name: "name", label: "Name", type: "text", required: true, access: staffOnlyFieldAccess },
     {
