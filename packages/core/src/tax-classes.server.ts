@@ -3,10 +3,11 @@ import { getStorage } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { taxClassCollection } from "./collections/index.ts";
+import { isAdditionalTaxClassSlug } from "./tax-class.ts";
 
 const taxClassDocumentSchema = z.object({
   name: z.string().trim().min(1),
-  slug: z.string().regex(/^[a-z0-9][a-z0-9_-]*$/),
+  slug: z.string().refine(isAdditionalTaxClassSlug),
 });
 
 const invalidTaxClassConfiguration = () =>

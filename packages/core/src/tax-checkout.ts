@@ -4,7 +4,10 @@ import { calculateLineTax } from "./tax.ts";
 import type { TaxDestination, TaxRateCandidate } from "./tax-rates.ts";
 import { matchShippingTaxRates, matchTaxRates } from "./tax-rates.ts";
 import type { CheckoutTaxBreakdown, ProductTaxStatus } from "./types.ts";
+import type { CheckoutShippingTaxClass } from "./shipping-tax-class.ts";
 import type { TaxPriceBasis } from "./tax.ts";
+
+export type { CheckoutShippingTaxClass } from "./shipping-tax-class.ts";
 
 const checkoutTaxItemSchema = z.object({
   variantId: z.string().min(1),
@@ -68,11 +71,6 @@ export type CheckoutTaxItem = Readonly<{
   taxStatus: ProductTaxStatus;
   taxClass: string;
 }>;
-
-export type CheckoutShippingTaxClass =
-  | { mode: "none" }
-  | { mode: "class"; slug: string }
-  | { mode: "inherit"; classOrder: ReadonlyArray<string> };
 
 export type CheckoutTaxCalculation = Omit<CheckoutTaxBreakdown, "priceBasis"> & {
   priceBasis: TaxPriceBasis;
