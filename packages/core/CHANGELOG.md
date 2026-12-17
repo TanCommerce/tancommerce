@@ -1,5 +1,16 @@
 # tancommerce
 
+## 0.1.0-alpha.13
+
+### Minor Changes
+
+- bf223d4: Add variant sale prices with store-timezone-aware schedules and server-side catalog and checkout repricing.
+
+### Patch Changes
+
+- ccc2c42: Align coupon expiry checks with WooCommerce's second-level timestamp boundary.
+- 04f9036: Add a targeted public product lookup so storefronts can load product and cart details without reading the entire catalog.
+
 ## 0.1.0-alpha.12
 
 ### Minor Changes
