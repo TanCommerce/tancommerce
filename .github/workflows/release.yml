@@ -1,6 +1,7 @@
 name: Release
 
 on:
+  # zizmor: ignore[dangerous-triggers] The release checks the triggering CI event and current main SHA before publishing.
   workflow_run:
     workflows: [CI]
     types: [completed]
