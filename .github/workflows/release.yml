@@ -69,7 +69,10 @@ jobs:
         if: steps.version.outputs.pr-number != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run ci.yml --ref changeset-release/main
+        run: |
+          gh workflow run ci.yml --ref changeset-release/main
+          gh workflow run zizmor.yml --ref changeset-release/main
+          gh workflow run codeql.yml --ref changeset-release/main
 
   pack:
     needs: select
