@@ -4,6 +4,8 @@ updates:
     directories: ["/", "/docs-site"]
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       non-major:
         update-types: [minor, patch]
@@ -11,6 +13,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       non-major:
         update-types: [minor, patch]
