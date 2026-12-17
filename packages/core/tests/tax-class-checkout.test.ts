@@ -1,6 +1,8 @@
 import { commitDocument } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
 import { getCheckoutQuote } from "../src/checkout-quote.ts";
+import { calculateCheckoutTax } from "../src/tax-checkout.ts";
+import type { StripeCheckoutOptions } from "../src/types.ts";
 import { owner, origin, setItem } from "./checkout-fixture.ts";
 
 it("accepts a published product tax class and passes its slug to trusted pricing", async () => {
@@ -91,5 +93,126 @@ it("fails before trusted pricing when a product references a missing or draft ta
   ).rejects.toMatchObject({
     code: "CONFLICT",
     details: { reason: "TAX_CLASS_UNAVAILABLE" },
+  });
+});
+
+it("rejects shipping tax calculated with a class outside the stored cart policy", async () => {
+  await commitDocument("tax_class", "reduced-class", {
+    name: "Reduced rate",
+    slug: "reduced-rate",
+    order: 0,
+    published: true,
+  });
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    taxClass: "reduced-rate",
+    published: true,
+  });
+  await setItem(owner, "sand", 1);
+  let useIncorrectStandardShippingClass = false;
+  const resolveAdjustments = vi.fn(
+    async ({
+      items,
+      shippingTaxClass,
+    }: Parameters<NonNullable<StripeCheckoutOptions["resolveAdjustments"]>>[0]) => {
+      const taxBreakdown = calculateCheckoutTax({
+        items,
+        taxClassSlugs: ["reduced-rate"],
+        rates: [
+          { id: "standard-us", country: "US", region: "CA", priority: 1, rateBps: 1000 },
+          {
+            id: "reduced-us",
+            country: "US",
+            region: "CA",
+            priority: 1,
+            taxClass: "reduced-rate",
+            rateBps: 500,
+          },
+        ],
+        destination: { country: "US", region: "CA" },
+        priceBasis: "exclusive",
+        shipping: {
+          amount: 500,
+          taxClass: useIncorrectStandardShippingClass
+            ? { mode: "class", slug: "" }
+            : shippingTaxClass,
+        },
+      });
+      return {
+        shipping: 500,
+        discount: 0,
+        tax: taxBreakdown.taxAmount,
+        taxBreakdown,
+      };
+    },
+  );
+
+  const validQuote = await getCheckoutQuote("tancommerce", "shopper:first", {
+    request: new Request(origin),
+    resolveAdjustments,
+  });
+  expect(validQuote.adjustments.tax).toBe(140);
+  expect(validQuote.adjustments.taxBreakdown?.shipping).toMatchObject({
+    taxClass: "reduced-rate",
+    amount: 500,
+    taxAmount: 25,
+  });
+
+  // The host resolver now ignores the inherited reduced-rate class from trusted pricing input.
+  useIncorrectStandardShippingClass = true;
+  await expect(
+    getCheckoutQuote("tancommerce", "shopper:first", {
+      request: new Request(origin),
+      resolveAdjustments,
+    }),
+  ).rejects.toMatchObject({
+    code: "CONFLICT",
+    details: { reason: "TAX_BREAKDOWN_INVALID" },
+  });
+});
+
+it("rejects shipping tax when no cart item selects an inherited shipping tax class", async () => {
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    taxStatus: "none",
+    published: true,
+  });
+  await setItem(owner, "sand", 1);
+
+  await expect(
+    getCheckoutQuote("tancommerce", "shopper:first", {
+      request: new Request(origin),
+      resolveAdjustments: async () => ({
+        shipping: 500,
+        discount: 0,
+        tax: 50,
+        taxBreakdown: {
+          priceBasis: "exclusive",
+          lines: [
+            {
+              variantId: "sand",
+              taxClass: "",
+              amount: 2300,
+              netAmount: 2300,
+              taxes: [],
+              taxAmount: 0,
+              grossAmount: 2300,
+            },
+          ],
+          shipping: {
+            taxClass: null,
+            amount: 500,
+            netAmount: 500,
+            taxes: [{ rateId: "standard-us", amount: 50 }],
+            taxAmount: 50,
+            grossAmount: 550,
+          },
+          taxAmount: 50,
+        },
+      }),
+    }),
+  ).rejects.toMatchObject({
+    code: "CONFLICT",
+    details: { reason: "TAX_BREAKDOWN_INVALID" },
   });
 });
