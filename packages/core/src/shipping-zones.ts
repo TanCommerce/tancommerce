@@ -4,6 +4,7 @@ import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { shippingZoneCollection } from "./collections/index.ts";
 import { matchesPostcodeRule } from "./postcode-matching.ts";
+import { shippingContinentForCountryCode } from "./shipping-zone-continents.ts";
 import { shippingZoneConfigurationSchema } from "./shipping-zone-schema.ts";
 import type { ShippingZoneConfiguration } from "./shipping-zone-schema.ts";
 
@@ -101,10 +102,15 @@ function zoneMatches(zone: ShippingZoneCandidate, destination: ShippingZoneDesti
   }
 
   const geographyMatches = zone.locations.some((location) => {
-    if (location.countryCode !== country) {
-      return false;
+    switch (location.type) {
+      case "country":
+        return location.countryCode === country;
+      case "region":
+        return location.countryCode === country && location.regionCode === region;
+      case "continent":
+        return shippingContinentForCountryCode(country) === location.continentCode;
     }
-    return location.type === "country" || location.regionCode === region;
+    return false;
   });
   if (!geographyMatches) {
     return false;
