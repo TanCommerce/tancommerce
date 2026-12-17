@@ -80,6 +80,11 @@ const genericCouponError = () =>
     reason: "COUPON_UNAVAILABLE",
   });
 
+function couponHasExpired(expiresAt: string, now: number): boolean {
+  const expiration = Date.parse(expiresAt);
+  return !Number.isFinite(expiration) || Math.floor(now / 1000) > Math.floor(expiration / 1000);
+}
+
 const couponCalculationModeSchema = z.enum(["independent", "sequential"]);
 const couponCalculationSettingId = "coupon-calculation";
 const couponCalculationSettingKey = "coupon_calculation";
@@ -402,9 +407,7 @@ async function findCoupon(code: string, transaction?: StorageOps) {
     parsed.data.code !== code ||
     parsed.data.status !== "active" ||
     (parsed.data.discountType === "percent" && parsed.data.amount > 10_000) ||
-    (parsed.data.expiresAt !== undefined &&
-      (!Number.isFinite(Date.parse(parsed.data.expiresAt)) ||
-        Date.parse(parsed.data.expiresAt) <= Date.now()))
+    (parsed.data.expiresAt !== undefined && couponHasExpired(parsed.data.expiresAt, Date.now()))
   ) {
     throw genericCouponError();
   }
