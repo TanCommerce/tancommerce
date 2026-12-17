@@ -254,6 +254,39 @@ it("removes base tax from an inclusive price for a trusted tax-exempt checkout a
   });
 });
 
+it("removes base tax before applying the coupon discount for an exempt inclusive price", () => {
+  const result = calculateCheckoutTax({
+    items: [
+      { variantId: "inclusive-product", lineSubtotal: 12_000, taxStatus: "taxable", taxClass: "" },
+    ],
+    coupon: {
+      discount: 1000,
+      lineDiscounts: [{ variantId: "inclusive-product", amount: 1000 }],
+    },
+    taxClassSlugs: [],
+    rates: [{ id: "uk-standard", country: "GB", priority: 1, rateBps: 2000 }],
+    baseDestination: { country: "GB" },
+    destination: { country: "GB" },
+    priceBasis: "inclusive",
+    taxExempt: true,
+    shipping: { amount: 0, taxClass: { mode: "none" } },
+  });
+
+  expect(result.lines).toEqual([
+    {
+      variantId: "inclusive-product",
+      taxClass: "",
+      baseTaxAmount: 2000,
+      amount: 11_000,
+      netAmount: 9000,
+      taxes: [],
+      taxAmount: 0,
+      grossAmount: 9000,
+    },
+  ]);
+  expect(result.taxAmount).toBe(0);
+});
+
 it("requires a base tax destination before removing tax from an inclusive exempt price", () => {
   expect(() =>
     calculateCheckoutTax({

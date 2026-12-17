@@ -102,6 +102,7 @@ export function createCartOps(
         const { getCheckoutQuote } = await import("./checkout-quote.ts");
         return getCheckoutQuote(name, shopper.owner, {
           request: shopper.request,
+          resolveCouponPricing: stripeCheckout?.resolveCouponPricing,
           resolveAdjustments: stripeCheckout?.resolveAdjustments,
           validationExtensions: options.validationExtensions,
           marketplace: options.marketplace,
@@ -156,9 +157,12 @@ export function createCartOps(
             description: "Apply a valid private coupon to the current shopper's cart.",
             input: z.strictObject({ code: z.string().min(1).max(128) }),
             async run({ code }, { request, actor, session }) {
-              const { owner } = await requireOwner(request, actor, session);
+              const shopper = await requireOwner(request, actor, session);
               const { applyCouponToCart } = await import("./coupon.ts");
-              return applyCouponToCart(name, owner, code);
+              return applyCouponToCart(name, shopper.owner, code, {
+                request: shopper.request,
+                resolveCouponPricing: stripeCheckout?.resolveCouponPricing,
+              });
             },
           }),
           defineOp({
@@ -193,6 +197,7 @@ export function createCartOps(
                 requestId,
                 {
                   request: shopper.request,
+                  resolveCouponPricing: stripeCheckout?.resolveCouponPricing,
                   resolveAdjustments: stripeCheckout?.resolveAdjustments,
                   validationExtensions: options.validationExtensions,
                   marketplace: options.marketplace,

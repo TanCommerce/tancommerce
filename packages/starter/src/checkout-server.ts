@@ -11,8 +11,12 @@ import { staffCheckoutDefinition } from "./staff-checkout.definition.ts";
 import { configureProviderWebhooks } from "./provider-webhooks.server.ts";
 import type { StarterProviderWebhooks } from "./provider-webhooks.server.ts";
 
-export { createCmsCheckoutTaxResolver } from "./checkout-tax.server.ts";
+export {
+  createCmsCheckoutTaxResolver,
+  createCmsCheckoutTaxResolvers,
+} from "./checkout-tax.server.ts";
 export type {
+  CmsCheckoutCouponPricingInput,
   CmsCheckoutTaxResolverInput,
   CmsCheckoutTaxResolverOptions,
   CmsCheckoutTaxStorage,
@@ -29,6 +33,9 @@ export function createStorefrontCms(options: {
   /** Optional server-only provider routes. Never populate this from shopper input. */
   providerCheckout?: TanCommerceOptions["providerCheckout"];
   /** Optional host-owned server checkout pricing, including trusted shipping and tax inputs. */
+  resolveCheckoutCouponPricing?: NonNullable<
+    NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveCouponPricing"]
+  >;
   resolveCheckoutAdjustments?: NonNullable<
     NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveAdjustments"]
   >;
@@ -76,6 +83,9 @@ export function createStorefrontCms(options: {
           ? {
               successUrl: origin + "/checkout/result",
               cancelUrl: origin + "/checkout/result",
+              ...(options.resolveCheckoutCouponPricing
+                ? { resolveCouponPricing: options.resolveCheckoutCouponPricing }
+                : null),
               ...(options.resolveCheckoutAdjustments
                 ? { resolveAdjustments: options.resolveCheckoutAdjustments }
                 : null),

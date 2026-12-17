@@ -235,7 +235,7 @@ export function calculateCheckoutTax(input: {
     const baseTaxCalculation =
       parsed.data.priceBasis === "inclusive" && parsed.data.baseDestination
         ? calculateLineTax({
-            priceAmount: amount,
+            priceAmount: taxExempt ? item.lineSubtotal : amount,
             rates:
               item.taxStatus === "taxable"
                 ? matchTaxRates({
@@ -247,8 +247,12 @@ export function calculateCheckoutTax(input: {
             priceBasis: "inclusive",
           })
         : undefined;
+    const taxAdjustedAmount = baseTaxCalculation ? amount - baseTaxCalculation.taxAmount : amount;
+    if (taxAdjustedAmount < 0) {
+      throw new RangeError("Checkout coupon discount exceeds the tax-adjusted line amount");
+    }
     const calculation = calculateLineTax({
-      priceAmount: baseTaxCalculation?.netAmount ?? amount,
+      priceAmount: taxAdjustedAmount,
       rates,
       priceBasis: baseTaxCalculation ? "exclusive" : parsed.data.priceBasis,
     });
