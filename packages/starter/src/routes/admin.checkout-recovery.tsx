@@ -7,6 +7,7 @@ import { useState } from "react";
 import { z } from "zod";
 import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
+import { AdminDataTable } from "../admin-data-table.tsx";
 import "../admin-commerce.css";
 
 const search = z.object({
@@ -103,21 +104,17 @@ function CheckoutRecovery() {
           </nav>
           <p role="status">{message}</p>
           {records.items.length ? (
-            <table>
-              <caption>Checkout recovery targets</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Checkout</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Stripe references</th>
-                  <th scope="col">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {records.items.map((item) => (
-                  <tr key={item.confirmationId ?? item.orderId}>
-                    <td>{item.checkoutId}</td>
-                    <td>
+            <AdminDataTable
+              caption="Checkout recovery targets"
+              rows={records.items}
+              getRowId={(item) => item.confirmationId ?? item.orderId ?? item.checkoutId}
+              columns={[
+                { id: "checkout", label: "Checkout", render: (item) => item.checkoutId },
+                {
+                  id: "status",
+                  label: "Status",
+                  render: (item) => (
+                    <>
                       {item.processingState ?? item.fulfillmentStatus}
                       {item.diagnosticCode && (
                         <p>
@@ -136,26 +133,33 @@ function CheckoutRecovery() {
                           )}
                         </p>
                       )}
-                    </td>
-                    <td>
-                      {[
-                        item.stripeAccountId,
-                        item.stripeEventId,
-                        item.stripeSessionId,
-                        item.stripePaymentIntentId,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </td>
-                    <td>
-                      <button type="button" disabled={busy} onClick={() => void retry(item)}>
-                        Retry {item.confirmationId ? "payment" : "fulfillment"}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </>
+                  ),
+                },
+                {
+                  id: "references",
+                  label: "Stripe references",
+                  render: (item) =>
+                    [
+                      item.stripeAccountId,
+                      item.stripeEventId,
+                      item.stripeSessionId,
+                      item.stripePaymentIntentId,
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                },
+                {
+                  id: "action",
+                  label: "Action",
+                  render: (item) => (
+                    <button type="button" disabled={busy} onClick={() => void retry(item)}>
+                      Retry {item.confirmationId ? "payment" : "fulfillment"}
+                    </button>
+                  ),
+                },
+              ]}
+            />
           ) : (
             <p>There are no recovery targets.</p>
           )}

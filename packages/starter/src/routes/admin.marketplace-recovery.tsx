@@ -7,6 +7,7 @@ import { useState } from "react";
 import { z } from "zod";
 import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
+import { AdminDataTable } from "../admin-data-table.tsx";
 import "../admin-commerce.css";
 
 const search = z.object({
@@ -106,21 +107,17 @@ function MarketplaceRecovery() {
             {message}
           </p>
           {records.items.length ? (
-            <table>
-              <caption>Authorized marketplace recovery targets</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Checkout</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Payment amount</th>
-                  <th scope="col">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {records.items.map((item) => (
-                  <tr key={item.confirmationId ?? item.orderId}>
-                    <td>{item.checkoutId}</td>
-                    <td>
+            <AdminDataTable
+              caption="Authorized marketplace recovery targets"
+              rows={records.items}
+              getRowId={(item) => item.confirmationId ?? item.orderId ?? item.checkoutId}
+              columns={[
+                { id: "checkout", label: "Checkout", render: (item) => item.checkoutId },
+                {
+                  id: "status",
+                  label: "Status",
+                  render: (item) => (
+                    <>
                       {item.processingState ?? item.fulfillmentStatus ?? item.paymentStatus}
                       {item.diagnosticCode && <p>{item.diagnosticCode}</p>}
                       {item.expectedAmount !== null && item.expectedAmount !== undefined && (
@@ -133,25 +130,35 @@ function MarketplaceRecovery() {
                           Observed {item.observedAmount} {item.observedCurrency}
                         </p>
                       )}
-                    </td>
-                    <td>
+                    </>
+                  ),
+                },
+                {
+                  id: "amount",
+                  label: "Payment amount",
+                  render: (item) => (
+                    <>
                       {item.amount ?? item.expectedAmount ?? "—"}{" "}
                       {item.currency ?? item.expectedCurrency ?? ""}
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-label={`Retry ${kind} recovery for checkout ${item.checkoutId}`}
-                        onClick={() => void retry(item)}
-                      >
-                        Retry {kind}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </>
+                  ),
+                },
+                {
+                  id: "action",
+                  label: "Action",
+                  render: (item) => (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-label={`Retry ${kind} recovery for checkout ${item.checkoutId}`}
+                      onClick={() => void retry(item)}
+                    >
+                      Retry {kind}
+                    </button>
+                  ),
+                },
+              ]}
+            />
           ) : (
             <p>There are no authorized marketplace recovery targets.</p>
           )}
