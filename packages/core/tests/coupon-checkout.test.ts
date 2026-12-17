@@ -1548,6 +1548,35 @@ it("rejects unknown, disabled, expired and mixed-currency coupons without storin
   expect(cart.result).not.toHaveProperty("couponCode");
 }, 30_000);
 
+it("rejects a reviewed quote after its coupon expires without creating a checkout reservation", async () => {
+  const startedAt = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(startedAt);
+  try {
+    await writeVariant("sand", { priceCents: 2300, inventory: 10 });
+    await setItem(owner, "sand", 1);
+    await createCoupon("expires-after-review", {
+      code: "EXPIRES-AFTER-REVIEW",
+      discountType: "percent",
+      amount: 1000,
+      expiresAt: new Date(startedAt + 60_000).toISOString(),
+    });
+    await applyCoupon("EXPIRES-AFTER-REVIEW");
+    const reviewedVersion = await getQuoteVersion(owner);
+
+    clock.mockReturnValue(startedAt + 60_001);
+    const requestId = crypto.randomUUID();
+    const expired = await confirm(owner, reviewedVersion, requestId);
+    expect(expired.status).toBe(409);
+    expect(
+      z.object({ error: z.object({ message: z.string() }) }).parse(await expired.json()).error
+        .message,
+    ).toBe("This coupon could not be applied to your cart.");
+    expect(await getAs(context, { collection: "checkout_attempt", id: requestId })).toBeNull();
+  } finally {
+    clock.mockRestore();
+  }
+}, 30_000);
+
 it("enforces coupon spend thresholds against the current merchandise subtotal", async () => {
   await writeVariant("sand", { priceCents: 999, inventory: 10 });
   await setItem(owner, "sand", 1);
