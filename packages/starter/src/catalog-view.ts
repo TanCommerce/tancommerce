@@ -16,11 +16,11 @@ export const catalogSearchSchema = z.object({
     ])
     .pipe(z.number().int().positive().max(Number.MAX_SAFE_INTEGER))
     .optional(),
-  order: z.enum(["title-asc", "title-desc", "price-asc", "price-desc"]).optional(),
+  order: z.enum(["menu-order", "title-asc", "title-desc", "price-asc", "price-desc"]).optional(),
 });
 
 type Category = { id: string; name: string };
-export type CatalogOrder = "title-asc" | "title-desc" | "price-asc" | "price-desc";
+export type CatalogOrder = "menu-order" | "title-asc" | "title-desc" | "price-asc" | "price-desc";
 type CatalogPage = {
   items: Array<CatalogProduct>;
   total: number;
@@ -45,14 +45,21 @@ type CatalogApi = {
   }) => Promise<CatalogPage>;
 };
 
-function isUnsupportedPriceOrdering(error: unknown): boolean {
+function isUnsupportedCatalogOrderValue(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+  return "message" in error && error.message === "Unsupported catalog ordering";
+}
+
+function isUnsupportedCatalogOrdering(error: unknown): boolean {
   if (!error || typeof error !== "object") {
     return false;
   }
   if ("code" in error && error.code === "CATALOG_PRICE_ORDERING_UNSUPPORTED") {
     return true;
   }
-  return "message" in error && error.message === "Unsupported catalog ordering";
+  return isUnsupportedCatalogOrderValue(error);
 }
 
 /** Keep older released catalog packages usable and fail closed for unsupported filters. */
@@ -87,7 +94,7 @@ export async function readCatalogView(
       const { items: products, ...pagination } = await api.browseCatalog({
         page: page ?? 1,
         pageSize: 12,
-        order: order ?? "title-asc",
+        order: order ?? "menu-order",
         search: q,
         ...(category ? { categoryId: category } : null),
         ...(tag ? { tagId: tag } : null),
@@ -102,7 +109,29 @@ export async function readCatalogView(
         unavailable: false,
       };
     } catch (error) {
-      if (!order?.startsWith("price-") || !isUnsupportedPriceOrdering(error)) {
+      if (order === undefined && isUnsupportedCatalogOrderValue(error)) {
+        const { items: products, ...pagination } = await api.browseCatalog({
+          page: page ?? 1,
+          pageSize: 12,
+          order: "title-asc",
+          search: q,
+          ...(category ? { categoryId: category } : null),
+          ...(tag ? { tagId: tag } : null),
+        });
+        return {
+          catalog: products,
+          categories,
+          tags,
+          tagsAvailable,
+          products,
+          pagination,
+          unavailable: false,
+        };
+      }
+      if (
+        (!order?.startsWith("price-") && order !== "menu-order") ||
+        !isUnsupportedCatalogOrdering(error)
+      ) {
         throw error;
       }
       return {

@@ -3,10 +3,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineCms } from "@tanstack/cms-core";
 import { defineCmsDefinition } from "@tanstack/cms-core/definition";
-import { closeStore, commitDocument } from "@tanstack/cms-core/server";
+import {
+  accessContext,
+  closeStore,
+  commitDocument,
+  listAs,
+  publicContext,
+  saveAs,
+} from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
 import { browseCatalog } from "../src/catalog.ts";
+import { productCollection } from "../src/collections/index.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 
 let dataDir: string | undefined;
@@ -69,6 +77,91 @@ it("sorts the published catalog with deterministic ties and paginates after filt
     total: 3,
     pageCount: 2,
   });
+}, 30_000);
+
+it("uses private CMS menu order for default catalog sorting and validates staff edits", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-catalog-menu-order-"));
+  const definition = createTancommerceDefinition();
+  defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
+    blockTypes: [],
+    dataDir,
+    storage: createPgliteStorage,
+    plugins: [tancommerce({ definition })],
+  });
+  for (const [id, title, menuOrder] of [
+    ["zulu", "Zulu", -10],
+    ["defaulted", "Beta", undefined],
+    ["later", "Alpha", 4],
+    ["first", "Alpha", 4],
+  ] as const) {
+    await commitDocument("product", id, {
+      title,
+      ...(menuOrder === undefined ? null : { menuOrder }),
+      published: true,
+    });
+    await commitDocument("product_variant", `${id}-variant`, {
+      product: id,
+      sku: id,
+      currency: "USD",
+      priceCents: 1000,
+      inventory: 1,
+      published: true,
+    });
+  }
+
+  expect((await browseCatalog({ page: 1, pageSize: 10 })).items.map(({ id }) => id)).toEqual([
+    "zulu",
+    "defaulted",
+    "first",
+    "later",
+  ]);
+  expect(
+    (await browseCatalog({ page: 1, pageSize: 2, order: "menu-order" })).items.map(({ id }) => id),
+  ).toEqual(["zulu", "defaulted"]);
+  const publicProducts = await listAs(publicContext(), {
+    collection: "product",
+    populate: false,
+  });
+  expect(publicProducts.items.every(({ doc }) => !("menuOrder" in doc))).toBe(true);
+  expect((await browseCatalog({ page: 1, pageSize: 10 })).items[0]).not.toHaveProperty("menuOrder");
+
+  const field = productCollection.fields.find((entry) => entry.name === "menuOrder");
+  expect(field).toMatchObject({
+    defaultValue: 0,
+    access: { read: expect.anything() },
+  });
+  const staff = accessContext({
+    mode: "edit",
+    session: {
+      isAuthenticated: true,
+      isAdmin: true,
+      role: "admin",
+      user: { id: "staff" },
+      permissions: ["content.read", "content.write", "content.publish"],
+    },
+  });
+  await expect(
+    saveAs(publicContext(), {
+      collection: "product",
+      id: "first",
+      doc: { menuOrder: -20 },
+    }),
+  ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  await expect(
+    saveAs(staff, {
+      collection: "product",
+      id: "first",
+      doc: { menuOrder: 1.5 },
+      publish: true,
+    }),
+  ).rejects.toThrow("Invalid product document");
+  await saveAs(staff, {
+    collection: "product",
+    id: "first",
+    doc: { menuOrder: -20 },
+    publish: true,
+  });
+  expect((await browseCatalog({ page: 1, pageSize: 10 })).items[0]?.id).toBe("first");
 }, 30_000);
 
 it("orders filtered products by their lowest published variant price before pagination", async () => {

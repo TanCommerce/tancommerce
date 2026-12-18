@@ -81,7 +81,7 @@ function Catalog() {
   } = Route.useLoaderData();
   const { q, category, tag, page: requestedPage, order: requestedOrder } = Route.useSearch();
   const page = requestedPage ?? 1;
-  const order = requestedOrder ?? "title-asc";
+  const order = requestedOrder ?? "menu-order";
   let emptyTitle = "The shelves are waiting.";
   let emptyDescription = "Products will appear here once they are published.";
   if (unavailable) {
