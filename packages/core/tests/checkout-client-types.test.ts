@@ -44,6 +44,9 @@ function verifyTypedCalls(client: CmsClient) {
   const status = client.call("tancommerceGetCheckoutStatus", { checkoutId: "checkout" });
   const orders = client.call("tancommerceListMyOrders", { limit: 25 });
   const order = client.call("tancommerceGetMyOrder", { orderId: "checkout" });
+  const shopperOrderNotes = client.call("tancommerceListMyOrderNotes", {
+    orderId: "checkout",
+  });
   const start = client.call("tancommerceStartCheckout", {
     checkoutId: "checkout",
     customerEmail: "shopper@example.com",
@@ -54,6 +57,14 @@ function verifyTypedCalls(client: CmsClient) {
     orderId: "order",
     requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     note: "Internal note",
+  });
+  const customerOrderNotes = client.call("tancommerceListAdminCustomerOrderNotes", {
+    orderId: "order",
+  });
+  const addCustomerOrderNote = client.call("tancommerceAddAdminCustomerOrderNote", {
+    orderId: "order",
+    requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    note: "Customer-visible note",
   });
   expectTypeOf(quote).resolves.toHaveProperty("payableAmount");
   expectTypeOf(applyCoupon).resolves.toHaveProperty("couponCode");
@@ -69,10 +80,13 @@ function verifyTypedCalls(client: CmsClient) {
   expectTypeOf(status).resolves.toHaveProperty("paymentStatus");
   expectTypeOf(orders).resolves.toHaveProperty("items");
   expectTypeOf(order).resolves.toHaveProperty("orderNumber");
+  expectTypeOf(shopperOrderNotes).resolves.toHaveProperty("items");
   expectTypeOf(start).resolves.toHaveProperty("url");
   expectTypeOf(retry).resolves.toHaveProperty("fulfillmentStatus");
   expectTypeOf(orderNotes).resolves.toHaveProperty("items");
   expectTypeOf(addOrderNote).resolves.toHaveProperty("status");
+  expectTypeOf(customerOrderNotes).resolves.toHaveProperty("items");
+  expectTypeOf(addCustomerOrderNote).resolves.toHaveProperty("status");
   // @ts-expect-error Checkout confirmation does not accept a shopper-supplied total.
   void client.call("tancommerceConfirmCheckout", {
     quoteVersion: "review",
@@ -112,6 +126,7 @@ it("exposes compile-time checkout contracts through the CMS client registration"
     | "tancommerceGetCheckoutStatus"
     | "tancommerceListMyOrders"
     | "tancommerceGetMyOrder"
+    | "tancommerceListMyOrderNotes"
     | "tancommerceCancelCheckout"
     | "tancommerceListCheckoutRecovery"
     | "tancommerceRetryPaymentConfirmation"
@@ -138,6 +153,8 @@ it("exposes compile-time checkout contracts through the CMS client registration"
     | "tancommerceMarkAdminOrderFulfilled"
     | "tancommerceListAdminOrderNotes"
     | "tancommerceAddAdminOrderNote"
+    | "tancommerceListAdminCustomerOrderNotes"
+    | "tancommerceAddAdminCustomerOrderNote"
     | "tancommerceBeginSellerOnboarding"
     | "tancommerceCompleteSellerOnboarding"
     | "tancommerceListPaymentProviders"

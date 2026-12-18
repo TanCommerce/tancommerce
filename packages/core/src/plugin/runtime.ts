@@ -1,5 +1,6 @@
 import { defineEventHandler } from "@tanstack/cms-core";
 import type { CmsPluginRuntime } from "@tanstack/cms-core";
+import { deliverCustomerOrderNote } from "../order-notes.ts";
 import { createCartOps } from "../cart.ts";
 import { taxRateCsvOps } from "../tax-rate-csv-ops.ts";
 import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from "../types.ts";
@@ -37,6 +38,7 @@ export function createTancommerceRuntime(
   taxRates = false,
 ): CmsPluginRuntime {
   const recovery = cart?.guestOrderRecovery;
+  const customerOrderNotesEnabled = Boolean(cart?.orderAdministration);
   return {
     ops: [
       ...(cart
@@ -44,18 +46,32 @@ export function createTancommerceRuntime(
         : []),
       ...(taxRates ? taxRateCsvOps() : []),
     ],
-    eventHandlers: recovery
-      ? [
-          defineEventHandler({
-            id: "tancommerce.guest-order-recovery",
-            on: "tancommerce.guest-order-recovery.requested",
-            async run({ event }) {
-              const { deliverGuestOrderRecovery } = await import("../guest-order-recovery.ts");
-              await deliverGuestOrderRecovery(event.payload, recovery);
-            },
-          }),
-        ]
-      : [],
+    eventHandlers: [
+      ...(recovery
+        ? [
+            defineEventHandler({
+              id: "tancommerce.guest-order-recovery",
+              on: "tancommerce.guest-order-recovery.requested",
+              async run({ event }) {
+                const { deliverGuestOrderRecovery } = await import("../guest-order-recovery.ts");
+                await deliverGuestOrderRecovery(event.payload, recovery);
+              },
+            }),
+          ]
+        : []),
+      ...(customerOrderNotesEnabled
+        ? [
+            defineEventHandler({
+              id: "tancommerce.customer-order-note",
+              on: "tancommerce.customer-order-note.created",
+              maxAttempts: 10,
+              async run({ event }) {
+                await deliverCustomerOrderNote(event.payload);
+              },
+            }),
+          ]
+        : []),
+    ],
     blockTypes: [],
     fieldTypes: [],
   };

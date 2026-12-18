@@ -74,8 +74,10 @@ it("registers shopper history only with the checkout-enabled cart surface", () =
 
   expect(disabled).not.toContain("tancommerceListMyOrders");
   expect(disabled).not.toContain("tancommerceGetMyOrder");
+  expect(disabled).not.toContain("tancommerceListMyOrderNotes");
   expect(enabled).toContain("tancommerceListMyOrders");
   expect(enabled).toContain("tancommerceGetMyOrder");
+  expect(enabled).toContain("tancommerceListMyOrderNotes");
 });
 
 it("lists only the current shopper's orders with stable, private cursor pages", async () => {

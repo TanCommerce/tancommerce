@@ -120,6 +120,19 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
       nextCursor: `2026-12-18T09:00:00.000Z#${"c".repeat(64)}`,
     },
     notesUnavailable: false,
+    customerNotes: {
+      items: [
+        {
+          noteId: "d".repeat(64),
+          orderId: "order-100",
+          authorId: "staff-1",
+          note: "Your parcel is ready for collection.",
+          createdAt: "2026-12-18T11:00:00.000Z",
+        },
+      ],
+      nextCursor: null,
+    },
+    customerNotesUnavailable: false,
   });
   const Screen = Route.options.component;
   if (!Screen) {
@@ -140,6 +153,9 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
     "Visible to authorized staff only. These notes are not sent to the customer.",
   );
   expect(html).toContain("notesCursor=2026-12-18T09%3A00%3A00.000Z%23");
+  expect(html).toContain("Customer-visible notes");
+  expect(html).toContain("Your parcel is ready for collection.");
+  expect(html).toContain("Saving a note queues an email notification.");
   expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
   expect(html).not.toContain("<img src=x onerror=alert(1)>");
   expect(html).not.toContain("providerPaymentIdentity");
@@ -177,6 +193,7 @@ it("adds an internal order note with a stable retry key and reports failures saf
   if (!Screen) {
     throw new Error("Admin orders route has no component");
   }
+
   const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
     new Response(
       JSON.stringify({
@@ -233,6 +250,84 @@ it("adds an internal order note with a stable retry key and reports failures saf
   ).not.toContain("private storage detail");
 });
 
+it("queues a customer-visible order note and does not claim that email was delivered", async () => {
+  const { Route } = await import("../src/routes/admin.orders.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({ orderId: "order-100" });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    page: { items: [], nextCursor: null },
+    detail: {
+      orderId: "order-100",
+      orderNumber: "TC-100",
+      status: "processing",
+      paymentStatus: "paid",
+      fulfillmentStatus: "ready",
+      amount: 4600,
+      currency: "USD",
+      itemCount: 1,
+      items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
+    },
+    detailUnavailable: false,
+    notes: { items: [], nextCursor: null },
+    notesUnavailable: false,
+    customerNotes: { items: [], nextCursor: null },
+    customerNotesUnavailable: false,
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Admin orders route has no component");
+  }
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        result: {
+          status: "queued",
+          note: {
+            noteId: "e".repeat(64),
+            orderId: "order-100",
+            authorId: "staff-1",
+            note: "Your parcel is ready for collection.",
+            createdAt: "2026-12-18T11:00:00.000Z",
+          },
+        },
+      }),
+      { status: 200 },
+    ),
+  );
+  const router = renderInteractiveRoute(Screen, session);
+  const invalidate = vi.spyOn(router, "invalidate").mockResolvedValue(undefined);
+  fireEvent.change(screen.getByLabelText("Add a customer-visible note"), {
+    target: { value: "Your parcel is ready for collection." },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Add customer note" }));
+
+  await waitFor(() =>
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/cms/v1/ops/tancommerceAddAdminCustomerOrderNote",
+      expect.objectContaining({ method: "POST" }),
+    ),
+  );
+  const payload = z
+    .object({ orderId: z.string(), requestId: z.string(), note: z.string() })
+    .parse(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)) as unknown);
+  expect(payload).toMatchObject({
+    orderId: "order-100",
+    note: "Your parcel is ready for collection.",
+  });
+  expect(payload.requestId).toMatch(/^[0-9a-f-]{36}$/i);
+  await waitFor(() =>
+    expect(screen.getByText("Customer note saved. Notification queued.")).toBeDefined(),
+  );
+  expect(screen.queryByText(/email delivered|notification sent/i)).toBeNull();
+  expect(invalidate).toHaveBeenCalled();
+});
+
 it("does not offer order completion to staff without publish permission", async () => {
   const { Route } = await import("../src/routes/admin.orders.tsx");
   const session = normalizeSession({
@@ -268,6 +363,7 @@ it("does not offer order completion to staff without publish permission", async 
 
   expect(html).toContain("TC-100");
   expect(html).not.toContain("Mark order fulfilled");
+  expect(html).not.toContain("Add customer note");
 });
 
 it("posts an eligible order fulfillment and reports server failures safely", async () => {

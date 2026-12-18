@@ -125,11 +125,15 @@ it("registers staff order operations only when host authorization is configured"
   expect(absent).not.toContain("tancommerceMarkAdminOrderFulfilled");
   expect(absent).not.toContain("tancommerceListAdminOrderNotes");
   expect(absent).not.toContain("tancommerceAddAdminOrderNote");
+  expect(absent).not.toContain("tancommerceListAdminCustomerOrderNotes");
+  expect(absent).not.toContain("tancommerceAddAdminCustomerOrderNote");
   expect(configured).toContain("tancommerceListAdminOrders");
   expect(configured).toContain("tancommerceGetAdminOrder");
   expect(configured).toContain("tancommerceMarkAdminOrderFulfilled");
   expect(configured).toContain("tancommerceListAdminOrderNotes");
   expect(configured).toContain("tancommerceAddAdminOrderNote");
+  expect(configured).toContain("tancommerceListAdminCustomerOrderNotes");
+  expect(configured).toContain("tancommerceAddAdminCustomerOrderNote");
 });
 
 it("stores private staff notes and returns them only through an authorized order operation", async () => {

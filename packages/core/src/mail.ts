@@ -10,6 +10,8 @@ export type MailMessage = {
   html?: string;
   from?: string;
   replyTo?: string;
+  /** Stable provider key for adapters that support duplicate-safe delivery. */
+  idempotencyKey?: string;
 };
 
 export type MailAdapter = {

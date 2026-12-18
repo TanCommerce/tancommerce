@@ -14,6 +14,10 @@ const checkoutId = z.string().regex(/^checkout-[a-f0-9]{64}$/);
 const searchSchema = z.object({
   cursor: checkoutId.optional(),
   orderId: checkoutId.optional(),
+  notesCursor: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z#[a-f0-9]{64}$/)
+    .optional(),
 });
 const orderSummary = z.object({
   orderId: checkoutId,
@@ -56,6 +60,12 @@ const orderPage = z.object({
   items: z.array(orderSummary),
   nextCursor: checkoutId.nullable(),
 });
+const orderNote = z.object({
+  noteId: z.string().regex(/^[a-f0-9]{64}$/),
+  note: z.string(),
+  createdAt: z.iso.datetime(),
+});
+const orderNotePage = z.object({ items: z.array(orderNote), nextCursor: z.string().nullable() });
 
 const load = createServerFn({ method: "GET" })
   .validator(searchSchema)
@@ -66,8 +76,10 @@ const load = createServerFn({ method: "GET" })
         identityAvailable: false,
         page: null,
         detail: null,
+        notes: null,
         unavailable: false,
         detailUnavailable: false,
+        notesUnavailable: false,
       };
     }
     try {
@@ -80,8 +92,10 @@ const load = createServerFn({ method: "GET" })
           identityAvailable: true,
           page: null,
           detail: null,
+          notes: null,
           unavailable: true,
           detailUnavailable: false,
+          notesUnavailable: false,
         };
       }
       const listBody: unknown = await listResponse.json();
@@ -91,8 +105,10 @@ const load = createServerFn({ method: "GET" })
           identityAvailable: true,
           page: null,
           detail: null,
+          notes: null,
           unavailable: true,
           detailUnavailable: false,
+          notesUnavailable: false,
         };
       }
       if (!data.orderId) {
@@ -100,8 +116,10 @@ const load = createServerFn({ method: "GET" })
           identityAvailable: true,
           page: page.data.result,
           detail: null,
+          notes: null,
           unavailable: false,
           detailUnavailable: false,
+          notesUnavailable: false,
         };
       }
       const detailResponse = await cmsCheckoutRequest(request, "tancommerceGetMyOrder", {
@@ -112,26 +130,52 @@ const load = createServerFn({ method: "GET" })
           identityAvailable: true,
           page: page.data.result,
           detail: null,
+          notes: null,
           unavailable: false,
           detailUnavailable: true,
+          notesUnavailable: false,
         };
       }
       const detailBody: unknown = await detailResponse.json();
       const detail = z.object({ result: orderDetail }).safeParse(detailBody);
+      if (!detail.success) {
+        return {
+          identityAvailable: true,
+          page: page.data.result,
+          detail: null,
+          notes: null,
+          unavailable: false,
+          detailUnavailable: true,
+          notesUnavailable: false,
+        };
+      }
+      const notesResponse = await cmsCheckoutRequest(request, "tancommerceListMyOrderNotes", {
+        orderId: data.orderId,
+        cursor: data.notesCursor,
+        limit: 50,
+      });
+      const notesBody: unknown = notesResponse.ok
+        ? await notesResponse.json().catch(() => null)
+        : null;
+      const notes = z.object({ result: orderNotePage }).safeParse(notesBody);
       return {
         identityAvailable: true,
         page: page.data.result,
-        detail: detail.success ? detail.data.result : null,
+        detail: detail.data.result,
+        notes: notes.success ? notes.data.result : null,
         unavailable: false,
-        detailUnavailable: !detail.success,
+        detailUnavailable: false,
+        notesUnavailable: !notes.success,
       };
     } catch {
       return {
         identityAvailable: true,
         page: null,
         detail: null,
+        notes: null,
         unavailable: true,
         detailUnavailable: false,
+        notesUnavailable: false,
       };
     }
   });
@@ -163,6 +207,17 @@ function ShopperOrders() {
       params.set("cursor", search.cursor);
     }
     params.set("orderId", orderId);
+    return `?${params.toString()}`;
+  };
+  const notePageLink = (cursor: string) => {
+    const params = new URLSearchParams();
+    if (search.cursor) {
+      params.set("cursor", search.cursor);
+    }
+    if (search.orderId) {
+      params.set("orderId", search.orderId);
+    }
+    params.set("notesCursor", cursor);
     return `?${params.toString()}`;
   };
 
@@ -233,7 +288,7 @@ function ShopperOrders() {
                         {item.variantId} × {item.quantity} ·{" "}
                         {formatMoney({
                           amount: item.unitAmount,
-                          currency: result.detail!.currency,
+                          currency: result.detail.currency,
                         })}
                       </li>
                     ))}
@@ -246,6 +301,28 @@ function ShopperOrders() {
                     })}
                   </p>
                   <a href={listLink()}>Back to your orders</a>
+                  <section aria-labelledby="customer-order-notes-title">
+                    <h3 id="customer-order-notes-title">Messages about this order</h3>
+                    {result.notesUnavailable ? (
+                      <p role="status">
+                        Order messages are unavailable right now. Try again later.
+                      </p>
+                    ) : result.notes?.items.length ? (
+                      <ol aria-label="Messages about this order">
+                        {result.notes.items.map((note) => (
+                          <li key={note.noteId}>
+                            <p>{note.note}</p>
+                            <time dateTime={note.createdAt}>{note.createdAt}</time>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <p>No customer messages have been added to this order.</p>
+                    )}
+                    {result.notes?.nextCursor ? (
+                      <a href={notePageLink(result.notes.nextCursor)}>Older messages</a>
+                    ) : null}
+                  </section>
                 </CardContent>
               </Card>
             ) : search.orderId && result.detailUnavailable ? (

@@ -29,6 +29,7 @@ const operations = [
   ["tancommerceGetCheckoutStatus", { checkoutId }],
   ["tancommerceListMyOrders", {}],
   ["tancommerceGetMyOrder", { orderId: checkoutId }],
+  ["tancommerceListMyOrderNotes", { orderId: checkoutId }],
   ["tancommerceCancelCheckout", { checkoutId }],
 ] as const;
 

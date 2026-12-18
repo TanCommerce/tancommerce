@@ -4,6 +4,8 @@ import { z } from "zod";
 import { checkoutAttemptCollection, orderCollection } from "./collections/index.ts";
 import { cartId } from "./cart-store.ts";
 import { getCheckoutStorage } from "./checkout-store.ts";
+import { listOwnedCustomerOrderNotes } from "./order-notes.ts";
+import type { ShopperOrderNote } from "./order-notes.ts";
 
 const checkoutIdSchema = z.string().regex(/^checkout-[a-f0-9]{64}$/);
 const orderStatusSchema = z.enum([
@@ -193,4 +195,17 @@ export async function listShopperOrders(
 export async function getShopperOrder(name: string, owner: string, orderId: string) {
   const storage = await getCheckoutStorage();
   return storage.transaction((transaction) => ownedOrder(transaction, name, owner, orderId));
+}
+
+/** List customer-visible notes only after rechecking the signed shopper owner. */
+export async function listShopperOrderNotes(
+  name: string,
+  owner: string,
+  input: { orderId: string; cursor?: string; limit: number },
+): Promise<{ items: Array<ShopperOrderNote>; nextCursor: string | null }> {
+  const storage = await getCheckoutStorage();
+  return storage.transaction(async (transaction) => {
+    await ownedOrder(transaction, name, owner, input.orderId);
+    return listOwnedCustomerOrderNotes(transaction, input);
+  });
 }
