@@ -52,7 +52,10 @@ const loadProduct = createServerFn({ method: "GET" })
       product: presentation.products[0] ?? product,
       priceDisplaySuffix: presentation.priceDisplaySuffix,
       taxDisplayMessage: presentation.taxDisplayMessage,
-      reviews: (await api.readCatalogProductReviews?.(data.id, { page: 1, pageSize: 10 })) ?? null,
+      reviews:
+        product.reviewsEnabled === false
+          ? null
+          : ((await api.readCatalogProductReviews?.(data.id, { page: 1, pageSize: 10 })) ?? null),
     };
   });
 

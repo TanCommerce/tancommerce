@@ -28,7 +28,6 @@ import {
   shippingZoneCollection,
   shippingMethodCollection,
   taxRateCollection,
-  storeSettingsCollection,
 } from "../collections/index.ts";
 
 export const TANCOMMERCE_PLUGIN_NAME = "tancommerce";
@@ -48,7 +47,6 @@ export function createTancommerceDefinition(options: { id?: string; cart?: boole
           shippingZoneCollection,
           shippingMethodCollection,
           taxRateCollection,
-          storeSettingsCollection,
           cartCollection,
           checkoutAttemptCollection,
           orderCollection,

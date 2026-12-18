@@ -23,6 +23,7 @@ it("registers the catalog through the upstream definition and runtime APIs", () 
     "shipping_class",
     "tax_class",
     "review",
+    "store_settings",
   ]);
   expect(
     defineCms(definition, { blockTypes: [], plugins: [plugin] }).collections.product?.name,
