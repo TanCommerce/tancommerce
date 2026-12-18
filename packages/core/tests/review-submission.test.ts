@@ -1,8 +1,11 @@
 import {
+  actAs,
+  accessContext,
   commitDocument,
   getAs,
   listAs,
   publicContext,
+  saveAs,
   systemContext,
 } from "@tanstack/cms-core/server";
 import { randomUUID } from "node:crypto";
@@ -133,6 +136,94 @@ it("accepts an eligible purchase as private pending feedback for native staff mo
   expect(publicRows.items[0]?.doc).not.toHaveProperty("body");
   expect(publicRows.items[0]?.doc).not.toHaveProperty("authorKey");
   expect(publicRows.items[0]?.doc).not.toHaveProperty("verifiedBuyer");
+});
+
+it("lets CMS editors approve and publish reviews while rejecting unsafe publication", async () => {
+  await createPaidOrder();
+
+  const pendingResponse = await submit(owner);
+  expect(pendingResponse.status).toBe(200);
+  const { result } = resultSchema.parse(await pendingResponse.json());
+  const editor = accessContext({
+    mode: "edit",
+    session: {
+      isAuthenticated: true,
+      isAdmin: false,
+      role: "editor",
+      user: { id: "review-editor" },
+      permissions: ["content.read", "content.write", "content.publish", "review.decide"],
+    },
+  });
+
+  const approved = await saveAs(editor, {
+    collection: reviewCollection.name,
+    id: result.id,
+    doc: { status: "approved", published: true },
+    publish: true,
+  });
+  expect(approved.doc).toMatchObject({ status: "approved", published: true });
+  expect((await readCatalogProduct("mug"))?.ratingSummary).toEqual({ averageRating: 5, count: 1 });
+  const publicRows = await listAs(publicContext(), { collection: reviewCollection.name });
+  expect(publicRows.items).toHaveLength(1);
+  expect(publicRows.items[0]?.doc).not.toHaveProperty("body");
+  expect(publicRows.items[0]?.doc).not.toHaveProperty("authorKey");
+
+  await createPaidOrder(otherShopper);
+  const secondResponse = await submit(otherShopper);
+  expect(secondResponse.status).toBe(200);
+  const second = resultSchema.parse(await secondResponse.json()).result;
+  await expect(
+    actAs(editor, {
+      collection: reviewCollection.name,
+      id: second.id,
+      action: "publish",
+    }),
+  ).rejects.toBeDefined();
+  await expect(
+    saveAs(editor, {
+      collection: reviewCollection.name,
+      id: second.id,
+      doc: { published: true },
+      publish: true,
+    }),
+  ).rejects.toThrow("Only approved reviews can be published.");
+  expect(
+    await getAs(systemContext("inspect pending review after blocked publication"), {
+      collection: reviewCollection.name,
+      id: second.id,
+    }),
+  ).toMatchObject({ doc: { status: "pending", published: false } });
+
+  await expect(
+    saveAs(editor, {
+      collection: reviewCollection.name,
+      id: result.id,
+      doc: { status: "rejected", published: true },
+      publish: true,
+    }),
+  ).rejects.toThrow("Only approved reviews can be published.");
+  await expect(
+    saveAs(publicContext(), {
+      collection: reviewCollection.name,
+      id: result.id,
+      doc: { status: "rejected" },
+    }),
+  ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+
+  const rejected = await saveAs(editor, {
+    collection: reviewCollection.name,
+    id: result.id,
+    doc: { status: "rejected", published: false },
+  });
+  expect(rejected.doc).toMatchObject({ status: "rejected", published: false });
+  expect((await readCatalogProduct("mug"))?.ratingSummary).toBeUndefined();
+
+  expect(
+    await getAs(systemContext("inspect review after rejected moderation writes"), {
+      collection: reviewCollection.name,
+      id: result.id,
+    }),
+  ).toMatchObject({ doc: { status: "rejected", published: false } });
 });
 
 it("accepts a review after a signed Stripe checkout settles the matching product order", async () => {

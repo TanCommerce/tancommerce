@@ -35,16 +35,17 @@ function commitReview(
     submittedAt?: string;
   } = {},
 ) {
+  const status = values.status ?? "approved";
   return commitDocument("review", id, {
     product,
     title: `Title ${id}`,
     body: `Review body ${id}`,
     rating: 5,
-    status: "approved",
+    status,
     verifiedBuyer: true,
     authorKey: `private-shopper-${id}`,
     submittedAt: "2026-12-18T10:00:00.000Z",
-    published: true,
+    published: status === "approved",
     ...values,
   });
 }

@@ -2364,7 +2364,18 @@ export const reviewCollection = defineCollection({
   name: "review",
   label: "Reviews",
   titleField: "title",
-  access: { ...privateCommerceAccess },
+  access: { ...privateCommerceAccess, publish: STAFF_ROLES },
+  admin: {
+    columns: ["product", "rating", "status", "verifiedBuyer", "submittedAt"],
+    defaultSort: { field: "submittedAt", dir: "desc" },
+  },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published === true && doc.status !== "approved") {
+        throw new Error("Only approved reviews can be published.");
+      }
+    },
+  },
   fields: [
     {
       name: "product",
