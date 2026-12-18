@@ -68,6 +68,15 @@ const offlineOrder = z.object({
     })
     .nullable(),
 });
+const offlinePaymentMessages = {
+  unpaid: "Payment is due. Follow the instructions below.",
+  authorized: "Payment is awaiting confirmation from the store.",
+  paid: "Your offline payment was recorded by store staff.",
+  no_payment_required: "No payment was required for this order.",
+  failed: "This offline payment is marked failed. Contact the store for next steps.",
+  refunded: "This order is marked refunded. Contact the store for refund details.",
+  partially_refunded: "This order is marked partially refunded. Contact the store for details.",
+} satisfies Record<z.infer<typeof offlineOrder>["paymentStatus"], string>;
 const load = createServerFn({ method: "GET" })
   .validator(search)
   .handler(async ({ data }) => {
@@ -174,13 +183,11 @@ function Result() {
             <CardContent className="flex flex-col gap-4">
               <h2 className="m-0 text-lg font-semibold">{result.offlinePayment.title}</h2>
               <p role="status" aria-live="polite">
-                {result.paymentStatus === "paid"
-                  ? "Your offline payment was recorded by store staff."
-                  : "Payment is due. Follow the instructions below."}
+                {offlinePaymentMessages[result.paymentStatus]}
               </p>
               <p>{result.offlinePayment.description}</p>
               <p>
-                Amount due{" "}
+                {result.paymentStatus === "unpaid" ? "Amount due" : "Order amount"}{" "}
                 <strong>
                   {formatMoney({
                     amount: result.offlinePayment.dueAmount,

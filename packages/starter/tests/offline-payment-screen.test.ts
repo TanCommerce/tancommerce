@@ -441,9 +441,44 @@ it("shows owner-scoped order instructions without online cancellation or polling
   await renderRouteComponent(Screen);
 
   expect(screen.getByText("Use the order number as your reference.")).toBeTruthy();
+  expect(screen.getByText("Payment is due. Follow the instructions below.")).toBeTruthy();
+  expect(screen.getByText("Amount due")).toBeTruthy();
   expect(screen.getByText("12345")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Cancel unpaid checkout" })).toBeNull();
   expect(screen.getByRole("button", { name: "Refresh order status" })).toBeTruthy();
+});
+
+it("does not show a refunded offline order as still due", async () => {
+  const { Route } = await import("../src/routes/checkout.result.tsx");
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    kind: "offline",
+    orderId: "checkout-order-refunded",
+    status: "refunded",
+    paymentStatus: "refunded",
+    amount: 2300,
+    currency: "USD",
+    offlinePayment: {
+      method: "cheque",
+      title: "Cheque",
+      description: "Present the cheque to the store.",
+      instructions: "Make the cheque payable to the store.",
+      dueAmount: 2300,
+      currency: "USD",
+    },
+    receipt: null,
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Checkout result route has no component");
+  }
+  await renderRouteComponent(Screen);
+
+  expect(
+    screen.getByText("This order is marked refunded. Contact the store for refund details."),
+  ).toBeTruthy();
+  expect(screen.getByText("Order amount")).toBeTruthy();
+  expect(screen.queryByText("Payment is due. Follow the instructions below.")).toBeNull();
+  expect(screen.queryByText("Amount due")).toBeNull();
 });
 
 it("clears a failed online checkout bookmark when returning to checkout", async () => {
