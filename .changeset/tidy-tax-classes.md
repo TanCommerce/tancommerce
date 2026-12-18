@@ -2,4 +2,4 @@
 "tancommerce": minor
 ---
 
-Add an optional CMS admin input for assigning published tax classes to products and variants by their canonical slug.
+Add an optional CMS admin input for assigning published tax classes to products and tax-rate rows by their canonical slug.
