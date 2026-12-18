@@ -3,7 +3,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { hasPermission } from "@tanstack/cms-core";
 import { AdminShell } from "@tanstack/cms-ui-react/primitives";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { FormEvent } from "react";
 import { z } from "zod";
 import { formatMoney } from "tancommerce/money";
 import { AdminDataTable } from "../admin-data-table.tsx";
@@ -25,6 +26,10 @@ const searchSchema = z.object({
   status: z.enum(orderStatuses).optional(),
   q: z.string().max(100).optional(),
   cursor: z.string().min(1).max(1024).optional(),
+  notesCursor: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z#[a-f0-9]{64}$/)
+    .optional(),
   orderId: z.string().min(1).max(256).optional(),
 });
 const orderSummary = z.object({
@@ -57,6 +62,18 @@ const orderDetail = orderSummary.extend({
 });
 const orderPage = z.object({ items: z.array(orderSummary), nextCursor: z.string().nullable() });
 const fulfillmentResult = z.object({ status: z.enum(["fulfilled", "already_fulfilled"]) });
+const orderNote = z.object({
+  noteId: z.string().regex(/^[a-f0-9]{64}$/),
+  orderId: z.string(),
+  authorId: z.string(),
+  note: z.string(),
+  createdAt: z.iso.datetime(),
+});
+const orderNotePage = z.object({ items: z.array(orderNote), nextCursor: z.string().nullable() });
+const addOrderNoteResult = z.object({
+  status: z.enum(["added", "already_added"]),
+  note: orderNote,
+});
 
 async function completeAdminOrder(orderId: string) {
   const response = await fetch("/api/cms/v1/ops/tancommerceMarkAdminOrderFulfilled", {
@@ -70,6 +87,20 @@ async function completeAdminOrder(orderId: string) {
     throw new Error("Order completion was denied or unavailable.");
   }
   return z.object({ result: fulfillmentResult }).parse(body).result;
+}
+
+async function addAdminOrderNote(orderId: string, requestId: string, note: string) {
+  const response = await fetch("/api/cms/v1/ops/tancommerceAddAdminOrderNote", {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    cache: "no-store",
+    body: JSON.stringify({ orderId, requestId, note }),
+  });
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error("The internal order note was denied or unavailable.");
+  }
+  return z.object({ result: addOrderNoteResult }).parse(body).result;
 }
 
 const load = createServerFn({ method: "GET" })
@@ -90,20 +121,52 @@ const load = createServerFn({ method: "GET" })
       return null;
     }
     if (!data.orderId) {
-      return { page: parsedPage.data.result, detail: null, detailUnavailable: false };
+      return {
+        page: parsedPage.data.result,
+        detail: null,
+        detailUnavailable: false,
+        notes: null,
+        notesUnavailable: false,
+      };
     }
     const detailResponse = await cmsCheckoutRequest(getRequest(), "tancommerceGetAdminOrder", {
       orderId: data.orderId,
     });
     if (!detailResponse.ok) {
-      return { page: parsedPage.data.result, detail: null, detailUnavailable: true };
+      return {
+        page: parsedPage.data.result,
+        detail: null,
+        detailUnavailable: true,
+        notes: null,
+        notesUnavailable: false,
+      };
     }
     const detailBody: unknown = await detailResponse.json();
     const parsedDetail = z.object({ result: orderDetail }).safeParse(detailBody);
+    if (!parsedDetail.success) {
+      return {
+        page: parsedPage.data.result,
+        detail: null,
+        detailUnavailable: true,
+        notes: null,
+        notesUnavailable: false,
+      };
+    }
+    const notesResponse = await cmsCheckoutRequest(getRequest(), "tancommerceListAdminOrderNotes", {
+      orderId: data.orderId,
+      cursor: data.notesCursor,
+      limit: 50,
+    });
+    const notesBody: unknown = notesResponse.ok
+      ? await notesResponse.json().catch(() => null)
+      : null;
+    const parsedNotes = z.object({ result: orderNotePage }).safeParse(notesBody);
     return {
       page: parsedPage.data.result,
-      detail: parsedDetail.success ? parsedDetail.data.result : null,
-      detailUnavailable: !parsedDetail.success,
+      detail: parsedDetail.data.result,
+      detailUnavailable: false,
+      notes: parsedNotes.success ? parsedNotes.data.result : null,
+      notesUnavailable: !parsedNotes.success,
     };
   });
 
@@ -123,8 +186,39 @@ function AdminOrders() {
   const router = useRouter();
   const [completionBusy, setCompletionBusy] = useState(false);
   const [completionMessage, setCompletionMessage] = useState("");
+  const [noteText, setNoteText] = useState("");
+  const [noteBusy, setNoteBusy] = useState(false);
+  const [noteMessage, setNoteMessage] = useState("");
+  const noteRequest = useRef<{ text: string; id: string } | null>(null);
   const canRead = hasPermission(session, "content.read");
   const canCompleteOrders = hasPermission(session, "content.publish");
+  const handleAddOrderNote = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    if (!result?.detail || !noteText.trim()) {
+      return;
+    }
+    const text = noteText.trim();
+    const prior = noteRequest.current;
+    const requestId = prior?.text === text ? prior.id : crypto.randomUUID();
+    noteRequest.current = { text, id: requestId };
+    setNoteBusy(true);
+    setNoteMessage("Adding internal note.");
+    void addAdminOrderNote(result.detail.orderId, requestId, text)
+      .then((outcome) => {
+        setNoteText("");
+        noteRequest.current = null;
+        setNoteMessage(
+          outcome.status === "added" ? "Internal note added." : "Internal note was already saved.",
+        );
+        return router.invalidate().catch(() => {
+          setNoteMessage("Internal note saved. Refresh to verify the current order history.");
+        });
+      })
+      .catch(() => {
+        setNoteMessage("The internal note could not be saved. Verify the order and staff access.");
+      })
+      .finally(() => setNoteBusy(false));
+  };
   const handleCompleteOrder = (orderId: string): void => {
     setCompletionBusy(true);
     setCompletionMessage("Completing order.");
@@ -255,10 +349,65 @@ function AdminOrders() {
                 {result.detail.items.map((item, index) => (
                   <li key={`${item.variantId}-${index}`}>
                     {item.variantId}: {item.quantity} ×{" "}
-                    {formatMoney({ amount: item.unitAmount, currency: result.detail!.currency })}
+                    {formatMoney({ amount: item.unitAmount, currency: result.detail.currency })}
                   </li>
                 ))}
               </ul>
+              <section aria-labelledby="order-notes-title">
+                <h3 id="order-notes-title">Internal notes</h3>
+                <p>Visible to authorized staff only. These notes are not sent to the customer.</p>
+                {result.notesUnavailable ? (
+                  <p role="status">Order notes are unavailable for this order.</p>
+                ) : result.notes?.items.length ? (
+                  <ol aria-label="Internal order notes">
+                    {result.notes.items.map((note) => (
+                      <li key={note.noteId}>
+                        <p>{note.note}</p>
+                        <p>
+                          <span>Staff {note.authorId}</span> ·{" "}
+                          <time dateTime={note.createdAt}>{note.createdAt}</time>
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p>No internal notes have been added.</p>
+                )}
+                {result.notes?.nextCursor && (
+                  <a
+                    href={
+                      "?" +
+                      new URLSearchParams({
+                        ...(search.status ? { status: search.status } : null),
+                        ...(search.q ? { q: search.q } : null),
+                        ...(search.orderId ? { orderId: search.orderId } : null),
+                        notesCursor: result.notes.nextCursor,
+                      })
+                    }
+                  >
+                    Older notes
+                  </a>
+                )}
+                {canCompleteOrders && (
+                  <form onSubmit={handleAddOrderNote}>
+                    <label htmlFor="admin-order-note">Add an internal note</label>
+                    <textarea
+                      id="admin-order-note"
+                      name="note"
+                      maxLength={5000}
+                      required
+                      value={noteText}
+                      onChange={(event) => setNoteText(event.currentTarget.value)}
+                    />
+                    <button type="submit" disabled={noteBusy || !noteText.trim()}>
+                      {noteBusy ? "Adding note…" : "Add internal note"}
+                    </button>
+                    <p role="status" aria-live="polite">
+                      {noteMessage}
+                    </p>
+                  </form>
+                )}
+              </section>
               {canCompleteOrders &&
               (result.detail.status === "processing" || result.detail.status === "paid") &&
               (result.detail.paymentStatus === "paid" ||

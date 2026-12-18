@@ -66,6 +66,12 @@ orders cannot use this action. Multi-tenant hosts must pass an `orderAdministrat
 rechecks that tenant grant in the supplied transaction. The overview omits customer email and
 provider identifiers. Authorized detail includes the customer email and line items.
 
+The order detail also displays internal staff notes and lets staff with `content.publish` add an
+append-only note. Notes are private to the authorized order workflow, use an idempotent request
+identifier, and are never sent to the shopper. Customer notes and their notification email remain
+unsupported. This follows TanStack CMS's [staff and customer actor boundary](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/actors.md)
+and [operation registry](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/mcp/operations-registry.md).
+
 Shoppers can open **Your orders** at `/account/orders`. The page lists and inspects only orders
 linked to the active host-resolved shopper identity, and its response omits customer email and
 payment-provider identifiers. The reference starter uses a signed guest cookie, so its order view

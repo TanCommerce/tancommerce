@@ -36,6 +36,7 @@ const variantFieldAccess = {
 
 // Generic CMS reads can expose published documents even when collection reads are staff-only.
 const staffOnlyFieldAccess = { read: STAFF_ROLES } satisfies FieldAccess;
+const privateOrderNoteFieldAccess = { read: [] } satisfies FieldAccess;
 
 function validateQuantity(value: unknown) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
@@ -2054,6 +2055,61 @@ export const orderCollection = defineCollection({
         "partially_refunded",
       ],
       defaultValue: "unpaid",
+    },
+  ],
+});
+
+/** Order notes are readable only through host-authorized order operations. */
+export const orderNoteCollection = defineCollection({
+  name: "order_note",
+  label: "Order Notes",
+  titleField: "note",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Order notes must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    {
+      name: "orderId",
+      label: "Order",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "authorId",
+      label: "Staff Author",
+      type: "text",
+      required: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "note",
+      label: "Internal Note",
+      type: "textarea",
+      required: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "createdAt",
+      label: "Created At",
+      type: "datetime",
+      required: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "noteSortKey",
+      label: "Private Note Order Key",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateOrderNoteFieldAccess,
     },
   ],
 });

@@ -94,6 +94,19 @@ Unpaid, refunded, unresolved, and marketplace orders are rejected. Repeating com
 orders remain on their existing seller fulfillment workflow. Hosts with multiple tenants must
 scope the supplied authorization callback to the current staff member and order.
 
+The same opt-in configuration exposes `tancommerceListAdminOrderNotes` and
+`tancommerceAddAdminOrderNote`. Notes are append-only, capped at 5,000 characters, and paged with
+a stable keyset cursor. Listing requires `content.read`; adding requires `content.publish`, a
+server-derived author identity, a UUID request ID, and the host's per-order grant in the storage
+transaction. TanCommerce stores notes in an unpublished system collection whose generic collection
+and field reads are denied. They are internal staff notes and are never returned by shopper order
+operations. Customer notes and customer notification delivery remain unimplemented and are not
+covered by this behavior. This uses the CMS [actor model](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/actors.md),
+[authentication rules](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/authentication.md),
+[storage transactions](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/storage.md),
+and [operation registry](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/mcp/operations-registry.md).
+The WooCommerce comparison source is its [order notes guidance](https://woocommerce.com/document/managing-orders/order-notes/).
+
 Product and tax-rate class fields store canonical class slugs, and variants inherit their product's tax profile. Staff can use the `tancommerce/admin` input through TanStack CMS's renderer extension point. The host must load published `tax_class` slugs through its authenticated CMS API and pass the renderer module to `createRoutes`. The picker uses `--cms-admin-*` tokens, pages through published classes, shows query failures, and preserves a saved slug that is no longer selectable. Checkout rejects unknown and draft class slugs. `loadTaxClassRegistry` distinguishes active classes from soft-deleted classes that saved products still reference. The starter tax resolver and `calculateCheckoutTax` can treat those removed classes as having no class-specific rates when custom resolvers pass both sets. TanStack CMS keeps deleted classes and rates recoverable, so restoring a class reactivates those rates. Permanent deletion removes this history, and a saved reference then becomes unknown. This retention behavior differs from WooCommerce's destructive class removal. The starter's [renderer implementation](../starter/src/cms.renderers.tsx) and [route configuration](../starter/vite.config.ts) show the host integration using the CMS revision pinned by this package. See the [collections and fields guide](https://github.com/TanStack/cms/blob/main/docs/schema/collections-and-fields.md) and WooCommerce [product tax class guidance](https://woocommerce.com/document/managing-products/product-editor-settings/).
 
 ## Read the catalog
