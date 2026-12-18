@@ -2254,16 +2254,35 @@ export const reviewCollection = defineCollection({
       type: "relation",
       collection: "product",
       required: true,
+      access: staffOnlyFieldAccess,
     },
-    { name: "title", label: "Title", type: "text" },
-    { name: "body", label: "Body", type: "textarea", required: true },
-    { name: "rating", label: "Rating", type: "number", required: true },
+    { name: "title", label: "Title", type: "text", access: staffOnlyFieldAccess },
+    {
+      name: "body",
+      label: "Body",
+      type: "textarea",
+      required: true,
+      access: staffOnlyFieldAccess,
+    },
+    {
+      name: "rating",
+      label: "Rating",
+      type: "number",
+      required: true,
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 5) {
+          return "Choose a whole-number rating from 1 to 5.";
+        }
+      },
+    },
     {
       name: "status",
       label: "Status",
       type: "select",
       options: ["pending", "approved", "rejected"],
       defaultValue: "pending",
+      access: staffOnlyFieldAccess,
     },
   ],
 });
@@ -2407,4 +2426,5 @@ export const tancommerceCollections = [
   productVariantCollection,
   shippingClassCollection,
   taxClassCollection,
+  reviewCollection,
 ] as const;

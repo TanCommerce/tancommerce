@@ -25,7 +25,7 @@ export function CatalogSearch({
   categories?: Array<{ id: string; name: string }>;
   tag?: string;
   tags?: Array<{ id: string; name: string }>;
-  order?: "menu-order" | "title-asc" | "title-desc" | "price-asc" | "price-desc";
+  order?: "menu-order" | "title-asc" | "title-desc" | "price-asc" | "price-desc" | "rating";
   orderingAvailable?: boolean;
 }) {
   const query = [
@@ -81,6 +81,7 @@ export function CatalogSearch({
             <option value="title-desc">Name: Z to A</option>
             <option value="price-asc">Price: low to high</option>
             <option value="price-desc">Price: high to low</option>
+            <option value="rating">Average rating</option>
           </select>{" "}
         </>
       )}

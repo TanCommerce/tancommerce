@@ -7,17 +7,35 @@ import {
   accessContext,
   closeStore,
   commitDocument,
+  getAs,
   listAs,
   publicContext,
   saveAs,
+  systemContext,
 } from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
 import { browseCatalog } from "../src/catalog.ts";
-import { productCollection } from "../src/collections/index.ts";
+import { productCollection, reviewCollection } from "../src/collections/index.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 
 let dataDir: string | undefined;
+function commitReview(
+  id: string,
+  product: string,
+  rating: number,
+  status: "approved" | "pending" | "rejected" = "approved",
+) {
+  return commitDocument("review", id, {
+    product,
+    title: `Private title ${id}`,
+    body: `Private review body ${id}`,
+    rating,
+    status,
+    published: true,
+  });
+}
+
 afterEach(async () => {
   await closeStore();
   if (dataDir) {
@@ -286,6 +304,100 @@ it("rejects price ordering when the published catalog spans currencies", async (
       categoryId: "usd-only",
     }),
   ).toMatchObject({ items: [expect.objectContaining({ id: "usd" })], total: 1 });
+}, 30_000);
+
+it("orders products by approved public rating aggregates without exposing review details", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-catalog-ratings-"));
+  const definition = createTancommerceDefinition();
+  defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
+    blockTypes: [],
+    dataDir,
+    storage: createPgliteStorage,
+    plugins: [tancommerce({ definition })],
+  });
+  for (const id of ["10", "2", "3", "9", "zeta", "alpha", "unrated", "hidden"]) {
+    await commitDocument("product", id, {
+      title: `Product ${id}`,
+      catalogVisibility: id === "hidden" ? "hidden" : "visible",
+      published: true,
+    });
+    await commitDocument("product_variant", `${id}-variant`, {
+      product: id,
+      sku: id,
+      currency: "USD",
+      priceCents: 1000,
+      inventory: 1,
+      published: true,
+    });
+  }
+  await commitReview("10-three", "10", 3);
+  await commitReview("10-five", "10", 5);
+  await commitReview("2-four", "2", 4);
+  await commitReview("2-pending-five", "2", 5, "pending");
+  await commitReview("3-four", "3", 4);
+  await commitReview("9-five", "9", 5);
+  await commitReview("9-rejected-one", "9", 1, "rejected");
+  await commitReview("zeta-four", "zeta", 4);
+  await commitReview("alpha-four", "alpha", 4);
+  await expect(commitReview("unrated-invalid", "unrated", 6)).rejects.toThrow(
+    "Choose a whole-number rating from 1 to 5.",
+  );
+  await commitReview("hidden-five", "hidden", 5);
+
+  const results = await browseCatalog({ page: 1, pageSize: 10, order: "rating" });
+  expect(results.items.map(({ id }) => id)).toEqual([
+    "9",
+    "10",
+    "3",
+    "2",
+    "zeta",
+    "alpha",
+    "unrated",
+  ]);
+  expect(results.items.map(({ id, ratingSummary }) => [id, ratingSummary])).toEqual([
+    ["9", { averageRating: 5, count: 1 }],
+    ["10", { averageRating: 4, count: 2 }],
+    ["3", { averageRating: 4, count: 1 }],
+    ["2", { averageRating: 4, count: 1 }],
+    ["zeta", { averageRating: 4, count: 1 }],
+    ["alpha", { averageRating: 4, count: 1 }],
+    ["unrated", undefined],
+  ]);
+  for (const product of results.items) {
+    expect(product).not.toHaveProperty("body");
+    expect(product).not.toHaveProperty("reviews");
+    expect(JSON.stringify(product)).not.toContain("Private review");
+  }
+  expect(results.items.some(({ id }) => id === "hidden")).toBe(false);
+  expect(
+    (await browseCatalog({ page: 1, pageSize: 1, order: "title-asc" })).items[0],
+  ).toMatchObject({ id: "10", ratingSummary: { averageRating: 4, count: 2 } });
+
+  const reviewFields = new Map(reviewCollection.fields.map(({ name, access }) => [name, access]));
+  for (const field of ["product", "title", "body", "rating", "status"] as const) {
+    expect(reviewFields.get(field)).toHaveProperty("read");
+  }
+  const publicReview = await getAs(publicContext(), {
+    collection: "review",
+    id: "10-three",
+    populate: false,
+  });
+  expect(publicReview).toMatchObject({ id: "10-three", doc: { published: true } });
+  for (const field of ["product", "title", "body", "rating", "status"] as const) {
+    expect(publicReview?.doc).not.toHaveProperty(field);
+  }
+  const trustedReview = await getAs(
+    systemContext("Verify stored review fixture", { mode: "live" }),
+    {
+      collection: "review",
+      id: "10-three",
+      populate: false,
+    },
+  );
+  expect(trustedReview?.doc).toMatchObject({
+    title: "Private title 10-three",
+    body: "Private review body 10-three",
+  });
 }, 30_000);
 
 it("orders active sale, external display, and grouped child prices by the storefront price range", async () => {

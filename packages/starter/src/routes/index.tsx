@@ -14,6 +14,7 @@ import { ExternalProductAction } from "../external-product-action.tsx";
 import { SalePrice } from "../sale-price.tsx";
 import { GroupedProductOptions } from "../grouped-product-options.tsx";
 import { TaxDisplayNotice } from "../tax-display.tsx";
+import { ProductRatingSummary } from "../product-rating-summary.tsx";
 import { catalogSearchSchema, readCatalogView } from "../catalog-view.ts";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -195,6 +196,7 @@ function Catalog() {
                         )}
                       </CardHeader>
                       <CardContent>
+                        <ProductRatingSummary summary={product.ratingSummary} />
                         <ExternalProductAction product={product} />
                         {product.groupedChildren && (
                           <GroupedProductOptions
