@@ -68,6 +68,32 @@ By default, this demo app uses platform-owned Stripe checkout. A host can pass s
 routes for the shopper's confirmed checkout and lets the shopper choose when more than one applies.
 The public list contains provider labels and capabilities, never connected account references.
 
+### Manual offline payment methods
+
+The workspace starter can also demonstrate bank transfer, cheque, and cash on delivery without
+configuring Stripe, Paystack, Flutterwave, or another payment provider for those methods. The
+checkout offers only methods enabled for the shopper's confirmed server-priced order. Selecting one
+sends the checkout ID and method to the core operation. The shopper then sees the saved instructions
+and due amount on the owner-scoped order result. Bank account details are returned only for that
+shopper's bank-transfer order.
+
+Staff can open **Offline payments** at `/admin/offline-payments` to configure the methods and record
+the exact full amount they have actually observed clearing or collected. This screen uses the CMS
+`AdminShell`, the host's authenticated staff session, and the public content permissions. The demo
+grant uses `content.write` for settings and known-order reads, then `content.publish` for receipt,
+cash collection, and the explicit manual-refund outcome. It is an example policy. Replace it with
+the host's staff authorization callback before hosting the app. The screen accepts a known order ID
+from the host's authorized order surface and does not provide a general order queue.
+
+Methods are disabled until authorized staff save settings. Cash on delivery can be restricted to
+configured shipping-method IDs. Virtual-order eligibility is off by default. The core rejects
+marketplace checkout for offline methods, and offline refund requests report that manual
+reconciliation is required without claiming that funds were returned. A staff record is an
+attributed observation from the host workflow. It does not independently verify bank settlement,
+cheque clearance, or cash received. Verify actual receipts in a representative host before making a
+merchant or parity claim. The workspace starter change is not a released package or deployed-host
+verification.
+
 ### Shipping, discounts, and tax
 
 Hosts can pass `resolveCheckoutAdjustments` to `createStorefrontCms` for server-owned shipping,

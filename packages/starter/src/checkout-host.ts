@@ -19,9 +19,15 @@ type CheckoutDestinationInput = {
   city?: string;
 };
 
-type CheckoutOperationInput = Readonly<
-  Record<string, string | number | boolean | null | undefined | CheckoutDestinationInput>
->;
+type CheckoutOperationValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | ReadonlyArray<CheckoutOperationValue>
+  | { readonly [key: string]: CheckoutOperationValue };
+type CheckoutOperationInput = { readonly [key: string]: CheckoutOperationValue };
 
 export function guestRecoveryRequest(request: Request) {
   const options = recoveryOptions();

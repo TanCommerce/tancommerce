@@ -1,4 +1,4 @@
-import { defineCms, definePlugin } from "@tanstack/cms-core";
+import { defineCms, definePlugin, hasPermission } from "@tanstack/cms-core";
 import type { CmsAuthConfig, CmsConfig } from "@tanstack/cms-core";
 import { createPostgresStorage } from "@tanstack/cms-store-postgres";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
@@ -22,6 +22,15 @@ export type {
   CmsCheckoutTaxStorage,
 } from "./checkout-tax.server.ts";
 
+export function authorizeStarterOfflinePayments({
+  session,
+  action,
+}: Parameters<NonNullable<TanCommerceOptions["offlinePayments"]>["authorize"]>[0]) {
+  const changesPaymentState =
+    action === "record_receipt" || action === "record_collection" || action === "request_refund";
+  return hasPermission(session, changesPaymentState ? "content.publish" : "content.write");
+}
+
 export function createStorefrontCms(options: {
   dataDir: string;
   connectionString?: string;
@@ -32,6 +41,8 @@ export function createStorefrontCms(options: {
   authorizeCheckoutRecovery?: TanCommerceOptions["authorizeCheckoutRecovery"];
   /** Optional server-only provider routes. Never populate this from shopper input. */
   providerCheckout?: TanCommerceOptions["providerCheckout"];
+  /** Optional host staff grant for private offline payment settings and receipt operations. */
+  offlinePayments?: TanCommerceOptions["offlinePayments"];
   /** Optional host-owned server checkout pricing, including trusted shipping and tax inputs. */
   resolveCheckoutCouponPricing?: NonNullable<
     NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveCouponPricing"]
@@ -69,6 +80,7 @@ export function createStorefrontCms(options: {
         resolveShopperKind: (request) => (shopperOwner(request) ? "guest" : undefined),
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
         providerCheckout: options.providerCheckout,
+        offlinePayments: options.offlinePayments,
         providerConnectionChecks: options.providerConnectionChecks,
         marketplace: options.marketplace,
         marketplaceAudit: options.marketplaceAudit,

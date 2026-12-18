@@ -13,7 +13,7 @@ import type {
   TanCommerceOptions,
 } from "tancommerce";
 import { addToCart, cmsCheckoutRequest } from "../src/checkout-host.ts";
-import { createStorefrontCms } from "../src/checkout-server.ts";
+import { authorizeStarterOfflinePayments, createStorefrontCms } from "../src/checkout-server.ts";
 
 export const origin = "https://store.example.test";
 export const context = systemContext("inspect checkout through the starter CMS host");
@@ -23,16 +23,17 @@ const providerScope = {
   environment: "test",
 } as const;
 const providerRegistry = createScopedPaymentProviderRegistry();
+export const providerInitialize = vi.fn(async () => ({
+  provider: "fixture-provider",
+  url: "https://pay.example.test",
+}));
 providerRegistry.register(providerScope, {
   id: "fixture-provider",
   label: "Fixture payment",
   scope: providerScope,
   capabilities: { hostedCheckout: true },
   checkoutSupport: { currencies: ["USD"], paymentMethods: [], features: [] },
-  initHostedCheckout: async () => ({
-    provider: "fixture-provider",
-    url: "https://pay.example.test",
-  }),
+  initHostedCheckout: providerInitialize,
   verifyWebhook: async () => null,
 });
 const providerCheckout: ProviderCheckoutOptions = {
@@ -91,11 +92,13 @@ beforeEach(async () => {
   vi.stubEnv("TANCOMMERCE_SHOPPER_SECRET", "testing-only-storefront-cookie-signing-key");
   checkoutAdjustmentsResolver = undefined;
   checkoutCouponPricingResolver = undefined;
+  providerInitialize.mockClear();
   dataDir = await mkdtemp(join(tmpdir(), "tancommerce-starter-checkout-"));
   createStorefrontCms({
     dataDir,
     roles: { recovery: [] },
     authorizeCheckoutRecovery: (session) => session.user?.id === "granted",
+    offlinePayments: { authorize: authorizeStarterOfflinePayments },
     providerCheckout,
     resolveCheckoutAdjustments: (input) =>
       checkoutAdjustmentsResolver
