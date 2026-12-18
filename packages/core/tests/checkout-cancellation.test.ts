@@ -1,5 +1,6 @@
 import { commitDocument, getAs } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
+import { z } from "zod";
 import {
   checkoutStatus,
   confirmShopper,
@@ -7,11 +8,40 @@ import {
   op,
   otherShopper,
   owner,
+  confirm,
+  getQuoteVersion,
   setItem,
+  setAdjustments,
   start,
   stripeFixture,
   writeVariant,
 } from "./checkout-fixture.ts";
+
+it("does not treat a completed zero-total order as an unpaid Stripe session", async () => {
+  setAdjustments({ shipping: 0, discount: 2300, tax: 0 });
+  await setItem(owner, "sand", 1);
+  const confirmation = await confirm(
+    owner,
+    await getQuoteVersion(owner),
+    "00000000-0000-4000-8000-000000000001",
+  );
+  expect(confirmation.status).toBe(200);
+  const checkoutId = z
+    .object({ result: z.object({ id: z.string(), status: z.literal("completed") }) })
+    .parse(await confirmation.json()).result.id;
+  const stripe = stripeFixture();
+  const response = await op("tancommerceCancelCheckout", {
+    token: owner,
+    method: "POST",
+    input: { checkoutId },
+  });
+
+  expect(await response.json()).toMatchObject({
+    result: { checkoutId, outcome: "already_completed" },
+  });
+  expect(stripe.retrieved).toHaveLength(0);
+  expect(stripe.expirations).toHaveLength(0);
+}, 20_000);
 
 it("keeps the reservation and session untouched when the scoped payment identity conflicts", async () => {
   await setItem(owner, "sand", 1);

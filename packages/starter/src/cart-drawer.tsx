@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { ShoppingBagIcon } from "@phosphor-icons/react";
 import { z } from "zod";
 import type { RegisteredOpInput } from "@tanstack/cms-core";
@@ -9,6 +10,7 @@ import { Button } from "./components/ui/button.tsx";
 import { ProductImage } from "./product-image.tsx";
 import { cartSchema, createPrivateCartCollection } from "./cart-collection.ts";
 import { loadCartProducts } from "./cart-products.functions.ts";
+import { loadCartTaxPresentation } from "./cart-tax-presentation.functions.ts";
 import { SalePrice } from "./sale-price.tsx";
 import {
   Sheet,
@@ -30,18 +32,36 @@ type Product = {
 
 export function CartDrawer({
   products,
-  priceDisplaySuffix = "",
+  taxDisplayMessage = "",
 }: {
   products: Array<Product>;
-  priceDisplaySuffix?: string;
+  taxDisplayMessage?: string;
 }) {
   const [collection] = useState(() => createPrivateCartCollection());
   const { data, isLoadingError, isSyncError } = useLiveQuery({
     query: (q) => q.from({ cart: collection }),
   });
   const cart = data?.[0]?.cart ?? { items: [], currency: null };
+  const getCartTaxPresentation = useServerFn(loadCartTaxPresentation);
+  const [loadedCartTaxPresentation, setLoadedCartTaxPresentation] = useState<{
+    cartSignature: string;
+    result: Awaited<ReturnType<typeof loadCartTaxPresentation>>;
+  } | null>(null);
   const [cartProducts, setCartProducts] = useState<Array<Product>>([]);
   const productIds = JSON.stringify([...new Set(cart.items.map((item) => item.productId))].sort());
+  const cartSignature = JSON.stringify(
+    cart.items
+      .map((item) => ({
+        variantId: item.variantId,
+        unitAmount: item.unitAmount,
+        quantity: item.quantity,
+      }))
+      .sort((left, right) => left.variantId.localeCompare(right.variantId)),
+  );
+  const cartTaxPresentation =
+    loadedCartTaxPresentation?.cartSignature === cartSignature
+      ? loadedCartTaxPresentation.result
+      : null;
   useEffect(() => {
     let active = true;
     const ids = z.array(z.string()).parse(JSON.parse(productIds));
@@ -72,6 +92,32 @@ export function CartDrawer({
       active = false;
     };
   }, [productIds]);
+  useEffect(() => {
+    if (cart.items.length === 0) {
+      return;
+    }
+    let active = true;
+    void getCartTaxPresentation()
+      .then((presentation) => {
+        if (active) {
+          setLoadedCartTaxPresentation({ cartSignature, result: presentation });
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setLoadedCartTaxPresentation({
+            cartSignature,
+            result: {
+              available: false,
+              message: "Tax-adjusted cart prices are unavailable. Review the order at checkout.",
+            },
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [cart.items.length, cartSignature, getCartTaxPresentation]);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -110,7 +156,23 @@ export function CartDrawer({
     }
   }
   const count = cart.items.reduce((total, item) => total + item.quantity, 0);
-  const subtotal = cart.items.reduce((total, item) => total + item.unitAmount * item.quantity, 0);
+  const cartTaxMatches = Boolean(
+    cartTaxPresentation?.available &&
+    cartTaxPresentation.currency === cart.currency &&
+    cartTaxPresentation.lines.length === cart.items.length &&
+    cart.items.every((item) =>
+      cartTaxPresentation.lines.some(
+        (line) =>
+          line.variantId === item.variantId &&
+          line.unitAmount === item.unitAmount &&
+          line.quantity === item.quantity &&
+          line.amount !== null &&
+          line.originalAmount !== null &&
+          item.currency === cartTaxPresentation.currency,
+      ),
+    ),
+  );
+  const cartTaxLines = cartTaxPresentation?.available ? cartTaxPresentation.lines : [];
   return (
     <div data-cart-drawer>
       <Sheet open={open} onOpenChange={setOpen}>
@@ -128,6 +190,11 @@ export function CartDrawer({
           <SheetHeader>
             <SheetTitle>Your cart</SheetTitle>
             <SheetDescription>Review your items before checkout.</SheetDescription>
+            {taxDisplayMessage && (
+              <p role="status" className="px-6 text-sm text-muted-foreground">
+                {taxDisplayMessage}
+              </p>
+            )}
           </SheetHeader>
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6">
             {cart.items.length === 0 && (
@@ -138,9 +205,17 @@ export function CartDrawer({
                 cartProducts.find((entry) => entry.id === item.productId) ??
                 products.find((entry) => entry.id === item.productId);
               const variant = product?.variants?.find((entry) => entry.id === item.variantId);
+              const cartLine = cartTaxPresentation?.available
+                ? cartTaxLines.find((line) => line.variantId === item.variantId)
+                : undefined;
               const salePriceMatchesCart = variant?.price?.amount === item.unitAmount;
               const totalRegularPrice =
-                salePriceMatchesCart && variant?.regularPrice
+                cartTaxMatches &&
+                cartTaxPresentation?.available &&
+                cartTaxPresentation.taxPriceBasis === cartTaxPresentation.taxDisplayCart &&
+                salePriceMatchesCart &&
+                cartLine?.amount === cartLine?.originalAmount &&
+                variant?.regularPrice
                   ? {
                       currency: item.currency,
                       amount: variant.regularPrice.amount * item.quantity,
@@ -158,14 +233,33 @@ export function CartDrawer({
                   )}
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <strong>{product?.title ?? item.variantId}</strong>
-                    <SalePrice
-                      price={{
-                        amount: item.unitAmount * item.quantity,
-                        currency: item.currency,
-                      }}
-                      regularPrice={totalRegularPrice}
-                      suffix={priceDisplaySuffix}
-                    />
+                    {cartTaxMatches && cartTaxPresentation?.available ? (
+                      <>
+                        <SalePrice
+                          price={{
+                            amount: cartLine?.amount ?? 0,
+                            currency: item.currency,
+                          }}
+                          regularPrice={totalRegularPrice}
+                          suffix={cartTaxPresentation.priceDisplaySuffix}
+                        />
+                        {cartLine && cartLine.amount !== cartLine.originalAmount && (
+                          <p className="m-0 text-sm text-muted-foreground">
+                            Before coupons{" "}
+                            {formatMoney({
+                              amount: cartLine.originalAmount,
+                              currency: item.currency,
+                            })}
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <p role="status" className="m-0 text-sm text-muted-foreground">
+                        {cartTaxPresentation && !cartTaxPresentation.available
+                          ? cartTaxPresentation.message
+                          : "Refreshing tax-adjusted prices…"}
+                      </p>
+                    )}
                     <div className="flex items-center gap-2">
                       <Button
                         variant="outline"
@@ -206,10 +300,12 @@ export function CartDrawer({
             )}
           </div>
           <SheetFooter>
-            {cart.currency && (
+            {cart.currency && cartTaxMatches && cartTaxPresentation?.available && (
               <div className="flex justify-between">
-                <strong>Subtotal</strong>
-                <strong>{formatMoney({ amount: subtotal, currency: cart.currency })}</strong>
+                <strong>Items after coupons</strong>
+                <strong>
+                  {formatMoney({ amount: cartTaxPresentation.subtotal, currency: cart.currency })}
+                </strong>
               </div>
             )}
             <p className="text-sm text-muted-foreground">

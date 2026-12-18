@@ -1,5 +1,5 @@
 import { defineCollection } from "@tanstack/cms-core/definition";
-import type { FieldAccess } from "@tanstack/cms-core/definition";
+import type { Field, FieldAccess } from "@tanstack/cms-core/definition";
 import { safeExternalUrl } from "../external-product.ts";
 import { isValidCouponCode, normalizeCouponCode } from "../coupon-code.ts";
 import { isValidCouponBillingEmailPattern } from "../coupon-email.ts";
@@ -11,7 +11,11 @@ import { storeShippingTaxClassValueSchema } from "../shipping-tax-class.ts";
 import { flatRateShippingClassSettingsSchema } from "../shipping-class-cost.ts";
 import { isSupportedShippingCostExpression } from "../shipping-cost-expression.ts";
 import { checkoutDestinationSchema } from "../checkout-destination.ts";
-import { priceDisplaySuffixSchema, taxTotalDisplaySchema } from "../tax-display.ts";
+import {
+  priceDisplaySuffixSchema,
+  taxPriceDisplaySchema,
+  taxTotalDisplaySchema,
+} from "../tax-display.ts";
 import {
   privateCommerceAccess,
   publicCatalogAccess,
@@ -274,8 +278,9 @@ export const productCollection = defineCollection({
     {
       name: "taxClass",
       label: "Tax class",
-      description: "Leave blank for the standard class or enter a configured tax-class slug.",
+      description: "Choose a published additional tax class, or use the standard class.",
       type: "text",
+      input: "taxClass",
       defaultValue: "",
       validate: validateTaxClass,
       access: staffOnlyFieldAccess,
@@ -1193,7 +1198,9 @@ export const taxRateCollection = defineCollection({
     {
       name: "taxClass",
       label: "Tax class",
+      description: "Choose the standard class or a published additional class.",
       type: "text",
+      input: "taxClass",
       defaultValue: "",
       validate: validateTaxClass,
       access: staffOnlyFieldAccess,
@@ -1253,6 +1260,7 @@ export const taxClassCollection = defineCollection({
   name: "tax_class",
   label: "Additional Tax Classes",
   titleField: "name",
+  search: { fields: ["name", "slug"] },
   access: { ...staffOnlyAccess, publish: STAFF_ROLES },
   fields: [
     { name: "name", label: "Name", type: "text", required: true, access: staffOnlyFieldAccess },
@@ -1303,7 +1311,7 @@ export const storeSettingsCollection = defineCollection({
       name: "valueJson",
       label: "Value JSON",
       description:
-        "For weight_unit, use kg, g, lbs, or oz. For time_zone, use an IANA time zone such as America/New_York. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no. For tax_calculation_based_on, use shipping, billing, or base. For shop_tax_address, enter JSON with country and optional region, postcode, and city. For prices_include_tax, use yes or no. For tax_total_display, use single or itemized. For price_display_suffix, enter up to 256 characters of literal text. Dynamic price tokens are not supported by the starter.",
+        "For weight_unit, use kg, g, lbs, or oz. For time_zone, use an IANA time zone such as America/New_York. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no. For tax_calculation_based_on, use shipping, billing, or base. For shop_tax_address, enter JSON with country and optional region, postcode, and city. For prices_include_tax, use yes or no. For tax_display_shop and tax_display_cart, choose inclusive or exclusive. For tax_total_display, use single or itemized. For price_display_suffix, enter up to 256 characters of literal text. Dynamic price tokens are not supported by the starter.",
       type: "textarea",
       required: true,
       access: staffOnlyFieldAccess,
@@ -1336,6 +1344,12 @@ export const storeSettingsCollection = defineCollection({
         }
         if (doc.key === "prices_include_tax" && value !== "yes" && value !== "no") {
           return "Choose yes or no to indicate whether catalog prices include tax.";
+        }
+        if (
+          (doc.key === "tax_display_shop" || doc.key === "tax_display_cart") &&
+          !taxPriceDisplaySchema.safeParse(value).success
+        ) {
+          return "Choose inclusive or exclusive to set the storefront price display.";
         }
         if (doc.key === "tax_total_display" && !taxTotalDisplaySchema.safeParse(value).success) {
           return "Choose single or itemized for checkout tax totals.";
@@ -1461,7 +1475,7 @@ export const checkoutAttemptCollection = defineCollection({
       name: "paymentStatus",
       label: "Payment Status",
       type: "select",
-      options: ["pending", "paid", "failed", "expired"],
+      options: ["pending", "paid", "failed", "expired", "no_payment_required"],
       defaultValue: "pending",
     },
     {
@@ -1474,6 +1488,113 @@ export const checkoutAttemptCollection = defineCollection({
     { name: "completedEffects", label: "Completed Settlement Effects", type: "json" },
   ],
 });
+
+const offlinePrivateAccess = {
+  read: [],
+  write: [],
+  create: [],
+  update: [],
+  publish: [],
+  delete: [],
+} as const;
+
+function offlinePrivateCollection(
+  name: string,
+  label: string,
+  titleField: string,
+  fields: Array<Field>,
+) {
+  return defineCollection({
+    name,
+    label,
+    titleField,
+    system: true,
+    access: offlinePrivateAccess,
+    hooks: {
+      preValidate({ doc }) {
+        if (doc.published || doc.publishAt) {
+          throw new Error(`${label} records must remain unpublished.`);
+        }
+      },
+    },
+    fields,
+  });
+}
+
+export const offlinePaymentSettingsCollection = offlinePrivateCollection(
+  "offline_payment_settings",
+  "Offline Payment Settings",
+  "method",
+  [
+    { name: "storeKey", label: "Store Key", type: "text", required: true, index: true },
+    {
+      name: "method",
+      label: "Method",
+      type: "select",
+      options: ["bank_transfer", "cheque", "cod"],
+      required: true,
+    },
+    { name: "enabled", label: "Enabled", type: "boolean", required: true, defaultValue: false },
+    { name: "title", label: "Customer Title", type: "text", required: true },
+    { name: "description", label: "Customer Description", type: "text", required: true },
+    { name: "instructions", label: "Customer Instructions", type: "text", required: true },
+    { name: "bankAccounts", label: "Bank Accounts", type: "json" },
+    {
+      name: "allowedShippingMethodIds",
+      label: "Allowed Shipping Methods",
+      type: "json",
+      defaultValue: [],
+    },
+    {
+      name: "allowVirtualOrders",
+      label: "Allow Virtual Cash on Delivery",
+      type: "boolean",
+      defaultValue: false,
+    },
+    {
+      name: "revision",
+      label: "Settings Revision",
+      type: "number",
+      required: true,
+      defaultValue: 0,
+    },
+  ],
+);
+
+export const offlinePaymentReceiptCollection = offlinePrivateCollection(
+  "offline_payment_receipt",
+  "Offline Payment Receipts",
+  "orderId",
+  [
+    { name: "orderId", label: "Order", type: "text", required: true, unique: true },
+    {
+      name: "checkoutAttemptId",
+      label: "Checkout Attempt",
+      type: "text",
+      required: true,
+      unique: true,
+    },
+    {
+      name: "method",
+      label: "Method",
+      type: "select",
+      options: ["bank_transfer", "cheque", "cod"],
+      required: true,
+    },
+    {
+      name: "outcome",
+      label: "Outcome",
+      type: "select",
+      options: ["cleared", "collected"],
+      required: true,
+    },
+    { name: "amount", label: "Amount (minor units)", type: "number", required: true },
+    { name: "currency", label: "Currency", type: "text", required: true },
+    { name: "actorId", label: "Recorded By", type: "text", required: true },
+    { name: "recordedAt", label: "Recorded At", type: "datetime", required: true },
+    { name: "requestId", label: "Request ID", type: "text", required: true, index: true },
+  ],
+);
 
 export const providerEventCollection = defineCollection({
   name: "provider_event",
@@ -1841,6 +1962,8 @@ export const orderCollection = defineCollection({
     { name: "providerPaymentIdentity", label: "Provider Payment Identity", type: "json" },
     { name: "providerPaymentKey", label: "Provider Payment Key", type: "text", unique: true },
     { name: "marketplaceSettlementEventId", label: "Marketplace Settlement Event", type: "text" },
+    { name: "offlineStoreKey", label: "Offline Payment Store Key", type: "text" },
+    { name: "offlinePayment", label: "Offline Payment Snapshot", type: "json" },
     { name: "items", label: "Confirmed Items", type: "json", required: true },
     {
       name: "fulfillmentStatus",
@@ -1853,14 +1976,31 @@ export const orderCollection = defineCollection({
       name: "status",
       label: "Status",
       type: "select",
-      options: ["pending", "paid", "fulfilled", "cancelled", "refunded", "partially_refunded"],
+      options: [
+        "pending",
+        "on-hold",
+        "processing",
+        "paid",
+        "fulfilled",
+        "cancelled",
+        "refunded",
+        "partially_refunded",
+      ],
       defaultValue: "pending",
     },
     {
       name: "paymentStatus",
       label: "Payment Status",
       type: "select",
-      options: ["unpaid", "authorized", "paid", "failed", "refunded", "partially_refunded"],
+      options: [
+        "unpaid",
+        "authorized",
+        "paid",
+        "no_payment_required",
+        "failed",
+        "refunded",
+        "partially_refunded",
+      ],
       defaultValue: "unpaid",
     },
   ],

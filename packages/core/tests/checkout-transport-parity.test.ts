@@ -32,10 +32,20 @@ it("retains the operation input and output types at the runtime boundary", () =>
   expectTypeOf<Parameters<ConfirmOperation["run"]>[0]>().toEqualTypeOf<{
     quoteVersion: string;
     requestId: string;
+    customerEmail?: string | undefined;
   }>();
   expectTypeOf<Awaited<ReturnType<StatusOperation["run"]>>>().toMatchTypeOf<{
     checkoutId: string;
-    paymentStatus: "pending" | "paid" | "failed" | "expired" | "partially_refunded" | "refunded";
+    paymentStatus:
+      | "pending"
+      | "paid"
+      | "failed"
+      | "expired"
+      | "partially_refunded"
+      | "refunded"
+      | "no_payment_required";
+    orderId: string | null;
+    fulfillmentStatus: "ready" | "exception" | null;
   }>();
 });
 

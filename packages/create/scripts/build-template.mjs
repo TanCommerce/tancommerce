@@ -61,6 +61,7 @@ for (const name of [
       }
       return (
         !file.startsWith("checkout") &&
+        file !== "cms.renderers.tsx" &&
         ![
           "routeTree.gen.ts",
           "storefront-agent.test.ts",
@@ -108,6 +109,16 @@ writeFileSync(
   join(output, "src/cms.definition.ts"),
   'export { definition, theme } from "./cms.catalog.ts";\n',
 );
+const catalogViteConfig = join(output, "vite.config.ts");
+const catalogViteConfigSource = readFileSync(catalogViteConfig, "utf8");
+const catalogViteConfigWithoutCustomRenderer = catalogViteConfigSource.replace(
+  '                renderers: "../cms.renderers.tsx",\n',
+  "",
+);
+if (catalogViteConfigWithoutCustomRenderer === catalogViteConfigSource) {
+  throw new Error("The catalog starter must not require checkout-only CMS renderers.");
+}
+writeFileSync(catalogViteConfig, catalogViteConfigWithoutCustomRenderer);
 writeFileSync(
   join(output, "src/checkout-routes.ts"),
   'import { route } from "@tanstack/virtual-file-routes";\nexport const checkoutRoutes = [route("/products/$productId", "./products.$productId.tsx")];\n',

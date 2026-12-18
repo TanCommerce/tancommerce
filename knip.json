@@ -6,6 +6,7 @@
   "ignoreExportsUsedInFile": true,
   "ignore": ["docs-site/**", "packages/create/tests/fixtures/**"],
   "ignoreIssues": {
+    "packages/core/package.json": ["optionalPeerDependencies"],
     "packages/core/src/collections/index.ts": ["exports"]
   },
   "workspaces": {

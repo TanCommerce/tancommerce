@@ -15,6 +15,7 @@ import { marketplaceSellerOrderOps } from "./marketplace-seller-order-ops.ts";
 import { providerConnectionOps } from "./provider-connection-ops.ts";
 import { marketplacePolicyOps } from "./marketplace-policy-ops.ts";
 import { marketplaceAuditOps } from "./marketplace-audit.ts";
+import { offlinePaymentOps } from "./offline-payment-ops.ts";
 
 function requireShopperActor(actor: string, session: CmsSession) {
   if (!["api", "human"].includes(actor) || session.agent || session.scope?.apiKeyId) {
@@ -44,6 +45,7 @@ export function createCartOps(
     | "stripeMarketplace"
     | "providerCheckout"
     | "providerConnectionChecks"
+    | "offlinePayments"
   > = {},
 ) {
   async function requireOwner(request: Request | undefined, actor: string, session: CmsSession) {
@@ -102,6 +104,7 @@ export function createCartOps(
         const { getCheckoutQuote } = await import("./checkout-quote.ts");
         return getCheckoutQuote(name, shopper.owner, {
           request: shopper.request,
+          resolveCouponPricing: stripeCheckout?.resolveCouponPricing,
           resolveAdjustments: stripeCheckout?.resolveAdjustments,
           validationExtensions: options.validationExtensions,
           marketplace: options.marketplace,
@@ -156,9 +159,12 @@ export function createCartOps(
             description: "Apply a valid private coupon to the current shopper's cart.",
             input: z.strictObject({ code: z.string().min(1).max(128) }),
             async run({ code }, { request, actor, session }) {
-              const { owner } = await requireOwner(request, actor, session);
+              const shopper = await requireOwner(request, actor, session);
               const { applyCouponToCart } = await import("./coupon.ts");
-              return applyCouponToCart(name, owner, code);
+              return applyCouponToCart(name, shopper.owner, code, {
+                request: shopper.request,
+                resolveCouponPricing: stripeCheckout?.resolveCouponPricing,
+              });
             },
           }),
           defineOp({
@@ -178,12 +184,14 @@ export function createCartOps(
             name: "tancommerceConfirmCheckout",
             method: "POST",
             access: "public",
-            description: "Confirm a reviewed quote and reserve the current shopper's stock.",
+            description:
+              "Confirm a reviewed quote, reserve stock for payable orders, and complete valid zero-total orders without a payment provider.",
             input: z.strictObject({
               quoteVersion: z.hash("sha256"),
               requestId: z.uuid(),
+              customerEmail: z.string().trim().max(254).pipe(z.email()).optional(),
             }),
-            async run({ quoteVersion, requestId }, { request, actor, session }) {
+            async run({ quoteVersion, requestId, customerEmail }, { request, actor, session }) {
               const shopper = await requireOwner(request, actor, session);
               const { confirmCheckout } = await import("./checkout-store.ts");
               return confirmCheckout(
@@ -193,11 +201,13 @@ export function createCartOps(
                 requestId,
                 {
                   request: shopper.request,
+                  resolveCouponPricing: stripeCheckout?.resolveCouponPricing,
                   resolveAdjustments: stripeCheckout?.resolveAdjustments,
                   validationExtensions: options.validationExtensions,
                   marketplace: options.marketplace,
                 },
                 await options.resolveShopperKind?.(shopper.request),
+                customerEmail,
               );
             },
           }),
@@ -294,6 +304,9 @@ export function createCartOps(
             : []),
           ...(options.providerConnectionChecks
             ? providerConnectionOps(options.providerConnectionChecks)
+            : []),
+          ...(options.offlinePayments
+            ? offlinePaymentOps(name, resolveOwner, options.offlinePayments)
             : []),
         ]
       : []),

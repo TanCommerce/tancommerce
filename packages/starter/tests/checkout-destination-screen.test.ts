@@ -125,6 +125,32 @@ it("omits the destination fields unless the host enables them", async () => {
   expect(screen.queryByLabelText("Country code")).toBeNull();
 });
 
+it("hides unverified converted prices and blocks payment when the breakdown is unavailable", async () => {
+  const base = checkoutReview(true);
+  const unavailableReview = {
+    ...base,
+    taxDisplayUnavailable: true,
+    taxDisplayMessage: "Tax-adjusted checkout prices are unavailable.",
+    displaySubtotal: 0,
+    items: [
+      {
+        ...base.items[0],
+        displayAmount: null,
+        afterCouponDisplayAmount: null,
+      },
+    ],
+  };
+  await renderCheckout(true, unavailableReview);
+
+  expect(screen.getByText("Tax-adjusted checkout prices are unavailable.")).toBeTruthy();
+  expect(screen.getByText("Price unavailable")).toBeTruthy();
+  expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
+  expect(screen.getByRole("button", { name: "Continue to secure payment" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+});
+
 it("renders an enabled billing location form and saves its distinct cart value", async () => {
   saveDestination.mockResolvedValue({ updated: true });
   await renderCheckout(true, {

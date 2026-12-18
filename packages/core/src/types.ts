@@ -8,6 +8,8 @@ export type ProductType = "simple" | "variable" | "subscription" | "digital" | "
 
 export type OrderStatus =
   | "pending"
+  | "on-hold"
+  | "processing"
   | "paid"
   | "fulfilled"
   | "cancelled"
@@ -55,6 +57,8 @@ export type CheckoutTaxBreakdown = {
   lines: Array<{
     variantId: string;
     taxClass: string;
+    /** Tax removed from the entered amount at the shop base location. */
+    baseTaxAmount?: number;
     amount: number;
     netAmount: number;
     taxes: Array<{ rateId: number | string; amount: number }>;
@@ -87,6 +91,28 @@ export type CheckoutAdjustmentItem = CartItem & {
   weightUnit?: StoreWeightUnit;
 };
 
+/** Trusted per-line prices used only as the basis for validating checkout coupons. */
+export type CheckoutCouponPricingResolution = {
+  lineSubtotals: ReadonlyArray<{ variantId: string; lineSubtotal: number }>;
+  /** Binds coupon pricing to the host policy used to derive these amounts. */
+  version: string;
+};
+
+export type CheckoutCouponPricingInput = {
+  request: Request;
+  items: ReadonlyArray<Readonly<CheckoutAdjustmentItem>>;
+  currency: string;
+  subtotal: number;
+  shippingTaxClass: CheckoutShippingTaxClass;
+  shippingMethodId?: string;
+  checkoutDestination?: Readonly<CheckoutDestination>;
+  billingDestination?: Readonly<CheckoutDestination>;
+};
+
+export type CheckoutCouponPricingResolver = (
+  input: CheckoutCouponPricingInput,
+) => CheckoutCouponPricingResolution | null | Promise<CheckoutCouponPricingResolution | null>;
+
 import type { createTancommerceDefinition } from "./plugin/definition.ts";
 import type { CmsSession } from "@tanstack/cms-core";
 import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
@@ -96,6 +122,29 @@ import type { bindStripeMarketplaceDestinations } from "./marketplace-onboarding
 
 /** Resolve a stable, namespaced shopper or guest identity from host-verified credentials. */
 export type ResolveCartOwner = (request: Request) => string | null | Promise<string | null>;
+
+export type OfflinePaymentMethod = "bank_transfer" | "cheque" | "cod";
+
+export type OfflinePaymentStaffAction =
+  | "read_settings"
+  | "write_settings"
+  | "read_order"
+  | "record_receipt"
+  | "record_collection"
+  | "request_refund";
+
+export type OfflinePaymentStaffAuthorizationInput = {
+  action: OfflinePaymentStaffAction;
+  session: CmsSession;
+  request: Request;
+  storeKey: string;
+  orderId?: string;
+};
+
+/** Host-owned authorization for private offline settings and money-state actions. */
+export type OfflinePaymentsConfig = {
+  authorize: (input: OfflinePaymentStaffAuthorizationInput) => boolean | Promise<boolean>;
+};
 
 export type Cart = {
   items: Array<CartItem>;
@@ -418,6 +467,8 @@ export type MarketplaceOnboardingConfig = {
 export type StripeCheckoutOptions = {
   successUrl: string;
   cancelUrl: string;
+  /** Resolve trusted line amounts before the core validates coupon eligibility and allocation. */
+  resolveCouponPricing?: CheckoutCouponPricingResolver;
   /** Return null when a configured adjustment or selected shipping method is unavailable. */
   resolveAdjustments?: (input: {
     request: Request;
@@ -438,6 +489,8 @@ export type StripeCheckoutOptions = {
     coupon?: Readonly<CheckoutCoupon>;
     /** All validated coupons in their cart application order. */
     coupons?: ReadonlyArray<Readonly<CheckoutCoupon>>;
+    /** Trusted pricing basis returned by `resolveCouponPricing`. */
+    couponPricing?: Readonly<CheckoutCouponPricingResolution>;
   }) => CheckoutAdjustmentResolution | null | Promise<CheckoutAdjustmentResolution | null>;
 };
 
@@ -485,18 +538,27 @@ export type CheckoutQuote = {
   }>;
 };
 
-export type ConfirmedCheckout = {
-  id: string;
-  status: "reserved";
+type ConfirmedCheckoutQuote = {
   quoteVersion: string;
   currency: string;
   subtotal: number;
-  /** ISO timestamp when the stock hold expires. */
-  expiresAt: string;
 } & (
   | Pick<CheckoutQuote, "adjustments" | "payableAmount">
   | { adjustments?: never; payableAmount?: never }
 );
+
+export type ConfirmedCheckout =
+  | ({
+      id: string;
+      status: "reserved";
+      /** ISO timestamp when the stock hold expires. */
+      expiresAt: string;
+    } & ConfirmedCheckoutQuote)
+  | ({
+      id: string;
+      status: "completed";
+      orderId: string;
+    } & ConfirmedCheckoutQuote);
 
 /** The host locks its verified seller identity and grant until the order read commits. */
 export type MarketplaceSellerViewConfig = {
@@ -536,6 +598,7 @@ export type TanCommerceOptions = {
   stripeMarketplace?: StripeMarketplaceOptions;
   providerCheckout?: ProviderCheckoutOptions;
   providerConnectionChecks?: ProviderConnectionChecksConfig;
+  offlinePayments?: OfflinePaymentsConfig;
   /**
    * Plugin / definition name. Default `tancommerce`.
    * Useful if a host ever mounts multiple independent stores.

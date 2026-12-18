@@ -61,6 +61,29 @@ it("keeps ordinary checkout attempts free of marketplace allocation state", asyn
   expect(stripe.creates).toHaveLength(1);
 });
 
+it("returns an explicit unsupported outcome for zero-total marketplace confirmation", async () => {
+  await setItem(owner, "sand", 1);
+  const pricing = {
+    request: new Request(origin),
+    resolveAdjustments: async () => ({ shipping: 0, discount: 2300, tax: 0 }),
+    marketplace: {
+      lockForCheckout: async () => {},
+      resolve: async () => ({
+        marketplaceId: "market-a",
+        policyRevision: "v1",
+        defaultCommissionBps: 1000,
+        feeBearer: "platform" as const,
+        routing: "payment" as const,
+        lines: [{ variantId: "sand", sellerId: "seller-a" }],
+        discounts: [{ id: "full-discount", amount: 2300, eligibleLineIds: ["sand"] }],
+      }),
+    },
+  };
+  await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow(
+    "Zero-total marketplace checkout is not supported yet",
+  );
+}, 20_000);
+
 it("rejects inclusive-price marketplace checkout before resolving seller allocation", async () => {
   await setItem(owner, "sand", 1);
   const resolve = vi.fn(async () => ({
@@ -101,6 +124,57 @@ it("rejects inclusive-price marketplace checkout before resolving seller allocat
           grossAmount: 0,
         },
         taxAmount: 209,
+      },
+    }),
+  };
+
+  await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow(
+    "Inclusive product tax is not supported for marketplace checkout.",
+  );
+  expect(resolve).not.toHaveBeenCalled();
+}, 20_000);
+
+it("keeps exempt inclusive-price checkout outside marketplace allocation", async () => {
+  await setItem(owner, "sand", 1);
+  const resolve = vi.fn(async () => ({
+    marketplaceId: "market-a",
+    policyRevision: "v1",
+    defaultCommissionBps: 1000,
+    feeBearer: "platform" as const,
+    routing: "payment" as const,
+    lines: [{ variantId: "sand", sellerId: "seller-a" }],
+    discounts: [],
+  }));
+  const pricing = {
+    request: new Request(origin),
+    marketplace: { lockForCheckout: async () => {}, resolve },
+    resolveAdjustments: async () => ({
+      shipping: 0,
+      discount: 0,
+      tax: 0,
+      taxBreakdown: {
+        priceBasis: "inclusive" as const,
+        lines: [
+          {
+            variantId: "sand",
+            taxClass: "",
+            baseTaxAmount: 383,
+            amount: 2300,
+            netAmount: 1917,
+            taxes: [],
+            taxAmount: 0,
+            grossAmount: 1917,
+          },
+        ],
+        shipping: {
+          taxClass: null,
+          amount: 0,
+          netAmount: 0,
+          taxes: [],
+          taxAmount: 0,
+          grossAmount: 0,
+        },
+        taxAmount: 0,
       },
     }),
   };

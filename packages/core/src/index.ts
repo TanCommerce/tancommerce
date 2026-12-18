@@ -27,6 +27,8 @@ import { definePlugin } from "@tanstack/cms-core";
 import {
   cartCollection,
   checkoutAttemptCollection,
+  offlinePaymentReceiptCollection,
+  offlinePaymentSettingsCollection,
   taxRateCollection,
   marketplacePolicyCollection,
   marketplaceSellerCollection,
@@ -68,6 +70,16 @@ export function tancommerce(options: TanCommerceOptions = {}) {
   const marketplacePolicyCollections = new Set(
     definition.collections?.map(({ name }) => name) ?? [],
   );
+  if (
+    options.offlinePayments &&
+    (!hasCart ||
+      !definition.collections?.some(({ name }) => name === offlinePaymentSettingsCollection.name) ||
+      !definition.collections?.some(({ name }) => name === offlinePaymentReceiptCollection.name))
+  ) {
+    throw new Error(
+      "Offline payment operations require the checkout-enabled TanCommerce definition.",
+    );
+  }
   if (hasCart !== Boolean(options.resolveCartOwner)) {
     throw new Error(
       "Enable cart in the TanCommerce definition and provide resolveCartOwner together.",
@@ -138,6 +150,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         stripeMarketplace: options.stripeMarketplace,
         providerCheckout: options.providerCheckout,
         providerConnectionChecks: options.providerConnectionChecks,
+        offlinePayments: options.offlinePayments,
       },
       definition.collections?.some(({ name }) => name === taxRateCollection.name) ?? false,
     ),
@@ -479,14 +492,19 @@ export {
 } from "./money.ts";
 export { calculateLineTax, calculateRegularLineTax, calculateSingleRateTax } from "./tax.ts";
 export { calculateCheckoutTax } from "./tax-checkout.ts";
+export { displayCatalogTaxPrice } from "./tax-price-display.ts";
+export { loadPublishedProductTaxProfiles } from "./catalog-tax-profile.server.ts";
+export type { PublishedProductTaxProfile } from "./catalog-tax-profile.server.ts";
 export type {
   CheckoutShippingTaxClass,
   CheckoutTaxCalculation,
   CheckoutTaxItem,
+  CheckoutTaxRounding,
 } from "./tax-checkout.ts";
 export { matchShippingTaxRates, matchTaxRates } from "./tax-rates.ts";
 export { loadPublishedTaxRateCandidates } from "./tax-rates.server.ts";
 export { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
+export { loadTaxClassRegistry } from "./tax-classes.server.ts";
 export {
   loadStoreShippingTaxClassPolicy,
   STORE_SHIPPING_TAX_CLASS_SETTING_ID,
@@ -501,12 +519,19 @@ export {
   STORE_SHOP_TAX_ADDRESS_SETTING_KEY,
   STORE_PRICES_INCLUDE_TAX_SETTING_ID,
   STORE_PRICES_INCLUDE_TAX_SETTING_KEY,
+  STORE_TAX_ROUND_AT_SUBTOTAL_SETTING_ID,
+  STORE_TAX_ROUND_AT_SUBTOTAL_SETTING_KEY,
   STORE_TAX_TOTAL_DISPLAY_SETTING_ID,
   STORE_TAX_TOTAL_DISPLAY_SETTING_KEY,
+  STORE_TAX_DISPLAY_SHOP_SETTING_ID,
+  STORE_TAX_DISPLAY_SHOP_SETTING_KEY,
+  STORE_TAX_DISPLAY_CART_SETTING_ID,
+  STORE_TAX_DISPLAY_CART_SETTING_KEY,
   STORE_PRICE_DISPLAY_SUFFIX_SETTING_ID,
   STORE_PRICE_DISPLAY_SUFFIX_SETTING_KEY,
 } from "./store-checkout-tax-policy.server.ts";
 export type { StoreCheckoutTaxPolicy } from "./store-checkout-tax-policy.server.ts";
+export type { TaxPriceDisplay, TaxTotalDisplay } from "./tax-display.ts";
 export { loadStorePriceDisplaySuffix } from "./store-checkout-tax-policy.server.ts";
 export { loadPublishedTaxRateDisplayNames } from "./tax-rates.server.ts";
 export type { ShippingZoneCandidate, ShippingZoneDestination } from "./shipping-zones.ts";
@@ -521,6 +546,9 @@ export type {
   Cart,
   CartItem,
   CheckoutAdjustmentItem,
+  CheckoutCouponPricingInput,
+  CheckoutCouponPricingResolution,
+  CheckoutCouponPricingResolver,
   CheckoutQuote,
   CheckoutDestination,
   CheckoutAdjustments,
@@ -548,6 +576,10 @@ export type {
   ProviderCheckoutRouteOptions,
   ProviderConnectionChecksConfig,
   OrderStatus,
+  OfflinePaymentMethod,
+  OfflinePaymentStaffAction,
+  OfflinePaymentStaffAuthorizationInput,
+  OfflinePaymentsConfig,
   PaymentStatus,
   ProductType,
   ProductTaxStatus,

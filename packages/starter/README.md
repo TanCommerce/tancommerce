@@ -78,10 +78,30 @@ shipping policy. The starter also exports `createCmsCheckoutTaxResolver` from
 `calculateCheckoutTax`. It reads the private store tax settings by default. Configure an optional
 destination callback or price basis callback to override the saved policy, and provide the
 server-derived shipping amount callback. The default address basis is the saved shipping location,
-and the default price basis is exclusive. The helper treats shipping costs as exclusive of tax.
+and the default price basis is exclusive. It honors `tax_round_at_subtotal` from private Store
+Settings, defaulting to per-line rounding. The helper treats shipping costs as exclusive of tax.
 Inclusive product tax is not yet supported with marketplace seller allocation.
 Core validates and retains the returned breakdown with the quote and paid order. The executable
 starter integration example is in `tests/checkout-proxy.test.ts`.
+
+To apply a shopper tax exemption, configure `resolveTaxExempt(input, storage)` on
+`createCmsCheckoutTaxResolver`. It must derive a literal boolean from the host-authenticated
+shopper and the host's current exemption evidence. A shopper-supplied field is not authoritative.
+With no callback the checkout remains taxable. A callback failure or non-boolean result fails
+closed. The decision is re-resolved for checkout confirmation and changes invalidate the reviewed
+quote. Inclusive taxable prices require the configured shop tax address so the helper can remove
+the included base tax. Use the paired resolver below for inclusive tax-exempt coupon pricing.
+Customer exemption is host-owned because TanStack CMS treats store
+customers as host actors with sessions separate from CMS staff, as described in its pinned
+[actor model](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/actors.md).
+
+For coupon checkouts with tax-exempt inclusive prices, use `createCmsCheckoutTaxResolvers` and pass
+both callbacks through `resolveCheckoutCouponPricing` and `resolveCheckoutAdjustments`. This pair
+removes the matched base tax before coupon eligibility, minimum-spend checks, and allocation. Coupon
+application and quote generation both recalculate the trusted basis. Confirmation rejects a changed
+tax decision or price basis. Hosts that provide only `resolveAdjustments` receive the explicit
+`TAX_EXEMPT_COUPON_PRICING_REQUIRED` failure for this combination.
+
 The resolver runs for checkout quotes and confirmations across configured payment providers. For
 an owner-selected method it also receives the method's server-loaded `shippingMethodTaxStatus`
 (`taxable` by default for existing method records, or `none`). Use this value when selecting the
@@ -100,13 +120,25 @@ form. A store configured with `tax_calculation_based_on=billing` must enable bil
 can collect the required tax location. Both forms use private CMS cart operations and refresh the
 server-priced quote. They collect country, region, postcode, and city only. They are not full billing
 or delivery address forms.
-The native CMS Store Settings collection also accepts `tax_total_display` as `single` or
-`itemized`, and `price_display_suffix` as up to 256 characters of literal text. Checkout itemizes
-published tax-rate names and combines merchandise and shipping tax when `itemized` is selected. The
-configured suffix appears after catalog, grouped-product, cart-drawer, product-detail, and checkout
-item prices. Dynamic price tokens are rejected because the starter does not yet calculate separate
-shop-display prices for each tax destination. These settings use the CMS's native staff-only
-collection editor. There is no separate tax-settings screen.
+The native CMS Store Settings collection also accepts `tax_display_shop` and `tax_display_cart` as
+`inclusive` or `exclusive`, `tax_total_display` as `single` or `itemized`, and
+`price_display_suffix` as up to 256 characters of literal text. Shop and cart display bases are
+independent and default to `prices_include_tax`. The storefront uses the configured tax location,
+published product tax profiles, and published tax rates to display a converted catalog price. It
+uses the shopper's saved shipping or billing location when available, then the configured shop tax
+address. Without a usable location it leaves the entered price unchanged and shows a status message.
+Checkout and the cart drawer use the server-owned quote breakdown for converted line and shipping
+prices. The payable quote total remains authoritative and is unchanged by display settings. If a
+cross-basis conversion cannot be reconciled, the starter hides converted amounts and pauses payment.
+That includes quotes without a detailed breakdown and cross-basis coupons that discount shipping.
+Tax-inclusive catalog prices use the shop's base tax rate. Destination-based inclusive checkout is
+supported only when the selected tax location matches the configured shop tax location. Unknown or
+different locations show entered catalog prices with a warning and pause checkout because core
+does not yet adjust inclusive base prices for another destination's rate.
+Tax-total itemization uses published rate names and includes shipping tax. The literal suffix appears
+after catalog, grouped-product, cart-drawer, product-detail, and checkout item prices. Dynamic price
+tokens are unsupported. These settings use the CMS's native staff-only collection editor. There is
+no separate tax-settings screen.
 When the form is enabled and the saved destination matches a shipping zone, the review page lists
 configured flat-rate, local-pickup, and currently eligible free-shipping methods in that zone. The shopper's
 method ID is stored in the private cart,

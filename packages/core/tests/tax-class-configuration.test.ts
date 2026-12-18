@@ -15,11 +15,16 @@ import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/stora
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
 import {
+  productCollection,
+  taxClassCollection,
+  taxRateCollection,
+} from "../src/collections/index.ts";
+import {
   createTancommerceDefinition,
+  loadTaxClassRegistry,
   loadPublishedTaxClassSlugs,
   tancommerce,
 } from "../src/index.ts";
-import { taxClassCollection } from "../src/collections/index.ts";
 
 let dataDir: string | undefined;
 
@@ -42,6 +47,18 @@ async function setup() {
     plugins: [tancommerce({ definition, resolveCartOwner: () => null })],
   });
 }
+
+it("uses the CMS tax-class input for products and tax rates and searches class names and slugs", () => {
+  expect(productCollection.fields.find((field) => field.name === "taxClass")).toMatchObject({
+    input: "taxClass",
+    type: "text",
+  });
+  expect(taxRateCollection.fields.find((field) => field.name === "taxClass")).toMatchObject({
+    input: "taxClass",
+    type: "text",
+  });
+  expect(taxClassCollection.search).toEqual({ fields: ["name", "slug"] });
+});
 
 function storedClass(
   id: string,
@@ -70,7 +87,12 @@ it("loads published custom classes, excluding drafts and deleted rows", async ()
     storedClass("draft", { name: "Draft Rate", slug: "draft-rate" }, { published: false }),
     storedClass("deleted", { name: "Deleted Rate", slug: "deleted-rate" }, { deletedAt: "now" }),
   ];
-  const requests: Array<{ limit?: number; offset?: number; publishedOnly?: boolean }> = [];
+  const requests: Array<{
+    limit?: number;
+    offset?: number;
+    publishedOnly?: boolean;
+    includeDeleted?: boolean;
+  }> = [];
   const storage: Pick<StorageOps, "queryDocuments"> = {
     async queryDocuments(query) {
       requests.push(query);
@@ -83,7 +105,36 @@ it("loads published custom classes, excluding drafts and deleted rows", async ()
 
   await expect(loadPublishedTaxClassSlugs(storage)).resolves.toEqual(new Set(["reduced-rate"]));
   expect(requests).toHaveLength(1);
-  expect(requests[0]?.publishedOnly).toBe(true);
+  expect(requests[0]?.publishedOnly).toBe(false);
+  expect(requests[0]?.includeDeleted).toBe(true);
+});
+
+it("distinguishes active, removed, and draft tax classes through CMS storage", async () => {
+  const rows = [
+    storedClass("reduced", { name: "Reduced Rate", slug: "reduced-rate" }),
+    storedClass("draft", { name: "Draft Rate", slug: "draft-rate" }, { published: false }),
+    storedClass("removed", { name: "Old Rate", slug: "old-rate" }, { deletedAt: "now" }),
+  ];
+  const requests: Array<{ includeDeleted?: boolean; publishedOnly?: boolean }> = [];
+  const storage: Pick<StorageOps, "queryDocuments"> = {
+    async queryDocuments(query) {
+      requests.push(query);
+      const eligible = rows.filter(
+        (row) =>
+          (query.includeDeleted || !row.deletedAt) && (!query.publishedOnly || row.published),
+      );
+      const offset = query.offset ?? 0;
+      const limit = query.limit ?? eligible.length;
+      return { items: eligible.slice(offset, offset + limit), total: eligible.length };
+    },
+  };
+
+  await expect(loadTaxClassRegistry(storage)).resolves.toEqual({
+    active: new Set(["reduced-rate"]),
+    removed: new Set(["old-rate"]),
+  });
+  expect(requests[0]?.publishedOnly).toBe(false);
+  expect(requests[0]?.includeDeleted).toBe(true);
 });
 
 it("fails closed for malformed or unavailable class configuration", async () => {

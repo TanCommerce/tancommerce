@@ -9,14 +9,19 @@ import {
   shippingClassCollection,
   shippingMethodCollection,
 } from "./collections/index.ts";
-import type { CheckoutQuote, MarketplaceCheckoutConfig, StripeCheckoutOptions } from "./types.ts";
+import type {
+  CheckoutCouponPricingResolution,
+  CheckoutQuote,
+  MarketplaceCheckoutConfig,
+  StripeCheckoutOptions,
+} from "./types.ts";
 import type { CommerceValidationExtension } from "./types.ts";
 import { validateCommerce } from "./validation.ts";
 import { createMarketplaceAllocation } from "./marketplace-allocation.ts";
 import { resolveMarketplaceGovernance } from "./marketplace-governance.ts";
 import { calculateCoupons } from "./coupon.ts";
 import { freeShippingMethodRuleSchema, isFreeShippingAvailable } from "./shipping-free.ts";
-import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
+import { loadTaxClassRegistry } from "./tax-classes.server.ts";
 import { resolveCheckoutShippingTaxClass } from "./tax-checkout.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
 import { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
@@ -39,6 +44,7 @@ const checkoutTaxRateAmountSchema = z.strictObject({
 const checkoutTaxLineSchema = z.strictObject({
   variantId: z.string().min(1),
   taxClass: z.string().refine(isCanonicalTaxClass),
+  baseTaxAmount: safeMinorAmountSchema.optional(),
   amount: safeMinorAmountSchema,
   netAmount: safeMinorAmountSchema,
   taxes: z.array(checkoutTaxRateAmountSchema),
@@ -58,6 +64,12 @@ const checkoutTaxBreakdownSchema = z.strictObject({
   lines: z.array(checkoutTaxLineSchema),
   shipping: checkoutShippingTaxSchema,
   taxAmount: safeMinorAmountSchema,
+});
+const checkoutCouponPricingResolutionSchema = z.strictObject({
+  lineSubtotals: z.array(
+    z.strictObject({ variantId: z.string().min(1), lineSubtotal: safeMinorAmountSchema }),
+  ),
+  version: z.string().min(1).max(512),
 });
 
 export const checkoutAdjustmentsSchema = z.object({
@@ -163,6 +175,7 @@ async function assertKnownShippingClasses(storage: StorageOps, shippingClassIds:
 
 export type CheckoutPricing = {
   request: Request;
+  resolveCouponPricing?: StripeCheckoutOptions["resolveCouponPricing"];
   resolveAdjustments?: StripeCheckoutOptions["resolveAdjustments"];
   validationExtensions?: Array<CommerceValidationExtension>;
   marketplace?: MarketplaceCheckoutConfig;
@@ -178,6 +191,7 @@ function validTaxAmounts(
   row: {
     amount: number;
     netAmount: number;
+    baseTaxAmount?: number;
     taxes: ReadonlyArray<{ amount: number }>;
     taxAmount: number;
     grossAmount: number;
@@ -186,8 +200,15 @@ function validTaxAmounts(
 ): boolean {
   const rateTax = safeSum(row.taxes.map(({ amount }) => amount));
   const gross = BigInt(row.netAmount) + BigInt(row.taxAmount);
+  const validBasisAmount =
+    priceBasis === "inclusive"
+      ? row.baseTaxAmount === undefined
+        ? row.amount === row.grossAmount
+        : row.baseTaxAmount <= row.amount &&
+          BigInt(row.amount) - BigInt(row.baseTaxAmount) === BigInt(row.netAmount)
+      : row.amount === row.netAmount;
   return (
-    row.amount === (priceBasis === "inclusive" ? row.grossAmount : row.netAmount) &&
+    validBasisAmount &&
     rateTax === row.taxAmount &&
     gross <= BigInt(Number.MAX_SAFE_INTEGER) &&
     row.grossAmount === Number(gross)
@@ -265,6 +286,14 @@ function validCheckoutTaxBreakdown(input: {
     ) {
       return false;
     }
+    if (
+      line.baseTaxAmount !== undefined &&
+      (taxBreakdown.priceBasis !== "inclusive" ||
+        line.baseTaxAmount > line.amount ||
+        (item.taxStatus !== "taxable" && line.baseTaxAmount !== 0))
+    ) {
+      return false;
+    }
     if (item.taxStatus !== "taxable" && line.taxAmount !== 0) {
       return false;
     }
@@ -323,7 +352,14 @@ export async function priceCheckoutCart(
   name: string,
   owner: string,
   cart: Awaited<ReturnType<typeof readOwnedCart>>,
-  { request, resolveAdjustments, validationExtensions, marketplace, transaction }: CheckoutPricing,
+  {
+    request,
+    resolveCouponPricing,
+    resolveAdjustments,
+    validationExtensions,
+    marketplace,
+    transaction,
+  }: CheckoutPricing,
 ): Promise<{
   quote: CheckoutQuote;
   inventory: Map<string, number | null>;
@@ -340,9 +376,12 @@ export async function priceCheckoutCart(
     selections.map(({ taxProfile }) => taxProfile.taxClass).filter((taxClass) => taxClass !== ""),
   );
   if (customTaxClasses.size > 0) {
-    const configuredTaxClasses = await loadPublishedTaxClassSlugs(transaction);
+    const configuredTaxClasses = await loadTaxClassRegistry(transaction);
     for (const taxClass of customTaxClasses) {
-      if (!configuredTaxClasses.has(taxClass)) {
+      if (
+        !configuredTaxClasses.active.has(taxClass) &&
+        !configuredTaxClasses.removed.has(taxClass)
+      ) {
         throw new CmsError(
           "Product tax configuration is unavailable. Review the product tax class.",
           "CONFLICT",
@@ -402,6 +441,10 @@ export async function priceCheckoutCart(
   }
 
   let coupons: Array<Awaited<ReturnType<typeof calculateCoupons>>[number]> = [];
+  let couponPricing: CheckoutCouponPricingResolution | undefined;
+  const couponLineSubtotals = new Map(
+    items.map(({ variantId, lineSubtotal }) => [variantId, lineSubtotal]),
+  );
   if (cart.couponCodes.length > 0) {
     if (marketplace) {
       throw new CmsError(
@@ -410,10 +453,49 @@ export async function priceCheckoutCart(
         { reason: "COUPON_MARKETPLACE_UNSUPPORTED" },
       );
     }
+    if (resolveCouponPricing) {
+      const resolvedPricing = await resolveCouponPricing({
+        request,
+        items: adjustmentItems.map((item) => ({ ...item })),
+        currency,
+        subtotal,
+        shippingTaxClass:
+          shippingTaxClassConfiguration?.policy ??
+          ({ mode: "inherit", classOrder: [] } satisfies CheckoutShippingTaxClass),
+        ...(cart.shippingMethodId ? { shippingMethodId: cart.shippingMethodId } : null),
+        ...(cart.checkoutDestination ? { checkoutDestination: cart.checkoutDestination } : null),
+        ...(cart.billingDestination ? { billingDestination: cart.billingDestination } : null),
+      });
+      const parsedPricing = checkoutCouponPricingResolutionSchema.safeParse(resolvedPricing);
+      const pricedLines = new Map(
+        parsedPricing.success
+          ? parsedPricing.data.lineSubtotals.map((line) => [line.variantId, line.lineSubtotal])
+          : [],
+      );
+      if (
+        !parsedPricing.success ||
+        pricedLines.size !== parsedPricing.data.lineSubtotals.length ||
+        pricedLines.size !== items.length ||
+        items.some((item) => {
+          const amount = pricedLines.get(item.variantId);
+          return amount === undefined || amount > item.lineSubtotal;
+        })
+      ) {
+        throw new CmsError("Checkout coupon pricing is unavailable.", "CONFLICT", {
+          reason: "COUPON_PRICING_UNAVAILABLE",
+        });
+      }
+      couponPricing = parsedPricing.data;
+      couponLineSubtotals.clear();
+      for (const line of couponPricing.lineSubtotals) {
+        couponLineSubtotals.set(line.variantId, line.lineSubtotal);
+      }
+    }
     coupons = await calculateCoupons(
       cart.couponCodes,
       selections.map(({ item, productCategoryIds, productBrandIds, onSale }) => ({
         ...item,
+        lineSubtotal: couponLineSubtotals.get(item.variantId) ?? item.unitAmount * item.quantity,
         productCategoryIds,
         productBrandIds,
         onSale,
@@ -456,7 +538,7 @@ export async function priceCheckoutCart(
               ...(shippingClassId ? { shippingClassId } : null),
               quantity: item.quantity,
               lineSubtotal:
-                item.unitAmount * item.quantity -
+                (couponLineSubtotals.get(item.variantId) ?? item.unitAmount * item.quantity) -
                 (couponDiscountByVariant.get(item.variantId) ?? 0),
               ...(weight !== undefined ? { weight } : null),
             },
@@ -509,6 +591,7 @@ export async function priceCheckoutCart(
           ({ mode: "inherit", classOrder: [] } satisfies CheckoutShippingTaxClass),
         ...(coupons.length === 1 ? { coupon: coupons[0] } : null),
         ...(coupons.length > 0 ? { coupons } : null),
+        ...(couponPricing ? { couponPricing } : null),
       })
     : {
         shipping: 0,
@@ -558,7 +641,9 @@ export async function priceCheckoutCart(
   if (
     marketplace &&
     parsed.data.taxBreakdown?.priceBasis === "inclusive" &&
-    parsed.data.taxBreakdown.lines.some((line) => line.taxAmount > 0)
+    parsed.data.taxBreakdown.lines.some(
+      (line) => line.taxAmount > 0 || (line.baseTaxAmount !== undefined && line.baseTaxAmount > 0),
+    )
   ) {
     throw new CmsError(
       "Inclusive product tax is not supported for marketplace checkout.",
@@ -844,19 +929,26 @@ export async function priceCheckoutCart(
       }
     }
   }
-  const inclusiveLineTax =
-    adjustments.taxBreakdown?.priceBasis === "inclusive"
-      ? adjustments.taxBreakdown.lines.reduce((total, line) => total + BigInt(line.taxAmount), 0n)
-      : 0n;
-  const payableAmount = Number(
-    BigInt(subtotal) +
+  const inclusiveBreakdown =
+    adjustments.taxBreakdown?.priceBasis === "inclusive" ? adjustments.taxBreakdown : undefined;
+  const payableTotal = inclusiveBreakdown
+    ? inclusiveBreakdown.lines.reduce((total, line) => total + BigInt(line.grossAmount), 0n) +
+      BigInt(inclusiveBreakdown.shipping.grossAmount) -
+      (BigInt(adjustments.discount) - BigInt(couponDiscount))
+    : BigInt(subtotal) +
       BigInt(adjustments.shipping) -
       BigInt(adjustments.discount) +
-      BigInt(adjustments.tax) -
-      inclusiveLineTax,
-  );
-  if (!Number.isSafeInteger(payableAmount) || payableAmount <= 0) {
+      BigInt(adjustments.tax);
+  const payableAmount = Number(payableTotal);
+  if (!Number.isSafeInteger(payableAmount) || payableAmount < 0) {
     throw new CmsError("The payable checkout amount is invalid.", "CONFLICT");
+  }
+  if (marketplace && payableAmount === 0) {
+    throw new CmsError(
+      "Zero-total marketplace checkout is not supported yet. Use a positive-total order or a non-marketplace checkout.",
+      "CONFLICT",
+      { reason: "MARKETPLACE_ZERO_TOTAL_UNSUPPORTED" },
+    );
   }
   let marketplaceAllocation: ReturnType<typeof createMarketplaceAllocation> | undefined;
   if (marketplace) {
@@ -935,6 +1027,7 @@ export async function priceCheckoutCart(
         ...(shippingTaxClassConfiguration ? [shippingTaxClassConfiguration.version] : []),
         shippingMethods,
         unsupportedShippingMethodCount,
+        ...(couponPricing ? [couponPricing.version] : []),
         ...(coupons.length > 0
           ? [
               coupons,

@@ -340,9 +340,14 @@ export async function getCheckoutStatus(
       throw new CmsError("Checkout not found.", "NOT_FOUND");
     }
     const { paymentStatus } = readReservation(attempt.doc);
-    const order = paymentStatus === "paid" ? await tx.getDocument(orders, id) : null;
+    const order =
+      paymentStatus === "paid" || paymentStatus === "no_payment_required"
+        ? await tx.getDocument(orders, id)
+        : null;
     const orderPaymentStatus = order
-      ? z.enum(["paid", "partially_refunded", "refunded"]).parse(order.doc.paymentStatus)
+      ? z
+          .enum(["paid", "partially_refunded", "refunded", "no_payment_required"])
+          .parse(order.doc.paymentStatus)
       : null;
     return {
       checkoutId: id,

@@ -8,6 +8,7 @@ import {
   publicContext,
 } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
+import { calculateCheckoutTax } from "../src/index.ts";
 import {
   confirmedCheckoutSchema,
   owner,
@@ -1015,6 +1016,69 @@ it("validates and stores line and shipping tax breakdowns with the checkout quot
   const attempt = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
   expect(attempt?.doc).toMatchObject({
     quote: { adjustments: { tax: 230, taxBreakdown } },
+  });
+}, 20_000);
+
+it("uses destination gross for an inclusive coupon checkout without charging the coupon twice", async () => {
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  await commitDocument("coupon", "inclusive-ten-percent", {
+    code: "INCLUSIVE10",
+    status: "active",
+    discountType: "percent",
+    amount: 1000,
+    currency: "USD",
+    published: false,
+  });
+  expect(
+    (
+      await op("tancommerceApplyCoupon", {
+        token: owner,
+        method: "POST",
+        input: { code: "INCLUSIVE10" },
+      })
+    ).status,
+  ).toBe(200);
+  resolveAdjustment.mockImplementation(async (input) => {
+    const coupon = input.coupons?.[0] ?? input.coupon;
+    const breakdown = calculateCheckoutTax({
+      items: input.items,
+      ...(coupon ? { coupon } : null),
+      taxClassSlugs: [],
+      rates: [
+        { id: "uk-standard", country: "GB", priority: 1, rateBps: 2000 },
+        { id: "fr-standard", country: "FR", priority: 1, rateBps: 1900 },
+      ],
+      baseDestination: { country: "GB" },
+      destination: { country: "FR" },
+      priceBasis: "inclusive",
+      shipping: { amount: 0, taxClass: { mode: "none" } },
+    });
+    return { shipping: 0, discount: 0, tax: breakdown.taxAmount, taxBreakdown: breakdown };
+  });
+
+  const response = await quote(owner);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    result: {
+      subtotal: 2300,
+      coupon: { discount: 230 },
+      adjustments: {
+        discount: 230,
+        tax: 328,
+        taxBreakdown: {
+          lines: [
+            {
+              amount: 2070,
+              baseTaxAmount: 345,
+              netAmount: 1725,
+              taxAmount: 328,
+              grossAmount: 2053,
+            },
+          ],
+        },
+      },
+      payableAmount: 2053,
+    },
   });
 }, 20_000);
 

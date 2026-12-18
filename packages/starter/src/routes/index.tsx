@@ -1,9 +1,11 @@
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 import heroImage from "../assets/ceramics-hero.jpg";
 import mugImage from "../assets/stoneware-mug.jpg";
 import { CartAction } from "./cart-actions.tsx";
 import { CartDrawer } from "../cart-drawer.tsx";
+import { loadCatalogTaxPricePresentation } from "../catalog-tax-display.server.ts";
 import { ProductImage } from "../product-image.tsx";
 import { DemoBanner } from "../demo-banner.tsx";
 import { CatalogSearch } from "../catalog-search.tsx";
@@ -11,6 +13,7 @@ import { CatalogPagination, CatalogReset } from "../catalog-pagination.tsx";
 import { ExternalProductAction } from "../external-product-action.tsx";
 import { SalePrice } from "../sale-price.tsx";
 import { GroupedProductOptions } from "../grouped-product-options.tsx";
+import { TaxDisplayNotice } from "../tax-display.tsx";
 import { catalogSearchSchema, readCatalogView } from "../catalog-view.ts";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -28,12 +31,27 @@ const loadCatalog = createServerFn({ method: "GET" })
   .validator(catalogSearchSchema)
   .handler(async ({ data }) => {
     const api = await import("tancommerce/catalog");
-    const { loadStorePriceDisplaySuffix } = await import("../checkout-tax-display.server.ts");
-    const [view, priceDisplaySuffix] = await Promise.all([
-      readCatalogView(api, data),
-      loadStorePriceDisplaySuffix(),
-    ]);
-    return { ...view, priceDisplaySuffix };
+    const view = await readCatalogView(api, data);
+    const presentation = await loadCatalogTaxPricePresentation(getRequest(), view.catalog);
+    const presented = new Map<string, (typeof presentation.products)[number]>();
+    for (const product of presentation.products) {
+      presented.set(product.id, product);
+      for (const child of product.groupedChildren ?? []) {
+        presented.set(child.id, {
+          ...product,
+          ...child,
+          groupedChildren: undefined,
+        });
+      }
+    }
+    return {
+      ...view,
+      catalog: presentation.products,
+      products: view.products.map((product) => presented.get(product.id) ?? product),
+      priceDisplaySuffix: presentation.priceDisplaySuffix,
+      taxDisplayUnavailable: presentation.taxDisplayUnavailable,
+      taxDisplayMessage: presentation.taxDisplayMessage,
+    };
   });
 export const Route = createFileRoute("/")({
   validateSearch: catalogSearchSchema,
@@ -59,6 +77,7 @@ function Catalog() {
     pagination,
     unavailable,
     priceDisplaySuffix,
+    taxDisplayMessage,
   } = Route.useLoaderData();
   const { q, category, tag, page: requestedPage, order: requestedOrder } = Route.useSearch();
   const page = requestedPage ?? 1;
@@ -89,7 +108,7 @@ function Catalog() {
           <a href="#shop">Shop</a>
           <a href="#about">About</a>
           <ClientOnly fallback={<a href="/checkout">Cart</a>}>
-            <CartDrawer products={catalog} priceDisplaySuffix={priceDisplaySuffix} />
+            <CartDrawer products={catalog} taxDisplayMessage={taxDisplayMessage} />
           </ClientOnly>
         </nav>
       </header>
@@ -126,6 +145,7 @@ function Catalog() {
             order={order}
             orderingAvailable={pagination !== null}
           />
+          <TaxDisplayNotice message={taxDisplayMessage} />
           {products.length === 0 ? (
             <Empty>
               <EmptyHeader>

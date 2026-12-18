@@ -20,7 +20,7 @@ import { useCheckoutStatusRefresh } from "../checkout-status-refresh.ts";
 const search = z.object({ checkoutId: z.string().optional() });
 const status = z.object({
   checkoutId: z.string(),
-  paymentStatus: z.enum(["pending", "paid", "failed", "expired"]),
+  paymentStatus: z.enum(["pending", "paid", "failed", "expired", "no_payment_required"]),
   fulfillmentStatus: z.enum(["ready", "exception"]).nullable(),
   orderId: z.string().nullable(),
 });
@@ -42,6 +42,7 @@ const outcomes = {
   cancelled: "Checkout cancelled. The stock hold has been released.",
   pending: "Stripe has not confirmed that this checkout can be cancelled. Check again shortly.",
   payment_detected: "Stripe reports a payment. Check the payment status before trying again.",
+  already_completed: "This order is complete. No payment was required.",
 };
 
 const paymentMessages = {
@@ -49,6 +50,7 @@ const paymentMessages = {
   paid: "Your payment was successful.",
   failed: "Your payment failed.",
   expired: "This checkout has expired.",
+  no_payment_required: "No payment was required for this order.",
 };
 
 export const Route = createFileRoute("/checkout/result")({

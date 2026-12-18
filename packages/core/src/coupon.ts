@@ -10,9 +10,10 @@ import {
 import { isValidCouponCode, normalizeCouponCode } from "./coupon-code.ts";
 import { isValidCouponBillingEmailPattern, matchesCouponBillingEmail } from "./coupon-email.ts";
 import { cartId, loadCatalogSelection, updateCartCoupons } from "./cart-store.ts";
-import type { CartItem, CheckoutCoupon } from "./types.ts";
+import type { CartItem, CheckoutCoupon, CheckoutCouponPricingResolver } from "./types.ts";
 
 type CouponItem = CartItem & {
+  lineSubtotal: number;
   productCategoryIds: ReadonlyArray<string>;
   productBrandIds: ReadonlyArray<string>;
   onSale: boolean;
@@ -171,11 +172,8 @@ async function loadCouponEnabled(transaction?: StorageOps): Promise<{
   return { enabled: parsed.data.valueJson === "yes", revision: revision.data };
 }
 
-function cartMerchandiseSubtotal(items: ReadonlyArray<CartItem>) {
-  const subtotal = items.reduce(
-    (total, item) => total + BigInt(item.unitAmount) * BigInt(item.quantity),
-    0n,
-  );
+function cartMerchandiseSubtotal(items: ReadonlyArray<CouponItem>) {
+  const subtotal = items.reduce((total, item) => total + BigInt(item.lineSubtotal), 0n);
   if (subtotal > BigInt(Number.MAX_SAFE_INTEGER)) {
     throw genericCouponError();
   }
@@ -238,12 +236,12 @@ function requireCouponCode(value: string) {
 }
 
 function fixedCartLineDiscounts(
-  items: ReadonlyArray<CartItem>,
+  items: ReadonlyArray<CouponItem>,
   requestedAmount: number,
   availableAmounts?: ReadonlyMap<string, bigint>,
 ): Array<{ variantId: string; amount: number }> {
   const safeLineSubtotals = items.map((item) => {
-    const original = BigInt(item.unitAmount) * BigInt(item.quantity);
+    const original = BigInt(item.lineSubtotal);
     const available = availableAmounts?.get(item.variantId) ?? original;
     if (available < 0n || available > BigInt(Number.MAX_SAFE_INTEGER)) {
       throw genericCouponError();
@@ -341,7 +339,11 @@ function roundCouponHalfDown(value: CouponBasis): bigint {
 }
 
 function wooOrderedCouponItems(items: ReadonlyArray<CouponItem>): Array<CouponItem> {
-  return [...items].sort((left, right) => right.unitAmount - left.unitAmount);
+  return [...items].sort((left, right) => {
+    const leftValue = BigInt(left.lineSubtotal) * BigInt(right.quantity);
+    const rightValue = BigInt(right.lineSubtotal) * BigInt(left.quantity);
+    return leftValue === rightValue ? 0 : leftValue > rightValue ? -1 : 1;
+  });
 }
 
 function applyPercentageCouponRemainder(
@@ -365,7 +367,7 @@ function applyPercentageCouponRemainder(
     const lineBasis =
       mode === "sequential"
         ? { numerator: available * selected, denominator: quantity }
-        : { numerator: BigInt(item.unitAmount) * selected, denominator: 1n };
+        : { numerator: BigInt(item.lineSubtotal) * selected, denominator: quantity };
     cartBasis = addCouponBasis(cartBasis, lineBasis);
     allocated += discountByVariant.get(item.variantId) ?? 0n;
   }
@@ -467,7 +469,7 @@ async function calculateCouponRule(
   const subtotal = cartMerchandiseSubtotal(items);
   const availableAmounts = new Map(
     items.map((item) => {
-      const original = BigInt(item.unitAmount) * BigInt(item.quantity);
+      const original = BigInt(item.lineSubtotal);
       const previous = BigInt(previousDiscounts.get(item.variantId) ?? 0);
       if (previous < 0n || previous > original) {
         throw genericCouponError();
@@ -566,7 +568,7 @@ async function calculateCouponRule(
       remainingItemLimit -= discountedQuantity;
     }
     selectedQuantities.set(item.variantId, discountedQuantity);
-    const originalLineSubtotal = BigInt(item.unitAmount) * BigInt(item.quantity);
+    const originalLineSubtotal = BigInt(item.lineSubtotal);
     const availableLineSubtotal = availableAmounts.get(item.variantId) ?? 0n;
     const quantity = BigInt(item.quantity);
     const selectedQuantity = BigInt(discountedQuantity);
@@ -586,8 +588,8 @@ async function calculateCouponRule(
       const basisNumerator =
         calculationPolicy.mode === "sequential"
           ? availableLineSubtotal * selectedQuantity
-          : BigInt(item.unitAmount) * selectedQuantity;
-      const basisDenominator = calculationPolicy.mode === "sequential" ? quantity : 1n;
+          : originalLineSubtotal * selectedQuantity;
+      const basisDenominator = quantity;
       const requested = (basisNumerator * BigInt(coupon.amount)) / (basisDenominator * 10_000n);
       amount = requested < availableLineSubtotal ? requested : availableLineSubtotal;
     } else if (coupon.discountType === "fixed_product") {
@@ -722,9 +724,14 @@ export async function calculateCoupons(
   return applied.sort((left, right) => left.position - right.position).map(({ coupon }) => coupon);
 }
 
-export async function applyCouponToCart(name: string, owner: string, rawCode: string) {
+export async function applyCouponToCart(
+  name: string,
+  owner: string,
+  rawCode: string,
+  options: { request?: Request; resolveCouponPricing?: CheckoutCouponPricingResolver } = {},
+) {
   const code = requireCouponCode(rawCode);
-  const cart = await updateCartCoupons(name, owner, [code], async (items, currentCodes) => {
+  const cart = await updateCartCoupons(name, owner, [code], async (items, currentCodes, cart) => {
     if (currentCodes.some((current) => requireCouponCode(current) === code)) {
       throw genericCouponError();
     }
@@ -745,10 +752,78 @@ export async function applyCouponToCart(name: string, owner: string, rawCode: st
     const selections = await Promise.all(
       items.map(({ variantId, quantity }) => loadCatalogSelection(variantId, quantity)),
     );
+    let couponLineSubtotals = new Map(
+      selections.map(({ item }) => [item.variantId, item.unitAmount * item.quantity]),
+    );
+    if (options.resolveCouponPricing) {
+      if (!options.request) {
+        throw new CmsError(
+          "A shopper request is required to validate coupon pricing.",
+          "UNAUTHORIZED",
+        );
+      }
+      const adjustmentItems = selections.map(
+        ({ item, taxProfile, shippingClassId, requiresShipping, weight }) => ({
+          ...item,
+          lineSubtotal: item.unitAmount * item.quantity,
+          ...taxProfile,
+          ...(requiresShipping && shippingClassId ? { shippingClassId } : null),
+          ...(requiresShipping && weight !== undefined ? { weight } : null),
+        }),
+      );
+      const subtotal = adjustmentItems.reduce(
+        (total, item) => total + BigInt(item.lineSubtotal),
+        0n,
+      );
+      if (subtotal > BigInt(Number.MAX_SAFE_INTEGER)) {
+        throw genericCouponError();
+      }
+      const pricing = await options.resolveCouponPricing({
+        request: options.request,
+        items: adjustmentItems,
+        currency: cartCurrency,
+        subtotal: Number(subtotal),
+        shippingTaxClass: { mode: "inherit", classOrder: [] },
+        ...(cart.shippingMethodId ? { shippingMethodId: cart.shippingMethodId } : null),
+        ...(cart.checkoutDestination ? { checkoutDestination: cart.checkoutDestination } : null),
+        ...(cart.billingDestination ? { billingDestination: cart.billingDestination } : null),
+      });
+      const parsedPricing = z
+        .strictObject({
+          lineSubtotals: z.array(
+            z.strictObject({
+              variantId: z.string().min(1),
+              lineSubtotal: z.number().int().nonnegative().safe(),
+            }),
+          ),
+          version: z.string().min(1).max(512),
+        })
+        .safeParse(pricing);
+      const pricedLines = new Map(
+        parsedPricing.success
+          ? parsedPricing.data.lineSubtotals.map((line) => [line.variantId, line.lineSubtotal])
+          : [],
+      );
+      if (
+        !parsedPricing.success ||
+        pricedLines.size !== parsedPricing.data.lineSubtotals.length ||
+        pricedLines.size !== adjustmentItems.length ||
+        adjustmentItems.some((item) => {
+          const amount = pricedLines.get(item.variantId);
+          return amount === undefined || amount > item.lineSubtotal;
+        })
+      ) {
+        throw new CmsError("Checkout coupon pricing is unavailable.", "CONFLICT", {
+          reason: "COUPON_PRICING_UNAVAILABLE",
+        });
+      }
+      couponLineSubtotals = pricedLines;
+    }
     await calculateCoupons(
       nextCodes,
       selections.map(({ item, productCategoryIds, productBrandIds, onSale }) => ({
         ...item,
+        lineSubtotal: couponLineSubtotals.get(item.variantId) ?? item.unitAmount * item.quantity,
         productCategoryIds,
         productBrandIds,
         onSale,

@@ -278,6 +278,7 @@ export async function updateCartCoupons(
   validate?: (
     items: ReadonlyArray<CartItem>,
     currentCouponCodes: ReadonlyArray<string>,
+    cart: Pick<Cart, "checkoutDestination" | "billingDestination" | "shippingMethodId">,
   ) => Promise<ReadonlyArray<string>> | ReadonlyArray<string>,
 ) {
   const id = cartId(name, owner);
@@ -288,7 +289,7 @@ export async function updateCartCoupons(
       if (couponCodes.length > 0 && current.items.length === 0) {
         throw new CmsError("Add an item before applying a coupon.", "CONFLICT");
       }
-      nextCouponCodes = [...(await validate(current.items, current.couponCodes))];
+      nextCouponCodes = [...(await validate(current.items, current.couponCodes, current))];
     } else if (couponCodes.length > 0 && current.items.length === 0) {
       throw new CmsError("Add an item before applying a coupon.", "CONFLICT");
     }

@@ -30,6 +30,7 @@ export type LineTaxRate = Readonly<{
 }>;
 
 type TaxRatio = { numerator: bigint; denominator: bigint };
+type NormalizedLineTaxRate = { rateBps: bigint; compound: boolean };
 
 function greatestCommonDivisor(left: bigint, right: bigint): bigint {
   let dividend = left < 0n ? -left : left;
@@ -86,18 +87,11 @@ function validateRateBps(candidate: unknown): number {
   return candidate;
 }
 
-/**
- * Calculate ordered regular and compound rates for one line.
- *
- * Rates must already be selected for the line. This helper does not match addresses/classes or
- * select priorities. Intermediate compound bases retain fractional minor units; each returned
- * rate amount is rounded half up once to a currency minor unit.
- */
-export function calculateLineTax(input: {
+function calculateTaxRatios(input: {
   priceAmount: number;
   rates: ReadonlyArray<LineTaxRate>;
   priceBasis: TaxPriceBasis;
-}): LineTaxCalculation {
+}): { amount: bigint; taxes: Array<TaxRatio> } {
   const { priceAmount, rates, priceBasis } = input;
 
   if (!Number.isSafeInteger(priceAmount) || priceAmount < 0) {
@@ -110,7 +104,7 @@ export function calculateLineTax(input: {
     throw new Error(`Unsupported tax price basis: ${String(priceBasis)}`);
   }
 
-  const normalizedRates: Array<{ rateBps: bigint; compound: boolean }> = [];
+  const normalizedRates: Array<NormalizedLineTaxRate> = [];
   for (const candidate of rates as Array<unknown>) {
     if (typeof candidate !== "object" || candidate === null) {
       throw new TypeError("Each tax rate must include a basis-point rate and compound flag");
@@ -167,13 +161,20 @@ export function calculateLineTax(input: {
     }
   }
 
-  const roundedTaxes = taxes.map(roundRatioHalfUp);
-  const taxTotal = roundedTaxes.reduce((total, tax) => total + tax, 0n);
+  return { amount, taxes };
+}
+
+function createTaxCalculation(
+  amount: bigint,
+  taxes: ReadonlyArray<bigint>,
+  priceBasis: TaxPriceBasis,
+): LineTaxCalculation {
+  const taxTotal = taxes.reduce((total, tax) => total + tax, 0n);
   const net = priceBasis === "inclusive" ? amount - taxTotal : amount;
   const gross = priceBasis === "inclusive" ? amount : amount + taxTotal;
   const result = {
     netAmount: Number(net),
-    taxAmounts: roundedTaxes.map(Number),
+    taxAmounts: taxes.map(Number),
     taxAmount: Number(taxTotal),
     grossAmount: Number(gross),
   };
@@ -187,6 +188,119 @@ export function calculateLineTax(input: {
     throw new RangeError("Tax calculation exceeds the safe integer minor-unit range");
   }
   return result;
+}
+
+/** A line with already selected rates for subtotal-level tax rounding. */
+export type SubtotalLineTaxInput = Readonly<{
+  priceAmount: number;
+  rates: ReadonlyArray<LineTaxRate & { rateId: number | string }>;
+  priceBasis: TaxPriceBasis;
+}>;
+
+/**
+ * Calculate multiple lines with tax rounded after combining the subtotal's selected rates. Any
+ * resulting minor-unit remainder is assigned by largest fractional remainder, with line/rate
+ * input order as the stable tie-break, so order and refund snapshots reconcile exactly.
+ */
+export function calculateSubtotalLineTaxes(
+  inputs: ReadonlyArray<SubtotalLineTaxInput>,
+): Array<LineTaxCalculation> {
+  const rows = inputs.map((input, rowIndex) => {
+    if (typeof input !== "object" || input === null) {
+      throw new TypeError(`Subtotal tax line at index ${rowIndex} is invalid`);
+    }
+    const normalized = calculateTaxRatios(input);
+    if (normalized.taxes.length !== input.rates.length) {
+      throw new TypeError(`Subtotal tax line at index ${rowIndex} has mismatched rates`);
+    }
+    const rateKeys = new Set<string>();
+    for (const rate of input.rates) {
+      const id = rate.rateId;
+      if (
+        (typeof id !== "string" || id.trim() === "") &&
+        (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1)
+      ) {
+        throw new TypeError(`Subtotal tax line at index ${rowIndex} has an invalid rate id`);
+      }
+      const textId = String(id).trim();
+      const key = /^\d+$/.test(textId) ? `number:${BigInt(textId)}` : `text:${textId}`;
+      if (rateKeys.has(key)) {
+        throw new TypeError(`Subtotal tax line at index ${rowIndex} has duplicate rate ids`);
+      }
+      rateKeys.add(key);
+    }
+    return {
+      amount: normalized.amount,
+      taxes: normalized.taxes,
+      rates: input.rates,
+      priceBasis: input.priceBasis,
+      allocated: normalized.taxes.map(() => 0n),
+    };
+  });
+
+  const entries: Array<{ rowIndex: number; rateIndex: number; ratio: TaxRatio }> = [];
+  for (const [rowIndex, row] of rows.entries()) {
+    for (const [rateIndex] of row.rates.entries()) {
+      const calculationRate = row.taxes[rateIndex];
+      if (!calculationRate) {
+        throw new TypeError("Subtotal tax rate calculations must match selected rates");
+      }
+      entries.push({ rowIndex, rateIndex, ratio: calculationRate });
+    }
+  }
+
+  const totalRatio = entries.reduce(
+    (total, entry) => addTaxRatios(total, entry.ratio),
+    taxRatio(0n),
+  );
+  const roundedTotal = roundRatioHalfUp(totalRatio);
+  if (roundedTotal > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new RangeError("Subtotal tax exceeds the safe integer minor-unit range");
+  }
+  const ranked = entries.map((entry, index) => {
+    const whole = entry.ratio.numerator / entry.ratio.denominator;
+    const remainder = taxRatio(
+      entry.ratio.numerator % entry.ratio.denominator,
+      entry.ratio.denominator,
+    );
+    rows[entry.rowIndex].allocated[entry.rateIndex] = whole;
+    return { ...entry, index, whole, remainder };
+  });
+  const wholeTotal = ranked.reduce((total, entry) => total + entry.whole, 0n);
+  const remaining = roundedTotal - wholeTotal;
+  ranked.sort((left, right) => {
+    const leftScaled = left.remainder.numerator * right.remainder.denominator;
+    const rightScaled = right.remainder.numerator * left.remainder.denominator;
+    if (leftScaled !== rightScaled) {
+      return leftScaled > rightScaled ? -1 : 1;
+    }
+    return left.index - right.index;
+  });
+  for (let index = 0; index < ranked.length && BigInt(index) < remaining; index += 1) {
+    const entry = ranked[index];
+    if (!entry) {
+      throw new RangeError("Subtotal tax allocation exceeded its line capacity");
+    }
+    rows[entry.rowIndex].allocated[entry.rateIndex] += 1n;
+  }
+
+  return rows.map((row) => createTaxCalculation(row.amount, row.allocated, row.priceBasis));
+}
+
+/**
+ * Calculate ordered regular and compound rates for one line.
+ *
+ * Rates must already be selected for the line. This helper does not match addresses/classes or
+ * select priorities. Intermediate compound bases retain fractional minor units; each returned
+ * rate amount is rounded half up once to a currency minor unit.
+ */
+export function calculateLineTax(input: {
+  priceAmount: number;
+  rates: ReadonlyArray<LineTaxRate>;
+  priceBasis: TaxPriceBasis;
+}): LineTaxCalculation {
+  const { amount, taxes } = calculateTaxRatios(input);
+  return createTaxCalculation(amount, taxes.map(roundRatioHalfUp), input.priceBasis);
 }
 
 /**

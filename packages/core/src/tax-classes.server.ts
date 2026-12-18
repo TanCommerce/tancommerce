@@ -22,10 +22,10 @@ const unavailableTaxClassConfiguration = () =>
 
 const TAX_CLASS_PAGE_SIZE = 100;
 
-/** Load only published additional classes through server storage. */
-export async function loadPublishedTaxClassSlugs(
+/** Load active and soft-deleted published additional classes through server storage. */
+export async function loadTaxClassRegistry(
   storage?: Pick<StorageOps, "queryDocuments">,
-): Promise<ReadonlySet<string>> {
+): Promise<{ active: ReadonlySet<string>; removed: ReadonlySet<string> }> {
   let source: Pick<StorageOps, "queryDocuments">;
   try {
     source = storage ?? (await getStorage());
@@ -33,14 +33,16 @@ export async function loadPublishedTaxClassSlugs(
     throw unavailableTaxClassConfiguration();
   }
 
-  const slugs = new Set<string>();
+  const active = new Set<string>();
+  const removed = new Set<string>();
   let offset = 0;
   while (true) {
     let page: Awaited<ReturnType<StorageOps["queryDocuments"]>>;
     try {
       page = await source.queryDocuments({
         collections: [taxClassCollection.name],
-        publishedOnly: true,
+        publishedOnly: false,
+        includeDeleted: true,
         sort: { field: "id", dir: "asc" },
         limit: TAX_CLASS_PAGE_SIZE,
         offset,
@@ -50,14 +52,21 @@ export async function loadPublishedTaxClassSlugs(
     }
 
     for (const row of page.items) {
-      if (!row.published || row.deletedAt) {
+      if (!row.published) {
         continue;
       }
       const parsed = taxClassDocumentSchema.safeParse(row.doc);
-      if (!row.id.trim() || !parsed.success || slugs.has(parsed.data.slug)) {
+      if (!row.id.trim() || !parsed.success) {
         throw invalidTaxClassConfiguration();
       }
-      slugs.add(parsed.data.slug);
+      if (row.deletedAt) {
+        removed.add(parsed.data.slug);
+        continue;
+      }
+      if (active.has(parsed.data.slug)) {
+        throw invalidTaxClassConfiguration();
+      }
+      active.add(parsed.data.slug);
     }
 
     offset += page.items.length;
@@ -66,5 +75,15 @@ export async function loadPublishedTaxClassSlugs(
     }
   }
 
-  return slugs;
+  if ([...removed].some((slug) => active.has(slug))) {
+    throw invalidTaxClassConfiguration();
+  }
+  return { active, removed };
+}
+
+/** Load only published, non-deleted additional classes through server storage. */
+export async function loadPublishedTaxClassSlugs(
+  storage?: Pick<StorageOps, "queryDocuments">,
+): Promise<ReadonlySet<string>> {
+  return (await loadTaxClassRegistry(storage)).active;
 }

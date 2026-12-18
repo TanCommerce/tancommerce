@@ -26,6 +26,9 @@ try {
   const cmsCorePackage = JSON.parse(
     readFileSync(join(root, ".tanstack-cms/core/package.json"), "utf8"),
   );
+  const tancommercePackage = JSON.parse(
+    readFileSync(join(root, "packages/core/package.json"), "utf8"),
+  );
   const dependencies = {
     "@tanstack/cms-core": `file:${join(root, ".tanstack-cms/core")}`,
     // cms-core's public declarations reference this optional peer in cms-tools.d.ts.
@@ -33,6 +36,9 @@ try {
     "@types/node": JSON.parse(
       readFileSync(join(root, "packages/core/node_modules/@types/node/package.json"), "utf8"),
     ).version,
+    // Importing tancommerce/admin exercises the package's optional React peer.
+    react: tancommercePackage.peerDependencies.react,
+    "@types/react": tancommercePackage.devDependencies["@types/react"],
   };
   const imports = [];
   const runtimeImports = [];
