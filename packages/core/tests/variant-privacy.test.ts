@@ -38,7 +38,11 @@ async function seed() {
     plugins: [tancommerce({ definition })],
   });
   await commitDocument("product", "draft-parent", { title: "Private parent", published: false });
-  await commitDocument("product", "public-parent", { title: "Public parent", published: true });
+  await commitDocument("product", "public-parent", {
+    title: "Public parent",
+    virtual: true,
+    published: true,
+  });
   for (const [id, product, sku, published] of [
     ["published-child", "draft-parent", "PRIVATE-VARIANT-PROBE", true],
     ["public-child", "public-parent", "PUBLIC-VARIANT-PROBE", true],
@@ -51,6 +55,7 @@ async function seed() {
       priceCents: 1234,
       inventory: 13,
       published,
+      ...(id === "public-child" ? { virtual: true } : null),
     });
   }
 }
@@ -61,16 +66,21 @@ it("redacts variant fields through generic public get, list and search", async (
     collection: "product_variant",
     id: "published-child",
   });
+  const publicParent = await getAs(publicContext(), {
+    collection: "product",
+    id: "public-parent",
+  });
   const list = await listAs(publicContext(), { collection: "product_variant" });
   const search = await searchAs(publicContext(), {
     collection: "product_variant",
     query: "PRIVATE-VARIANT-PROBE",
   });
-  const raw = JSON.stringify([direct, list, search]);
+  const raw = JSON.stringify([direct, publicParent, list, search]);
   expect(raw).not.toContain("PRIVATE-VARIANT-PROBE");
   expect(raw).not.toContain("draft-parent");
   expect(raw).not.toContain("priceCents");
   expect(raw).not.toContain("inventory");
+  expect(raw).not.toContain('"virtual"');
   expect(search.items).toEqual([]);
   await expect(
     listAs(publicContext(), {
@@ -103,6 +113,7 @@ it("projects only published variants of public parents and validates cart select
   expect(JSON.stringify(catalog)).not.toContain("DRAFT-VARIANT-PROBE");
   await expect(loadCatalogSelection("public-child", 1)).resolves.toMatchObject({
     item: { productId: "public-parent", unitAmount: 1234 },
+    requiresShipping: false,
   });
   await expect(loadCatalogSelection("published-child", 1)).rejects.toMatchObject({
     code: "NOT_FOUND",

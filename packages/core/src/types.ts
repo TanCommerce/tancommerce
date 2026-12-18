@@ -79,6 +79,8 @@ export type CheckoutTaxBreakdown = {
 /** Server-derived current catalog data passed to the trusted checkout adjustment callback. */
 export type CheckoutAdjustmentItem = CartItem & {
   lineSubtotal: number;
+  /** Server-derived shipping eligibility. Core always supplies this value. */
+  requiresShipping?: boolean;
   /** WooCommerce-compatible status inherited from the product for all of its variants. */
   taxStatus: ProductTaxStatus;
   /** Canonical class slug, with an empty string representing the standard class. */
@@ -521,6 +523,8 @@ export type CheckoutQuote = {
   subtotal: number;
   adjustments: CheckoutAdjustments;
   payableAmount: number;
+  /** False when every product in the cart is virtual. */
+  shippingRequired: boolean;
   /** True until the shopper chooses an enabled method in the matched zone. */
   shippingMethodRequired?: boolean;
   /** Eligible flat-rate and free-shipping choices for this cart and matched destination. */

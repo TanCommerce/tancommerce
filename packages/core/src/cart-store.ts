@@ -212,11 +212,15 @@ export async function loadCatalogSelection(
     : null;
   const variantShippingClass = optionalShippingClassIdSchema.safeParse(record?.doc.shippingClass);
   const productShippingClass = optionalShippingClassIdSchema.safeParse(product?.doc.shippingClass);
+  const variantVirtual = z.boolean().optional().safeParse(record?.doc.virtual);
+  const productVirtual = z.boolean().optional().safeParse(product?.doc.virtual);
   if (
     !variant ||
     !product ||
     !variantShippingClass.success ||
     !productShippingClass.success ||
+    !variantVirtual.success ||
+    !productVirtual.success ||
     product.doc.published !== true ||
     product.doc.productType === "external" ||
     product.doc.productType === "grouped"
@@ -238,7 +242,14 @@ export async function loadCatalogSelection(
   if (!taxProfile.success) {
     throw new CmsError("Product tax configuration could not be read.", "INTERNAL");
   }
-  const requiresShipping = product.doc.productType !== "digital";
+  // Keep legacy digital products virtual. Simple products use their product flag, while variable
+  // products use the WooCommerce per-variation virtual flag.
+  const requiresShipping =
+    product.doc.productType === "digital"
+      ? false
+      : product.doc.productType === "variable"
+        ? variantVirtual.data !== true
+        : productVirtual.data !== true && variantVirtual.data !== true;
   const weight = catalogWeight(record.doc.weight) ?? catalogWeight(product.doc.weight) ?? 0;
   return {
     item: {

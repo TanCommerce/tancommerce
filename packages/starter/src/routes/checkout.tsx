@@ -80,6 +80,7 @@ const quote = z.object({
   currency: z.string(),
   subtotal: amount,
   payableAmount: amount,
+  shippingRequired: z.boolean(),
   shippingMethodRequired: z.boolean().optional(),
   shippingMethods: z
     .array(z.object({ id: z.string(), name: z.string(), amount, currency: z.string() }))
@@ -317,7 +318,7 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       .safeParse(cartBody).data?.result;
     savedDestination = savedCart?.checkoutDestination;
     savedBillingDestination = savedCart?.billingDestination;
-    selectedShippingMethodId = savedCart?.shippingMethodId;
+    selectedShippingMethodId = result.shippingRequired ? savedCart?.shippingMethodId : undefined;
   }
   if (checkoutDestinationInputEnabled && savedDestination) {
     shippingMethods = result.shippingMethods ?? [];
@@ -1248,14 +1249,18 @@ function Checkout() {
                   ? "Unavailable"
                   : money(review.displaySubtotal ?? review.subtotal)}
               </dd>
-              <dt>Shipping</dt>
-              <dd>
-                {review.shippingMethodRequired
-                  ? "Select a method to calculate"
-                  : review.taxDisplayUnavailable
-                    ? "Unavailable"
-                    : money(review.displayShippingAmount ?? review.adjustments.shipping)}
-              </dd>
+              {review.shippingRequired && (
+                <>
+                  <dt>Shipping</dt>
+                  <dd>
+                    {review.shippingMethodRequired
+                      ? "Select a method to calculate"
+                      : review.taxDisplayUnavailable
+                        ? "Unavailable"
+                        : money(review.displayShippingAmount ?? review.adjustments.shipping)}
+                  </dd>
+                </>
+              )}
               <dt>Discount</dt>
               <dd>
                 {review.taxDisplayUnavailable
