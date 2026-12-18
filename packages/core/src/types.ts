@@ -8,6 +8,8 @@ export type ProductType = "simple" | "variable" | "subscription" | "digital" | "
 
 export type OrderStatus =
   | "pending"
+  | "on-hold"
+  | "processing"
   | "paid"
   | "fulfilled"
   | "cancelled"
@@ -120,6 +122,29 @@ import type { bindStripeMarketplaceDestinations } from "./marketplace-onboarding
 
 /** Resolve a stable, namespaced shopper or guest identity from host-verified credentials. */
 export type ResolveCartOwner = (request: Request) => string | null | Promise<string | null>;
+
+export type OfflinePaymentMethod = "bank_transfer" | "cheque" | "cod";
+
+export type OfflinePaymentStaffAction =
+  | "read_settings"
+  | "write_settings"
+  | "read_order"
+  | "record_receipt"
+  | "record_collection"
+  | "request_refund";
+
+export type OfflinePaymentStaffAuthorizationInput = {
+  action: OfflinePaymentStaffAction;
+  session: CmsSession;
+  request: Request;
+  storeKey: string;
+  orderId?: string;
+};
+
+/** Host-owned authorization for private offline settings and money-state actions. */
+export type OfflinePaymentsConfig = {
+  authorize: (input: OfflinePaymentStaffAuthorizationInput) => boolean | Promise<boolean>;
+};
 
 export type Cart = {
   items: Array<CartItem>;
@@ -573,6 +598,7 @@ export type TanCommerceOptions = {
   stripeMarketplace?: StripeMarketplaceOptions;
   providerCheckout?: ProviderCheckoutOptions;
   providerConnectionChecks?: ProviderConnectionChecksConfig;
+  offlinePayments?: OfflinePaymentsConfig;
   /**
    * Plugin / definition name. Default `tancommerce`.
    * Useful if a host ever mounts multiple independent stores.

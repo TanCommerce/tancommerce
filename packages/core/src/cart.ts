@@ -15,6 +15,7 @@ import { marketplaceSellerOrderOps } from "./marketplace-seller-order-ops.ts";
 import { providerConnectionOps } from "./provider-connection-ops.ts";
 import { marketplacePolicyOps } from "./marketplace-policy-ops.ts";
 import { marketplaceAuditOps } from "./marketplace-audit.ts";
+import { offlinePaymentOps } from "./offline-payment-ops.ts";
 
 function requireShopperActor(actor: string, session: CmsSession) {
   if (!["api", "human"].includes(actor) || session.agent || session.scope?.apiKeyId) {
@@ -44,6 +45,7 @@ export function createCartOps(
     | "stripeMarketplace"
     | "providerCheckout"
     | "providerConnectionChecks"
+    | "offlinePayments"
   > = {},
 ) {
   async function requireOwner(request: Request | undefined, actor: string, session: CmsSession) {
@@ -302,6 +304,9 @@ export function createCartOps(
             : []),
           ...(options.providerConnectionChecks
             ? providerConnectionOps(options.providerConnectionChecks)
+            : []),
+          ...(options.offlinePayments
+            ? offlinePaymentOps(name, resolveOwner, options.offlinePayments)
             : []),
         ]
       : []),

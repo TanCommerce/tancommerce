@@ -27,6 +27,8 @@ import { definePlugin } from "@tanstack/cms-core";
 import {
   cartCollection,
   checkoutAttemptCollection,
+  offlinePaymentReceiptCollection,
+  offlinePaymentSettingsCollection,
   taxRateCollection,
   marketplacePolicyCollection,
   marketplaceSellerCollection,
@@ -68,6 +70,16 @@ export function tancommerce(options: TanCommerceOptions = {}) {
   const marketplacePolicyCollections = new Set(
     definition.collections?.map(({ name }) => name) ?? [],
   );
+  if (
+    options.offlinePayments &&
+    (!hasCart ||
+      !definition.collections?.some(({ name }) => name === offlinePaymentSettingsCollection.name) ||
+      !definition.collections?.some(({ name }) => name === offlinePaymentReceiptCollection.name))
+  ) {
+    throw new Error(
+      "Offline payment operations require the checkout-enabled TanCommerce definition.",
+    );
+  }
   if (hasCart !== Boolean(options.resolveCartOwner)) {
     throw new Error(
       "Enable cart in the TanCommerce definition and provide resolveCartOwner together.",
@@ -138,6 +150,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         stripeMarketplace: options.stripeMarketplace,
         providerCheckout: options.providerCheckout,
         providerConnectionChecks: options.providerConnectionChecks,
+        offlinePayments: options.offlinePayments,
       },
       definition.collections?.some(({ name }) => name === taxRateCollection.name) ?? false,
     ),
@@ -563,6 +576,10 @@ export type {
   ProviderCheckoutRouteOptions,
   ProviderConnectionChecksConfig,
   OrderStatus,
+  OfflinePaymentMethod,
+  OfflinePaymentStaffAction,
+  OfflinePaymentStaffAuthorizationInput,
+  OfflinePaymentsConfig,
   PaymentStatus,
   ProductType,
   ProductTaxStatus,

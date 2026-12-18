@@ -31,6 +31,7 @@ export function createTancommerceRuntime(
     stripeMarketplace?: TanCommerceOptions["stripeMarketplace"];
     providerCheckout?: TanCommerceOptions["providerCheckout"];
     providerConnectionChecks?: TanCommerceOptions["providerConnectionChecks"];
+    offlinePayments?: TanCommerceOptions["offlinePayments"];
   },
   taxRates = false,
 ): CmsPluginRuntime {

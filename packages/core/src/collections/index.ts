@@ -1,5 +1,5 @@
 import { defineCollection } from "@tanstack/cms-core/definition";
-import type { FieldAccess } from "@tanstack/cms-core/definition";
+import type { Field, FieldAccess } from "@tanstack/cms-core/definition";
 import { safeExternalUrl } from "../external-product.ts";
 import { isValidCouponCode, normalizeCouponCode } from "../coupon-code.ts";
 import { isValidCouponBillingEmailPattern } from "../coupon-email.ts";
@@ -1489,6 +1489,113 @@ export const checkoutAttemptCollection = defineCollection({
   ],
 });
 
+const offlinePrivateAccess = {
+  read: [],
+  write: [],
+  create: [],
+  update: [],
+  publish: [],
+  delete: [],
+} as const;
+
+function offlinePrivateCollection(
+  name: string,
+  label: string,
+  titleField: string,
+  fields: Array<Field>,
+) {
+  return defineCollection({
+    name,
+    label,
+    titleField,
+    system: true,
+    access: offlinePrivateAccess,
+    hooks: {
+      preValidate({ doc }) {
+        if (doc.published || doc.publishAt) {
+          throw new Error(`${label} records must remain unpublished.`);
+        }
+      },
+    },
+    fields,
+  });
+}
+
+export const offlinePaymentSettingsCollection = offlinePrivateCollection(
+  "offline_payment_settings",
+  "Offline Payment Settings",
+  "method",
+  [
+    { name: "storeKey", label: "Store Key", type: "text", required: true, index: true },
+    {
+      name: "method",
+      label: "Method",
+      type: "select",
+      options: ["bank_transfer", "cheque", "cod"],
+      required: true,
+    },
+    { name: "enabled", label: "Enabled", type: "boolean", required: true, defaultValue: false },
+    { name: "title", label: "Customer Title", type: "text", required: true },
+    { name: "description", label: "Customer Description", type: "text", required: true },
+    { name: "instructions", label: "Customer Instructions", type: "text", required: true },
+    { name: "bankAccounts", label: "Bank Accounts", type: "json" },
+    {
+      name: "allowedShippingMethodIds",
+      label: "Allowed Shipping Methods",
+      type: "json",
+      defaultValue: [],
+    },
+    {
+      name: "allowVirtualOrders",
+      label: "Allow Virtual Cash on Delivery",
+      type: "boolean",
+      defaultValue: false,
+    },
+    {
+      name: "revision",
+      label: "Settings Revision",
+      type: "number",
+      required: true,
+      defaultValue: 0,
+    },
+  ],
+);
+
+export const offlinePaymentReceiptCollection = offlinePrivateCollection(
+  "offline_payment_receipt",
+  "Offline Payment Receipts",
+  "orderId",
+  [
+    { name: "orderId", label: "Order", type: "text", required: true, unique: true },
+    {
+      name: "checkoutAttemptId",
+      label: "Checkout Attempt",
+      type: "text",
+      required: true,
+      unique: true,
+    },
+    {
+      name: "method",
+      label: "Method",
+      type: "select",
+      options: ["bank_transfer", "cheque", "cod"],
+      required: true,
+    },
+    {
+      name: "outcome",
+      label: "Outcome",
+      type: "select",
+      options: ["cleared", "collected"],
+      required: true,
+    },
+    { name: "amount", label: "Amount (minor units)", type: "number", required: true },
+    { name: "currency", label: "Currency", type: "text", required: true },
+    { name: "actorId", label: "Recorded By", type: "text", required: true },
+    { name: "recordedAt", label: "Recorded At", type: "datetime", required: true },
+    { name: "requestId", label: "Request ID", type: "text", required: true, index: true },
+  ],
+);
+
 export const providerEventCollection = defineCollection({
   name: "provider_event",
   label: "Provider Events",
@@ -1855,6 +1962,8 @@ export const orderCollection = defineCollection({
     { name: "providerPaymentIdentity", label: "Provider Payment Identity", type: "json" },
     { name: "providerPaymentKey", label: "Provider Payment Key", type: "text", unique: true },
     { name: "marketplaceSettlementEventId", label: "Marketplace Settlement Event", type: "text" },
+    { name: "offlineStoreKey", label: "Offline Payment Store Key", type: "text" },
+    { name: "offlinePayment", label: "Offline Payment Snapshot", type: "json" },
     { name: "items", label: "Confirmed Items", type: "json", required: true },
     {
       name: "fulfillmentStatus",
@@ -1869,6 +1978,7 @@ export const orderCollection = defineCollection({
       type: "select",
       options: [
         "pending",
+        "on-hold",
         "processing",
         "paid",
         "fulfilled",
