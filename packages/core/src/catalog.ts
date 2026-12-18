@@ -13,6 +13,10 @@ import {
 import type { Money } from "./money.ts";
 import { safeExternalUrl } from "./external-product.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
+import {
+  loadStoreProductReviewsEnabled,
+  productReviewsEnabledFromDocument,
+} from "./review-settings.ts";
 
 export interface CatalogVariant {
   id: string;
@@ -29,6 +33,8 @@ export interface CatalogProduct {
   description: string;
   image: string | null;
   variants: Array<CatalogVariant>;
+  /** Omitted when enabled to preserve the default for older catalog clients. */
+  reviewsEnabled?: boolean;
   ratingSummary?: { averageRating: number; count: number };
   groupedChildren?: Array<{
     id: string;
@@ -231,6 +237,15 @@ export async function readCatalogProductReviews(
   if (!product) {
     return { items: [], total: 0, page, pageSize, pageCount: 0 };
   }
+  const productFields = await readProtectedCatalogFields(productCollection.name, [product]);
+  const protectedProduct = productFields.get(productId);
+  if (
+    !(await loadStoreProductReviewsEnabled()) ||
+    !protectedProduct ||
+    !productReviewsEnabledFromDocument(protectedProduct)
+  ) {
+    return { items: [], total: 0, page, pageSize, pageCount: 0 };
+  }
 
   const context = systemContext("Read only approved public product review content", {
     mode: "live",
@@ -348,9 +363,12 @@ async function readCatalogSelection(
         listPublished(productCollection.name),
         listPublished(productVariantCollection.name, true),
       ]);
+  const storeReviewsEnabled = options.includeRatings
+    ? await loadStoreProductReviewsEnabled()
+    : false;
   const needsRelations = selectedCategories || options.tagId !== undefined;
   const protectedProducts =
-    needsRelations || includeMenuOrder
+    needsRelations || includeMenuOrder || options.includeRatings
       ? products
       : products.filter(
           ({ doc }) => doc.productType === "external" || doc.productType === "grouped",
@@ -440,6 +458,13 @@ async function readCatalogSelection(
     }
     const variants = variantsByProduct.get(id);
     const protectedDoc = productLinks?.get(id);
+    const reviewsEnabled =
+      options.includeRatings &&
+      storeReviewsEnabled &&
+      protectedDoc !== undefined &&
+      productReviewsEnabledFromDocument(protectedDoc);
+    const reviewAvailability =
+      options.includeRatings && !reviewsEnabled ? { reviewsEnabled: false } : null;
     const categories = protectedDoc?.categories;
     if (
       selectedCategories &&
@@ -483,6 +508,7 @@ async function readCatalogSelection(
           description: typeof doc.description === "string" ? doc.description : "",
           image: typeof doc.image === "string" && doc.image ? doc.image : null,
           variants: [],
+          ...reviewAvailability,
           external: {
             url: safeExternalUrl(protectedDoc.externalUrl),
             label:
@@ -534,6 +560,7 @@ async function readCatalogSelection(
           description: typeof doc.description === "string" ? doc.description : "",
           image: typeof doc.image === "string" && doc.image ? doc.image : null,
           variants: [],
+          ...reviewAvailability,
           groupedChildren,
         },
       ];
@@ -546,6 +573,7 @@ async function readCatalogSelection(
             description: typeof doc.description === "string" ? doc.description : "",
             image: typeof doc.image === "string" && doc.image ? doc.image : null,
             variants,
+            ...reviewAvailability,
           },
         ]
       : [];
@@ -562,7 +590,9 @@ async function readCatalogSelection(
   }
   const selectedCatalog = options.search ? searchCatalog(catalog, options.search) : catalog;
   if (options.includeRatings && selectedCatalog.length > 0) {
-    await attachCatalogRatingSummaries(selectedCatalog);
+    await attachCatalogRatingSummaries(
+      selectedCatalog.filter((product) => product.reviewsEnabled !== false),
+    );
   }
   return {
     catalog: selectedCatalog,
@@ -661,8 +691,40 @@ async function attachCatalogRatingSummaries(products: Array<CatalogProduct>) {
   if (products.length === 0) {
     return;
   }
-  const summaries = await readCatalogRatingSummaries(products.map(({ id }) => id));
+  if (!(await loadStoreProductReviewsEnabled())) {
+    return;
+  }
+  const enabledProductIds = new Set<string>();
+  const context = systemContext("Resolve review availability for public catalog products", {
+    mode: "live",
+  });
+  for (let offset = 0; offset < products.length; offset += 32) {
+    let records: Array<ReadResult | null>;
+    try {
+      records = await Promise.all(
+        products
+          .slice(offset, offset + 32)
+          .map(({ id }) =>
+            getAs(context, { collection: productCollection.name, id, populate: false }),
+          ),
+      );
+    } catch {
+      return;
+    }
+    for (const record of records) {
+      if (record?.doc.published === true && productReviewsEnabledFromDocument(record.doc)) {
+        enabledProductIds.add(record.id);
+      }
+    }
+  }
+  if (enabledProductIds.size === 0) {
+    return;
+  }
+  const summaries = await readCatalogRatingSummaries([...enabledProductIds]);
   for (const product of products) {
+    if (!enabledProductIds.has(product.id)) {
+      continue;
+    }
     const summary = summaries.get(product.id);
     if (summary) {
       product.ratingSummary = summary;

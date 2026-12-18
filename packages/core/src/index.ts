@@ -29,6 +29,7 @@ import {
   checkoutAttemptCollection,
   offlinePaymentReceiptCollection,
   offlinePaymentSettingsCollection,
+  storeSettingsCollection,
   taxRateCollection,
   marketplacePolicyCollection,
   marketplaceSellerCollection,
@@ -154,6 +155,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         offlinePayments: options.offlinePayments,
       },
       definition.collections?.some(({ name }) => name === taxRateCollection.name) ?? false,
+      definition.collections?.some(({ name }) => name === storeSettingsCollection.name) ?? false,
     ),
   });
 }

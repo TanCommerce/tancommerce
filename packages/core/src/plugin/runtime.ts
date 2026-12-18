@@ -3,6 +3,7 @@ import type { CmsPluginRuntime } from "@tanstack/cms-core";
 import { deliverCustomerOrderNote } from "../order-notes.ts";
 import { createCartOps } from "../cart.ts";
 import { taxRateCsvOps } from "../tax-rate-csv-ops.ts";
+import { reviewSettingsOps } from "../review-settings-ops.ts";
 import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from "../types.ts";
 
 /**
@@ -36,6 +37,7 @@ export function createTancommerceRuntime(
     offlinePayments?: TanCommerceOptions["offlinePayments"];
   },
   taxRates = false,
+  reviewSettings = false,
 ): CmsPluginRuntime {
   const recovery = cart?.guestOrderRecovery;
   const customerOrderNotesEnabled = Boolean(cart?.orderAdministration);
@@ -44,6 +46,7 @@ export function createTancommerceRuntime(
       ...(cart
         ? createCartOps(cart.name, cart.resolveOwner, cart.checkout, cart.stripeCheckout, cart)
         : []),
+      ...(reviewSettings ? reviewSettingsOps() : []),
       ...(taxRates ? taxRateCsvOps() : []),
     ],
     eventHandlers: [

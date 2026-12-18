@@ -11,8 +11,12 @@ import {
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
-import { readCatalogProduct } from "../src/catalog.ts";
+import { browseCatalog, readCatalogProduct, readCatalogProductReviews } from "../src/catalog.ts";
 import { reviewCollection } from "../src/collections/index.ts";
+import {
+  STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
+  STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY,
+} from "../src/review-settings.ts";
 import {
   confirm,
   context,
@@ -80,6 +84,37 @@ async function createPaidOrder(token = owner) {
     },
   );
   return checkout.id;
+}
+
+async function addApprovedReview() {
+  await commitDocument(
+    reviewCollection.name,
+    "existing-approved-review",
+    {
+      product: "mug",
+      title: "A useful mug",
+      body: "It fits well.",
+      rating: 4,
+      status: "approved",
+      verifiedBuyer: true,
+      submittedAt: "2026-12-18T10:00:00.000Z",
+      published: true,
+    },
+    { ctx: context, expectedRevision: 0, expectedPendingVersion: 0 },
+  );
+}
+
+async function disableStoreProductReviews() {
+  await commitDocument(
+    "store_settings",
+    STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
+    {
+      key: STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY,
+      valueJson: "no",
+      published: false,
+    },
+    { ctx: context, expectedRevision: 0, expectedPendingVersion: 0 },
+  );
 }
 
 function submit(token: string | undefined, input: object = {}) {
@@ -263,6 +298,79 @@ it("denies shoppers without a matching paid purchase and requests without a shop
       collection: reviewCollection.name,
     }),
   ).resolves.toMatchObject({ items: [] });
+});
+
+it("disables review display, ratings, and submission when the store setting is off", async () => {
+  await createPaidOrder();
+  await addApprovedReview();
+  await disableStoreProductReviews();
+
+  const product = await readCatalogProduct("mug");
+  expect(product).toMatchObject({ reviewsEnabled: false });
+  expect(product).not.toHaveProperty("ratingSummary");
+  const catalog = await browseCatalog({ page: 1, pageSize: 12 });
+  expect(catalog.items.find(({ id }) => id === "mug")).not.toHaveProperty("ratingSummary");
+  await expect(readCatalogProductReviews("mug")).resolves.toMatchObject({
+    total: 0,
+    items: [],
+  });
+  expect((await submit(owner)).status).toBe(403);
+});
+
+it("uses the native product editor switch and keeps its field private from public CMS reads", async () => {
+  await createPaidOrder();
+  await addApprovedReview();
+  const productEditor = accessContext({
+    mode: "edit",
+    session: {
+      isAuthenticated: true,
+      isAdmin: false,
+      role: "editor",
+      user: { id: "product-editor" },
+      permissions: ["content.read", "content.write", "content.publish"],
+    },
+  });
+
+  const saved = await saveAs(productEditor, {
+    collection: "product",
+    id: "mug",
+    doc: { reviewsEnabled: false, published: true },
+    publish: true,
+  });
+  expect(saved.doc).toMatchObject({ reviewsEnabled: false, published: true });
+  const publicProduct = await getAs(publicContext(), {
+    collection: "product",
+    id: "mug",
+    populate: false,
+  });
+  expect(publicProduct?.doc).not.toHaveProperty("reviewsEnabled");
+  const product = await readCatalogProduct("mug");
+  expect(product).toMatchObject({ reviewsEnabled: false });
+  expect(product).not.toHaveProperty("ratingSummary");
+  const catalog = await browseCatalog({ page: 1, pageSize: 12 });
+  expect(catalog.items.find(({ id }) => id === "mug")).not.toHaveProperty("ratingSummary");
+  expect((await submit(owner)).status).toBe(403);
+});
+
+it("rejects invalid store review settings through the CMS write contract", async () => {
+  await expect(
+    commitDocument(
+      "store_settings",
+      STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
+      {
+        key: STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY,
+        valueJson: "sometimes",
+        published: false,
+      },
+      { ctx: context, expectedRevision: 0, expectedPendingVersion: 0 },
+    ),
+  ).rejects.toThrow();
+  expect(
+    await getAs(context, {
+      collection: "store_settings",
+      id: STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
+    }),
+  ).toBeNull();
 });
 
 it("requires settled orders and rejects fully refunded orders", async () => {

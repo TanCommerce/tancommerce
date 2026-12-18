@@ -71,6 +71,19 @@
   outline-offset: 2px;
 }
 
+.cms-commerce-admin input[type="checkbox"] {
+  width: 1rem;
+  min-height: 1rem;
+  padding: 0;
+  accent-color: var(--cms-admin-accent);
+}
+
+.cms-commerce-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .cms-commerce-admin button {
   min-height: 2.25rem;
   border: 1px solid var(--cms-admin-accent);

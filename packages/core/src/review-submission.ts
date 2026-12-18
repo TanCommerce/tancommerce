@@ -10,7 +10,13 @@ import {
   orderCollection,
   productCollection,
   reviewCollection,
+  storeSettingsCollection,
 } from "./collections/index.ts";
+import {
+  productReviewsEnabledFromDocument,
+  storeProductReviewsEnabledFromRecord,
+  STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
+} from "./review-settings.ts";
 
 const context = systemContext("record a review from a verified TanCommerce purchaser");
 const productIdsSchema = z.array(z.object({ productId: z.string().min(1) }).passthrough());
@@ -118,6 +124,16 @@ export async function submitProductReview(
   return storage.transaction(async (transaction) => {
     const product = await transaction.getDocument(productCollection.name, input.productId);
     if (!product || product.deletedAt || product.doc.published !== true) {
+      throw new CmsError("The verified purchase review could not be accepted.", "FORBIDDEN");
+    }
+    const storeReviewSetting = await transaction.getDocument(
+      storeSettingsCollection.name,
+      STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
+    );
+    if (
+      !storeProductReviewsEnabledFromRecord(storeReviewSetting) ||
+      !productReviewsEnabledFromDocument(product.doc)
+    ) {
       throw new CmsError("The verified purchase review could not be accepted.", "FORBIDDEN");
     }
     if (!(await hasVerifiedPurchase(transaction, shopperKey, input.productId))) {
