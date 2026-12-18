@@ -28,7 +28,10 @@ it("registers the catalog through the upstream definition and runtime APIs", () 
   expect(
     defineCms(definition, { blockTypes: [], plugins: [plugin] }).collections.product?.name,
   ).toBe("product");
-  expect(plugin.ops).toEqual([]);
+  expect(plugin.ops?.map(({ name }) => name) ?? []).toEqual([
+    "tancommerceGetProductReviewSettings",
+    "tancommerceSaveProductReviewSettings",
+  ]);
 });
 
 it("allows overriding the plugin id", () => {

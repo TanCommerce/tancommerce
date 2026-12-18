@@ -1,0 +1,92 @@
+import { getStorage } from "@tanstack/cms-core/server";
+import { expect, it, vi } from "vite-plus/test";
+import { storeSettingsCollection } from "../src/collections/index.ts";
+import {
+  STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
+  STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY,
+} from "../src/review-settings.ts";
+import { op, staff, viewer } from "./checkout-fixture.ts";
+
+it("saves the private store-wide review setting with a revision check", async () => {
+  const initialResponse = await op("tancommerceGetProductReviewSettings", { token: staff });
+  expect(initialResponse.status).toBe(200);
+  expect(await initialResponse.json()).toEqual({ result: { enabled: true, revision: 0 } });
+
+  const saveResponse = await op("tancommerceSaveProductReviewSettings", {
+    token: staff,
+    method: "POST",
+    input: { enabled: false, expectedRevision: 0 },
+  });
+  expect(saveResponse.status, await saveResponse.clone().text()).toBe(200);
+  expect(await saveResponse.json()).toEqual({ result: { enabled: false, revision: 1 } });
+
+  const record = await (
+    await getStorage()
+  ).getDocument(storeSettingsCollection.name, STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID);
+  expect(record?.doc).toMatchObject({
+    key: STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY,
+    valueJson: "no",
+    published: false,
+  });
+
+  const staleResponse = await op("tancommerceSaveProductReviewSettings", {
+    token: staff,
+    method: "POST",
+    input: { enabled: true, expectedRevision: 0 },
+  });
+  expect(staleResponse.status).toBe(409);
+
+  const currentResponse = await op("tancommerceGetProductReviewSettings", { token: staff });
+  expect(await currentResponse.json()).toEqual({ result: { enabled: false, revision: 1 } });
+});
+
+it("denies unauthenticated and non-staff review setting access", async () => {
+  const anonymous = await op("tancommerceGetProductReviewSettings");
+  expect(anonymous.status).toBe(403);
+
+  const anonymousSave = await op("tancommerceSaveProductReviewSettings", {
+    method: "POST",
+    input: { enabled: false, expectedRevision: 0 },
+  });
+  expect(anonymousSave.status).toBe(403);
+
+  const readOnly = await op("tancommerceGetProductReviewSettings", { token: viewer });
+  expect(readOnly.status).toBe(403);
+
+  const deniedSave = await op("tancommerceSaveProductReviewSettings", {
+    token: viewer,
+    method: "POST",
+    input: { enabled: false, expectedRevision: 0 },
+  });
+  expect(deniedSave.status).toBe(403);
+});
+
+it("rejects batch and composite storage before saving review settings", async () => {
+  const storage = await getStorage();
+  const original = Object.getOwnPropertyDescriptor(storage, "transactionMode");
+  const transaction = vi.spyOn(storage, "transaction");
+
+  try {
+    for (const transactionMode of ["batch", "composite"] as const) {
+      Object.defineProperty(storage, "transactionMode", {
+        configurable: true,
+        value: transactionMode,
+      });
+      const response = await op("tancommerceSaveProductReviewSettings", {
+        token: staff,
+        method: "POST",
+        input: { enabled: false, expectedRevision: 0 },
+      });
+      expect(response.status).toBeGreaterThanOrEqual(400);
+      expect(await response.json()).toMatchObject({ error: { code: "NOT_CONFIGURED" } });
+      expect(transaction).not.toHaveBeenCalled();
+    }
+  } finally {
+    transaction.mockRestore();
+    if (original) {
+      Object.defineProperty(storage, "transactionMode", original);
+    } else {
+      Reflect.deleteProperty(storage, "transactionMode");
+    }
+  }
+});

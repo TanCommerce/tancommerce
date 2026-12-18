@@ -45,7 +45,7 @@ export class CheckoutRequestError extends Error {
 
 export async function checkoutCommand<T>(
   name: string,
-  input: Record<string, string | number>,
+  input: Record<string, string | number | boolean>,
   result: z.ZodType<T>,
 ): Promise<T> {
   const response = await fetch("/api/cms/v1/ops/" + name, {
