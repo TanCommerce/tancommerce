@@ -214,7 +214,7 @@ it("shows only the verified seller's lines and allocation, and denies seller or 
     },
   };
   const own = await getOrder.run({ orderId: checkoutId, sellerId: "a" }, ctx);
-  expect(own).toEqual({
+  expect(own).toStrictEqual({
     orderId: checkoutId,
     marketplaceId: "market-a",
     sellerId: "a",
@@ -224,9 +224,6 @@ it("shows only the verified seller's lines and allocation, and denies seller or 
     transfer: { status: "no_recorded_transfer" },
     lines: [{ lineId: "sand", quantity: 1, unitAmount: 2300, commission: 690, sellerShare: 1610 }],
   });
-  expect(JSON.stringify(own)).not.toContain("slate");
-  expect(JSON.stringify(own)).not.toContain("acct_seller");
-  expect(JSON.stringify(own)).not.toContain("4600");
   expect(await listOrders.run({ sellerId: "a" }, ctx)).toEqual({
     items: [own],
     nextCursor: "seller-bound-cursor",
