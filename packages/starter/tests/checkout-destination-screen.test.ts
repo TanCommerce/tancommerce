@@ -36,6 +36,7 @@ function checkoutReview(checkoutDestinationInputEnabled: boolean) {
     currency: "USD",
     subtotal: 2300,
     payableAmount: 2300,
+    shippingRequired: true,
     items: [
       {
         variantId: "sand",
@@ -123,6 +124,13 @@ it("omits the destination fields unless the host enables them", async () => {
   await renderCheckout(false);
   expect(screen.queryByRole("heading", { name: "Checkout destination" })).toBeNull();
   expect(screen.queryByLabelText("Country code")).toBeNull();
+});
+
+it("omits the shipping summary for a virtual-only checkout", async () => {
+  await renderCheckout(true, { ...checkoutReview(true), shippingRequired: false });
+
+  expect(screen.getByText("Subtotal")).toBeTruthy();
+  expect(screen.queryByText("Shipping")).toBeNull();
 });
 
 it("hides unverified converted prices and blocks payment when the breakdown is unavailable", async () => {

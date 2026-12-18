@@ -268,6 +268,15 @@ export const productCollection = defineCollection({
       defaultValue: "simple",
     },
     {
+      name: "virtual",
+      label: "Virtual",
+      description: "A virtual product is not shipped. Variable products set this per variant.",
+      type: "boolean",
+      defaultValue: false,
+      showWhen: { field: "productType", equals: "simple" },
+      access: staffOnlyFieldAccess,
+    },
+    {
       name: "taxStatus",
       label: "Tax status",
       type: "select",
@@ -357,6 +366,15 @@ export const productVariantCollection = defineCollection({
           return "Select a product before publishing the variant.";
         }
       },
+    },
+    {
+      name: "virtual",
+      label: "Virtual",
+      description:
+        "When enabled, this variant is not shipped. Set it per variation for variable products.",
+      type: "boolean",
+      defaultValue: false,
+      access: variantFieldAccess,
     },
     {
       name: "priceCents",

@@ -263,7 +263,13 @@ export function createCmsCheckoutTaxResolver(
         return null;
       }
     }
-    const shipping = await options.resolveShippingAmount(input, storage);
+    const hasShippableItems = input.items.some((item) => item.requiresShipping !== false);
+    const shippingInput = hasShippableItems
+      ? { ...input, items: input.items.filter((item) => item.requiresShipping !== false) }
+      : undefined;
+    const shipping = shippingInput
+      ? await options.resolveShippingAmount(shippingInput, storage)
+      : 0;
     if (shipping === null) {
       return null;
     }

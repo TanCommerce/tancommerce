@@ -883,6 +883,7 @@ it("quotes current catalog prices for the verified shopper without changing thei
       subtotal: 8500,
       adjustments: noAdjustments,
       payableAmount: 8500,
+      shippingRequired: true,
       priceChanges: [
         {
           variantId: "sand",
