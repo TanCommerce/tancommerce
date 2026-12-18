@@ -43,6 +43,8 @@ With the workspace external-product API, staff can publish an item that links to
 
 With a workspace core that supports grouped products, staff can choose **Grouped** and order simple child products in the CMS relation field. The storefront shows only published eligible children in that order, with each child's own variants and server-priced cart action. The parent has no purchase action, and a group with no eligible children explains that none are available. Removing and reselecting a child is the supported reordering workflow until a CMS drag-to-reorder control is verified. A compatible core/starter release and production-host verification remain outstanding.
 
+With a workspace core that supports catalog visibility, staff can choose Shop and search, Shop only, Search only, or Direct link only in the native product collection editor. Shop browsing and non-empty search use the corresponding published modes. A hidden published product remains available by direct product URL, while an unpublished product remains inaccessible. Password-protected and private WordPress product visibility are not supported.
+
 ## Staff access and recovery
 
 The starter uses local demo staff auth in development. Provide real staff authentication before hosting it for editors. CMS admins can open **Checkout recovery** in the admin to review recorded payment events and retry failed settlement or stock allocation.

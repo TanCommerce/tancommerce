@@ -83,7 +83,13 @@ const matching = await readCatalog({ search: "mug" });
 const product = await readCatalogProduct("product-id");
 ```
 
-`readCatalogProduct` returns one visible product or `null`, including visible grouped children and their variants. It uses CMS public reads and limits variant queries to those products. Catalog browsing, search, and filtering still load and process the visible catalog in memory. Choose where and how often to query based on the size of your store.
+`readCatalogProduct` returns one published product or `null`, including published grouped children and their variants. It uses CMS public reads and limits variant queries to those products. Catalog browsing, search, and filtering still load and process the visible catalog in memory. Choose where and how often to query based on the size of your store.
+
+### Product catalog visibility
+
+In the CMS product editor, staff can set **Catalog visibility** to Shop and search, Shop only, Search only, or Direct link only. `readCatalog()` returns `visible` and `catalog` products. A non-empty search query returns `visible` and `search` products. Hidden products are omitted from both results and remain available through `readCatalogProduct(id)` when published. Direct lookup still returns `null` for unpublished products. Existing products without this field keep the `visible` default, and an invalid stored value is omitted from storefront results. The value is public product metadata and only staff can change it through the product collection.
+
+This follows the four catalog modes in the WooCommerce 11.3.2 [`WC_Product` source](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/abstracts/abstract-wc-product.php) and the current [product editor guidance](https://woocommerce.com/document/managing-products/product-editor-settings/), checked on 2026-12-18. TanStack CMS renders the field from the native collection schema. Password-protected and private WordPress product visibility are not implemented by this field.
 
 ### Regular and sale prices
 
