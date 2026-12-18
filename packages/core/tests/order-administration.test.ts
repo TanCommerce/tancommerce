@@ -6,6 +6,7 @@ import { orderAdministrationOps } from "../src/order-administration-ops.ts";
 import { context } from "./checkout-fixture.ts";
 
 type OrderOverrides = Partial<{
+  checkoutAttemptId: string;
   orderNumber: string;
   customerEmail: string;
   amount: number;
@@ -56,6 +57,42 @@ const order = (id: string, overrides: OrderOverrides = {}) =>
     { ctx: context },
   );
 
+type CheckoutAttemptOverrides = Partial<{
+  paymentStatus: "pending" | "paid" | "failed" | "expired" | "no_payment_required";
+  reservationState: "held" | "released" | "consumed";
+  marketplaceEnabled: boolean;
+  subtotal: number;
+  payableAmount: number;
+  variantId: string;
+  quantity: number;
+}>;
+
+const checkoutAttempt = (id: string, overrides: CheckoutAttemptOverrides = {}) =>
+  commitDocument(
+    "checkout_attempt",
+    id,
+    {
+      cartKey: "cart:shopper",
+      expiresAt: Date.now() + 60_000,
+      variantIds: [overrides.variantId ?? "mug-blue"],
+      quote: {
+        version: "a".repeat(64),
+        currency: "USD",
+        subtotal: overrides.subtotal ?? 4600,
+        payableAmount: overrides.payableAmount ?? 4600,
+        items: [
+          { variantId: overrides.variantId ?? "mug-blue", quantity: overrides.quantity ?? 2 },
+        ],
+      },
+      paymentStatus: "paid",
+      reservationState: "consumed",
+      completedEffects: ["payment", "order", "reservation"],
+      published: false,
+      ...overrides,
+    },
+    { ctx: context },
+  );
+
 function staffContext(): CmsOpContext {
   return {
     actor: "api",
@@ -71,7 +108,7 @@ function staffContext(): CmsOpContext {
   };
 }
 
-it("registers read-only staff order operations only when host authorization is configured", () => {
+it("registers staff order operations only when host authorization is configured", () => {
   const absent = operationNames(createCartOps("tancommerce", () => null, true));
   const configured = operationNames(
     createCartOps("tancommerce", () => null, true, undefined, {
@@ -84,8 +121,10 @@ it("registers read-only staff order operations only when host authorization is c
 
   expect(absent).not.toContain("tancommerceListAdminOrders");
   expect(absent).not.toContain("tancommerceGetAdminOrder");
+  expect(absent).not.toContain("tancommerceMarkAdminOrderFulfilled");
   expect(configured).toContain("tancommerceListAdminOrders");
   expect(configured).toContain("tancommerceGetAdminOrder");
+  expect(configured).toContain("tancommerceMarkAdminOrderFulfilled");
 });
 
 it("lists only host-authorized orders with a redacted overview and validated filters", async () => {
@@ -233,5 +272,169 @@ it("lists valid zero-total orders without inventing a provider payment", async (
       },
     ],
     nextCursor: null,
+  });
+});
+
+it("lets authorized staff complete a paid single-store order exactly once", async () => {
+  await order("order-complete", { checkoutAttemptId: "order-complete" });
+  await checkoutAttempt("order-complete");
+  const operations = orderAdministrationOps({
+    authorize: async ({ orderId }) => orderId === "order-complete",
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  });
+  const markFulfilled = operations[2];
+
+  const staff = staffContext();
+  staff.session.permissions.push("content.publish");
+  await expect(markFulfilled.run({ orderId: "order-complete" }, staff)).resolves.toEqual({
+    status: "fulfilled",
+  });
+  await expect(markFulfilled.run({ orderId: "order-complete" }, staff)).resolves.toEqual({
+    status: "already_fulfilled",
+  });
+
+  const [, read] = operations;
+  await expect(read.run({ orderId: "order-complete" }, staff)).resolves.toMatchObject({
+    status: "fulfilled",
+    paymentStatus: "paid",
+  });
+});
+
+it("lets authorized staff complete an eligible no-payment-required order", async () => {
+  await order("order-complete-free", {
+    checkoutAttemptId: "order-complete-free",
+    amount: 0,
+    status: "processing",
+    paymentStatus: "no_payment_required",
+    items: [{ variantId: "free-sample", quantity: 1, unitAmount: 0 }],
+  });
+  await checkoutAttempt("order-complete-free", {
+    paymentStatus: "no_payment_required",
+    subtotal: 0,
+    payableAmount: 0,
+    variantId: "free-sample",
+    quantity: 1,
+  });
+  const operations = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  });
+  const staff = staffContext();
+  staff.session.permissions.push("content.publish");
+
+  await expect(operations[2].run({ orderId: "order-complete-free" }, staff)).resolves.toEqual({
+    status: "fulfilled",
+  });
+});
+
+it("serializes concurrent duplicate fulfillment requests", async () => {
+  await order("order-complete-race", { checkoutAttemptId: "order-complete-race" });
+  await checkoutAttempt("order-complete-race");
+  const operations = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  });
+  const staff = staffContext();
+  staff.session.permissions.push("content.publish");
+
+  const outcomes = await Promise.all([
+    operations[2].run({ orderId: "order-complete-race" }, staff),
+    operations[2].run({ orderId: "order-complete-race" }, staff),
+  ]);
+
+  expect(outcomes.map(({ status }) => status).sort()).toEqual(["already_fulfilled", "fulfilled"]);
+  await expect(operations[1].run({ orderId: "order-complete-race" }, staff)).resolves.toMatchObject(
+    { status: "fulfilled", paymentStatus: "paid" },
+  );
+});
+
+it("requires the CMS publish permission before staff can complete an order", async () => {
+  await order("order-no-publish", { checkoutAttemptId: "order-no-publish" });
+  await checkoutAttempt("order-no-publish");
+  const operations = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  });
+  const staff = staffContext();
+
+  await expect(operations[2].run({ orderId: "order-no-publish" }, staff)).rejects.toThrow(
+    "publish permission",
+  );
+  await expect(operations[1].run({ orderId: "order-no-publish" }, staff)).resolves.toMatchObject({
+    status: "processing",
+  });
+});
+
+it("hides orders outside the host grant when staff requests fulfillment", async () => {
+  await order("order-hidden-completion", { checkoutAttemptId: "order-hidden-completion" });
+  await checkoutAttempt("order-hidden-completion");
+  const operations = orderAdministrationOps({
+    authorize: async () => false,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  });
+  const staff = staffContext();
+  staff.session.permissions.push("content.publish");
+
+  await expect(operations[2].run({ orderId: "order-hidden-completion" }, staff)).rejects.toThrow(
+    "not found",
+  );
+});
+
+it("rejects unpaid or marketplace orders from the single-store completion operation", async () => {
+  await order("order-unpaid", {
+    checkoutAttemptId: "order-unpaid",
+    status: "on-hold",
+    paymentStatus: "unpaid",
+  });
+  await checkoutAttempt("order-unpaid", {
+    paymentStatus: "pending",
+    reservationState: "held",
+  });
+  await order("order-marketplace", { checkoutAttemptId: "order-marketplace" });
+  await checkoutAttempt("order-marketplace", { marketplaceEnabled: true });
+  await order("order-exception", {
+    checkoutAttemptId: "order-exception",
+    fulfillmentStatus: "exception",
+  });
+  await checkoutAttempt("order-exception");
+  await order("order-refunded", {
+    checkoutAttemptId: "order-refunded",
+    status: "refunded",
+    paymentStatus: "refunded",
+  });
+  await checkoutAttempt("order-refunded");
+  await order("order-cancelled", {
+    checkoutAttemptId: "order-cancelled",
+    status: "cancelled",
+  });
+  await checkoutAttempt("order-cancelled");
+  const operations = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  });
+  const staff = staffContext();
+  staff.session.permissions.push("content.publish");
+
+  await expect(operations[2].run({ orderId: "order-unpaid" }, staff)).rejects.toThrow(
+    "not eligible",
+  );
+  await expect(operations[2].run({ orderId: "order-marketplace" }, staff)).rejects.toThrow(
+    "seller workflow",
+  );
+  await expect(operations[2].run({ orderId: "order-exception" }, staff)).rejects.toThrow(
+    "not eligible",
+  );
+  await expect(operations[2].run({ orderId: "order-refunded" }, staff)).rejects.toThrow(
+    "not eligible",
+  );
+  await expect(operations[2].run({ orderId: "order-cancelled" }, staff)).rejects.toThrow(
+    "not eligible",
+  );
+  await expect(operations[1].run({ orderId: "order-unpaid" }, staff)).resolves.toMatchObject({
+    status: "on-hold",
+    paymentStatus: "unpaid",
+  });
+  await expect(operations[1].run({ orderId: "order-marketplace" }, staff)).resolves.toMatchObject({
+    status: "processing",
   });
 });

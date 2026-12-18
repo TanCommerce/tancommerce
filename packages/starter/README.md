@@ -58,11 +58,13 @@ content.
 Staff with `content.read` can open **Orders** at `/admin/orders` in the single-store starter. The
 screen uses the CMS `AdminShell`, theme tokens, and storage query API. Order collections remain
 private to generic CMS reads. The starter's server adapter lists orders only for authorized CMS
-staff and rechecks the grant inside each order read transaction. Multi-tenant hosts must pass an
-`orderAdministration` option to `createStorefrontCms` whose list callback filters IDs by tenant and
-whose authorization callback rechecks that tenant grant in the supplied transaction. The overview
-omits customer email and provider identifiers. Authorized detail includes the customer email and
-line items.
+staff and rechecks the grant inside each order read transaction. Staff with `content.publish` can
+mark a paid, stock-ready single-store order fulfilled. The server rechecks payment state and the
+host order grant in the same storage transaction. Unpaid, refunded, unresolved, and marketplace
+orders cannot use this action. Multi-tenant hosts must pass an `orderAdministration` option to
+`createStorefrontCms` whose list callback filters IDs by tenant and whose authorization callback
+rechecks that tenant grant in the supplied transaction. The overview omits customer email and
+provider identifiers. Authorized detail includes the customer email and line items.
 
 Shoppers can open **Your orders** at `/account/orders`. The page lists and inspects only orders
 linked to the active host-resolved shopper identity, and its response omits customer email and

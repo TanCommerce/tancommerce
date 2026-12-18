@@ -589,7 +589,7 @@ export type MarketplaceSellerViewConfig = {
   }) => boolean | Promise<boolean>;
 };
 
-/** Host-scoped, read-only order administration. The host owns tenant filtering and staff grants. */
+/** Host-scoped order administration. The host owns tenant filtering and per-order staff grants. */
 export type OrderAdministrationConfig = {
   /** Return only order IDs in the current staff member's authorized tenant and filter scope. */
   listAuthorizedOrders: (input: {
@@ -600,7 +600,7 @@ export type OrderAdministrationConfig = {
     status?: OrderStatus;
     search?: string;
   }) => Promise<{ orderIds: Array<string>; nextCursor: string | null }>;
-  /** Recheck each selected order's host grant within the order read transaction. */
+  /** Recheck the selected order's host grant within its read or completion transaction. */
   authorize: (input: {
     session: CmsSession;
     request: Request;

@@ -1,6 +1,6 @@
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
 import { createCmsClient, CmsApiError } from "@tanstack/cms-client";
-import { getAs, listAs } from "@tanstack/cms-core/server";
+import { commitDocument, getAs, listAs } from "@tanstack/cms-core/server";
 import { expect, expectTypeOf, it } from "vite-plus/test";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -10,6 +10,7 @@ import {
   origin,
   owner,
   otherShopper,
+  viewer,
   editor,
   staff,
   setItem,
@@ -70,6 +71,7 @@ const cases = [
   ["tancommerceGetCheckoutStatus", "GET", { checkoutId: "checkout-" + "a".repeat(64) }],
   ["tancommerceListMyOrders", "GET", {}],
   ["tancommerceGetMyOrder", "GET", { orderId: "checkout-" + "a".repeat(64) }],
+  ["tancommerceMarkAdminOrderFulfilled", "POST", { orderId: "order-missing" }],
   ["tancommerceCancelCheckout", "POST", { checkoutId: "checkout-" + "a".repeat(64) }],
   ["tancommerceListCheckoutRecovery", "GET", { kind: "payment" }],
   ["tancommerceRetryPaymentConfirmation", "POST", { confirmationId: "missing" }],
@@ -122,6 +124,45 @@ async function clientResult(operation: string, input: OperationInput, token?: st
     }
     return { error: { code: error.code, message: error.message, details: error.details } };
   }
+}
+
+async function seedFulfillableOrder(orderId: string) {
+  await commitDocument(
+    "order",
+    orderId,
+    {
+      orderNumber: `TC-${orderId}`,
+      checkoutAttemptId: orderId,
+      amount: 4600,
+      currency: "USD",
+      items: [{ variantId: "sand", quantity: 1, unitAmount: 4600 }],
+      status: "paid",
+      paymentStatus: "paid",
+      fulfillmentStatus: "ready",
+      published: false,
+    },
+    { ctx: context },
+  );
+  await commitDocument(
+    "checkout_attempt",
+    orderId,
+    {
+      cartKey: `cart:${orderId}`,
+      expiresAt: Date.now() + 60_000,
+      variantIds: ["sand"],
+      quote: {
+        version: "a".repeat(64),
+        currency: "USD",
+        subtotal: 4600,
+        payableAmount: 4600,
+        items: [{ variantId: "sand", quantity: 1 }],
+      },
+      paymentStatus: "paid",
+      reservationState: "consumed",
+      published: false,
+    },
+    { ctx: context },
+  );
 }
 
 it("matches validation and anonymous authorization for all checkout operations", async () => {
@@ -178,6 +219,42 @@ it("matches invalid inputs for authenticated shoppers and staff", async () => {
     expect((await listAs(context, { collection })).items).toHaveLength(0);
   }
 }, 20_000);
+
+it("completes eligible orders through HTTP and the typed CMS client", async () => {
+  const httpOrderId = "order-http-complete";
+  const clientOrderId = "order-client-complete";
+  await seedFulfillableOrder(httpOrderId);
+  await seedFulfillableOrder(clientOrderId);
+
+  expect(
+    await result("tancommerceMarkAdminOrderFulfilled", "POST", { orderId: httpOrderId }, staff),
+  ).toEqual({ result: { status: "fulfilled" } });
+  expect(
+    await clientResult("tancommerceMarkAdminOrderFulfilled", { orderId: clientOrderId }, staff),
+  ).toEqual({ result: { status: "fulfilled" } });
+
+  expect(
+    await clientResult("tancommerceMarkAdminOrderFulfilled", { orderId: httpOrderId }, staff),
+  ).toEqual({ result: { status: "already_fulfilled" } });
+  expect(
+    await result("tancommerceMarkAdminOrderFulfilled", "POST", { orderId: clientOrderId }, staff),
+  ).toEqual({ result: { status: "already_fulfilled" } });
+  expect(
+    await result("tancommerceGetAdminOrder", "GET", { orderId: httpOrderId }, staff),
+  ).toMatchObject({ result: { status: "fulfilled", paymentStatus: "paid" } });
+  expect(
+    await clientResult("tancommerceGetAdminOrder", { orderId: clientOrderId }, staff),
+  ).toMatchObject({ result: { status: "fulfilled", paymentStatus: "paid" } });
+});
+
+it("denies order completion to a read-only CMS viewer over both transports", async () => {
+  const input = { orderId: "order-missing" };
+  const direct = await result("tancommerceMarkAdminOrderFulfilled", "POST", input, viewer);
+  expect(direct).toMatchObject({
+    error: { code: "FORBIDDEN", message: "Order completion requires the CMS publish permission." },
+  });
+  expect(await clientResult("tancommerceMarkAdminOrderFulfilled", input, viewer)).toEqual(direct);
+});
 
 it("matches idempotent cart writes and confirmation across transports", async () => {
   const input = { variantId: "sand", quantity: 1 };
