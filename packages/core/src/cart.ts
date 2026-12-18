@@ -17,6 +17,7 @@ import { providerConnectionOps } from "./provider-connection-ops.ts";
 import { marketplacePolicyOps } from "./marketplace-policy-ops.ts";
 import { marketplaceAuditOps } from "./marketplace-audit.ts";
 import { offlinePaymentOps } from "./offline-payment-ops.ts";
+import { shopperOrderHistoryOps } from "./shopper-order-history-ops.ts";
 
 function requireShopperActor(actor: string, session: CmsSession) {
   if (!["api", "human"].includes(actor) || session.agent || session.scope?.apiKeyId) {
@@ -285,6 +286,7 @@ export function createCartOps(
               return getCheckoutStatus(name, checkoutId, owner, staff);
             },
           }),
+          ...shopperOrderHistoryOps(name, resolveOwner),
           defineOp({
             name: "tancommerceCancelCheckout",
             method: "POST",

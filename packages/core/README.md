@@ -69,6 +69,19 @@ export const cms = defineCms(definition, {
 
 This registers the catalog. To use carts and checkout, create the definition with `createTancommerceDefinition({ cart: true })` and configure the runtime with a server-side `resolveCartOwner` that returns the shopper identity from trusted host session data.
 
+### Shopper order history
+
+With carts and checkout enabled, the host can call `tancommerceListMyOrders` and
+`tancommerceGetMyOrder` to list and inspect orders for the current `resolveCartOwner` identity.
+Both operations require a shopper request and derive the private cart key on the server. Listing
+and detail reads join the private checkout attempt and order in one storage transaction. A foreign
+or missing order returns the same not-found outcome. Responses include order status, payment and
+fulfillment state, totals, and confirmed line snapshots, while omitting customer email and payment
+provider identifiers. The host must resolve a stable identity across checkout and later order
+reads. Login, cross-device identity, account profiles, address management, and downloadable
+entitlements remain host or later milestone work. Staff access uses the separate
+`orderAdministration` authorization contract.
+
 Product and tax-rate class fields store canonical class slugs, and variants inherit their product's tax profile. Staff can use the `tancommerce/admin` input through TanStack CMS's renderer extension point. The host must load published `tax_class` slugs through its authenticated CMS API and pass the renderer module to `createRoutes`. The picker uses `--cms-admin-*` tokens, pages through published classes, shows query failures, and preserves a saved slug that is no longer selectable. Checkout rejects unknown and draft class slugs. `loadTaxClassRegistry` distinguishes active classes from soft-deleted classes that saved products still reference. The starter tax resolver and `calculateCheckoutTax` can treat those removed classes as having no class-specific rates when custom resolvers pass both sets. TanStack CMS keeps deleted classes and rates recoverable, so restoring a class reactivates those rates. Permanent deletion removes this history, and a saved reference then becomes unknown. This retention behavior differs from WooCommerce's destructive class removal. The starter's [renderer implementation](../starter/src/cms.renderers.tsx) and [route configuration](../starter/vite.config.ts) show the host integration using the CMS revision pinned by this package. See the [collections and fields guide](https://github.com/TanStack/cms/blob/main/docs/schema/collections-and-fields.md) and WooCommerce [product tax class guidance](https://woocommerce.com/document/managing-products/product-editor-settings/).
 
 ## Read the catalog
