@@ -499,6 +499,58 @@ it("inherits the configured shipping class order and excludes non-shipping rates
   expect(result.taxAmount).toBe(200);
 });
 
+it("prefers the standard shipping tax class when the cart includes a standard-rate product", () => {
+  const result = calculateCheckoutTax({
+    items: [
+      { variantId: "standard-item", lineSubtotal: 1000, taxStatus: "taxable", taxClass: "" },
+      {
+        variantId: "reduced-item",
+        lineSubtotal: 1000,
+        taxStatus: "taxable",
+        taxClass: "reduced",
+      },
+      {
+        variantId: "higher-additional-item",
+        lineSubtotal: 1000,
+        taxStatus: "taxable",
+        taxClass: "luxury",
+      },
+    ],
+    taxClassSlugs: ["reduced", "luxury"],
+    rates: [
+      { id: "standard-shipping", country: "GB", priority: 1, rateBps: 1000, shipping: true },
+      {
+        id: "reduced-shipping",
+        country: "GB",
+        priority: 1,
+        rateBps: 500,
+        taxClass: "reduced",
+        shipping: true,
+      },
+      {
+        id: "luxury-shipping",
+        country: "GB",
+        priority: 1,
+        rateBps: 2000,
+        taxClass: "luxury",
+        shipping: true,
+      },
+    ],
+    destination: { country: "GB" },
+    priceBasis: "exclusive",
+    shipping: { amount: 1000, taxClass: { mode: "inherit", classOrder: ["luxury", "reduced"] } },
+  });
+
+  expect(result.shipping).toEqual({
+    taxClass: "",
+    amount: 1000,
+    netAmount: 1000,
+    taxes: [{ rateId: "standard-shipping", amount: 100 }],
+    taxAmount: 100,
+    grossAmount: 1100,
+  });
+});
+
 it("rejects a coupon line discount that exceeds its current server subtotal", () => {
   expect(() =>
     calculateCheckoutTax({
