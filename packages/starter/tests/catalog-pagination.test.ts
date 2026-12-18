@@ -68,6 +68,42 @@ it("submits ordering with search and resets pagination", () => {
   expect(data.has("page")).toBe(false);
 });
 
+it("offers low-to-high and high-to-low price ordering to shoppers", () => {
+  render(
+    createElement(CatalogSearch, {
+      search: "mug",
+      category: "cups",
+      categories: [{ id: "cups", name: "Cups" }],
+      order: "price-desc",
+      orderingAvailable: true,
+    }),
+  );
+  const select = screen.getByRole<HTMLSelectElement>("combobox", { name: "Sort products" });
+  expect(screen.getByRole("option", { name: "Price: low to high" })).toBeTruthy();
+  expect(screen.getByRole("option", { name: "Price: high to low" })).toBeTruthy();
+  expect(select.value).toBe("price-desc");
+  fireEvent.change(select, { target: { value: "price-asc" } });
+  expect(new FormData(screen.getByRole<HTMLFormElement>("search")).get("order")).toBe("price-asc");
+  expect(screen.getByRole("link", { name: "Clear search" }).getAttribute("href")).toBe(
+    "/?category=cups&order=price-desc#shop",
+  );
+});
+
+it("preserves price ordering across pagination links", () => {
+  render(
+    createElement(CatalogPagination, {
+      page: 1,
+      pageCount: 2,
+      q: "mug",
+      category: "cups",
+      order: "price-desc",
+    }),
+  );
+  expect(screen.getByRole("link", { name: "Next page" }).getAttribute("href")).toBe(
+    "/?q=mug&category=cups&order=price-desc&page=2#shop",
+  );
+});
+
 it("retains a tag in pagination and search controls while resetting the page on submit", () => {
   render(
     createElement(CatalogPagination, {

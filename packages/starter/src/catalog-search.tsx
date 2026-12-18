@@ -25,13 +25,13 @@ export function CatalogSearch({
   categories?: Array<{ id: string; name: string }>;
   tag?: string;
   tags?: Array<{ id: string; name: string }>;
-  order?: "title-asc" | "title-desc";
+  order?: "title-asc" | "title-desc" | "price-asc" | "price-desc";
   orderingAvailable?: boolean;
 }) {
   const query = [
     category && `category=${encodeURIComponent(category)}`,
     tag && `tag=${encodeURIComponent(tag)}`,
-    order === "title-desc" && `order=${order}`,
+    order !== "title-asc" && order && `order=${order}`,
   ]
     .filter(Boolean)
     .join("&");
@@ -78,6 +78,8 @@ export function CatalogSearch({
           <select id="catalog-order" name="order" defaultValue={order}>
             <option value="title-asc">Name: A to Z</option>
             <option value="title-desc">Name: Z to A</option>
+            <option value="price-asc">Price: low to high</option>
+            <option value="price-desc">Price: high to low</option>
           </select>{" "}
         </>
       )}
