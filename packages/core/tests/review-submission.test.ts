@@ -117,12 +117,59 @@ async function disableStoreProductReviews() {
   );
 }
 
-function submit(token: string | undefined, input: object = {}) {
+type ReviewSubmissionInput = {
+  productId?: string;
+  rating?: number;
+  title?: string;
+  body?: string;
+  status?: string;
+  published?: boolean;
+  verifiedBuyer?: boolean;
+};
+
+function submit(token: string | undefined, input: ReviewSubmissionInput = {}) {
+  const reviewInput: ReviewSubmissionInput = {
+    productId: "mug",
+    rating: 5,
+    title: "Worth the wait",
+    body: "Fits well.",
+    ...input,
+  };
+  if (Object.hasOwn(input, "rating") && input.rating === undefined) {
+    delete reviewInput.rating;
+  }
   return op("tancommerceSubmitProductReview", {
     token,
     method: "POST",
-    input: { productId: "mug", rating: 5, title: "Worth the wait", body: "Fits well.", ...input },
+    input: reviewInput,
   });
+}
+
+async function setReviewRatingPolicy(ratingsEnabled: boolean, ratingRequired: boolean) {
+  const current = await getAs(context, {
+    collection: "store_settings",
+    id: STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
+  });
+  await commitDocument(
+    "store_settings",
+    STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
+    {
+      key: STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY,
+      valueJson: JSON.stringify({
+        enabled: true,
+        verifiedOwnersOnly: false,
+        showVerifiedOwnerLabel: true,
+        ratingsEnabled,
+        ratingRequired,
+      }),
+      published: false,
+    },
+    {
+      ctx: context,
+      expectedRevision: current ? z.int().positive().parse(current.doc._revision) : 0,
+      expectedPendingVersion: 0,
+    },
+  );
 }
 
 it("accepts an eligible purchase as private pending feedback for native staff moderation", async () => {
@@ -356,6 +403,111 @@ it("allows unverified pending reviews only by policy and can hide verified-owner
     { ctx: context, expectedRevision: 1, expectedPendingVersion: 0 },
   );
   expect((await submit(owner)).status).toBe(403);
+});
+
+it("requires ratings by default and allows unrated reviews only when the store makes ratings optional", async () => {
+  await createPaidOrder();
+  expect((await submit(owner, { rating: undefined })).status).toBe(400);
+
+  await setReviewRatingPolicy(true, false);
+  const unratedResponse = await submit(otherShopper, { rating: undefined });
+  expect(unratedResponse.status, await unratedResponse.clone().text()).toBe(200);
+  const unrated = z
+    .object({ result: z.object({ id: z.string(), status: z.literal("pending") }) })
+    .parse(await unratedResponse.json()).result;
+  expect(
+    await getAs(systemContext("inspect optional unrated pending review"), {
+      collection: reviewCollection.name,
+      id: unrated.id,
+    }),
+  ).toMatchObject({ doc: { status: "pending", body: "Fits well." } });
+  expect(
+    await getAs(systemContext("inspect optional unrated pending review"), {
+      collection: reviewCollection.name,
+      id: unrated.id,
+    }),
+  ).toMatchObject({ doc: { rating: 0 } });
+
+  const unratedRecord = await getAs(context, { collection: reviewCollection.name, id: unrated.id });
+  if (!unratedRecord) {
+    throw new Error("The optional unrated review is missing.");
+  }
+  await commitDocument(
+    reviewCollection.name,
+    unrated.id,
+    { ...unratedRecord.doc, status: "approved", published: true },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(unratedRecord.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  const publicPage = await readCatalogProductReviews("mug");
+  expect(publicPage).toMatchObject({ ratingsEnabled: true, ratingRequired: false, total: 1 });
+  expect(publicPage.items[0]).not.toHaveProperty("rating");
+  expect((await readCatalogProduct("mug"))?.ratingSummary).toBeUndefined();
+
+  const ratedResponse = await submit(owner);
+  expect(ratedResponse.status).toBe(200);
+  const rated = z
+    .object({ result: z.object({ id: z.string() }) })
+    .parse(await ratedResponse.json());
+  const ratedRecord = await getAs(context, {
+    collection: reviewCollection.name,
+    id: rated.result.id,
+  });
+  if (!ratedRecord) {
+    throw new Error("The rated review is missing.");
+  }
+  await commitDocument(
+    reviewCollection.name,
+    rated.result.id,
+    { ...ratedRecord.doc, status: "approved", published: true },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(ratedRecord.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  expect((await readCatalogProduct("mug"))?.ratingSummary).toEqual({
+    averageRating: 5,
+    count: 1,
+  });
+});
+
+it("omits star ratings when disabled and rejects caller-supplied ratings", async () => {
+  await createPaidOrder();
+  await addApprovedReview();
+  await setReviewRatingPolicy(false, true);
+
+  const unratedResponse = await submit(otherShopper, { rating: undefined });
+  expect(unratedResponse.status, await unratedResponse.clone().text()).toBe(200);
+  const unrated = z
+    .object({ result: z.object({ id: z.string() }) })
+    .parse(await unratedResponse.json());
+  expect(
+    await getAs(context, { collection: reviewCollection.name, id: unrated.result.id }),
+  ).toMatchObject({ doc: { rating: 0 } });
+  expect((await submit(owner, { productId: "mug", rating: 5 })).status).toBe(400);
+
+  const record = await getAs(context, { collection: reviewCollection.name, id: unrated.result.id });
+  if (!record) {
+    throw new Error("The unrated review is missing.");
+  }
+  await commitDocument(
+    reviewCollection.name,
+    unrated.result.id,
+    { ...record.doc, status: "approved", published: true },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(record.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  const reviews = await readCatalogProductReviews("mug");
+  expect(reviews).toMatchObject({ reviewsEnabled: true, ratingsEnabled: false, total: 2 });
+  expect(reviews.items.every((review) => !Object.hasOwn(review, "rating"))).toBe(true);
+  expect((await readCatalogProduct("mug"))?.ratingSummary).toBeUndefined();
 });
 
 it("disables review display, ratings, and submission when the store setting is off", async () => {

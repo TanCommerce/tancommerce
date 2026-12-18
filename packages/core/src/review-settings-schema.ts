@@ -4,14 +4,24 @@ export const productReviewSettingsSchema = z.strictObject({
   enabled: z.boolean(),
   verifiedOwnersOnly: z.boolean(),
   showVerifiedOwnerLabel: z.boolean(),
+  ratingsEnabled: z.boolean().optional(),
+  ratingRequired: z.boolean().optional(),
 });
 
-export type ProductReviewSettings = z.infer<typeof productReviewSettingsSchema>;
+export type ProductReviewSettings = {
+  enabled: boolean;
+  verifiedOwnersOnly: boolean;
+  showVerifiedOwnerLabel: boolean;
+  ratingsEnabled: boolean;
+  ratingRequired: boolean;
+};
 
 export const defaultProductReviewSettings: ProductReviewSettings = {
   enabled: true,
   verifiedOwnersOnly: true,
   showVerifiedOwnerLabel: true,
+  ratingsEnabled: true,
+  ratingRequired: true,
 };
 
 export function parseProductReviewSettingsJson(value: unknown): ProductReviewSettings | null {
@@ -21,7 +31,15 @@ export function parseProductReviewSettingsJson(value: unknown): ProductReviewSet
   try {
     const parsed: unknown = JSON.parse(value);
     const result = productReviewSettingsSchema.safeParse(parsed);
-    return result.success ? result.data : null;
+    return result.success
+      ? {
+          enabled: result.data.enabled,
+          verifiedOwnersOnly: result.data.verifiedOwnersOnly,
+          showVerifiedOwnerLabel: result.data.showVerifiedOwnerLabel,
+          ratingsEnabled: result.data.ratingsEnabled ?? defaultProductReviewSettings.ratingsEnabled,
+          ratingRequired: result.data.ratingRequired ?? defaultProductReviewSettings.ratingRequired,
+        }
+      : null;
   } catch {
     return null;
   }

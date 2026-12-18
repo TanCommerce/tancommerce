@@ -63,7 +63,7 @@ export interface CatalogProductReview {
   id: string;
   title?: string;
   body: string;
-  rating: number;
+  rating?: number;
   verifiedBuyer?: true;
   submittedAt?: string;
 }
@@ -74,6 +74,9 @@ export interface CatalogProductReviewPage {
   page: number;
   pageSize: number;
   pageCount: number;
+  reviewsEnabled?: boolean;
+  ratingsEnabled?: boolean;
+  ratingRequired?: boolean;
 }
 
 type CatalogVisibility = (typeof productCatalogVisibilities)[number];
@@ -235,17 +238,35 @@ export async function readCatalogProductReviews(
     populate: false,
   });
   if (!product) {
-    return { items: [], total: 0, page, pageSize, pageCount: 0 };
+    return {
+      items: [],
+      total: 0,
+      page,
+      pageSize,
+      pageCount: 0,
+      reviewsEnabled: false,
+      ratingsEnabled: false,
+      ratingRequired: true,
+    };
   }
   const productFields = await readProtectedCatalogFields(productCollection.name, [product]);
   const protectedProduct = productFields.get(productId);
   const reviewSettings = await loadStoreProductReviewSettings();
-  if (
-    !reviewSettings.enabled ||
-    !protectedProduct ||
-    !productReviewsEnabledFromDocument(protectedProduct)
-  ) {
-    return { items: [], total: 0, page, pageSize, pageCount: 0 };
+  const reviewsEnabled =
+    reviewSettings.enabled &&
+    protectedProduct !== undefined &&
+    productReviewsEnabledFromDocument(protectedProduct);
+  if (!reviewsEnabled) {
+    return {
+      items: [],
+      total: 0,
+      page,
+      pageSize,
+      pageCount: 0,
+      reviewsEnabled: false,
+      ratingsEnabled: reviewSettings.ratingsEnabled,
+      ratingRequired: reviewSettings.ratingRequired,
+    };
   }
 
   const context = systemContext("Read only approved public product review content", {
@@ -277,9 +298,10 @@ export async function readCatalogProductReviews(
       return [];
     }
     const rating = doc.rating;
-    if (typeof rating !== "number" || !Number.isInteger(rating) || rating < 1 || rating > 5) {
-      return [];
-    }
+    const validRating =
+      typeof rating === "number" && Number.isInteger(rating) && rating >= 1 && rating <= 5
+        ? rating
+        : undefined;
     const submittedAt =
       typeof doc.submittedAt === "string" && Number.isFinite(Date.parse(doc.submittedAt))
         ? doc.submittedAt
@@ -290,7 +312,9 @@ export async function readCatalogProductReviews(
         id,
         ...(title ? { title } : null),
         body: doc.body,
-        rating,
+        ...(reviewSettings.ratingsEnabled && validRating !== undefined
+          ? { rating: validRating }
+          : null),
         ...(reviewSettings.showVerifiedOwnerLabel && doc.verifiedBuyer === true
           ? { verifiedBuyer: true as const }
           : null),
@@ -305,7 +329,16 @@ export async function readCatalogProductReviews(
   const total = reviews.length;
   const pageCount = Math.ceil(total / pageSize);
   const start = page > pageCount ? total : offset;
-  return { items: reviews.slice(start, start + pageSize), total, page, pageSize, pageCount };
+  return {
+    items: reviews.slice(start, start + pageSize),
+    total,
+    page,
+    pageSize,
+    pageCount,
+    reviewsEnabled: true,
+    ratingsEnabled: reviewSettings.ratingsEnabled,
+    ratingRequired: reviewSettings.ratingRequired,
+  };
 }
 
 async function readCatalogSelection(
@@ -694,7 +727,8 @@ async function attachCatalogRatingSummaries(products: Array<CatalogProduct>) {
   if (products.length === 0) {
     return;
   }
-  if (!(await loadStoreProductReviewSettings()).enabled) {
+  const reviewSettings = await loadStoreProductReviewSettings();
+  if (!reviewSettings.enabled || !reviewSettings.ratingsEnabled) {
     return;
   }
   const enabledProductIds = new Set<string>();

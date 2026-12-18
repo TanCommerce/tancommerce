@@ -14,6 +14,8 @@ const settingsSchema = z.object({
   enabled: z.boolean(),
   verifiedOwnersOnly: z.boolean(),
   showVerifiedOwnerLabel: z.boolean(),
+  ratingsEnabled: z.boolean(),
+  ratingRequired: z.boolean(),
   revision: z.number().int().nonnegative(),
 });
 const load = createServerFn({ method: "GET" }).handler(async () => {
@@ -45,6 +47,8 @@ function ReviewSettings() {
   const [showVerifiedOwnerLabel, setShowVerifiedOwnerLabel] = useState(
     current?.showVerifiedOwnerLabel ?? true,
   );
+  const [ratingsEnabled, setRatingsEnabled] = useState(current?.ratingsEnabled ?? true);
+  const [ratingRequired, setRatingRequired] = useState(current?.ratingRequired ?? true);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const canManage =
@@ -63,7 +67,14 @@ function ReviewSettings() {
     try {
       await checkoutCommand(
         "tancommerceSaveProductReviewSettings",
-        { enabled, verifiedOwnersOnly, showVerifiedOwnerLabel, expectedRevision: current.revision },
+        {
+          enabled,
+          verifiedOwnersOnly,
+          showVerifiedOwnerLabel,
+          ratingsEnabled,
+          ratingRequired,
+          expectedRevision: current.revision,
+        },
         settingsSchema,
       );
       setMessage("Review settings saved.");
@@ -116,6 +127,26 @@ function ReviewSettings() {
                 onChange={(event) => setShowVerifiedOwnerLabel(event.currentTarget.checked)}
               />
               Show a verified owner label on reviews from purchasers
+            </label>
+            <label className="cms-commerce-check" htmlFor="product-reviews-ratings-enabled">
+              <input
+                id="product-reviews-ratings-enabled"
+                type="checkbox"
+                checked={ratingsEnabled}
+                disabled={!canManage || busy}
+                onChange={(event) => setRatingsEnabled(event.currentTarget.checked)}
+              />
+              Enable star ratings on reviews
+            </label>
+            <label className="cms-commerce-check" htmlFor="product-reviews-rating-required">
+              <input
+                id="product-reviews-rating-required"
+                type="checkbox"
+                checked={ratingRequired}
+                disabled={!ratingsEnabled || !canManage || busy}
+                onChange={(event) => setRatingRequired(event.currentTarget.checked)}
+              />
+              Require a star rating when ratings are enabled
             </label>
             <p role="status" aria-live="polite">
               {message}

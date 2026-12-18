@@ -48,14 +48,15 @@ const loadProduct = createServerFn({ method: "GET" })
       return null;
     }
     const presentation = await loadCatalogTaxPricePresentation(getRequest(), [product]);
+    const reviews =
+      product.reviewsEnabled === false
+        ? null
+        : ((await api.readCatalogProductReviews?.(data.id, { page: 1, pageSize: 10 })) ?? null);
     return {
       product: presentation.products[0] ?? product,
       priceDisplaySuffix: presentation.priceDisplaySuffix,
       taxDisplayMessage: presentation.taxDisplayMessage,
-      reviews:
-        product.reviewsEnabled === false
-          ? null
-          : ((await api.readCatalogProductReviews?.(data.id, { page: 1, pageSize: 10 })) ?? null),
+      reviews: reviews?.reviewsEnabled === false ? null : reviews,
     };
   });
 

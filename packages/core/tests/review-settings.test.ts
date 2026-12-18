@@ -14,6 +14,8 @@ it("defaults missing store and product review settings to enabled", async () => 
     enabled: true,
     verifiedOwnersOnly: true,
     showVerifiedOwnerLabel: true,
+    ratingsEnabled: true,
+    ratingRequired: true,
   });
   expect(
     storeProductReviewsEnabledFromRecord({
@@ -30,6 +32,8 @@ it("defaults missing store and product review settings to enabled", async () => 
     enabled: true,
     verifiedOwnersOnly: true,
     showVerifiedOwnerLabel: true,
+    ratingsEnabled: true,
+    ratingRequired: true,
   });
 });
 
@@ -52,7 +56,32 @@ it("fails closed for disabled, invalid, or unreadable settings", async () => {
       },
       deletedAt: null,
     }),
-  ).toEqual({ enabled: true, verifiedOwnersOnly: false, showVerifiedOwnerLabel: false });
+  ).toEqual({
+    enabled: true,
+    verifiedOwnersOnly: false,
+    showVerifiedOwnerLabel: false,
+    ratingsEnabled: true,
+    ratingRequired: true,
+  });
+  expect(
+    storeProductReviewSettingsFromRecord({
+      doc: {
+        key: STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY,
+        valueJson: JSON.stringify({
+          enabled: true,
+          verifiedOwnersOnly: false,
+          showVerifiedOwnerLabel: false,
+        }),
+      },
+      deletedAt: null,
+    }),
+  ).toEqual({
+    enabled: true,
+    verifiedOwnersOnly: false,
+    showVerifiedOwnerLabel: false,
+    ratingsEnabled: true,
+    ratingRequired: true,
+  });
   expect(
     storeProductReviewsEnabledFromRecord({
       doc: { key: STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY, valueJson: "sometimes" },
@@ -67,7 +96,12 @@ it("fails closed for disabled, invalid, or unreadable settings", async () => {
       },
       deletedAt: null,
     }),
-  ).toMatchObject({ enabled: false, verifiedOwnersOnly: true, showVerifiedOwnerLabel: false });
+  ).toMatchObject({
+    enabled: false,
+    verifiedOwnersOnly: true,
+    showVerifiedOwnerLabel: false,
+    ratingsEnabled: false,
+  });
   expect(
     storeProductReviewsEnabledFromRecord({
       doc: { key: "other-setting", valueJson: "yes" },
@@ -95,5 +129,5 @@ it("fails closed for disabled, invalid, or unreadable settings", async () => {
         throw new Error("offline");
       },
     }),
-  ).resolves.toMatchObject({ enabled: false, verifiedOwnersOnly: true });
+  ).resolves.toMatchObject({ enabled: false, verifiedOwnersOnly: true, ratingsEnabled: false });
 });
