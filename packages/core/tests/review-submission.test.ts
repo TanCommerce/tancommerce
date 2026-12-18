@@ -1,0 +1,257 @@
+import {
+  commitDocument,
+  getAs,
+  listAs,
+  publicContext,
+  systemContext,
+} from "@tanstack/cms-core/server";
+import { randomUUID } from "node:crypto";
+import { expect, it, vi } from "vite-plus/test";
+import { z } from "zod";
+import { readCatalogProduct } from "../src/catalog.ts";
+import { reviewCollection } from "../src/collections/index.ts";
+import {
+  confirm,
+  context,
+  confirmShopper,
+  checkoutStatus,
+  getQuoteVersion,
+  op,
+  otherShopper,
+  owner,
+  setItem,
+  start,
+  stripeFixture,
+  webhook,
+  webhookSecret,
+  checkoutEvent,
+  writeVariant,
+} from "./checkout-fixture.ts";
+
+const resultSchema = z.object({
+  result: z.object({
+    id: z.string(),
+    status: z.literal("pending"),
+    verifiedBuyer: z.literal(true),
+  }),
+});
+
+async function createPaidOrder(token = owner) {
+  expect((await setItem(token, "sand", 1)).status).toBe(200);
+  const checkout = await confirmShopper(token);
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  if (!attempt) {
+    throw new Error("The confirmed checkout attempt is missing.");
+  }
+  const quote = z
+    .object({
+      currency: z.string(),
+      payableAmount: z.int(),
+      items: z.array(z.object({ productId: z.string(), variantId: z.string(), quantity: z.int() })),
+    })
+    .parse(attempt.doc.quote);
+  await commitDocument(
+    "order",
+    checkout.id,
+    {
+      checkoutAttemptId: checkout.id,
+      orderNumber: checkout.id,
+      amount: quote.payableAmount,
+      currency: quote.currency,
+      items: quote.items,
+      status: "paid",
+      paymentStatus: "paid",
+      fulfillmentStatus: "ready",
+      published: false,
+    },
+    { ctx: context, expectedRevision: 0, expectedPendingVersion: 0 },
+  );
+  await commitDocument(
+    "checkout_attempt",
+    checkout.id,
+    { ...attempt.doc, paymentStatus: "paid", reservationState: "consumed" },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(attempt.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  return checkout.id;
+}
+
+function submit(token: string | undefined, input: object = {}) {
+  return op("tancommerceSubmitProductReview", {
+    token,
+    method: "POST",
+    input: { productId: "mug", rating: 5, title: "Worth the wait", body: "Fits well.", ...input },
+  });
+}
+
+it("accepts an eligible purchase as private pending feedback for native staff moderation", async () => {
+  await createPaidOrder();
+
+  const response = await submit(owner);
+  expect(response.status, await response.clone().text()).toBe(200);
+  const result = resultSchema.parse(await response.json()).result;
+  const review = await getAs(systemContext("inspect review submission test record"), {
+    collection: reviewCollection.name,
+    id: result.id,
+  });
+  expect(review?.doc).toMatchObject({
+    product: "mug",
+    title: "Worth the wait",
+    body: "Fits well.",
+    rating: 5,
+    status: "pending",
+    verifiedBuyer: true,
+    published: false,
+  });
+  expect(typeof review?.doc.authorKey).toBe("string");
+  expect((await readCatalogProduct("mug"))?.ratingSummary).toBeUndefined();
+  await expect(
+    listAs(publicContext(), { collection: reviewCollection.name }),
+  ).resolves.toMatchObject({
+    items: [],
+  });
+
+  if (!review) {
+    throw new Error("The pending review is missing.");
+  }
+  await commitDocument(
+    reviewCollection.name,
+    result.id,
+    { ...review.doc, status: "approved", published: true },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(review.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  expect((await readCatalogProduct("mug"))?.ratingSummary).toEqual({ averageRating: 5, count: 1 });
+  const publicRows = await listAs(publicContext(), { collection: reviewCollection.name });
+  expect(publicRows.items).toHaveLength(1);
+  expect(publicRows.items[0]?.doc).not.toHaveProperty("body");
+  expect(publicRows.items[0]?.doc).not.toHaveProperty("authorKey");
+  expect(publicRows.items[0]?.doc).not.toHaveProperty("verifiedBuyer");
+});
+
+it("accepts a review after a signed Stripe checkout settles the matching product order", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  if (!session) {
+    throw new Error("Stripe checkout did not create a session.");
+  }
+  stripe.capture(session);
+  const body = checkoutEvent("evt_reviewpurchase", session);
+  expect((await webhook(body)).status).toBe(204);
+  expect(await listAs(context, { collection: "payment_confirmation" })).toMatchObject({
+    items: [{ doc: { processingState: "processed" } }],
+  });
+  expect(await (await checkoutStatus(owner, checkout.id)).json()).toMatchObject({
+    result: { paymentStatus: "paid", orderId: checkout.id },
+  });
+  expect(await getAs(context, { collection: "order", id: checkout.id })).toMatchObject({
+    doc: { paymentStatus: "paid", items: [{ productId: "mug" }] },
+  });
+  expect(await getAs(context, { collection: "checkout_attempt", id: checkout.id })).toMatchObject({
+    doc: { paymentStatus: "paid", reservationState: "consumed" },
+  });
+  expect((await submit(owner)).status).toBe(200);
+});
+
+it("denies shoppers without a matching paid purchase and requests without a shopper session", async () => {
+  await createPaidOrder();
+  expect((await submit(otherShopper)).status).toBe(403);
+  expect((await submit(undefined)).status).toBe(401);
+  await expect(
+    listAs(systemContext("count reviews after rejected submissions"), {
+      collection: reviewCollection.name,
+    }),
+  ).resolves.toMatchObject({ items: [] });
+});
+
+it("requires settled orders and rejects fully refunded orders", async () => {
+  const checkoutId = await createPaidOrder();
+  const order = await getAs(context, { collection: "order", id: checkoutId });
+  if (!order) {
+    throw new Error("The paid order is missing.");
+  }
+  await commitDocument(
+    "order",
+    checkoutId,
+    { ...order.doc, status: "refunded", paymentStatus: "refunded" },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(order.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  expect((await submit(owner)).status).toBe(403);
+});
+
+it("accepts captured partial refunds and completed no-payment-required purchases", async () => {
+  const checkoutId = await createPaidOrder();
+  const order = await getAs(context, { collection: "order", id: checkoutId });
+  if (!order) {
+    throw new Error("The paid order is missing.");
+  }
+  await commitDocument(
+    "order",
+    checkoutId,
+    { ...order.doc, status: "partially_refunded", paymentStatus: "partially_refunded" },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(order.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  expect((await submit(owner)).status).toBe(200);
+
+  await writeVariant("free-review-variant", { product: "mug", priceCents: 0 });
+  expect((await setItem(otherShopper, "free-review-variant", 1)).status).toBe(200);
+  const response = await confirm(otherShopper, await getQuoteVersion(otherShopper), randomUUID());
+  expect(response.status, await response.clone().text()).toBe(200);
+  expect((await submit(otherShopper)).status).toBe(200);
+});
+
+it("rejects a cancelled order after payment", async () => {
+  const checkoutId = await createPaidOrder();
+  const order = await getAs(context, { collection: "order", id: checkoutId });
+  if (!order) {
+    throw new Error("The paid order is missing.");
+  }
+  await commitDocument(
+    "order",
+    checkoutId,
+    { ...order.doc, status: "cancelled" },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(order.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  expect((await submit(owner)).status).toBe(403);
+});
+
+it("rejects forged moderation fields and duplicate submissions", async () => {
+  await createPaidOrder();
+  expect((await submit(owner, { status: "approved", published: true })).status).toBe(400);
+  expect((await submit(owner, { verifiedBuyer: false })).status).toBe(400);
+  const responses = await Promise.all([submit(owner), submit(owner)]);
+  expect(responses.map(({ status }) => status).sort((left, right) => left - right)).toEqual([
+    200, 409,
+  ]);
+});
+
+it("does not accept reviews for unpublished products or invalid text", async () => {
+  await createPaidOrder();
+  await commitDocument("product", "mug", { title: "Mug", published: false });
+  expect((await submit(owner)).status).toBe(403);
+  await commitDocument("product", "mug", { title: "Mug", published: true });
+  expect((await submit(owner, { body: "  " })).status).toBe(400);
+  expect((await submit(owner, { rating: 6 })).status).toBe(400);
+});
