@@ -26,6 +26,7 @@ import { CartAction } from "./cart-actions.tsx";
 import { ProductImage } from "../product-image.tsx";
 import { SalePrice } from "../sale-price.tsx";
 import { CheckoutTaxRows } from "../tax-display.tsx";
+import { navigateTo } from "../storefront-navigation.ts";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "../components/ui/field.tsx";
 import { Input } from "../components/ui/input.tsx";
 import type { CompatibleCatalogApi } from "../catalog-api.ts";
@@ -190,6 +191,32 @@ const availableProvider = z.object({
   features: z.array(z.string()),
   marketplace: z.object({ timing: z.string(), feeBearer: z.string() }).nullable(),
 });
+const availableOfflinePayment = z.object({
+  method: z.enum(["bank_transfer", "cheque", "cod"]),
+  title: z.string(),
+  description: z.string(),
+});
+type CheckoutPaymentChoice =
+  | { id: string; kind: "provider"; label: string; providerId: string }
+  | { id: "stripe-default"; kind: "stripe"; label: string }
+  | {
+      id: string;
+      kind: "offline";
+      label: string;
+      description: string;
+      method: z.infer<typeof availableOfflinePayment>["method"];
+    };
+async function startOfflinePayment(
+  checkoutId: string,
+  method: z.infer<typeof availableOfflinePayment>["method"],
+) {
+  const created = await checkoutCommand(
+    "tancommerceCreateOfflineOrder",
+    { checkoutId, method },
+    z.object({ orderId: z.string(), method: z.string() }),
+  );
+  navigateTo("/checkout/result?checkoutId=" + encodeURIComponent(created.orderId));
+}
 const load = createServerFn({ method: "GET" }).handler(async () => {
   const response = await cmsCheckoutRequest(getRequest(), "tancommerceGetCheckoutQuote", {});
   const body: unknown = await response.json();
@@ -675,10 +702,9 @@ function Checkout() {
   const [notice, setNotice] = useState("");
   const [confirmedId, setConfirmedId] = useState<string>();
   const [email, setEmail] = useState("");
-  const [paymentProviders, setPaymentProviders] = useState<
-    Array<z.infer<typeof availableProvider>>
-  >([]);
-  const [selectedProvider, setSelectedProvider] = useState("");
+  const [paymentChoices, setPaymentChoices] = useState<Array<CheckoutPaymentChoice>>([]);
+  const [paymentChoicesReady, setPaymentChoicesReady] = useState(false);
+  const [selectedPaymentChoice, setSelectedPaymentChoice] = useState("");
   if (
     !review ||
     "couponUnavailable" in review ||
@@ -771,6 +797,7 @@ function Checkout() {
     );
   }
   const money = (amount: number, currency = review.currency) => formatMoney({ amount, currency });
+  const selectedChoice = paymentChoices.find(({ id }) => id === selectedPaymentChoice);
   async function startPayment(checkoutId: string, providerId?: string) {
     const payment = providerId
       ? await checkoutCommand(
@@ -784,6 +811,13 @@ function Checkout() {
           z.object({ url: z.url() }),
         );
     window.location.assign(payment.url);
+  }
+  async function continueWithPaymentChoice(checkoutId: string, choice: CheckoutPaymentChoice) {
+    if (choice.kind === "offline") {
+      await startOfflinePayment(checkoutId, choice.method);
+      return;
+    }
+    await startPayment(checkoutId, choice.kind === "provider" ? choice.providerId : undefined);
   }
   async function updateCoupon(removeCode?: string | null) {
     const remove = removeCode !== undefined;
@@ -861,6 +895,13 @@ function Checkout() {
     setNotice("");
     try {
       const existing = retry.current ?? readCheckoutBookmark();
+      if (existing?.version === review.version && existing.checkoutId && selectedPaymentChoice) {
+        const choice = paymentChoices.find(({ id }) => id === selectedPaymentChoice);
+        if (choice) {
+          await continueWithPaymentChoice(existing.checkoutId, choice);
+          return;
+        }
+      }
       const request =
         existing?.version === review.version
           ? existing
@@ -884,34 +925,78 @@ function Checkout() {
         window.location.assign("/checkout/result?checkoutId=" + encodeURIComponent(checkoutId));
         return;
       }
-      if (selectedProvider && paymentProviders.length > 1) {
-        await startPayment(checkoutId, selectedProvider);
-        return;
-      }
-      const response = await fetch(
-        "/api/cms/v1/ops/tancommerceListPaymentProviders?input=" +
-          encodeURIComponent(JSON.stringify({ checkoutId })),
-        { headers: { accept: "application/json" } },
+      const offlineUrl = new URL(
+        "/api/cms/v1/ops/tancommerceListOfflinePaymentMethods",
+        window.location.origin,
       );
-      if (response.status === 404) {
-        // Older hosts and the default starter configuration use native Stripe checkout.
-        await startPayment(checkoutId);
-        return;
+      offlineUrl.searchParams.set("input", JSON.stringify({ checkoutId }));
+      const offlineResponse = await fetch(offlineUrl, {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+      });
+      let offlineMethods: Array<z.infer<typeof availableOfflinePayment>> = [];
+      if (offlineResponse.status !== 404) {
+        const offlineBody: unknown = await offlineResponse.json();
+        if (!offlineResponse.ok) {
+          throw new CheckoutRequestError("Available offline payment methods could not be loaded.");
+        }
+        offlineMethods = z
+          .object({ result: z.array(availableOfflinePayment) })
+          .parse(offlineBody).result;
       }
-      const body: unknown = await response.json();
-      if (!response.ok) {
-        throw new CheckoutRequestError("Available payment methods could not be loaded.");
+
+      const providerUrl = new URL(
+        "/api/cms/v1/ops/tancommerceListPaymentProviders",
+        window.location.origin,
+      );
+      providerUrl.searchParams.set("input", JSON.stringify({ checkoutId }));
+      const providerResponse = await fetch(providerUrl, {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+      });
+      const choices: Array<CheckoutPaymentChoice> = [];
+      if (providerResponse.status === 404) {
+        // The default starter host uses native Stripe checkout when provider discovery is absent.
+        choices.push({ id: "stripe-default", kind: "stripe", label: "Secure card payment" });
+      } else {
+        const providerBody: unknown = await providerResponse.json();
+        if (!providerResponse.ok) {
+          throw new CheckoutRequestError("Available payment methods could not be loaded.");
+        }
+        const providers = z.object({ result: z.array(availableProvider) }).safeParse(providerBody)
+          .data?.result;
+        if (!providers) {
+          throw new CheckoutRequestError("Available payment methods could not be loaded.");
+        }
+        choices.push(
+          ...providers.map((provider) => ({
+            id: `provider:${provider.id}`,
+            kind: "provider" as const,
+            label: provider.label,
+            providerId: provider.id,
+          })),
+        );
       }
-      const result = z.object({ result: z.array(availableProvider) }).safeParse(body).data?.result;
-      if (!result?.length) {
+      choices.push(
+        ...offlineMethods.map((offline) => ({
+          id: `offline:${offline.method}`,
+          kind: "offline" as const,
+          label: offline.title,
+          description: offline.description,
+          method: offline.method,
+        })),
+      );
+      if (!choices.length) {
         throw new CheckoutRequestError("No payment method is available for this order.");
       }
-      if (result.length === 1) {
-        await startPayment(checkoutId, result[0].id);
+      if (offlineMethods.length === 0 && choices.length === 1) {
+        await continueWithPaymentChoice(checkoutId, choices[0]);
         return;
       }
-      setPaymentProviders(result);
-      setSelectedProvider(result[0].id);
+      setPaymentChoices(choices);
+      setPaymentChoicesReady(true);
+      setSelectedPaymentChoice(choices[0].id);
+      setNotice("Choose a payment method to continue.");
     } catch (error) {
       if (error instanceof CheckoutRequestError && error.reason === "RESERVATION_EXPIRED") {
         retry.current = undefined;
@@ -1217,24 +1302,27 @@ function Checkout() {
                 saved with a completed order.
               </FieldDescription>
             </Field>
-            {paymentProviders.length > 1 && (
+            {paymentChoicesReady && paymentChoices.length > 0 && (
               <Field>
-                <FieldLabel htmlFor="checkout-payment-provider">Payment method</FieldLabel>
+                <FieldLabel htmlFor="checkout-payment-choice">Payment method</FieldLabel>
                 <select
-                  id="checkout-payment-provider"
-                  name="paymentProvider"
-                  value={selectedProvider}
-                  onChange={(event) => setSelectedProvider(event.currentTarget.value)}
+                  id="checkout-payment-choice"
+                  name="paymentChoice"
+                  value={selectedPaymentChoice}
+                  aria-describedby="checkout-payment-choice-description"
+                  onChange={(event) => setSelectedPaymentChoice(event.currentTarget.value)}
                   className="min-h-10 rounded-md border border-input bg-background px-3"
                 >
-                  {paymentProviders.map((provider) => (
-                    <option key={provider.id} value={provider.id}>
-                      {provider.label}
+                  {paymentChoices.map((choice) => (
+                    <option key={choice.id} value={choice.id}>
+                      {choice.label}
                     </option>
                   ))}
                 </select>
-                <FieldDescription>
-                  Payment methods are selected by the store and depend on your order currency.
+                <FieldDescription id="checkout-payment-choice-description">
+                  {selectedChoice?.kind === "offline"
+                    ? selectedChoice.description
+                    : "Payment methods are selected by the store and depend on your order currency."}
                 </FieldDescription>
               </Field>
             )}
@@ -1245,6 +1333,7 @@ function Checkout() {
               disabled={
                 busy ||
                 couponBusy ||
+                (paymentChoicesReady && !selectedPaymentChoice) ||
                 Boolean(review.shippingMethodRequired) ||
                 Boolean(review.taxDisplayUnavailable)
               }
@@ -1260,8 +1349,8 @@ function Checkout() {
                   : "Preparing checkout…"
                 : review.payableAmount === 0
                   ? "Complete order"
-                  : paymentProviders.length > 1
-                    ? "Pay with selected method"
+                  : paymentChoicesReady
+                    ? "Continue with selected method"
                     : "Continue to secure payment"}
             </Button>
             <Button

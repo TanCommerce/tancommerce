@@ -176,7 +176,7 @@ const standalone = {
 writeFileSync(join(output, "package.json"), `${JSON.stringify(standalone, null, 2)}\n`);
 writeFileSync(join(output, "pnpm-workspace.yaml"), workspace);
 
-// Keep the published-alpha template unchanged until checkout has a compatible release.
+// The checkout starter targets the core release that includes offline-payment operations.
 rmSync(checkoutOutput, { recursive: true, force: true });
 mkdirSync(checkoutOutput);
 for (const name of [
@@ -207,6 +207,6 @@ cpSync(
 cpSync(join(import.meta.dirname, "checkout-readme.md"), join(checkoutOutput, "README.md"));
 writeFileSync(
   join(checkoutOutput, "package.json"),
-  `${JSON.stringify({ ...standalone, dependencies: { ...standalone.dependencies, tancommerce: "0.1.0-alpha.2" } }, null, 2)}\n`,
+  `${JSON.stringify({ ...standalone, dependencies: { ...standalone.dependencies, tancommerce: "0.1.0-alpha.14" } }, null, 2)}\n`,
 );
 writeFileSync(join(checkoutOutput, "pnpm-workspace.yaml"), workspace);

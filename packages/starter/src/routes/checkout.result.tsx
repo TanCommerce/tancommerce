@@ -7,6 +7,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { useCallback, useState } from "react";
 import { z } from "zod";
+import { formatMoney } from "tancommerce/money";
 import {
   cancellationResult,
   checkoutCommand,
@@ -18,24 +19,79 @@ import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { useCheckoutStatusRefresh } from "../checkout-status-refresh.ts";
 
 const search = z.object({ checkoutId: z.string().optional() });
-const status = z.object({
+const onlineStatus = z.object({
   checkoutId: z.string(),
   paymentStatus: z.enum(["pending", "paid", "failed", "expired", "no_payment_required"]),
   fulfillmentStatus: z.enum(["ready", "exception"]).nullable(),
   orderId: z.string().nullable(),
 });
-
+const offlineOrder = z.object({
+  orderId: z.string(),
+  status: z.string(),
+  paymentStatus: z.enum([
+    "unpaid",
+    "authorized",
+    "paid",
+    "no_payment_required",
+    "failed",
+    "refunded",
+    "partially_refunded",
+  ]),
+  amount: z.number().int().positive(),
+  currency: z.string().length(3),
+  offlinePayment: z.object({
+    method: z.enum(["bank_transfer", "cheque", "cod"]),
+    title: z.string(),
+    description: z.string(),
+    instructions: z.string(),
+    bankAccounts: z
+      .array(
+        z.object({
+          accountName: z.string(),
+          accountNumber: z.string(),
+          bankName: z.string(),
+          sortCode: z.string().optional(),
+          iban: z.string().optional(),
+          bic: z.string().optional(),
+        }),
+      )
+      .optional(),
+    dueAmount: z.number().int().positive(),
+    currency: z.string().length(3),
+  }),
+  receipt: z
+    .object({
+      outcome: z.enum(["cleared", "collected"]),
+      amount: z.number().int().positive(),
+      currency: z.string().length(3),
+      recordedAt: z.string(),
+    })
+    .nullable(),
+});
 const load = createServerFn({ method: "GET" })
   .validator(search)
   .handler(async ({ data }) => {
     if (!data.checkoutId) {
       return null;
     }
+    const offlineResponse = await cmsCheckoutRequest(
+      getRequest(),
+      "tancommerceGetOfflinePaymentOrder",
+      { orderId: data.checkoutId },
+    );
+    if (offlineResponse.ok) {
+      const body: unknown = await offlineResponse.json();
+      const order = z.object({ result: offlineOrder }).safeParse(body).data?.result;
+      if (order) {
+        return { kind: "offline" as const, ...order };
+      }
+    }
     const response = await cmsCheckoutRequest(getRequest(), "tancommerceGetCheckoutStatus", {
       checkoutId: data.checkoutId,
     });
     const body: unknown = await response.json();
-    return z.object({ result: status }).safeParse(body).data?.result ?? null;
+    const result = z.object({ result: onlineStatus }).safeParse(body).data?.result;
+    return result ? { kind: "online" as const, ...result } : null;
   });
 
 const outcomes = {
@@ -66,24 +122,25 @@ function Result() {
   const result = Route.useLoaderData();
   const router = useRouter();
   const refresh = useCallback(() => router.invalidate(), [router]);
-  const checking = useCheckoutStatusRefresh(result?.checkoutId, result?.paymentStatus, refresh);
+  const online = result?.kind === "online" ? result : undefined;
+  const checking = useCheckoutStatusRefresh(online?.checkoutId, online?.paymentStatus, refresh);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   async function cancel() {
-    if (!result) {
+    if (!online) {
       return;
     }
     setBusy(true);
     try {
       const cancelled = await checkoutCommand(
         "tancommerceCancelCheckout",
-        { checkoutId: result.checkoutId },
+        { checkoutId: online.checkoutId },
         cancellationResult,
       );
       setNotice(outcomes[cancelled.outcome]);
       if (
         cancelled.outcome === "cancelled" &&
-        readCheckoutBookmark()?.checkoutId === result.checkoutId
+        readCheckoutBookmark()?.checkoutId === online.checkoutId
       ) {
         saveCheckoutBookmark();
       }
@@ -101,8 +158,9 @@ function Result() {
           href="/checkout"
           onClick={() => {
             if (
-              (result?.paymentStatus === "failed" || result?.paymentStatus === "expired") &&
-              readCheckoutBookmark()?.checkoutId === result.checkoutId
+              online &&
+              (online.paymentStatus === "failed" || online.paymentStatus === "expired") &&
+              readCheckoutBookmark()?.checkoutId === online.checkoutId
             ) {
               saveCheckoutBookmark();
             }
@@ -111,25 +169,100 @@ function Result() {
           Back to checkout
         </a>
         <h1 className="m-0 text-3xl font-semibold tracking-tight sm:text-4xl">Checkout status</h1>
-        {result ? (
+        {result?.kind === "offline" ? (
+          <Card>
+            <CardContent className="flex flex-col gap-4">
+              <h2 className="m-0 text-lg font-semibold">{result.offlinePayment.title}</h2>
+              <p role="status" aria-live="polite">
+                {result.paymentStatus === "paid"
+                  ? "Your offline payment was recorded by store staff."
+                  : "Payment is due. Follow the instructions below."}
+              </p>
+              <p>{result.offlinePayment.description}</p>
+              <p>
+                Amount due{" "}
+                <strong>
+                  {formatMoney({
+                    amount: result.offlinePayment.dueAmount,
+                    currency: result.offlinePayment.currency,
+                  })}
+                </strong>
+              </p>
+              <p>
+                Order reference <strong>{result.orderId}</strong>
+              </p>
+              <section aria-labelledby="offline-payment-instructions-heading">
+                <h3 id="offline-payment-instructions-heading">Payment instructions</h3>
+                <p className="whitespace-pre-wrap">{result.offlinePayment.instructions}</p>
+              </section>
+              {result.offlinePayment.method === "bank_transfer" && (
+                <section aria-labelledby="offline-payment-bank-details-heading">
+                  <h3 id="offline-payment-bank-details-heading">Bank account details</h3>
+                  {result.offlinePayment.bankAccounts?.map((account, index) => (
+                    <dl key={`${account.bankName}-${index}`}>
+                      <dt>Bank</dt>
+                      <dd>{account.bankName}</dd>
+                      <dt>Account name</dt>
+                      <dd>{account.accountName}</dd>
+                      <dt>Account number</dt>
+                      <dd>{account.accountNumber}</dd>
+                      {account.sortCode && (
+                        <>
+                          <dt>Sort code</dt>
+                          <dd>{account.sortCode}</dd>
+                        </>
+                      )}
+                      {account.iban && (
+                        <>
+                          <dt>IBAN</dt>
+                          <dd>{account.iban}</dd>
+                        </>
+                      )}
+                      {account.bic && (
+                        <>
+                          <dt>BIC</dt>
+                          <dd>{account.bic}</dd>
+                        </>
+                      )}
+                    </dl>
+                  ))}
+                </section>
+              )}
+              {result.receipt && (
+                <p>
+                  {result.receipt.outcome === "collected" ? "Cash collection" : "Receipt"} recorded
+                  at {result.receipt.recordedAt}.
+                </p>
+              )}
+              <Button
+                variant="outline"
+                type="button"
+                disabled={busy}
+                onClick={() => void router.invalidate()}
+              >
+                Refresh order status
+              </Button>
+            </CardContent>
+          </Card>
+        ) : online ? (
           <Card>
             <CardContent className="flex flex-col gap-4">
               <p role="status">
-                {checking ? "Confirming your payment…" : paymentMessages[result.paymentStatus]}
+                {checking ? "Confirming your payment…" : paymentMessages[online.paymentStatus]}
               </p>
-              {result.fulfillmentStatus === "exception" && (
+              {online.fulfillmentStatus === "exception" && (
                 <p>
                   Your payment was received. The store needs to resolve a stock issue with your
                   order.
                 </p>
               )}
-              {result.fulfillmentStatus === "ready" && <p>Your order is ready for fulfillment.</p>}
-              {result.orderId && (
+              {online.fulfillmentStatus === "ready" && <p>Your order is ready for fulfillment.</p>}
+              {online.orderId && (
                 <p>
-                  Order reference <strong>{result.orderId}</strong>
+                  Order reference <strong>{online.orderId}</strong>
                 </p>
               )}
-              {result.paymentStatus === "pending" && (
+              {online.paymentStatus === "pending" && (
                 <form
                   className="flex flex-wrap gap-3"
                   method="post"
