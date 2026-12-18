@@ -183,7 +183,7 @@ export async function readCatalogProduct(id: string): Promise<CatalogProduct | n
   if (!id) {
     return null;
   }
-  return (await readCatalogSelection({}, id)).catalog[0] ?? null;
+  return (await readCatalogSelection({ includeRatings: true }, id)).catalog[0] ?? null;
 }
 
 async function readCatalogSelection(

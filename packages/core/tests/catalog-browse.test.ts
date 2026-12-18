@@ -15,7 +15,7 @@ import {
 } from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
-import { browseCatalog } from "../src/catalog.ts";
+import { browseCatalog, readCatalogProduct } from "../src/catalog.ts";
 import { productCollection, reviewCollection } from "../src/collections/index.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 
@@ -372,6 +372,14 @@ it("orders products by approved public rating aggregates without exposing review
   expect(
     (await browseCatalog({ page: 1, pageSize: 1, order: "title-asc" })).items[0],
   ).toMatchObject({ id: "10", ratingSummary: { averageRating: 4, count: 2 } });
+  await expect(readCatalogProduct("10")).resolves.toMatchObject({
+    id: "10",
+    ratingSummary: { averageRating: 4, count: 2 },
+  });
+  const detail = await readCatalogProduct("10");
+  expect(detail).not.toHaveProperty("body");
+  expect(JSON.stringify(detail)).not.toContain("Private review");
+  await expect(readCatalogProduct("draft")).resolves.toBeNull();
 
   const reviewFields = new Map(reviewCollection.fields.map(({ name, access }) => [name, access]));
   for (const field of ["product", "title", "body", "rating", "status"] as const) {
