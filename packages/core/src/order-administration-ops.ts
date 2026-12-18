@@ -2,7 +2,11 @@ import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import { z } from "zod";
 import type { OrderAdministrationConfig, OrderStatus } from "./types.ts";
-import { readAuthorizedStoreOrder, storeOrderSummary } from "./order-administration.ts";
+import {
+  markAuthorizedStoreOrderFulfilled,
+  readAuthorizedStoreOrder,
+  storeOrderSummary,
+} from "./order-administration.ts";
 
 const idSchema = z
   .string()
@@ -43,6 +47,14 @@ function requireStaffOrderAccess(context: CmsOpContext) {
     throw new CmsError("Authorized staff order access is required.", "FORBIDDEN");
   }
   return { request, session };
+}
+
+function requireStaffOrderFulfillmentAccess(context: CmsOpContext) {
+  const staff = requireStaffOrderAccess(context);
+  if (!context.session.permissions.includes("content.publish")) {
+    throw new CmsError("Order completion requires the CMS publish permission.", "FORBIDDEN");
+  }
+  return staff;
 }
 
 export function orderAdministrationOps(config: OrderAdministrationConfig) {
@@ -111,6 +123,27 @@ export function orderAdministrationOps(config: OrderAdministrationConfig) {
         const staff = requireStaffOrderAccess(context);
         const { orderId } = readInputSchema.parse(input);
         return readAuthorizedStoreOrder({
+          orderId,
+          authorize: ({ transaction, orderId: authorizedOrderId }) =>
+            config.authorize({
+              ...staff,
+              transaction,
+              orderId: authorizedOrderId,
+            }),
+        });
+      },
+    }),
+    defineOp({
+      name: "tancommerceMarkAdminOrderFulfilled",
+      method: "POST",
+      access: "public",
+      description:
+        "Complete a paid single-store order after checking the host staff grant in its transaction.",
+      input: readInputSchema,
+      async run(input, context) {
+        const staff = requireStaffOrderFulfillmentAccess(context);
+        const { orderId } = readInputSchema.parse(input);
+        return markAuthorizedStoreOrderFulfilled({
           orderId,
           authorize: ({ transaction, orderId: authorizedOrderId }) =>
             config.authorize({

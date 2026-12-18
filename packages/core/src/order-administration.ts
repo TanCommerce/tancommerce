@@ -1,8 +1,13 @@
 import { CmsError } from "@tanstack/cms-core";
+import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
-import { orderCollection } from "./collections/index.ts";
-import { getCheckoutStorage } from "./checkout-store.ts";
+import { checkoutAttemptCollection, orderCollection } from "./collections/index.ts";
+import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
+import { hasMarketplaceState } from "./marketplace-state.ts";
+
+const revisionSchema = z.int().positive().safe();
+const orderAdministrationContext = systemContext("complete an authorized single-store order");
 
 const idSchema = z
   .string()
@@ -55,7 +60,10 @@ function readOrderFields(orderId: string, value: unknown): StoreOrderDetail {
   const parsed = z
     .object({
       orderNumber: z.string().trim().min(1).max(256),
-      customerEmail: z.email().max(254).optional(),
+      customerEmail: z.preprocess(
+        (email) => (email === "" ? undefined : email),
+        z.email().max(254).optional(),
+      ),
       status: statusSchema,
       paymentStatus: paymentStatusSchema,
       fulfillmentStatus: fulfillmentStatusSchema,
@@ -120,4 +128,81 @@ export function storeOrderSummary(detail: StoreOrderDetail): StoreOrderSummary {
     currency: detail.currency,
     itemCount: detail.itemCount,
   };
+}
+
+/** Mark a paid, single-store order complete without changing payment or inventory state. */
+export async function markAuthorizedStoreOrderFulfilled(value: {
+  orderId: string;
+  authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
+}) {
+  const orderId = idSchema.parse(value.orderId);
+  const storage = await getCheckoutStorage();
+  return storage.transaction(async (transaction) => {
+    const order = await transaction.getDocument(orderCollection.name, orderId);
+    if (
+      !order ||
+      order.deletedAt ||
+      order.doc.published === true ||
+      order.doc.checkoutAttemptId !== orderId
+    ) {
+      throw new CmsError("Order not found.", "NOT_FOUND");
+    }
+
+    let allowed: boolean;
+    try {
+      allowed = (await value.authorize({ transaction, orderId })) === true;
+    } catch {
+      throw new CmsError("Order authorization is unavailable.", "INTERNAL");
+    }
+    if (!allowed) {
+      throw new CmsError("Order not found.", "NOT_FOUND");
+    }
+
+    const attempt = await transaction.getDocument(checkoutAttemptCollection.name, orderId);
+    if (!attempt || attempt.deletedAt) {
+      throw new CmsError("Order not found.", "NOT_FOUND");
+    }
+    if (hasMarketplaceState(attempt.doc)) {
+      throw new CmsError("Marketplace fulfillment uses its seller workflow.", "CONFLICT");
+    }
+
+    let reservation: ReturnType<typeof readReservation>;
+    try {
+      reservation = readReservation(attempt.doc);
+    } catch {
+      throw new CmsError("Order data is unavailable.", "CONFLICT");
+    }
+    const status = statusSchema.safeParse(order.doc.status);
+    const paymentStatus = paymentStatusSchema.safeParse(order.doc.paymentStatus);
+    const fulfillmentStatus = fulfillmentStatusSchema.safeParse(order.doc.fulfillmentStatus);
+    if (!status.success || !paymentStatus.success || !fulfillmentStatus.success) {
+      throw new CmsError("Order data is unavailable.", "CONFLICT");
+    }
+    if (
+      reservation.paymentStatus !== paymentStatus.data ||
+      !["paid", "no_payment_required"].includes(paymentStatus.data) ||
+      fulfillmentStatus.data !== "ready"
+    ) {
+      throw new CmsError("Order is not eligible for completion.", "CONFLICT");
+    }
+    if (status.data === "fulfilled") {
+      return { status: "already_fulfilled" as const };
+    }
+    if (status.data !== "processing" && status.data !== "paid") {
+      throw new CmsError("Order is not eligible for completion.", "CONFLICT");
+    }
+
+    await commitDocument(
+      orderCollection.name,
+      orderId,
+      { ...order.doc, status: "fulfilled", published: false },
+      {
+        actor: "tancommerce-order-admin",
+        ctx: orderAdministrationContext,
+        expectedRevision: revisionSchema.parse(order.doc._revision),
+        expectedPendingVersion: 0,
+      },
+    );
+    return { status: "fulfilled" as const };
+  });
 }

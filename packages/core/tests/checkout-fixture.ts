@@ -511,6 +511,10 @@ beforeEach(async () => {
           resolveSellerSubjects: stripeMarketplaceSubjects,
           recoveryScheduled: true,
         },
+        orderAdministration: {
+          listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+          authorize: async ({ session }) => session.user?.id === "staff",
+        },
         providerCheckout: providerCheckoutConfig,
         marketplaceFulfillment: {
           authorize: fulfillmentGrant,

@@ -1,8 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { hasPermission } from "@tanstack/cms-core";
 import { AdminShell } from "@tanstack/cms-ui-react/primitives";
+import { useState } from "react";
 import { z } from "zod";
 import { formatMoney } from "tancommerce/money";
 import { AdminDataTable } from "../admin-data-table.tsx";
@@ -55,6 +56,21 @@ const orderDetail = orderSummary.extend({
   ),
 });
 const orderPage = z.object({ items: z.array(orderSummary), nextCursor: z.string().nullable() });
+const fulfillmentResult = z.object({ status: z.enum(["fulfilled", "already_fulfilled"]) });
+
+async function completeAdminOrder(orderId: string) {
+  const response = await fetch("/api/cms/v1/ops/tancommerceMarkAdminOrderFulfilled", {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    cache: "no-store",
+    body: JSON.stringify({ orderId }),
+  });
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error("Order completion was denied or unavailable.");
+  }
+  return z.object({ result: fulfillmentResult }).parse(body).result;
+}
 
 const load = createServerFn({ method: "GET" })
   .validator(searchSchema)
@@ -104,7 +120,32 @@ function AdminOrders() {
   const result = Route.useLoaderData();
   const search = Route.useSearch();
   const { session } = Route.useRouteContext();
+  const router = useRouter();
+  const [completionBusy, setCompletionBusy] = useState(false);
+  const [completionMessage, setCompletionMessage] = useState("");
   const canRead = hasPermission(session, "content.read");
+  const canCompleteOrders = hasPermission(session, "content.publish");
+  const handleCompleteOrder = (orderId: string): void => {
+    setCompletionBusy(true);
+    setCompletionMessage("Completing order.");
+    void completeAdminOrder(orderId)
+      .then((outcome) => {
+        setCompletionMessage(
+          outcome.status === "fulfilled"
+            ? "Order marked fulfilled."
+            : "Order was already fulfilled.",
+        );
+        return router.invalidate().catch(() => {
+          setCompletionMessage("Order marked fulfilled. Refresh to verify its current state.");
+        });
+      })
+      .catch(() => {
+        setCompletionMessage(
+          "The order could not be fulfilled. Verify payment, fulfillment, and staff access.",
+        );
+      })
+      .finally(() => setCompletionBusy(false));
+  };
   const orderLink = (item: z.infer<typeof orderSummary>) => {
     const params = new URLSearchParams();
     if (search.status) {
@@ -218,6 +259,26 @@ function AdminOrders() {
                   </li>
                 ))}
               </ul>
+              {canCompleteOrders &&
+              (result.detail.status === "processing" || result.detail.status === "paid") &&
+              (result.detail.paymentStatus === "paid" ||
+                result.detail.paymentStatus === "no_payment_required") &&
+              result.detail.fulfillmentStatus === "ready" ? (
+                <button
+                  type="button"
+                  disabled={completionBusy}
+                  onClick={() => {
+                    if (result.detail) {
+                      handleCompleteOrder(result.detail.orderId);
+                    }
+                  }}
+                >
+                  {completionBusy ? "Completing order…" : "Mark order fulfilled"}
+                </button>
+              ) : null}
+              <p role="status" aria-live="polite">
+                {completionMessage}
+              </p>
             </section>
           )}
           {search.orderId && (
