@@ -589,6 +589,26 @@ export type MarketplaceSellerViewConfig = {
   }) => boolean | Promise<boolean>;
 };
 
+/** Host-scoped, read-only order administration. The host owns tenant filtering and staff grants. */
+export type OrderAdministrationConfig = {
+  /** Return only order IDs in the current staff member's authorized tenant and filter scope. */
+  listAuthorizedOrders: (input: {
+    session: CmsSession;
+    request: Request;
+    cursor?: string;
+    limit: number;
+    status?: OrderStatus;
+    search?: string;
+  }) => Promise<{ orderIds: Array<string>; nextCursor: string | null }>;
+  /** Recheck each selected order's host grant within the order read transaction. */
+  authorize: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    orderId: string;
+  }) => boolean | Promise<boolean>;
+};
+
 export type TanCommerceOptions = {
   validationExtensions?: Array<CommerceValidationExtension>;
   marketplace?: MarketplaceCheckoutConfig;
@@ -598,6 +618,7 @@ export type TanCommerceOptions = {
   paymentException?: PaymentExceptionConfig;
   marketplaceRecovery?: MarketplaceRecoveryConfig;
   marketplaceSellerView?: MarketplaceSellerViewConfig;
+  orderAdministration?: OrderAdministrationConfig;
   marketplaceOnboarding?: MarketplaceOnboardingConfig;
   stripeMarketplace?: StripeMarketplaceOptions;
   providerCheckout?: ProviderCheckoutOptions;

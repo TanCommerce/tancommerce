@@ -12,6 +12,7 @@ import { providerCheckoutOps } from "./provider-checkout-ops.ts";
 import { paymentExceptionOps } from "./payment-exception-ops.ts";
 import { marketplaceRecoveryOps } from "./marketplace-recovery-ops.ts";
 import { marketplaceSellerOrderOps } from "./marketplace-seller-order-ops.ts";
+import { orderAdministrationOps } from "./order-administration-ops.ts";
 import { providerConnectionOps } from "./provider-connection-ops.ts";
 import { marketplacePolicyOps } from "./marketplace-policy-ops.ts";
 import { marketplaceAuditOps } from "./marketplace-audit.ts";
@@ -41,6 +42,7 @@ export function createCartOps(
     | "paymentException"
     | "marketplaceRecovery"
     | "marketplaceSellerView"
+    | "orderAdministration"
     | "marketplaceOnboarding"
     | "stripeMarketplace"
     | "providerCheckout"
@@ -309,6 +311,9 @@ export function createCartOps(
             : []),
           ...(options.marketplaceSellerView
             ? marketplaceSellerOrderOps(options.marketplaceSellerView)
+            : []),
+          ...(options.orderAdministration
+            ? orderAdministrationOps(options.orderAdministration)
             : []),
           ...(options.marketplaceOnboarding
             ? marketplaceOnboardingOps(options.marketplaceOnboarding)
