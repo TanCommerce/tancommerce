@@ -4,6 +4,7 @@ import { parseCatalogVariant } from "./catalog-variant.ts";
 import {
   catalogCurrencies,
   productCategoryCollection,
+  productCatalogVisibilities,
   productCollection,
   productTagCollection,
   productVariantCollection,
@@ -48,6 +49,15 @@ export interface CatalogCategory {
   name: string;
   slug: string | null;
   parentId: string | null;
+}
+
+type CatalogVisibility = (typeof productCatalogVisibilities)[number];
+
+function parseCatalogVisibility(value: unknown): CatalogVisibility | null {
+  if (value === undefined || value === null || value === "") {
+    return "visible";
+  }
+  return productCatalogVisibilities.find((visibility) => visibility === value) ?? null;
 }
 
 /** Search an already-authorized catalog without changing its product or variant contents. */
@@ -304,6 +314,17 @@ async function readCatalogSelection(
   }
 
   const catalog = products.flatMap(({ id, doc }) => {
+    const visibility = parseCatalogVisibility(doc.catalogVisibility);
+    const searchRequested = typeof options.search === "string" && options.search.trim() !== "";
+    if (
+      !visibility ||
+      (productId === undefined &&
+        (visibility === "hidden" ||
+          (searchRequested && visibility === "catalog") ||
+          (!searchRequested && visibility === "search")))
+    ) {
+      return [];
+    }
     const variants = variantsByProduct.get(id);
     const protectedDoc = productLinks?.get(id);
     const categories = protectedDoc?.categories;

@@ -24,6 +24,7 @@ import {
 } from "../access.ts";
 
 export const catalogCurrencies = ["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"] as const;
+export const productCatalogVisibilities = ["visible", "catalog", "search", "hidden"] as const;
 
 // Published variants can outlive a parent's publication. Generic public CMS
 // reads cannot join the parent, so only staff may read raw variant fields.
@@ -175,6 +176,25 @@ export const productCollection = defineCollection({
     { name: "slug", label: "Slug", type: "slug", from: "title" },
     { name: "description", label: "Description", type: "textarea" },
     { name: "image", label: "Product image", type: "image" },
+    {
+      name: "catalogVisibility",
+      label: "Catalog visibility",
+      description:
+        "Choose whether this published product appears in shop browsing, search, both, or only by direct link.",
+      type: "select",
+      options: [
+        { value: "visible", label: "Shop and search" },
+        { value: "catalog", label: "Shop only" },
+        { value: "search", label: "Search only" },
+        { value: "hidden", label: "Direct link only" },
+      ],
+      defaultValue: "visible",
+      validate(value) {
+        if (!productCatalogVisibilities.some((visibility) => visibility === value)) {
+          return "Choose a supported catalog visibility.";
+        }
+      },
+    },
     {
       name: "categories",
       label: "Categories",
