@@ -68,6 +68,8 @@ const cases = [
   ["tancommerceConfirmCheckout", "POST", { quoteVersion: "a".repeat(64), requestId: randomUUID() }],
   ["tancommerceStartCheckout", "POST", { checkoutId: "checkout-" + "a".repeat(64) }],
   ["tancommerceGetCheckoutStatus", "GET", { checkoutId: "checkout-" + "a".repeat(64) }],
+  ["tancommerceListMyOrders", "GET", {}],
+  ["tancommerceGetMyOrder", "GET", { orderId: "checkout-" + "a".repeat(64) }],
   ["tancommerceCancelCheckout", "POST", { checkoutId: "checkout-" + "a".repeat(64) }],
   ["tancommerceListCheckoutRecovery", "GET", { kind: "payment" }],
   ["tancommerceRetryPaymentConfirmation", "POST", { confirmationId: "missing" }],

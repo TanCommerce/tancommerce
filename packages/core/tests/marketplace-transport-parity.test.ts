@@ -54,6 +54,8 @@ const inputByName = {
   tancommerceStartCheckout: { checkoutId },
   tancommerceSubmitProductReview: { productId: "mug", rating: 5, body: "Would buy again." },
   tancommerceGetCheckoutStatus: { checkoutId },
+  tancommerceListMyOrders: { limit: 10 },
+  tancommerceGetMyOrder: { orderId: checkoutId },
   tancommerceCancelCheckout: { checkoutId },
   tancommerceListCheckoutRecovery: { kind: "payment" },
   tancommerceRetryPaymentConfirmation: { confirmationId: "confirmation-missing" },

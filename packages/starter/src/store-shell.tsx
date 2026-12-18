@@ -25,6 +25,7 @@ export function StoreShell({
           aria-label="Main navigation"
         >
           <a href="/#shop">Shop</a>
+          <a href="/account/orders">Your orders</a>
           <a href="/checkout/recovery">Find an order</a>
         </nav>
         <div className="ml-auto">
@@ -51,6 +52,7 @@ export function StoreShell({
         </div>
         <nav className="flex flex-wrap gap-5" aria-label="Footer navigation">
           <a href="/#shop">Shop</a>
+          <a href="/account/orders">Your orders</a>
           <a href="/checkout/recovery">Find an order</a>
           <a href="/checkout">Checkout</a>
         </nav>

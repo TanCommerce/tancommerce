@@ -62,7 +62,14 @@ staff and rechecks the grant inside each order read transaction. Multi-tenant ho
 `orderAdministration` option to `createStorefrontCms` whose list callback filters IDs by tenant and
 whose authorization callback rechecks that tenant grant in the supplied transaction. The overview
 omits customer email and provider identifiers. Authorized detail includes the customer email and
-line items. Creating or editing orders and shopper account pages are separate capabilities.
+line items.
+
+Shoppers can open **Your orders** at `/account/orders`. The page lists and inspects only orders
+linked to the active host-resolved shopper identity, and its response omits customer email and
+payment-provider identifiers. The reference starter uses a signed guest cookie, so its order view
+is limited to that browser session. Login, cross-device account access, profiles, address
+management, order changes, and download entitlements remain host or later milestone work. Guest
+email recovery remains available at `/checkout/recovery` for eligible recovered orders.
 
 ## Enable checkout
 

@@ -108,6 +108,7 @@ function Catalog() {
         <nav aria-label="Store navigation">
           <a href="#shop">Shop</a>
           <a href="#about">About</a>
+          <a href="/account/orders">Orders</a>
           <ClientOnly fallback={<a href="/checkout">Cart</a>}>
             <CartDrawer products={catalog} taxDisplayMessage={taxDisplayMessage} />
           </ClientOnly>
