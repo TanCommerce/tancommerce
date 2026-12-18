@@ -32,7 +32,7 @@ function commitReview(
     body: `Private review body ${id}`,
     rating,
     status,
-    published: true,
+    published: status === "approved",
   });
 }
 
