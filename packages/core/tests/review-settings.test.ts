@@ -1,13 +1,20 @@
 import { expect, it } from "vite-plus/test";
 import {
+  loadStoreProductReviewSettings,
   loadStoreProductReviewsEnabled,
   productReviewsEnabledFromDocument,
+  storeProductReviewSettingsFromRecord,
   storeProductReviewsEnabledFromRecord,
   STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY,
 } from "../src/review-settings.ts";
 
 it("defaults missing store and product review settings to enabled", async () => {
   expect(storeProductReviewsEnabledFromRecord(null)).toBe(true);
+  expect(storeProductReviewSettingsFromRecord(null)).toEqual({
+    enabled: true,
+    verifiedOwnersOnly: true,
+    showVerifiedOwnerLabel: true,
+  });
   expect(
     storeProductReviewsEnabledFromRecord({
       doc: { key: STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY, valueJson: "yes" },
@@ -19,6 +26,11 @@ it("defaults missing store and product review settings to enabled", async () => 
   await expect(loadStoreProductReviewsEnabled({ getDocument: async () => null })).resolves.toBe(
     true,
   );
+  await expect(loadStoreProductReviewSettings({ getDocument: async () => null })).resolves.toEqual({
+    enabled: true,
+    verifiedOwnersOnly: true,
+    showVerifiedOwnerLabel: true,
+  });
 });
 
 it("fails closed for disabled, invalid, or unreadable settings", async () => {
@@ -29,11 +41,33 @@ it("fails closed for disabled, invalid, or unreadable settings", async () => {
     }),
   ).toBe(false);
   expect(
+    storeProductReviewSettingsFromRecord({
+      doc: {
+        key: STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY,
+        valueJson: JSON.stringify({
+          enabled: true,
+          verifiedOwnersOnly: false,
+          showVerifiedOwnerLabel: false,
+        }),
+      },
+      deletedAt: null,
+    }),
+  ).toEqual({ enabled: true, verifiedOwnersOnly: false, showVerifiedOwnerLabel: false });
+  expect(
     storeProductReviewsEnabledFromRecord({
       doc: { key: STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY, valueJson: "sometimes" },
       deletedAt: null,
     }),
   ).toBe(false);
+  expect(
+    storeProductReviewSettingsFromRecord({
+      doc: {
+        key: STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY,
+        valueJson: JSON.stringify({ enabled: true, verifiedOwnersOnly: false }),
+      },
+      deletedAt: null,
+    }),
+  ).toMatchObject({ enabled: false, verifiedOwnersOnly: true, showVerifiedOwnerLabel: false });
   expect(
     storeProductReviewsEnabledFromRecord({
       doc: { key: "other-setting", valueJson: "yes" },
@@ -55,4 +89,11 @@ it("fails closed for disabled, invalid, or unreadable settings", async () => {
       },
     }),
   ).resolves.toBe(false);
+  await expect(
+    loadStoreProductReviewSettings({
+      getDocument: async () => {
+        throw new Error("offline");
+      },
+    }),
+  ).resolves.toMatchObject({ enabled: false, verifiedOwnersOnly: true });
 });

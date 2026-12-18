@@ -11,7 +11,7 @@ import { CheckoutRequestError, checkoutCommand } from "./checkout-client.ts";
 const submissionResult = z.object({
   id: z.string(),
   status: z.literal("pending"),
-  verifiedBuyer: z.literal(true),
+  verifiedBuyer: z.boolean(),
 });
 
 export function ProductReviews({

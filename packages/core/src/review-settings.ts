@@ -1,6 +1,11 @@
 import { getStorage } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { storeSettingsCollection } from "./collections/index.ts";
+import {
+  defaultProductReviewSettings,
+  parseProductReviewSettingsJson,
+} from "./review-settings-schema.ts";
+import type { ProductReviewSettings } from "./review-settings-schema.ts";
 
 export const STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID = "product-reviews-enabled";
 export const STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY = "product_reviews_enabled";
@@ -10,15 +15,31 @@ type StoreProductReviewsSetting = {
   deletedAt?: unknown;
 } | null;
 
-/** Missing settings retain WooCommerce's enabled-by-default behavior. Invalid settings fail closed. */
-export function storeProductReviewsEnabledFromRecord(record: StoreProductReviewsSetting) {
+const failClosedReviewSettings: ProductReviewSettings = {
+  enabled: false,
+  verifiedOwnersOnly: true,
+  showVerifiedOwnerLabel: false,
+};
+
+/** Missing settings retain WooCommerce defaults; legacy yes/no rows remain readable. */
+export function storeProductReviewSettingsFromRecord(
+  record: StoreProductReviewsSetting,
+): ProductReviewSettings {
   if (!record || record.deletedAt) {
-    return true;
+    return defaultProductReviewSettings;
   }
   if (record.doc.key !== STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY) {
-    return false;
+    return failClosedReviewSettings;
   }
-  return record.doc.valueJson === "yes";
+  if (record.doc.valueJson === "yes" || record.doc.valueJson === "no") {
+    return { ...defaultProductReviewSettings, enabled: record.doc.valueJson === "yes" };
+  }
+  return parseProductReviewSettingsJson(record.doc.valueJson) ?? failClosedReviewSettings;
+}
+
+/** Invalid settings fail closed before any public review content is returned. */
+export function storeProductReviewsEnabledFromRecord(record: StoreProductReviewsSetting) {
+  return storeProductReviewSettingsFromRecord(record).enabled;
 }
 
 /** Products created before this field existed retain the default enabled state. */
@@ -30,11 +51,18 @@ export function productReviewsEnabledFromDocument(product: { reviewsEnabled?: un
 export async function loadStoreProductReviewsEnabled(
   storage?: Pick<StorageOps, "getDocument">,
 ): Promise<boolean> {
+  return (await loadStoreProductReviewSettings(storage)).enabled;
+}
+
+/** Read the private review policy. Infrastructure failures disable public review behavior. */
+export async function loadStoreProductReviewSettings(
+  storage?: Pick<StorageOps, "getDocument">,
+): Promise<ProductReviewSettings> {
   let source: Pick<StorageOps, "getDocument">;
   try {
     source = storage ?? (await getStorage());
   } catch {
-    return false;
+    return failClosedReviewSettings;
   }
 
   try {
@@ -42,8 +70,8 @@ export async function loadStoreProductReviewsEnabled(
       storeSettingsCollection.name,
       STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
     );
-    return storeProductReviewsEnabledFromRecord(setting);
+    return storeProductReviewSettingsFromRecord(setting);
   } catch {
-    return false;
+    return failClosedReviewSettings;
   }
 }

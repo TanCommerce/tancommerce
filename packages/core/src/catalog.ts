@@ -14,7 +14,7 @@ import type { Money } from "./money.ts";
 import { safeExternalUrl } from "./external-product.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
 import {
-  loadStoreProductReviewsEnabled,
+  loadStoreProductReviewSettings,
   productReviewsEnabledFromDocument,
 } from "./review-settings.ts";
 
@@ -239,8 +239,9 @@ export async function readCatalogProductReviews(
   }
   const productFields = await readProtectedCatalogFields(productCollection.name, [product]);
   const protectedProduct = productFields.get(productId);
+  const reviewSettings = await loadStoreProductReviewSettings();
   if (
-    !(await loadStoreProductReviewsEnabled()) ||
+    !reviewSettings.enabled ||
     !protectedProduct ||
     !productReviewsEnabledFromDocument(protectedProduct)
   ) {
@@ -290,7 +291,9 @@ export async function readCatalogProductReviews(
         ...(title ? { title } : null),
         body: doc.body,
         rating,
-        ...(doc.verifiedBuyer === true ? { verifiedBuyer: true as const } : null),
+        ...(reviewSettings.showVerifiedOwnerLabel && doc.verifiedBuyer === true
+          ? { verifiedBuyer: true as const }
+          : null),
         ...(submittedAt ? { submittedAt } : null),
       },
     ];
@@ -364,7 +367,7 @@ async function readCatalogSelection(
         listPublished(productVariantCollection.name, true),
       ]);
   const storeReviewsEnabled = options.includeRatings
-    ? await loadStoreProductReviewsEnabled()
+    ? (await loadStoreProductReviewSettings()).enabled
     : false;
   const needsRelations = selectedCategories || options.tagId !== undefined;
   const protectedProducts =
@@ -691,7 +694,7 @@ async function attachCatalogRatingSummaries(products: Array<CatalogProduct>) {
   if (products.length === 0) {
     return;
   }
-  if (!(await loadStoreProductReviewsEnabled())) {
+  if (!(await loadStoreProductReviewSettings()).enabled) {
     return;
   }
   const enabledProductIds = new Set<string>();

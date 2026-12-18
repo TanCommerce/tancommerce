@@ -6,11 +6,15 @@ import { storeSettingsCollection } from "./collections/index.ts";
 import {
   STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
   STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY,
+  storeProductReviewSettingsFromRecord,
 } from "./review-settings.ts";
+import type { ProductReviewSettings } from "./review-settings-schema.ts";
 
 const readInput = z.strictObject({});
 const saveInput = z.strictObject({
   enabled: z.boolean(),
+  verifiedOwnersOnly: z.boolean().optional(),
+  showVerifiedOwnerLabel: z.boolean().optional(),
   expectedRevision: z.int().nonnegative(),
 });
 const writeContext = systemContext("save authorized private product review settings");
@@ -56,14 +60,8 @@ export function reviewSettingsOps() {
         const record = await (
           await getStorage()
         ).getDocument(storeSettingsCollection.name, STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID);
-        const value = record?.doc.valueJson;
-        return {
-          enabled:
-            !record || record.deletedAt
-              ? true
-              : record.doc.key === STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY && value === "yes",
-          revision: revisionOf(record),
-        };
+        const settings = storeProductReviewSettingsFromRecord(record);
+        return { ...settings, revision: revisionOf(record) };
       },
     }),
     defineOp({
@@ -105,13 +103,20 @@ export function reviewSettingsOps() {
               "CONFLICT",
             );
           }
+          const currentSettings = storeProductReviewSettingsFromRecord(current);
+          const savedSettings: ProductReviewSettings = {
+            enabled: input.enabled,
+            verifiedOwnersOnly: input.verifiedOwnersOnly ?? currentSettings.verifiedOwnersOnly,
+            showVerifiedOwnerLabel:
+              input.showVerifiedOwnerLabel ?? currentSettings.showVerifiedOwnerLabel,
+          };
           try {
             await commitDocument(
               storeSettingsCollection.name,
               STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
               {
                 key: STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY,
-                valueJson: input.enabled ? "yes" : "no",
+                valueJson: JSON.stringify(savedSettings),
                 published: false,
               },
               {
@@ -129,7 +134,7 @@ export function reviewSettingsOps() {
             STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
           );
           return {
-            enabled: input.enabled,
+            ...savedSettings,
             revision: revisionOf(saved),
           };
         });

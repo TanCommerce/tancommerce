@@ -32,7 +32,12 @@ it("renders the revisioned store review setting with an accessible control", asy
     role: "admin",
   });
   vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
-  vi.spyOn(Route, "useLoaderData").mockReturnValue({ enabled: true, revision: 2 });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    enabled: true,
+    verifiedOwnersOnly: true,
+    showVerifiedOwnerLabel: true,
+    revision: 2,
+  });
   const Screen = Route.options.component;
   if (!Screen) {
     throw new Error("Review settings route has no component");
@@ -53,6 +58,8 @@ it("renders the revisioned store review setting with an accessible control", asy
   expect(html).toContain("Review settings");
   expect(html).toContain("revision 2");
   expect(html).toContain('for="product-reviews-enabled"');
+  expect(html).toContain('for="product-reviews-verified-only"');
+  expect(html).toContain('for="product-reviews-show-verified-label"');
   expect(html).toContain('aria-live="polite"');
   expect(html).toContain("Save review settings");
 });
@@ -66,10 +73,22 @@ it("submits the revisioned store-wide review setting operation", async () => {
     role: "admin",
   });
   vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
-  vi.spyOn(Route, "useLoaderData").mockReturnValue({ enabled: true, revision: 1 });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    enabled: true,
+    verifiedOwnersOnly: true,
+    showVerifiedOwnerLabel: true,
+    revision: 1,
+  });
   const fetchMock = vi.fn().mockResolvedValue({
     ok: true,
-    json: async () => ({ result: { enabled: false, revision: 2 } }),
+    json: async () => ({
+      result: {
+        enabled: false,
+        verifiedOwnersOnly: false,
+        showVerifiedOwnerLabel: false,
+        revision: 2,
+      },
+    }),
   });
   vi.stubGlobal("fetch", fetchMock);
   const Screen = Route.options.component;
@@ -92,6 +111,14 @@ it("submits the revisioned store-wide review setting operation", async () => {
   fireEvent.click(
     screen.getByRole("checkbox", { name: "Enable product reviews across the store" }),
   );
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Require a verified purchase to submit a review" }),
+  );
+  fireEvent.click(
+    screen.getByRole("checkbox", {
+      name: "Show a verified owner label on reviews from purchasers",
+    }),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Save review settings" }));
 
   await waitFor(() =>
@@ -101,7 +128,12 @@ it("submits the revisioned store-wide review setting operation", async () => {
     "/api/cms/v1/ops/tancommerceSaveProductReviewSettings",
     expect.objectContaining({
       method: "POST",
-      body: JSON.stringify({ enabled: false, expectedRevision: 1 }),
+      body: JSON.stringify({
+        enabled: false,
+        verifiedOwnersOnly: false,
+        showVerifiedOwnerLabel: false,
+        expectedRevision: 1,
+      }),
     }),
   );
 });
