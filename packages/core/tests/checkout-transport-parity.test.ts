@@ -71,8 +71,10 @@ const cases = [
   ["tancommerceGetCheckoutStatus", "GET", { checkoutId: "checkout-" + "a".repeat(64) }],
   ["tancommerceListMyOrders", "GET", {}],
   ["tancommerceGetMyOrder", "GET", { orderId: "checkout-" + "a".repeat(64) }],
+  ["tancommerceListMyOrderNotes", "GET", { orderId: "checkout-" + "a".repeat(64) }],
   ["tancommerceMarkAdminOrderFulfilled", "POST", { orderId: "order-missing" }],
   ["tancommerceListAdminOrderNotes", "GET", { orderId: "order-missing" }],
+  ["tancommerceListAdminCustomerOrderNotes", "GET", { orderId: "order-missing" }],
   [
     "tancommerceAddAdminOrderNote",
     "POST",
@@ -80,6 +82,15 @@ const cases = [
       orderId: "order-missing",
       requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       note: "Internal test note.",
+    },
+  ],
+  [
+    "tancommerceAddAdminCustomerOrderNote",
+    "POST",
+    {
+      orderId: "order-missing",
+      requestId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      note: "Customer-visible test note.",
     },
   ],
   ["tancommerceCancelCheckout", "POST", { checkoutId: "checkout-" + "a".repeat(64) }],
@@ -186,6 +197,7 @@ it("matches validation and anonymous authorization for all checkout operations",
     "checkout_attempt",
     "order",
     "order_note",
+    "customer_order_note",
     "payment_confirmation",
   ]) {
     expect((await listAs(context, { collection })).items).toHaveLength(0);
@@ -217,7 +229,13 @@ it("matches denied staff recovery actions and preserves records", async () => {
       );
     }
   }
-  for (const collection of ["checkout_attempt", "order", "order_note", "payment_confirmation"]) {
+  for (const collection of [
+    "checkout_attempt",
+    "order",
+    "order_note",
+    "customer_order_note",
+    "payment_confirmation",
+  ]) {
     expect((await listAs(context, { collection })).items).toHaveLength(0);
   }
 }, 20_000);
@@ -236,6 +254,7 @@ it("matches invalid inputs for authenticated shoppers and staff", async () => {
     "checkout_attempt",
     "order",
     "order_note",
+    "customer_order_note",
     "payment_confirmation",
   ]) {
     expect((await listAs(context, { collection })).items).toHaveLength(0);

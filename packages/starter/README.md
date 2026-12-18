@@ -66,10 +66,17 @@ orders cannot use this action. Multi-tenant hosts must pass an `orderAdministrat
 rechecks that tenant grant in the supplied transaction. The overview omits customer email and
 provider identifiers. Authorized detail includes the customer email and line items.
 
-The order detail also displays internal staff notes and lets staff with `content.publish` add an
-append-only note. Notes are private to the authorized order workflow, use an idempotent request
-identifier, and are never sent to the shopper. Customer notes and their notification email remain
-unsupported. This follows TanStack CMS's [staff and customer actor boundary](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/actors.md)
+The order detail displays internal staff notes and customer-visible notes in separate sections.
+Staff with `content.publish` can add either kind. Internal notes remain private. A customer-visible
+note is shown to the authorized shopper in the order detail and queues an email to the address
+recorded on that order. Configure a server-side adapter with the `mailAdapter` option to
+`createStorefrontCms`. Without an adapter or a valid stored order email, the operation returns an
+explicit unsupported response and does not save the note. The admin reports that notification was
+queued, not delivered. CMS retries failed delivery up to 10 attempts before dead-lettering it.
+Adapters receive a stable idempotency key, though duplicate sends remain possible when an adapter
+does not support that key and a worker crashes after the provider accepts the email. Hosts using
+manual CMS event dispatch must run the dispatcher and monitor dead letters. This follows TanStack
+CMS's [staff and customer actor boundary](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/actors.md)
 and [operation registry](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/mcp/operations-registry.md).
 
 Shoppers can open **Your orders** at `/account/orders`. The page lists and inspects only orders
@@ -78,6 +85,16 @@ payment-provider identifiers. The reference starter uses a signed guest cookie, 
 is limited to that browser session. Login, cross-device account access, profiles, address
 management, order changes, and download entitlements remain host or later milestone work. Guest
 email recovery remains available at `/checkout/recovery` for eligible recovered orders.
+
+To configure the shared mail adapter for guest recovery and customer order notes, pass it during
+CMS initialization from a server-only module:
+
+```ts
+import { createStorefrontCms } from "./checkout-server.ts";
+import { mailAdapter } from "./mail.server.ts";
+
+export const cms = createStorefrontCms({ dataDir: ".data", mailAdapter });
+```
 
 ## Enable checkout
 
@@ -318,16 +335,20 @@ Subscribe the Stripe destination to `checkout.session.completed`, `checkout.sess
 
 ### Guest order recovery
 
-To enable delivery from `/checkout/recovery`, register your mail adapter in a server-only module loaded during CMS initialization.
+To enable delivery from `/checkout/recovery` and customer order notes, pass your mail adapter from
+a server-only module during CMS initialization.
 
-```ts fixture=mailAdapter
-import { setMailAdapter } from "tancommerce";
+```ts
+import { createStorefrontCms } from "./checkout-server.ts";
+import { mailAdapter } from "./mail.server.ts";
 
-// Host-owned server module; register during CMS initialization.
-setMailAdapter(mailAdapter);
+export const cms = createStorefrontCms({ dataDir: ".data", mailAdapter });
 ```
 
-Provide `mailAdapter` from a server-only module. The adapter sends to the address verified by Stripe. Use an inbox-capturing adapter for local tests. See the [checkout smoke test](https://github.com/TanCommerce/tancommerce/blob/main/packages/create/scripts/smoke.mjs) for replay, stock, and recovery scenarios.
+Provide `mailAdapter` from a server-only module. For guest recovery, the adapter sends to the address
+verified by Stripe. Customer note delivery uses the order's saved customer email. Use an
+inbox-capturing adapter for local tests. See the [checkout smoke test](https://github.com/TanCommerce/tancommerce/blob/main/packages/create/scripts/smoke.mjs)
+for replay, stock, and recovery scenarios.
 
 ### Local Paystack checkout acceptance
 

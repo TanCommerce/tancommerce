@@ -42,8 +42,19 @@ it("renders a private current-shopper order page without payment data", async ()
       itemCount: 1,
       items: [{ productId: "mug", variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
     },
+    notes: {
+      items: [
+        {
+          noteId: "b".repeat(64),
+          note: "Your parcel is ready for collection.",
+          createdAt: "2026-12-18T10:00:00.000Z",
+        },
+      ],
+      nextCursor: `2026-12-18T09:00:00.000Z#${"c".repeat(64)}`,
+    },
     unavailable: false,
     detailUnavailable: false,
+    notesUnavailable: false,
   });
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
   const Screen = Route.options.component;
@@ -63,7 +74,13 @@ it("renders a private current-shopper order page without payment data", async ()
   expect(html).toContain("TC-100");
   expect(html).toContain("mug-blue × 2");
   expect(html).toContain("Back to your orders");
+  expect(html).toContain("Messages about this order");
+  expect(html).toContain("Your parcel is ready for collection.");
+  expect(html).toContain("Older messages");
+  expect(html).toContain("notesCursor=2026-12-18T09%3A00%3A00.000Z%23");
   expect(html).not.toContain("customerEmail");
+  expect(html).not.toContain("authorId");
+  expect(html).not.toContain("internal staff note");
   expect(html).not.toContain("stripePaymentIntentId");
 });
 
@@ -74,8 +91,10 @@ it("explains that the starter order view follows the current browser identity", 
     identityAvailable: false,
     page: null,
     detail: null,
+    notes: null,
     unavailable: false,
     detailUnavailable: false,
+    notesUnavailable: false,
   });
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
   const Screen = Route.options.component;

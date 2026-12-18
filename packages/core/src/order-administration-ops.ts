@@ -7,7 +7,12 @@ import {
   readAuthorizedStoreOrder,
   storeOrderSummary,
 } from "./order-administration.ts";
-import { addAuthorizedStoreOrderNote, listAuthorizedStoreOrderNotes } from "./order-notes.ts";
+import {
+  addAuthorizedStoreCustomerOrderNote,
+  addAuthorizedStoreOrderNote,
+  listAuthorizedStoreCustomerOrderNotes,
+  listAuthorizedStoreOrderNotes,
+} from "./order-notes.ts";
 
 const idSchema = z
   .string()
@@ -211,6 +216,49 @@ export function orderAdministrationOps(config: OrderAdministrationConfig) {
           );
         }
         return addAuthorizedStoreOrderNote({
+          ...data,
+          authorId,
+          authorize: ({ transaction, orderId }) =>
+            config.authorize({ ...staff, transaction, orderId }),
+        });
+      },
+    }),
+    defineOp({
+      name: "tancommerceListAdminCustomerOrderNotes",
+      method: "GET",
+      access: "public",
+      description: "List customer-visible notes for one order after host authorization.",
+      input: noteListInputSchema,
+      async run(input, context) {
+        const staff = requireStaffOrderAccess(context);
+        const data = noteListInputSchema.parse(input);
+        return listAuthorizedStoreCustomerOrderNotes({
+          orderId: data.orderId,
+          cursor: data.cursor,
+          limit: data.limit ?? 50,
+          authorize: ({ transaction, orderId }) =>
+            config.authorize({ ...staff, transaction, orderId }),
+        });
+      },
+    }),
+    defineOp({
+      name: "tancommerceAddAdminCustomerOrderNote",
+      method: "POST",
+      access: "public",
+      description:
+        "Add a customer-visible order note and queue delivery to its recorded order email.",
+      input: noteAddInputSchema,
+      async run(input, context) {
+        const staff = requireStaffOrderNoteAccess(context);
+        const data = noteAddInputSchema.parse(input);
+        const authorId = staff.session.user?.id;
+        if (!authorId) {
+          throw new CmsError(
+            "Customer order note creation requires an authenticated staff identity.",
+            "FORBIDDEN",
+          );
+        }
+        return addAuthorizedStoreCustomerOrderNote({
           ...data,
           authorId,
           authorize: ({ transaction, orderId }) =>

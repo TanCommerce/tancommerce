@@ -2,7 +2,11 @@ import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import { z } from "zod";
 import type { ResolveCartOwner } from "./types.ts";
-import { getShopperOrder, listShopperOrders } from "./shopper-order-history.ts";
+import {
+  getShopperOrder,
+  listShopperOrderNotes,
+  listShopperOrders,
+} from "./shopper-order-history.ts";
 
 const checkoutIdSchema = z.string().regex(/^checkout-[a-f0-9]{64}$/);
 const listInputSchema = z.strictObject({
@@ -10,6 +14,14 @@ const listInputSchema = z.strictObject({
   limit: z.int().min(1).max(50).default(25),
 });
 const detailInputSchema = z.strictObject({ orderId: checkoutIdSchema });
+const noteListInputSchema = z.strictObject({
+  orderId: checkoutIdSchema,
+  cursor: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z#[a-f0-9]{64}$/)
+    .optional(),
+  limit: z.int().min(1).max(100).optional(),
+});
 
 async function requireShopperOwner(context: CmsOpContext, resolveOwner: ResolveCartOwner) {
   const { request, session } = context;
@@ -57,6 +69,18 @@ export function shopperOrderHistoryOps(name: string, resolveOwner: ResolveCartOw
         const owner = await requireShopperOwner(context, resolveOwner);
         const { orderId } = detailInputSchema.parse(input);
         return getShopperOrder(name, owner, orderId);
+      },
+    }),
+    defineOp({
+      name: "tancommerceListMyOrderNotes",
+      method: "GET",
+      access: "public",
+      description: "List customer-visible notes after checking current shopper order ownership.",
+      input: noteListInputSchema,
+      async run(input, context) {
+        const owner = await requireShopperOwner(context, resolveOwner);
+        const data = noteListInputSchema.parse(input);
+        return listShopperOrderNotes(name, owner, { ...data, limit: data.limit ?? 50 });
       },
     }),
   ] as const;

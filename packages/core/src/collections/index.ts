@@ -2114,6 +2114,68 @@ export const orderNoteCollection = defineCollection({
   ],
 });
 
+/** Customer-visible order notes use a separate private record and delivery path. */
+export const customerOrderNoteCollection = defineCollection({
+  name: "customer_order_note",
+  label: "Customer Order Notes",
+  titleField: "note",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Customer order notes must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    {
+      name: "orderId",
+      label: "Order",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "authorId",
+      label: "Staff Author",
+      type: "text",
+      required: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "note",
+      label: "Customer Note",
+      type: "textarea",
+      required: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "recipientEmail",
+      label: "Order Contact Email",
+      type: "email",
+      required: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "createdAt",
+      label: "Created At",
+      type: "datetime",
+      required: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "noteSortKey",
+      label: "Private Customer Note Order Key",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateOrderNoteFieldAccess,
+    },
+  ],
+});
+
 function privateRecoveryCollection(name: string, label: string) {
   return defineCollection({
     name,

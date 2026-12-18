@@ -100,8 +100,21 @@ a stable keyset cursor. Listing requires `content.read`; adding requires `conten
 server-derived author identity, a UUID request ID, and the host's per-order grant in the storage
 transaction. TanCommerce stores notes in an unpublished system collection whose generic collection
 and field reads are denied. They are internal staff notes and are never returned by shopper order
-operations. Customer notes and customer notification delivery remain unimplemented and are not
-covered by this behavior. This uses the CMS [actor model](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/actors.md),
+operations. The opt-in configuration also exposes
+`tancommerceListAdminCustomerOrderNotes`, `tancommerceAddAdminCustomerOrderNote`, and
+`tancommerceListMyOrderNotes`. Customer-visible notes use a separate unpublished system
+collection. Staff creation requires `content.publish`, a host-authorized order grant, a valid
+stored order email, and a configured mail adapter. The note and CMS outbox event are committed
+together, and a repeated UUID request returns the existing queued note when its text is unchanged.
+The adapter receives a stable `idempotencyKey` so providers that support it can suppress duplicate
+sends. CMS event dispatch retries a failed event up to 10 attempts before dead-lettering it. A
+successful operation response means the note and notification event were queued. It does not
+confirm provider acceptance or inbox delivery. If a provider accepts a message before a worker
+crashes, an adapter that ignores the idempotency key may send a duplicate on retry. Hosts using
+manual CMS event dispatch must arrange for their dispatcher to run and monitor dead-letter events.
+Shopper reads recheck the current owner grant and return only customer-visible note text and time.
+Internal notes, author IDs, and recipient addresses remain private. This uses the CMS
+[actor model](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/actors.md),
 [authentication rules](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/authentication.md),
 [storage transactions](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/storage.md),
 and [operation registry](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/mcp/operations-registry.md).

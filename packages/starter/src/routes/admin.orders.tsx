@@ -30,6 +30,10 @@ const searchSchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z#[a-f0-9]{64}$/)
     .optional(),
+  customerNotesCursor: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z#[a-f0-9]{64}$/)
+    .optional(),
   orderId: z.string().min(1).max(256).optional(),
 });
 const orderSummary = z.object({
@@ -74,6 +78,21 @@ const addOrderNoteResult = z.object({
   status: z.enum(["added", "already_added"]),
   note: orderNote,
 });
+const customerOrderNote = z.object({
+  noteId: z.string().regex(/^[a-f0-9]{64}$/),
+  orderId: z.string(),
+  authorId: z.string(),
+  note: z.string(),
+  createdAt: z.iso.datetime(),
+});
+const customerOrderNotePage = z.object({
+  items: z.array(customerOrderNote),
+  nextCursor: z.string().nullable(),
+});
+const addCustomerOrderNoteResult = z.object({
+  status: z.enum(["queued", "already_queued"]),
+  note: customerOrderNote,
+});
 
 async function completeAdminOrder(orderId: string) {
   const response = await fetch("/api/cms/v1/ops/tancommerceMarkAdminOrderFulfilled", {
@@ -103,6 +122,20 @@ async function addAdminOrderNote(orderId: string, requestId: string, note: strin
   return z.object({ result: addOrderNoteResult }).parse(body).result;
 }
 
+async function addAdminCustomerOrderNote(orderId: string, requestId: string, note: string) {
+  const response = await fetch("/api/cms/v1/ops/tancommerceAddAdminCustomerOrderNote", {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    cache: "no-store",
+    body: JSON.stringify({ orderId, requestId, note }),
+  });
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error("The customer order note was denied or unavailable.");
+  }
+  return z.object({ result: addCustomerOrderNoteResult }).parse(body).result;
+}
+
 const load = createServerFn({ method: "GET" })
   .validator(searchSchema)
   .handler(async ({ data }) => {
@@ -127,6 +160,8 @@ const load = createServerFn({ method: "GET" })
         detailUnavailable: false,
         notes: null,
         notesUnavailable: false,
+        customerNotes: null,
+        customerNotesUnavailable: false,
       };
     }
     const detailResponse = await cmsCheckoutRequest(getRequest(), "tancommerceGetAdminOrder", {
@@ -139,6 +174,8 @@ const load = createServerFn({ method: "GET" })
         detailUnavailable: true,
         notes: null,
         notesUnavailable: false,
+        customerNotes: null,
+        customerNotesUnavailable: false,
       };
     }
     const detailBody: unknown = await detailResponse.json();
@@ -150,6 +187,8 @@ const load = createServerFn({ method: "GET" })
         detailUnavailable: true,
         notes: null,
         notesUnavailable: false,
+        customerNotes: null,
+        customerNotesUnavailable: false,
       };
     }
     const notesResponse = await cmsCheckoutRequest(getRequest(), "tancommerceListAdminOrderNotes", {
@@ -161,12 +200,25 @@ const load = createServerFn({ method: "GET" })
       ? await notesResponse.json().catch(() => null)
       : null;
     const parsedNotes = z.object({ result: orderNotePage }).safeParse(notesBody);
+    const customerNotesResponse = await cmsCheckoutRequest(
+      getRequest(),
+      "tancommerceListAdminCustomerOrderNotes",
+      { orderId: data.orderId, cursor: data.customerNotesCursor, limit: 50 },
+    );
+    const customerNotesBody: unknown = customerNotesResponse.ok
+      ? await customerNotesResponse.json().catch(() => null)
+      : null;
+    const parsedCustomerNotes = z
+      .object({ result: customerOrderNotePage })
+      .safeParse(customerNotesBody);
     return {
       page: parsedPage.data.result,
       detail: parsedDetail.data.result,
       detailUnavailable: false,
       notes: parsedNotes.success ? parsedNotes.data.result : null,
       notesUnavailable: !parsedNotes.success,
+      customerNotes: parsedCustomerNotes.success ? parsedCustomerNotes.data.result : null,
+      customerNotesUnavailable: !parsedCustomerNotes.success,
     };
   });
 
@@ -190,6 +242,10 @@ function AdminOrders() {
   const [noteBusy, setNoteBusy] = useState(false);
   const [noteMessage, setNoteMessage] = useState("");
   const noteRequest = useRef<{ text: string; id: string } | null>(null);
+  const [customerNoteText, setCustomerNoteText] = useState("");
+  const [customerNoteBusy, setCustomerNoteBusy] = useState(false);
+  const [customerNoteMessage, setCustomerNoteMessage] = useState("");
+  const customerNoteRequest = useRef<{ text: string; id: string } | null>(null);
   const canRead = hasPermission(session, "content.read");
   const canCompleteOrders = hasPermission(session, "content.publish");
   const handleAddOrderNote = (event: FormEvent<HTMLFormElement>): void => {
@@ -218,6 +274,37 @@ function AdminOrders() {
         setNoteMessage("The internal note could not be saved. Verify the order and staff access.");
       })
       .finally(() => setNoteBusy(false));
+  };
+  const handleAddCustomerOrderNote = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    if (!result?.detail || !customerNoteText.trim()) {
+      return;
+    }
+    const text = customerNoteText.trim();
+    const prior = customerNoteRequest.current;
+    const requestId = prior?.text === text ? prior.id : crypto.randomUUID();
+    customerNoteRequest.current = { text, id: requestId };
+    setCustomerNoteBusy(true);
+    setCustomerNoteMessage("Saving customer note and queueing notification.");
+    void addAdminCustomerOrderNote(result.detail.orderId, requestId, text)
+      .then((outcome) => {
+        setCustomerNoteText("");
+        customerNoteRequest.current = null;
+        setCustomerNoteMessage(
+          outcome.status === "queued"
+            ? "Customer note saved. Notification queued."
+            : "Customer note was already saved. Notification may still be pending.",
+        );
+        return router.invalidate().catch(() => {
+          setCustomerNoteMessage("Customer note saved. Notification queued. Refresh to verify it.");
+        });
+      })
+      .catch(() => {
+        setCustomerNoteMessage(
+          "The customer note could not be saved. Verify the order, staff access, and mail setup.",
+        );
+      })
+      .finally(() => setCustomerNoteBusy(false));
   };
   const handleCompleteOrder = (orderId: string): void => {
     setCompletionBusy(true);
@@ -388,6 +475,64 @@ function AdminOrders() {
                     Older notes
                   </a>
                 )}
+                <section aria-labelledby="customer-order-notes-title">
+                  <h3 id="customer-order-notes-title">Customer-visible notes</h3>
+                  <p>
+                    These notes appear in the shopper&apos;s order history. Saving a note queues an
+                    email notification. Delivery can be retried and is not confirmed by this screen.
+                  </p>
+                  {result.customerNotesUnavailable ? (
+                    <p role="status">Customer notes are unavailable for this order.</p>
+                  ) : result.customerNotes?.items.length ? (
+                    <ol aria-label="Customer-visible order notes">
+                      {result.customerNotes.items.map((note) => (
+                        <li key={note.noteId}>
+                          <p>{note.note}</p>
+                          <p>
+                            <span>Staff {note.authorId}</span> ·{" "}
+                            <time dateTime={note.createdAt}>{note.createdAt}</time>
+                          </p>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p>No customer-visible notes have been added.</p>
+                  )}
+                  {result.customerNotes?.nextCursor && (
+                    <a
+                      href={
+                        "?" +
+                        new URLSearchParams({
+                          ...(search.status ? { status: search.status } : null),
+                          ...(search.q ? { q: search.q } : null),
+                          ...(search.orderId ? { orderId: search.orderId } : null),
+                          customerNotesCursor: result.customerNotes.nextCursor,
+                        })
+                      }
+                    >
+                      Older customer notes
+                    </a>
+                  )}
+                  {canCompleteOrders && (
+                    <form onSubmit={handleAddCustomerOrderNote}>
+                      <label htmlFor="admin-customer-order-note">Add a customer-visible note</label>
+                      <textarea
+                        id="admin-customer-order-note"
+                        name="customerNote"
+                        maxLength={5000}
+                        required
+                        value={customerNoteText}
+                        onChange={(event) => setCustomerNoteText(event.currentTarget.value)}
+                      />
+                      <button type="submit" disabled={customerNoteBusy || !customerNoteText.trim()}>
+                        {customerNoteBusy ? "Saving customer note…" : "Add customer note"}
+                      </button>
+                      <p role="status" aria-live="polite">
+                        {customerNoteMessage}
+                      </p>
+                    </form>
+                  )}
+                </section>
                 {canCompleteOrders && (
                   <form onSubmit={handleAddOrderNote}>
                     <label htmlFor="admin-order-note">Add an internal note</label>

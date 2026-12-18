@@ -4,6 +4,8 @@ import { createPostgresStorage } from "@tanstack/cms-store-postgres";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { tancommerce } from "tancommerce";
 import type { TanCommerceOptions } from "tancommerce";
+import { setMailAdapter } from "tancommerce";
+import type { MailAdapter } from "tancommerce";
 import { commerce, definition, theme } from "./cms.definition.ts";
 import { recoveryOptions, siteOrigin } from "./checkout-host.ts";
 import { shopperOwner } from "./shopper-session.ts";
@@ -36,6 +38,8 @@ export function createStorefrontCms(options: {
   connectionString?: string;
   migrationConnectionString?: string;
   auth?: CmsAuthConfig;
+  /** Optional server-side email transport for recovery and customer order notes. */
+  mailAdapter?: MailAdapter;
   dev?: boolean;
   roles?: CmsConfig["roles"];
   authorizeCheckoutRecovery?: TanCommerceOptions["authorizeCheckoutRecovery"];
@@ -67,6 +71,9 @@ export function createStorefrontCms(options: {
   providerWebhooks?: StarterProviderWebhooks;
 }) {
   configureProviderWebhooks(options.providerWebhooks);
+  if (options.mailAdapter) {
+    setMailAdapter(options.mailAdapter);
+  }
   const origin = siteOrigin();
   return defineCms(definition, {
     dataDir: options.dataDir,

@@ -56,6 +56,7 @@ const inputByName = {
   tancommerceGetCheckoutStatus: { checkoutId },
   tancommerceListMyOrders: { limit: 10 },
   tancommerceGetMyOrder: { orderId: checkoutId },
+  tancommerceListMyOrderNotes: { orderId: checkoutId },
   tancommerceCancelCheckout: { checkoutId },
   tancommerceListCheckoutRecovery: { kind: "payment" },
   tancommerceRetryPaymentConfirmation: { confirmationId: "confirmation-missing" },
