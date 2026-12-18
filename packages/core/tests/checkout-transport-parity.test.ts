@@ -72,6 +72,16 @@ const cases = [
   ["tancommerceListMyOrders", "GET", {}],
   ["tancommerceGetMyOrder", "GET", { orderId: "checkout-" + "a".repeat(64) }],
   ["tancommerceMarkAdminOrderFulfilled", "POST", { orderId: "order-missing" }],
+  ["tancommerceListAdminOrderNotes", "GET", { orderId: "order-missing" }],
+  [
+    "tancommerceAddAdminOrderNote",
+    "POST",
+    {
+      orderId: "order-missing",
+      requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      note: "Internal test note.",
+    },
+  ],
   ["tancommerceCancelCheckout", "POST", { checkoutId: "checkout-" + "a".repeat(64) }],
   ["tancommerceListCheckoutRecovery", "GET", { kind: "payment" }],
   ["tancommerceRetryPaymentConfirmation", "POST", { confirmationId: "missing" }],
@@ -171,7 +181,13 @@ it("matches validation and anonymous authorization for all checkout operations",
       expect(await clientResult(name, data)).toEqual(await result(name, method, data));
     }
   }
-  for (const collection of ["cart", "checkout_attempt", "order", "payment_confirmation"]) {
+  for (const collection of [
+    "cart",
+    "checkout_attempt",
+    "order",
+    "order_note",
+    "payment_confirmation",
+  ]) {
     expect((await listAs(context, { collection })).items).toHaveLength(0);
   }
 }, 20_000);
@@ -201,7 +217,7 @@ it("matches denied staff recovery actions and preserves records", async () => {
       );
     }
   }
-  for (const collection of ["checkout_attempt", "order", "payment_confirmation"]) {
+  for (const collection of ["checkout_attempt", "order", "order_note", "payment_confirmation"]) {
     expect((await listAs(context, { collection })).items).toHaveLength(0);
   }
 }, 20_000);
@@ -215,7 +231,13 @@ it("matches invalid inputs for authenticated shoppers and staff", async () => {
       expect(await clientResult(name, invalid, token)).toEqual(direct);
     }
   }
-  for (const collection of ["cart", "checkout_attempt", "order", "payment_confirmation"]) {
+  for (const collection of [
+    "cart",
+    "checkout_attempt",
+    "order",
+    "order_note",
+    "payment_confirmation",
+  ]) {
     expect((await listAs(context, { collection })).items).toHaveLength(0);
   }
 }, 20_000);
@@ -245,6 +267,66 @@ it("completes eligible orders through HTTP and the typed CMS client", async () =
   expect(
     await clientResult("tancommerceGetAdminOrder", { orderId: clientOrderId }, staff),
   ).toMatchObject({ result: { status: "fulfilled", paymentStatus: "paid" } });
+});
+
+it("adds and reads private order notes consistently through HTTP and the typed CMS client", async () => {
+  const orderId = "order-transport-note";
+  const requestId = randomUUID();
+  await seedFulfillableOrder(orderId);
+  const input = { orderId, requestId, note: " Confirm delivery window. " };
+
+  const created = await result("tancommerceAddAdminOrderNote", "POST", input, staff);
+  expect(created).toMatchObject({
+    result: {
+      status: "added",
+      note: {
+        orderId,
+        authorId: "staff",
+        note: "Confirm delivery window.",
+        createdAt: expect.any(String),
+      },
+    },
+  });
+  const createdNote = z.object({ result: z.object({ note: z.unknown() }) }).parse(created)
+    .result.note;
+  await expect(clientResult("tancommerceAddAdminOrderNote", input, staff)).resolves.toMatchObject({
+    result: {
+      status: "already_added",
+      note: createdNote,
+    },
+  });
+
+  const httpNotes = await result("tancommerceListAdminOrderNotes", "GET", { orderId }, staff);
+  expect(await clientResult("tancommerceListAdminOrderNotes", { orderId }, staff)).toEqual(
+    httpNotes,
+  );
+  expect(httpNotes).toMatchObject({
+    result: {
+      items: [
+        {
+          orderId,
+          authorId: "staff",
+          note: "Confirm delivery window.",
+          createdAt: expect.any(String),
+        },
+      ],
+      nextCursor: null,
+    },
+  });
+  expect((await listAs(context, { collection: "order_note" })).items).toHaveLength(1);
+
+  const denied = await result("tancommerceAddAdminOrderNote", "POST", input, owner);
+  expect(denied).toHaveProperty("error");
+  expect(await clientResult("tancommerceAddAdminOrderNote", input, owner)).toEqual(denied);
+  const foreignStaffNotes = await result(
+    "tancommerceListAdminOrderNotes",
+    "GET",
+    { orderId },
+    viewer,
+  );
+  expect(foreignStaffNotes).toMatchObject({ error: { code: "NOT_FOUND" } });
+  const readOnlyWriter = await result("tancommerceAddAdminOrderNote", "POST", input, viewer);
+  expect(readOnlyWriter).toMatchObject({ error: { code: "FORBIDDEN" } });
 });
 
 it("denies order completion to a read-only CMS viewer over both transports", async () => {

@@ -7,6 +7,7 @@ import {
   readAuthorizedStoreOrder,
   storeOrderSummary,
 } from "./order-administration.ts";
+import { addAuthorizedStoreOrderNote, listAuthorizedStoreOrderNotes } from "./order-notes.ts";
 
 const idSchema = z
   .string()
@@ -30,6 +31,19 @@ const listInputSchema = z.strictObject({
   limit: z.int().min(1).max(50).optional(),
 });
 const readInputSchema = z.strictObject({ orderId: idSchema });
+const noteListInputSchema = z.strictObject({
+  orderId: idSchema,
+  cursor: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z#[a-f0-9]{64}$/)
+    .optional(),
+  limit: z.int().min(1).max(100).optional(),
+});
+const noteAddInputSchema = z.strictObject({
+  orderId: idSchema,
+  requestId: z.uuid(),
+  note: z.string().trim().min(1).max(5000),
+});
 
 function requireStaffOrderAccess(context: CmsOpContext) {
   const { request, session } = context;
@@ -53,6 +67,14 @@ function requireStaffOrderFulfillmentAccess(context: CmsOpContext) {
   const staff = requireStaffOrderAccess(context);
   if (!context.session.permissions.includes("content.publish")) {
     throw new CmsError("Order completion requires the CMS publish permission.", "FORBIDDEN");
+  }
+  return staff;
+}
+
+function requireStaffOrderNoteAccess(context: CmsOpContext) {
+  const staff = requireStaffOrderAccess(context);
+  if (!context.session.permissions.includes("content.publish")) {
+    throw new CmsError("Order note creation requires the CMS publish permission.", "FORBIDDEN");
   }
   return staff;
 }
@@ -151,6 +173,48 @@ export function orderAdministrationOps(config: OrderAdministrationConfig) {
               transaction,
               orderId: authorizedOrderId,
             }),
+        });
+      },
+    }),
+    defineOp({
+      name: "tancommerceListAdminOrderNotes",
+      method: "GET",
+      access: "public",
+      description: "List private staff notes for one order after host authorization.",
+      input: noteListInputSchema,
+      async run(input, context) {
+        const staff = requireStaffOrderAccess(context);
+        const data = noteListInputSchema.parse(input);
+        return listAuthorizedStoreOrderNotes({
+          orderId: data.orderId,
+          cursor: data.cursor,
+          limit: data.limit ?? 50,
+          authorize: ({ transaction, orderId }) =>
+            config.authorize({ ...staff, transaction, orderId }),
+        });
+      },
+    }),
+    defineOp({
+      name: "tancommerceAddAdminOrderNote",
+      method: "POST",
+      access: "public",
+      description: "Add an append-only private staff note to a host-authorized order.",
+      input: noteAddInputSchema,
+      async run(input, context) {
+        const staff = requireStaffOrderNoteAccess(context);
+        const data = noteAddInputSchema.parse(input);
+        const authorId = staff.session.user?.id;
+        if (!authorId) {
+          throw new CmsError(
+            "Order note creation requires an authenticated staff identity.",
+            "FORBIDDEN",
+          );
+        }
+        return addAuthorizedStoreOrderNote({
+          ...data,
+          authorId,
+          authorize: ({ transaction, orderId }) =>
+            config.authorize({ ...staff, transaction, orderId }),
         });
       },
     }),

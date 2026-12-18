@@ -49,6 +49,12 @@ function verifyTypedCalls(client: CmsClient) {
     customerEmail: "shopper@example.com",
   });
   const retry = client.call("tancommerceRetryFulfillment", { orderId: "order" });
+  const orderNotes = client.call("tancommerceListAdminOrderNotes", { orderId: "order" });
+  const addOrderNote = client.call("tancommerceAddAdminOrderNote", {
+    orderId: "order",
+    requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    note: "Internal note",
+  });
   expectTypeOf(quote).resolves.toHaveProperty("payableAmount");
   expectTypeOf(applyCoupon).resolves.toHaveProperty("couponCode");
   expectTypeOf(removeCoupon).resolves.toHaveProperty("items");
@@ -65,6 +71,8 @@ function verifyTypedCalls(client: CmsClient) {
   expectTypeOf(order).resolves.toHaveProperty("orderNumber");
   expectTypeOf(start).resolves.toHaveProperty("url");
   expectTypeOf(retry).resolves.toHaveProperty("fulfillmentStatus");
+  expectTypeOf(orderNotes).resolves.toHaveProperty("items");
+  expectTypeOf(addOrderNote).resolves.toHaveProperty("status");
   // @ts-expect-error Checkout confirmation does not accept a shopper-supplied total.
   void client.call("tancommerceConfirmCheckout", {
     quoteVersion: "review",
@@ -128,6 +136,8 @@ it("exposes compile-time checkout contracts through the CMS client registration"
     | "tancommerceListAdminOrders"
     | "tancommerceGetAdminOrder"
     | "tancommerceMarkAdminOrderFulfilled"
+    | "tancommerceListAdminOrderNotes"
+    | "tancommerceAddAdminOrderNote"
     | "tancommerceBeginSellerOnboarding"
     | "tancommerceCompleteSellerOnboarding"
     | "tancommerceListPaymentProviders"
