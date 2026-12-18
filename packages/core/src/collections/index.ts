@@ -2316,6 +2316,22 @@ export const reviewCollection = defineCollection({
       access: { read: STAFF_ROLES, write: [] },
     },
     {
+      name: "submittedAt",
+      label: "Submitted At",
+      type: "text",
+      access: { read: STAFF_ROLES, write: [] },
+      validate(value) {
+        if (
+          value !== undefined &&
+          value !== null &&
+          value !== "" &&
+          (typeof value !== "string" || !Number.isFinite(Date.parse(value)))
+        ) {
+          return "Review submission time must be a valid date.";
+        }
+      },
+    },
+    {
       name: "authorKey",
       label: "Private Shopper Key",
       type: "text",

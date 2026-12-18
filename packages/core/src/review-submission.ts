@@ -137,6 +137,7 @@ export async function submitProductReview(
         rating: input.rating,
         status: "pending",
         verifiedBuyer: true,
+        submittedAt: new Date().toISOString(),
         authorKey: shopperKey,
         published: false,
       },
