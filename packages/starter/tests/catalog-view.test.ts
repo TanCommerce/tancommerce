@@ -33,6 +33,74 @@ it("rejects malformed page and order parameters without expanding results", () =
   expect(catalogSearchSchema.safeParse({ order: "unknown" }).success).toBe(false);
 });
 
+it("accepts and forwards the WooCommerce low-to-high price order", async () => {
+  expect(catalogSearchSchema.parse({ order: "price-asc" })).toMatchObject({
+    order: "price-asc",
+  });
+  const browseCatalog = vi.fn(async () => ({
+    items: [mug],
+    total: 1,
+    page: 1,
+    pageSize: 12,
+    pageCount: 1,
+  }));
+  await readCatalogView(
+    { readCatalog: async () => [mug], browseCatalog },
+    { q: "", category: "", order: "price-asc" },
+  );
+  expect(browseCatalog).toHaveBeenCalledWith({
+    page: 1,
+    pageSize: 12,
+    order: "price-asc",
+    search: "",
+  });
+});
+
+it("shows an unavailable outcome instead of comparing mixed-currency prices", async () => {
+  const readCatalog = vi.fn(async () => [mug, plate]);
+  const browseCatalog = vi.fn(async () => {
+    throw Object.assign(new TypeError("Catalog price ordering requires a single currency"), {
+      code: "CATALOG_PRICE_ORDERING_UNSUPPORTED",
+    });
+  });
+  const view = await readCatalogView(
+    { readCatalog, browseCatalog },
+    { q: "", category: "", order: "price-asc" },
+  );
+  expect(view).toMatchObject({
+    catalog: [mug, plate],
+    products: [],
+    pagination: null,
+    unavailable: true,
+  });
+  expect(readCatalog).toHaveBeenCalledWith();
+});
+
+it("keeps price ordering unavailable with older cores that reject unknown order values", async () => {
+  const readCatalog = vi.fn(async () => [mug, plate]);
+  const browseCatalog = vi.fn(async () => {
+    throw new TypeError("Unsupported catalog ordering");
+  });
+  const view = await readCatalogView(
+    { readCatalog, browseCatalog },
+    { q: "", category: "", order: "price-desc" },
+  );
+  expect(view.products).toEqual([]);
+  expect(view.unavailable).toBe(true);
+  expect(readCatalog).toHaveBeenCalledWith();
+});
+
+it("propagates unrelated catalog browse failures", async () => {
+  const readCatalog = vi.fn(async () => [mug, plate]);
+  const browseCatalog = vi.fn(async () => {
+    throw new Error("Catalog storage is unavailable");
+  });
+  await expect(
+    readCatalogView({ readCatalog, browseCatalog }, { q: "", category: "", order: "price-asc" }),
+  ).rejects.toThrow("Catalog storage is unavailable");
+  expect(readCatalog).not.toHaveBeenCalled();
+});
+
 it("passes the selected search, category, order and page to the public browsing API", async () => {
   const readCatalog = vi.fn(async () => [mug, plate]);
   const browseCatalog = vi.fn(async () => ({
@@ -75,6 +143,9 @@ it("keeps legacy catalogs usable but fails closed for unsupported page or orderi
   });
   expect(descending.products).toEqual([]);
   expect(descending.unavailable).toBe(true);
+  const priceOrder = await readCatalogView(api, { q: "", category: "", order: "price-asc" });
+  expect(priceOrder.products).toEqual([]);
+  expect(priceOrder.unavailable).toBe(true);
   const explicitDefault = await readCatalogView(api, { q: "", category: "", page: 1 });
   expect(explicitDefault.products).toEqual([]);
   expect(explicitDefault.unavailable).toBe(true);

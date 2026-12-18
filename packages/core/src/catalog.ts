@@ -443,10 +443,29 @@ async function readCatalogSelection(
 export interface CatalogBrowseOptions {
   page: number;
   pageSize: number;
-  order: "title-asc" | "title-desc";
+  order: "title-asc" | "title-desc" | "price-asc" | "price-desc";
   search?: string;
   categoryId?: string;
   tagId?: string;
+}
+
+export class CatalogPriceOrderingUnsupportedError extends TypeError {
+  readonly code = "CATALOG_PRICE_ORDERING_UNSUPPORTED";
+
+  constructor() {
+    super("Catalog price ordering requires a single currency");
+    this.name = "CatalogPriceOrderingUnsupportedError";
+  }
+}
+
+function catalogPrices(product: CatalogProduct): Array<Money> {
+  if (product.external) {
+    return product.external.price ? [product.external.price] : [];
+  }
+  return [
+    ...product.variants.map(({ price }) => price),
+    ...(product.groupedChildren ?? []).flatMap((child) => child.variants.map(({ price }) => price)),
+  ];
 }
 
 /** Sort and paginate the public catalog after applying the requested filters. */
@@ -455,11 +474,59 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
   if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1) {
     throw new RangeError("Catalog page and pageSize must be positive safe integers");
   }
-  if (order !== "title-asc" && order !== "title-desc") {
+  if (
+    order !== "title-asc" &&
+    order !== "title-desc" &&
+    order !== "price-asc" &&
+    order !== "price-desc"
+  ) {
     throw new TypeError("Unsupported catalog ordering");
   }
   const items = await readCatalog({ search, categoryId, tagId });
+  const priceByProductId = new Map<string, Money | undefined>();
+  if (order === "price-asc" || order === "price-desc") {
+    const currencies = new Set<string>();
+    for (const product of items) {
+      const prices = catalogPrices(product);
+      let selectedPrice: Money | undefined;
+      for (const price of prices) {
+        currencies.add(price.currency);
+        if (
+          !selectedPrice ||
+          (order === "price-asc" && price.amount < selectedPrice.amount) ||
+          (order === "price-desc" && price.amount > selectedPrice.amount)
+        ) {
+          selectedPrice = price;
+        }
+      }
+      priceByProductId.set(product.id, selectedPrice);
+    }
+    if (currencies.size > 1) {
+      throw new CatalogPriceOrderingUnsupportedError();
+    }
+  }
   items.sort((left, right) => {
+    if (order === "price-asc" || order === "price-desc") {
+      const leftPrice = priceByProductId.get(left.id);
+      const rightPrice = priceByProductId.get(right.id);
+      if (!leftPrice || !rightPrice) {
+        if (!leftPrice && rightPrice) {
+          return 1;
+        }
+        if (leftPrice && !rightPrice) {
+          return -1;
+        }
+      } else if (leftPrice.amount !== rightPrice.amount) {
+        return order === "price-asc"
+          ? leftPrice.amount - rightPrice.amount
+          : rightPrice.amount - leftPrice.amount;
+      }
+      if (left.id === right.id) {
+        return 0;
+      }
+      const idOrder = left.id < right.id ? -1 : 1;
+      return order === "price-asc" ? idOrder : -idOrder;
+    }
     const a = left.title.toLowerCase();
     const b = right.title.toLowerCase();
     if (a !== b) {

@@ -16,11 +16,11 @@ export const catalogSearchSchema = z.object({
     ])
     .pipe(z.number().int().positive().max(Number.MAX_SAFE_INTEGER))
     .optional(),
-  order: z.enum(["title-asc", "title-desc"]).optional(),
+  order: z.enum(["title-asc", "title-desc", "price-asc", "price-desc"]).optional(),
 });
 
 type Category = { id: string; name: string };
-export type CatalogOrder = "title-asc" | "title-desc";
+export type CatalogOrder = "title-asc" | "title-desc" | "price-asc" | "price-desc";
 type CatalogPage = {
   items: Array<CatalogProduct>;
   total: number;
@@ -44,6 +44,16 @@ type CatalogApi = {
     tagId?: string;
   }) => Promise<CatalogPage>;
 };
+
+function isUnsupportedPriceOrdering(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+  if ("code" in error && error.code === "CATALOG_PRICE_ORDERING_UNSUPPORTED") {
+    return true;
+  }
+  return "message" in error && error.message === "Unsupported catalog ordering";
+}
 
 /** Keep older released catalog packages usable and fail closed for unsupported filters. */
 export async function readCatalogView(
@@ -73,23 +83,38 @@ export async function readCatalogView(
     };
   }
   if (api.browseCatalog) {
-    const { items: products, ...pagination } = await api.browseCatalog({
-      page: page ?? 1,
-      pageSize: 12,
-      order: order ?? "title-asc",
-      search: q,
-      ...(category ? { categoryId: category } : null),
-      ...(tag ? { tagId: tag } : null),
-    });
-    return {
-      catalog: products,
-      categories,
-      tags,
-      tagsAvailable,
-      products,
-      pagination,
-      unavailable: false,
-    };
+    try {
+      const { items: products, ...pagination } = await api.browseCatalog({
+        page: page ?? 1,
+        pageSize: 12,
+        order: order ?? "title-asc",
+        search: q,
+        ...(category ? { categoryId: category } : null),
+        ...(tag ? { tagId: tag } : null),
+      });
+      return {
+        catalog: products,
+        categories,
+        tags,
+        tagsAvailable,
+        products,
+        pagination,
+        unavailable: false,
+      };
+    } catch (error) {
+      if (!order?.startsWith("price-") || !isUnsupportedPriceOrdering(error)) {
+        throw error;
+      }
+      return {
+        catalog: await api.readCatalog(),
+        categories,
+        tags,
+        tagsAvailable,
+        products: [],
+        pagination: null,
+        unavailable: true,
+      };
+    }
   }
   const catalog = await api.readCatalog();
   if (page !== undefined || order !== undefined) {

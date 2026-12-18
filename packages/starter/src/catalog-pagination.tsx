@@ -5,7 +5,7 @@ function catalogUrl(q: string, category: string, tag: string, order?: CatalogOrd
     q && `q=${encodeURIComponent(q)}`,
     category && `category=${encodeURIComponent(category)}`,
     tag && `tag=${encodeURIComponent(tag)}`,
-    order === "title-desc" && `order=${order}`,
+    order && order !== "title-asc" && `order=${order}`,
     page && `page=${page}`,
   ]
     .filter(Boolean)
