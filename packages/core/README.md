@@ -69,6 +69,8 @@ export const cms = defineCms(definition, {
 
 This registers the catalog. To use carts and checkout, create the definition with `createTancommerceDefinition({ cart: true })` and configure the runtime with a server-side `resolveCartOwner` that returns the shopper identity from trusted host session data.
 
+Product and tax-rate class fields store canonical class slugs, and variants inherit their product's tax profile. Staff can use the `tancommerce/admin` input through TanStack CMS's renderer extension point. The host must load published `tax_class` slugs through its authenticated CMS API and pass the renderer module to `createRoutes`. The picker uses `--cms-admin-*` tokens, pages through published classes, shows query failures, and preserves a saved slug that is no longer selectable. Server validation and checkout still reject an unconfigured or unpublished class. The starter's [renderer implementation](../starter/src/cms.renderers.tsx) and [route configuration](../starter/vite.config.ts) show the host integration using the CMS revision pinned by this package. See the [collections and fields guide](https://github.com/TanStack/cms/blob/main/docs/schema/collections-and-fields.md) and WooCommerce [product tax class guidance](https://woocommerce.com/document/managing-products/product-editor-settings/).
+
 ## Read the catalog
 
 Call catalog APIs from server code, such as a route loader. Queries include published products and their published, active variants:

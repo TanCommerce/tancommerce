@@ -33,6 +33,7 @@
   "types": "./dist/index.d.mts",
   "exports": {
     ".": "./dist/index.mjs",
+    "./admin": "./dist/admin.mjs",
     "./catalog": "./dist/catalog.mjs",
     "./definition": "./dist/definition.mjs",
     "./money": "./dist/money.mjs",
@@ -59,6 +60,7 @@
     "@tanstack/cms-core": "0.1.0",
     "@tanstack/cms-store-postgres": "0.1.0",
     "@types/node": "catalog:",
+    "@types/react": "^19.3.3",
     "pg": "catalog:",
     "typescript": "catalog:",
     "vite-plus": "catalog:"

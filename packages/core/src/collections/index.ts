@@ -278,8 +278,9 @@ export const productCollection = defineCollection({
     {
       name: "taxClass",
       label: "Tax class",
-      description: "Leave blank for the standard class or enter a configured tax-class slug.",
+      description: "Choose a published additional tax class, or use the standard class.",
       type: "text",
+      input: "taxClass",
       defaultValue: "",
       validate: validateTaxClass,
       access: staffOnlyFieldAccess,
@@ -1197,7 +1198,9 @@ export const taxRateCollection = defineCollection({
     {
       name: "taxClass",
       label: "Tax class",
+      description: "Choose the standard class or a published additional class.",
       type: "text",
+      input: "taxClass",
       defaultValue: "",
       validate: validateTaxClass,
       access: staffOnlyFieldAccess,
@@ -1257,6 +1260,7 @@ export const taxClassCollection = defineCollection({
   name: "tax_class",
   label: "Additional Tax Classes",
   titleField: "name",
+  search: { fields: ["name", "slug"] },
   access: { ...staffOnlyAccess, publish: STAFF_ROLES },
   fields: [
     { name: "name", label: "Name", type: "text", required: true, access: staffOnlyFieldAccess },

@@ -9,6 +9,8 @@ import { nitro } from "nitro/vite";
 import { checkoutRoutes } from "./src/checkout-routes.ts";
 import { definition } from "./src/cms.definition.ts";
 
+const routesDirectory = fileURLToPath(new URL("./src/routes", import.meta.url));
+
 export default defineConfig(({ mode }) =>
   mode === "test"
     ? {
@@ -20,11 +22,12 @@ export default defineConfig(({ mode }) =>
     : {
         resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
         plugins: [
-          tanstackCms(),
+          tanstackCms({ routesDirectory }),
           tailwindcss(),
           tanstackStart({
             router: {
               virtualRouteConfig: createRoutes(definition, {
+                renderers: "../cms.renderers.tsx",
                 public: {
                   index: "./index.tsx",
                   page: false,
