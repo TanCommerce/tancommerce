@@ -16,11 +16,19 @@ export const catalogSearchSchema = z.object({
     ])
     .pipe(z.number().int().positive().max(Number.MAX_SAFE_INTEGER))
     .optional(),
-  order: z.enum(["menu-order", "title-asc", "title-desc", "price-asc", "price-desc"]).optional(),
+  order: z
+    .enum(["menu-order", "title-asc", "title-desc", "price-asc", "price-desc", "rating"])
+    .optional(),
 });
 
 type Category = { id: string; name: string };
-export type CatalogOrder = "menu-order" | "title-asc" | "title-desc" | "price-asc" | "price-desc";
+export type CatalogOrder =
+  | "menu-order"
+  | "title-asc"
+  | "title-desc"
+  | "price-asc"
+  | "price-desc"
+  | "rating";
 type CatalogPage = {
   items: Array<CatalogProduct>;
   total: number;
@@ -129,7 +137,7 @@ export async function readCatalogView(
         };
       }
       if (
-        (!order?.startsWith("price-") && order !== "menu-order") ||
+        (!order?.startsWith("price-") && order !== "menu-order" && order !== "rating") ||
         !isUnsupportedCatalogOrdering(error)
       ) {
         throw error;

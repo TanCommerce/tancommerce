@@ -40,6 +40,7 @@ it("accepts and forwards the WooCommerce low-to-high price order", async () => {
   expect(catalogSearchSchema.parse({ order: "menu-order" })).toMatchObject({
     order: "menu-order",
   });
+  expect(catalogSearchSchema.parse({ order: "rating" })).toMatchObject({ order: "rating" });
   const browseCatalog = vi.fn(async () => ({
     items: [mug],
     total: 1,
@@ -57,6 +58,40 @@ it("accepts and forwards the WooCommerce low-to-high price order", async () => {
     order: "price-asc",
     search: "",
   });
+});
+
+it("forwards rating sorting and fails closed when the installed core does not support it", async () => {
+  const browseCatalog = vi.fn(async () => ({
+    items: [mug],
+    total: 1,
+    page: 1,
+    pageSize: 12,
+    pageCount: 1,
+  }));
+  const view = await readCatalogView(
+    { readCatalog: async () => [mug], browseCatalog },
+    { q: "", category: "", order: "rating" },
+  );
+  expect(browseCatalog).toHaveBeenCalledWith({
+    page: 1,
+    pageSize: 12,
+    order: "rating",
+    search: "",
+  });
+  expect(view.products).toEqual([mug]);
+
+  const oldCore = await readCatalogView(
+    {
+      readCatalog: async () => [mug],
+      browseCatalog: async () => {
+        throw new TypeError("Unsupported catalog ordering");
+      },
+    },
+    { q: "", category: "", order: "rating" },
+  );
+  expect(oldCore.products).toEqual([]);
+  expect(oldCore.pagination).toBeNull();
+  expect(oldCore.unavailable).toBe(true);
 });
 
 it("uses WooCommerce default menu ordering when no shopper order is selected", async () => {

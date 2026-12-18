@@ -8,6 +8,7 @@ import {
   productCollection,
   productTagCollection,
   productVariantCollection,
+  reviewCollection,
 } from "./collections/index.ts";
 import type { Money } from "./money.ts";
 import { safeExternalUrl } from "./external-product.ts";
@@ -28,6 +29,7 @@ export interface CatalogProduct {
   description: string;
   image: string | null;
   variants: Array<CatalogVariant>;
+  ratingSummary?: { averageRating: number; count: number };
   groupedChildren?: Array<{
     id: string;
     title: string;
@@ -185,7 +187,7 @@ export async function readCatalogProduct(id: string): Promise<CatalogProduct | n
 }
 
 async function readCatalogSelection(
-  options: { search?: string; categoryId?: string; tagId?: string },
+  options: { search?: string; categoryId?: string; tagId?: string; includeRatings?: boolean },
   productId?: string,
   includeMenuOrder = false,
 ): Promise<{
@@ -320,7 +322,7 @@ async function readCatalogSelection(
     }
   }
 
-  const catalog = products.flatMap(({ id, doc }) => {
+  const catalog: Array<CatalogProduct> = products.flatMap(({ id, doc }) => {
     const visibility = parseCatalogVisibility(doc.catalogVisibility);
     const searchRequested = typeof options.search === "string" && options.search.trim() !== "";
     if (
@@ -454,8 +456,12 @@ async function readCatalogSelection(
       );
     }
   }
+  const selectedCatalog = options.search ? searchCatalog(catalog, options.search) : catalog;
+  if (options.includeRatings && selectedCatalog.length > 0) {
+    await attachCatalogRatingSummaries(selectedCatalog);
+  }
   return {
-    catalog: options.search ? searchCatalog(catalog, options.search) : catalog,
+    catalog: selectedCatalog,
     menuOrderByProductId,
   };
 }
@@ -463,7 +469,7 @@ async function readCatalogSelection(
 export interface CatalogBrowseOptions {
   page: number;
   pageSize: number;
-  order?: "menu-order" | "title-asc" | "title-desc" | "price-asc" | "price-desc";
+  order?: "menu-order" | "title-asc" | "title-desc" | "price-asc" | "price-desc" | "rating";
   search?: string;
   categoryId?: string;
   tagId?: string;
@@ -488,6 +494,78 @@ function catalogPrices(product: CatalogProduct): Array<Money> {
   ];
 }
 
+/** Aggregate only approved rating values for products already selected publicly. */
+async function readCatalogRatingSummaries(productIds: ReadonlyArray<string>) {
+  const totals = new Map<string, { sum: number; count: number }>();
+  const context = systemContext("Aggregate approved ratings for publicly selected products", {
+    mode: "live",
+  });
+  for (let offset = 0; offset < productIds.length; offset += 64) {
+    const batch = productIds.slice(offset, offset + 64);
+    let cursor: string | undefined;
+    do {
+      const page = await listAs(context, {
+        collection: reviewCollection.name,
+        cursor,
+        limit: 100,
+        populate: false,
+        where: { product: { in: batch }, status: "approved" },
+      });
+      for (const { doc } of page.items) {
+        if (doc.published !== true || typeof doc.product !== "string") {
+          continue;
+        }
+        const rating = doc.rating;
+        if (
+          !batch.includes(doc.product) ||
+          typeof rating !== "number" ||
+          !Number.isInteger(rating) ||
+          rating < 1 ||
+          rating > 5
+        ) {
+          continue;
+        }
+        const current = totals.get(doc.product) ?? { sum: 0, count: 0 };
+        totals.set(doc.product, { sum: current.sum + rating, count: current.count + 1 });
+      }
+      cursor = page.nextCursor;
+    } while (cursor);
+  }
+  return new Map(
+    [...totals].map(([productId, { sum, count }]) => [
+      productId,
+      { averageRating: sum / count, count },
+    ]),
+  );
+}
+
+function compareCatalogIdsDescending(left: string, right: string) {
+  const leftIsNumeric = /^(?:0|[1-9]\d*)$/.test(left);
+  const rightIsNumeric = /^(?:0|[1-9]\d*)$/.test(right);
+  if (leftIsNumeric !== rightIsNumeric) {
+    return leftIsNumeric ? -1 : 1;
+  }
+  if (leftIsNumeric) {
+    const a = BigInt(left);
+    const b = BigInt(right);
+    return a === b ? 0 : a > b ? -1 : 1;
+  }
+  return left === right ? 0 : left > right ? -1 : 1;
+}
+
+async function attachCatalogRatingSummaries(products: Array<CatalogProduct>) {
+  if (products.length === 0) {
+    return;
+  }
+  const summaries = await readCatalogRatingSummaries(products.map(({ id }) => id));
+  for (const product of products) {
+    const summary = summaries.get(product.id);
+    if (summary) {
+      product.ratingSummary = summary;
+    }
+  }
+}
+
 /** Sort and paginate the public catalog after applying the requested filters. */
 export async function browseCatalog(options: CatalogBrowseOptions) {
   const { page, pageSize, search, categoryId, tagId } = options;
@@ -500,12 +578,13 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
     order !== "title-asc" &&
     order !== "title-desc" &&
     order !== "price-asc" &&
-    order !== "price-desc"
+    order !== "price-desc" &&
+    order !== "rating"
   ) {
     throw new TypeError("Unsupported catalog ordering");
   }
   const selection = await readCatalogSelection(
-    { search, categoryId, tagId },
+    { search, categoryId, tagId, includeRatings: order === "rating" },
     undefined,
     order === "menu-order",
   );
@@ -567,6 +646,15 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
       const idOrder = left.id < right.id ? -1 : 1;
       return order === "price-asc" ? idOrder : -idOrder;
     }
+    if (order === "rating") {
+      const leftRating = left.ratingSummary?.averageRating ?? 0;
+      const rightRating = right.ratingSummary?.averageRating ?? 0;
+      if (leftRating !== rightRating) {
+        return rightRating - leftRating;
+      }
+      const countDifference = (right.ratingSummary?.count ?? 0) - (left.ratingSummary?.count ?? 0);
+      return countDifference || compareCatalogIdsDescending(left.id, right.id);
+    }
     const a = left.title.toLowerCase();
     const b = right.title.toLowerCase();
     if (a !== b) {
@@ -577,5 +665,9 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
   const total = items.length;
   const pageCount = Math.ceil(total / pageSize);
   const offset = page > pageCount ? total : (page - 1) * pageSize;
-  return { items: items.slice(offset, offset + pageSize), total, page, pageSize, pageCount };
+  const pageItems = items.slice(offset, offset + pageSize);
+  if (order !== "rating") {
+    await attachCatalogRatingSummaries(pageItems);
+  }
+  return { items: pageItems, total, page, pageSize, pageCount };
 }
