@@ -10,7 +10,14 @@ import { op, staff, viewer } from "./checkout-fixture.ts";
 it("saves the private store-wide review setting with a revision check", async () => {
   const initialResponse = await op("tancommerceGetProductReviewSettings", { token: staff });
   expect(initialResponse.status).toBe(200);
-  expect(await initialResponse.json()).toEqual({ result: { enabled: true, revision: 0 } });
+  expect(await initialResponse.json()).toEqual({
+    result: {
+      enabled: true,
+      verifiedOwnersOnly: true,
+      showVerifiedOwnerLabel: true,
+      revision: 0,
+    },
+  });
 
   const saveResponse = await op("tancommerceSaveProductReviewSettings", {
     token: staff,
@@ -18,15 +25,46 @@ it("saves the private store-wide review setting with a revision check", async ()
     input: { enabled: false, expectedRevision: 0 },
   });
   expect(saveResponse.status, await saveResponse.clone().text()).toBe(200);
-  expect(await saveResponse.json()).toEqual({ result: { enabled: false, revision: 1 } });
+  expect(await saveResponse.json()).toEqual({
+    result: {
+      enabled: false,
+      verifiedOwnersOnly: true,
+      showVerifiedOwnerLabel: true,
+      revision: 1,
+    },
+  });
 
   const record = await (
     await getStorage()
   ).getDocument(storeSettingsCollection.name, STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID);
   expect(record?.doc).toMatchObject({
     key: STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY,
-    valueJson: "no",
+    valueJson: JSON.stringify({
+      enabled: false,
+      verifiedOwnersOnly: true,
+      showVerifiedOwnerLabel: true,
+    }),
     published: false,
+  });
+
+  const policySaveResponse = await op("tancommerceSaveProductReviewSettings", {
+    token: staff,
+    method: "POST",
+    input: {
+      enabled: true,
+      verifiedOwnersOnly: false,
+      showVerifiedOwnerLabel: false,
+      expectedRevision: 1,
+    },
+  });
+  expect(policySaveResponse.status).toBe(200);
+  expect(await policySaveResponse.json()).toEqual({
+    result: {
+      enabled: true,
+      verifiedOwnersOnly: false,
+      showVerifiedOwnerLabel: false,
+      revision: 2,
+    },
   });
 
   const staleResponse = await op("tancommerceSaveProductReviewSettings", {
@@ -37,7 +75,14 @@ it("saves the private store-wide review setting with a revision check", async ()
   expect(staleResponse.status).toBe(409);
 
   const currentResponse = await op("tancommerceGetProductReviewSettings", { token: staff });
-  expect(await currentResponse.json()).toEqual({ result: { enabled: false, revision: 1 } });
+  expect(await currentResponse.json()).toEqual({
+    result: {
+      enabled: true,
+      verifiedOwnersOnly: false,
+      showVerifiedOwnerLabel: false,
+      revision: 2,
+    },
+  });
 });
 
 it("denies unauthenticated and non-staff review setting access", async () => {

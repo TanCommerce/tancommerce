@@ -11,6 +11,7 @@ import { storeShippingTaxClassValueSchema } from "../shipping-tax-class.ts";
 import { flatRateShippingClassSettingsSchema } from "../shipping-class-cost.ts";
 import { isSupportedShippingCostExpression } from "../shipping-cost-expression.ts";
 import { checkoutDestinationSchema } from "../checkout-destination.ts";
+import { parseProductReviewSettingsJson } from "../review-settings-schema.ts";
 import {
   priceDisplaySuffixSchema,
   taxPriceDisplaySchema,
@@ -1378,7 +1379,7 @@ export const storeSettingsCollection = defineCollection({
       name: "valueJson",
       label: "Value JSON",
       description:
-        "For weight_unit, use kg, g, lbs, or oz. For time_zone, use an IANA time zone such as America/New_York. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled and product_reviews_enabled, use yes or no. For tax_calculation_based_on, use shipping, billing, or base. For shop_tax_address, enter JSON with country and optional region, postcode, and city. For prices_include_tax, use yes or no. For tax_display_shop and tax_display_cart, choose inclusive or exclusive. For tax_total_display, use single or itemized. For price_display_suffix, enter up to 256 characters of literal text. Dynamic price tokens are not supported by the starter.",
+        "For weight_unit, use kg, g, lbs, or oz. For time_zone, use an IANA time zone such as America/New_York. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no. For product_reviews_enabled, use yes or no or the private review policy JSON saved by TanCommerce. For tax_calculation_based_on, use shipping, billing, or base. For shop_tax_address, enter JSON with country and optional region, postcode, and city. For prices_include_tax, use yes or no. For tax_display_shop and tax_display_cart, choose inclusive or exclusive. For tax_total_display, use single or itemized. For price_display_suffix, enter up to 256 characters of literal text. Dynamic price tokens are not supported by the starter.",
       type: "textarea",
       required: true,
       access: staffOnlyFieldAccess,
@@ -1401,8 +1402,13 @@ export const storeSettingsCollection = defineCollection({
         if (doc.key === "coupon_enabled" && value !== "yes" && value !== "no") {
           return "Choose yes or no to enable coupon codes.";
         }
-        if (doc.key === "product_reviews_enabled" && value !== "yes" && value !== "no") {
-          return "Choose yes or no to enable product reviews across the store.";
+        if (
+          doc.key === "product_reviews_enabled" &&
+          value !== "yes" &&
+          value !== "no" &&
+          !parseProductReviewSettingsJson(value)
+        ) {
+          return "Choose yes or no or a valid private review policy JSON value.";
         }
         if (
           doc.key === "tax_calculation_based_on" &&

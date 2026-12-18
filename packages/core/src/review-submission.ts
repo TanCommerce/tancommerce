@@ -14,11 +14,11 @@ import {
 } from "./collections/index.ts";
 import {
   productReviewsEnabledFromDocument,
-  storeProductReviewsEnabledFromRecord,
+  storeProductReviewSettingsFromRecord,
   STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
 } from "./review-settings.ts";
 
-const context = systemContext("record a review from a verified TanCommerce purchaser");
+const context = systemContext("record a shopper product review for staff moderation");
 const productIdsSchema = z.array(z.object({ productId: z.string().min(1) }).passthrough());
 const orderLifecycleSchema = z
   .object({ status: z.string(), paymentStatus: z.string() })
@@ -111,7 +111,7 @@ async function hasVerifiedPurchase(
   }
 }
 
-/** Store a pending review only when the current host-resolved shopper owns an eligible order. */
+/** Store a pending review under the configured purchase-eligibility policy. */
 export async function submitProductReview(
   name: string,
   owner: string,
@@ -122,6 +122,10 @@ export async function submitProductReview(
   const id = reviewId(name, input.productId, shopperKey);
 
   return storage.transaction(async (transaction) => {
+    if (!transaction.lockCollection) {
+      throw new CmsError("Review submissions require collection locks.", "NOT_CONFIGURED");
+    }
+    await transaction.lockCollection(storeSettingsCollection.name);
     const product = await transaction.getDocument(productCollection.name, input.productId);
     if (!product || product.deletedAt || product.doc.published !== true) {
       throw new CmsError("The verified purchase review could not be accepted.", "FORBIDDEN");
@@ -130,13 +134,12 @@ export async function submitProductReview(
       storeSettingsCollection.name,
       STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
     );
-    if (
-      !storeProductReviewsEnabledFromRecord(storeReviewSetting) ||
-      !productReviewsEnabledFromDocument(product.doc)
-    ) {
+    const reviewSettings = storeProductReviewSettingsFromRecord(storeReviewSetting);
+    if (!reviewSettings.enabled || !productReviewsEnabledFromDocument(product.doc)) {
       throw new CmsError("The verified purchase review could not be accepted.", "FORBIDDEN");
     }
-    if (!(await hasVerifiedPurchase(transaction, shopperKey, input.productId))) {
+    const verifiedBuyer = await hasVerifiedPurchase(transaction, shopperKey, input.productId);
+    if (reviewSettings.verifiedOwnersOnly && !verifiedBuyer) {
       throw new CmsError("Only a verified purchaser can submit a review.", "FORBIDDEN");
     }
     if (await transaction.getDocument(reviewCollection.name, id)) {
@@ -152,7 +155,7 @@ export async function submitProductReview(
         body: input.body,
         rating: input.rating,
         status: "pending",
-        verifiedBuyer: true,
+        verifiedBuyer,
         submittedAt: new Date().toISOString(),
         authorKey: shopperKey,
         published: false,
@@ -164,6 +167,6 @@ export async function submitProductReview(
         ctx: context,
       },
     );
-    return { id, status: "pending" as const, verifiedBuyer: true };
+    return { id, status: "pending" as const, verifiedBuyer };
   });
 }

@@ -10,7 +10,12 @@ import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import "../admin-commerce.css";
 
-const settingsSchema = z.object({ enabled: z.boolean(), revision: z.number().int().nonnegative() });
+const settingsSchema = z.object({
+  enabled: z.boolean(),
+  verifiedOwnersOnly: z.boolean(),
+  showVerifiedOwnerLabel: z.boolean(),
+  revision: z.number().int().nonnegative(),
+});
 const load = createServerFn({ method: "GET" }).handler(async () => {
   const response = await cmsCheckoutRequest(
     getRequest(),
@@ -36,6 +41,10 @@ function ReviewSettings() {
   const router = useRouter();
   const { session } = Route.useRouteContext();
   const [enabled, setEnabled] = useState(current?.enabled ?? true);
+  const [verifiedOwnersOnly, setVerifiedOwnersOnly] = useState(current?.verifiedOwnersOnly ?? true);
+  const [showVerifiedOwnerLabel, setShowVerifiedOwnerLabel] = useState(
+    current?.showVerifiedOwnerLabel ?? true,
+  );
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const canManage =
@@ -54,7 +63,7 @@ function ReviewSettings() {
     try {
       await checkoutCommand(
         "tancommerceSaveProductReviewSettings",
-        { enabled, expectedRevision: current.revision },
+        { enabled, verifiedOwnersOnly, showVerifiedOwnerLabel, expectedRevision: current.revision },
         settingsSchema,
       );
       setMessage("Review settings saved.");
@@ -74,8 +83,8 @@ function ReviewSettings() {
       {current ? (
         <>
           <p>
-            Store-wide setting, revision {current.revision}. Product-level settings are managed in
-            each product editor. Changes apply to product reviews and rating summaries.
+            Store-wide review policy, revision {current.revision}. Product-level availability is
+            managed in each product editor. Shopper reviews remain pending until staff approve them.
           </p>
           <form onSubmit={(event) => void save(event)}>
             <label className="cms-commerce-check" htmlFor="product-reviews-enabled">
@@ -87,6 +96,26 @@ function ReviewSettings() {
                 onChange={(event) => setEnabled(event.currentTarget.checked)}
               />
               Enable product reviews across the store
+            </label>
+            <label className="cms-commerce-check" htmlFor="product-reviews-verified-only">
+              <input
+                id="product-reviews-verified-only"
+                type="checkbox"
+                checked={verifiedOwnersOnly}
+                disabled={!canManage || busy}
+                onChange={(event) => setVerifiedOwnersOnly(event.currentTarget.checked)}
+              />
+              Require a verified purchase to submit a review
+            </label>
+            <label className="cms-commerce-check" htmlFor="product-reviews-show-verified-label">
+              <input
+                id="product-reviews-show-verified-label"
+                type="checkbox"
+                checked={showVerifiedOwnerLabel}
+                disabled={!canManage || busy}
+                onChange={(event) => setShowVerifiedOwnerLabel(event.currentTarget.checked)}
+              />
+              Show a verified owner label on reviews from purchasers
             </label>
             <p role="status" aria-live="polite">
               {message}

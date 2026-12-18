@@ -300,6 +300,64 @@ it("denies shoppers without a matching paid purchase and requests without a shop
   ).resolves.toMatchObject({ items: [] });
 });
 
+it("allows unverified pending reviews only by policy and can hide verified-owner labels", async () => {
+  await commitDocument(
+    "store_settings",
+    STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
+    {
+      key: STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY,
+      valueJson: JSON.stringify({
+        enabled: true,
+        verifiedOwnersOnly: false,
+        showVerifiedOwnerLabel: false,
+      }),
+      published: false,
+    },
+    { ctx: context, expectedRevision: 0, expectedPendingVersion: 0 },
+  );
+
+  const response = await submit(otherShopper);
+  expect(response.status, await response.clone().text()).toBe(200);
+  const body = z
+    .object({
+      result: z.object({
+        id: z.string(),
+        status: z.literal("pending"),
+        verifiedBuyer: z.boolean(),
+      }),
+    })
+    .parse(await response.json());
+  expect(body.result.verifiedBuyer).toBe(false);
+  expect(
+    await getAs(systemContext("inspect unverified pending review"), {
+      collection: reviewCollection.name,
+      id: body.result.id,
+    }),
+  ).toMatchObject({ doc: { status: "pending", verifiedBuyer: false, published: false } });
+  await expect(readCatalogProductReviews("mug")).resolves.toMatchObject({ items: [], total: 0 });
+
+  await addApprovedReview();
+  const publicReviews = await readCatalogProductReviews("mug");
+  expect(publicReviews.items).toHaveLength(1);
+  expect(publicReviews.items[0]).not.toHaveProperty("verifiedBuyer");
+
+  await commitDocument(
+    "store_settings",
+    STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
+    {
+      key: STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY,
+      valueJson: JSON.stringify({
+        enabled: true,
+        verifiedOwnersOnly: true,
+        showVerifiedOwnerLabel: true,
+      }),
+      published: false,
+    },
+    { ctx: context, expectedRevision: 1, expectedPendingVersion: 0 },
+  );
+  expect((await submit(owner)).status).toBe(403);
+});
+
 it("disables review display, ratings, and submission when the store setting is off", async () => {
   await createPaidOrder();
   await addApprovedReview();

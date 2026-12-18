@@ -88,6 +88,32 @@ it("submits shopper review fields and reports the pending moderation state", asy
   );
 });
 
+it("accepts a pending review result from a shopper without a verified purchase", async () => {
+  const request = vi.fn(
+    async () =>
+      new Response(
+        JSON.stringify({
+          result: { id: "review-unverified", status: "pending", verifiedBuyer: false },
+        }),
+        { status: 200 },
+      ),
+  );
+  vi.stubGlobal("fetch", request);
+  render(<ProductReviews productId="mug" initialPage={page([])} loadPage={async () => page([])} />);
+
+  fireEvent.change(screen.getByLabelText("Your rating"), { target: { value: "4" } });
+  fireEvent.change(screen.getByLabelText("Your review"), { target: { value: "Good quality." } });
+  const form = screen.getByLabelText("Your review").closest("form");
+  if (!form) {
+    throw new Error("The review form is missing.");
+  }
+  fireEvent.submit(form);
+
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toContain("waiting for staff"),
+  );
+});
+
 it("shows the purchase eligibility failure and does not claim submission", async () => {
   const request = vi.fn(
     async () =>
