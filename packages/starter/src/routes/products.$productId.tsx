@@ -15,6 +15,7 @@ import { StoreShell } from "../store-shell.tsx";
 import { ProductImage } from "../product-image.tsx";
 import { ExternalProductAction } from "../external-product-action.tsx";
 import { GroupedProductOptions } from "../grouped-product-options.tsx";
+import { ProductRatingSummary } from "../product-rating-summary.tsx";
 import { SalePrice } from "../sale-price.tsx";
 import { loadCatalogTaxPricePresentation } from "../catalog-tax-display.server.ts";
 import type { CompatibleCatalogApi } from "../catalog-api.ts";
@@ -83,6 +84,7 @@ function ProductDetail() {
               <h1 className="m-0 text-3xl font-semibold tracking-tight sm:text-4xl">
                 {product.title}
               </h1>
+              <ProductRatingSummary summary={product.ratingSummary} />
               {product.description && (
                 <p className="m-0 text-muted-foreground">{product.description}</p>
               )}
