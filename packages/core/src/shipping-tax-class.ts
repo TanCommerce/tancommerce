@@ -19,11 +19,12 @@ export type CheckoutShippingTaxClass =
   | { mode: "class"; slug: string }
   | { mode: "inherit"; classOrder: ReadonlyArray<string> };
 
-/** Map the staff setting and published class catalog to the checkout tax contract. */
+/** Map the staff setting and active or removed class catalog to the checkout tax contract. */
 export function shippingTaxClassPolicyFromSetting(input: {
   value: unknown;
   classOrder: ReadonlyArray<string>;
   publishedClassSlugs: ReadonlySet<string>;
+  removedClassSlugs?: ReadonlySet<string>;
 }): CheckoutShippingTaxClass {
   const parsed = storeShippingTaxClassValueSchema.safeParse(input.value);
   if (!parsed.success) {
@@ -37,7 +38,7 @@ export function shippingTaxClassPolicyFromSetting(input: {
   }
   if (parsed.data.startsWith("class:")) {
     const slug = parsed.data.slice("class:".length);
-    if (!input.publishedClassSlugs.has(slug)) {
+    if (!input.publishedClassSlugs.has(slug) && !input.removedClassSlugs?.has(slug)) {
       throw new TypeError("Store shipping tax class is not published");
     }
     return { mode: "class", slug };

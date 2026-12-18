@@ -21,7 +21,7 @@ import { createMarketplaceAllocation } from "./marketplace-allocation.ts";
 import { resolveMarketplaceGovernance } from "./marketplace-governance.ts";
 import { calculateCoupons } from "./coupon.ts";
 import { freeShippingMethodRuleSchema, isFreeShippingAvailable } from "./shipping-free.ts";
-import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
+import { loadTaxClassRegistry } from "./tax-classes.server.ts";
 import { resolveCheckoutShippingTaxClass } from "./tax-checkout.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
 import { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
@@ -376,9 +376,12 @@ export async function priceCheckoutCart(
     selections.map(({ taxProfile }) => taxProfile.taxClass).filter((taxClass) => taxClass !== ""),
   );
   if (customTaxClasses.size > 0) {
-    const configuredTaxClasses = await loadPublishedTaxClassSlugs(transaction);
+    const configuredTaxClasses = await loadTaxClassRegistry(transaction);
     for (const taxClass of customTaxClasses) {
-      if (!configuredTaxClasses.has(taxClass)) {
+      if (
+        !configuredTaxClasses.active.has(taxClass) &&
+        !configuredTaxClasses.removed.has(taxClass)
+      ) {
         throw new CmsError(
           "Product tax configuration is unavailable. Review the product tax class.",
           "CONFLICT",

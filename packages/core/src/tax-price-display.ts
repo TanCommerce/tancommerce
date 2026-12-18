@@ -53,17 +53,26 @@ export function displayCatalogTaxPrice(input: {
   destination: TaxDestination;
   rates: ReadonlyArray<TaxRateCandidate>;
   publishedTaxClasses?: ReadonlySet<string>;
+  removedTaxClasses?: ReadonlySet<string>;
 }): number {
-  const { publishedTaxClasses, ...displayInput } = input;
+  const { publishedTaxClasses, removedTaxClasses = new Set<string>(), ...displayInput } = input;
   const parsed = displayInputSchema.safeParse(displayInput);
   if (!parsed.success) {
     throw new TypeError("Catalog tax display input is invalid");
   }
   if (
     parsed.data.taxClass !== "" &&
+    !removedTaxClasses.has(parsed.data.taxClass) &&
     (!publishedTaxClasses || !publishedTaxClasses.has(parsed.data.taxClass))
   ) {
     throw new TypeError("Catalog tax display class is not published");
+  }
+  if (
+    parsed.data.taxClass !== "" &&
+    publishedTaxClasses?.has(parsed.data.taxClass) &&
+    removedTaxClasses.has(parsed.data.taxClass)
+  ) {
+    throw new TypeError("Catalog tax display classes are inconsistent");
   }
   if (
     (parsed.data.priceBasis === parsed.data.displayBasis &&
@@ -73,14 +82,18 @@ export function displayCatalogTaxPrice(input: {
     return parsed.data.amount;
   }
 
+  const activeRates = parsed.data.rates.filter(
+    (rate) => !removedTaxClasses.has(rate.taxClass ?? ""),
+  );
+
   const destinationRates = matchTaxRates({
-    rates: parsed.data.rates,
+    rates: activeRates,
     destination: parsed.data.destination,
     taxClass: parsed.data.taxClass,
   });
   if (parsed.data.priceBasis === "inclusive") {
     const baseRates = matchTaxRates({
-      rates: parsed.data.rates,
+      rates: activeRates,
       destination: parsed.data.baseDestination ?? parsed.data.destination,
       taxClass: parsed.data.taxClass,
     });

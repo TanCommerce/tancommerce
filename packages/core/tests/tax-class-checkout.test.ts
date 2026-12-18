@@ -1,4 +1,4 @@
-import { commitDocument } from "@tanstack/cms-core/server";
+import { commitDocument, deleteDocument } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
 import { getCheckoutQuote } from "../src/checkout-quote.ts";
 import { calculateCheckoutTax } from "../src/tax-checkout.ts";
@@ -94,6 +94,34 @@ it("fails before trusted pricing when a product references a missing or draft ta
     code: "CONFLICT",
     details: { reason: "TAX_CLASS_UNAVAILABLE" },
   });
+});
+
+it("keeps checkout available for a product whose tax class was removed", async () => {
+  await commitDocument("tax_class", "retired-class", {
+    name: "Retired rate",
+    slug: "retired-rate",
+    published: true,
+  });
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    taxClass: "retired-rate",
+    published: true,
+  });
+  await setItem(owner, "sand", 1);
+  await deleteDocument("tax_class", "retired-class");
+  const resolveAdjustments = vi.fn(async () => ({ shipping: 0, discount: 0, tax: 0 }));
+
+  const quote = await getCheckoutQuote("tancommerce", "shopper:first", {
+    request: new Request(origin),
+    resolveAdjustments,
+  });
+
+  expect(quote.items).toHaveLength(1);
+  expect(resolveAdjustments).toHaveBeenCalledWith(
+    expect.objectContaining({
+      items: [expect.objectContaining({ taxClass: "retired-rate", lineSubtotal: 2300 })],
+    }),
+  );
 });
 
 it("rejects shipping tax calculated with a class outside the stored cart policy", async () => {

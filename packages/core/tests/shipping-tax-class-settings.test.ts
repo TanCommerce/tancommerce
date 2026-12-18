@@ -36,7 +36,10 @@ function storageWith(input: {
     },
     async queryDocuments(query) {
       const rows = (input.classes ?? []).filter(
-        (row) => row.collection === query.collections[0] && row.published && !row.deletedAt,
+        (row) =>
+          row.collection === query.collections[0] &&
+          row.published &&
+          (!row.deletedAt || query.includeDeleted),
       );
       const offset = query.offset ?? 0;
       const limit = query.limit ?? rows.length;
@@ -98,6 +101,23 @@ it("defaults legacy stores to inheritance and supports an explicit class or no s
       }),
     ),
   ).resolves.toMatchObject({ policy: { mode: "class", slug: "" } });
+});
+
+it("preserves an explicit shipping class setting after that class is removed", async () => {
+  const removedClass = record(
+    "tax_class",
+    "retired",
+    { name: "Retired Rate", slug: "retired-rate", order: 0 },
+    { deletedAt: "2026-12-18T00:00:00.000Z" },
+  );
+  const setting = record("store_settings", "shipping-tax-class", {
+    key: "shipping_tax_class",
+    valueJson: "class:retired-rate",
+  });
+
+  await expect(
+    loadStoreShippingTaxClassPolicy(storageWith({ setting, classes: [removedClass] })),
+  ).resolves.toMatchObject({ policy: { mode: "class", slug: "retired-rate" } });
 });
 
 it("fails closed when a saved class is malformed, unpublished, or unavailable", async () => {

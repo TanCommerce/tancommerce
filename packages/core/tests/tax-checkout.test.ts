@@ -115,6 +115,81 @@ it("applies trusted coupon line discounts before exclusive product and shipping 
   });
 });
 
+it("keeps products and saved shipping policies usable after a tax class is removed", () => {
+  const result = calculateCheckoutTax({
+    items: [
+      {
+        variantId: "retired-class-product",
+        lineSubtotal: 1000,
+        taxStatus: "taxable",
+        taxClass: "retired",
+      },
+      {
+        variantId: "active-class-product",
+        lineSubtotal: 1000,
+        taxStatus: "taxable",
+        taxClass: "current",
+      },
+      {
+        variantId: "standard-class-product",
+        lineSubtotal: 1000,
+        taxStatus: "taxable",
+        taxClass: "",
+      },
+    ],
+    taxClassSlugs: ["current"],
+    removedTaxClassSlugs: ["retired"],
+    rates: [
+      { id: "standard-rate", country: "US", region: "NY", priority: 1, rateBps: 1000 },
+      {
+        id: "retired-rate",
+        country: "US",
+        region: "NY",
+        priority: 1,
+        rateBps: 2000,
+        taxClass: "retired",
+      },
+      {
+        id: "current-rate",
+        country: "US",
+        region: "NY",
+        priority: 1,
+        rateBps: 500,
+        taxClass: "current",
+      },
+    ],
+    destination: { country: "US", region: "NY" },
+    priceBasis: "exclusive",
+    shipping: { amount: 500, taxClass: { mode: "class", slug: "retired" } },
+  });
+
+  expect(result.lines[0]).toMatchObject({
+    taxClass: "retired",
+    amount: 1000,
+    taxes: [],
+    taxAmount: 0,
+    grossAmount: 1000,
+  });
+  expect(result.shipping).toMatchObject({
+    taxClass: "retired",
+    amount: 500,
+    taxes: [],
+    taxAmount: 0,
+    grossAmount: 500,
+  });
+  expect(result.lines[1]).toMatchObject({
+    taxClass: "current",
+    taxes: [{ rateId: "current-rate", amount: 50 }],
+    taxAmount: 50,
+  });
+  expect(result.lines[2]).toMatchObject({
+    taxClass: "",
+    taxes: [{ rateId: "standard-rate", amount: 100 }],
+    taxAmount: 100,
+  });
+  expect(result.taxAmount).toBe(150);
+});
+
 it("extracts inclusive product tax after coupon while calculating shipping tax exclusively", () => {
   expect(
     calculateCheckoutTax({
