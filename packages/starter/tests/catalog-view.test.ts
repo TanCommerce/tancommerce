@@ -37,6 +37,9 @@ it("accepts and forwards the WooCommerce low-to-high price order", async () => {
   expect(catalogSearchSchema.parse({ order: "price-asc" })).toMatchObject({
     order: "price-asc",
   });
+  expect(catalogSearchSchema.parse({ order: "menu-order" })).toMatchObject({
+    order: "menu-order",
+  });
   const browseCatalog = vi.fn(async () => ({
     items: [mug],
     total: 1,
@@ -54,6 +57,59 @@ it("accepts and forwards the WooCommerce low-to-high price order", async () => {
     order: "price-asc",
     search: "",
   });
+});
+
+it("uses WooCommerce default menu ordering when no shopper order is selected", async () => {
+  const browseCatalog = vi.fn(async () => ({
+    items: [mug],
+    total: 1,
+    page: 1,
+    pageSize: 12,
+    pageCount: 1,
+  }));
+  const view = await readCatalogView(
+    { readCatalog: async () => [mug], browseCatalog },
+    { q: "", category: "" },
+  );
+  expect(browseCatalog).toHaveBeenCalledWith({
+    page: 1,
+    pageSize: 12,
+    order: "menu-order",
+    search: "",
+  });
+  expect(view.unavailable).toBe(false);
+});
+
+it("keeps default browsing available when an older core only supports title ordering", async () => {
+  const browseCatalog = vi.fn(async ({ order }: { order: string }) => {
+    if (order === "menu-order") {
+      throw new TypeError("Unsupported catalog ordering");
+    }
+    return { items: [mug], total: 1, page: 1, pageSize: 12, pageCount: 1 };
+  });
+  const view = await readCatalogView(
+    { readCatalog: async () => [mug], browseCatalog },
+    { q: "", category: "" },
+  );
+  expect(browseCatalog.mock.calls.map(([options]) => options.order)).toEqual([
+    "menu-order",
+    "title-asc",
+  ]);
+  expect(view.products).toEqual([mug]);
+  expect(view.unavailable).toBe(false);
+});
+
+it("fails closed when the shopper explicitly requests menu ordering from an older core", async () => {
+  const browseCatalog = vi.fn(async () => {
+    throw new TypeError("Unsupported catalog ordering");
+  });
+  const view = await readCatalogView(
+    { readCatalog: async () => [mug], browseCatalog },
+    { q: "", category: "", order: "menu-order" },
+  );
+  expect(view.products).toEqual([]);
+  expect(view.pagination).toBeNull();
+  expect(view.unavailable).toBe(true);
 });
 
 it("shows an unavailable outcome instead of comparing mixed-currency prices", async () => {

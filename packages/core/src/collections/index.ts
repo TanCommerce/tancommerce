@@ -196,6 +196,20 @@ export const productCollection = defineCollection({
       },
     },
     {
+      name: "menuOrder",
+      label: "Catalog order",
+      description:
+        "Lower numbers appear first in the default storefront order. Products with the same number are sorted by title.",
+      type: "number",
+      defaultValue: 0,
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+          return "Enter a whole-number catalog order.";
+        }
+      },
+    },
+    {
       name: "categories",
       label: "Categories",
       type: "relation",
