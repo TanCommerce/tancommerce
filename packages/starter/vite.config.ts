@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) =>
   mode === "test"
     ? {
         test: {
-          include: ["tests/**/*.test.ts"],
+          include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
           server: { deps: { inline: ["@tanstack/cms-ui-react"] } },
         },
       }

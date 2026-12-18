@@ -1,5 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, useServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { Badge } from "../components/ui/badge.tsx";
@@ -16,10 +16,25 @@ import { ProductImage } from "../product-image.tsx";
 import { ExternalProductAction } from "../external-product-action.tsx";
 import { GroupedProductOptions } from "../grouped-product-options.tsx";
 import { ProductRatingSummary } from "../product-rating-summary.tsx";
+import { ProductReviews } from "../product-reviews.tsx";
 import { SalePrice } from "../sale-price.tsx";
 import { loadCatalogTaxPricePresentation } from "../catalog-tax-display.server.ts";
 import type { CompatibleCatalogApi } from "../catalog-api.ts";
 import "./storefront.css";
+
+const loadProductReviews = createServerFn({ method: "GET" })
+  .validator(
+    z.strictObject({
+      productId: z.string().trim().min(1).max(200),
+      page: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const api: CompatibleCatalogApi = await import("tancommerce/catalog");
+    return (
+      api.readCatalogProductReviews?.(data.productId, { page: data.page, pageSize: 10 }) ?? null
+    );
+  });
 
 const loadProduct = createServerFn({ method: "GET" })
   .validator(z.object({ id: z.string() }))
@@ -37,6 +52,7 @@ const loadProduct = createServerFn({ method: "GET" })
       product: presentation.products[0] ?? product,
       priceDisplaySuffix: presentation.priceDisplaySuffix,
       taxDisplayMessage: presentation.taxDisplayMessage,
+      reviews: (await api.readCatalogProductReviews?.(data.id, { page: 1, pageSize: 10 })) ?? null,
     };
   });
 
@@ -56,7 +72,8 @@ export const Route = createFileRoute("/products/$productId")({
 });
 
 function ProductDetail() {
-  const { product, priceDisplaySuffix, taxDisplayMessage } = Route.useLoaderData();
+  const { product, priceDisplaySuffix, taxDisplayMessage, reviews } = Route.useLoaderData();
+  const loadReviews = useServerFn(loadProductReviews);
   return (
     <StoreShell products={[product]} taxDisplayMessage={taxDisplayMessage}>
       <div className="py-10">
@@ -115,6 +132,19 @@ function ProductDetail() {
             ))}
           </section>
         </div>
+        {reviews && (
+          <ProductReviews
+            productId={product.id}
+            initialPage={reviews}
+            loadPage={async (page) => {
+              const result = await loadReviews({ data: { productId: product.id, page } });
+              if (!result) {
+                throw new Error("The installed catalog does not support product reviews.");
+              }
+              return result;
+            }}
+          />
+        )}
       </div>
     </StoreShell>
   );

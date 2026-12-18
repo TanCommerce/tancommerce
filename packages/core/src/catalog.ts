@@ -53,6 +53,23 @@ export interface CatalogCategory {
   parentId: string | null;
 }
 
+export interface CatalogProductReview {
+  id: string;
+  title?: string;
+  body: string;
+  rating: number;
+  verifiedBuyer?: true;
+  submittedAt?: string;
+}
+
+export interface CatalogProductReviewPage {
+  items: Array<CatalogProductReview>;
+  total: number;
+  page: number;
+  pageSize: number;
+  pageCount: number;
+}
+
 type CatalogVisibility = (typeof productCatalogVisibilities)[number];
 
 function parseCatalogVisibility(value: unknown): CatalogVisibility | null {
@@ -184,6 +201,93 @@ export async function readCatalogProduct(id: string): Promise<CatalogProduct | n
     return null;
   }
   return (await readCatalogSelection({ includeRatings: true }, id)).catalog[0] ?? null;
+}
+
+/** Read only published, approved review content for a published product. */
+export async function readCatalogProductReviews(
+  productId: string,
+  options: { page?: number; pageSize?: number } = {},
+): Promise<CatalogProductReviewPage> {
+  const page = options.page ?? 1;
+  const pageSize = options.pageSize ?? 10;
+  const offset = (page - 1) * pageSize;
+  if (
+    !productId ||
+    !Number.isSafeInteger(page) ||
+    page < 1 ||
+    !Number.isSafeInteger(pageSize) ||
+    pageSize < 1 ||
+    pageSize > 100 ||
+    !Number.isSafeInteger(offset)
+  ) {
+    throw new RangeError("Product review page and pageSize are outside their supported range");
+  }
+
+  const product = await getAs(publicContext(), {
+    collection: productCollection.name,
+    id: productId,
+    populate: false,
+  });
+  if (!product) {
+    return { items: [], total: 0, page, pageSize, pageCount: 0 };
+  }
+
+  const context = systemContext("Read only approved public product review content", {
+    mode: "live",
+  });
+  const records: Array<ReadResult> = [];
+  let cursor: string | undefined;
+  do {
+    const result = await listAs(context, {
+      collection: reviewCollection.name,
+      cursor,
+      limit: 100,
+      populate: false,
+      sort: { field: "submittedAt", dir: "desc" },
+      where: { product: productId, status: "approved" },
+    });
+    records.push(...result.items);
+    cursor = result.nextCursor;
+  } while (cursor);
+
+  const reviews = records.flatMap(({ id, doc }): Array<CatalogProductReview> => {
+    if (
+      doc.published !== true ||
+      doc.product !== productId ||
+      doc.status !== "approved" ||
+      typeof doc.body !== "string" ||
+      !doc.body.trim()
+    ) {
+      return [];
+    }
+    const rating = doc.rating;
+    if (typeof rating !== "number" || !Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return [];
+    }
+    const submittedAt =
+      typeof doc.submittedAt === "string" && Number.isFinite(Date.parse(doc.submittedAt))
+        ? doc.submittedAt
+        : undefined;
+    const title = typeof doc.title === "string" && doc.title.trim() ? doc.title.trim() : undefined;
+    return [
+      {
+        id,
+        ...(title ? { title } : null),
+        body: doc.body,
+        rating,
+        ...(doc.verifiedBuyer === true ? { verifiedBuyer: true as const } : null),
+        ...(submittedAt ? { submittedAt } : null),
+      },
+    ];
+  });
+  reviews.sort((left, right) => {
+    const dateOrder = (right.submittedAt ?? "").localeCompare(left.submittedAt ?? "");
+    return dateOrder || (left.id < right.id ? 1 : left.id > right.id ? -1 : 0);
+  });
+  const total = reviews.length;
+  const pageCount = Math.ceil(total / pageSize);
+  const start = page > pageCount ? total : offset;
+  return { items: reviews.slice(start, start + pageSize), total, page, pageSize, pageCount };
 }
 
 async function readCatalogSelection(
