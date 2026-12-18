@@ -22,6 +22,14 @@ it("keeps demo hosting tools out of generated starter dependencies", () => {
       env: { ...process.env, TANCOMMERCE_TEMPLATE_OUTPUT_ROOT: root },
     });
     expect(result.status, result.stderr).toBe(0);
+    expect(existsSync(join(root, "template/src/cms.renderers.tsx"))).toBe(false);
+    expect(readFileSync(join(root, "template/vite.config.ts"), "utf8")).not.toContain(
+      'renderers: "../cms.renderers.tsx"',
+    );
+    expect(existsSync(join(root, "template-checkout/src/cms.renderers.tsx"))).toBe(true);
+    expect(readFileSync(join(root, "template-checkout/vite.config.ts"), "utf8")).toContain(
+      'renderers: "../cms.renderers.tsx"',
+    );
     for (const template of ["template", "template-checkout"]) {
       const manifest: { devDependencies: Record<string, string> } = JSON.parse(
         readFileSync(join(root, template, "package.json"), "utf8"),

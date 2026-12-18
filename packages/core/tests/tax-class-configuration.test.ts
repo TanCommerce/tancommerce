@@ -15,11 +15,15 @@ import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/stora
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
 import {
+  productCollection,
+  taxClassCollection,
+  taxRateCollection,
+} from "../src/collections/index.ts";
+import {
   createTancommerceDefinition,
   loadPublishedTaxClassSlugs,
   tancommerce,
 } from "../src/index.ts";
-import { taxClassCollection } from "../src/collections/index.ts";
 
 let dataDir: string | undefined;
 
@@ -42,6 +46,18 @@ async function setup() {
     plugins: [tancommerce({ definition, resolveCartOwner: () => null })],
   });
 }
+
+it("uses the CMS tax-class input for products and tax rates and searches class names and slugs", () => {
+  expect(productCollection.fields.find((field) => field.name === "taxClass")).toMatchObject({
+    input: "taxClass",
+    type: "text",
+  });
+  expect(taxRateCollection.fields.find((field) => field.name === "taxClass")).toMatchObject({
+    input: "taxClass",
+    type: "text",
+  });
+  expect(taxClassCollection.search).toEqual({ fields: ["name", "slug"] });
+});
 
 function storedClass(
   id: string,
