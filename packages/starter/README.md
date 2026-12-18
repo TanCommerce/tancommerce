@@ -55,6 +55,15 @@ grant recovery access to other staff. The pinned CMS admin navigation filters pl
 directly. The recovery screen renders for that staff member without granting access to other CMS
 content.
 
+Staff with `content.read` can open **Orders** at `/admin/orders` in the single-store starter. The
+screen uses the CMS `AdminShell`, theme tokens, and storage query API. Order collections remain
+private to generic CMS reads. The starter's server adapter lists orders only for authorized CMS
+staff and rechecks the grant inside each order read transaction. Multi-tenant hosts must pass an
+`orderAdministration` option to `createStorefrontCms` whose list callback filters IDs by tenant and
+whose authorization callback rechecks that tenant grant in the supplied transaction. The overview
+omits customer email and provider identifiers. Authorized detail includes the customer email and
+line items. Creating or editing orders and shopper account pages are separate capabilities.
+
 ## Enable checkout
 
 Checkout requires writable CMS PostgreSQL storage with atomic transactions and document locking.

@@ -1,0 +1,233 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
+import { hasPermission } from "@tanstack/cms-core";
+import { AdminShell } from "@tanstack/cms-ui-react/primitives";
+import { z } from "zod";
+import { formatMoney } from "tancommerce/money";
+import { AdminDataTable } from "../admin-data-table.tsx";
+import { cmsCheckoutRequest } from "../checkout-host.ts";
+import { privateHeaders } from "../checkout-client.ts";
+import "../admin-commerce.css";
+
+const orderStatuses = [
+  "pending",
+  "on-hold",
+  "processing",
+  "paid",
+  "fulfilled",
+  "cancelled",
+  "refunded",
+  "partially_refunded",
+] as const;
+const searchSchema = z.object({
+  status: z.enum(orderStatuses).optional(),
+  q: z.string().max(100).optional(),
+  cursor: z.string().min(1).max(1024).optional(),
+  orderId: z.string().min(1).max(256).optional(),
+});
+const orderSummary = z.object({
+  orderId: z.string(),
+  orderNumber: z.string(),
+  status: z.enum(orderStatuses),
+  paymentStatus: z.enum([
+    "unpaid",
+    "authorized",
+    "paid",
+    "no_payment_required",
+    "failed",
+    "refunded",
+    "partially_refunded",
+  ]),
+  fulfillmentStatus: z.enum(["ready", "exception"]),
+  amount: z.int().nonnegative(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  itemCount: z.int().nonnegative(),
+});
+const orderDetail = orderSummary.extend({
+  customerEmail: z.email().optional(),
+  items: z.array(
+    z.object({
+      variantId: z.string(),
+      quantity: z.int().positive(),
+      unitAmount: z.int().nonnegative(),
+    }),
+  ),
+});
+const orderPage = z.object({ items: z.array(orderSummary), nextCursor: z.string().nullable() });
+
+const load = createServerFn({ method: "GET" })
+  .validator(searchSchema)
+  .handler(async ({ data }) => {
+    const listResponse = await cmsCheckoutRequest(getRequest(), "tancommerceListAdminOrders", {
+      status: data.status,
+      search: data.q?.trim() || undefined,
+      cursor: data.cursor,
+      limit: 25,
+    });
+    if (!listResponse.ok) {
+      return null;
+    }
+    const listBody: unknown = await listResponse.json();
+    const parsedPage = z.object({ result: orderPage }).safeParse(listBody);
+    if (!parsedPage.success) {
+      return null;
+    }
+    if (!data.orderId) {
+      return { page: parsedPage.data.result, detail: null, detailUnavailable: false };
+    }
+    const detailResponse = await cmsCheckoutRequest(getRequest(), "tancommerceGetAdminOrder", {
+      orderId: data.orderId,
+    });
+    if (!detailResponse.ok) {
+      return { page: parsedPage.data.result, detail: null, detailUnavailable: true };
+    }
+    const detailBody: unknown = await detailResponse.json();
+    const parsedDetail = z.object({ result: orderDetail }).safeParse(detailBody);
+    return {
+      page: parsedPage.data.result,
+      detail: parsedDetail.success ? parsedDetail.data.result : null,
+      detailUnavailable: !parsedDetail.success,
+    };
+  });
+
+export const Route = createFileRoute("/admin/orders")({
+  validateSearch: searchSchema,
+  loaderDeps: ({ search }) => search,
+  loader: ({ deps }) => load({ data: deps }),
+  headers: () => privateHeaders,
+  head: () => ({ meta: [{ title: "Orders · Admin" }] }),
+  component: AdminOrders,
+});
+
+function AdminOrders() {
+  const result = Route.useLoaderData();
+  const search = Route.useSearch();
+  const { session } = Route.useRouteContext();
+  const canRead = hasPermission(session, "content.read");
+  const orderLink = (item: z.infer<typeof orderSummary>) => {
+    const params = new URLSearchParams();
+    if (search.status) {
+      params.set("status", search.status);
+    }
+    if (search.q) {
+      params.set("q", search.q);
+    }
+    params.set("orderId", item.orderId);
+    return "?" + params.toString();
+  };
+  const backToOrdersLink = () => {
+    const params = new URLSearchParams();
+    if (search.status) {
+      params.set("status", search.status);
+    }
+    if (search.q) {
+      params.set("q", search.q);
+    }
+    return "?" + params.toString();
+  };
+
+  const content = (
+    <div className="cms-commerce-admin">
+      <h1>Orders</h1>
+      {!canRead ? (
+        <p role="status">Order administration requires an authorized CMS staff session.</p>
+      ) : result === null ? (
+        <p role="status">Order administration is unavailable for this account.</p>
+      ) : (
+        <>
+          <form method="get" aria-label="Filter orders">
+            <label>
+              Search orders
+              <input name="q" type="search" maxLength={100} defaultValue={search.q ?? ""} />
+            </label>
+            <label>
+              Order status
+              <select name="status" defaultValue={search.status ?? ""}>
+                <option value="">All statuses</option>
+                {orderStatuses.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="submit">Filter orders</button>
+          </form>
+          {result.page.items.length ? (
+            <AdminDataTable
+              caption="Authorized store orders"
+              rows={result.page.items}
+              getRowId={(item) => item.orderId}
+              columns={[
+                {
+                  id: "order",
+                  label: "Order",
+                  render: (item) => <a href={orderLink(item)}>{item.orderNumber}</a>,
+                },
+                { id: "status", label: "Status", render: (item) => item.status },
+                { id: "payment", label: "Payment", render: (item) => item.paymentStatus },
+                {
+                  id: "fulfillment",
+                  label: "Fulfillment",
+                  render: (item) => item.fulfillmentStatus,
+                },
+                {
+                  id: "total",
+                  label: "Total",
+                  render: (item) => formatMoney({ amount: item.amount, currency: item.currency }),
+                },
+                { id: "items", label: "Items", render: (item) => item.itemCount },
+              ]}
+            />
+          ) : (
+            <p>There are no orders in this page.</p>
+          )}
+          {result.page.nextCursor && (
+            <a
+              href={
+                "?" +
+                new URLSearchParams({
+                  ...(search.status ? { status: search.status } : null),
+                  ...(search.q ? { q: search.q } : null),
+                  cursor: result.page.nextCursor,
+                })
+              }
+            >
+              Next page
+            </a>
+          )}
+          {result.detailUnavailable && <p role="status">This order is unavailable.</p>}
+          {result.detail && (
+            <section aria-labelledby="order-detail-title">
+              <h2 id="order-detail-title">Order {result.detail.orderNumber}</h2>
+              {result.detail.customerEmail && <p>Customer {result.detail.customerEmail}</p>}
+              <p>
+                {result.detail.status} · {result.detail.paymentStatus} ·{" "}
+                {result.detail.fulfillmentStatus}
+              </p>
+              <p>
+                Total{" "}
+                {formatMoney({ amount: result.detail.amount, currency: result.detail.currency })}
+              </p>
+              <ul aria-label={`Items in order ${result.detail.orderNumber}`}>
+                {result.detail.items.map((item, index) => (
+                  <li key={`${item.variantId}-${index}`}>
+                    {item.variantId}: {item.quantity} ×{" "}
+                    {formatMoney({ amount: item.unitAmount, currency: result.detail!.currency })}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {search.orderId && (
+            <p>
+              <a href={backToOrdersLink()}>Back to orders</a>
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+  return canRead ? <AdminShell>{content}</AdminShell> : <main>{content}</main>;
+}
