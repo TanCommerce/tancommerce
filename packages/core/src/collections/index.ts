@@ -2256,13 +2256,37 @@ export const reviewCollection = defineCollection({
       required: true,
       access: staffOnlyFieldAccess,
     },
-    { name: "title", label: "Title", type: "text", access: staffOnlyFieldAccess },
+    {
+      name: "title",
+      label: "Title",
+      type: "text",
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (
+          value !== undefined &&
+          value !== null &&
+          value !== "" &&
+          (typeof value !== "string" || value.trim().length === 0 || value.trim().length > 300)
+        ) {
+          return "Review titles must be 300 characters or fewer.";
+        }
+      },
+    },
     {
       name: "body",
       label: "Body",
       type: "textarea",
       required: true,
       access: staffOnlyFieldAccess,
+      validate(value) {
+        if (
+          typeof value !== "string" ||
+          value.trim().length === 0 ||
+          value.trim().length > 10_000
+        ) {
+          return "Review text must be 10,000 characters or fewer.";
+        }
+      },
     },
     {
       name: "rating",
@@ -2283,6 +2307,19 @@ export const reviewCollection = defineCollection({
       options: ["pending", "approved", "rejected"],
       defaultValue: "pending",
       access: staffOnlyFieldAccess,
+    },
+    {
+      name: "verifiedBuyer",
+      label: "Verified Buyer",
+      type: "boolean",
+      defaultValue: false,
+      access: { read: STAFF_ROLES, write: [] },
+    },
+    {
+      name: "authorKey",
+      label: "Private Shopper Key",
+      type: "text",
+      access: { read: [], write: [] },
     },
   ],
 });

@@ -35,6 +35,12 @@ function verifyTypedCalls(client: CmsClient) {
     quoteVersion: "review",
     requestId: "request",
   });
+  const review = client.call("tancommerceSubmitProductReview", {
+    productId: "mug",
+    rating: 5,
+    title: "Worth the wait",
+    body: "Fits well.",
+  });
   const status = client.call("tancommerceGetCheckoutStatus", { checkoutId: "checkout" });
   const start = client.call("tancommerceStartCheckout", {
     checkoutId: "checkout",
@@ -51,6 +57,7 @@ function verifyTypedCalls(client: CmsClient) {
   expectTypeOf(setShippingMethod).resolves.toHaveProperty("shippingMethodId");
   expectTypeOf(clearShippingMethod).resolves.toHaveProperty("items");
   expectTypeOf(confirmation).resolves.toHaveProperty("id");
+  expectTypeOf(review).resolves.toHaveProperty("verifiedBuyer");
   expectTypeOf(status).resolves.toHaveProperty("paymentStatus");
   expectTypeOf(start).resolves.toHaveProperty("url");
   expectTypeOf(retry).resolves.toHaveProperty("fulfillmentStatus");
@@ -67,6 +74,13 @@ function verifyTypedCalls(client: CmsClient) {
   });
   // @ts-expect-error Fulfillment retry requires an order ID.
   void client.call("tancommerceRetryFulfillment", { checkoutId: "checkout" });
+  // @ts-expect-error Review moderation state is assigned by TanCommerce.
+  void client.call("tancommerceSubmitProductReview", {
+    productId: "mug",
+    rating: 5,
+    body: "Fits well.",
+    status: "approved",
+  });
 }
 
 it("exposes compile-time checkout contracts through the CMS client registration", () => {
@@ -81,6 +95,7 @@ it("exposes compile-time checkout contracts through the CMS client registration"
     | "tancommerceRemoveCoupon"
     | "tancommerceGetCheckoutQuote"
     | "tancommerceConfirmCheckout"
+    | "tancommerceSubmitProductReview"
     | "tancommerceStartCheckout"
     | "tancommerceGetCheckoutStatus"
     | "tancommerceCancelCheckout"

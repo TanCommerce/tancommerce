@@ -212,6 +212,24 @@ export function createCartOps(
             },
           }),
           defineOp({
+            name: "tancommerceSubmitProductReview",
+            method: "POST",
+            access: "public",
+            description:
+              "Submit a product review from the current shopper's eligible purchase for staff moderation.",
+            input: z.strictObject({
+              productId: z.string().trim().min(1).max(200),
+              rating: z.int().min(1).max(5),
+              title: z.string().trim().min(1).max(300).optional(),
+              body: z.string().trim().min(1).max(10_000),
+            }),
+            async run(input, { request, actor, session }) {
+              const { owner } = await requireOwner(request, actor, session);
+              const { submitProductReview } = await import("./review-submission.ts");
+              return submitProductReview(name, owner, input);
+            },
+          }),
+          defineOp({
             name: "tancommerceStartCheckout",
             method: "POST",
             access: "public",
