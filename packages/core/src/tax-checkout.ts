@@ -44,6 +44,7 @@ const checkoutTaxInputSchema = z.strictObject({
     })
     .optional(),
   taxClassSlugs: z.array(additionalTaxClassSchema),
+  removedTaxClassSlugs: z.array(additionalTaxClassSchema).default([]),
   rates: z.array(taxRateCandidateSchema),
   destination: z.object({
     country: z.string(),
@@ -169,8 +170,10 @@ export function calculateCheckoutTax(input: {
     discount: number;
     lineDiscounts: ReadonlyArray<{ variantId: string; amount: number }>;
   }>;
-  /** Additional classes from `loadPublishedTaxClassSlugs`; the standard class is implicit. */
+  /** Active additional class slugs from `loadTaxClassRegistry`; the standard class is implicit. */
   taxClassSlugs: ReadonlyArray<string>;
+  /** Previously published classes whose saved products or settings still reference their slug. */
+  removedTaxClassSlugs?: ReadonlyArray<string>;
   rates: ReadonlyArray<TaxRateCandidate>;
   destination: TaxDestination;
   baseDestination?: TaxDestination;
@@ -196,18 +199,28 @@ export function calculateCheckoutTax(input: {
     throw new TypeError("Tax-exempt inclusive prices require a base destination");
   }
   const taxClassSlugs = new Set(parsed.data.taxClassSlugs);
-  if (taxClassSlugs.size !== parsed.data.taxClassSlugs.length) {
-    throw new TypeError("Published checkout tax classes must be unique");
+  const removedTaxClassSlugs = new Set(parsed.data.removedTaxClassSlugs);
+  if (
+    taxClassSlugs.size !== parsed.data.taxClassSlugs.length ||
+    removedTaxClassSlugs.size !== parsed.data.removedTaxClassSlugs.length ||
+    [...removedTaxClassSlugs].some((slug) => taxClassSlugs.has(slug))
+  ) {
+    throw new TypeError("Active and removed checkout tax classes must be unique and disjoint");
   }
   for (const item of items) {
-    if (item.taxClass !== "" && !taxClassSlugs.has(item.taxClass)) {
+    if (
+      item.taxClass !== "" &&
+      !taxClassSlugs.has(item.taxClass) &&
+      !removedTaxClassSlugs.has(item.taxClass)
+    ) {
       throw new TypeError(`Checkout tax class is not published: ${item.taxClass}`);
     }
   }
   if (
     (parsed.data.shipping.taxClass.mode === "class" &&
       parsed.data.shipping.taxClass.slug !== "" &&
-      !taxClassSlugs.has(parsed.data.shipping.taxClass.slug)) ||
+      !taxClassSlugs.has(parsed.data.shipping.taxClass.slug) &&
+      !removedTaxClassSlugs.has(parsed.data.shipping.taxClass.slug)) ||
     (parsed.data.shipping.taxClass.mode === "inherit" &&
       parsed.data.shipping.taxClass.classOrder.some((taxClass) => !taxClassSlugs.has(taxClass)))
   ) {
@@ -252,6 +265,10 @@ export function calculateCheckoutTax(input: {
     });
   }
 
+  const activeRates = parsed.data.rates.filter(
+    (rate) => !removedTaxClassSlugs.has(rate.taxClass ?? ""),
+  );
+
   const itemInputs = items.map((item) => {
     const discount = discounts.get(item.variantId) ?? 0;
     if (discount > item.lineSubtotal) {
@@ -261,7 +278,7 @@ export function calculateCheckoutTax(input: {
     const rates =
       item.taxStatus === "taxable" && !taxExempt
         ? matchTaxRates({
-            rates: parsed.data.rates,
+            rates: activeRates,
             destination: parsed.data.destination,
             taxClass: item.taxClass,
           })
@@ -271,7 +288,7 @@ export function calculateCheckoutTax(input: {
       parsed.data.baseDestination &&
       item.taxStatus === "taxable"
         ? matchTaxRates({
-            rates: parsed.data.rates,
+            rates: activeRates,
             destination: parsed.data.baseDestination,
             taxClass: item.taxClass,
           })
@@ -313,7 +330,7 @@ export function calculateCheckoutTax(input: {
     shippingTaxClass === null || taxExempt
       ? []
       : matchShippingTaxRates({
-          rates: parsed.data.rates,
+          rates: activeRates,
           destination: parsed.data.destination,
           taxClass: shippingTaxClass,
         });

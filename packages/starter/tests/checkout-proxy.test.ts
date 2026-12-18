@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vite-plus/test";
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
-import { commitDocument, getAs } from "@tanstack/cms-core/server";
+import { commitDocument, deleteDocument, getAs } from "@tanstack/cms-core/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { calculateCheckoutTax } from "tancommerce";
@@ -1068,6 +1068,103 @@ it("calculates taxable shipping from published CMS rates through the starter hos
       shippingTaxClass: { mode: "inherit", classOrder: ["reduced-rate"] },
     }),
   );
+});
+
+it("stops applying retained rate records after a tax class is removed", async () => {
+  await commitDocument("tax_class", "retired-rate-class", {
+    name: "Retired rate",
+    slug: "retired-rate",
+    published: true,
+  });
+  await commitDocument("tax_rate", "retired-us-rate", {
+    name: "Retired rate row",
+    country: "US",
+    region: "CA",
+    rateBps: 2000,
+    priority: 1,
+    taxClass: "retired-rate",
+    shipping: true,
+    published: true,
+  });
+  await deleteDocument("tax_class", "retired-rate-class");
+  const resolver = createCmsCheckoutTaxResolver({
+    priceBasis: "exclusive",
+    resolveDestination: () => ({ country: "US", region: "CA" }),
+    resolveShippingAmount: () => 500,
+  });
+
+  const result = await resolver({
+    request: new Request(origin),
+    items: [
+      {
+        variantId: "retired-item",
+        productId: "retired-product",
+        quantity: 1,
+        unitAmount: 1000,
+        currency: "USD",
+        lineSubtotal: 1000,
+        taxStatus: "taxable",
+        taxClass: "retired-rate",
+      },
+    ],
+    currency: "USD",
+    subtotal: 1000,
+    shippingTaxClass: { mode: "class", slug: "retired-rate" },
+  });
+
+  expect(result?.taxBreakdown).toMatchObject({
+    lines: [{ taxClass: "retired-rate", taxes: [], taxAmount: 0 }],
+    shipping: { taxClass: "retired-rate", taxes: [], taxAmount: 0 },
+    taxAmount: 0,
+  });
+});
+
+it("keeps storefront prices available after a product tax class is removed", async () => {
+  await commitDocument("store_settings", "tax-calculation-based-on", {
+    key: "tax_calculation_based_on",
+    valueJson: "base",
+  });
+  await commitDocument("store_settings", "prices-include-tax", {
+    key: "prices_include_tax",
+    valueJson: "no",
+  });
+  await commitDocument("store_settings", "tax-display-shop", {
+    key: "tax_display_shop",
+    valueJson: "inclusive",
+  });
+  await commitDocument("store_settings", "shop-tax-address", {
+    key: "shop_tax_address",
+    valueJson: '{"country":"US","region":"CA"}',
+  });
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    taxClass: "retired-rate",
+    published: true,
+  });
+  await commitDocument("tax_class", "retired-rate-class", {
+    name: "Retired rate",
+    slug: "retired-rate",
+    published: true,
+  });
+  await commitDocument("tax_rate", "retired-us-rate", {
+    name: "Retired rate row",
+    country: "US",
+    region: "CA",
+    rateBps: 2000,
+    priority: 1,
+    taxClass: "retired-rate",
+    shipping: true,
+    published: true,
+  });
+  await deleteDocument("tax_class", "retired-rate-class");
+
+  const catalog = await loadCatalogTaxPricePresentation(
+    new Request(origin + "/products"),
+    await readCatalog(),
+  );
+
+  expect(catalog.taxDisplayUnavailable).toBe(false);
+  expect(catalog.products[0]?.variants[0]?.price.amount).toBe(2300);
 });
 
 it("fails closed when the host checkout adjustment resolver is unavailable", async () => {

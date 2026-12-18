@@ -2,7 +2,7 @@ import { z } from "zod";
 import {
   displayCatalogTaxPrice,
   loadPublishedProductTaxProfiles,
-  loadPublishedTaxClassSlugs,
+  loadTaxClassRegistry,
   loadPublishedTaxRateCandidates,
   loadStoreCheckoutTaxPolicy,
 } from "tancommerce";
@@ -80,6 +80,7 @@ function transformProduct(
   profiles: Awaited<ReturnType<typeof loadPublishedProductTaxProfiles>>,
   rates: Awaited<ReturnType<typeof loadPublishedTaxRateCandidates>>,
   publishedTaxClasses: ReadonlySet<string>,
+  removedTaxClasses: ReadonlySet<string>,
   destination: TaxDestination,
   baseDestination: TaxDestination,
   priceBasis: "exclusive" | "inclusive",
@@ -104,6 +105,7 @@ function transformProduct(
         baseDestination,
         rates,
         publishedTaxClasses,
+        removedTaxClasses,
       });
     return {
       ...variant,
@@ -173,9 +175,9 @@ export async function loadCatalogTaxPricePresentation(
 
   try {
     const profiles = await loadPublishedProductTaxProfiles(productIds(products));
-    const [rates, publishedTaxClasses] = await Promise.all([
+    const [rates, taxClassRegistry] = await Promise.all([
       loadPublishedTaxRateCandidates(),
-      loadPublishedTaxClassSlugs(),
+      loadTaxClassRegistry(),
     ]);
     return {
       ...unchanged,
@@ -184,7 +186,8 @@ export async function loadCatalogTaxPricePresentation(
           product,
           profiles,
           rates,
-          publishedTaxClasses,
+          taxClassRegistry.active,
+          taxClassRegistry.removed,
           destination,
           policy.shopTaxAddress ?? destination,
           policy.priceBasis,

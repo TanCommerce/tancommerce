@@ -4,7 +4,7 @@ import { getStorage } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import {
   calculateCheckoutTax,
-  loadPublishedTaxClassSlugs,
+  loadTaxClassRegistry,
   loadPublishedTaxRateCandidates,
   loadStoreCheckoutTaxPolicy,
 } from "tancommerce";
@@ -61,6 +61,7 @@ function couponPricingFromTaxContext(
     baseDestination?: TaxDestination;
     rates: Awaited<ReturnType<typeof loadPublishedTaxRateCandidates>>;
     taxClassSlugs: ReadonlySet<string>;
+    removedTaxClassSlugs: ReadonlySet<string>;
   },
 ): CheckoutCouponPricingResolution {
   let lineSubtotals = input.items.map(({ variantId, lineSubtotal }) => ({
@@ -71,6 +72,7 @@ function couponPricingFromTaxContext(
     const baseTax = calculateCheckoutTax({
       items: input.items,
       taxClassSlugs: [...context.taxClassSlugs],
+      removedTaxClassSlugs: [...context.removedTaxClassSlugs],
       rates: context.rates,
       destination: context.destination ?? context.baseDestination,
       baseDestination: context.baseDestination,
@@ -95,6 +97,7 @@ function couponPricingFromTaxContext(
         context.baseDestination ?? null,
         context.rates,
         [...context.taxClassSlugs].sort(),
+        [...context.removedTaxClassSlugs].sort(),
         lineSubtotals,
       ]),
     )
@@ -165,11 +168,15 @@ async function resolveCmsCheckoutCouponPricing(
 
   let rates: Awaited<ReturnType<typeof loadPublishedTaxRateCandidates>> = [];
   let taxClassSlugs: ReadonlySet<string> = new Set();
+  let removedTaxClassSlugs: ReadonlySet<string> = new Set();
   if (taxExempt && priceBasis === "inclusive" && baseDestination) {
-    [taxClassSlugs, rates] = await Promise.all([
-      loadPublishedTaxClassSlugs(storage),
+    const [registry, publishedRates] = await Promise.all([
+      loadTaxClassRegistry(storage),
       loadPublishedTaxRateCandidates(storage),
     ]);
+    taxClassSlugs = registry.active;
+    removedTaxClassSlugs = registry.removed;
+    rates = publishedRates;
   }
   return couponPricingFromTaxContext(input, {
     storePolicyVersion: storePolicy.version,
@@ -180,6 +187,7 @@ async function resolveCmsCheckoutCouponPricing(
     ...(baseDestination ? { baseDestination } : null),
     rates,
     taxClassSlugs,
+    removedTaxClassSlugs,
   });
 }
 
@@ -259,10 +267,11 @@ export function createCmsCheckoutTaxResolver(
     if (shipping === null) {
       return null;
     }
-    const [taxClassSlugs, rates] = await Promise.all([
-      loadPublishedTaxClassSlugs(storage),
+    const [taxClassRegistry, rates] = await Promise.all([
+      loadTaxClassRegistry(storage),
       loadPublishedTaxRateCandidates(storage),
     ]);
+    const { active: taxClassSlugs, removed: removedTaxClassSlugs } = taxClassRegistry;
     const coupons = input.coupons ?? (input.coupon ? [input.coupon] : []);
     if (input.couponPricing) {
       storePolicy ??= await loadStoreCheckoutTaxPolicy(storage);
@@ -275,6 +284,7 @@ export function createCmsCheckoutTaxResolver(
         ...(baseDestination ? { baseDestination } : null),
         rates,
         taxClassSlugs,
+        removedTaxClassSlugs,
       });
       if (couponPricing.version !== input.couponPricing.version) {
         throw new CmsError("Checkout pricing changed while applying coupons.", "CONFLICT", {
@@ -320,6 +330,7 @@ export function createCmsCheckoutTaxResolver(
           }
         : null),
       taxClassSlugs: [...taxClassSlugs],
+      removedTaxClassSlugs: [...removedTaxClassSlugs],
       rates,
       destination,
       ...(baseDestination ? { baseDestination } : null),

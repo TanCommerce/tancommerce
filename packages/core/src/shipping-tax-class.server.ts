@@ -43,26 +43,45 @@ function storeShippingTaxClassPolicyFromRecords(
   setting: StoreTaxSettingRecord,
   rows: ReadonlyArray<IndexedDocumentRecord>,
 ): StoreShippingTaxClassPolicy {
-  const classRows = rows.flatMap((row) => {
-    if (!row.published || row.deletedAt) {
-      return [];
+  const classRows: Array<{
+    id: string;
+    name: string;
+    slug: string;
+    order: number;
+    revision: unknown;
+  }> = [];
+  const removedClassRows: Array<{ id: string; slug: string; revision: unknown }> = [];
+  for (const row of rows) {
+    if (!row.published) {
+      continue;
     }
     const parsed = taxClassDocumentSchema.safeParse(row.doc);
     if (!row.id.trim() || !parsed.success) {
       throw invalidStoreShippingTaxClass();
     }
-    return [
-      {
+    if (row.deletedAt) {
+      removedClassRows.push({
+        id: row.id,
+        slug: parsed.data.slug,
+        revision: row.doc._revision ?? null,
+      });
+    } else {
+      classRows.push({
         id: row.id,
         name: parsed.data.name,
         slug: parsed.data.slug,
         order: parsed.data.order ?? 0,
         revision: row.doc._revision ?? null,
-      },
-    ];
-  });
+      });
+    }
+  }
   const publishedClassSlugs = new Set(classRows.map(({ slug }) => slug));
-  if (publishedClassSlugs.size !== classRows.length) {
+  const removedClassSlugs = new Set(removedClassRows.map(({ slug }) => slug));
+  if (
+    publishedClassSlugs.size !== classRows.length ||
+    removedClassSlugs.size !== removedClassRows.length ||
+    [...removedClassSlugs].some((slug) => publishedClassSlugs.has(slug))
+  ) {
     throw invalidStoreShippingTaxClass();
   }
   classRows.sort((left, right) => {
@@ -92,6 +111,7 @@ function storeShippingTaxClassPolicyFromRecords(
       value,
       classOrder: classRows.map(({ slug }) => slug),
       publishedClassSlugs,
+      removedClassSlugs,
     });
   } catch {
     throw invalidStoreShippingTaxClass();
@@ -103,11 +123,16 @@ function storeShippingTaxClassPolicyFromRecords(
       settingRevision,
       value,
       classRows.map(({ id, slug, order, revision }) => [id, slug, order, revision]),
+      removedClassRows
+        .map(({ id, slug, revision }) => [id, slug, revision])
+        .sort(([leftId], [rightId]) =>
+          String(leftId) < String(rightId) ? -1 : String(leftId) > String(rightId) ? 1 : 0,
+        ),
     ]),
   };
 }
 
-/** Load the private store policy and published classes used for shipping tax. */
+/** Load the private store policy and active or removed classes used for shipping tax. */
 export async function loadStoreShippingTaxClassPolicy(
   storage?: Pick<StorageOps, "getDocument" | "queryDocuments">,
 ): Promise<StoreShippingTaxClassPolicy> {
@@ -135,7 +160,8 @@ export async function loadStoreShippingTaxClassPolicy(
     try {
       page = await source.queryDocuments({
         collections: [taxClassCollection.name],
-        publishedOnly: true,
+        publishedOnly: false,
+        includeDeleted: true,
         sort: { field: "id", dir: "asc" },
         limit: TAX_CLASS_PAGE_SIZE,
         offset,

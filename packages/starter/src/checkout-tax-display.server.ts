@@ -2,7 +2,7 @@ import {
   calculateLineTax,
   displayCatalogTaxPrice,
   loadPublishedProductTaxProfiles,
-  loadPublishedTaxClassSlugs,
+  loadTaxClassRegistry,
   loadPublishedTaxRateCandidates,
   loadPublishedTaxRateDisplayNames,
   loadStoreCheckoutTaxPolicy,
@@ -126,9 +126,9 @@ export async function loadCheckoutTaxPresentation(input: {
         }
         return item.productId;
       });
-      const [candidates, publishedTaxClasses, productTaxProfiles] = await Promise.all([
+      const [candidates, taxClassRegistry, productTaxProfiles] = await Promise.all([
         loadPublishedTaxRateCandidates(),
-        loadPublishedTaxClassSlugs(),
+        loadTaxClassRegistry(),
         productIds.length > 0
           ? loadPublishedProductTaxProfiles(productIds)
           : Promise.resolve<ReadonlyMap<string, PublishedProductTaxProfile>>(new Map()),
@@ -162,7 +162,8 @@ export async function loadCheckoutTaxPresentation(input: {
               baseDestination: policy.shopTaxAddress,
               destination: selectedTaxDestination,
               rates: candidates,
-              publishedTaxClasses,
+              publishedTaxClasses: taxClassRegistry.active,
+              removedTaxClasses: taxClassRegistry.removed,
             }),
           );
           continue;

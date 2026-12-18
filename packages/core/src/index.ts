@@ -491,6 +491,7 @@ export type {
 export { matchShippingTaxRates, matchTaxRates } from "./tax-rates.ts";
 export { loadPublishedTaxRateCandidates } from "./tax-rates.server.ts";
 export { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
+export { loadTaxClassRegistry } from "./tax-classes.server.ts";
 export {
   loadStoreShippingTaxClassPolicy,
   STORE_SHIPPING_TAX_CLASS_SETTING_ID,

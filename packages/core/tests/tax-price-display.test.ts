@@ -135,3 +135,28 @@ it("requires a published tax class before calculating a class-specific display",
     }),
   ).toThrow("Catalog tax display class is not published");
 });
+
+it("shows a removed tax class at its entered amount without retained class rates", () => {
+  expect(
+    displayCatalogTaxPrice({
+      amount: 10_000,
+      taxStatus: "taxable",
+      taxClass: "retired",
+      priceBasis: "exclusive",
+      displayBasis: "inclusive",
+      destination,
+      rates: [
+        {
+          id: "retired-rate",
+          country: "US",
+          region: "CA",
+          priority: 1,
+          rateBps: 2000,
+          taxClass: "retired",
+        },
+      ],
+      publishedTaxClasses: new Set(),
+      removedTaxClasses: new Set(["retired"]),
+    }),
+  ).toBe(10_000);
+});
