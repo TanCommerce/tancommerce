@@ -184,6 +184,66 @@ it("does not treat a manual on-backorder status as permission to oversell tracke
   expect((await setItem(owner, "sand", 1)).status).toBe(409);
 }, 20_000);
 
+it("shows a shopper-safe notice for notify-policy quantities above current stock", async () => {
+  await writeVariant("sand", {
+    inventory: 1,
+    trackInventory: true,
+    backorders: "notify",
+  });
+
+  const added = await setItem(owner, "sand", 2);
+  expect(added.status).toBe(200);
+  const cartBody: unknown = await added.json();
+  expect(cartBody).toMatchObject({
+    result: { items: [{ variantId: "sand", quantity: 2, backorderNotice: true }] },
+  });
+  expect(JSON.stringify(cartBody)).not.toMatch(/inventory|backorders|notify/);
+
+  const forged = await op("tancommerceSetCartItem", {
+    token: owner,
+    method: "POST",
+    input: { variantId: "sand", quantity: 2, backorderNotice: true },
+  });
+  expect(forged.status).toBe(400);
+
+  const saved = await getAs(context, {
+    collection: "cart",
+    id: (await listAs(context, { collection: "cart", populate: false })).items[0]?.id ?? "missing",
+    staged: false,
+  });
+  expect(saved?.doc.items).toEqual([
+    { variantId: "sand", productId: "mug", quantity: 2, unitAmount: 2300, currency: "USD" },
+  ]);
+
+  const reviewed = await quote(owner);
+  expect(await reviewed.json()).toMatchObject({
+    result: { items: [{ variantId: "sand", backorderNotice: true }] },
+  });
+
+  await writeVariant("sand", { inventory: 4, trackInventory: true, backorders: "notify" });
+  const stocked = await op("tancommerceGetCart", { token: owner });
+  expect(await stocked.json()).not.toMatchObject({
+    result: { items: [{ backorderNotice: true }] },
+  });
+
+  await writeVariant("sand", { inventory: 1, trackInventory: true, backorders: "allow" });
+  const quiet = await op("tancommerceGetCart", { token: owner });
+  expect(await quiet.json()).not.toMatchObject({
+    result: { items: [{ backorderNotice: true }] },
+  });
+
+  await writeVariant("sand", {
+    inventory: 1,
+    trackInventory: true,
+    backorders: "notify",
+    published: false,
+  });
+  const unpublished = await op("tancommerceGetCart", { token: owner });
+  expect(await unpublished.json()).not.toMatchObject({
+    result: { items: [{ backorderNotice: true }] },
+  });
+}, 20_000);
+
 it("keeps cart item order when quantities change and appends a removed item when re-added", async () => {
   expect((await setItem(owner, "sand", 1)).status).toBe(200);
   expect((await setItem(owner, "slate", 1)).status).toBe(200);

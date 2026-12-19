@@ -93,6 +93,7 @@ const quote = z.object({
       quantity: amount,
       unitAmount: amount,
       lineSubtotal: amount,
+      backorderNotice: z.literal(true).optional(),
     }),
   ),
   adjustments: z.object({
@@ -1081,6 +1082,12 @@ function Checkout() {
                             ? `Tax-adjusted price unavailable · ${item.variantId}`
                             : `${money(displayAmount)} line total · ${item.variantId}`}
                         </p>
+                        {item.backorderNotice && (
+                          <p role="status" className="text-sm text-muted-foreground">
+                            Some or all of this quantity may be backordered. Final stock allocation
+                            is checked when your order is placed.
+                          </p>
+                        )}
                         <div className="flex flex-wrap items-end gap-3">
                           <CartAction
                             variantId={item.variantId}

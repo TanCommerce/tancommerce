@@ -415,6 +415,14 @@ export async function priceCheckoutCart(
     ...item,
     lineSubtotal: item.unitAmount * item.quantity,
   }));
+  const shopperItems: CheckoutQuote["items"] = items.map((item, index) => {
+    const selection = selections[index];
+    return selection?.backorders === "notify" &&
+      selection.inventory !== null &&
+      item.quantity > selection.inventory
+      ? { ...item, backorderNotice: true as const }
+      : item;
+  });
   const shippingRequired = selections.some(({ requiresShipping }) => requiresShipping);
   const shippingClassIds = selections
     .filter(({ requiresShipping }) => requiresShipping)
@@ -1085,6 +1093,7 @@ export async function priceCheckoutCart(
           : []),
         selections.map(({ inventory }) => inventory === null),
         selections.map(({ backorders }) => backorders),
+        shopperItems.map((item) => item.backorderNotice === true),
         validationVersions,
         ...(marketplaceAllocation ? [marketplaceAllocation] : []),
       ]),
@@ -1094,7 +1103,7 @@ export async function priceCheckoutCart(
     quote: {
       version,
       currency,
-      items,
+      items: shopperItems,
       subtotal,
       priceChanges,
       adjustments,
