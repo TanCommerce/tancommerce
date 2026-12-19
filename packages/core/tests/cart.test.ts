@@ -145,6 +145,45 @@ it("validates the catalog and applies concurrent quantity updates without losing
   expect(await empty.json()).toEqual({ result: { items: [], currency: null } });
 }, 20_000);
 
+it("allows an untracked on-backorder item through cart and checkout without changing inventory", async () => {
+  await writeVariant("sand", {
+    inventory: 0,
+    trackInventory: false,
+    stockStatus: "on_backorder",
+  });
+
+  const added = await setItem(owner, "sand", 20);
+  expect(added.status).toBe(200);
+  const cartBody = await added.json();
+  expect(cartBody).toMatchObject({
+    result: { items: [{ variantId: "sand", quantity: 20 }] },
+  });
+  expect(JSON.stringify(cartBody)).not.toContain("onBackorder");
+
+  const reviewed = await quote(owner);
+  expect(reviewed.status).toBe(200);
+  const confirmed = await confirm(owner, quoteVersion(await reviewed.json()), randomUUID());
+  expect(confirmed.status).toBe(200);
+  const { id } = confirmedCheckoutSchema.parse(await confirmed.json()).result;
+  expect((await getAs(context, { collection: "checkout_attempt", id }))?.doc).toMatchObject({
+    quote: { items: [{ variantId: "sand", quantity: 20 }] },
+    reservationState: "held",
+  });
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    0,
+  );
+}, 20_000);
+
+it("does not treat a manual on-backorder status as permission to oversell tracked stock", async () => {
+  await writeVariant("sand", {
+    inventory: 0,
+    trackInventory: true,
+    stockStatus: "on_backorder",
+  });
+
+  expect((await setItem(owner, "sand", 1)).status).toBe(409);
+}, 20_000);
+
 it("keeps cart item order when quantities change and appends a removed item when re-added", async () => {
   expect((await setItem(owner, "sand", 1)).status).toBe(200);
   expect((await setItem(owner, "slate", 1)).status).toBe(200);

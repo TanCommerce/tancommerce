@@ -24,7 +24,10 @@ export function parseCatalogVariant(
     !Number.isSafeInteger(outOfStockThreshold) ||
     outOfStockThreshold < 0 ||
     (trackInventory !== undefined && typeof trackInventory !== "boolean") ||
-    (stockStatus !== undefined && stockStatus !== "in_stock" && stockStatus !== "out_of_stock") ||
+    (stockStatus !== undefined &&
+      stockStatus !== "in_stock" &&
+      stockStatus !== "out_of_stock" &&
+      stockStatus !== "on_backorder") ||
     isActive === false
   ) {
     return null;
@@ -48,6 +51,9 @@ export function parseCatalogVariant(
     currency: supportedCurrency,
     inventory,
     trackInventory: trackInventory !== false,
+    ...(trackInventory === false && stockStatus === "on_backorder"
+      ? { onBackorder: true as const }
+      : null),
     inStock:
       trackInventory === false ? stockStatus !== "out_of_stock" : inventory > outOfStockThreshold,
   };

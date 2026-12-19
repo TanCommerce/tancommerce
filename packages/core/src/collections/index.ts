@@ -549,9 +549,16 @@ export const productVariantCollection = defineCollection({
     {
       name: "stockStatus",
       label: "Stock status when inventory is not tracked",
+      description:
+        "On backorder lets shoppers buy this variant. The starter shows this status on the product detail page.",
       type: "select",
-      options: ["in_stock", "out_of_stock"],
+      options: [
+        { value: "in_stock", label: "In stock" },
+        { value: "out_of_stock", label: "Out of stock" },
+        { value: "on_backorder", label: "On backorder" },
+      ],
       defaultValue: "in_stock",
+      showWhen: { field: "trackInventory", equals: false },
       access: variantFieldAccess,
     },
     {

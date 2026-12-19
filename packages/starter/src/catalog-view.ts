@@ -30,9 +30,15 @@ export type CatalogOrder =
   | "price-desc"
   | "rating";
 
-export function stockLabel(variant: Pick<CatalogVariant, "inStock" | "stockDisplay">) {
+export function stockLabel(
+  variant: Pick<CatalogVariant, "inStock" | "stockDisplay" | "onBackorder">,
+  options: { showBackorderStatus?: boolean } = {},
+) {
   if (!variant.inStock) {
     return "Out of stock";
+  }
+  if (options.showBackorderStatus && variant.onBackorder) {
+    return "On backorder";
   }
   if (!variant.stockDisplay) {
     return "In stock";
