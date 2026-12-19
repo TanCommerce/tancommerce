@@ -3,6 +3,7 @@ import { validateCommerce } from "./validation.ts";
 import type { CommerceValidationExtension } from "./types.ts";
 import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, getAs, isCmsError, systemContext } from "@tanstack/cms-core/server";
+import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { parseCatalogVariant } from "./catalog-variant.ts";
 import { checkoutDestinationSchema } from "./checkout-destination.ts";
@@ -154,12 +155,23 @@ async function readCart(id: string): Promise<{
 }
 
 async function cartView(
+  name: string,
+  owner: string,
   items: Array<CartItem>,
   couponCodes: ReadonlyArray<string> = [],
   checkoutDestination?: CheckoutDestination,
   shippingMethodId?: string,
   billingDestination?: CheckoutDestination,
 ): Promise<Cart> {
+  const quantities = new Map<string, number>();
+  for (const item of items) {
+    quantities.set(item.variantId, (quantities.get(item.variantId) ?? 0) + item.quantity);
+  }
+  const { loadCompetingStockReservations } = await import("./checkout-store.ts");
+  const competingReservations = await loadCompetingStockReservations({
+    cartKey: cartId(name, owner),
+    variantIds: [...quantities.keys()],
+  });
   const shopperItems = await Promise.all(
     items.map(async (item) => {
       const record = await getAs(context, {
@@ -177,11 +189,16 @@ async function cartView(
             populate: false,
           })
         : null;
+      const resolvedVariant =
+        record && product
+          ? parseCatalogVariant(record, { productBackorders: product.doc.backorders })
+          : null;
       return record?.doc.published === true &&
         product?.doc.published === true &&
-        variant?.trackInventory &&
-        variant.backorders === "notify" &&
-        item.quantity > variant.inventory
+        resolvedVariant?.trackInventory &&
+        resolvedVariant.backorders === "notify" &&
+        (quantities.get(item.variantId) ?? item.quantity) >
+          Math.max(0, resolvedVariant.inventory - (competingReservations.get(item.variantId) ?? 0))
         ? { ...item, backorderNotice: true as const }
         : item;
     }),
@@ -201,7 +218,7 @@ async function cartView(
 export async function loadCatalogSelection(
   variantId: string,
   quantity: number,
-  options: { outOfStockThreshold?: number } = {},
+  options: { outOfStockThreshold?: number; transaction?: StorageOps } = {},
 ): Promise<{
   item: CartItem;
   /** Server-derived sale eligibility, kept out of persisted and public cart shapes. */
@@ -225,14 +242,16 @@ export async function loadCatalogSelection(
       mode: "live",
     },
   );
-  const record = await getAs(
-    systemContext("Resolve a published variant for a shopper cart", { mode: "live" }),
-    {
-      collection: productVariantCollection.name,
-      id: variantId,
-      populate: false,
-    },
-  );
+  const record = options.transaction
+    ? await options.transaction.getDocument(productVariantCollection.name, variantId)
+    : await getAs(
+        systemContext("Resolve a published variant for a shopper cart", { mode: "live" }),
+        {
+          collection: productVariantCollection.name,
+          id: variantId,
+          populate: false,
+        },
+      );
   const [timeZone, stockSettings] = await Promise.all([
     record?.doc.salePriceEnabled === true ? loadStoreTimeZone() : "UTC",
     options.outOfStockThreshold === undefined && record
@@ -243,18 +262,28 @@ export async function loadCatalogSelection(
     options.outOfStockThreshold ?? stockSettings?.outOfStockThreshold ?? 0;
   const variant = record && parseCatalogVariant(record, { timeZone, outOfStockThreshold });
   const product = variant
-    ? await getAs(productContext, {
-        collection: productCollection.name,
-        id: variant.product,
-        populate: false,
-      })
+    ? options.transaction
+      ? await options.transaction.getDocument(productCollection.name, variant.product)
+      : await getAs(productContext, {
+          collection: productCollection.name,
+          id: variant.product,
+          populate: false,
+        })
     : null;
+  const resolvedVariant =
+    record && product
+      ? parseCatalogVariant(record, {
+          timeZone,
+          outOfStockThreshold,
+          productBackorders: product.doc.backorders,
+        })
+      : null;
   const variantShippingClass = optionalShippingClassIdSchema.safeParse(record?.doc.shippingClass);
   const productShippingClass = optionalShippingClassIdSchema.safeParse(product?.doc.shippingClass);
   const variantVirtual = z.boolean().optional().safeParse(record?.doc.virtual);
   const productVirtual = z.boolean().optional().safeParse(product?.doc.virtual);
   if (
-    !variant ||
+    !resolvedVariant ||
     !product ||
     !variantShippingClass.success ||
     !productShippingClass.success ||
@@ -262,13 +291,16 @@ export async function loadCatalogSelection(
     !productVirtual.success ||
     product.doc.published !== true ||
     product.doc.productType === "external" ||
-    product.doc.productType === "grouped"
+    product.doc.productType === "grouped" ||
+    record?.doc.published !== true
   ) {
     throw new CmsError("Product variant not found.", "NOT_FOUND");
   }
   if (
-    !variant.inStock ||
-    (variant.trackInventory && quantity > variant.inventory && variant.backorders === "no")
+    !resolvedVariant.inStock ||
+    (resolvedVariant.trackInventory &&
+      quantity > resolvedVariant.inventory &&
+      resolvedVariant.backorders === "no")
   ) {
     throw new CmsError("There is insufficient stock for that quantity.", "CONFLICT");
   }
@@ -296,15 +328,15 @@ export async function loadCatalogSelection(
   return {
     item: {
       variantId,
-      productId: variant.product,
+      productId: resolvedVariant.product,
       quantity,
-      unitAmount: variant.amount,
-      currency: variant.currency,
+      unitAmount: resolvedVariant.amount,
+      currency: resolvedVariant.currency,
     },
-    onSale: variant.onSale,
+    onSale: resolvedVariant.onSale,
     taxProfile: taxProfile.data,
-    inventory: variant.trackInventory ? variant.inventory : null,
-    backorders: variant.trackInventory ? variant.backorders : "no",
+    inventory: resolvedVariant.trackInventory ? resolvedVariant.inventory : null,
+    backorders: resolvedVariant.trackInventory ? resolvedVariant.backorders : "no",
     soldIndividually: product.doc.soldIndividually === true,
     productCategoryIds: [...productCategoryIds.data].sort(),
     productBrandIds: [...productBrandIds.data].sort(),
@@ -323,7 +355,15 @@ export function readOwnedCart(name: string, owner: string) {
 export async function getCart(name: string, owner: string) {
   const { items, couponCodes, checkoutDestination, shippingMethodId, billingDestination } =
     await readOwnedCart(name, owner);
-  return cartView(items, couponCodes, checkoutDestination, shippingMethodId, billingDestination);
+  return cartView(
+    name,
+    owner,
+    items,
+    couponCodes,
+    checkoutDestination,
+    shippingMethodId,
+    billingDestination,
+  );
 }
 
 export async function updateCartCoupons(
@@ -374,6 +414,8 @@ export async function updateCartCoupons(
         },
       );
       return await cartView(
+        name,
+        owner,
         current.items,
         nextCouponCodes,
         current.checkoutDestination,
@@ -407,6 +449,8 @@ export async function setCartItem(
     const items = current.items.filter((line) => line.variantId !== variantId);
     if (!item && items.length === current.items.length) {
       return await cartView(
+        name,
+        owner,
         items,
         current.couponCodes,
         current.checkoutDestination,
@@ -466,6 +510,8 @@ export async function setCartItem(
         },
       );
       return await cartView(
+        name,
+        owner,
         items,
         current.couponCodes,
         current.checkoutDestination,
@@ -493,6 +539,8 @@ export async function updateCheckoutDestination(
       JSON.stringify(current.checkoutDestination ?? null) === JSON.stringify(checkoutDestination)
     ) {
       return await cartView(
+        name,
+        owner,
         current.items,
         current.couponCodes,
         current.checkoutDestination,
@@ -523,6 +571,8 @@ export async function updateCheckoutDestination(
         },
       );
       return await cartView(
+        name,
+        owner,
         current.items,
         current.couponCodes,
         checkoutDestination ?? undefined,
@@ -548,6 +598,8 @@ export async function updateCheckoutBillingDestination(
     const current = await readCart(id);
     if (JSON.stringify(current.billingDestination ?? null) === JSON.stringify(billingDestination)) {
       return cartView(
+        name,
+        owner,
         current.items,
         current.couponCodes,
         current.checkoutDestination,
@@ -579,6 +631,8 @@ export async function updateCheckoutBillingDestination(
         },
       );
       return await cartView(
+        name,
+        owner,
         current.items,
         current.couponCodes,
         current.checkoutDestination,
@@ -621,6 +675,8 @@ export async function updateCheckoutShippingMethod(
     }
     if (current.shippingMethodId === selectedId) {
       return await cartView(
+        name,
+        owner,
         current.items,
         current.couponCodes,
         current.checkoutDestination,
@@ -654,6 +710,8 @@ export async function updateCheckoutShippingMethod(
         },
       );
       return await cartView(
+        name,
+        owner,
         current.items,
         current.couponCodes,
         current.checkoutDestination,

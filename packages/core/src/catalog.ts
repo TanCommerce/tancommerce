@@ -424,6 +424,7 @@ async function readCatalogSelection(
     : undefined;
 
   const publicProducts = new Map(products.map(({ id, doc }) => [id, doc]));
+  const productRows = new Map(products.map((row) => [row.id, row]));
 
   if (productId && selectedProduct?.doc.productType === "grouped") {
     const children = productLinks?.get(productId)?.groupedProducts;
@@ -440,6 +441,7 @@ async function readCatalogSelection(
         for (const row of rows) {
           if (row) {
             publicProducts.set(row.id, row.doc);
+            productRows.set(row.id, row);
           }
         }
       }
@@ -462,6 +464,27 @@ async function readCatalogSelection(
     variants.push(...(allVariants ?? []));
   }
 
+  const variantProductIds = Array.from(
+    new Set(variants.flatMap(({ doc }) => (typeof doc.product === "string" ? [doc.product] : []))),
+  );
+  const productsWithVariants = variantProductIds.flatMap((id) => {
+    const row = productRows.get(id);
+    return row ? [row] : [];
+  });
+  const productBackorderSettings = new Map(productLinks ?? []);
+  const productsMissingBackorderSettings = productsWithVariants.filter(
+    ({ id }) => !productBackorderSettings.has(id),
+  );
+  if (productsMissingBackorderSettings.length > 0) {
+    const settings = await readProtectedCatalogFields(
+      productCollection.name,
+      productsMissingBackorderSettings,
+    );
+    for (const [id, doc] of settings) {
+      productBackorderSettings.set(id, doc);
+    }
+  }
+
   const hasSalePrice = variants.some(({ doc }) => doc.salePriceEnabled === true);
   const timeZone = hasSalePrice ? await loadStoreTimeZone() : "UTC";
   const now = Date.now();
@@ -471,6 +494,10 @@ async function readCatalogSelection(
       now,
       timeZone,
       outOfStockThreshold: stockAlertSettings.outOfStockThreshold,
+      productBackorders:
+        typeof row.doc.product === "string"
+          ? productBackorderSettings.get(row.doc.product)?.backorders
+          : undefined,
     });
     if (!parsed) {
       continue;
