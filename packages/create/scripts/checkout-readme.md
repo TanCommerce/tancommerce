@@ -27,4 +27,6 @@ CMS staff can enable store-wide low-stock and out-of-stock threshold emails at `
 
 The order admin includes separate internal and customer-visible note lists. Only a host-authorized staff user with `content.publish` can add either kind. The customer account screen shows only customer-visible notes for the current signed browser identity. Logged-in account profiles, cross-device access, address management, and downloads remain host or later milestone work.
 
+CMS staff can set the positive whole-number stock hold duration at `/admin/stock-hold`. New confirmed unpaid checkouts use the configured duration, which defaults to 60 minutes. Existing holds retain their recorded expiry. Zero-minute or disabled stock holds are unsupported because TanCommerce must reserve managed inventory to prevent concurrent overselling. Stripe Checkout session expiry and other providers' payment windows are separate, and a verified late payment follows the checkout fulfillment-exception flow.
+
 Build with `pnpm run build` and serve with `pnpm run start`. This candidate supports platform-owned Stripe checkout only. Marketplace seller isolation, allocations and payouts require separate implementation and verification.

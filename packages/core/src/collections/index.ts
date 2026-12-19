@@ -14,6 +14,7 @@ import { checkoutDestinationSchema } from "../checkout-destination.ts";
 import { parseProductReviewSettingsJson } from "../review-settings-schema.ts";
 import { parseStockDisplaySettingsJson } from "../stock-display-schema.ts";
 import { parseStockAlertSettingsJson } from "../stock-alert-schema.ts";
+import { parseStockHoldSettingsJson } from "../stock-hold-schema.ts";
 import {
   priceDisplaySuffixSchema,
   taxPriceDisplaySchema,
@@ -1483,6 +1484,9 @@ export const storeSettingsCollection = defineCollection({
         }
         if (doc.key === "stock_alerts" && !parseStockAlertSettingsJson(value)) {
           return "Choose valid merchant inventory alert settings.";
+        }
+        if (doc.key === "stock_hold" && !parseStockHoldSettingsJson(value)) {
+          return "Set a positive whole-number stock hold duration in minutes.";
         }
         if (
           doc.key === "tax_calculation_based_on" &&

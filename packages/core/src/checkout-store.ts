@@ -15,9 +15,11 @@ import {
   productVariantCollection,
 } from "./collections/index.ts";
 import type { CheckoutQuote, ConfirmedCheckout } from "./types.ts";
+import { loadStoreStockHoldSettings } from "./stock-hold-settings.ts";
+import { canRepresentStockHoldExpiry } from "./stock-hold-schema.ts";
 
 const context = systemContext("reserve stock for a verified TanCommerce shopper");
-const reservationDuration = 15 * 60 * 1000;
+const minute = 60_000;
 const collection = checkoutAttemptCollection.name;
 const uniqueChecks = new WeakMap<StorageAdapter, { fingerprint: string; ready: Promise<void> }>();
 const emptyJsonObject = (value: unknown) =>
@@ -319,7 +321,17 @@ export async function confirmCheckout(
       inventory.set(variantId, available - quantity);
     }
 
-    const expiresAt = now + reservationDuration;
+    const { holdStockMinutes } = await loadStoreStockHoldSettings(tx);
+    const expiresAt = now + holdStockMinutes * minute;
+    if (!canRepresentStockHoldExpiry(holdStockMinutes, now)) {
+      throw new CmsError(
+        "The configured stock hold duration is outside the supported range.",
+        "CONFLICT",
+        {
+          reason: "STOCK_HOLD_DURATION_INVALID",
+        },
+      );
+    }
     const appliedCoupons = quote.coupons ?? (quote.coupon ? [quote.coupon] : []);
     const appliedCouponCodes = appliedCoupons.map(({ code }) => code);
     if (quote.payableAmount === 0 && marketplaceAllocation) {

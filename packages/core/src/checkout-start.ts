@@ -39,6 +39,7 @@ const stripeRequestSchema = z.object({
     successUrl: z.url(),
     cancelUrl: z.url(),
     customerEmail: z.email().max(254).optional(),
+    expiresAt: z.int().positive().optional(),
   }),
 });
 
@@ -312,7 +313,7 @@ async function startCheckout(
       reservation.items.map(({ variantId }) => variantId),
     );
     requireActive(reservation.expiresAt);
-    const expiresAt = (Math.ceil(Date.now() / 1000) + sessionDurationSeconds) * 1000;
+    const sessionExpiresAt = (Math.ceil(Date.now() / 1000) + sessionDurationSeconds) * 1000;
     const checkout = {
       stripeAccountId,
       stripeIdempotencyKey: `tancommerce-${id}`,
@@ -333,8 +334,8 @@ async function startCheckout(
         successUrl: returnUrl(options.successUrl, id, stripe.livemode),
         cancelUrl: returnUrl(options.cancelUrl, id, stripe.livemode),
         customerEmail,
+        expiresAt: sessionExpiresAt,
       },
-      expiresAt,
     };
     await assertLegacyStripeReferenceAvailable(
       tx,
@@ -348,7 +349,8 @@ async function startCheckout(
   });
 
   requireActive(prepared.expiresAt);
-  const expiresAt = prepared.expiresAt / 1000;
+  const sessionExpiresAt = prepared.stripeSessionOptions.expiresAt ?? prepared.expiresAt;
+  const expiresAt = sessionExpiresAt / 1000;
   const session = await requestStripe(() =>
     prepared.stripeSessionId
       ? stripe.retrieveSession(prepared.stripeSessionId)
@@ -432,7 +434,8 @@ async function startCheckout(
     finalRequest.stripeAccountId !== prepared.stripeAccountId ||
     finalRequest.stripeIdempotencyKey !== prepared.stripeIdempotencyKey ||
     finalRequest.stripeSessionId !== session.id ||
-    finalRequest.stripeSessionOptions.livemode !== prepared.stripeSessionOptions.livemode
+    finalRequest.stripeSessionOptions.livemode !== prepared.stripeSessionOptions.livemode ||
+    (finalRequest.stripeSessionOptions.expiresAt ?? refreshed.doc.expiresAt) !== sessionExpiresAt
   ) {
     throw new CmsError("The checkout payment identity changed.", "CONFLICT");
   }
