@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { CmsError, getCmsConfig, isCollectionReadOnly } from "@tanstack/cms-core";
 import { commitDocument, getStorage, systemContext } from "@tanstack/cms-core/server";
 import type { StorageAdapter } from "@tanstack/cms-core/server";
+import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { cartId, readOwnedCart } from "./cart-store.ts";
 import { checkoutAdjustmentsSchema, priceCheckoutCart } from "./checkout-quote.ts";
@@ -154,6 +155,49 @@ export function readStockReservations(reservation: ReturnType<typeof readReserva
     backorderedQuantity: 0,
     backorders: "no" as const,
   }));
+}
+
+/** Count live stock holds from other carts so shopper notices match checkout allocation. */
+export async function loadCompetingStockReservations(input: {
+  cartKey: string;
+  variantIds: ReadonlyArray<string>;
+  transaction?: Pick<StorageOps, "queryDocuments">;
+}) {
+  const variantIds = [...new Set(input.variantIds)];
+  const reserved = new Map<string, number>();
+  if (variantIds.length === 0) {
+    return reserved;
+  }
+
+  const storage = input.transaction ?? (await getStorage());
+  const now = Date.now();
+  const page = await storage.queryDocuments({
+    collections: [collection],
+    where: [
+      { field: "expiresAt", op: "gt", value: now },
+      { field: "variantIds", op: "in", value: variantIds },
+    ],
+  });
+  for (const row of page.items) {
+    if (row.deletedAt) {
+      continue;
+    }
+    const reservation = readReservation(row.doc);
+    if (
+      reservation.cartKey === input.cartKey ||
+      reservation.expiresAt <= now ||
+      reservation.reservationState !== "held"
+    ) {
+      continue;
+    }
+    for (const item of readStockReservations(reservation)) {
+      if (!variantIds.includes(item.variantId)) {
+        continue;
+      }
+      reserved.set(item.variantId, (reserved.get(item.variantId) ?? 0) + item.reservedQuantity);
+    }
+  }
+  return reserved;
 }
 
 export function addBackorderedQuantities<T extends { variantId: string }>(

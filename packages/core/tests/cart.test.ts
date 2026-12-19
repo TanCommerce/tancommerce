@@ -244,6 +244,65 @@ it("shows a shopper-safe notice for notify-policy quantities above current stock
   });
 }, 20_000);
 
+it("includes other live checkout stock holds in backorder notices", async () => {
+  await writeVariant("sand", { inventory: 4, trackInventory: true, backorders: "notify" });
+  expect((await setItem(owner, "sand", 3)).status).toBe(200);
+  expect(await (await op("tancommerceGetCart", { token: owner })).json()).not.toMatchObject({
+    result: { items: [{ backorderNotice: true }] },
+  });
+
+  const firstQuote = await quote(owner);
+  expect(firstQuote.status).toBe(200);
+  const firstCheckout = await confirm(owner, quoteVersion(await firstQuote.json()), randomUUID());
+  expect(firstCheckout.status).toBe(200);
+
+  // A cart's own hold is already part of its checkout and must not be counted twice.
+  expect(await (await op("tancommerceGetCart", { token: owner })).json()).not.toMatchObject({
+    result: { items: [{ backorderNotice: true }] },
+  });
+
+  expect((await setItem(otherShopper, "sand", 2)).status).toBe(200);
+  expect(await (await op("tancommerceGetCart", { token: otherShopper })).json()).toMatchObject({
+    result: { items: [{ quantity: 2, backorderNotice: true }] },
+  });
+  const secondQuote = await quote(otherShopper);
+  const secondQuoteBody = await secondQuote.json();
+  expect(secondQuoteBody).toMatchObject({
+    result: { items: [{ quantity: 2, backorderNotice: true }] },
+  });
+  const secondCheckout = await confirm(otherShopper, quoteVersion(secondQuoteBody), randomUUID());
+  expect(secondCheckout.status).toBe(200);
+  const secondId = confirmedCheckoutSchema.parse(await secondCheckout.json()).result.id;
+  expect(
+    (await getAs(context, { collection: "checkout_attempt", id: secondId }))?.doc.stockReservations,
+  ).toMatchObject([{ variantId: "sand", reservedQuantity: 1, backorderedQuantity: 1 }]);
+
+  const firstId = confirmedCheckoutSchema.parse(await firstCheckout.json()).result.id;
+  const firstAttempt = await getAs(context, { collection: "checkout_attempt", id: firstId });
+  if (!firstAttempt) {
+    throw new Error("The held checkout reservation was not persisted.");
+  }
+  expect(firstAttempt.doc).toMatchObject({ reservationState: "held" });
+  const firstAttemptRevision = firstAttempt.doc._revision;
+  if (typeof firstAttemptRevision !== "number") {
+    throw new Error("The held checkout reservation has no revision.");
+  }
+  await commitDocument(
+    "checkout_attempt",
+    firstId,
+    { ...firstAttempt.doc, reservationState: "released" },
+    {
+      actor: "tancommerce-test",
+      expectedRevision: firstAttemptRevision,
+      expectedPendingVersion: 0,
+      ctx: context,
+    },
+  );
+  expect(await (await op("tancommerceGetCart", { token: otherShopper })).json()).not.toMatchObject({
+    result: { items: [{ backorderNotice: true }] },
+  });
+}, 20_000);
+
 it("keeps cart item order when quantities change and appends a removed item when re-added", async () => {
   expect((await setItem(owner, "sand", 1)).status).toBe(200);
   expect((await setItem(owner, "slate", 1)).status).toBe(200);
