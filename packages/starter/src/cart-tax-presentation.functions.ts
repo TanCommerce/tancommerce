@@ -5,6 +5,16 @@ import { cmsCheckoutRequest } from "./checkout-host.ts";
 import { loadCheckoutTaxPresentation } from "./checkout-tax-display.server.ts";
 
 const amount = z.number().int().nonnegative().safe();
+const fee = z.object({
+  id: z.string(),
+  name: z.string(),
+  amount,
+  taxable: z.boolean(),
+  taxClass: z.string().nullable(),
+  taxes: z.array(z.object({ rateId: z.union([z.string(), z.number()]), amount })),
+  taxAmount: amount,
+  grossAmount: amount,
+});
 const breakdown = z.object({
   priceBasis: z.enum(["inclusive", "exclusive"]).optional(),
   lines: z.array(
@@ -37,6 +47,7 @@ const quote = z.object({
     shipping: amount,
     discount: amount,
     tax: amount,
+    fees: z.array(fee).optional(),
     taxBreakdown: breakdown.optional(),
   }),
   items: z.array(
@@ -110,6 +121,7 @@ export const loadCartTaxPresentation = createServerFn({ method: "GET" }).handler
         discount: Number(discounts.get(item.variantId) ?? 0n),
       })),
       shippingAmount: result.adjustments.shipping,
+      ...(result.adjustments.fees ? { fees: result.adjustments.fees } : null),
       ...(cart?.checkoutDestination ? { shippingDestination: cart.checkoutDestination } : null),
       ...(cart?.billingDestination ? { billingDestination: cart.billingDestination } : null),
       ...(result.adjustments.taxBreakdown ? { breakdown: result.adjustments.taxBreakdown } : null),

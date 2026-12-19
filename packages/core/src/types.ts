@@ -76,6 +76,20 @@ export type CheckoutTaxBreakdown = {
   taxAmount: number;
 };
 
+/** Server-resolved fee line retained with the checkout and resulting order price. */
+export type CheckoutFee = {
+  id: string;
+  name: string;
+  /** Fee amount before tax, in the checkout currency's minor units. */
+  amount: number;
+  taxable: boolean;
+  /** Canonical tax class for taxable fees, or null for a non-taxable fee. */
+  taxClass: string | null;
+  taxes: Array<{ rateId: number | string; amount: number }>;
+  taxAmount: number;
+  grossAmount: number;
+};
+
 /** Server-derived current catalog data passed to the trusted checkout adjustment callback. */
 export type CheckoutAdjustmentItem = CartItem & {
   lineSubtotal: number;
@@ -201,9 +215,12 @@ export type CommerceValidationExtension = {
 export type CheckoutAdjustments = {
   shipping: number;
   discount: number;
+  /** Combined item, shipping, and fee tax in minor units. */
   tax: number;
   /** Optional, server-derived line and rate allocation retained with the accepted order price. */
   taxBreakdown?: CheckoutTaxBreakdown;
+  /** Trusted host-resolved fees. Client input is never used to determine these values. */
+  fees?: Array<CheckoutFee>;
   shippingMethodId?: string;
 };
 

@@ -67,6 +67,16 @@ const checkoutTaxBreakdownSchema = z.strictObject({
   shipping: checkoutShippingTaxSchema,
   taxAmount: safeMinorAmountSchema,
 });
+const checkoutFeeSchema = z.strictObject({
+  id: z.string().trim().min(1).max(200),
+  name: z.string().trim().min(1).max(160),
+  amount: safeMinorAmountSchema,
+  taxable: z.boolean(),
+  taxClass: z.string().refine(isCanonicalTaxClass).nullable(),
+  taxes: z.array(checkoutTaxRateAmountSchema).max(100),
+  taxAmount: safeMinorAmountSchema,
+  grossAmount: safeMinorAmountSchema,
+});
 const checkoutCouponPricingResolutionSchema = z.strictObject({
   lineSubtotals: z.array(
     z.strictObject({ variantId: z.string().min(1), lineSubtotal: safeMinorAmountSchema }),
@@ -79,6 +89,7 @@ export const checkoutAdjustmentsSchema = z.object({
   discount: z.int().nonnegative(),
   tax: z.int().nonnegative(),
   taxBreakdown: checkoutTaxBreakdownSchema.optional(),
+  fees: z.array(checkoutFeeSchema).max(100).optional(),
   shippingMethodId: z.string().min(1).optional(),
 });
 
@@ -217,6 +228,33 @@ function validTaxAmounts(
   );
 }
 
+function validCheckoutFees(fees: ReadonlyArray<z.infer<typeof checkoutFeeSchema>>): boolean {
+  const ids = new Set<string>();
+  for (const fee of fees) {
+    if (
+      ids.has(fee.id) ||
+      fee.amount !== fee.grossAmount - fee.taxAmount ||
+      !validTaxAmounts(
+        {
+          amount: fee.amount,
+          netAmount: fee.amount,
+          taxes: fee.taxes,
+          taxAmount: fee.taxAmount,
+          grossAmount: fee.grossAmount,
+        },
+        "exclusive",
+      ) ||
+      (fee.taxable
+        ? fee.taxClass === null
+        : fee.taxClass !== null || fee.taxAmount !== 0 || fee.taxes.length !== 0)
+    ) {
+      return false;
+    }
+    ids.add(fee.id);
+  }
+  return safeSum(fees.map(({ grossAmount }) => grossAmount)) !== undefined;
+}
+
 function validCheckoutTaxBreakdown(input: {
   taxBreakdown: z.infer<typeof checkoutTaxBreakdownSchema>;
   items: ReadonlyArray<{
@@ -233,6 +271,7 @@ function validCheckoutTaxBreakdown(input: {
   };
   expectedShippingTaxClass?: string | null;
   shipping: number;
+  fees: ReadonlyArray<z.infer<typeof checkoutFeeSchema>>;
   tax: number;
 }): boolean {
   const {
@@ -243,6 +282,7 @@ function validCheckoutTaxBreakdown(input: {
     coupon,
     expectedShippingTaxClass,
     shipping,
+    fees,
     tax,
   } = input;
   if (
@@ -271,6 +311,12 @@ function validCheckoutTaxBreakdown(input: {
 
   let lineSubtotal = 0n;
   let taxTotal = BigInt(taxBreakdown.shipping.taxAmount);
+  for (const fee of fees) {
+    if (!validCheckoutFees([fee])) {
+      return false;
+    }
+    taxTotal += BigInt(fee.taxAmount);
+  }
   for (const item of items) {
     const line = linesByVariant.get(item.variantId);
     if (
@@ -674,6 +720,11 @@ export async function priceCheckoutCart(
       };
   const parsed = checkoutAdjustmentResolutionSchema.safeParse(computed);
   if (!parsed.success) {
+    if (parsed.error.issues.some((issue) => issue.path[0] === "fees")) {
+      throw new CmsError("Checkout fees are unavailable.", "CONFLICT", {
+        reason: "CHECKOUT_FEES_INVALID",
+      });
+    }
     if (shippingRequired && cart.shippingMethodId) {
       throw unavailableShippingSelection();
     }
@@ -684,6 +735,21 @@ export async function priceCheckoutCart(
         reason: "ADJUSTMENTS_UNAVAILABLE",
       },
     );
+  }
+  const fees = parsed.data.fees ?? [];
+  const feeTax = safeSum(fees.map(({ taxAmount }) => taxAmount));
+  const feeAmount = safeSum(fees.map(({ amount }) => amount));
+  const feeGrossAmount = safeSum(fees.map(({ grossAmount }) => grossAmount));
+  if (
+    !validCheckoutFees(fees) ||
+    feeTax === undefined ||
+    feeAmount === undefined ||
+    feeGrossAmount === undefined ||
+    feeTax > parsed.data.tax
+  ) {
+    throw new CmsError("Checkout fees are unavailable.", "CONFLICT", {
+      reason: "CHECKOUT_FEES_INVALID",
+    });
   }
   if (
     !shippingRequired &&
@@ -721,12 +787,20 @@ export async function priceCheckoutCart(
       ...(couponSummary ? { coupon: couponSummary } : null),
       ...(expectedShippingTaxClass !== undefined ? { expectedShippingTaxClass } : null),
       shipping: parsed.data.shipping,
+      fees,
       tax: parsed.data.tax,
     })
   ) {
     throw new CmsError("Checkout tax details do not match the server-priced cart.", "CONFLICT", {
       reason: "TAX_BREAKDOWN_INVALID",
     });
+  }
+  if (marketplace && fees.length > 0) {
+    throw new CmsError(
+      "Marketplace checkout does not support fee lines until seller and platform fee allocation is configured.",
+      "CONFLICT",
+      { reason: "MARKETPLACE_FEES_UNSUPPORTED" },
+    );
   }
   if (
     marketplace &&
@@ -1024,11 +1098,13 @@ export async function priceCheckoutCart(
   const payableTotal = inclusiveBreakdown
     ? inclusiveBreakdown.lines.reduce((total, line) => total + BigInt(line.grossAmount), 0n) +
       BigInt(inclusiveBreakdown.shipping.grossAmount) -
-      (BigInt(adjustments.discount) - BigInt(couponDiscount))
+      (BigInt(adjustments.discount) - BigInt(couponDiscount)) +
+      BigInt(feeGrossAmount)
     : BigInt(subtotal) +
       BigInt(adjustments.shipping) -
       BigInt(adjustments.discount) +
-      BigInt(adjustments.tax);
+      BigInt(adjustments.tax) +
+      BigInt(feeAmount);
   const payableAmount = Number(payableTotal);
   if (!Number.isSafeInteger(payableAmount) || payableAmount < 0) {
     throw new CmsError("The payable checkout amount is invalid.", "CONFLICT");

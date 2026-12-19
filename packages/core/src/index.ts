@@ -604,6 +604,7 @@ export type {
   CheckoutDestination,
   CheckoutAdjustments,
   CheckoutAdjustmentResolution,
+  CheckoutFee,
   CheckoutTaxBreakdown,
   CommerceValidationExtension,
   ConfirmedCheckout,
