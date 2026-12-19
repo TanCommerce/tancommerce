@@ -17,6 +17,7 @@ import { ExternalProductAction } from "../external-product-action.tsx";
 import { GroupedProductOptions } from "../grouped-product-options.tsx";
 import { ProductRatingSummary } from "../product-rating-summary.tsx";
 import { ProductReviews } from "../product-reviews.tsx";
+import { stockLabel } from "../catalog-view.ts";
 import { SalePrice } from "../sale-price.tsx";
 import { loadCatalogTaxPricePresentation } from "../catalog-tax-display.server.ts";
 import type { CompatibleCatalogApi } from "../catalog-api.ts";
@@ -132,7 +133,7 @@ function ProductDetail() {
                 </CardHeader>
                 <CardContent className="flex flex-col items-start gap-4">
                   <Badge variant={variant.inStock ? "secondary" : "outline"}>
-                    {variant.inStock ? "In stock" : "Out of stock"}
+                    {stockLabel(variant)}
                   </Badge>
                   {variant.inStock && <CartAction variantId={variant.id} showQuantity />}
                   {!variant.inStock && (

@@ -4,6 +4,7 @@ import { deliverCustomerOrderNote } from "../order-notes.ts";
 import { createCartOps } from "../cart.ts";
 import { taxRateCsvOps } from "../tax-rate-csv-ops.ts";
 import { reviewSettingsOps } from "../review-settings-ops.ts";
+import { stockDisplaySettingsOps } from "../stock-display.ts";
 import { productReviewRequestEventHandlers } from "../review-request.ts";
 import { productStockNotificationEventHandlers } from "../stock-notification.ts";
 import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from "../types.ts";
@@ -51,7 +52,13 @@ export function createTancommerceRuntime(
         ? createCartOps(cart.name, cart.resolveOwner, cart.checkout, cart.stripeCheckout, cart)
         : []),
       ...(reviewSettings
-        ? reviewSettingsOps({ storeId: cart?.name ?? "", reviewRequests: cart?.reviewRequests })
+        ? [
+            ...reviewSettingsOps({
+              storeId: cart?.name ?? "",
+              reviewRequests: cart?.reviewRequests,
+            }),
+            ...stockDisplaySettingsOps(),
+          ]
         : []),
       ...(taxRates ? taxRateCsvOps() : []),
     ],

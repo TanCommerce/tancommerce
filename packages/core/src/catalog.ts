@@ -13,6 +13,7 @@ import {
 import type { Money } from "./money.ts";
 import { safeExternalUrl } from "./external-product.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
+import { loadStoreStockDisplaySettings } from "./stock-display.ts";
 import {
   loadStoreProductReviewSettings,
   productReviewsEnabledFromDocument,
@@ -25,6 +26,8 @@ export interface CatalogVariant {
   regularPrice?: Money;
   onSale?: true;
   inStock: boolean;
+  /** Present only when the merchant's public stock format permits showing a quantity. */
+  stockDisplay?: { quantity: number; low: boolean };
 }
 
 export interface CatalogProduct {
@@ -383,6 +386,7 @@ async function readCatalogSelection(
       return { catalog: [], menuOrderByProductId: new Map() };
     }
   }
+  const stockSettings = await loadStoreStockDisplaySettings();
   const selectedProduct = productId
     ? await getAs(publicContext(), {
         collection: productCollection.name,
@@ -471,6 +475,18 @@ async function readCatalogSelection(
         ? { regularPrice: { currency, amount: parsed.regularAmount }, onSale: true as const }
         : null),
       inStock,
+      ...(parsed.trackInventory &&
+      inStock &&
+      stockSettings.stockDisplayFormat !== "no_amount" &&
+      (stockSettings.stockDisplayFormat === "always" ||
+        parsed.inventory <= stockSettings.lowStockThreshold)
+        ? {
+            stockDisplay: {
+              quantity: parsed.inventory,
+              low: stockSettings.stockDisplayFormat === "low_amount",
+            },
+          }
+        : null),
     };
     const siblings = variantsByProduct.get(product);
     if (siblings) {
@@ -494,6 +510,13 @@ async function readCatalogSelection(
     }
     const variants = variantsByProduct.get(id);
     const protectedDoc = productLinks?.get(id);
+    if (
+      productId === undefined &&
+      stockSettings.hideOutOfStock &&
+      !productHasPublicStock(doc, id, variantsByProduct, publicProducts, productLinks)
+    ) {
+      return [];
+    }
     const reviewsEnabled =
       options.includeRatings &&
       storeReviewsEnabled &&
@@ -634,6 +657,36 @@ async function readCatalogSelection(
     catalog: selectedCatalog,
     menuOrderByProductId,
   };
+}
+
+function productHasPublicStock(
+  document: ReadResult["doc"],
+  productId: string,
+  variantsByProduct: ReadonlyMap<string, Array<CatalogVariant>>,
+  publicProducts: ReadonlyMap<string, ReadResult["doc"]>,
+  protectedProducts: ReadonlyMap<string, ReadResult["doc"]> | undefined,
+) {
+  if (document.productType === "external") {
+    return true;
+  }
+  if (document.productType === "grouped") {
+    const children = protectedProducts?.get(productId)?.groupedProducts;
+    return (
+      Array.isArray(children) &&
+      children.some((childId) => {
+        if (typeof childId !== "string") {
+          return false;
+        }
+        const child = publicProducts.get(childId);
+        return (
+          child !== undefined &&
+          (child.productType === undefined || child.productType === "simple") &&
+          (variantsByProduct.get(childId)?.some(({ inStock }) => inStock) ?? false)
+        );
+      })
+    );
+  }
+  return variantsByProduct.get(productId)?.some(({ inStock }) => inStock) ?? false;
 }
 
 export interface CatalogBrowseOptions {

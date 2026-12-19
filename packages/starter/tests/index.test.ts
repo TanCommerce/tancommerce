@@ -69,7 +69,13 @@ it("shows public variants with their stored prices and hides drafts and inactive
   expect(result[0]).toMatchObject({ image: "https://example.com/kettle.jpg" });
   expect(result[0]?.variants).toEqual(
     expect.arrayContaining([
-      { id: "blue", sku: "BLUE", price: { amount: 8500, currency: "USD" }, inStock: true },
+      {
+        id: "blue",
+        sku: "BLUE",
+        price: { amount: 8500, currency: "USD" },
+        inStock: true,
+        stockDisplay: { quantity: 4, low: false },
+      },
       { id: "red", sku: "RED", price: { amount: 8500, currency: "USD" }, inStock: false },
     ]),
   );

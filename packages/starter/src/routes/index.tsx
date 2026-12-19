@@ -15,7 +15,7 @@ import { SalePrice } from "../sale-price.tsx";
 import { GroupedProductOptions } from "../grouped-product-options.tsx";
 import { TaxDisplayNotice } from "../tax-display.tsx";
 import { ProductRatingSummary } from "../product-rating-summary.tsx";
-import { catalogSearchSchema, readCatalogView } from "../catalog-view.ts";
+import { catalogSearchSchema, readCatalogView, stockLabel } from "../catalog-view.ts";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import {
@@ -220,7 +220,7 @@ function Catalog() {
                               </div>
                               <div className="shop-variant-action">
                                 <Badge variant={variant.inStock ? "secondary" : "outline"}>
-                                  {variant.inStock ? "In stock" : "Out of stock"}
+                                  {stockLabel(variant)}
                                 </Badge>
                                 {variant.inStock && <CartAction variantId={variant.id} />}
                               </div>

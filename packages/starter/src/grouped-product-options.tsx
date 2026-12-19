@@ -9,6 +9,7 @@ import {
   CardTitle,
 } from "./components/ui/card.tsx";
 import { CartAction } from "./routes/cart-actions.tsx";
+import { stockLabel } from "./catalog-view.ts";
 
 /** Render grouped products as ordered, independently purchasable child lines. */
 export function GroupedProductOptions({
@@ -48,7 +49,7 @@ export function GroupedProductOptions({
                         />
                       </strong>
                       <Badge variant={variant.inStock ? "secondary" : "outline"}>
-                        {variant.inStock ? "In stock" : "Out of stock"}
+                        {stockLabel(variant)}
                       </Badge>
                     </div>
                     {variant.inStock && (
