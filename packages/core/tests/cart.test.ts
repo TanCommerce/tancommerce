@@ -146,10 +146,16 @@ it("validates the catalog and applies concurrent quantity updates without losing
 }, 20_000);
 
 it("allows an untracked on-backorder item through cart and checkout without changing inventory", async () => {
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    backorders: "notify",
+    published: true,
+  });
   await writeVariant("sand", {
     inventory: 0,
     trackInventory: false,
     stockStatus: "on_backorder",
+    backorders: "inherit",
   });
 
   const added = await setItem(owner, "sand", 20);
@@ -157,6 +163,9 @@ it("allows an untracked on-backorder item through cart and checkout without chan
   const cartBody = await added.json();
   expect(cartBody).toMatchObject({
     result: { items: [{ variantId: "sand", quantity: 20 }] },
+  });
+  expect(cartBody).not.toMatchObject({
+    result: { items: [{ backorderNotice: true }] },
   });
   expect(JSON.stringify(cartBody)).not.toContain("onBackorder");
 
@@ -242,6 +251,125 @@ it("shows a shopper-safe notice for notify-policy quantities above current stock
   expect(await unpublished.json()).not.toMatchObject({
     result: { items: [{ backorderNotice: true }] },
   });
+}, 20_000);
+
+it("inherits a product backorder policy for variants that use the product default", async () => {
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    backorders: "notify",
+    published: true,
+  });
+  await commitDocument("product_variant", "sand", {
+    ...variant,
+    sku: "SAND",
+    inventory: 0,
+    trackInventory: true,
+    backorders: "inherit",
+    published: true,
+  });
+
+  const added = await setItem(owner, "sand", 2);
+  expect(added.status).toBe(200);
+  const addedBody = await added.json();
+  expect(addedBody).toMatchObject({
+    result: { items: [{ variantId: "sand", quantity: 2, backorderNotice: true }] },
+  });
+  expect(JSON.stringify(addedBody)).not.toMatch(/inventory|backorders|notify/);
+
+  const reviewed = await quote(owner);
+  expect(reviewed.status).toBe(200);
+  const reviewedBody = await reviewed.json();
+  expect(reviewedBody).toMatchObject({
+    result: { items: [{ variantId: "sand", backorderNotice: true }] },
+  });
+  const firstVersion = quoteVersion(reviewedBody);
+  const confirmed = await confirm(owner, firstVersion, randomUUID());
+  expect(confirmed.status).toBe(200);
+  const { id } = confirmedCheckoutSchema.parse(await confirmed.json()).result;
+  expect((await getAs(context, { collection: "checkout_attempt", id }))?.doc).toMatchObject({
+    stockReservations: [
+      { variantId: "sand", reservedQuantity: 0, backorderedQuantity: 2, backorders: "notify" },
+    ],
+  });
+
+  expect((await setItem(otherShopper, "sand", 2)).status).toBe(200);
+  const staleVersion = await getQuoteVersion(otherShopper);
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    productType: "simple",
+    backorders: "allow",
+    published: true,
+  });
+  expect((await confirm(otherShopper, staleVersion, randomUUID())).status).toBe(409);
+  const secondVersion = await getQuoteVersion(otherShopper);
+  expect(secondVersion).not.toBe(staleVersion);
+  const quietCart = await op("tancommerceGetCart", { token: otherShopper });
+  expect(await quietCart.json()).not.toMatchObject({
+    result: { items: [{ backorderNotice: true }] },
+  });
+  const allowedConfirmation = await confirm(otherShopper, secondVersion, randomUUID());
+  expect(allowedConfirmation.status).toBe(200);
+  const allowedCheckoutId = confirmedCheckoutSchema.parse(await allowedConfirmation.json()).result
+    .id;
+  expect(
+    (await getAs(context, { collection: "checkout_attempt", id: allowedCheckoutId }))?.doc,
+  ).toMatchObject({
+    stockReservations: [
+      { variantId: "sand", reservedQuantity: 0, backorderedQuantity: 2, backorders: "allow" },
+    ],
+  });
+}, 20_000);
+
+it("lets an explicit variant policy override the product backorder default", async () => {
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    backorders: "notify",
+    published: true,
+  });
+  await writeVariant("sand", { inventory: 0, trackInventory: true, backorders: "no" });
+
+  expect((await setItem(owner, "sand", 1)).status).toBe(409);
+}, 20_000);
+
+it("uses the product no-backorder default for variants that inherit it", async () => {
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    backorders: "no",
+    published: true,
+  });
+  await commitDocument("product_variant", "sand", {
+    ...variant,
+    sku: "SAND",
+    inventory: 0,
+    trackInventory: true,
+    backorders: "inherit",
+    published: true,
+  });
+
+  expect((await setItem(owner, "sand", 1)).status).toBe(409);
+}, 20_000);
+
+it("ignores a shopper-supplied backorder policy", async () => {
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    backorders: "no",
+    published: true,
+  });
+  await commitDocument("product_variant", "sand", {
+    ...variant,
+    sku: "SAND",
+    inventory: 0,
+    trackInventory: true,
+    backorders: "inherit",
+    published: true,
+  });
+
+  const response = await op("tancommerceSetCartItem", {
+    token: owner,
+    method: "POST",
+    input: { variantId: "sand", quantity: 1, backorders: "allow" },
+  });
+  expect(response.status).toBe(400);
 }, 20_000);
 
 it("includes other live checkout stock holds in backorder notices", async () => {

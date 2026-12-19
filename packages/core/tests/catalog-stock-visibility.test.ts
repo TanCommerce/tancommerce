@@ -1,12 +1,15 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { defineCms } from "@tanstack/cms-core";
+import { canReadField, defineCms } from "@tanstack/cms-core";
 import { defineCmsDefinition } from "@tanstack/cms-core/definition";
-import { closeStore, commitDocument } from "@tanstack/cms-core/server";
+import type { Field } from "@tanstack/cms-core/definition";
+import { closeStore, commitDocument, getAs, publicContext } from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
+import type { CmsSession } from "@tanstack/cms-core";
 import { readCatalog, readCatalogProduct } from "../src/catalog.ts";
+import { productCollection } from "../src/collections/index.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 import {
   defaultStockDisplaySettings,
@@ -156,6 +159,78 @@ it("exposes managed-stock backorder availability without disclosing the merchant
   expect(variant).toMatchObject({ inStock: true, onBackorder: true });
   expect(variant).not.toHaveProperty("backorders");
   expect(variant).not.toHaveProperty("inventory");
+}, 30_000);
+
+it("resolves a private product backorder default for variants using inheritance", async () => {
+  await setup();
+  await commitDocument("product", "inherited-policy", {
+    title: "Inherited policy mug",
+    productType: "variable",
+    backorders: "notify",
+    published: true,
+  });
+  await commitDocument("product_variant", "inherited-policy-variant", {
+    product: "inherited-policy",
+    sku: "inherited-policy-sku",
+    currency: "USD",
+    priceCents: 1200,
+    inventory: 0,
+    trackInventory: true,
+    published: true,
+  });
+
+  const result = await readCatalogProduct("inherited-policy");
+  expect(result?.variants).toMatchObject([{ inStock: true, onBackorder: true }]);
+  expect(JSON.stringify(result)).not.toMatch(/backorders|notify|inventory/);
+  expect(
+    (
+      await getAs(publicContext(), {
+        collection: "product",
+        id: "inherited-policy",
+        populate: false,
+      })
+    )?.doc,
+  ).not.toHaveProperty("backorders");
+  expect(
+    (
+      await getAs(publicContext(), {
+        collection: "product_variant",
+        id: "inherited-policy-variant",
+        populate: false,
+      })
+    )?.doc,
+  ).not.toHaveProperty("backorders");
+}, 30_000);
+
+it("rejects unsupported product backorder defaults", async () => {
+  await setup();
+  await expect(
+    commitDocument("product", "sold-out", {
+      title: "Sold out mug",
+      backorders: "silently-allow",
+      published: true,
+    }),
+  ).rejects.toThrow();
+}, 30_000);
+
+it("keeps product backorder defaults editor-only and out of list columns", async () => {
+  const field = productCollection.fields.find(({ name }) => name === "backorders") as
+    | Field
+    | undefined;
+  expect(field).toBeDefined();
+  if (!field) {
+    throw new Error("Product backorder field is missing.");
+  }
+  const adminSession: CmsSession = {
+    isAuthenticated: true,
+    isAdmin: true,
+    role: "admin",
+    user: { id: "admin" },
+    permissions: ["content.read" as const, "content.write" as const],
+  };
+
+  expect(canReadField(field, adminSession, null)).toBe(false);
+  expect(canReadField(field, adminSession, { backorders: "notify" })).toBe(true);
 }, 30_000);
 
 it("does not label positive stock as backordered when it is below the out-of-stock threshold", async () => {

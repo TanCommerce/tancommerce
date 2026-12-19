@@ -6,8 +6,13 @@ type BackorderPolicy = "no" | "notify" | "allow";
 
 /** Validate the variant fields used by both catalog views and cart writes. */
 export function parseCatalogVariant(
-  { id, doc }: ReadResult,
-  options: { now?: number; timeZone?: string; outOfStockThreshold?: number } = {},
+  { id, doc }: Pick<ReadResult, "id" | "doc">,
+  options: {
+    now?: number;
+    timeZone?: string;
+    outOfStockThreshold?: number;
+    productBackorders?: unknown;
+  } = {},
 ) {
   const {
     product,
@@ -20,10 +25,35 @@ export function parseCatalogVariant(
     stockStatus,
     backorders,
   } = doc;
+  if (
+    backorders !== undefined &&
+    backorders !== "inherit" &&
+    backorders !== "no" &&
+    backorders !== "notify" &&
+    backorders !== "allow"
+  ) {
+    return null;
+  }
   let backorderPolicy: BackorderPolicy;
-  if (backorders === "notify" || backorders === "allow") {
+  if (trackInventory === false) {
+    if (backorders === "notify" || backorders === "allow") {
+      return null;
+    }
+    backorderPolicy = "no";
+  } else if (backorders === undefined || backorders === "inherit") {
+    if (
+      options.productBackorders === undefined ||
+      options.productBackorders === "no" ||
+      options.productBackorders === "notify" ||
+      options.productBackorders === "allow"
+    ) {
+      backorderPolicy = options.productBackorders ?? "no";
+    } else {
+      return null;
+    }
+  } else if (backorders === "notify" || backorders === "allow") {
     backorderPolicy = backorders;
-  } else if (backorders === undefined || backorders === "no") {
+  } else if (backorders === "no") {
     backorderPolicy = "no";
   } else {
     return null;
