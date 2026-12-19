@@ -13,6 +13,7 @@ import { isSupportedShippingCostExpression } from "../shipping-cost-expression.t
 import { checkoutDestinationSchema } from "../checkout-destination.ts";
 import { parseProductReviewSettingsJson } from "../review-settings-schema.ts";
 import { parseStockDisplaySettingsJson } from "../stock-display-schema.ts";
+import { parseStockAlertSettingsJson } from "../stock-alert-schema.ts";
 import {
   priceDisplaySuffixSchema,
   taxPriceDisplaySchema,
@@ -1415,6 +1416,9 @@ export const storeSettingsCollection = defineCollection({
         if (doc.key === "stock_display" && !parseStockDisplaySettingsJson(value)) {
           return "Choose a valid stock visibility and display policy.";
         }
+        if (doc.key === "stock_alerts" && !parseStockAlertSettingsJson(value)) {
+          return "Choose valid merchant low-stock alert settings.";
+        }
         if (
           doc.key === "tax_calculation_based_on" &&
           value !== "shipping" &&
@@ -2285,6 +2289,105 @@ export const productReviewRequestCollection = defineCollection({
       options: ["queued", "sending", "sent", "cancelled", "completed", "skipped", "failed"],
       required: true,
       index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    { name: "sentAt", label: "Sent At", type: "number", access: privateReviewRequestFieldAccess },
+  ],
+});
+
+/** Private durable delivery queue for merchant low-stock notices. */
+export const stockAlertDeliveryCollection = defineCollection({
+  name: "stock_alert_delivery",
+  label: "Stock Alert Deliveries",
+  titleField: "variantId",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Stock alert deliveries must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    {
+      name: "storeId",
+      label: "Store",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "variantId",
+      label: "Variant",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "productName",
+      label: "Product Name",
+      type: "text",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    { name: "sku", label: "SKU", type: "text", access: privateReviewRequestFieldAccess },
+    {
+      name: "inventory",
+      label: "Inventory",
+      type: "number",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "threshold",
+      label: "Threshold",
+      type: "number",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "recipients",
+      label: "Private Recipients",
+      type: "json",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "status",
+      label: "Delivery State",
+      type: "select",
+      options: ["queued", "sending", "sent", "failed"],
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "attempts",
+      label: "Attempts",
+      type: "number",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "createdAt",
+      label: "Created At",
+      type: "number",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "nextAttemptAt",
+      label: "Next Attempt At",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "leaseUntil",
+      label: "Delivery Lease Until",
+      type: "number",
       access: privateReviewRequestFieldAccess,
     },
     { name: "sentAt", label: "Sent At", type: "number", access: privateReviewRequestFieldAccess },

@@ -114,6 +114,13 @@ const inputByName = {
     reviewToken: "e".repeat(64),
   },
   tancommerceGetMarketplaceRefund: { orderId: "order-missing", requestId },
+  tancommerceGetStockAlertSettings: {},
+  tancommerceSaveStockAlertSettings: {
+    enabled: false,
+    lowStockThreshold: 2,
+    recipients: [],
+    expectedRevision: 0,
+  },
   tancommerceRestockMarketplaceRefund: { orderId: "order-missing", requestId },
   tancommerceRequestMarketplaceRefundNotice: { orderId: "order-missing", requestId },
   tancommerceGetPaymentException: { orderId: checkoutId },
