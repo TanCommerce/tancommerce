@@ -81,6 +81,37 @@ it("prices trusted taxable and non-taxable fees and validates their tax breakdow
   expect(quote.payableAmount).toBe(2700);
 });
 
+it("includes fee gross amounts once when catalog prices already include tax", async () => {
+  await setItem(owner, "sand", 1);
+  const inclusiveAdjustments = {
+    ...adjustments,
+    tax: 229,
+    taxBreakdown: {
+      ...adjustments.taxBreakdown,
+      priceBasis: "inclusive" as const,
+      lines: [
+        {
+          variantId: "sand",
+          taxClass: "",
+          amount: 2300,
+          netAmount: 2091,
+          taxes: [{ rateId: "vat", amount: 209 }],
+          taxAmount: 209,
+          grossAmount: 2300,
+        },
+      ],
+      taxAmount: 229,
+    },
+  };
+  const quote = await getCheckoutQuote("tancommerce", "shopper:first", {
+    request: new Request(origin),
+    resolveAdjustments: async () => inclusiveAdjustments,
+  });
+
+  expect(quote.adjustments.tax).toBe(229);
+  expect(quote.payableAmount).toBe(2470);
+});
+
 it.each([
   {
     name: "duplicate fee identities",
