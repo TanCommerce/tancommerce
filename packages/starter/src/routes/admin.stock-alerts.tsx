@@ -152,8 +152,9 @@ function StockAlertSettings() {
                 className="min-h-10 w-32 rounded-md border border-input bg-background px-3 py-2 text-foreground"
               />
               <span>
-                This threshold controls the merchant email alert. Storefront availability continues
-                to follow tracked quantity and the variant’s stock status.
+                Tracked variants at or below this threshold are unavailable to shoppers. The email
+                notice is controlled separately above. Untracked variants use their explicit stock
+                status.
               </span>
             </label>
             <label className="grid gap-2 text-sm font-medium" htmlFor="stock-alert-recipients">

@@ -32,7 +32,9 @@ it("keeps demo hosting tools out of generated starter dependencies", () => {
     );
     const checkoutReadme = readFileSync(join(root, "template-checkout/README.md"), "utf8");
     expect(checkoutReadme).toContain("Merchant inventory alerts");
-    expect(checkoutReadme).toContain("controls the email alert only");
+    expect(checkoutReadme).toContain(
+      "quantities at or below the out-of-stock threshold are unavailable",
+    );
     for (const template of ["template", "template-checkout"]) {
       const manifest: { devDependencies: Record<string, string> } = JSON.parse(
         readFileSync(join(root, template, "package.json"), "utf8"),

@@ -1,15 +1,27 @@
+import { randomUUID } from "node:crypto";
 import { getStorage, listAs, publicContext, runEventDispatch } from "@tanstack/cms-core/server";
 import { afterEach, expect, it } from "vite-plus/test";
+import { readCatalog } from "../src/catalog.ts";
 import { stockAlertDeliveryCollection, storeSettingsCollection } from "../src/collections/index.ts";
 import { setMailAdapter } from "../src/mail.ts";
 import type { MailMessage } from "../src/mail.ts";
+import { loadStoreStockAlertSettings } from "../src/stock-alert-settings.ts";
 import { processDueStockAlerts, stockAlertSettingsOps } from "../src/stock-alert.ts";
 import {
   parseStockAlertSettingsJson,
   STORE_STOCK_ALERT_SETTING_ID,
   STORE_STOCK_ALERT_SETTING_KEY,
 } from "../src/stock-alert-schema.ts";
-import { op, staff, viewer, writeVariant } from "./checkout-fixture.ts";
+import {
+  confirm,
+  getQuoteVersion,
+  op,
+  owner,
+  setItem,
+  staff,
+  viewer,
+  writeVariant,
+} from "./checkout-fixture.ts";
 
 const storeId = "tancommerce";
 
@@ -302,6 +314,67 @@ it("supports the zero out-of-stock threshold while keeping notices opt-in", asyn
   expect((await alertRecords()).items).toMatchObject([
     { doc: { kind: "no_stock", inventory: 0, threshold: 0 } },
   ]);
+});
+
+it("applies the private out-of-stock threshold to catalog, cart, and fresh checkout quotes", async () => {
+  await saveSettings({
+    enabled: false,
+    lowStockThreshold: 2,
+    noStockEnabled: false,
+    outOfStockThreshold: 2,
+    recipients: [],
+    expectedRevision: 0,
+  });
+
+  await writeVariant("sand", { inventory: 2 });
+  const unavailableCatalog = await readCatalog();
+  expect(
+    unavailableCatalog
+      .flatMap((product) => product.variants)
+      .find((variant) => variant.id === "sand"),
+  ).toMatchObject({ inStock: false });
+  expect(JSON.stringify(unavailableCatalog)).not.toContain("outOfStockThreshold");
+  expect((await setItem(owner, "sand", 1)).status).toBe(409);
+
+  await writeVariant("sand", { inventory: 3 });
+  expect(
+    (await readCatalog())
+      .flatMap((product) => product.variants)
+      .find((variant) => variant.id === "sand"),
+  ).toMatchObject({ inStock: true });
+  expect((await setItem(owner, "sand", 2)).status).toBe(200);
+  expect((await confirm(owner, await getQuoteVersion(owner), randomUUID())).status).toBe(200);
+
+  await saveSettings({
+    enabled: false,
+    lowStockThreshold: 2,
+    noStockEnabled: false,
+    outOfStockThreshold: 3,
+    recipients: [],
+    expectedRevision: 1,
+  });
+  expect((await op("tancommerceGetCheckoutQuote", { token: owner })).status).toBe(409);
+
+  await writeVariant("sand", { inventory: 0, trackInventory: false, stockStatus: "in_stock" });
+  expect(
+    (await readCatalog())
+      .flatMap((product) => product.variants)
+      .find((variant) => variant.id === "sand"),
+  ).toMatchObject({ inStock: true });
+  expect((await setItem(owner, "sand", 10)).status).toBe(200);
+});
+
+it("requires settings locks before reading stock availability inside checkout transactions", async () => {
+  let reads = 0;
+  await expect(
+    loadStoreStockAlertSettings({
+      getDocument: async () => {
+        reads += 1;
+        return null;
+      },
+    }),
+  ).rejects.toMatchObject({ code: "NOT_CONFIGURED" });
+  expect(reads).toBe(0);
 });
 
 it("marks an alert failed after ten rejected adapter attempts", async () => {

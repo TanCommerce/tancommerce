@@ -21,6 +21,7 @@ import { createMarketplaceAllocation } from "./marketplace-allocation.ts";
 import { resolveMarketplaceGovernance } from "./marketplace-governance.ts";
 import { calculateCoupons } from "./coupon.ts";
 import { freeShippingMethodRuleSchema, isFreeShippingAvailable } from "./shipping-free.ts";
+import { loadStoreStockAlertSettings } from "./stock-alert-settings.ts";
 import { loadTaxClassRegistry } from "./tax-classes.server.ts";
 import { resolveCheckoutShippingTaxClass } from "./tax-checkout.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
@@ -365,8 +366,13 @@ export async function priceCheckoutCart(
   inventory: Map<string, number | null>;
   marketplaceAllocation?: ReturnType<typeof createMarketplaceAllocation>;
 }> {
+  const stockSettings = await loadStoreStockAlertSettings(transaction);
   const selections = await Promise.all(
-    cart.items.map(({ variantId, quantity }) => loadCatalogSelection(variantId, quantity)),
+    cart.items.map(({ variantId, quantity }) =>
+      loadCatalogSelection(variantId, quantity, {
+        outOfStockThreshold: stockSettings.outOfStockThreshold,
+      }),
+    ),
   );
   const weightUnit = await loadStoreWeightUnit(transaction);
   const shippingTaxClassConfiguration = resolveAdjustments

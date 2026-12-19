@@ -453,6 +453,8 @@ export function checkoutEvent(
 export function writeVariant(
   id: string,
   overrides: Partial<typeof variant> & {
+    trackInventory?: boolean;
+    stockStatus?: "in_stock" | "out_of_stock";
     shippingClass?: string;
     salePriceEnabled?: boolean;
     salePriceCents?: string;

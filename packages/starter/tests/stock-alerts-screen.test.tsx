@@ -74,6 +74,9 @@ it("renders private low-stock controls and submits revisioned settings", async (
   );
 
   expect(screen.getByRole("heading", { name: "Stock alerts" })).toBeTruthy();
+  expect(
+    screen.getByText(/Tracked variants at or below this threshold are unavailable to shoppers/),
+  ).toBeTruthy();
   fireEvent.click(screen.getByRole("checkbox", { name: "Enable low-stock email alerts" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Enable out-of-stock email alerts" }));
   fireEvent.change(screen.getByLabelText("Low-stock threshold"), { target: { value: "4" } });
