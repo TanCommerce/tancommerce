@@ -3,7 +3,7 @@ import { getAs, listAs, publicContext, systemContext } from "@tanstack/cms-core/
 import { z } from "zod";
 import type { CommerceValidationExtension } from "tancommerce";
 import { evaluateQuantityRules } from "./rules.ts";
-import type { QuantityRule } from "./rules.ts";
+import type { OrderQuantityRule, QuantityRule } from "./rules.ts";
 import { minMaxQuantityDefinition } from "./definition.ts";
 
 export function minMaxQuantityCms() {
@@ -42,7 +42,7 @@ export function minMaxQuantityCms() {
             ) {
               throw new CmsError("Product variant not found.", "NOT_FOUND");
             }
-            const rules = await loadRules();
+            const { rules } = await loadQuantityConfig();
             const variantRule = rules.find(
               (entry) => entry.scope === "variant" && entry.id === variantId,
             );
@@ -50,7 +50,15 @@ export function minMaxQuantityCms() {
               (entry) => entry.scope === "product" && entry.id === productId,
             );
             const rule = variantRule ?? productRule;
-            return rule
+            const hasEffectiveLimits = [rule?.min, rule?.max, rule?.step].some(
+              (value) => value !== undefined,
+            );
+            const hasCombinedLimits =
+              productRule?.combineVariations === true &&
+              [productRule.min, productRule.max, productRule.step].some(
+                (value) => value !== undefined,
+              );
+            return rule && (hasEffectiveLimits || hasCombinedLimits)
               ? {
                   min: rule.min ?? null,
                   max: rule.max ?? null,
@@ -69,6 +77,19 @@ export function minMaxQuantityCms() {
               : null;
           },
         }),
+        defineOp({
+          name: "tancommerceGetOrderQuantityRule",
+          method: "GET",
+          access: "public",
+          description: "Read the public order item-count limits.",
+          input: z.strictObject({}),
+          async run() {
+            const { orderRule } = await loadQuantityConfig();
+            return orderRule.min !== undefined || orderRule.max !== undefined
+              ? { min: orderRule.min ?? null, max: orderRule.max ?? null }
+              : null;
+          },
+        }),
       ],
       eventHandlers: [],
       blockTypes: [],
@@ -84,10 +105,21 @@ const ruleSchema = z.object({
   max: z.int().nonnegative().nullish(),
   step: z.int().nonnegative().nullish(),
   combineVariations: z.boolean().optional(),
+  excludeFromOrderRules: z.boolean().optional(),
 });
 
-async function loadRules() {
+const orderQuantitySchema = z.object({
+  minOrderQuantity: z.int().nonnegative().nullish(),
+  maxOrderQuantity: z.int().nonnegative().nullish(),
+});
+
+async function loadQuantityConfig(): Promise<{
+  rules: Array<QuantityRule>;
+  orderRule: OrderQuantityRule;
+}> {
   const rules: Array<QuantityRule> = [];
+  let orderRule: OrderQuantityRule = {};
+  let ruleSetCount = 0;
   let cursor: string | undefined;
   do {
     const page = await listAs(systemContext("read quantity rules for checkout"), {
@@ -97,12 +129,43 @@ async function loadRules() {
       populate: false,
     });
     for (const record of page.items) {
+      ruleSetCount += 1;
+      if (ruleSetCount > 1) {
+        throw new CmsError("Multiple quantity rule sets are configured.", "INTERNAL");
+      }
+      const orderSettings = orderQuantitySchema.safeParse({
+        minOrderQuantity: record.doc.minOrderQuantity,
+        maxOrderQuantity: record.doc.maxOrderQuantity,
+      });
+      if (
+        !orderSettings.success ||
+        (orderSettings.data.minOrderQuantity !== null &&
+          orderSettings.data.minOrderQuantity !== undefined &&
+          orderSettings.data.minOrderQuantity > 0 &&
+          orderSettings.data.maxOrderQuantity !== null &&
+          orderSettings.data.maxOrderQuantity !== undefined &&
+          orderSettings.data.maxOrderQuantity > 0 &&
+          orderSettings.data.minOrderQuantity > orderSettings.data.maxOrderQuantity)
+      ) {
+        throw new CmsError("Order quantity rules are invalid.", "INTERNAL");
+      }
+      orderRule = {
+        min:
+          orderSettings.data.minOrderQuantity && orderSettings.data.minOrderQuantity > 0
+            ? orderSettings.data.minOrderQuantity
+            : undefined,
+        max:
+          orderSettings.data.maxOrderQuantity && orderSettings.data.maxOrderQuantity > 0
+            ? orderSettings.data.maxOrderQuantity
+            : undefined,
+      };
       const entries = z.array(z.unknown()).parse(record.doc.rules ?? []);
       for (const entry of entries) {
         const parsed = ruleSchema.safeParse(entry);
         if (
           !parsed.success ||
           (parsed.data.scope === "variant" && parsed.data.combineVariations === true) ||
+          (parsed.data.scope === "variant" && parsed.data.excludeFromOrderRules === true) ||
           (typeof parsed.data.min === "number" &&
             typeof parsed.data.max === "number" &&
             parsed.data.min > 0 &&
@@ -137,13 +200,16 @@ async function loadRules() {
           ...(scope === "product" && parsed.data.combineVariations
             ? { combineVariations: true }
             : null),
+          ...(scope === "product" && parsed.data.excludeFromOrderRules
+            ? { excludeFromOrderRules: true }
+            : null),
         });
       }
     }
     cursor = page.nextCursor;
   } while (cursor);
   rules.sort((a, b) => `${a.scope}:${a.id}`.localeCompare(`${b.scope}:${b.id}`));
-  return rules;
+  return { rules, orderRule };
 }
 
 export function minMaxQuantity(): CommerceValidationExtension {
@@ -174,20 +240,29 @@ export function minMaxQuantity(): CommerceValidationExtension {
       }
     },
     async validate({ stage, items }) {
-      const rules = await loadRules();
-      const issues = evaluateQuantityRules(rules, items, stage).map((issue) => ({
+      const configuration = await loadQuantityConfig();
+      const issues = evaluateQuantityRules(
+        configuration.rules,
+        items,
+        stage,
+        configuration.orderRule,
+      ).map((issue) => ({
         ...issue,
         message:
-          issue.code === "MIN_QUANTITY"
-            ? `Order at least ${issue.limit} of this item.`
-            : issue.code === "MAX_QUANTITY"
-              ? `Order no more than ${issue.limit} of this item.`
-              : `Order this item in multiples of ${issue.limit}.`,
+          issue.scope === "order"
+            ? issue.code === "MIN_QUANTITY"
+              ? `Order at least ${issue.limit} eligible items.`
+              : `Order no more than ${issue.limit} eligible items.`
+            : issue.code === "MIN_QUANTITY"
+              ? `Order at least ${issue.limit} of this item.`
+              : issue.code === "MAX_QUANTITY"
+                ? `Order no more than ${issue.limit} of this item.`
+                : `Order this item in multiples of ${issue.limit}.`,
       }));
-      return { version: JSON.stringify(rules), issues };
+      return { version: JSON.stringify(configuration), issues };
     },
   };
 }
 
 export { evaluateQuantityRules } from "./rules.ts";
-export type { QuantityRule, QuantityIssue } from "./rules.ts";
+export type { OrderQuantityRule, QuantityRule, QuantityIssue } from "./rules.ts";
