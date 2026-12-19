@@ -26,6 +26,34 @@ function safeOrderNumber(value: unknown, orderId: string) {
   return parsed.success ? parsed.data : orderId.replaceAll(/[\r\n]+/g, " ").slice(0, 200);
 }
 
+function customerOrderConfirmationUpdate(event: CmsEventEnvelope) {
+  const changedFields = event.changedFields ?? [];
+  if (changedFields.includes("status")) {
+    const current = z
+      .object({ status: z.string().optional() })
+      .passthrough()
+      .safeParse(event.payload);
+    const previous = z
+      .object({ status: z.string().optional() })
+      .passthrough()
+      .safeParse(event.previous);
+    if (!current.success || !previous.success) {
+      return false;
+    }
+    if (current.data.status !== previous.data.status) {
+      return current.data.status === "processing" || current.data.status === "paid";
+    }
+  }
+  if (
+    changedFields.some((field) =>
+      ["checkoutAttemptId", "customerEmail", "amount", "currency", "paymentStatus"].includes(field),
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /** Deliver a receipt only when the saved order and consumed checkout agree on payment. */
 export async function deliverCustomerOrderConfirmation(
   storeId: string,
@@ -115,6 +143,7 @@ export function customerOrderConfirmationEventHandlers(
       id: `tancommerce.customer-order-confirmation-${eventType.endsWith("created") ? "created" : "updated"}-${suffix}`,
       on: eventType,
       collection: orderCollection.name,
+      where: (event) => eventType === "document.created" || customerOrderConfirmationUpdate(event),
       maxAttempts,
       async run({ event }) {
         await deliverCustomerOrderConfirmation(storeId, event);
