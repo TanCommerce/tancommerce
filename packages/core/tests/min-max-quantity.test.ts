@@ -112,4 +112,99 @@ describe("quantity rules", () => {
       ),
     ).toMatchObject([{ code: "MAX_QUANTITY", scope: "product", productId: "gift-wrap" }]);
   });
+
+  it("aggregates category rules across assigned products and applies matching product overrides", () => {
+    const rules = [
+      { scope: "category" as const, id: "drinks", min: 3, max: 6, step: 3 },
+      { scope: "product" as const, id: "tea", min: 1 },
+    ];
+    const items = [
+      { productId: "tea", variantId: "green", quantity: 2, categories: ["drinks"] },
+      { productId: "coffee", variantId: "dark", quantity: 3, categories: ["drinks"] },
+    ];
+
+    expect(evaluateQuantityRules(rules, items, "cart")).toMatchObject([
+      { code: "QUANTITY_STEP", scope: "category", categoryId: "drinks", limit: 3 },
+    ]);
+    expect(evaluateQuantityRules(rules, items, "checkout")).toMatchObject([
+      { code: "QUANTITY_STEP", scope: "category", categoryId: "drinks", limit: 3 },
+    ]);
+    expect(
+      evaluateQuantityRules(rules, [{ ...items[0] }, { ...items[1], quantity: 5 }], "cart"),
+    ).toMatchObject([{ code: "MAX_QUANTITY", scope: "category", categoryId: "drinks", limit: 6 }]);
+    expect(
+      evaluateQuantityRules(
+        [{ scope: "category", id: "drinks", min: 3 }],
+        [
+          { ...items[0], quantity: 2 },
+          { ...items[1], quantity: 2, categories: ["drinks", "featured"] },
+        ],
+        "checkout",
+      ),
+    ).toEqual([]);
+    expect(
+      evaluateQuantityRules(
+        [
+          { scope: "category", id: "drinks", max: 4 },
+          { scope: "category", id: "featured", max: 2 },
+        ],
+        [
+          { ...items[0], quantity: 3, categories: ["drinks", "featured"] },
+          { ...items[1], quantity: 2 },
+        ],
+        "cart",
+      ),
+    ).toMatchObject([
+      { code: "MAX_QUANTITY", scope: "category", categoryId: "drinks", limit: 4 },
+      { code: "MAX_QUANTITY", scope: "category", categoryId: "featured", limit: 2 },
+    ]);
+  });
+
+  it("excludes products from all category rules while retaining product rules", () => {
+    const rules = [
+      { scope: "category" as const, id: "drinks", min: 4, max: 5 },
+      {
+        scope: "product" as const,
+        id: "tea",
+        max: 2,
+        excludeFromCategoryRules: true,
+      },
+    ];
+    const items = [
+      { productId: "tea", variantId: "green", quantity: 3, categories: ["drinks"] },
+      { productId: "coffee", variantId: "dark", quantity: 2, categories: ["drinks"] },
+    ];
+
+    expect(evaluateQuantityRules(rules, items, "cart")).toMatchObject([
+      { code: "MAX_QUANTITY", scope: "product", productId: "tea", limit: 2 },
+    ]);
+    expect(evaluateQuantityRules(rules, items, "checkout")).toMatchObject([
+      { code: "MAX_QUANTITY", scope: "product", productId: "tea", limit: 2 },
+      { code: "MIN_QUANTITY", scope: "category", categoryId: "drinks", limit: 4 },
+    ]);
+    expect(
+      evaluateQuantityRules(
+        rules,
+        items.map((item) => ({ ...item, quantity: 2 })),
+        "checkout",
+      ),
+    ).toMatchObject([{ code: "MIN_QUANTITY", scope: "category", categoryId: "drinks", limit: 4 }]);
+  });
+
+  it("applies category rules to directly assigned category IDs only", () => {
+    expect(
+      evaluateQuantityRules(
+        [{ scope: "category", id: "parent-category", min: 2 }],
+        [
+          {
+            productId: "tea",
+            variantId: "green",
+            quantity: 1,
+            categories: ["child-category"],
+          },
+        ],
+        "checkout",
+      ),
+    ).toEqual([]);
+  });
 });

@@ -1,11 +1,12 @@
 export type QuantityRule = {
-  scope: "product" | "variant";
+  scope: "product" | "variant" | "category";
   id: string;
   min?: number;
   max?: number;
   step?: number;
   combineVariations?: boolean;
   excludeFromOrderRules?: boolean;
+  excludeFromCategoryRules?: boolean;
 };
 
 export type OrderQuantityRule = {
@@ -15,15 +16,21 @@ export type OrderQuantityRule = {
 
 export type QuantityIssue = {
   code: "MIN_QUANTITY" | "MAX_QUANTITY" | "QUANTITY_STEP";
-  scope?: "product" | "order";
+  scope?: "product" | "category" | "order";
   productId: string;
   variantId: string;
   limit: number;
+  categoryId?: string;
 };
 
 export function evaluateQuantityRules(
   rules: ReadonlyArray<QuantityRule>,
-  items: ReadonlyArray<{ productId: string; variantId: string; quantity: number }>,
+  items: ReadonlyArray<{
+    productId: string;
+    variantId: string;
+    quantity: number;
+    categories?: ReadonlyArray<string>;
+  }>,
   stage: "cart" | "checkout",
   orderRule: OrderQuantityRule = {},
 ): Array<QuantityIssue> {
@@ -75,6 +82,73 @@ export function evaluateQuantityRules(
       if (individualIssue) {
         issues.push(individualIssue);
       }
+    }
+  }
+
+  const categoryRules = rules.filter((rule) => rule.scope === "category");
+  for (const categoryRule of categoryRules) {
+    const categoryItems = items.flatMap((item) => {
+      if (!item.categories?.includes(categoryRule.id)) {
+        return [];
+      }
+      const productRule = rules.find(
+        (rule) => rule.scope === "product" && rule.id === item.productId,
+      );
+      return productRule?.excludeFromCategoryRules === true ? [] : [item];
+    });
+    const ruleIssue = (
+      code: QuantityIssue["code"],
+      limit: number,
+      matchingItems: ReadonlyArray<(typeof items)[number]>,
+    ): QuantityIssue | null => {
+      const categoryContext = matchingItems[0];
+      if (!categoryContext) {
+        return null;
+      }
+      const total = matchingItems.reduce((sum, item) => sum + item.quantity, 0);
+      const issue: QuantityIssue = {
+        code,
+        scope: "category",
+        productId: categoryContext.productId,
+        variantId: categoryContext.variantId,
+        limit,
+        categoryId: categoryRule.id,
+      };
+      if (
+        (code === "MAX_QUANTITY" && total > limit) ||
+        (code === "MIN_QUANTITY" && stage === "checkout" && total < limit) ||
+        (code === "QUANTITY_STEP" && total % limit !== 0)
+      ) {
+        return issue;
+      }
+      return null;
+    };
+    const matchingQuantityType = (type: "min" | "max" | "step") =>
+      categoryItems.flatMap((item) => {
+        const variantRule = rules.find(
+          (rule) => rule.scope === "variant" && rule.id === item.variantId,
+        );
+        const productRule = rules.find(
+          (rule) => rule.scope === "product" && rule.id === item.productId,
+        );
+        return variantRule?.[type] === undefined && productRule?.[type] === undefined ? [item] : [];
+      });
+    const maxItems = matchingQuantityType("max");
+    const minItems = matchingQuantityType("min");
+    const stepItems = matchingQuantityType("step");
+    const maxIssue =
+      categoryRule.max === undefined ? null : ruleIssue("MAX_QUANTITY", categoryRule.max, maxItems);
+    const minIssue =
+      categoryRule.min === undefined || stage !== "checkout"
+        ? null
+        : ruleIssue("MIN_QUANTITY", categoryRule.min, minItems);
+    const stepIssue =
+      categoryRule.step === undefined
+        ? null
+        : ruleIssue("QUANTITY_STEP", categoryRule.step, stepItems);
+    const categoryIssue = maxIssue ?? minIssue ?? stepIssue;
+    if (categoryIssue) {
+      issues.push(categoryIssue);
     }
   }
 

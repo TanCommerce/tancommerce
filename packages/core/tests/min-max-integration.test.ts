@@ -150,6 +150,111 @@ it("enforces merchant rules through CMS cart and checkout operations", async () 
   ).toBe(200);
 }, 30_000);
 
+it("enforces category totals from server-resolved product assignments", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "category-quantity-rules-"));
+  const definition = createTancommerceDefinition({ cart: true });
+  defineCms(
+    defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
+    {
+      blockTypes: [],
+      plugins: [
+        tancommerce({
+          definition,
+          resolveCartOwner: () => "shopper",
+          validationExtensions: [minMaxQuantity()],
+        }),
+        minMaxQuantityCms(),
+      ],
+      storage: createPgliteStorage,
+      dataDir,
+      auth: { getUser: () => null },
+    },
+  );
+  await commitDocument("product_category", "beverages", {
+    name: "Beverages",
+    published: true,
+  });
+  for (const [productId, variantId] of [
+    ["tea", "green-tea"],
+    ["coffee", "dark-coffee"],
+  ] as const) {
+    await commitDocument("product", productId, {
+      title: productId,
+      categories: ["beverages"],
+      published: true,
+    });
+    await commitDocument("product_variant", variantId, {
+      product: productId,
+      sku: variantId,
+      currency: "USD",
+      priceCents: 100,
+      inventory: 20,
+      published: true,
+    });
+  }
+  await commitDocument("quantity_rule", "category-rule", {
+    title: "Beverage quantity rule",
+    rules: [{ scope: "category", targetId: "beverages", min: 3, max: 5 }],
+    published: false,
+  });
+
+  expect(
+    await (await op("tancommerceGetQuantityRule", { variantId: "green-tea" }, "GET")).json(),
+  ).toEqual({
+    result: {
+      min: null,
+      max: null,
+      step: null,
+      categoryRules: [{ categoryId: "beverages", min: 3, max: 5, step: null }],
+    },
+  });
+  expect(
+    (await op("tancommerceSetCartItem", { variantId: "green-tea", quantity: 1 }, "POST")).status,
+  ).toBe(200);
+  expect(
+    (await op("tancommerceSetCartItem", { variantId: "dark-coffee", quantity: 1 }, "POST")).status,
+  ).toBe(200);
+  const belowMinimum = await op("tancommerceGetCheckoutQuote", {}, "GET");
+  expect(belowMinimum.status).toBe(409);
+  expect(await belowMinimum.json()).toMatchObject({
+    error: { details: { reason: "MIN_QUANTITY", issues: [{ scope: "category", limit: 3 }] } },
+  });
+
+  expect(
+    (await op("tancommerceSetCartItem", { variantId: "dark-coffee", quantity: 2 }, "POST")).status,
+  ).toBe(200);
+  expect((await op("tancommerceGetCheckoutQuote", {}, "GET")).status).toBe(200);
+  await commitDocument("product_category", "beverages", {
+    name: "Beverages",
+    published: false,
+  });
+  expect(
+    await (await op("tancommerceGetQuantityRule", { variantId: "green-tea" }, "GET")).json(),
+  ).toEqual({ result: null });
+  const aboveMaximum = await op(
+    "tancommerceSetCartItem",
+    {
+      variantId: "dark-coffee",
+      quantity: 5,
+    },
+    "POST",
+  );
+  expect(aboveMaximum.status).toBe(409);
+  expect(await aboveMaximum.json()).toMatchObject({
+    error: { details: { reason: "MAX_QUANTITY", issues: [{ scope: "category", limit: 5 }] } },
+  });
+  await commitDocument("quantity_rule", "category-rule", {
+    title: "Invalid category rule",
+    rules: [{ scope: "category", targetId: "missing-category", max: 5 }],
+    published: false,
+  });
+  const missingCategory = await op("tancommerceGetOrderQuantityRule", {}, "GET");
+  expect(missingCategory.status).toBe(500);
+  expect(await missingCategory.json()).toMatchObject({
+    error: { message: "A quantity rule references a missing category." },
+  });
+}, 30_000);
+
 it("enforces a combined product rule across selected variants at the CMS checkout boundary", async () => {
   dataDir = await mkdtemp(join(tmpdir(), "combined-quantity-rules-"));
   const definition = createTancommerceDefinition({ cart: true });
@@ -619,6 +724,99 @@ it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL).each(["update", "delete"] 
     expect((await op("tancommerceGetCheckoutQuote", {}, "GET")).status).toBe(
       action === "delete" ? 200 : 409,
     );
+  },
+  30_000,
+);
+
+it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL).each(["membership", "category"] as const)(
+  "serializes category %s changes with checkout confirmation",
+  async (change) => {
+    const connectionString = z.string().min(1).parse(process.env.TANCOMMERCE_TEST_POSTGRES_URL);
+    const definition = createTancommerceDefinition({ cart: true });
+    const base = minMaxQuantity();
+    let pause = false;
+    const entered = deferred();
+    const resume = deferred();
+    const extension = {
+      ...base,
+      async validate(input: Parameters<typeof base.validate>[0]) {
+        const result = await base.validate(input);
+        if (pause && input.stage === "checkout") {
+          entered.resolve();
+          await resume.promise;
+        }
+        return result;
+      },
+    };
+    defineCms(
+      defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
+      {
+        blockTypes: [],
+        plugins: [
+          tancommerce({
+            definition,
+            resolveCartOwner: () => "shopper",
+            validationExtensions: [extension],
+          }),
+          minMaxQuantityCms(),
+        ],
+        storage: createPostgresStorage({
+          connectionString,
+          prefix: `q_${randomUUID().replaceAll("-", "").slice(0, 16)}_`,
+        }),
+        auth: { getUser: () => null },
+      },
+    );
+    await commitDocument("product_category", "beverages", {
+      name: "Beverages",
+      published: true,
+    });
+    await commitDocument("product", "tea", {
+      title: "Tea",
+      categories: ["beverages"],
+      published: true,
+    });
+    await commitDocument("product_variant", "green-tea", {
+      product: "tea",
+      sku: "GREEN-TEA",
+      currency: "USD",
+      priceCents: 100,
+      inventory: 20,
+      published: true,
+    });
+    await commitDocument("quantity_rule", "category-rule", {
+      title: "Beverage rule",
+      rules: [{ scope: "category", targetId: "beverages", min: 1, max: 4 }],
+      published: false,
+    });
+    expect(
+      (await op("tancommerceSetCartItem", { variantId: "green-tea", quantity: 2 }, "POST")).status,
+    ).toBe(200);
+    const quote = z
+      .object({ result: z.object({ version: z.string() }) })
+      .parse(await (await op("tancommerceGetCheckoutQuote", {}, "GET")).json()).result.version;
+    pause = true;
+    const confirming = op(
+      "tancommerceConfirmCheckout",
+      { quoteVersion: quote, requestId: randomUUID() },
+      "POST",
+    );
+    await entered.promise;
+    const edit =
+      change === "membership"
+        ? commitDocument("product", "tea", {
+            title: "Tea",
+            categories: [],
+            published: true,
+          })
+        : deleteDocument("product_category", "beverages");
+    try {
+      expect(await Promise.race([edit.then(() => "edited"), blocked()])).toBe("blocked");
+    } finally {
+      resume.resolve();
+    }
+    expect((await confirming).status).toBe(200);
+    await edit;
   },
   30_000,
 );

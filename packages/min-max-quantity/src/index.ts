@@ -58,6 +58,7 @@ export function minMaxQuantityCms() {
               [productRule.min, productRule.max, productRule.step].some(
                 (value) => value !== undefined,
               );
+            const categoryConstraints = await loadPublicCategoryRules(productId, rules);
             return rule && (hasEffectiveLimits || hasCombinedLimits)
               ? {
                   min: rule.min ?? null,
@@ -73,8 +74,11 @@ export function minMaxQuantityCms() {
                         },
                       }
                     : null),
+                  ...(categoryConstraints.categoryRules.length > 0 ? categoryConstraints : null),
                 }
-              : null;
+              : categoryConstraints.categoryRules.length > 0
+                ? { min: null, max: null, step: null, ...categoryConstraints }
+                : null;
           },
         }),
         defineOp({
@@ -99,13 +103,14 @@ export function minMaxQuantityCms() {
 }
 
 const ruleSchema = z.object({
-  scope: z.enum(["product", "variant"]),
+  scope: z.enum(["product", "variant", "category"]),
   targetId: z.string().min(1),
   min: z.int().nonnegative().nullish(),
   max: z.int().nonnegative().nullish(),
   step: z.int().nonnegative().nullish(),
   combineVariations: z.boolean().optional(),
   excludeFromOrderRules: z.boolean().optional(),
+  excludeFromCategoryRules: z.boolean().optional(),
 });
 
 const orderQuantitySchema = z.object({
@@ -164,8 +169,9 @@ async function loadQuantityConfig(): Promise<{
         const parsed = ruleSchema.safeParse(entry);
         if (
           !parsed.success ||
-          (parsed.data.scope === "variant" && parsed.data.combineVariations === true) ||
-          (parsed.data.scope === "variant" && parsed.data.excludeFromOrderRules === true) ||
+          (parsed.data.scope !== "product" && parsed.data.combineVariations === true) ||
+          (parsed.data.scope !== "product" && parsed.data.excludeFromOrderRules === true) ||
+          (parsed.data.scope !== "product" && parsed.data.excludeFromCategoryRules === true) ||
           (typeof parsed.data.min === "number" &&
             typeof parsed.data.max === "number" &&
             parsed.data.min > 0 &&
@@ -191,6 +197,16 @@ async function loadQuantityConfig(): Promise<{
             );
           }
         }
+        if (scope === "category") {
+          const category = await getAs(systemContext("validate category quantity rule"), {
+            collection: "product_category",
+            id: targetId,
+            populate: false,
+          });
+          if (!category) {
+            throw new CmsError("A quantity rule references a missing category.", "INTERNAL");
+          }
+        }
         rules.push({
           scope,
           id: targetId,
@@ -203,6 +219,9 @@ async function loadQuantityConfig(): Promise<{
           ...(scope === "product" && parsed.data.excludeFromOrderRules
             ? { excludeFromOrderRules: true }
             : null),
+          ...(scope === "product" && parsed.data.excludeFromCategoryRules
+            ? { excludeFromCategoryRules: true }
+            : null),
         });
       }
     }
@@ -210,6 +229,73 @@ async function loadQuantityConfig(): Promise<{
   } while (cursor);
   rules.sort((a, b) => `${a.scope}:${a.id}`.localeCompare(`${b.scope}:${b.id}`));
   return { rules, orderRule };
+}
+
+async function loadPublicCategoryRules(productId: string, rules: ReadonlyArray<QuantityRule>) {
+  if (!rules.some((rule) => rule.scope === "category")) {
+    return { categoryRules: [] };
+  }
+  const product = await getAs(
+    systemContext("resolve public product category quantity constraints", { mode: "live" }),
+    { collection: "product", id: productId, populate: false },
+  );
+  const categories = z.array(z.string().min(1)).safeParse(product?.doc.categories ?? []);
+  if (!categories.success) {
+    throw new CmsError("Product category assignments could not be read.", "INTERNAL");
+  }
+  const productRule = rules.find((rule) => rule.scope === "product" && rule.id === productId);
+  if (productRule?.excludeFromCategoryRules) {
+    return { categoryRules: [] };
+  }
+  const categoryIds = new Set(categories.data);
+  const publicCategories = new Set(
+    (
+      await Promise.all(
+        [...categoryIds].map(async (categoryId) => {
+          const category = await getAs(publicContext(), {
+            collection: "product_category",
+            id: categoryId,
+            populate: false,
+          });
+          return category?.doc.published === true ? categoryId : null;
+        }),
+      )
+    ).filter((categoryId) => categoryId !== null),
+  );
+  const categoryRules = rules.flatMap((rule) =>
+    rule.scope === "category" && publicCategories.has(rule.id)
+      ? [
+          {
+            categoryId: rule.id,
+            min: rule.min ?? null,
+            max: rule.max ?? null,
+            step: rule.step ?? null,
+          },
+        ]
+      : [],
+  );
+  return { categoryRules };
+}
+
+async function loadCategoriesByProduct(productIds: ReadonlyArray<string>) {
+  const context = systemContext("resolve product categories for quantity rules", { mode: "live" });
+  const categoriesByProduct: Record<string, Array<string>> = {};
+  for (const productId of [...new Set(productIds)].sort()) {
+    const product = await getAs(context, {
+      collection: "product",
+      id: productId,
+      populate: false,
+    });
+    if (!product) {
+      throw new CmsError("A cart product could not be read for quantity validation.", "INTERNAL");
+    }
+    const categories = z.array(z.string().min(1)).safeParse(product.doc.categories ?? []);
+    if (!categories.success) {
+      throw new CmsError("Product category assignments could not be read.", "INTERNAL");
+    }
+    categoriesByProduct[productId] = [...new Set(categories.data)].sort();
+  }
+  return categoriesByProduct;
 }
 
 export function minMaxQuantity(): CommerceValidationExtension {
@@ -228,6 +314,16 @@ export function minMaxQuantity(): CommerceValidationExtension {
       }
       const ids = before.items.map(({ id }) => id);
       await tx.getDocuments("quantity_rule", ids);
+      const categoryIds = z
+        .array(z.unknown())
+        .parse(before.items[0]?.doc.rules ?? [])
+        .flatMap((entry) => {
+          const parsed = z
+            .object({ scope: z.literal("category"), targetId: z.string().min(1) })
+            .safeParse(entry);
+          return parsed.success ? [parsed.data.targetId] : [];
+        });
+      await tx.getDocuments("product_category", [...new Set(categoryIds)]);
       await tx.lockCollection("quantity_rule");
       const after = await tx.queryDocuments({ collections: ["quantity_rule"], limit: 2 });
       if (after.items.length > 1) {
@@ -241,25 +337,42 @@ export function minMaxQuantity(): CommerceValidationExtension {
     },
     async validate({ stage, items }) {
       const configuration = await loadQuantityConfig();
+      const categoriesByProduct: Record<string, Array<string>> = configuration.rules.some(
+        (rule) => rule.scope === "category",
+      )
+        ? await loadCategoriesByProduct(items.map(({ productId }) => productId))
+        : {};
       const issues = evaluateQuantityRules(
         configuration.rules,
-        items,
+        items.map((item) => ({
+          ...item,
+          categories: categoriesByProduct[item.productId] ?? [],
+        })),
         stage,
         configuration.orderRule,
       ).map((issue) => ({
         ...issue,
         message:
-          issue.scope === "order"
+          issue.scope === "category"
             ? issue.code === "MIN_QUANTITY"
-              ? `Order at least ${issue.limit} eligible items.`
-              : `Order no more than ${issue.limit} eligible items.`
-            : issue.code === "MIN_QUANTITY"
-              ? `Order at least ${issue.limit} of this item.`
+              ? `Order at least ${issue.limit} items from this category.`
               : issue.code === "MAX_QUANTITY"
-                ? `Order no more than ${issue.limit} of this item.`
-                : `Order this item in multiples of ${issue.limit}.`,
+                ? `Order no more than ${issue.limit} items from this category.`
+                : `Order this category's products in multiples of ${issue.limit} items.`
+            : issue.scope === "order"
+              ? issue.code === "MIN_QUANTITY"
+                ? `Order at least ${issue.limit} eligible items.`
+                : `Order no more than ${issue.limit} eligible items.`
+              : issue.code === "MIN_QUANTITY"
+                ? `Order at least ${issue.limit} of this item.`
+                : issue.code === "MAX_QUANTITY"
+                  ? `Order no more than ${issue.limit} of this item.`
+                  : `Order this item in multiples of ${issue.limit}.`,
       }));
-      return { version: JSON.stringify(configuration), issues };
+      return {
+        version: JSON.stringify({ configuration, categoriesByProduct }),
+        issues,
+      };
     },
   };
 }
