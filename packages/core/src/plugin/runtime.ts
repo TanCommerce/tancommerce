@@ -5,6 +5,7 @@ import { createCartOps } from "../cart.ts";
 import { taxRateCsvOps } from "../tax-rate-csv-ops.ts";
 import { reviewSettingsOps } from "../review-settings-ops.ts";
 import { productReviewRequestEventHandlers } from "../review-request.ts";
+import { productStockNotificationEventHandlers } from "../stock-notification.ts";
 import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from "../types.ts";
 
 /**
@@ -37,6 +38,7 @@ export function createTancommerceRuntime(
     providerConnectionChecks?: TanCommerceOptions["providerConnectionChecks"];
     offlinePayments?: TanCommerceOptions["offlinePayments"];
     reviewRequests?: TanCommerceOptions["reviewRequests"];
+    stockNotifications?: TanCommerceOptions["stockNotifications"];
   },
   taxRates = false,
   reviewSettings = false,
@@ -80,6 +82,9 @@ export function createTancommerceRuntime(
         : []),
       ...(cart?.reviewRequests
         ? productReviewRequestEventHandlers(cart.name, cart.reviewRequests)
+        : []),
+      ...(cart?.stockNotifications
+        ? productStockNotificationEventHandlers(cart.name, cart.stockNotifications)
         : []),
     ],
     blockTypes: [],

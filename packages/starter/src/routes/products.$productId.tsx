@@ -20,6 +20,7 @@ import { ProductReviews } from "../product-reviews.tsx";
 import { SalePrice } from "../sale-price.tsx";
 import { loadCatalogTaxPricePresentation } from "../catalog-tax-display.server.ts";
 import type { CompatibleCatalogApi } from "../catalog-api.ts";
+import { StockNotificationSignup } from "../stock-notification-signup.tsx";
 import "./storefront.css";
 
 const loadProductReviews = createServerFn({ method: "GET" })
@@ -52,11 +53,13 @@ const loadProduct = createServerFn({ method: "GET" })
       product.reviewsEnabled === false
         ? null
         : ((await api.readCatalogProductReviews?.(data.id, { page: 1, pageSize: 10 })) ?? null);
+    const { hasStorefrontStockNotifications } = await import("../checkout-server.ts");
     return {
       product: presentation.products[0] ?? product,
       priceDisplaySuffix: presentation.priceDisplaySuffix,
       taxDisplayMessage: presentation.taxDisplayMessage,
       reviews: reviews?.reviewsEnabled === false ? null : reviews,
+      stockNotificationsEnabled: hasStorefrontStockNotifications(),
     };
   });
 
@@ -76,7 +79,8 @@ export const Route = createFileRoute("/products/$productId")({
 });
 
 function ProductDetail() {
-  const { product, priceDisplaySuffix, taxDisplayMessage, reviews } = Route.useLoaderData();
+  const { product, priceDisplaySuffix, taxDisplayMessage, reviews, stockNotificationsEnabled } =
+    Route.useLoaderData();
   const loadReviews = useServerFn(loadProductReviews);
   return (
     <StoreShell products={[product]} taxDisplayMessage={taxDisplayMessage}>
@@ -131,6 +135,12 @@ function ProductDetail() {
                     {variant.inStock ? "In stock" : "Out of stock"}
                   </Badge>
                   {variant.inStock && <CartAction variantId={variant.id} showQuantity />}
+                  {!variant.inStock && (
+                    <StockNotificationSignup
+                      variantId={variant.id}
+                      enabled={stockNotificationsEnabled}
+                    />
+                  )}
                 </CardContent>
               </Card>
             ))}

@@ -24,6 +24,8 @@ export type {
   CmsCheckoutTaxStorage,
 } from "./checkout-tax.server.ts";
 
+let stockNotificationsConfigured = false;
+
 export function authorizeStarterOfflinePayments({
   session,
   action,
@@ -40,6 +42,8 @@ export function createStorefrontCms(options: {
   auth?: CmsAuthConfig;
   /** Optional server-side email transport for recovery, order notes, and review requests. */
   mailAdapter?: MailAdapter;
+  /** Host admission control for public stock-notification sign-ups. */
+  stockNotifications?: Pick<NonNullable<TanCommerceOptions["stockNotifications"]>, "admit">;
   dev?: boolean;
   roles?: CmsConfig["roles"];
   authorizeCheckoutRecovery?: TanCommerceOptions["authorizeCheckoutRecovery"];
@@ -75,6 +79,9 @@ export function createStorefrontCms(options: {
     setMailAdapter(options.mailAdapter);
   }
   const origin = siteOrigin();
+  stockNotificationsConfigured = Boolean(
+    origin && options.stockNotifications && options.mailAdapter,
+  );
   return defineCms(definition, {
     dataDir: options.dataDir,
     auth: options.auth,
@@ -120,6 +127,17 @@ export function createStorefrontCms(options: {
                 new URL(`/review-order#${encodeURIComponent(token)}`, origin).toString(),
             }
           : undefined,
+        stockNotifications:
+          stockNotificationsConfigured && options.stockNotifications
+            ? {
+                admit: options.stockNotifications.admit,
+                urlForToken: (token, _storeId, action) =>
+                  new URL(
+                    `/stock-notifications?action=${action}#${encodeURIComponent(token)}`,
+                    origin,
+                  ).toString(),
+              }
+            : undefined,
       }),
       definePlugin({ definition: staffCheckoutDefinition, runtime: {} }),
     ],
@@ -131,4 +149,8 @@ export function createStorefrontCms(options: {
       : createPgliteStorage,
     theme,
   });
+}
+
+export function hasStorefrontStockNotifications() {
+  return stockNotificationsConfigured;
 }

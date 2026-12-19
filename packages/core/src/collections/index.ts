@@ -2287,6 +2287,132 @@ export const productReviewRequestCollection = defineCollection({
   ],
 });
 
+/** Private double-opt-in records for shopper-requested stock notifications. */
+export const productStockNotificationCollection = defineCollection({
+  name: "product_stock_notification",
+  label: "Product Stock Notifications",
+  titleField: "variantId",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Product stock notifications must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    {
+      name: "storeId",
+      label: "Store",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "variantId",
+      label: "Variant",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "email",
+      label: "Private Shopper Email",
+      type: "email",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "token",
+      label: "Private Action Token",
+      type: "text",
+      required: true,
+      unique: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "status",
+      label: "Notification State",
+      type: "select",
+      options: [
+        "pending_confirmation",
+        "confirmation_sent",
+        "active",
+        "queued",
+        "sending",
+        "sent",
+        "unsubscribed",
+        "failed",
+      ],
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "attempts",
+      label: "Delivery Attempts",
+      type: "number",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "createdAt",
+      label: "Created At",
+      type: "number",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "confirmedAt",
+      label: "Confirmed At",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "confirmationSentAt",
+      label: "Confirmation Sent At",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "sentAt",
+      label: "Notification Sent At",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "nextAttemptAt",
+      label: "Next Attempt",
+      type: "number",
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "leaseUntil",
+      label: "Delivery Lease",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "stockTransitionAt",
+      label: "Stock Transition At",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "deliveryKind",
+      label: "Private Delivery Kind",
+      type: "select",
+      options: ["confirmation", "restock"],
+      access: privateReviewRequestFieldAccess,
+    },
+  ],
+});
+
 function privateRecoveryCollection(name: string, label: string) {
   return defineCollection({
     name,

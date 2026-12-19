@@ -521,6 +521,11 @@ beforeEach(async () => {
           resolveEvidence: fulfillmentEvidence,
         },
         guestOrderRecovery: recovery,
+        stockNotifications: {
+          urlForToken: (token, _storeId, action) =>
+            `https://store.example.test/stock-notifications?action=${action}#${token}`,
+          admit: async () => true,
+        },
         reviewRequests: {
           urlForToken: (token) => `${origin}/review-order#${token}`,
         },

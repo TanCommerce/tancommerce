@@ -19,6 +19,7 @@ import { marketplaceAuditOps } from "./marketplace-audit.ts";
 import { offlinePaymentOps } from "./offline-payment-ops.ts";
 import { shopperOrderHistoryOps } from "./shopper-order-history-ops.ts";
 import { productReviewRequestOps } from "./review-request-ops.ts";
+import { productStockNotificationOps } from "./stock-notification-ops.ts";
 
 function requireShopperActor(actor: string, session: CmsSession) {
   if (!["api", "human"].includes(actor) || session.agent || session.scope?.apiKeyId) {
@@ -51,6 +52,7 @@ export function createCartOps(
     | "providerConnectionChecks"
     | "offlinePayments"
     | "reviewRequests"
+    | "stockNotifications"
   > = {},
 ) {
   async function requireOwner(request: Request | undefined, actor: string, session: CmsSession) {
@@ -336,6 +338,9 @@ export function createCartOps(
             ? offlinePaymentOps(name, resolveOwner, options.offlinePayments)
             : []),
           ...(options.reviewRequests ? productReviewRequestOps(name) : []),
+          ...(options.stockNotifications
+            ? productStockNotificationOps(name, options.stockNotifications)
+            : []),
         ]
       : []),
   ];
