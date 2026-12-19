@@ -188,6 +188,9 @@ it("queues private merchant email retries for notify and allow backorders from a
   let shouldFail = true;
   setMailAdapter({
     send: async (message) => {
+      if (message.subject.startsWith("Order confirmation for ")) {
+        return { id: "order-confirmation" };
+      }
       sent.push(message);
       if (shouldFail) {
         throw new Error("temporary mail adapter failure");
@@ -422,6 +425,9 @@ it("keeps alerts queued without a mail adapter and retries failures with the sam
   let shouldFail = true;
   setMailAdapter({
     send: async (message) => {
+      if (message.subject.startsWith("Order confirmation for ")) {
+        return { id: "order-confirmation" };
+      }
       sent.push(message);
       if (shouldFail) {
         throw new Error("temporary mail adapter failure");
@@ -446,6 +452,9 @@ it("queues separate no-stock and low-stock notices at their configured threshold
   const sent: Array<MailMessage> = [];
   setMailAdapter({
     send: async (message) => {
+      if (message.subject.startsWith("Order confirmation for ")) {
+        return { id: "order-confirmation" };
+      }
       sent.push(message);
       return { id: `mail-${sent.length}` };
     },
