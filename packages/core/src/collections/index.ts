@@ -401,8 +401,9 @@ export const productCollection = defineCollection({
       name: "downloadFiles",
       label: "Download Files",
       description:
-        "Host-owned opaque asset IDs and customer-facing file names. Private file URLs are not stored here.",
+        "Upload private files through the host's CMS media adapter. Only customer-facing names and opaque asset IDs are saved. Public media URLs are not stored here.",
       type: "json",
+      input: "privateDownloadFiles",
       defaultValue: [],
       access: staffOnlyEditorFieldAccess,
       validate(value) {
@@ -550,8 +551,9 @@ export const productVariantCollection = defineCollection({
       name: "downloadFiles",
       label: "Download Files",
       description:
-        "Host-owned opaque asset IDs and customer-facing file names. Variable products configure downloads per variation.",
+        "Upload private files through the host's CMS media adapter. Only customer-facing names and opaque asset IDs are saved. Variable products configure downloads per variation.",
       type: "json",
+      input: "privateDownloadFiles",
       defaultValue: [],
       access: staffOnlyEditorFieldAccess,
       validate(value) {

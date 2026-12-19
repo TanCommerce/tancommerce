@@ -18,9 +18,11 @@ export const digitalDownloadFileSchema = z.strictObject({
     .refine((value) => !/[\\/\r\n\0]/.test(value), "Enter a file name without a path."),
 });
 
+export const MAX_DIGITAL_DOWNLOAD_FILES = 20;
+
 export const digitalDownloadFilesSchema = z
   .array(digitalDownloadFileSchema)
-  .max(20)
+  .max(MAX_DIGITAL_DOWNLOAD_FILES)
   .superRefine((files, context) => {
     const assetIds = files.map(({ assetId }) => assetId);
     if (new Set(assetIds).size !== assetIds.length) {

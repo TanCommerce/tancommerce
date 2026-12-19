@@ -62,6 +62,16 @@ for (const name of [
       return (
         !file.startsWith("checkout") &&
         file !== "cms.renderers.tsx" &&
+        !(
+          name === "src" &&
+          [
+            "api.downloads.$grantId.ts",
+            "api.private-download-files.ts",
+            "private-download-files-input.tsx",
+            "private-download.server.ts",
+            "private-download-upload.server.ts",
+          ].includes(file)
+        ) &&
         ![
           "routeTree.gen.ts",
           "storefront-agent.test.ts",
@@ -207,6 +217,6 @@ cpSync(
 cpSync(join(import.meta.dirname, "checkout-readme.md"), join(checkoutOutput, "README.md"));
 writeFileSync(
   join(checkoutOutput, "package.json"),
-  `${JSON.stringify({ ...standalone, dependencies: { ...standalone.dependencies, tancommerce: "0.1.0-alpha.14" } }, null, 2)}\n`,
+  `${JSON.stringify({ ...standalone, dependencies: { ...standalone.dependencies, tancommerce: "0.1.0-alpha.15" } }, null, 2)}\n`,
 );
 writeFileSync(join(checkoutOutput, "pnpm-workspace.yaml"), workspace);

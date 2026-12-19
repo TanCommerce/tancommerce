@@ -12,6 +12,12 @@ export {
 export { tancommerceCollections } from "./collections/index.ts";
 
 export {
+  digitalDownloadFileSchema,
+  digitalDownloadFilesSchema,
+  MAX_DIGITAL_DOWNLOAD_FILES,
+} from "./download-settings.ts";
+
+export {
   privateCommerceAccess,
   publicCatalogAccess,
   staffOnlyAccess,

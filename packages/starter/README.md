@@ -102,13 +102,13 @@ the file through the TanStack CMS media adapter, and consumes a use only after p
 available. Missing files and unauthorized or expired grants return the same not-found response.
 Storage errors and a media adapter that exposes a public URL fail closed with a service error.
 Concurrent requests compete for the same remaining use, so only one can consume a limited grant.
-Configure the CMS media adapter to use private storage, and use extensionless opaque asset keys in
-the `download-...` format. The starter does not provide a private upload or file-management screen,
-range requests, or resumable transfers. It buffers a complete file in memory, so hosts with large
-files need a streaming storage adapter and route. Marketplace downloads and access after partial
-refunds remain unsupported. Local route tests cover owner isolation, missing storage, public URL rejection,
-CMS public-media denial, safe response headers, and concurrent use limits. A representative
-production host, a released core artifact, and a published starter have not been verified.
+Authorized staff can upload private files from the CMS product and variant editors. Uploads use the
+host's CMS media adapter, save opaque asset IDs in the normal CMS draft, and fail closed when the
+adapter would expose a public URL. Removing a file from a product does not delete stored bytes, so
+existing order grants can continue to use them. Marketplace downloads and access after partial
+refunds remain unsupported. The delivery route buffers complete files and does not support ranges
+or resumable transfers. A representative production host, a released core artifact, and a
+published starter have not been verified.
 
 To configure the shared mail adapter for guest recovery and customer order notes, pass it during
 CMS initialization from a server-only module:
