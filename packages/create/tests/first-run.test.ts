@@ -30,6 +30,9 @@ it("keeps demo hosting tools out of generated starter dependencies", () => {
     expect(readFileSync(join(root, "template-checkout/vite.config.ts"), "utf8")).toContain(
       'renderers: "../cms.renderers.tsx"',
     );
+    const checkoutReadme = readFileSync(join(root, "template-checkout/README.md"), "utf8");
+    expect(checkoutReadme).toContain("Merchant inventory alerts");
+    expect(checkoutReadme).toContain("controls the email alert only");
     for (const template of ["template", "template-checkout"]) {
       const manifest: { devDependencies: Record<string, string> } = JSON.parse(
         readFileSync(join(root, template, "package.json"), "utf8"),

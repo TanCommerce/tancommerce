@@ -5,6 +5,7 @@ import { setMailAdapter } from "../src/mail.ts";
 import type { MailMessage } from "../src/mail.ts";
 import { processDueStockAlerts, stockAlertSettingsOps } from "../src/stock-alert.ts";
 import {
+  parseStockAlertSettingsJson,
   STORE_STOCK_ALERT_SETTING_ID,
   STORE_STOCK_ALERT_SETTING_KEY,
 } from "../src/stock-alert-schema.ts";
@@ -19,13 +20,15 @@ afterEach(() => {
 async function saveSettings(input: {
   enabled: boolean;
   lowStockThreshold: number;
+  noStockEnabled?: boolean;
+  outOfStockThreshold?: number;
   recipients: Array<string>;
   expectedRevision: number;
 }) {
   return op("tancommerceSaveStockAlertSettings", {
     token: staff,
     method: "POST",
-    input,
+    input: { noStockEnabled: false, outOfStockThreshold: 0, ...input },
   });
 }
 
@@ -44,6 +47,8 @@ it("saves private merchant settings with authorization, validation and revision 
     result: {
       enabled: false,
       lowStockThreshold: 2,
+      noStockEnabled: false,
+      outOfStockThreshold: 0,
       recipients: [],
       revision: 0,
       mailConfigured: false,
@@ -61,6 +66,8 @@ it("saves private merchant settings with authorization, validation and revision 
     result: {
       enabled: true,
       lowStockThreshold: 4,
+      noStockEnabled: false,
+      outOfStockThreshold: 0,
       recipients: ["merchant@example.test"],
       revision: 1,
     },
@@ -73,6 +80,8 @@ it("saves private merchant settings with authorization, validation and revision 
     valueJson: JSON.stringify({
       enabled: true,
       lowStockThreshold: 4,
+      noStockEnabled: false,
+      outOfStockThreshold: 0,
       recipients: ["merchant@example.test"],
     }),
     published: false,
@@ -80,6 +89,15 @@ it("saves private merchant settings with authorization, validation and revision 
   expect(
     (await listAs(publicContext(), { collection: storeSettingsCollection.name })).items,
   ).toHaveLength(0);
+  expect(
+    parseStockAlertSettingsJson(
+      JSON.stringify({
+        enabled: true,
+        lowStockThreshold: 4,
+        recipients: ["merchant@example.test"],
+      }),
+    ),
+  ).toMatchObject({ noStockEnabled: false, outOfStockThreshold: 0 });
 
   expect((await op("tancommerceGetStockAlertSettings")).status).toBe(403);
   expect((await op("tancommerceGetStockAlertSettings", { token: viewer })).status).toBe(403);
@@ -101,6 +119,13 @@ it("saves private merchant settings with authorization, validation and revision 
       enabled: true,
       lowStockThreshold: 4,
       recipients: ["merchant@example.test", "MERCHANT@example.test"],
+    },
+    {
+      enabled: false,
+      lowStockThreshold: 4,
+      noStockEnabled: true,
+      outOfStockThreshold: -1,
+      recipients: ["merchant@example.test"],
     },
   ]) {
     const response = await saveSettings({ ...invalid, expectedRevision: 1 });
@@ -207,6 +232,76 @@ it("keeps alerts queued without a mail adapter and retries failures with the sam
   expect(sent).toHaveLength(2);
   expect(sent[0]?.idempotencyKey).toBe(sent[1]?.idempotencyKey);
   expect((await alertRecords()).items[0]?.doc.status).toBe("sent");
+});
+
+it("queues separate no-stock and low-stock notices at their configured thresholds", async () => {
+  const sent: Array<MailMessage> = [];
+  setMailAdapter({
+    send: async (message) => {
+      sent.push(message);
+      return { id: `mail-${sent.length}` };
+    },
+  });
+  await writeVariant("thresholded");
+  await saveSettings({
+    enabled: true,
+    lowStockThreshold: 3,
+    noStockEnabled: true,
+    outOfStockThreshold: 2,
+    recipients: ["merchant@example.test"],
+    expectedRevision: 0,
+  });
+
+  await writeVariant("thresholded", { inventory: 2 });
+  await runEventDispatch();
+  expect((await alertRecords()).items).toHaveLength(1);
+  expect((await alertRecords()).items[0]?.doc).toMatchObject({
+    kind: "no_stock",
+    inventory: 2,
+    threshold: 2,
+  });
+
+  const now = Date.now() + 1;
+  expect(await processDueStockAlerts(now)).toMatchObject({ sent: 1 });
+  expect(sent[0]).toMatchObject({
+    subject: "Out-of-stock threshold reached: Mug",
+    text: expect.stringContaining("configured out-of-stock threshold of 2"),
+  });
+
+  await writeVariant("thresholded", { inventory: 1 });
+  await runEventDispatch();
+  expect((await alertRecords()).items).toHaveLength(1);
+
+  await writeVariant("thresholded", { inventory: 5 });
+  await runEventDispatch();
+  await writeVariant("thresholded", { inventory: 3 });
+  await runEventDispatch();
+  const alerts = (await alertRecords()).items;
+  expect(alerts).toHaveLength(2);
+  expect(alerts.map((record) => record.doc)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ kind: "low_stock", inventory: 3, threshold: 3 }),
+      expect.objectContaining({ kind: "no_stock", inventory: 2, threshold: 2 }),
+    ]),
+  );
+  expect(await processDueStockAlerts(Date.now() + 1)).toMatchObject({ sent: 1 });
+  expect(sent[1]).toMatchObject({ subject: "Low stock: Mug" });
+});
+
+it("supports the zero out-of-stock threshold while keeping notices opt-in", async () => {
+  await saveSettings({
+    enabled: false,
+    lowStockThreshold: 2,
+    noStockEnabled: true,
+    recipients: ["merchant@example.test"],
+    expectedRevision: 0,
+  });
+
+  await writeVariant("sand", { inventory: 0 });
+  await runEventDispatch();
+  expect((await alertRecords()).items).toMatchObject([
+    { doc: { kind: "no_stock", inventory: 0, threshold: 0 } },
+  ]);
 });
 
 it("marks an alert failed after ten rejected adapter attempts", async () => {

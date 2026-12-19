@@ -13,6 +13,8 @@ import "../admin-commerce.css";
 const settingsSchema = z.object({
   enabled: z.boolean(),
   lowStockThreshold: z.number().int().positive().safe(),
+  noStockEnabled: z.boolean(),
+  outOfStockThreshold: z.number().int().nonnegative().safe(),
   recipients: z.array(z.email().max(254)).max(10),
   revision: z.number().int().nonnegative(),
   mailConfigured: z.boolean(),
@@ -40,6 +42,8 @@ function StockAlertSettings() {
   const { session } = Route.useRouteContext();
   const [enabled, setEnabled] = useState(current?.enabled ?? false);
   const [lowStockThreshold, setLowStockThreshold] = useState(current?.lowStockThreshold ?? 2);
+  const [noStockEnabled, setNoStockEnabled] = useState(current?.noStockEnabled ?? false);
+  const [outOfStockThreshold, setOutOfStockThreshold] = useState(current?.outOfStockThreshold ?? 0);
   const [recipients, setRecipients] = useState(current?.recipients.join(", ") ?? "");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -66,6 +70,8 @@ function StockAlertSettings() {
         {
           enabled,
           lowStockThreshold,
+          noStockEnabled,
+          outOfStockThreshold,
           recipients: normalizedRecipients,
           expectedRevision: current.revision,
         },
@@ -88,8 +94,8 @@ function StockAlertSettings() {
       {current ? (
         <>
           <p>
-            Send a private merchant email when tracked inventory crosses into the low-stock range.
-            The alert is queued and retried through the host mail adapter.
+            Send private merchant emails when tracked inventory crosses the configured low-stock or
+            out-of-stock threshold. Alerts are queued and retried through the host mail adapter.
           </p>
           {!current.mailConfigured ? (
             <p role="status">
@@ -107,6 +113,16 @@ function StockAlertSettings() {
               />
               Enable low-stock email alerts
             </label>
+            <label className="cms-commerce-check" htmlFor="stock-alerts-no-stock-enabled">
+              <input
+                id="stock-alerts-no-stock-enabled"
+                type="checkbox"
+                checked={noStockEnabled}
+                disabled={!canManage || busy}
+                onChange={(event) => setNoStockEnabled(event.currentTarget.checked)}
+              />
+              Enable out-of-stock email alerts
+            </label>
             <label className="grid gap-2 text-sm font-medium" htmlFor="stock-alert-threshold">
               Low-stock threshold
               <input
@@ -119,6 +135,26 @@ function StockAlertSettings() {
                 onChange={(event) => setLowStockThreshold(Number(event.currentTarget.value))}
                 className="min-h-10 w-32 rounded-md border border-input bg-background px-3 py-2 text-foreground"
               />
+            </label>
+            <label
+              className="grid gap-2 text-sm font-medium"
+              htmlFor="stock-alert-out-of-stock-threshold"
+            >
+              Out-of-stock threshold
+              <input
+                id="stock-alert-out-of-stock-threshold"
+                type="number"
+                min={0}
+                step={1}
+                value={outOfStockThreshold}
+                disabled={!canManage || busy}
+                onChange={(event) => setOutOfStockThreshold(Number(event.currentTarget.value))}
+                className="min-h-10 w-32 rounded-md border border-input bg-background px-3 py-2 text-foreground"
+              />
+              <span>
+                This threshold controls the merchant email alert. Storefront availability continues
+                to follow tracked quantity and the variant’s stock status.
+              </span>
             </label>
             <label className="grid gap-2 text-sm font-medium" htmlFor="stock-alert-recipients">
               Merchant email recipients

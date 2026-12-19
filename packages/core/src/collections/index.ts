@@ -1417,7 +1417,7 @@ export const storeSettingsCollection = defineCollection({
           return "Choose a valid stock visibility and display policy.";
         }
         if (doc.key === "stock_alerts" && !parseStockAlertSettingsJson(value)) {
-          return "Choose valid merchant low-stock alert settings.";
+          return "Choose valid merchant inventory alert settings.";
         }
         if (
           doc.key === "tax_calculation_based_on" &&
@@ -2295,7 +2295,7 @@ export const productReviewRequestCollection = defineCollection({
   ],
 });
 
-/** Private durable delivery queue for merchant low-stock notices. */
+/** Private durable delivery queue for merchant inventory notices. */
 export const stockAlertDeliveryCollection = defineCollection({
   name: "stock_alert_delivery",
   label: "Stock Alert Deliveries",
@@ -2334,6 +2334,13 @@ export const stockAlertDeliveryCollection = defineCollection({
       access: privateReviewRequestFieldAccess,
     },
     { name: "sku", label: "SKU", type: "text", access: privateReviewRequestFieldAccess },
+    {
+      name: "kind",
+      label: "Alert Kind",
+      type: "select",
+      options: ["low_stock", "no_stock"],
+      access: privateReviewRequestFieldAccess,
+    },
     {
       name: "inventory",
       label: "Inventory",
