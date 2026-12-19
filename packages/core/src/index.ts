@@ -35,6 +35,7 @@ import {
   marketplaceSellerCollection,
   marketplaceAuditCollection,
   marketplaceAuditHoldCollection,
+  productStockNotificationCollection,
 } from "./collections/index.ts";
 import type { GuestOrderRecoveryOptions, TanCommerceOptions } from "./types.ts";
 import {
@@ -84,6 +85,14 @@ export function tancommerce(options: TanCommerceOptions = {}) {
   if (hasCart !== Boolean(options.resolveCartOwner)) {
     throw new Error(
       "Enable cart in the TanCommerce definition and provide resolveCartOwner together.",
+    );
+  }
+  if (
+    options.stockNotifications &&
+    (!hasCart || !marketplacePolicyCollections.has(productStockNotificationCollection.name))
+  ) {
+    throw new Error(
+      "Stock notifications require a cart-enabled TanCommerce definition with the private notification collection.",
     );
   }
   if (
@@ -140,6 +149,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         authorizeGlobalMarketplaceRecovery: options.authorizeGlobalMarketplaceRecovery,
         guestOrderRecovery: options.guestOrderRecovery,
         reviewRequests: options.reviewRequests,
+        stockNotifications: options.stockNotifications,
         validationExtensions: options.validationExtensions,
         marketplace: options.marketplace,
         marketplaceAudit: options.marketplaceAudit,
@@ -587,6 +597,7 @@ export type {
   OfflinePaymentStaffAuthorizationInput,
   OfflinePaymentsConfig,
   PaymentStatus,
+  ProductStockNotificationOptions,
   ProductType,
   ProductTaxStatus,
   ResolveCartOwner,

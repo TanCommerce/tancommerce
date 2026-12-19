@@ -45,6 +45,10 @@ With a workspace core that supports grouped products, staff can choose **Grouped
 
 With a workspace core that supports catalog visibility, staff can choose Shop and search, Shop only, Search only, or Direct link only in the native product collection editor. Shop browsing and non-empty search use the corresponding published modes. A hidden published product remains available by direct product URL, while an unpublished product remains inaccessible. Password-protected and private WordPress product visibility are not supported.
 
+### Stock notifications
+
+Out-of-stock variant pages show the stock-alert form when the host configures both `mailAdapter` and `stockNotifications.admit` on `createStorefrontCms`. The admission callback is host-owned and should apply durable abuse limits using the request and store/variant scope. TanCommerce passes it a digest of the normalized email rather than the address. A sign-up email contains separate confirmation and unsubscribe actions. The action page waits for a shopper button press, avoiding changes caused by automated email-link scanners. Use the workspace core's [stock-notification runtime configuration](../core/README.md#back-in-stock-notifications) as the source of current behavior and unsupported cases. The starter does not include the WooCommerce notification dashboard, CSV export, threshold or per-product settings, or tenant-specific product catalogs.
+
 ## Staff access and recovery
 
 The starter uses local demo staff auth in development. Provide real staff authentication before hosting it for editors. CMS admins can open **Checkout recovery** in the admin to review recorded payment events and retry failed settlement or stock allocation.

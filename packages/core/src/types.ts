@@ -519,6 +519,18 @@ export type ProductReviewRequestOptions = {
   urlForToken: (token: string, storeId: string) => string;
 };
 
+/** Host-owned URLs and admission control for public shopper stock-notification requests. */
+export type ProductStockNotificationOptions = {
+  urlForToken: (token: string, storeId: string, action: "confirm" | "unsubscribe") => string;
+  /** Apply host-specific abuse and rate limits without receiving the raw email address. */
+  admit: (input: {
+    request: Request;
+    storeId: string;
+    variantId: string;
+    emailDigest: string;
+  }) => boolean | Promise<boolean>;
+};
+
 export type CheckoutQuote = {
   /** Identifies the cart revision and catalog prices the shopper saw. */
   version: string;
@@ -654,4 +666,5 @@ export type TanCommerceOptions = {
   stripeCheckout?: StripeCheckoutOptions;
   guestOrderRecovery?: GuestOrderRecoveryOptions;
   reviewRequests?: ProductReviewRequestOptions;
+  stockNotifications?: ProductStockNotificationOptions;
 };
