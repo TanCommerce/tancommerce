@@ -1254,7 +1254,10 @@ it("uses the accepted payable amount and recovers the same Stripe Session after 
   expect(first.form.get("adaptive_pricing[enabled]")).toBe("false");
   const persisted = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
   expect(persisted?.doc.stripeSessionId).toBe("cs_test_1");
-  expect(persisted?.doc.expiresAt).toBe(Number(first.form.get("expires_at")) * 1000);
+  expect(persisted?.doc.expiresAt).toBe(Date.parse(checkout.expiresAt));
+  expect(persisted?.doc.stripeSessionOptions).toMatchObject({
+    expiresAt: Number(first.form.get("expires_at")) * 1000,
+  });
 
   expect(await (await start(owner, checkout.id)).json()).toEqual(receipt);
   expect(stripe.creates).toHaveLength(2);
@@ -1265,7 +1268,7 @@ it("uses the accepted payable amount and recovers the same Stripe Session after 
   expect(stripe.created.size).toBe(1);
 }, 20_000);
 
-it("keeps one Session for concurrent starts and holds the last unit until that Session expires", async () => {
+it("keeps one Session and holds the last unit until its stock reservation expires", async () => {
   await writeVariant("sand", { inventory: 1 });
   expect((await setItem(owner, "sand", 1)).status).toBe(200);
   expect((await setItem(otherShopper, "sand", 1)).status).toBe(200);
@@ -1280,19 +1283,13 @@ it("keeps one Session for concurrent starts and holds the last unit until that S
   expect(retry.status).toBe(200);
   expect(stripe.created.size).toBe(1);
 
-  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse(checkout.expiresAt));
+  const stockHoldExpiry = Date.parse(checkout.expiresAt);
+  const sessionExpiry = Number(stripe.creates[0].form.get("expires_at")) * 1000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(sessionExpiry);
   try {
     const otherVersion = await getQuoteVersion(otherShopper);
     expect((await confirm(otherShopper, otherVersion, randomUUID())).status).toBe(409);
-    const sessionExpiry = Number(stripe.creates[0].form.get("expires_at")) * 1000;
-    clock.mockReturnValue(sessionExpiry);
-    const calls = stripe.fetchStripe.mock.calls.length;
-    const expired = await start(owner, checkout.id);
-    expect(expired.status).toBe(409);
-    expect(await expired.json()).toMatchObject({
-      error: { details: { reason: "RESERVATION_EXPIRED" } },
-    });
-    expect(stripe.fetchStripe.mock.calls).toHaveLength(calls);
+    clock.mockReturnValue(stockHoldExpiry);
     expect((await confirm(otherShopper, otherVersion, randomUUID())).status).toBe(200);
   } finally {
     clock.mockRestore();
@@ -1837,10 +1834,13 @@ it("records a late payment without taking another shopper's last-unit reservatio
   const original = await confirmShopper(owner);
   const stripe = stripeFixture();
   vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
-  expect((await start(owner, original.id)).status).toBe(200);
-  const [session] = stripe.created.values();
-  const clock = vi.spyOn(Date, "now").mockReturnValue(session.expires_at * 1000);
+  const stockHoldExpiry = Date.parse(original.expiresAt);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(stockHoldExpiry - 10 * 60_000);
   try {
+    expect((await start(owner, original.id)).status).toBe(200);
+    const [session] = stripe.created.values();
+    expect(session.expires_at * 1000).toBeGreaterThan(stockHoldExpiry);
+    clock.mockReturnValue(stockHoldExpiry);
     const other = await confirmShopper(otherShopper);
     stripe.capture(session);
     expect((await webhook(checkoutEvent("evt_latepaid", session))).status).toBe(204);

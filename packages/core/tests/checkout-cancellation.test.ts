@@ -139,7 +139,7 @@ it("cancels an unpaid Stripe session after its deadline without affecting a repl
   expect((await start(owner, checkout.id)).status).toBe(200);
   const [session] = stripe.created.values();
   session.status = "expired";
-  const time = vi.spyOn(Date, "now").mockReturnValue(session.expires_at * 1000);
+  const time = vi.spyOn(Date, "now").mockReturnValue(Date.parse(checkout.expiresAt));
   try {
     const replacement = await confirmShopper(otherShopper);
     const response = await op("tancommerceCancelCheckout", {
