@@ -25,7 +25,7 @@ import {
 import { CartAction } from "./cart-actions.tsx";
 import { ProductImage } from "../product-image.tsx";
 import { SalePrice } from "../sale-price.tsx";
-import { CheckoutTaxRows } from "../tax-display.tsx";
+import { CheckoutFeeRows, CheckoutTaxRows } from "../tax-display.tsx";
 import { navigateTo } from "../storefront-navigation.ts";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "../components/ui/field.tsx";
 import { Input } from "../components/ui/input.tsx";
@@ -35,6 +35,16 @@ const amount = z.int().nonnegative();
 const taxRateAmount = z.object({
   rateId: z.union([z.string(), z.number()]),
   amount,
+});
+const checkoutFee = z.object({
+  id: z.string(),
+  name: z.string(),
+  amount,
+  taxable: z.boolean(),
+  taxClass: z.string().nullable(),
+  taxes: z.array(taxRateAmount),
+  taxAmount: amount,
+  grossAmount: amount,
 });
 const taxBreakdownForDisplay = z.object({
   priceBasis: z.enum(["exclusive", "inclusive"]).optional(),
@@ -100,6 +110,7 @@ const quote = z.object({
     shipping: amount,
     discount: amount,
     tax: amount,
+    fees: z.array(checkoutFee).optional(),
     taxBreakdown: taxBreakdownForDisplay.optional(),
     shippingMethodId: z.string().optional(),
   }),
@@ -336,6 +347,7 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       discount: Number(discountByVariant.get(item.variantId) ?? 0n),
     })),
     shippingAmount: result.adjustments.shipping,
+    ...(result.adjustments.fees ? { fees: result.adjustments.fees } : null),
     ...(savedDestination ? { shippingDestination: savedDestination } : null),
     ...(savedBillingDestination ? { billingDestination: savedBillingDestination } : null),
     ...(result.adjustments.taxBreakdown ? { breakdown: result.adjustments.taxBreakdown } : null),
@@ -1268,6 +1280,12 @@ function Checkout() {
                   </dd>
                 </>
               )}
+              <CheckoutFeeRows
+                currency={review.currency}
+                fees={review.adjustments.fees ?? []}
+                amounts={review.displayFeeAmounts ?? {}}
+                available={!review.taxDisplayUnavailable}
+              />
               <dt>Discount</dt>
               <dd>
                 {review.taxDisplayUnavailable

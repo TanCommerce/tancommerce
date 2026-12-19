@@ -239,10 +239,16 @@ Tax-inclusive catalog prices use the shop's base tax rate. Destination-based inc
 supported only when the selected tax location matches the configured shop tax location. Unknown or
 different locations show entered catalog prices with a warning and pause checkout because core
 does not yet adjust inclusive base prices for another destination's rate.
-Tax-total itemization uses published rate names and includes shipping tax. The literal suffix appears
+Tax-total itemization uses published rate names and includes shipping and fee tax. The literal suffix appears
 after catalog, grouped-product, cart-drawer, product-detail, and checkout item prices. Dynamic price
 tokens are unsupported. These settings use the CMS's native staff-only collection editor. There is
 no separate tax-settings screen.
+
+The checkout page displays nonnegative fee lines supplied by the host's server-side
+`resolveAdjustments` callback. The configured tax display basis determines whether each fee is
+shown before or after its fee tax. Fee labels render as text. The host remains responsible for fee
+eligibility and tax calculation. Marketplace fee allocation and fee-specific partial refunds are
+outside this starter checkout path.
 When the form is enabled and the saved destination matches a shipping zone, the review page lists
 configured flat-rate, local-pickup, and currently eligible free-shipping methods in that zone. The shopper's
 method ID is stored in the private cart,

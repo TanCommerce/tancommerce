@@ -10,7 +10,7 @@ import {
 } from "tancommerce";
 import type { PublishedProductTaxProfile } from "tancommerce";
 import { buildCheckoutTaxPriceDisplay, buildCheckoutTaxDisplayLines } from "./tax-display.tsx";
-import type { CheckoutTaxBreakdownForDisplay } from "./tax-display.tsx";
+import type { CheckoutFeeForDisplay, CheckoutTaxBreakdownForDisplay } from "./tax-display.tsx";
 
 export async function loadStorePriceDisplaySuffix(): Promise<string> {
   return loadCoreStorePriceDisplaySuffix();
@@ -28,6 +28,7 @@ export async function loadCheckoutTaxPresentation(input: {
     discount: number;
   }>;
   shippingAmount: number;
+  fees?: ReadonlyArray<CheckoutFeeForDisplay>;
   shippingDestination?: { country: string; region?: string; postcode?: string; city?: string };
   billingDestination?: { country: string; region?: string; postcode?: string; city?: string };
   breakdown?: CheckoutTaxBreakdownForDisplay;
@@ -38,6 +39,7 @@ export async function loadCheckoutTaxPresentation(input: {
     const ids = [
       ...input.breakdown.lines.flatMap(({ taxes }) => taxes.map(({ rateId }) => rateId)),
       ...input.breakdown.shipping.taxes.map(({ rateId }) => rateId),
+      ...(input.fees ?? []).flatMap((fee) => fee.taxes.map(({ rateId }) => rateId)),
     ];
     try {
       names = await loadPublishedTaxRateDisplayNames(ids);
@@ -72,6 +74,7 @@ export async function loadCheckoutTaxPresentation(input: {
     priceBasis,
     items,
     shippingAmount: input.shippingAmount,
+    ...(input.fees ? { fees: input.fees } : null),
     taxAmount: input.total,
     ...(input.breakdown ? { breakdown: input.breakdown } : null),
   });
@@ -232,10 +235,12 @@ export async function loadCheckoutTaxPresentation(input: {
     displaySubtotal,
     displayDiscount,
     displayShippingAmount: priceDisplay.shippingAmount,
+    displayFeeAmounts: Object.fromEntries(priceDisplay.feeAmounts),
     taxDisplayLines: buildCheckoutTaxDisplayLines({
       total: input.total,
       display: policy.taxTotalDisplay,
       ...(input.breakdown ? { breakdown: input.breakdown } : null),
+      ...(input.fees ? { fees: input.fees } : null),
       names,
     }),
   };
