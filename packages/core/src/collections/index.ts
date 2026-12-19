@@ -548,6 +548,29 @@ export const productVariantCollection = defineCollection({
       access: variantFieldAccess,
     },
     {
+      name: "backorders",
+      label: "Allow backorders",
+      description:
+        "When tracked stock is insufficient, allow the order and optionally tell shoppers that the item is on backorder.",
+      type: "select",
+      options: [
+        { value: "no", label: "Do not allow" },
+        { value: "notify", label: "Allow, but notify shopper" },
+        { value: "allow", label: "Allow" },
+      ],
+      defaultValue: "no",
+      showWhen: { field: "trackInventory", equals: true },
+      access: variantFieldAccess,
+      validate(value, { doc }) {
+        if (value !== "no" && value !== "notify" && value !== "allow") {
+          return "Choose whether tracked stock can be backordered.";
+        }
+        if (doc.trackInventory === false && value !== "no") {
+          return "Backorders are available only when inventory is tracked.";
+        }
+      },
+    },
+    {
       name: "stockStatus",
       label: "Stock status when inventory is not tracked",
       description:
@@ -1619,6 +1642,12 @@ export const checkoutAttemptCollection = defineCollection({
     { name: "couponUserKey", label: "Private Coupon Shopper Key", type: "text", index: true },
     { name: "variantIds", label: "Reserved Variants", type: "json", required: true },
     { name: "quote", label: "Confirmed Quote", type: "json", required: true },
+    {
+      name: "stockReservations",
+      label: "Private Stock Reservation Allocation",
+      type: "json",
+      access: { read: [], write: [] },
+    },
     { name: "marketplaceAllocation", label: "Private Marketplace Allocation", type: "json" },
     { name: "marketplaceRouting", label: "Private Marketplace Routing", type: "json" },
     { name: "marketplaceEnabled", label: "Marketplace Checkout", type: "boolean" },

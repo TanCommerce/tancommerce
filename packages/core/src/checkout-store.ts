@@ -46,6 +46,19 @@ const reservationSchema = z.object({
     .enum(["pending", "paid", "failed", "expired", "no_payment_required"])
     .default("pending"),
   reservationState: z.enum(["held", "released", "consumed"]).default("held"),
+  stockReservations: z.preprocess(
+    (value) => (emptyJsonObject(value) ? undefined : value),
+    z
+      .array(
+        z.object({
+          variantId: z.string().min(1),
+          reservedQuantity: z.int().nonnegative().safe(),
+          backorderedQuantity: z.int().nonnegative().safe(),
+          backorders: z.enum(["no", "notify", "allow"]),
+        }),
+      )
+      .optional(),
+  ),
   shopperKind: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.enum(["guest", "account"]).optional(),
@@ -99,7 +112,58 @@ export function readReservation(doc: unknown) {
   if (!record.success) {
     throw new CmsError("The stock reservation could not be read.", "INTERNAL");
   }
+  if (record.data.stockReservations) {
+    const quoteQuantities = new Map<string, number>();
+    for (const item of record.data.quote.items) {
+      quoteQuantities.set(
+        item.variantId,
+        (quoteQuantities.get(item.variantId) ?? 0) + item.quantity,
+      );
+    }
+    const seen = new Set<string>();
+    for (const item of record.data.stockReservations) {
+      const quoteQuantity = quoteQuantities.get(item.variantId);
+      if (
+        seen.has(item.variantId) ||
+        quoteQuantity === undefined ||
+        item.reservedQuantity + item.backorderedQuantity !== quoteQuantity ||
+        (item.backorderedQuantity > 0 && item.backorders === "no")
+      ) {
+        throw new CmsError("The stock reservation could not be read.", "INTERNAL");
+      }
+      seen.add(item.variantId);
+    }
+    if (seen.size !== quoteQuantities.size) {
+      throw new CmsError("The stock reservation could not be read.", "INTERNAL");
+    }
+  }
   return record.data;
+}
+
+export function readStockReservations(reservation: ReturnType<typeof readReservation>) {
+  if (reservation.stockReservations) {
+    return reservation.stockReservations;
+  }
+  const totals = new Map<string, number>();
+  for (const item of reservation.quote.items) {
+    totals.set(item.variantId, (totals.get(item.variantId) ?? 0) + item.quantity);
+  }
+  return [...totals].map(([variantId, reservedQuantity]) => ({
+    variantId,
+    reservedQuantity,
+    backorderedQuantity: 0,
+    backorders: "no" as const,
+  }));
+}
+
+export function addBackorderedQuantities<T extends { variantId: string }>(
+  items: ReadonlyArray<T>,
+  quantities: ReadonlyMap<string, number>,
+) {
+  return items.map((item) => {
+    const backorderedQuantity = quantities.get(item.variantId) ?? 0;
+    return backorderedQuantity > 0 ? { ...item, backorderedQuantity } : { ...item };
+  });
 }
 
 function confirmation(
@@ -265,10 +329,12 @@ export async function confirmCheckout(
       await extension.lockForCheckout?.(tx);
     }
     await pricing.marketplace?.lockForCheckout(tx);
-    const { quote, inventory, marketplaceAllocation } = await priceCheckoutCart(name, owner, cart, {
-      ...pricing,
-      transaction: tx,
-    });
+    const { quote, inventory, backorders, marketplaceAllocation } = await priceCheckoutCart(
+      name,
+      owner,
+      cart,
+      { ...pricing, transaction: tx },
+    );
     if (quote.version !== quoteVersion) {
       throw new CmsError("Your cart or its prices changed. Review the current quote.", "CONFLICT", {
         reason: "QUOTE_CHANGED",
@@ -298,28 +364,45 @@ export async function confirmCheckout(
           reason: "CART_ALREADY_RESERVED",
         });
       }
-      for (const { variantId, quantity } of reservation.quote.items) {
+      for (const { variantId, reservedQuantity } of readStockReservations(reservation)) {
         const available = inventory.get(variantId);
         if (available !== undefined && available !== null) {
-          inventory.set(variantId, Math.max(0, available - quantity));
+          inventory.set(variantId, Math.max(0, available - reservedQuantity));
         }
       }
     }
+    const requestedQuantities = new Map<string, number>();
     for (const { variantId, quantity } of quote.items) {
+      requestedQuantities.set(variantId, (requestedQuantities.get(variantId) ?? 0) + quantity);
+    }
+    const stockReservations = [...requestedQuantities].map(([variantId, quantity]) => {
       const available = inventory.get(variantId);
       if (available === null) {
-        continue;
+        return {
+          variantId,
+          reservedQuantity: quantity,
+          backorderedQuantity: 0,
+          backorders: backorders.get(variantId) ?? "no",
+        };
       }
       if (available === undefined) {
         throw new CmsError("Stock could not be read.", "INTERNAL");
       }
-      if (available < quantity) {
+      const policy = backorders.get(variantId) ?? "no";
+      if (available < quantity && policy === "no") {
         throw new CmsError("Some items are already reserved. Review your cart.", "CONFLICT", {
           reason: "STOCK_UNAVAILABLE",
         });
       }
-      inventory.set(variantId, available - quantity);
-    }
+      const reservedQuantity = Math.min(available, quantity);
+      inventory.set(variantId, available - reservedQuantity);
+      return {
+        variantId,
+        reservedQuantity,
+        backorderedQuantity: quantity - reservedQuantity,
+        backorders: policy,
+      };
+    });
 
     const { holdStockMinutes } = await loadStoreStockHoldSettings(tx);
     const expiresAt = now + holdStockMinutes * minute;
@@ -341,6 +424,13 @@ export async function confirmCheckout(
         { reason: "MARKETPLACE_ZERO_TOTAL_UNSUPPORTED" },
       );
     }
+    if (marketplaceAllocation && stockReservations.some((item) => item.backorderedQuantity > 0)) {
+      throw new CmsError(
+        "Marketplace checkout does not support backordered items yet. Remove them or use a single-store checkout.",
+        "CONFLICT",
+        { reason: "MARKETPLACE_BACKORDERS_UNSUPPORTED" },
+      );
+    }
 
     const noPaymentRequired = quote.payableAmount === 0;
     const attempt = {
@@ -349,6 +439,7 @@ export async function confirmCheckout(
       expiresAt,
       variantIds,
       quote,
+      stockReservations,
       ...(noPaymentRequired
         ? {
             paymentStatus: "no_payment_required",
@@ -364,13 +455,10 @@ export async function confirmCheckout(
         : null),
     };
     if (noPaymentRequired) {
-      const quantities = new Map<string, number>();
-      for (const item of quote.items) {
-        quantities.set(item.variantId, (quantities.get(item.variantId) ?? 0) + item.quantity);
-      }
       const inventoryChanges = [];
       for (const row of variants) {
-        const quantity = quantities.get(row.id) ?? 0;
+        const reservation = stockReservations.find((item) => item.variantId === row.id);
+        const quantity = reservation?.reservedQuantity ?? 0;
         if (quantity === 0 || inventory.get(row.id) === null) {
           continue;
         }
@@ -427,7 +515,10 @@ export async function confirmCheckout(
           orderNumber: id,
           amount: 0,
           currency: quote.currency,
-          items: quote.items,
+          items: addBackorderedQuantities(
+            quote.items,
+            new Map(stockReservations.map((item) => [item.variantId, item.backorderedQuantity])),
+          ),
           pricingSnapshot: {
             currency: quote.currency,
             subtotal: quote.subtotal,

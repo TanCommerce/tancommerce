@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { commitDocument, getAs } from "@tanstack/cms-core/server";
+import { commitDocument, getAs, listAs } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
 import { getCheckoutQuote } from "../src/checkout-quote.ts";
 import { confirmCheckout } from "../src/checkout-store.ts";
@@ -14,6 +14,7 @@ import {
   setItem,
   start,
   stripeFixture,
+  writeVariant,
 } from "./checkout-fixture.ts";
 
 it("binds the server-resolved marketplace to the quote and private allocation", async () => {
@@ -82,6 +83,32 @@ it("returns an explicit unsupported outcome for zero-total marketplace confirmat
   await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow(
     "Zero-total marketplace checkout is not supported yet",
   );
+}, 20_000);
+
+it("returns an explicit unsupported outcome for marketplace backorders", async () => {
+  await writeVariant("sand", { inventory: 0, backorders: "notify" });
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  const pricing = {
+    request: new Request(origin),
+    marketplace: {
+      lockForCheckout: async () => {},
+      resolve: async () => ({
+        marketplaceId: "market-a",
+        policyRevision: "v1",
+        defaultCommissionBps: 1000,
+        feeBearer: "platform" as const,
+        routing: "payment" as const,
+        lines: [{ variantId: "sand", sellerId: "seller-a" }],
+        discounts: [],
+      }),
+    },
+  };
+  const quote = await getCheckoutQuote("tancommerce", "shopper:first", pricing);
+
+  await expect(
+    confirmCheckout("tancommerce", "shopper:first", quote.version, randomUUID(), pricing),
+  ).rejects.toThrow("Marketplace checkout does not support backordered items yet");
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
 }, 20_000);
 
 it("rejects inclusive-price marketplace checkout before resolving seller allocation", async () => {

@@ -286,6 +286,46 @@ it("creates one unpaid bank-transfer order from the confirmed server quote", asy
   expect(providerInitialize).not.toHaveBeenCalled();
 });
 
+it("creates an offline order with an explicit managed-stock backorder quantity", async () => {
+  offlineStaffAuthorization.mockResolvedValue(true);
+  await saveSettings("bank_transfer", {
+    enabled: true,
+    title: "Bank transfer",
+    description: "Transfer the full amount",
+    instructions: "Use the order number as your reference.",
+    bankAccounts: [
+      { accountName: "Store", accountNumber: "server-account", bankName: "Fixture Bank" },
+    ],
+    allowedShippingMethodIds: [],
+  });
+  await writeVariant("offline-variant", { inventory: 0, backorders: "notify" });
+  expect((await setItem(owner, "offline-variant", 2)).status).toBe(200);
+  const checkout = await confirmShopper(owner);
+
+  const created = await operation("tancommerceCreateOfflineOrder", {
+    token: owner,
+    method: "POST",
+    input: { checkoutId: checkout.id, method: "bank_transfer" },
+  });
+  expect(created.status).toBe(200);
+  expect(
+    await getAs(systemContext("inspect offline backorder order"), {
+      collection: "order",
+      id: checkout.id,
+    }),
+  ).toMatchObject({
+    doc: { items: [{ variantId: "offline-variant", quantity: 2, backorderedQuantity: 2 }] },
+  });
+  expect(
+    (
+      await getAs(systemContext("inspect offline backorder inventory"), {
+        collection: "product_variant",
+        id: "offline-variant",
+      })
+    )?.doc.inventory,
+  ).toBe(0);
+});
+
 it("rejects zero-total and marketplace offline-order creation without stock effects", async () => {
   offlineStaffAuthorization.mockResolvedValue(true);
   await saveSettings("bank_transfer", {

@@ -60,6 +60,7 @@ const orderDetail = orderSummary.extend({
     z.object({
       variantId: z.string(),
       quantity: z.int().positive(),
+      backorderedQuantity: z.int().positive().optional(),
       unitAmount: z.int().nonnegative(),
     }),
   ),
@@ -437,6 +438,9 @@ function AdminOrders() {
                   <li key={`${item.variantId}-${index}`}>
                     {item.variantId}: {item.quantity} ×{" "}
                     {formatMoney({ amount: item.unitAmount, currency: result.detail.currency })}
+                    {item.backorderedQuantity
+                      ? ` · ${item.backorderedQuantity} on backorder`
+                      : null}
                   </li>
                 ))}
               </ul>
