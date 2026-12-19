@@ -16,6 +16,7 @@ import {
   productCollection,
   productVariantCollection,
 } from "./collections/index.ts";
+import { loadStoreStockAlertSettings } from "./stock-alert-settings.ts";
 import type { Cart, CartItem, CheckoutDestination, ProductTaxStatus } from "./types.ts";
 
 const context = systemContext("access the cart of a verified TanCommerce shopper");
@@ -174,6 +175,7 @@ function cartView(
 export async function loadCatalogSelection(
   variantId: string,
   quantity: number,
+  options: { outOfStockThreshold?: number } = {},
 ): Promise<{
   item: CartItem;
   /** Server-derived sale eligibility, kept out of persisted and public cart shapes. */
@@ -201,8 +203,15 @@ export async function loadCatalogSelection(
       populate: false,
     },
   );
-  const timeZone = record?.doc.salePriceEnabled === true ? await loadStoreTimeZone() : "UTC";
-  const variant = record && parseCatalogVariant(record, { timeZone });
+  const [timeZone, stockSettings] = await Promise.all([
+    record?.doc.salePriceEnabled === true ? loadStoreTimeZone() : "UTC",
+    options.outOfStockThreshold === undefined && record
+      ? loadStoreStockAlertSettings()
+      : Promise.resolve(undefined),
+  ]);
+  const outOfStockThreshold =
+    options.outOfStockThreshold ?? stockSettings?.outOfStockThreshold ?? 0;
+  const variant = record && parseCatalogVariant(record, { timeZone, outOfStockThreshold });
   const product = variant
     ? await getAs(productContext, {
         collection: productCollection.name,

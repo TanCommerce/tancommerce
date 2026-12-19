@@ -18,6 +18,7 @@ import {
   loadStoreProductReviewSettings,
   productReviewsEnabledFromDocument,
 } from "./review-settings.ts";
+import { loadStoreStockAlertSettings } from "./stock-alert-settings.ts";
 
 export interface CatalogVariant {
   id: string;
@@ -386,7 +387,10 @@ async function readCatalogSelection(
       return { catalog: [], menuOrderByProductId: new Map() };
     }
   }
-  const stockSettings = await loadStoreStockDisplaySettings();
+  const [stockSettings, stockAlertSettings] = await Promise.all([
+    loadStoreStockDisplaySettings(),
+    loadStoreStockAlertSettings(),
+  ]);
   const selectedProduct = productId
     ? await getAs(publicContext(), {
         collection: productCollection.name,
@@ -461,7 +465,11 @@ async function readCatalogSelection(
   const now = Date.now();
   const variantsByProduct = new Map<string, Array<CatalogVariant>>();
   for (const row of variants) {
-    const parsed = parseCatalogVariant(row, { now, timeZone });
+    const parsed = parseCatalogVariant(row, {
+      now,
+      timeZone,
+      outOfStockThreshold: stockAlertSettings.outOfStockThreshold,
+    });
     if (!parsed) {
       continue;
     }

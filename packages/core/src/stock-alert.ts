@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { CmsError, defineEventHandler, defineOp } from "@tanstack/cms-core";
 import type { CmsEventEnvelope, CmsOpContext, EventHandlerDefinition } from "@tanstack/cms-core";
 import { commitDocument, getStorage, systemContext } from "@tanstack/cms-core/server";
-import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import {
   productCollection,
@@ -13,14 +12,15 @@ import {
 import { getCheckoutStorage } from "./checkout-store.ts";
 import { getMailAdapter, noopMailAdapter, sendMail } from "./mail.ts";
 import {
-  defaultStockAlertSettings,
-  parseStockAlertSettingsJson,
+  loadStoreStockAlertSettings,
+  storeStockAlertSettingsFromRecord,
+} from "./stock-alert-settings.ts";
+import {
   stockAlertSettingsSchema,
   STORE_STOCK_ALERT_SETTING_ID,
   STORE_STOCK_ALERT_SETTING_KEY,
 } from "./stock-alert-schema.ts";
 
-type StoreStockAlertRecord = Pick<IndexedDocumentRecord, "doc" | "deletedAt"> | null;
 type AlertStatus = "queued" | "sending" | "sent" | "failed";
 const maxAlertsPerRun = 25;
 
@@ -45,55 +45,6 @@ const alertSchema = z.object({
   sentAt: z.number().int().nonnegative().optional(),
   published: z.literal(false),
 });
-
-function invalidSettings() {
-  return new CmsError("Store stock alert settings are invalid.", "CONFLICT", {
-    reason: "STORE_STOCK_ALERT_SETTINGS_INVALID",
-  });
-}
-
-function unavailableSettings() {
-  return new CmsError("Store stock alert settings are unavailable.", "INTERNAL", {
-    reason: "STORE_STOCK_ALERT_SETTINGS_UNAVAILABLE",
-  });
-}
-
-export function storeStockAlertSettingsFromRecord(record: StoreStockAlertRecord) {
-  if (!record || record.deletedAt) {
-    return { ...defaultStockAlertSettings, revision: 0 };
-  }
-  const parsed = z.object({ key: z.string(), valueJson: z.unknown() }).safeParse(record.doc);
-  const settings = parseStockAlertSettingsJson(parsed.data?.valueJson);
-  const revision = z.int().nonnegative().safe().safeParse(record.doc._revision);
-  if (
-    !parsed.success ||
-    parsed.data.key !== STORE_STOCK_ALERT_SETTING_KEY ||
-    !settings ||
-    !revision.success
-  ) {
-    throw invalidSettings();
-  }
-  return { ...settings, revision: revision.data };
-}
-
-export async function loadStoreStockAlertSettings(storage?: Pick<StorageOps, "getDocument">) {
-  let source: Pick<StorageOps, "getDocument">;
-  try {
-    source = storage ?? (await getStorage());
-  } catch {
-    throw unavailableSettings();
-  }
-  try {
-    return storeStockAlertSettingsFromRecord(
-      await source.getDocument(storeSettingsCollection.name, STORE_STOCK_ALERT_SETTING_ID),
-    );
-  } catch (error) {
-    if (error instanceof CmsError) {
-      throw error;
-    }
-    throw unavailableSettings();
-  }
-}
 
 async function requireStaff(context: CmsOpContext, action: "read" | "update") {
   const { request, session } = context;
