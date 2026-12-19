@@ -66,6 +66,16 @@ leaves an optional constraint unset. Removing an item is always allowed. Rule
 changes invalidate a reviewed quote. Rules are private to staff and are not
 exposed via the CMS public collection API.
 
+Set `minOrderQuantity` and `maxOrderQuantity` on the single rule set to limit
+the total eligible item count across the cart. The minimum is checked at
+checkout and the maximum is checked when cart changes are reviewed. A product
+rule may set `excludeFromOrderRules: true` to omit that product's quantities
+from the order count. Its product and variant limits still apply. The public
+`tancommerceGetOrderQuantityRule` operation returns only the configured order
+minimum and maximum. Server-side validation remains authoritative. This
+extension currently measures item count, so order-value limits and category
+inclusion or exclusion rules are not supported.
+
 ## Checkout consistency
 
 Checkout confirmation locks the rule set and the singleton collection until

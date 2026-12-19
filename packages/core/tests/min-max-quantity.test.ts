@@ -80,4 +80,36 @@ describe("quantity rules", () => {
       ),
     ).toMatchObject([{ code: "MAX_QUANTITY", productId: "shirt", limit: 4 }]);
   });
+
+  it("enforces order item-count limits while excluding selected products", () => {
+    const rules = [
+      {
+        scope: "product" as const,
+        id: "gift-wrap",
+        max: 5,
+        excludeFromOrderRules: true,
+      },
+    ];
+    const items = [
+      { productId: "shirt", variantId: "red", quantity: 2 },
+      { productId: "shirt", variantId: "blue", quantity: 1 },
+      { productId: "gift-wrap", variantId: "wrap", quantity: 4 },
+    ];
+
+    expect(evaluateQuantityRules(rules, items, "cart", { max: 2 })).toMatchObject([
+      { code: "MAX_QUANTITY", scope: "order", limit: 2 },
+    ]);
+    expect(evaluateQuantityRules(rules, items, "checkout", { min: 3, max: 4 })).toEqual([]);
+    expect(evaluateQuantityRules(rules, items.slice(0, 1), "checkout", { min: 3 })).toMatchObject([
+      { code: "MIN_QUANTITY", scope: "order", limit: 3 },
+    ]);
+    expect(
+      evaluateQuantityRules(
+        [{ ...rules[0], max: 3 }],
+        [{ productId: "gift-wrap", variantId: "wrap", quantity: 6 }],
+        "cart",
+        { max: 3 },
+      ),
+    ).toMatchObject([{ code: "MAX_QUANTITY", scope: "product", productId: "gift-wrap" }]);
+  });
 });

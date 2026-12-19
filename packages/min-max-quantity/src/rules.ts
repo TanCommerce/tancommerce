@@ -5,10 +5,17 @@ export type QuantityRule = {
   max?: number;
   step?: number;
   combineVariations?: boolean;
+  excludeFromOrderRules?: boolean;
+};
+
+export type OrderQuantityRule = {
+  min?: number;
+  max?: number;
 };
 
 export type QuantityIssue = {
   code: "MIN_QUANTITY" | "MAX_QUANTITY" | "QUANTITY_STEP";
+  scope?: "product" | "order";
   productId: string;
   variantId: string;
   limit: number;
@@ -18,12 +25,14 @@ export function evaluateQuantityRules(
   rules: ReadonlyArray<QuantityRule>,
   items: ReadonlyArray<{ productId: string; variantId: string; quantity: number }>,
   stage: "cart" | "checkout",
+  orderRule: OrderQuantityRule = {},
 ): Array<QuantityIssue> {
   const combinedProducts = new Set<string>();
   const issues: Array<QuantityIssue> = [];
   const appendRuleIssues = (rule: QuantityRule, item: (typeof items)[number], quantity: number) => {
     const issue = (code: QuantityIssue["code"], limit: number): QuantityIssue => ({
       code,
+      scope: "product",
       productId: item.productId,
       variantId: item.variantId,
       limit,
@@ -66,6 +75,33 @@ export function evaluateQuantityRules(
       if (individualIssue) {
         issues.push(individualIssue);
       }
+    }
+  }
+
+  const excludedProducts = new Set(
+    rules.flatMap((rule) =>
+      rule.scope === "product" && rule.excludeFromOrderRules ? [rule.id] : [],
+    ),
+  );
+  const includedItems = items.filter((item) => !excludedProducts.has(item.productId));
+  const totalOrderQuantity = includedItems.reduce((total, item) => total + item.quantity, 0);
+  const orderContext = includedItems[0] ?? items[0];
+  if (orderContext) {
+    const orderIssue = (code: QuantityIssue["code"], limit: number): QuantityIssue => ({
+      code,
+      scope: "order",
+      productId: orderContext.productId,
+      variantId: orderContext.variantId,
+      limit,
+    });
+    if (orderRule.max !== undefined && totalOrderQuantity > orderRule.max) {
+      issues.push(orderIssue("MAX_QUANTITY", orderRule.max));
+    } else if (
+      stage === "checkout" &&
+      orderRule.min !== undefined &&
+      totalOrderQuantity < orderRule.min
+    ) {
+      issues.push(orderIssue("MIN_QUANTITY", orderRule.min));
     }
   }
 

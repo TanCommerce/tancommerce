@@ -15,6 +15,20 @@ export const quantityRuleCollection = defineCollection({
   fields: [
     { name: "title", label: "Title", type: "text", required: true },
     {
+      name: "minOrderQuantity",
+      label: "Minimum order quantity",
+      description: "Minimum eligible item count required when reviewing checkout.",
+      type: "number",
+      defaultValue: 0,
+    },
+    {
+      name: "maxOrderQuantity",
+      label: "Maximum order quantity",
+      description: "Maximum eligible item count allowed in the cart and at checkout.",
+      type: "number",
+      defaultValue: 0,
+    },
+    {
       name: "rules",
       label: "Rules",
       type: "array",
@@ -35,6 +49,13 @@ export const quantityRuleCollection = defineCollection({
           label: "Combine variations (product rules only)",
           description:
             "Apply this product rule to the summed quantity of all its selected variants.",
+          type: "boolean",
+          defaultValue: false,
+        },
+        {
+          name: "excludeFromOrderRules",
+          label: "Exclude product from order rules (product rules only)",
+          description: "Do not count this product toward order-level quantity limits.",
           type: "boolean",
           defaultValue: false,
         },
