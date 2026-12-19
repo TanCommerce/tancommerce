@@ -1,5 +1,24 @@
 # @tancommerce/create
 
+## 0.1.0-alpha.7
+
+### Minor Changes
+
+- 04dee28: Add private merchant catalog ordering and use it as the default storefront sort.
+
+### Patch Changes
+
+- 54ad61c: Add private merchant out-of-stock threshold alerts alongside low-stock alerts in the checkout runtime and generated starter admin.
+- a6774d0: Generate the checkout starter against the planned TanCommerce alpha.14 release so offline-payment operations are available.
+- 140760d: Add staff-managed low-stock alert settings and durable merchant email notifications for inventory threshold crossings. Include the updated checkout starter in the next creator release.
+- df99db5: Support store-managed backorders with checkout-safe stock allocation and order visibility in generated storefronts.
+- 982bd1e: Add staff-managed positive stock hold durations and independent Stripe session expiry to checkout-enabled starters.
+- 2dd17b0: Apply the configured out-of-stock threshold to tracked catalog, cart, and checkout availability.
+- 215c31b: Add staff-configurable product and variant low-stock alert amount overrides with store-setting fallback.
+- 47c4e8f: Add durable merchant email notifications for permitted managed-stock backorders and expose the setting in the generated starter admin.
+- 2cf76b4: Add an optional CMS admin input for assigning published tax classes to products and tax-rate rows by their canonical slug. Keep the published catalog starter compatible with its pinned core while the checkout starter opts into the new renderer.
+- a8a21a8: Send private, retryable customer notices for managed backorders configured to notify shoppers, and document the supported starter behavior.
+
 ## 0.1.0-alpha.6
 
 ### Patch Changes
