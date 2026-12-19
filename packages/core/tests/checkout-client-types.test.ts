@@ -41,6 +41,14 @@ function verifyTypedCalls(client: CmsClient) {
     title: "Worth the wait",
     body: "Fits well.",
   });
+  const orderReviewRequest = client.call("tancommerceGetOrderReviewRequest", {
+    token: "A".repeat(43),
+  });
+  const submitOrderReviews = client.call("tancommerceSubmitOrderReviews", {
+    token: "A".repeat(43),
+    items: [{ variantId: "mug-sand", rating: 5 }],
+    finishRemaining: false,
+  });
   const status = client.call("tancommerceGetCheckoutStatus", { checkoutId: "checkout" });
   const orders = client.call("tancommerceListMyOrders", { limit: 25 });
   const order = client.call("tancommerceGetMyOrder", { orderId: "checkout" });
@@ -77,6 +85,8 @@ function verifyTypedCalls(client: CmsClient) {
   expectTypeOf(clearShippingMethod).resolves.toHaveProperty("items");
   expectTypeOf(confirmation).resolves.toHaveProperty("id");
   expectTypeOf(review).resolves.toHaveProperty("verifiedBuyer");
+  expectTypeOf(orderReviewRequest).resolves.toHaveProperty("items");
+  expectTypeOf(submitOrderReviews).resolves.toHaveProperty("submitted");
   expectTypeOf(status).resolves.toHaveProperty("paymentStatus");
   expectTypeOf(orders).resolves.toHaveProperty("items");
   expectTypeOf(order).resolves.toHaveProperty("orderNumber");
@@ -122,6 +132,8 @@ it("exposes compile-time checkout contracts through the CMS client registration"
     | "tancommerceGetCheckoutQuote"
     | "tancommerceConfirmCheckout"
     | "tancommerceSubmitProductReview"
+    | "tancommerceGetOrderReviewRequest"
+    | "tancommerceSubmitOrderReviews"
     | "tancommerceStartCheckout"
     | "tancommerceGetCheckoutStatus"
     | "tancommerceListMyOrders"

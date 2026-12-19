@@ -96,6 +96,17 @@ import { mailAdapter } from "./mail.server.ts";
 export const cms = createStorefrontCms({ dataDir: ".data", mailAdapter });
 ```
 
+The same adapter can send customer review requests. Set `TANCOMMERCE_SITE_ORIGIN` to the store's
+HTTPS origin so the starter can build secure review links. In **Review settings**, staff can enable
+requests and choose a delay from 1 to 60 days. Requests are disabled by default and are queued only
+for eligible fulfilled, paid single-store orders with a store-scoped checkout record. Older
+checkout attempts are skipped because their store cannot be inferred safely. Requests are cancelled
+when an order leaves the fulfilled state or loses eligible payment status. Partial refunds and marketplace orders are unsupported because TanCommerce does
+not yet retain the per-order-line refund eligibility needed to decide which products can be
+reviewed. Manual CMS event dispatch is also unsupported for this feature. A sent message does not
+prove inbox delivery, and duplicate sends remain possible if a mail adapter ignores the stable
+idempotency key or fails after provider acceptance.
+
 ## Enable checkout
 
 Checkout requires writable CMS PostgreSQL storage with atomic transactions and document locking.
@@ -316,7 +327,7 @@ is not a v4 credential.
 
 | Variable                                         | Purpose                                                                                                                          |
 | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `TANCOMMERCE_SITE_ORIGIN`                        | Canonical storefront origin for Stripe returns and recovery links. Use HTTPS for guest recovery.                                 |
+| `TANCOMMERCE_SITE_ORIGIN`                        | Canonical storefront origin for Stripe returns, recovery links, and review links. Use HTTPS for hosted stores.                   |
 | `TANCOMMERCE_CHECKOUT_DESTINATION_INPUT`         | Show the limited destination form and eligible flat-rate/free-shipping selector only when the host validates this address basis. |
 | `TANCOMMERCE_CHECKOUT_BILLING_DESTINATION_INPUT` | Show the limited billing location form for stores that calculate tax from the billing basis.                                     |
 | `DATABASE_URL`                                   | Optional PostgreSQL connection for hosted stores; leave unset to use local PGlite.                                               |

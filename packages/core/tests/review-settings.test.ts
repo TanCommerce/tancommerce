@@ -16,6 +16,8 @@ it("defaults missing store and product review settings to enabled", async () => 
     showVerifiedOwnerLabel: true,
     ratingsEnabled: true,
     ratingRequired: true,
+    reviewRequestsEnabled: false,
+    reviewRequestDelayDays: 7,
   });
   expect(
     storeProductReviewsEnabledFromRecord({
@@ -34,6 +36,8 @@ it("defaults missing store and product review settings to enabled", async () => 
     showVerifiedOwnerLabel: true,
     ratingsEnabled: true,
     ratingRequired: true,
+    reviewRequestsEnabled: false,
+    reviewRequestDelayDays: 7,
   });
 });
 
@@ -62,6 +66,8 @@ it("fails closed for disabled, invalid, or unreadable settings", async () => {
     showVerifiedOwnerLabel: false,
     ratingsEnabled: true,
     ratingRequired: true,
+    reviewRequestsEnabled: false,
+    reviewRequestDelayDays: 7,
   });
   expect(
     storeProductReviewSettingsFromRecord({
@@ -81,6 +87,8 @@ it("fails closed for disabled, invalid, or unreadable settings", async () => {
     showVerifiedOwnerLabel: false,
     ratingsEnabled: true,
     ratingRequired: true,
+    reviewRequestsEnabled: false,
+    reviewRequestDelayDays: 7,
   });
   expect(
     storeProductReviewsEnabledFromRecord({

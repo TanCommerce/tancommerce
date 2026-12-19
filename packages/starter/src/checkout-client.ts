@@ -43,9 +43,18 @@ export class CheckoutRequestError extends Error {
   }
 }
 
+type CheckoutCommandValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | ReadonlyArray<CheckoutCommandValue>
+  | { readonly [key: string]: CheckoutCommandValue };
+
 export async function checkoutCommand<T>(
   name: string,
-  input: Record<string, string | number | boolean>,
+  input: { readonly [key: string]: CheckoutCommandValue },
   result: z.ZodType<T>,
 ): Promise<T> {
   const response = await fetch("/api/cms/v1/ops/" + name, {
