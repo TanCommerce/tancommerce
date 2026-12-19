@@ -1,5 +1,60 @@
 # @tancommerce/paystack
 
+## 0.1.0-alpha.8
+
+### Patch Changes
+
+- Updated dependencies [e67599e]
+- Updated dependencies [e0884f3]
+- Updated dependencies [54ad61c]
+- Updated dependencies [70da9ba]
+- Updated dependencies [b18f162]
+- Updated dependencies [ea0f31e]
+- Updated dependencies [e466753]
+- Updated dependencies [6313a1e]
+- Updated dependencies [708b4dd]
+- Updated dependencies [dee948e]
+- Updated dependencies [e7a296e]
+- Updated dependencies [1d6c7e1]
+- Updated dependencies [0535b12]
+- Updated dependencies [da31c4a]
+- Updated dependencies [1620549]
+- Updated dependencies [0561bc2]
+- Updated dependencies [0081764]
+- Updated dependencies [140760d]
+- Updated dependencies [29f5429]
+- Updated dependencies [df99db5]
+- Updated dependencies [4116931]
+- Updated dependencies [91761bf]
+- Updated dependencies [f3f2e33]
+- Updated dependencies [86ef920]
+- Updated dependencies [2bdd3dc]
+- Updated dependencies [180e6f7]
+- Updated dependencies [17df4a2]
+- Updated dependencies [f1525fe]
+- Updated dependencies [53b15c1]
+- Updated dependencies [5f0cdf8]
+- Updated dependencies [bb76091]
+- Updated dependencies [982bd1e]
+- Updated dependencies [2dd17b0]
+- Updated dependencies [215c31b]
+- Updated dependencies [21c1b1f]
+- Updated dependencies [3bbd689]
+- Updated dependencies [47c4e8f]
+- Updated dependencies [04dee28]
+- Updated dependencies [e1a4b94]
+- Updated dependencies [5b0c051]
+- Updated dependencies [2cf76b4]
+- Updated dependencies [9faf836]
+- Updated dependencies [8f8f234]
+- Updated dependencies [7f93297]
+- Updated dependencies [a8a21a8]
+- Updated dependencies [68dec74]
+- Updated dependencies [7e388f6]
+- Updated dependencies [4b0041e]
+- Updated dependencies [b7b2e55]
+  - tancommerce@0.1.0-alpha.14
+
 ## 0.1.0-alpha.7
 
 ### Patch Changes
