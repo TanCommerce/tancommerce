@@ -222,7 +222,7 @@ export function createCartOps(
               "Submit a product review from the current shopper under the store's purchase eligibility policy for staff moderation.",
             input: z.strictObject({
               productId: z.string().trim().min(1).max(200),
-              rating: z.int().min(1).max(5),
+              rating: z.int().min(1).max(5).optional(),
               title: z.string().trim().min(1).max(300).optional(),
               body: z.string().trim().min(1).max(10_000),
             }),

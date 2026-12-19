@@ -15,6 +15,8 @@ it("saves the private store-wide review setting with a revision check", async ()
       enabled: true,
       verifiedOwnersOnly: true,
       showVerifiedOwnerLabel: true,
+      ratingsEnabled: true,
+      ratingRequired: true,
       revision: 0,
     },
   });
@@ -30,6 +32,8 @@ it("saves the private store-wide review setting with a revision check", async ()
       enabled: false,
       verifiedOwnersOnly: true,
       showVerifiedOwnerLabel: true,
+      ratingsEnabled: true,
+      ratingRequired: true,
       revision: 1,
     },
   });
@@ -43,6 +47,8 @@ it("saves the private store-wide review setting with a revision check", async ()
       enabled: false,
       verifiedOwnersOnly: true,
       showVerifiedOwnerLabel: true,
+      ratingsEnabled: true,
+      ratingRequired: true,
     }),
     published: false,
   });
@@ -54,6 +60,8 @@ it("saves the private store-wide review setting with a revision check", async ()
       enabled: true,
       verifiedOwnersOnly: false,
       showVerifiedOwnerLabel: false,
+      ratingsEnabled: false,
+      ratingRequired: false,
       expectedRevision: 1,
     },
   });
@@ -63,6 +71,8 @@ it("saves the private store-wide review setting with a revision check", async ()
       enabled: true,
       verifiedOwnersOnly: false,
       showVerifiedOwnerLabel: false,
+      ratingsEnabled: false,
+      ratingRequired: false,
       revision: 2,
     },
   });
@@ -80,6 +90,8 @@ it("saves the private store-wide review setting with a revision check", async ()
       enabled: true,
       verifiedOwnersOnly: false,
       showVerifiedOwnerLabel: false,
+      ratingsEnabled: false,
+      ratingRequired: false,
       revision: 2,
     },
   });

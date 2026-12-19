@@ -29,7 +29,7 @@ type Transaction = Parameters<Parameters<StorageAdapter["transaction"]>[0]>[0];
 
 export type ProductReviewSubmission = {
   productId: string;
-  rating: number;
+  rating?: number;
   title?: string;
   body: string;
 };
@@ -138,6 +138,16 @@ export async function submitProductReview(
     if (!reviewSettings.enabled || !productReviewsEnabledFromDocument(product.doc)) {
       throw new CmsError("The verified purchase review could not be accepted.", "FORBIDDEN");
     }
+    if (!reviewSettings.ratingsEnabled && input.rating !== undefined) {
+      throw new CmsError("Star ratings are disabled for this store.", "BAD_REQUEST");
+    }
+    if (
+      reviewSettings.ratingsEnabled &&
+      reviewSettings.ratingRequired &&
+      input.rating === undefined
+    ) {
+      throw new CmsError("Choose a star rating before submitting your review.", "BAD_REQUEST");
+    }
     const verifiedBuyer = await hasVerifiedPurchase(transaction, shopperKey, input.productId);
     if (reviewSettings.verifiedOwnersOnly && !verifiedBuyer) {
       throw new CmsError("Only a verified purchaser can submit a review.", "FORBIDDEN");
@@ -153,7 +163,7 @@ export async function submitProductReview(
         product: input.productId,
         ...(input.title ? { title: input.title } : null),
         body: input.body,
-        rating: input.rating,
+        ...(input.rating !== undefined ? { rating: input.rating } : null),
         status: "pending",
         verifiedBuyer,
         submittedAt: new Date().toISOString(),

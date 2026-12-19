@@ -19,6 +19,8 @@ const failClosedReviewSettings: ProductReviewSettings = {
   enabled: false,
   verifiedOwnersOnly: true,
   showVerifiedOwnerLabel: false,
+  ratingsEnabled: false,
+  ratingRequired: true,
 };
 
 /** Missing settings retain WooCommerce defaults; legacy yes/no rows remain readable. */

@@ -36,6 +36,8 @@ it("renders the revisioned store review setting with an accessible control", asy
     enabled: true,
     verifiedOwnersOnly: true,
     showVerifiedOwnerLabel: true,
+    ratingsEnabled: true,
+    ratingRequired: true,
     revision: 2,
   });
   const Screen = Route.options.component;
@@ -60,6 +62,8 @@ it("renders the revisioned store review setting with an accessible control", asy
   expect(html).toContain('for="product-reviews-enabled"');
   expect(html).toContain('for="product-reviews-verified-only"');
   expect(html).toContain('for="product-reviews-show-verified-label"');
+  expect(html).toContain('for="product-reviews-ratings-enabled"');
+  expect(html).toContain('for="product-reviews-rating-required"');
   expect(html).toContain('aria-live="polite"');
   expect(html).toContain("Save review settings");
 });
@@ -77,6 +81,8 @@ it("submits the revisioned store-wide review setting operation", async () => {
     enabled: true,
     verifiedOwnersOnly: true,
     showVerifiedOwnerLabel: true,
+    ratingsEnabled: true,
+    ratingRequired: true,
     revision: 1,
   });
   const fetchMock = vi.fn().mockResolvedValue({
@@ -86,6 +92,8 @@ it("submits the revisioned store-wide review setting operation", async () => {
         enabled: false,
         verifiedOwnersOnly: false,
         showVerifiedOwnerLabel: false,
+        ratingsEnabled: false,
+        ratingRequired: false,
         revision: 2,
       },
     }),
@@ -119,6 +127,10 @@ it("submits the revisioned store-wide review setting operation", async () => {
       name: "Show a verified owner label on reviews from purchasers",
     }),
   );
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Require a star rating when ratings are enabled" }),
+  );
+  fireEvent.click(screen.getByRole("checkbox", { name: "Enable star ratings on reviews" }));
   fireEvent.click(screen.getByRole("button", { name: "Save review settings" }));
 
   await waitFor(() =>
@@ -132,6 +144,8 @@ it("submits the revisioned store-wide review setting operation", async () => {
         enabled: false,
         verifiedOwnersOnly: false,
         showVerifiedOwnerLabel: false,
+        ratingsEnabled: false,
+        ratingRequired: false,
         expectedRevision: 1,
       }),
     }),

@@ -47,6 +47,19 @@ it("renders only the published review fields and labels the verified purchase", 
   expect(screen.getByText("Verified buyer")).toBeTruthy();
 });
 
+it("renders approved text reviews without a star rating", () => {
+  render(
+    <ProductReviews
+      productId="mug"
+      initialPage={page([{ id: "review-unrated", body: "Good fit." }])}
+      loadPage={async () => page([])}
+    />,
+  );
+
+  expect(screen.getByText("Good fit.")).toBeTruthy();
+  expect(screen.queryByRole("img", { name: /out of 5 stars/ })).toBeNull();
+});
+
 it("submits shopper review fields and reports the pending moderation state", async () => {
   const request = vi.fn(
     async () =>
@@ -111,6 +124,96 @@ it("accepts a pending review result from a shopper without a verified purchase",
 
   await waitFor(() =>
     expect(screen.getByRole("status").textContent).toContain("waiting for staff"),
+  );
+});
+
+it("submits an unrated review when star ratings are optional", async () => {
+  const request = vi.fn(
+    async () =>
+      new Response(
+        JSON.stringify({
+          result: { id: "review-unrated", status: "pending", verifiedBuyer: false },
+        }),
+        { status: 200 },
+      ),
+  );
+  vi.stubGlobal("fetch", request);
+  render(
+    <ProductReviews
+      productId="mug"
+      initialPage={{
+        ...page([]),
+        reviewsEnabled: true,
+        ratingsEnabled: true,
+        ratingRequired: false,
+      }}
+      loadPage={async () => page([])}
+    />,
+  );
+
+  expect(screen.getByRole("combobox", { name: "Your rating" }).hasAttribute("required")).toBe(
+    false,
+  );
+  fireEvent.change(screen.getByLabelText("Your review"), { target: { value: "Good quality." } });
+  const form = screen.getByLabelText("Your review").closest("form");
+  if (!form) {
+    throw new Error("The review form is missing.");
+  }
+  fireEvent.submit(form);
+
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toContain("waiting for staff"),
+  );
+  expect(request).toHaveBeenCalledWith(
+    "/api/cms/v1/ops/tancommerceSubmitProductReview",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ productId: "mug", body: "Good quality." }),
+    }),
+  );
+});
+
+it("hides rating controls and sends no rating when star ratings are disabled", async () => {
+  const request = vi.fn(
+    async () =>
+      new Response(
+        JSON.stringify({
+          result: { id: "review-no-rating", status: "pending", verifiedBuyer: false },
+        }),
+        { status: 200 },
+      ),
+  );
+  vi.stubGlobal("fetch", request);
+  render(
+    <ProductReviews
+      productId="mug"
+      initialPage={{
+        ...page([]),
+        reviewsEnabled: true,
+        ratingsEnabled: false,
+        ratingRequired: true,
+      }}
+      loadPage={async () => page([])}
+    />,
+  );
+
+  expect(screen.queryByLabelText("Your rating")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Your review"), { target: { value: "No stars needed." } });
+  const form = screen.getByLabelText("Your review").closest("form");
+  if (!form) {
+    throw new Error("The review form is missing.");
+  }
+  fireEvent.submit(form);
+
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toContain("waiting for staff"),
+  );
+  expect(request).toHaveBeenCalledWith(
+    "/api/cms/v1/ops/tancommerceSubmitProductReview",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ productId: "mug", body: "No stars needed." }),
+    }),
   );
 });
 

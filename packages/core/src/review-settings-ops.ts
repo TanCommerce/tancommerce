@@ -15,6 +15,8 @@ const saveInput = z.strictObject({
   enabled: z.boolean(),
   verifiedOwnersOnly: z.boolean().optional(),
   showVerifiedOwnerLabel: z.boolean().optional(),
+  ratingsEnabled: z.boolean().optional(),
+  ratingRequired: z.boolean().optional(),
   expectedRevision: z.int().nonnegative(),
 });
 const writeContext = systemContext("save authorized private product review settings");
@@ -109,6 +111,8 @@ export function reviewSettingsOps() {
             verifiedOwnersOnly: input.verifiedOwnersOnly ?? currentSettings.verifiedOwnersOnly,
             showVerifiedOwnerLabel:
               input.showVerifiedOwnerLabel ?? currentSettings.showVerifiedOwnerLabel,
+            ratingsEnabled: input.ratingsEnabled ?? currentSettings.ratingsEnabled,
+            ratingRequired: input.ratingRequired ?? currentSettings.ratingRequired,
           };
           try {
             await commitDocument(

@@ -49,7 +49,8 @@ export function ProductReviews({
       return;
     }
     const values = new FormData(form.current);
-    const rating = Number(values.get("rating"));
+    const rawRating = String(values.get("rating") ?? "");
+    const rating = rawRating ? Number(rawRating) : undefined;
     const title = String(values.get("title") ?? "").trim();
     const body = String(values.get("body") ?? "").trim();
     setSubmitting(true);
@@ -60,7 +61,7 @@ export function ProductReviews({
         "tancommerceSubmitProductReview",
         {
           productId,
-          rating,
+          ...(reviewPage.ratingsEnabled !== false && rating !== undefined ? { rating } : null),
           ...(title ? { title } : null),
           body,
         },
@@ -77,6 +78,10 @@ export function ProductReviews({
     } finally {
       setSubmitting(false);
     }
+  }
+
+  if (reviewPage.reviewsEnabled === false) {
+    return null;
   }
 
   return (
@@ -99,14 +104,16 @@ export function ProductReviews({
           {reviewPage.items.map((review) => (
             <article key={review.id} className="py-6 first:pt-0">
               <div className="mb-3 flex flex-wrap items-center gap-3">
-                <span
-                  role="img"
-                  aria-label={`${review.rating} out of 5 stars`}
-                  className="text-sm tracking-wide text-amber-600"
-                >
-                  {"★".repeat(review.rating)}
-                  {"☆".repeat(5 - review.rating)}
-                </span>
+                {reviewPage.ratingsEnabled !== false && review.rating !== undefined && (
+                  <span
+                    role="img"
+                    aria-label={`${review.rating} out of 5 stars`}
+                    className="text-sm tracking-wide text-amber-600"
+                  >
+                    {"★".repeat(review.rating)}
+                    {"☆".repeat(5 - review.rating)}
+                  </span>
+                )}
                 {review.verifiedBuyer && <Badge variant="secondary">Verified buyer</Badge>}
               </div>
               {review.title && <h3 className="m-0 mb-2 text-base font-semibold">{review.title}</h3>}
@@ -150,7 +157,7 @@ export function ProductReviews({
       <div className="mt-10 max-w-2xl border-t border-border pt-8">
         <h3 className="m-0 text-lg font-semibold">Write a review</h3>
         <p className="mb-5 mt-2 text-sm text-muted-foreground">
-          A completed purchase is required. New reviews appear after staff approval.
+          New reviews follow this store&apos;s purchase policy and appear after staff approval.
         </p>
         <form
           ref={form}
@@ -159,25 +166,27 @@ export function ProductReviews({
             void submit(event);
           }}
         >
-          <Field>
-            <FieldLabel htmlFor="review-rating">Your rating</FieldLabel>
-            <select
-              id="review-rating"
-              name="rating"
-              required
-              defaultValue=""
-              className="min-h-10 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
-            >
-              <option value="" disabled>
-                Choose a rating
-              </option>
-              <option value="5">5 — Excellent</option>
-              <option value="4">4 — Good</option>
-              <option value="3">3 — Average</option>
-              <option value="2">2 — Poor</option>
-              <option value="1">1 — Very poor</option>
-            </select>
-          </Field>
+          {reviewPage.ratingsEnabled !== false && (
+            <Field>
+              <FieldLabel htmlFor="review-rating">Your rating</FieldLabel>
+              <select
+                id="review-rating"
+                name="rating"
+                required={reviewPage.ratingRequired !== false}
+                defaultValue=""
+                className="min-h-10 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground"
+              >
+                <option value="" disabled={reviewPage.ratingRequired !== false}>
+                  {reviewPage.ratingRequired === false ? "No rating" : "Choose a rating"}
+                </option>
+                <option value="5">5 — Excellent</option>
+                <option value="4">4 — Good</option>
+                <option value="3">3 — Average</option>
+                <option value="2">2 — Poor</option>
+                <option value="1">1 — Very poor</option>
+              </select>
+            </Field>
+          )}
           <Field>
             <FieldLabel htmlFor="review-title">Review title (optional)</FieldLabel>
             <Input id="review-title" name="title" maxLength={300} />

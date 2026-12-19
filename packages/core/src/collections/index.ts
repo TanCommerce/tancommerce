@@ -2442,11 +2442,13 @@ export const reviewCollection = defineCollection({
     },
     {
       name: "rating",
-      label: "Rating",
+      label: "Rating (0 means no star rating)",
       type: "number",
-      required: true,
       access: staffOnlyFieldAccess,
       validate(value) {
+        if (value === 0 || value === undefined || value === null || value === "") {
+          return;
+        }
         if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 5) {
           return "Choose a whole-number rating from 1 to 5.";
         }
