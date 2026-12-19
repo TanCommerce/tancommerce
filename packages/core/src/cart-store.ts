@@ -154,12 +154,23 @@ async function readCart(id: string): Promise<{
 }
 
 async function cartView(
+  name: string,
+  owner: string,
   items: Array<CartItem>,
   couponCodes: ReadonlyArray<string> = [],
   checkoutDestination?: CheckoutDestination,
   shippingMethodId?: string,
   billingDestination?: CheckoutDestination,
 ): Promise<Cart> {
+  const quantities = new Map<string, number>();
+  for (const item of items) {
+    quantities.set(item.variantId, (quantities.get(item.variantId) ?? 0) + item.quantity);
+  }
+  const { loadCompetingStockReservations } = await import("./checkout-store.ts");
+  const competingReservations = await loadCompetingStockReservations({
+    cartKey: cartId(name, owner),
+    variantIds: [...quantities.keys()],
+  });
   const shopperItems = await Promise.all(
     items.map(async (item) => {
       const record = await getAs(context, {
@@ -181,7 +192,8 @@ async function cartView(
         product?.doc.published === true &&
         variant?.trackInventory &&
         variant.backorders === "notify" &&
-        item.quantity > variant.inventory
+        (quantities.get(item.variantId) ?? item.quantity) >
+          Math.max(0, variant.inventory - (competingReservations.get(item.variantId) ?? 0))
         ? { ...item, backorderNotice: true as const }
         : item;
     }),
@@ -323,7 +335,15 @@ export function readOwnedCart(name: string, owner: string) {
 export async function getCart(name: string, owner: string) {
   const { items, couponCodes, checkoutDestination, shippingMethodId, billingDestination } =
     await readOwnedCart(name, owner);
-  return cartView(items, couponCodes, checkoutDestination, shippingMethodId, billingDestination);
+  return cartView(
+    name,
+    owner,
+    items,
+    couponCodes,
+    checkoutDestination,
+    shippingMethodId,
+    billingDestination,
+  );
 }
 
 export async function updateCartCoupons(
@@ -374,6 +394,8 @@ export async function updateCartCoupons(
         },
       );
       return await cartView(
+        name,
+        owner,
         current.items,
         nextCouponCodes,
         current.checkoutDestination,
@@ -407,6 +429,8 @@ export async function setCartItem(
     const items = current.items.filter((line) => line.variantId !== variantId);
     if (!item && items.length === current.items.length) {
       return await cartView(
+        name,
+        owner,
         items,
         current.couponCodes,
         current.checkoutDestination,
@@ -466,6 +490,8 @@ export async function setCartItem(
         },
       );
       return await cartView(
+        name,
+        owner,
         items,
         current.couponCodes,
         current.checkoutDestination,
@@ -493,6 +519,8 @@ export async function updateCheckoutDestination(
       JSON.stringify(current.checkoutDestination ?? null) === JSON.stringify(checkoutDestination)
     ) {
       return await cartView(
+        name,
+        owner,
         current.items,
         current.couponCodes,
         current.checkoutDestination,
@@ -523,6 +551,8 @@ export async function updateCheckoutDestination(
         },
       );
       return await cartView(
+        name,
+        owner,
         current.items,
         current.couponCodes,
         checkoutDestination ?? undefined,
@@ -548,6 +578,8 @@ export async function updateCheckoutBillingDestination(
     const current = await readCart(id);
     if (JSON.stringify(current.billingDestination ?? null) === JSON.stringify(billingDestination)) {
       return cartView(
+        name,
+        owner,
         current.items,
         current.couponCodes,
         current.checkoutDestination,
@@ -579,6 +611,8 @@ export async function updateCheckoutBillingDestination(
         },
       );
       return await cartView(
+        name,
+        owner,
         current.items,
         current.couponCodes,
         current.checkoutDestination,
@@ -621,6 +655,8 @@ export async function updateCheckoutShippingMethod(
     }
     if (current.shippingMethodId === selectedId) {
       return await cartView(
+        name,
+        owner,
         current.items,
         current.couponCodes,
         current.checkoutDestination,
@@ -654,6 +690,8 @@ export async function updateCheckoutShippingMethod(
         },
       );
       return await cartView(
+        name,
+        owner,
         current.items,
         current.couponCodes,
         current.checkoutDestination,

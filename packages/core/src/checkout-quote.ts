@@ -375,6 +375,12 @@ export async function priceCheckoutCart(
       }),
     ),
   );
+  const { loadCompetingStockReservations } = await import("./checkout-store.ts");
+  const competingReservations = await loadCompetingStockReservations({
+    cartKey: cartId(name, owner),
+    variantIds: selections.map(({ item }) => item.variantId),
+    transaction,
+  });
   const soldIndividuallyProducts = new Map<string, number>();
   for (const { item, soldIndividually } of selections) {
     if (soldIndividually) {
@@ -419,7 +425,8 @@ export async function priceCheckoutCart(
     const selection = selections[index];
     return selection?.backorders === "notify" &&
       selection.inventory !== null &&
-      item.quantity > selection.inventory
+      item.quantity >
+        Math.max(0, selection.inventory - (competingReservations.get(item.variantId) ?? 0))
       ? { ...item, backorderNotice: true as const }
       : item;
   });
