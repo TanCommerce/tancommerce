@@ -139,6 +139,56 @@ it("exposes untracked on-backorder availability without stock quantities", async
   expect(JSON.stringify(catalog)).not.toContain('"inventory"');
 }, 30_000);
 
+it("exposes managed-stock backorder availability without disclosing the merchant policy", async () => {
+  await setup();
+  await commitDocument("product_variant", "sold-out-variant", {
+    product: "sold-out",
+    sku: "sold-out-sku",
+    currency: "USD",
+    priceCents: 1200,
+    inventory: 0,
+    trackInventory: true,
+    backorders: "notify",
+    published: true,
+  });
+
+  const variant = (await readCatalogProduct("sold-out"))?.variants[0];
+  expect(variant).toMatchObject({ inStock: true, onBackorder: true });
+  expect(variant).not.toHaveProperty("backorders");
+  expect(variant).not.toHaveProperty("inventory");
+}, 30_000);
+
+it("does not label positive stock as backordered when it is below the out-of-stock threshold", async () => {
+  await setup();
+  await commitDocument("store_settings", "stock-alerts", {
+    key: "stock_alerts",
+    valueJson: JSON.stringify({
+      enabled: false,
+      lowStockThreshold: 2,
+      noStockEnabled: false,
+      outOfStockThreshold: 5,
+      recipients: [],
+    }),
+    published: false,
+  });
+  await commitDocument("product_variant", "low-stock-backorder-variant", {
+    product: "low",
+    sku: "low-stock-backorder-sku",
+    currency: "USD",
+    priceCents: 1200,
+    inventory: 2,
+    trackInventory: true,
+    backorders: "notify",
+    published: true,
+  });
+
+  const variant = (await readCatalogProduct("low"))?.variants.find(
+    ({ id }) => id === "low-stock-backorder-variant",
+  );
+  expect(variant).toMatchObject({ inStock: true });
+  expect(variant).not.toHaveProperty("onBackorder");
+}, 30_000);
+
 it("uses tracked quantity when a variant also has a manual on-backorder status", async () => {
   await setup();
   await commitDocument("product_variant", "available-variant", {

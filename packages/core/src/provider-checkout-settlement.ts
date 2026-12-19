@@ -4,7 +4,12 @@ import { z } from "zod";
 import { hasCapturedOrderPayment } from "./order-payment-state.ts";
 import { recordPaidStockException } from "./payment-exception.ts";
 import { allocateStock } from "./checkout-settlement.ts";
-import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
+import {
+  addBackorderedQuantities,
+  getCheckoutStorage,
+  readReservation,
+  readStockReservations,
+} from "./checkout-store.ts";
 import { checkoutAttemptCollection, orderCollection } from "./collections/index.ts";
 import { validatePaymentProviderScope } from "./payment-provider/registry.ts";
 import type { PaymentProviderScope } from "./payment-provider/types.ts";
@@ -236,13 +241,23 @@ export async function reconcileProviderCheckout(input: Input): Promise<"paid" | 
     if (previous || state.paymentStatus !== "pending") {
       return "pending";
     }
-    const allocated = await allocateStock(tx, checkoutId, state.quote.items);
+    const allocated = await allocateStock(
+      tx,
+      checkoutId,
+      state.quote.items,
+      readStockReservations(state),
+    );
     const order = {
       checkoutAttemptId: checkoutId,
       orderNumber: checkoutId,
       amount: expected.amount.amount,
       currency: expected.amount.currency,
-      items: z.object({ items: z.array(z.json()) }).parse(row.doc.quote).items,
+      items: addBackorderedQuantities(
+        z
+          .object({ items: z.array(z.object({ variantId: z.string() }).passthrough()) })
+          .parse(row.doc.quote).items,
+        allocated?.backorderedQuantities ?? new Map(),
+      ),
       pricingSnapshot: {
         currency: state.quote.currency,
         subtotal: state.quote.subtotal,
@@ -286,7 +301,9 @@ export async function reconcileProviderCheckout(input: Input): Promise<"paid" | 
         "payment",
         "order",
         "reservation",
-        ...(allocated ? allocated.map((variantId) => `inventory:${variantId}`) : []),
+        ...(allocated
+          ? allocated.allocatedVariants.map((variantId) => `inventory:${variantId}`)
+          : []),
       ],
     };
     if (!allocated) {

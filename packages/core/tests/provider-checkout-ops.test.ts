@@ -17,6 +17,7 @@ import {
   providerInitialize,
   providerVerify,
   setItem,
+  writeVariant,
 } from "./checkout-fixture.ts";
 
 type RequestInput = {
@@ -134,6 +135,31 @@ it("starts and settles a provider payment using the server-selected account and 
   expect(
     (await call("tancommerceReconcileProviderCheckout", owner, { checkoutId: checkout.id })).status,
   ).toBe(200);
+}, 20_000);
+
+it("settles a verified provider order with its configured managed-stock backorder quantity", async () => {
+  await writeVariant("sand", { inventory: 1, backorders: "notify" });
+  expect((await setItem(owner, "sand", 3)).status).toBe(200);
+  const checkout = await confirmShopper(owner);
+  expect(
+    (
+      await call("tancommerceStartProviderCheckout", owner, {
+        checkoutId: checkout.id,
+        customerEmail: "buyer@example.com",
+      })
+    ).status,
+  ).toBe(200);
+
+  const reconciled = await call("tancommerceReconcileProviderCheckout", owner, {
+    checkoutId: checkout.id,
+  });
+  expect(await reconciled.json()).toMatchObject({ result: { status: "paid" } });
+  expect(await getAs(context, { collection: "order", id: checkout.id })).toMatchObject({
+    doc: { items: [{ variantId: "sand", quantity: 3, backorderedQuantity: 2 }] },
+  });
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    0,
+  );
 }, 20_000);
 
 it("rejects another shopper, caller-selected provider or amount, and cross-origin mutation", async () => {

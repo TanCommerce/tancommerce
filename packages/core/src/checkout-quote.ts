@@ -364,6 +364,7 @@ export async function priceCheckoutCart(
 ): Promise<{
   quote: CheckoutQuote;
   inventory: Map<string, number | null>;
+  backorders: Map<string, "no" | "notify" | "allow">;
   marketplaceAllocation?: ReturnType<typeof createMarketplaceAllocation>;
 }> {
   const stockSettings = await loadStoreStockAlertSettings(transaction);
@@ -1083,6 +1084,7 @@ export async function priceCheckoutCart(
             ]
           : []),
         selections.map(({ inventory }) => inventory === null),
+        selections.map(({ backorders }) => backorders),
         validationVersions,
         ...(marketplaceAllocation ? [marketplaceAllocation] : []),
       ]),
@@ -1104,6 +1106,7 @@ export async function priceCheckoutCart(
       ...(coupons.length === 1 ? { coupon: coupons[0] } : null),
     },
     inventory: new Map(selections.map(({ item, inventory }) => [item.variantId, inventory])),
+    backorders: new Map(selections.map(({ item, backorders }) => [item.variantId, backorders])),
     marketplaceAllocation,
   };
 }

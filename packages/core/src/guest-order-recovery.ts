@@ -371,11 +371,17 @@ async function readOrder(request: Request, options: GuestOrderRecoveryOptions) {
       currency: z.string(),
       fulfillmentStatus: z.enum(["ready", "exception"]),
       items: z.array(
-        z.object({
-          variantId: z.string(),
-          quantity: z.int().positive(),
-          unitAmount: z.int().nonnegative(),
-        }),
+        z
+          .object({
+            variantId: z.string(),
+            quantity: z.int().positive(),
+            backorderedQuantity: z.int().positive().optional(),
+            unitAmount: z.int().nonnegative(),
+          })
+          .refine(
+            (item) =>
+              item.backorderedQuantity === undefined || item.backorderedQuantity <= item.quantity,
+          ),
       ),
     })
     .parse(order.doc);

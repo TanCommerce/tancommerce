@@ -36,6 +36,23 @@ it("keeps demo hosting tools out of generated starter dependencies", () => {
       "quantities at or below the store-wide out-of-stock threshold are unavailable",
     );
     for (const template of ["template", "template-checkout"]) {
+      const shopperOrders = readFileSync(
+        join(root, template, "src/routes/account.orders.tsx"),
+        "utf8",
+      );
+      const staffOrders = readFileSync(join(root, template, "src/routes/admin.orders.tsx"), "utf8");
+      expect(shopperOrders).toContain("backorderedQuantity");
+      expect(shopperOrders).toContain("on backorder");
+      expect(staffOrders).toContain("backorderedQuantity");
+      expect(staffOrders).toContain("on backorder");
+      if (template === "template-checkout") {
+        const guestRecovery = readFileSync(
+          join(root, template, "src/routes/checkout.recovery.order.tsx"),
+          "utf8",
+        );
+        expect(guestRecovery).toContain("backorderedQuantity");
+        expect(guestRecovery).toContain("on backorder");
+      }
       const manifest: { devDependencies: Record<string, string> } = JSON.parse(
         readFileSync(join(root, template, "package.json"), "utf8"),
       );

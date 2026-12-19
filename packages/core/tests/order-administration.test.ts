@@ -12,7 +12,12 @@ type OrderOverrides = Partial<{
   customerEmail: string;
   amount: number;
   currency: string;
-  items: Array<{ variantId: string; quantity: number; unitAmount: number }>;
+  items: Array<{
+    variantId: string;
+    quantity: number;
+    backorderedQuantity?: number;
+    unitAmount: number;
+  }>;
   status:
     | "pending"
     | "on-hold"
@@ -418,7 +423,9 @@ it("lists only host-authorized orders with a redacted overview and validated fil
 });
 
 it("reads an order detail only after rechecking host authorization in its storage transaction", async () => {
-  await order("order-owned");
+  await order("order-owned", {
+    items: [{ variantId: "mug-blue", quantity: 2, backorderedQuantity: 1, unitAmount: 2300 }],
+  });
   const authorize = vi.fn(async ({ orderId }: { orderId: string }) => orderId === "order-owned");
   const [, get] = orderAdministrationOps({
     authorize,
@@ -437,7 +444,7 @@ it("reads an order detail only after rechecking host authorization in its storag
     amount: 4600,
     currency: "USD",
     itemCount: 1,
-    items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
+    items: [{ variantId: "mug-blue", quantity: 2, backorderedQuantity: 1, unitAmount: 2300 }],
   });
   expect(JSON.stringify(result)).not.toContain("pi_private");
   expect(JSON.stringify(result)).not.toContain("provider_private");

@@ -182,6 +182,8 @@ export async function loadCatalogSelection(
   onSale: boolean;
   taxProfile: { taxStatus: ProductTaxStatus; taxClass: string };
   inventory: number | null;
+  /** Server-derived managed stock policy, never accepted from a cart request. */
+  backorders: "no" | "notify" | "allow";
   /** Server-only product policy. Never included in the public cart item shape. */
   soldIndividually: boolean;
   productCategoryIds: Array<string>;
@@ -238,7 +240,10 @@ export async function loadCatalogSelection(
   ) {
     throw new CmsError("Product variant not found.", "NOT_FOUND");
   }
-  if (!variant.inStock || (variant.trackInventory && quantity > variant.inventory)) {
+  if (
+    !variant.inStock ||
+    (variant.trackInventory && quantity > variant.inventory && variant.backorders === "no")
+  ) {
     throw new CmsError("There is insufficient stock for that quantity.", "CONFLICT");
   }
   const productCategoryIds = z.array(z.string().min(1)).safeParse(product.doc.categories ?? []);
@@ -273,6 +278,7 @@ export async function loadCatalogSelection(
     onSale: variant.onSale,
     taxProfile: taxProfile.data,
     inventory: variant.trackInventory ? variant.inventory : null,
+    backorders: variant.trackInventory ? variant.backorders : "no",
     soldIndividually: product.doc.soldIndividually === true,
     productCategoryIds: [...productCategoryIds.data].sort(),
     productBrandIds: [...productBrandIds.data].sort(),

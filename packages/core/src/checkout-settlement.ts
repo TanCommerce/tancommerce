@@ -5,7 +5,12 @@ import { z } from "zod";
 import { cartId } from "./cart-store.ts";
 import { verifyCheckoutCapture } from "./checkout-capture.ts";
 import type { StripeCheckoutClient } from "./checkout-capture.ts";
-import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
+import {
+  addBackorderedQuantities,
+  getCheckoutStorage,
+  readReservation,
+  readStockReservations,
+} from "./checkout-store.ts";
 import {
   checkoutAttemptCollection,
   orderCollection,
@@ -43,6 +48,7 @@ export async function allocateStock(
   tx: Transaction,
   checkoutId: string,
   items: Reservation["quote"]["items"],
+  stockReservations: ReturnType<typeof readStockReservations> = [],
 ) {
   const requested = new Map<string, number>();
   for (const { variantId, quantity } of items) {
@@ -71,11 +77,16 @@ export async function allocateStock(
     if (reservation.reservationState !== "held") {
       continue;
     }
-    for (const { variantId, quantity } of reservation.quote.items) {
-      held.set(variantId, (held.get(variantId) ?? 0) + quantity);
+    for (const { variantId, reservedQuantity } of readStockReservations(reservation)) {
+      held.set(variantId, (held.get(variantId) ?? 0) + reservedQuantity);
     }
   }
   const changes = [];
+  const allocatedVariants: Array<string> = [];
+  const backorderedQuantities = new Map<string, number>();
+  const policies = new Map(
+    stockReservations.map(({ variantId, backorders }) => [variantId, backorders]),
+  );
   for (const row of locked) {
     if (row.doc.trackInventory === false) {
       continue;
@@ -85,10 +96,23 @@ export async function allocateStock(
     }
     const inventory = z.int().nonnegative().safeParse(row.doc.inventory);
     const quantity = requested.get(row.id) ?? 0;
-    if (!inventory.success || inventory.data - (held.get(row.id) ?? 0) < quantity) {
+    if (!inventory.success) {
       return null;
     }
-    changes.push({ row, inventory: inventory.data - quantity });
+    const available = Math.max(0, inventory.data - (held.get(row.id) ?? 0));
+    const policy = policies.get(row.id) ?? "no";
+    if (available < quantity && policy === "no") {
+      return null;
+    }
+    const allocatedQuantity = Math.min(quantity, available);
+    const backorderedQuantity = quantity - allocatedQuantity;
+    if (backorderedQuantity > 0) {
+      backorderedQuantities.set(row.id, backorderedQuantity);
+    }
+    if (allocatedQuantity > 0) {
+      allocatedVariants.push(row.id);
+      changes.push({ row, inventory: inventory.data - allocatedQuantity });
+    }
   }
   for (const { row, inventory } of changes) {
     await commitDocument(
@@ -98,7 +122,7 @@ export async function allocateStock(
       writeOptions(revision.parse(row.doc._revision)),
     );
   }
-  return changes.map(({ row }) => row.id);
+  return { allocatedVariants, backorderedQuantities };
 }
 
 export async function settleStripeCheckout(
@@ -182,14 +206,26 @@ export async function settleStripeCheckout(
       evidence?.state === "pending" || evidence?.state === "ignored" ? evidence.state : "processed";
     if (state === "processed" && reservation.paymentStatus !== "paid") {
       if (evidence?.state === "captured") {
-        const allocated = await allocateStock(tx, attemptId, reservation.quote.items);
+        const allocated = await allocateStock(
+          tx,
+          attemptId,
+          reservation.quote.items,
+          readStockReservations(reservation),
+        );
         const order = {
           checkoutAttemptId: attemptId,
           orderNumber: attemptId,
           stripePaymentIntentId: evidence.intentId,
           amount,
           currency: quote.currency,
-          items: z.object({ items: z.array(z.json()) }).parse(attempt.doc.quote).items,
+          items: addBackorderedQuantities(
+            z
+              .object({
+                items: z.array(z.object({ variantId: z.string() }).passthrough()),
+              })
+              .parse(attempt.doc.quote).items,
+            allocated?.backorderedQuantities ?? new Map(),
+          ),
           pricingSnapshot: {
             currency: reservation.quote.currency,
             subtotal: reservation.quote.subtotal,
@@ -226,7 +262,9 @@ export async function settleStripeCheckout(
               "payment",
               "order",
               "reservation",
-              ...(allocated ? allocated.map((variantId) => `inventory:${variantId}`) : []),
+              ...(allocated
+                ? allocated.allocatedVariants.map((variantId) => `inventory:${variantId}`)
+                : []),
             ],
           },
           writeOptions(revision.parse(attempt.doc._revision)),
@@ -292,7 +330,8 @@ export async function retryFulfillment(id: string, recoveryGuard?: RecoveryGuard
       .array(z.object({ variantId: z.string(), quantity: z.int().positive() }))
       .nonempty()
       .parse(order.doc.items);
-    const allocated = await allocateStock(tx, id, items);
+    const reservation = readReservation(attempt.doc);
+    const allocated = await allocateStock(tx, id, items, readStockReservations(reservation));
     if (!allocated) {
       return state;
     }
@@ -313,7 +352,7 @@ export async function retryFulfillment(id: string, recoveryGuard?: RecoveryGuard
           "payment",
           "order",
           "reservation",
-          ...allocated.map((variantId) => `inventory:${variantId}`),
+          ...allocated.allocatedVariants.map((variantId) => `inventory:${variantId}`),
         ],
       },
       writeOptions(revision.parse(attempt.doc._revision)),

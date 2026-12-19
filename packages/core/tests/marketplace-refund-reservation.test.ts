@@ -100,7 +100,7 @@ async function paidMarketplaceOrder(freeSand = false) {
       "payment",
       "order",
       "reservation",
-      ...allocated.map((id) => `inventory:${id}`),
+      ...allocated.allocatedVariants.map((id) => `inventory:${id}`),
     ];
   }
   await commitDocument(

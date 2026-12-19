@@ -34,11 +34,16 @@ const paymentStatusSchema = z.enum([
   "partially_refunded",
 ]);
 const fulfillmentStatusSchema = z.enum(["ready", "exception"]);
-const orderLineSchema = z.object({
-  variantId: idSchema,
-  quantity: z.int().positive().safe(),
-  unitAmount: z.int().nonnegative().safe(),
-});
+const orderLineSchema = z
+  .object({
+    variantId: idSchema,
+    quantity: z.int().positive().safe(),
+    backorderedQuantity: z.int().positive().safe().optional(),
+    unitAmount: z.int().nonnegative().safe(),
+  })
+  .refine(
+    (item) => item.backorderedQuantity === undefined || item.backorderedQuantity <= item.quantity,
+  );
 
 export type StoreOrderSummary = {
   orderId: string;
@@ -88,6 +93,9 @@ function readOrderFields(orderId: string, value: unknown): StoreOrderDetail {
     items: parsed.data.items.map((item) => ({
       variantId: item.variantId,
       quantity: item.quantity,
+      ...(item.backorderedQuantity !== undefined
+        ? { backorderedQuantity: item.backorderedQuantity }
+        : null),
       unitAmount: item.unitAmount,
     })),
   };
