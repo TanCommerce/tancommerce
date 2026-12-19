@@ -47,7 +47,7 @@ With a workspace core that supports catalog visibility, staff can choose Shop an
 
 The **Stock display** admin page controls whether out-of-stock products appear in shop, category, tag, and search results, and whether tracked quantities are always shown, shown only at or below the low-stock threshold, or never shown. Hidden products remain available by direct product URL. When the stock-alert option is enabled, those direct pages still include the back-in-stock form. The core README documents the settings defaults, privacy boundary, source comparison, and unsupported variable-product visibility behavior.
 
-The **Stock alerts** admin page configures private low-stock email alerts and their recipients. Alerts are queued when a tracked variant crosses from above the configured threshold to a positive quantity at or below it. A host mail adapter is required for delivery. The core README records retry behavior and the unsupported no-stock merchant notices.
+The **Stock alerts** admin page configures private low-stock and out-of-stock email alerts, thresholds, and shared recipients. Alerts are queued when tracked inventory crosses the applicable threshold. The out-of-stock threshold controls email only, while storefront and checkout availability continue to follow existing stock rules. A host mail adapter is required for delivery. The core README records retry behavior and unsupported backorder notifications and manually assigned untracked stock-status changes.
 
 ### Stock notifications
 

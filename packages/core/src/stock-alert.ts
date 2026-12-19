@@ -33,8 +33,9 @@ const alertSchema = z.object({
   variantId: z.string().min(1),
   productName: z.string().min(1),
   sku: z.string().optional(),
-  inventory: z.int().positive().safe(),
-  threshold: z.int().positive().safe(),
+  kind: z.enum(["low_stock", "no_stock"]).default("low_stock"),
+  inventory: z.int().nonnegative().safe(),
+  threshold: z.int().nonnegative().safe(),
   recipients: z.array(z.email().max(254)).min(1).max(10),
   status: z.enum(["queued", "sending", "sent", "failed"]),
   attempts: z.int().nonnegative(),
@@ -212,18 +213,21 @@ function storedRevision(value: unknown) {
   return parsed.data._revision;
 }
 
-function alertId(storeId: string, variantId: string, eventId: string) {
+function alertId(
+  storeId: string,
+  variantId: string,
+  eventId: string,
+  kind: "low_stock" | "no_stock",
+) {
   return `stock-alert-${createHash("sha256")
-    .update(JSON.stringify([storeId, variantId, eventId, "low"]))
+    .update(
+      JSON.stringify([storeId, variantId, eventId, kind === "low_stock" ? "low" : "no_stock"]),
+    )
     .digest("hex")}`;
 }
 
-/** Queue one private merchant notice when tracked quantity crosses into low stock. */
-export async function queueLowStockAlert(
-  storeId: string,
-  event: CmsEventEnvelope,
-  now = Date.now(),
-) {
+/** Queue one private merchant notice when tracked quantity crosses a configured stock threshold. */
+export async function queueStockAlert(storeId: string, event: CmsEventEnvelope, now = Date.now()) {
   const previous = eventDocument(event.previous);
   const current = eventDocument(event.payload);
   const variantId = z.string().min(1).safeParse(event.documentId);
@@ -248,18 +252,23 @@ export async function queueLowStockAlert(
     !after.success ||
     !before.data.trackInventory ||
     !after.data.trackInventory ||
-    after.data.isActive === false ||
-    after.data.inventory <= 0
+    after.data.isActive === false
   ) {
     return { queued: false };
   }
   const settings = await loadStoreStockAlertSettings();
-  if (
-    !settings.enabled ||
-    settings.recipients.length === 0 ||
-    before.data.inventory <= settings.lowStockThreshold ||
-    after.data.inventory > settings.lowStockThreshold
-  ) {
+  const kind =
+    settings.noStockEnabled &&
+    before.data.inventory > settings.outOfStockThreshold &&
+    after.data.inventory <= settings.outOfStockThreshold
+      ? "no_stock"
+      : settings.enabled &&
+          after.data.inventory > settings.outOfStockThreshold &&
+          before.data.inventory > settings.lowStockThreshold &&
+          after.data.inventory <= settings.lowStockThreshold
+        ? "low_stock"
+        : null;
+  if (!kind || settings.recipients.length === 0) {
     return { queued: false };
   }
   const storage = await getCheckoutStorage();
@@ -268,7 +277,8 @@ export async function queueLowStockAlert(
     return { queued: false };
   }
   const productTitle = z.string().min(1).safeParse(product.doc.title).data ?? after.data.product;
-  const id = alertId(storeId, variantId.data, event.id);
+  const threshold = kind === "no_stock" ? settings.outOfStockThreshold : settings.lowStockThreshold;
+  const id = alertId(storeId, variantId.data, event.id, kind);
   return storage.transaction(async (transaction) => {
     if (!transaction.lockCollection) {
       throw new CmsError("Stock alert queueing requires collection locks.", "NOT_CONFIGURED");
@@ -286,8 +296,9 @@ export async function queueLowStockAlert(
         variantId: variantId.data,
         productName: productTitle,
         ...(after.data.sku ? { sku: after.data.sku } : null),
+        kind,
         inventory: after.data.inventory,
-        threshold: settings.lowStockThreshold,
+        threshold,
         recipients: settings.recipients,
         status: "queued" as const,
         attempts: 0,
@@ -467,8 +478,11 @@ export async function processDueStockAlerts(now = Date.now()) {
       const item = parsed.data;
       await sendMail({
         to: item.recipients,
-        subject: `Low stock: ${item.productName}`,
-        text: `${item.productName}${item.sku ? ` (${item.sku})` : ""} has ${item.inventory} item(s) remaining, at or below the configured low-stock threshold of ${item.threshold}.`,
+        subject: `${item.kind === "no_stock" ? "Out-of-stock threshold reached" : "Low stock"}: ${item.productName}`,
+        text:
+          item.kind === "no_stock"
+            ? `${item.productName}${item.sku ? ` (${item.sku})` : ""} has reached the configured out-of-stock threshold of ${item.threshold}. Current tracked quantity: ${item.inventory}.`
+            : `${item.productName}${item.sku ? ` (${item.sku})` : ""} has ${item.inventory} item(s) remaining, at or below the configured low-stock threshold of ${item.threshold}.`,
         idempotencyKey: `tancommerce-stock-alert-${id}`,
       });
       if ((await finishAlert(id, "sent", now)) === "sent") {
@@ -510,7 +524,7 @@ export function stockAlertEventHandlers(storeId: string): Array<EventHandlerDefi
       where: changedStockFields,
       maxAttempts: 10,
       async run({ event }) {
-        await queueLowStockAlert(storeId, event);
+        await queueStockAlert(storeId, event);
       },
     }),
     defineEventHandler({

@@ -34,6 +34,8 @@ it("renders private low-stock controls and submits revisioned settings", async (
   vi.spyOn(Route, "useLoaderData").mockReturnValue({
     enabled: false,
     lowStockThreshold: 2,
+    noStockEnabled: false,
+    outOfStockThreshold: 0,
     recipients: [],
     revision: 3,
     mailConfigured: true,
@@ -44,6 +46,8 @@ it("renders private low-stock controls and submits revisioned settings", async (
       result: {
         enabled: true,
         lowStockThreshold: 4,
+        noStockEnabled: true,
+        outOfStockThreshold: 1,
         recipients: ["merchant@example.test"],
         revision: 4,
         mailConfigured: true,
@@ -71,7 +75,9 @@ it("renders private low-stock controls and submits revisioned settings", async (
 
   expect(screen.getByRole("heading", { name: "Stock alerts" })).toBeTruthy();
   fireEvent.click(screen.getByRole("checkbox", { name: "Enable low-stock email alerts" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Enable out-of-stock email alerts" }));
   fireEvent.change(screen.getByLabelText("Low-stock threshold"), { target: { value: "4" } });
+  fireEvent.change(screen.getByLabelText(/Out-of-stock threshold/), { target: { value: "1" } });
   fireEvent.change(screen.getByLabelText(/Merchant email recipients/), {
     target: { value: "MERCHANT@example.test" },
   });
@@ -85,6 +91,8 @@ it("renders private low-stock controls and submits revisioned settings", async (
       body: JSON.stringify({
         enabled: true,
         lowStockThreshold: 4,
+        noStockEnabled: true,
+        outOfStockThreshold: 1,
         recipients: ["merchant@example.test"],
         expectedRevision: 3,
       }),
@@ -104,6 +112,8 @@ it("explains that delivery waits for a host mail adapter", async () => {
   vi.spyOn(Route, "useLoaderData").mockReturnValue({
     enabled: true,
     lowStockThreshold: 2,
+    noStockEnabled: true,
+    outOfStockThreshold: 0,
     recipients: ["merchant@example.test"],
     revision: 1,
     mailConfigured: false,
