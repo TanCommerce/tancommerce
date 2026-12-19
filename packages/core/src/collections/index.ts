@@ -40,6 +40,13 @@ const variantFieldAccess = {
 
 // Generic CMS reads can expose published documents even when collection reads are staff-only.
 const staffOnlyFieldAccess = { read: STAFF_ROLES } satisfies FieldAccess;
+// Backorder policy belongs in the product editor, not list summaries. The CMS
+// summary API caps requested columns at 20, so hide this field from column
+// discovery while keeping it readable on the product document itself.
+const staffOnlyEditorFieldAccess = {
+  read: ({ session, doc }) =>
+    doc !== null && doc !== undefined && STAFF_ROLES.some((role) => role === session.role),
+} satisfies FieldAccess;
 const privateOrderNoteFieldAccess = { read: [] } satisfies FieldAccess;
 const privateReviewRequestFieldAccess = { read: [] } satisfies FieldAccess;
 
@@ -347,7 +354,7 @@ export const productCollection = defineCollection({
         { value: "allow", label: "Allow" },
       ],
       defaultValue: "no",
-      access: staffOnlyFieldAccess,
+      access: staffOnlyEditorFieldAccess,
       validate(value) {
         if (value !== "no" && value !== "notify" && value !== "allow") {
           return "Choose a supported default backorder policy.";

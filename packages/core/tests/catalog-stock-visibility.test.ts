@@ -1,12 +1,15 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { defineCms } from "@tanstack/cms-core";
+import { canReadField, defineCms } from "@tanstack/cms-core";
 import { defineCmsDefinition } from "@tanstack/cms-core/definition";
+import type { Field } from "@tanstack/cms-core/definition";
 import { closeStore, commitDocument, getAs, publicContext } from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
+import type { CmsSession } from "@tanstack/cms-core";
 import { readCatalog, readCatalogProduct } from "../src/catalog.ts";
+import { productCollection } from "../src/collections/index.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 import {
   defaultStockDisplaySettings,
@@ -208,6 +211,26 @@ it("rejects unsupported product backorder defaults", async () => {
       published: true,
     }),
   ).rejects.toThrow();
+}, 30_000);
+
+it("keeps product backorder defaults editor-only and out of list columns", async () => {
+  const field = productCollection.fields.find(({ name }) => name === "backorders") as
+    | Field
+    | undefined;
+  expect(field).toBeDefined();
+  if (!field) {
+    throw new Error("Product backorder field is missing.");
+  }
+  const adminSession: CmsSession = {
+    isAuthenticated: true,
+    isAdmin: true,
+    role: "admin",
+    user: { id: "admin" },
+    permissions: ["content.read" as const, "content.write" as const],
+  };
+
+  expect(canReadField(field, adminSession, null)).toBe(false);
+  expect(canReadField(field, adminSession, { backorders: "notify" })).toBe(true);
 }, 30_000);
 
 it("does not label positive stock as backordered when it is below the out-of-stock threshold", async () => {
