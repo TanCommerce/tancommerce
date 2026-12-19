@@ -64,6 +64,33 @@ it("rejects unauthenticated and cross-origin uploads without writing an object",
   expect(keys).toEqual([]);
 });
 
+it("honors the CMS upload rate limit before storing a file", async () => {
+  const config = getCmsConfig();
+  const originalSecurity = config.security;
+  config.security = {
+    ...originalSecurity,
+    rateLimits: {
+      ...originalSecurity?.rateLimits,
+      upload: { limit: 0, windowMs: 60_000 },
+    },
+  };
+  try {
+    const response = await handlePrivateDownloadUpload(
+      uploadRequest({ cookie: "test-staff=admin" }),
+    );
+    expect(response.status).toBe(429);
+    const keys = [];
+    for await (const item of resolveMediaAdapter().list?.() ?? []) {
+      if (item.key.startsWith("download-")) {
+        keys.push(item.key);
+      }
+    }
+    expect(keys).toEqual([]);
+  } finally {
+    config.security = originalSecurity;
+  }
+});
+
 it("rejects an oversized request before parsing multipart data", async () => {
   const response = await handlePrivateDownloadUpload(
     new Request(`${origin}/api/private-download-files`, {
