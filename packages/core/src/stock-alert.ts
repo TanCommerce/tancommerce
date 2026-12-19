@@ -6,10 +6,12 @@ import { z } from "zod";
 import {
   productCollection,
   productVariantCollection,
+  orderCollection,
+  checkoutAttemptCollection,
   stockAlertDeliveryCollection,
   storeSettingsCollection,
 } from "./collections/index.ts";
-import { getCheckoutStorage } from "./checkout-store.ts";
+import { getCheckoutStorage, readReservation, readStockReservations } from "./checkout-store.ts";
 import { getMailAdapter, noopMailAdapter, sendMail } from "./mail.ts";
 import {
   loadStoreStockAlertSettings,
@@ -28,23 +30,42 @@ const readInput = z.strictObject({});
 const saveInput = stockAlertSettingsSchema.extend({ expectedRevision: z.int().nonnegative() });
 const writeContext = systemContext("save authorized private stock alert settings");
 const alertContext = systemContext("queue and deliver private stock alerts");
-const alertSchema = z.object({
-  storeId: z.string().min(1),
-  variantId: z.string().min(1),
-  productName: z.string().min(1),
-  sku: z.string().optional(),
-  kind: z.enum(["low_stock", "no_stock"]).default("low_stock"),
-  inventory: z.int().nonnegative().safe(),
-  threshold: z.int().nonnegative().safe(),
-  recipients: z.array(z.email().max(254)).min(1).max(10),
-  status: z.enum(["queued", "sending", "sent", "failed"]),
-  attempts: z.int().nonnegative(),
-  createdAt: z.number().int().nonnegative(),
-  nextAttemptAt: z.number().int().nonnegative().optional(),
-  leaseUntil: z.number().int().nonnegative().optional(),
-  sentAt: z.number().int().nonnegative().optional(),
-  published: z.literal(false),
-});
+const alertSchema = z
+  .object({
+    storeId: z.string().min(1),
+    variantId: z.string().min(1),
+    productName: z.string().min(1),
+    sku: z.string().optional(),
+    kind: z.enum(["low_stock", "no_stock", "backorder"]).default("low_stock"),
+    orderId: z.string().optional(),
+    orderNumber: z.string().optional(),
+    inventory: z.int().nonnegative().safe().optional(),
+    threshold: z.int().nonnegative().safe().optional(),
+    backorderedQuantity: z.int().nonnegative().safe().optional(),
+    recipients: z.array(z.email().max(254)).min(1).max(10),
+    status: z.enum(["queued", "sending", "sent", "failed"]),
+    attempts: z.int().nonnegative(),
+    createdAt: z.number().int().nonnegative(),
+    nextAttemptAt: z.number().int().nonnegative().optional(),
+    leaseUntil: z.number().int().nonnegative().optional(),
+    sentAt: z.number().int().nonnegative().optional(),
+    published: z.literal(false),
+  })
+  .superRefine((alert, context) => {
+    if (alert.kind === "backorder") {
+      if (!alert.orderId || !alert.backorderedQuantity) {
+        context.addIssue({
+          code: "custom",
+          message: "Backorder notices require an order and quantity.",
+        });
+      }
+    } else if (alert.inventory === undefined || alert.threshold === undefined) {
+      context.addIssue({
+        code: "custom",
+        message: "Inventory notices require a quantity and threshold.",
+      });
+    }
+  });
 
 async function requireStaff(context: CmsOpContext, action: "read" | "update") {
   const { request, session } = context;
@@ -168,11 +189,16 @@ function alertId(
   storeId: string,
   variantId: string,
   eventId: string,
-  kind: "low_stock" | "no_stock",
+  kind: "low_stock" | "no_stock" | "backorder",
 ) {
   return `stock-alert-${createHash("sha256")
     .update(
-      JSON.stringify([storeId, variantId, eventId, kind === "low_stock" ? "low" : "no_stock"]),
+      JSON.stringify([
+        storeId,
+        variantId,
+        eventId,
+        kind === "low_stock" ? "low" : kind === "no_stock" ? "no_stock" : "backorder",
+      ]),
     )
     .digest("hex")}`;
 }
@@ -305,6 +331,153 @@ export async function queueStockAlert(storeId: string, event: CmsEventEnvelope, 
       },
     );
     return { queued: true };
+  });
+}
+
+/** Queue one private merchant notice per managed variant backordered by an order. */
+export async function queueBackorderStockAlerts(
+  storeId: string,
+  event: Pick<CmsEventEnvelope, "documentId" | "payload">,
+  now = Date.now(),
+) {
+  const orderId = z.string().min(1).safeParse(event.documentId);
+  if (!orderId.success || !eventDocument(event.payload)) {
+    return { queued: 0 };
+  }
+  const storage = await getCheckoutStorage();
+  return storage.transaction(async (transaction) => {
+    if (!transaction.lockCollection) {
+      throw new CmsError("Stock alert queueing requires collection locks.", "NOT_CONFIGURED");
+    }
+    const savedOrder = await transaction.getDocument(orderCollection.name, orderId.data);
+    if (!savedOrder || savedOrder.deletedAt) {
+      return { queued: 0 };
+    }
+    const parsed = z
+      .object({
+        checkoutAttemptId: z.string().min(1),
+        orderNumber: z.string().optional(),
+        items: z.array(
+          z
+            .object({
+              variantId: z.string().min(1),
+              quantity: z.int().positive().safe(),
+              backorderedQuantity: z.int().nonnegative().safe().optional(),
+            })
+            .passthrough(),
+        ),
+      })
+      .passthrough()
+      .safeParse(savedOrder.doc);
+    if (!parsed.success || parsed.data.checkoutAttemptId !== orderId.data) {
+      return { queued: 0 };
+    }
+    const backorders = new Map<string, number>();
+    for (const item of parsed.data.items) {
+      const quantity = item.backorderedQuantity ?? 0;
+      if (quantity > item.quantity) {
+        return { queued: 0 };
+      }
+      if (quantity > 0) {
+        backorders.set(item.variantId, (backorders.get(item.variantId) ?? 0) + quantity);
+      }
+    }
+    if (backorders.size === 0) {
+      return { queued: 0 };
+    }
+    const attempt = await transaction.getDocument(checkoutAttemptCollection.name, orderId.data);
+    if (!attempt || attempt.deletedAt) {
+      return { queued: 0 };
+    }
+    const reservation = readReservation(attempt.doc);
+    if (
+      reservation.reservationState !== "consumed" ||
+      !["pending", "paid", "no_payment_required"].includes(reservation.paymentStatus)
+    ) {
+      return { queued: 0 };
+    }
+    const allowedBackorders = new Map(
+      readStockReservations(reservation).map((item) => [item.variantId, item.backorders]),
+    );
+    if (
+      [...backorders.keys()].some((variantId) => {
+        const policy = allowedBackorders.get(variantId);
+        return policy !== "notify" && policy !== "allow";
+      })
+    ) {
+      return { queued: 0 };
+    }
+    const settings = await loadStoreStockAlertSettings(transaction);
+    if (!settings.backorderEnabled || settings.recipients.length === 0) {
+      return { queued: 0 };
+    }
+    const variantRows = await transaction.getDocuments(productVariantCollection.name, [
+      ...backorders.keys(),
+    ]);
+    const productIds = variantRows.flatMap(({ doc }) =>
+      typeof doc.product === "string" ? [doc.product] : [],
+    );
+    const products = await transaction.getDocuments(productCollection.name, [
+      ...new Set(productIds),
+    ]);
+    const productById = new Map(
+      products.filter((row) => !row.deletedAt).map((row) => [row.id, row.doc]),
+    );
+    const variantById = new Map(
+      variantRows.filter((row) => !row.deletedAt).map((row) => [row.id, row.doc]),
+    );
+    const rows = [...backorders].map(([variantId, backorderedQuantity]) => {
+      const variant = variantById.get(variantId);
+      const productId = typeof variant?.product === "string" ? variant.product : undefined;
+      const product = productId ? productById.get(productId) : undefined;
+      const productName = z.string().trim().min(1).safeParse(product?.title).data ?? variantId;
+      const sku = z.string().trim().min(1).safeParse(variant?.sku).data;
+      return {
+        id: alertId(storeId, variantId, orderId.data, "backorder"),
+        variantId,
+        productName,
+        ...(sku ? { sku } : null),
+        backorderedQuantity,
+      };
+    });
+    await transaction.lockCollection(stockAlertDeliveryCollection.name);
+    let queued = 0;
+    for (const row of rows) {
+      const existing = await transaction.getDocument(stockAlertDeliveryCollection.name, row.id);
+      if (existing && !existing.deletedAt) {
+        continue;
+      }
+      await commitDocument(
+        stockAlertDeliveryCollection.name,
+        row.id,
+        {
+          storeId,
+          variantId: row.variantId,
+          productName: row.productName,
+          ...(row.sku ? { sku: row.sku } : null),
+          kind: "backorder" as const,
+          orderId: orderId.data,
+          orderNumber:
+            z.string().trim().min(1).max(200).safeParse(parsed.data.orderNumber).data ??
+            orderId.data,
+          backorderedQuantity: row.backorderedQuantity,
+          recipients: settings.recipients,
+          status: "queued" as const,
+          attempts: 0,
+          createdAt: now,
+          nextAttemptAt: now,
+          published: false as const,
+        },
+        {
+          actor: "tancommerce-stock-alert",
+          ctx: alertContext,
+          expectedRevision: 0,
+          expectedPendingVersion: 0,
+        },
+      );
+      queued += 1;
+    }
+    return { queued };
   });
 }
 
@@ -467,13 +640,22 @@ export async function processDueStockAlerts(now = Date.now()) {
     }
     try {
       const item = parsed.data;
+      const subject =
+        item.kind === "no_stock"
+          ? `Out-of-stock threshold reached: ${item.productName}`
+          : item.kind === "backorder"
+            ? `Backorder: ${item.productName}`
+            : `Low stock: ${item.productName}`;
+      const text =
+        item.kind === "backorder"
+          ? `Order ${item.orderNumber ?? item.orderId} has ${item.backorderedQuantity} backordered item(s) of ${item.productName}${item.sku ? ` (${item.sku})` : ""}.`
+          : item.kind === "no_stock"
+            ? `${item.productName}${item.sku ? ` (${item.sku})` : ""} has reached the configured out-of-stock threshold of ${item.threshold}. Current tracked quantity: ${item.inventory}.`
+            : `${item.productName}${item.sku ? ` (${item.sku})` : ""} has ${item.inventory} item(s) remaining, at or below the configured low-stock threshold of ${item.threshold}.`;
       await sendMail({
         to: item.recipients,
-        subject: `${item.kind === "no_stock" ? "Out-of-stock threshold reached" : "Low stock"}: ${item.productName}`,
-        text:
-          item.kind === "no_stock"
-            ? `${item.productName}${item.sku ? ` (${item.sku})` : ""} has reached the configured out-of-stock threshold of ${item.threshold}. Current tracked quantity: ${item.inventory}.`
-            : `${item.productName}${item.sku ? ` (${item.sku})` : ""} has ${item.inventory} item(s) remaining, at or below the configured low-stock threshold of ${item.threshold}.`,
+        subject,
+        text,
         idempotencyKey: `tancommerce-stock-alert-${id}`,
       });
       if ((await finishAlert(id, "sent", now)) === "sent") {
@@ -516,6 +698,15 @@ export function stockAlertEventHandlers(storeId: string): Array<EventHandlerDefi
       maxAttempts: 10,
       async run({ event }) {
         await queueStockAlert(storeId, event);
+      },
+    }),
+    defineEventHandler({
+      id: `tancommerce.stock-alert-backorder-${suffix}`,
+      on: "document.created",
+      collection: orderCollection.name,
+      maxAttempts: 10,
+      async run({ event }) {
+        await queueBackorderStockAlerts(storeId, event);
       },
     }),
     defineEventHandler({

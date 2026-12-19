@@ -36,6 +36,7 @@ it("renders private low-stock controls and submits revisioned settings", async (
     lowStockThreshold: 2,
     noStockEnabled: false,
     outOfStockThreshold: 0,
+    backorderEnabled: true,
     recipients: [],
     revision: 3,
     mailConfigured: true,
@@ -48,6 +49,7 @@ it("renders private low-stock controls and submits revisioned settings", async (
         lowStockThreshold: 4,
         noStockEnabled: true,
         outOfStockThreshold: 1,
+        backorderEnabled: true,
         recipients: ["merchant@example.test"],
         revision: 4,
         mailConfigured: true,
@@ -79,6 +81,7 @@ it("renders private low-stock controls and submits revisioned settings", async (
   ).toBeTruthy();
   fireEvent.click(screen.getByRole("checkbox", { name: "Enable low-stock email alerts" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Enable out-of-stock email alerts" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Enable backorder email alerts" }));
   fireEvent.change(screen.getByLabelText("Low-stock threshold"), { target: { value: "4" } });
   fireEvent.change(screen.getByLabelText(/Out-of-stock threshold/), { target: { value: "1" } });
   fireEvent.change(screen.getByLabelText(/Merchant email recipients/), {
@@ -96,6 +99,7 @@ it("renders private low-stock controls and submits revisioned settings", async (
         lowStockThreshold: 4,
         noStockEnabled: true,
         outOfStockThreshold: 1,
+        backorderEnabled: false,
         recipients: ["merchant@example.test"],
         expectedRevision: 3,
       }),
@@ -117,6 +121,7 @@ it("explains that delivery waits for a host mail adapter", async () => {
     lowStockThreshold: 2,
     noStockEnabled: true,
     outOfStockThreshold: 0,
+    backorderEnabled: true,
     recipients: ["merchant@example.test"],
     revision: 1,
     mailConfigured: false,
