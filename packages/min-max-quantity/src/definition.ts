@@ -30,6 +30,14 @@ export const quantityRuleCollection = defineCollection({
         { name: "min", label: "Minimum", type: "number", defaultValue: 0 },
         { name: "max", label: "Maximum", type: "number", defaultValue: 0 },
         { name: "step", label: "Purchase multiple", type: "number", defaultValue: 0 },
+        {
+          name: "combineVariations",
+          label: "Combine variations (product rules only)",
+          description:
+            "Apply this product rule to the summed quantity of all its selected variants.",
+          type: "boolean",
+          defaultValue: false,
+        },
       ],
     },
   ],

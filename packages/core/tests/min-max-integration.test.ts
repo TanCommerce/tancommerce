@@ -150,6 +150,192 @@ it("enforces merchant rules through CMS cart and checkout operations", async () 
   ).toBe(200);
 }, 30_000);
 
+it("enforces a combined product rule across selected variants at the CMS checkout boundary", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "combined-quantity-rules-"));
+  const definition = createTancommerceDefinition({ cart: true });
+  defineCms(
+    defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
+    {
+      blockTypes: [],
+      plugins: [
+        tancommerce({
+          definition,
+          resolveCartOwner: () => "shopper",
+          validationExtensions: [minMaxQuantity()],
+        }),
+        minMaxQuantityCms(),
+      ],
+      storage: createPgliteStorage,
+      dataDir,
+      auth: { getUser: () => null },
+    },
+  );
+  await commitDocument("product", "shirt", {
+    title: "Shirt",
+    productType: "variable",
+    published: true,
+  });
+  for (const [id, sku] of [
+    ["red-shirt", "RED"],
+    ["blue-shirt", "BLUE"],
+  ] as const) {
+    await commitDocument("product_variant", id, {
+      product: "shirt",
+      sku,
+      currency: "USD",
+      priceCents: 1000,
+      inventory: 20,
+      published: true,
+    });
+  }
+  await commitDocument("quantity_rule", "shirt-rule", {
+    title: "Combined shirt rule",
+    rules: [
+      {
+        scope: "product",
+        targetId: "shirt",
+        min: 3,
+        max: 5,
+        combineVariations: true,
+      },
+      { scope: "variant", targetId: "blue-shirt", min: 1, max: 4, step: 1 },
+    ],
+    published: false,
+  });
+
+  expect(
+    await (await op("tancommerceGetQuantityRule", { variantId: "red-shirt" }, "GET")).json(),
+  ).toEqual({
+    result: {
+      min: 3,
+      max: 5,
+      step: null,
+      combineVariations: true,
+      combinedProductRule: { min: 3, max: 5, step: null },
+    },
+  });
+  expect(
+    await (await op("tancommerceGetQuantityRule", { variantId: "blue-shirt" }, "GET")).json(),
+  ).toEqual({
+    result: {
+      min: 1,
+      max: 4,
+      step: 1,
+      combineVariations: true,
+      combinedProductRule: { min: 3, max: 5, step: null },
+    },
+  });
+  expect(
+    (await op("tancommerceSetCartItem", { variantId: "red-shirt", quantity: 2 }, "POST")).status,
+  ).toBe(200);
+  expect(
+    (await op("tancommerceSetCartItem", { variantId: "blue-shirt", quantity: 1 }, "POST")).status,
+  ).toBe(200);
+
+  expect(
+    (await op("tancommerceSetCartItem", { variantId: "blue-shirt", quantity: 0 }, "POST")).status,
+  ).toBe(200);
+  const belowMinimum = await op("tancommerceGetCheckoutQuote", {}, "GET");
+  expect(belowMinimum.status).toBe(409);
+  expect(await belowMinimum.json()).toMatchObject({
+    error: { details: { reason: "MIN_QUANTITY", issues: [{ productId: "shirt", limit: 3 }] } },
+  });
+  expect(
+    (await op("tancommerceSetCartItem", { variantId: "blue-shirt", quantity: 1 }, "POST")).status,
+  ).toBe(200);
+
+  const excessive = await op(
+    "tancommerceSetCartItem",
+    { variantId: "blue-shirt", quantity: 4 },
+    "POST",
+  );
+  expect(excessive.status).toBe(409);
+  expect(await excessive.json()).toMatchObject({
+    error: { details: { reason: "MAX_QUANTITY", issues: [{ productId: "shirt", limit: 5 }] } },
+  });
+
+  const quote = await op("tancommerceGetCheckoutQuote", {}, "GET");
+  const version = z.object({ result: z.object({ version: z.string() }) }).parse(await quote.json())
+    .result.version;
+  expect(
+    (
+      await op(
+        "tancommerceConfirmCheckout",
+        { quoteVersion: version, requestId: randomUUID() },
+        "POST",
+      )
+    ).status,
+  ).toBe(200);
+}, 30_000);
+
+it("fails closed when a combined variation rule targets a non-variable product", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "invalid-combined-quantity-rules-"));
+  const definition = createTancommerceDefinition({ cart: true });
+  defineCms(
+    defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
+    {
+      blockTypes: [],
+      plugins: [minMaxQuantityCms()],
+      storage: createPgliteStorage,
+      dataDir,
+      auth: { getUser: () => null },
+    },
+  );
+  await commitDocument("product", "simple-shirt", { title: "Simple shirt", published: true });
+  await commitDocument("product_variant", "simple-shirt-variant", {
+    product: "simple-shirt",
+    sku: "SIMPLE",
+    currency: "USD",
+    priceCents: 1000,
+    inventory: 20,
+    published: true,
+  });
+  await commitDocument("quantity_rule", "simple-shirt-rule", {
+    title: "Invalid combined rule",
+    rules: [
+      {
+        scope: "product",
+        targetId: "simple-shirt",
+        min: 2,
+        combineVariations: true,
+      },
+    ],
+    published: false,
+  });
+
+  const response = await op(
+    "tancommerceGetQuantityRule",
+    { variantId: "simple-shirt-variant" },
+    "GET",
+  );
+  expect(response.status).toBe(500);
+  expect(await response.json()).toMatchObject({
+    error: { message: "Combine variations quantity rules require a variable product." },
+  });
+
+  await commitDocument("quantity_rule", "simple-shirt-rule", {
+    title: "Invalid variant-scoped combined rule",
+    rules: [
+      {
+        scope: "variant",
+        targetId: "simple-shirt-variant",
+        min: 2,
+        combineVariations: true,
+      },
+    ],
+    published: false,
+  });
+  const variantRule = await op(
+    "tancommerceGetQuantityRule",
+    { variantId: "simple-shirt-variant" },
+    "GET",
+  );
+  expect(variantRule.status).toBe(500);
+  expect(await variantRule.json()).toMatchObject({
+    error: { message: "A quantity rule is invalid." },
+  });
+}, 30_000);
+
 it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL).each(["update", "delete"] as const)(
   "serializes rule %s with checkout confirmation",
   async (action) => {
