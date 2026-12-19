@@ -149,7 +149,8 @@ export type OfflinePaymentsConfig = {
 };
 
 export type Cart = {
-  items: Array<CartItem>;
+  /** Current shopper-safe cart view. Backorder notices are derived from server inventory. */
+  items: Array<CartItem & { backorderNotice?: true }>;
   currency: string | null;
   /** Applied shopper coupons in the order the shopper added them. */
   couponCodes?: Array<string>;
@@ -535,7 +536,7 @@ export type CheckoutQuote = {
   /** Identifies the cart revision and catalog prices the shopper saw. */
   version: string;
   currency: string;
-  items: Array<CartItem & { lineSubtotal: number }>;
+  items: Array<CartItem & { lineSubtotal: number; backorderNotice?: true }>;
   /** Merchandise subtotal in minor units, before tax, shipping, and discounts. */
   subtotal: number;
   adjustments: CheckoutAdjustments;

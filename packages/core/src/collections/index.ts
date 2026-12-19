@@ -14,6 +14,7 @@ import { checkoutDestinationSchema } from "../checkout-destination.ts";
 import { parseProductReviewSettingsJson } from "../review-settings-schema.ts";
 import { parseStockDisplaySettingsJson } from "../stock-display-schema.ts";
 import { parseStockAlertSettingsJson } from "../stock-alert-schema.ts";
+import { parseStockHoldSettingsJson } from "../stock-hold-schema.ts";
 import {
   priceDisplaySuffixSchema,
   taxPriceDisplaySchema,
@@ -335,6 +336,31 @@ export const productCollection = defineCollection({
       },
     },
     {
+      name: "lowStockAmountOverride",
+      label: "Low stock amount override",
+      description:
+        "Use a product-specific low-stock alert amount for tracked variants. Variants can set their own amount.",
+      type: "group",
+      fields: [
+        {
+          name: "enabled",
+          label: "Override low stock amount",
+          type: "boolean",
+          defaultValue: false,
+        },
+        {
+          name: "amount",
+          label: "Low stock amount",
+          type: "number",
+          defaultValue: 0,
+          min: 0,
+          showWhen: { field: "enabled", equals: true },
+          validate: validateQuantity,
+        },
+      ],
+      access: staffOnlyFieldAccess,
+    },
+    {
       name: "virtual",
       label: "Virtual",
       description: "A virtual product is not shipped. Variable products set this per variant.",
@@ -522,12 +548,61 @@ export const productVariantCollection = defineCollection({
       access: variantFieldAccess,
     },
     {
+      name: "backorders",
+      label: "Allow backorders",
+      description:
+        "When tracked stock is insufficient, allow the order and optionally tell shoppers that the item is on backorder.",
+      type: "select",
+      options: [
+        { value: "no", label: "Do not allow" },
+        { value: "notify", label: "Allow, but notify shopper" },
+        { value: "allow", label: "Allow" },
+      ],
+      defaultValue: "no",
+      showWhen: { field: "trackInventory", equals: true },
+      access: variantFieldAccess,
+      validate(value, { doc }) {
+        if (value !== "no" && value !== "notify" && value !== "allow") {
+          return "Choose whether tracked stock can be backordered.";
+        }
+        if (doc.trackInventory === false && value !== "no") {
+          return "Backorders are available only when inventory is tracked.";
+        }
+      },
+    },
+    {
       name: "stockStatus",
       label: "Stock status when inventory is not tracked",
+      description:
+        "On backorder lets shoppers buy this variant. The starter shows this status on the product detail page.",
       type: "select",
-      options: ["in_stock", "out_of_stock"],
+      options: [
+        { value: "in_stock", label: "In stock" },
+        { value: "out_of_stock", label: "Out of stock" },
+        { value: "on_backorder", label: "On backorder" },
+      ],
       defaultValue: "in_stock",
+      showWhen: { field: "trackInventory", equals: false },
       access: variantFieldAccess,
+    },
+    {
+      name: "lowStockAmountOverrideEnabled",
+      label: "Override low stock amount",
+      description:
+        "Use a variant-specific low-stock alert amount instead of the product or store setting.",
+      type: "boolean",
+      defaultValue: false,
+      access: variantFieldAccess,
+    },
+    {
+      name: "lowStockAmount",
+      label: "Low stock amount",
+      type: "number",
+      defaultValue: 0,
+      min: 0,
+      showWhen: { field: "lowStockAmountOverrideEnabled", equals: true },
+      access: variantFieldAccess,
+      validate: validateQuantity,
     },
     {
       name: "inventory",
@@ -1433,6 +1508,9 @@ export const storeSettingsCollection = defineCollection({
         if (doc.key === "stock_alerts" && !parseStockAlertSettingsJson(value)) {
           return "Choose valid merchant inventory alert settings.";
         }
+        if (doc.key === "stock_hold" && !parseStockHoldSettingsJson(value)) {
+          return "Set a positive whole-number stock hold duration in minutes.";
+        }
         if (
           doc.key === "tax_calculation_based_on" &&
           value !== "shipping" &&
@@ -1564,6 +1642,12 @@ export const checkoutAttemptCollection = defineCollection({
     { name: "couponUserKey", label: "Private Coupon Shopper Key", type: "text", index: true },
     { name: "variantIds", label: "Reserved Variants", type: "json", required: true },
     { name: "quote", label: "Confirmed Quote", type: "json", required: true },
+    {
+      name: "stockReservations",
+      label: "Private Stock Reservation Allocation",
+      type: "json",
+      access: { read: [], write: [] },
+    },
     { name: "marketplaceAllocation", label: "Private Marketplace Allocation", type: "json" },
     { name: "marketplaceRouting", label: "Private Marketplace Routing", type: "json" },
     { name: "marketplaceEnabled", label: "Marketplace Checkout", type: "boolean" },

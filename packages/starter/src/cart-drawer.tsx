@@ -233,6 +233,12 @@ export function CartDrawer({
                   )}
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <strong>{product?.title ?? item.variantId}</strong>
+                    {item.backorderNotice && (
+                      <p role="status" className="m-0 text-sm text-muted-foreground">
+                        Some or all of this quantity may be backordered. Final stock allocation is
+                        checked at checkout.
+                      </p>
+                    )}
                     {cartTaxMatches && cartTaxPresentation?.available ? (
                       <>
                         <SalePrice

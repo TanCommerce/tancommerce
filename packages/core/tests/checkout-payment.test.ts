@@ -98,6 +98,28 @@ it("completes a zero-total checkout without contacting Stripe and returns the sa
   expect((await checkoutStatus(otherShopper, checkoutId)).status).toBe(404);
 }, 20_000);
 
+it("completes a zero-total managed-stock backorder without inventing inventory", async () => {
+  await writeVariant("sand", { inventory: 0, backorders: "allow" });
+  setAdjustments({ shipping: 0, discount: 2300, tax: 0 });
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+
+  const response = await confirm(owner, await getQuoteVersion(owner), randomUUID());
+  expect(response.status).toBe(200);
+  const checkout = z
+    .object({ result: z.object({ id: z.string(), status: z.literal("completed") }) })
+    .parse(await response.json()).result;
+
+  expect(await getAs(context, { collection: "order", id: checkout.id })).toMatchObject({
+    doc: {
+      paymentStatus: "no_payment_required",
+      items: [{ variantId: "sand", quantity: 1, backorderedQuantity: 1 }],
+    },
+  });
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    0,
+  );
+});
+
 it("does not oversell when distinct zero-total checkout confirmations race", async () => {
   setAdjustments({ shipping: 0, discount: 2300, tax: 0 });
   await writeVariant("sand", { inventory: 1 });
@@ -1107,6 +1129,131 @@ it("shows untracked availability separately and prevents buying an unavailable v
   expect((await setItem(owner, "sand", 1)).status).toBe(200);
 }, 20_000);
 
+it("allows configured managed-stock backorders and records the unfulfilled line quantity", async () => {
+  await writeVariant("sand", { inventory: 1, backorders: "notify" });
+  expect((await setItem(owner, "sand", 3)).status).toBe(200);
+
+  const checkout = await confirmShopper(owner);
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  expect(attempt?.doc.stockReservations).toEqual([
+    {
+      variantId: "sand",
+      reservedQuantity: 1,
+      backorderedQuantity: 2,
+      backorders: "notify",
+    },
+  ]);
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    1,
+  );
+
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  stripe.capture(session);
+  expect((await webhook(checkoutEvent("evt_managedbackorder", session))).status).toBe(204);
+
+  expect(await getAs(context, { collection: "order", id: checkout.id })).toMatchObject({
+    doc: {
+      items: [{ variantId: "sand", quantity: 3, backorderedQuantity: 2 }],
+      fulfillmentStatus: "ready",
+    },
+  });
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    0,
+  );
+}, 20_000);
+
+it("keeps unconfigured managed stock backorders closed", async () => {
+  await writeVariant("sand", { inventory: 0, backorders: "no" });
+
+  expect(
+    (
+      await op("tancommerceSetCartItem", {
+        token: owner,
+        method: "POST",
+        input: { variantId: "sand", quantity: 1, backorders: "allow" },
+      })
+    ).status,
+  ).not.toBe(200);
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
+});
+
+it("requires a fresh quote when the managed-stock backorder policy changes", async () => {
+  await writeVariant("sand", { inventory: 0, backorders: "allow" });
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  const quoted = await getQuoteVersion(owner);
+  await writeVariant("sand", { inventory: 0, backorders: "no" });
+
+  expect((await confirm(owner, quoted, randomUUID())).status).toBe(409);
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
+});
+
+it("serializes two checkouts for one unit without overselling and exposes the backorder to its shopper", async () => {
+  await writeVariant("sand", { inventory: 1, backorders: "allow" });
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  expect((await setItem(otherShopper, "sand", 1)).status).toBe(200);
+
+  const checkouts = await Promise.all([confirmShopper(owner), confirmShopper(otherShopper)]);
+  const reservations = await Promise.all(
+    checkouts.map(({ id }) => getAs(context, { collection: "checkout_attempt", id })),
+  );
+  const stockReservations = reservations.flatMap((attempt) =>
+    z
+      .array(z.object({ reservedQuantity: z.int(), backorderedQuantity: z.int() }))
+      .parse(attempt?.doc.stockReservations),
+  );
+  expect(
+    stockReservations.reduce((total, reservation) => total + reservation.reservedQuantity, 0),
+  ).toBe(1);
+  expect(
+    stockReservations.reduce((total, reservation) => total + reservation.backorderedQuantity, 0),
+  ).toBe(1);
+
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  const startResponses = await Promise.all(
+    checkouts.map(({ id }, index) => start(index === 0 ? owner : otherShopper, id)),
+  );
+  expect(startResponses.map(({ status }) => status)).toEqual([200, 200]);
+  for (const [index, session] of [...stripe.created.values()].entries()) {
+    stripe.capture(session);
+    expect((await webhook(checkoutEvent(`evt_backorderconcurrent${index}`, session))).status).toBe(
+      204,
+    );
+  }
+
+  const orders = await Promise.all(
+    checkouts.map(({ id }) => getAs(context, { collection: "order", id })),
+  );
+  expect(orders.every(Boolean)).toBe(true);
+  const orderLines = orders.flatMap((order) =>
+    z
+      .array(
+        z.object({ variantId: z.string(), backorderedQuantity: z.int().positive().optional() }),
+      )
+      .parse(order?.doc.items),
+  );
+  expect(orderLines.reduce((total, item) => total + (item.backorderedQuantity ?? 0), 0)).toBe(1);
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    0,
+  );
+
+  const backorderedIndex = orderLines.findIndex((item) => item.backorderedQuantity);
+  expect(backorderedIndex).toBeGreaterThanOrEqual(0);
+  const shopperToken = backorderedIndex === 0 ? owner : otherShopper;
+  const orderId = checkouts[backorderedIndex]?.id;
+  const customerOrder = await op("tancommerceGetMyOrder", {
+    token: shopperToken,
+    input: { orderId },
+  });
+  expect(customerOrder.status).toBe(200);
+  expect(await customerOrder.json()).toMatchObject({
+    result: { items: [{ variantId: "sand", quantity: 1, backorderedQuantity: 1 }] },
+  });
+}, 20_000);
+
 it("requires a fresh quote when inventory tracking changes", async () => {
   await setItem(owner, "sand", 1);
   const quote = await getQuoteVersion(owner);
@@ -1254,7 +1401,10 @@ it("uses the accepted payable amount and recovers the same Stripe Session after 
   expect(first.form.get("adaptive_pricing[enabled]")).toBe("false");
   const persisted = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
   expect(persisted?.doc.stripeSessionId).toBe("cs_test_1");
-  expect(persisted?.doc.expiresAt).toBe(Number(first.form.get("expires_at")) * 1000);
+  expect(persisted?.doc.expiresAt).toBe(Date.parse(checkout.expiresAt));
+  expect(persisted?.doc.stripeSessionOptions).toMatchObject({
+    expiresAt: Number(first.form.get("expires_at")) * 1000,
+  });
 
   expect(await (await start(owner, checkout.id)).json()).toEqual(receipt);
   expect(stripe.creates).toHaveLength(2);
@@ -1265,7 +1415,7 @@ it("uses the accepted payable amount and recovers the same Stripe Session after 
   expect(stripe.created.size).toBe(1);
 }, 20_000);
 
-it("keeps one Session for concurrent starts and holds the last unit until that Session expires", async () => {
+it("keeps one Session and holds the last unit until its stock reservation expires", async () => {
   await writeVariant("sand", { inventory: 1 });
   expect((await setItem(owner, "sand", 1)).status).toBe(200);
   expect((await setItem(otherShopper, "sand", 1)).status).toBe(200);
@@ -1280,19 +1430,13 @@ it("keeps one Session for concurrent starts and holds the last unit until that S
   expect(retry.status).toBe(200);
   expect(stripe.created.size).toBe(1);
 
-  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse(checkout.expiresAt));
+  const stockHoldExpiry = Date.parse(checkout.expiresAt);
+  const sessionExpiry = Number(stripe.creates[0].form.get("expires_at")) * 1000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(sessionExpiry);
   try {
     const otherVersion = await getQuoteVersion(otherShopper);
     expect((await confirm(otherShopper, otherVersion, randomUUID())).status).toBe(409);
-    const sessionExpiry = Number(stripe.creates[0].form.get("expires_at")) * 1000;
-    clock.mockReturnValue(sessionExpiry);
-    const calls = stripe.fetchStripe.mock.calls.length;
-    const expired = await start(owner, checkout.id);
-    expect(expired.status).toBe(409);
-    expect(await expired.json()).toMatchObject({
-      error: { details: { reason: "RESERVATION_EXPIRED" } },
-    });
-    expect(stripe.fetchStripe.mock.calls).toHaveLength(calls);
+    clock.mockReturnValue(stockHoldExpiry);
     expect((await confirm(otherShopper, otherVersion, randomUUID())).status).toBe(200);
   } finally {
     clock.mockRestore();
@@ -1830,22 +1974,28 @@ it("records a paid fulfillment exception without decrementing any line after a s
   ).toBe(0);
 }, 20_000);
 
-it("records a late payment without taking another shopper's last-unit reservation", async () => {
-  await writeVariant("sand", { inventory: 1 });
+it("records a late payment as a backorder without taking another shopper's last-unit reservation", async () => {
+  await writeVariant("sand", { inventory: 1, backorders: "allow" });
   await setItem(owner, "sand", 1);
   await setItem(otherShopper, "sand", 1);
   const original = await confirmShopper(owner);
   const stripe = stripeFixture();
   vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
-  expect((await start(owner, original.id)).status).toBe(200);
-  const [session] = stripe.created.values();
-  const clock = vi.spyOn(Date, "now").mockReturnValue(session.expires_at * 1000);
+  const stockHoldExpiry = Date.parse(original.expiresAt);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(stockHoldExpiry - 10 * 60_000);
   try {
+    expect((await start(owner, original.id)).status).toBe(200);
+    const [session] = stripe.created.values();
+    expect(session.expires_at * 1000).toBeGreaterThan(stockHoldExpiry);
+    clock.mockReturnValue(stockHoldExpiry);
     const other = await confirmShopper(otherShopper);
     stripe.capture(session);
     expect((await webhook(checkoutEvent("evt_latepaid", session))).status).toBe(204);
     expect(await (await checkoutStatus(owner, original.id)).json()).toMatchObject({
-      result: { paymentStatus: "paid", fulfillmentStatus: "exception" },
+      result: { paymentStatus: "paid", fulfillmentStatus: "ready" },
+    });
+    expect(await getAs(context, { collection: "order", id: original.id })).toMatchObject({
+      doc: { items: [{ variantId: "sand", quantity: 1, backorderedQuantity: 1 }] },
     });
     expect(
       (await getAs(context, { collection: "checkout_attempt", id: other.id }))?.doc
@@ -1854,6 +2004,16 @@ it("records a late payment without taking another shopper's last-unit reservatio
     expect(
       (await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory,
     ).toBe(1);
+    expect((await start(otherShopper, other.id)).status).toBe(200);
+    const secondSession = [...stripe.created.values()][1];
+    if (!secondSession) {
+      throw new Error("The second Stripe checkout session was not created.");
+    }
+    stripe.capture(secondSession);
+    expect((await webhook(checkoutEvent("evt_latepaidother", secondSession))).status).toBe(204);
+    expect(
+      (await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory,
+    ).toBe(0);
   } finally {
     clock.mockRestore();
   }

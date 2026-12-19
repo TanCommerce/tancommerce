@@ -153,6 +153,45 @@ it("shows the private cart count and opens the shopper's item in a drawer", asyn
   expect((await screen.findAllByText("$48.00"))[0]?.tagName).toBe("INS");
 });
 
+it("shows the shopper notice without revealing inventory or backorder policy", async () => {
+  Object.defineProperty(Element.prototype, "getAnimations", {
+    configurable: true,
+    value: () => [],
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        result: {
+          items: [
+            {
+              variantId: "sand",
+              productId: "mug",
+              quantity: 2,
+              unitAmount: 2400,
+              currency: "USD",
+              backorderNotice: true,
+            },
+          ],
+          currency: "USD",
+        },
+      }),
+    ),
+  );
+  render(
+    createElement(CartDrawer, {
+      products: [{ id: "mug", title: "Mug", image: null, variants: [{ id: "sand" }] }],
+    }),
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Cart, 2 items" }));
+  expect(
+    await screen.findByText(
+      "Some or all of this quantity may be backordered. Final stock allocation is checked at checkout.",
+    ),
+  ).toBeTruthy();
+});
+
 it("does not show stale local prices when the server quote is unavailable", async () => {
   Object.defineProperty(Element.prototype, "getAnimations", {
     configurable: true,

@@ -3,7 +3,12 @@ import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
-import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
+import {
+  addBackorderedQuantities,
+  getCheckoutStorage,
+  readReservation,
+  readStockReservations,
+} from "./checkout-store.ts";
 import {
   offlinePaymentReceiptCollection,
   offlinePaymentSettingsCollection,
@@ -257,7 +262,10 @@ export async function listOfflinePaymentMethods(
 const checkoutRevision = z.int().positive().safe();
 
 function quoteItemsForOrder(value: unknown) {
-  return z.array(z.json()).nonempty().parse(value);
+  return z
+    .array(z.object({ variantId: z.string() }).passthrough())
+    .nonempty()
+    .parse(value);
 }
 
 function cartQuantities(items: Array<{ variantId: string; quantity: number }>) {
@@ -375,7 +383,12 @@ export async function createOfflineOrder(
         : undefined;
     const amount = z.int().positive().safe().parse(reservation.quote.payableAmount);
     const currency = z.string().min(3).max(3).parse(reservation.quote.currency);
-    const inventory = await allocateStock(tx, checkoutId, reservation.quote.items);
+    const inventory = await allocateStock(
+      tx,
+      checkoutId,
+      reservation.quote.items,
+      readStockReservations(reservation),
+    );
     if (!inventory) {
       throw new CmsError("Some items are no longer available.", "CONFLICT", {
         reason: "STOCK_UNAVAILABLE",
@@ -407,7 +420,10 @@ export async function createOfflineOrder(
       offlineStoreKey: storeKey,
       amount,
       currency,
-      items: quoteItemsForOrder(rawQuote.items),
+      items: addBackorderedQuantities(
+        quoteItemsForOrder(rawQuote.items),
+        inventory.backorderedQuantities,
+      ),
       pricingSnapshot: {
         currency,
         subtotal: rawQuote.subtotal,
@@ -441,7 +457,7 @@ export async function createOfflineOrder(
           "offline_order",
           "order",
           "reservation",
-          ...inventory.map((variantId) => `inventory:${variantId}`),
+          ...inventory.allocatedVariants.map((variantId) => `inventory:${variantId}`),
         ],
         published: false,
       },

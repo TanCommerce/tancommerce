@@ -52,6 +52,7 @@ const orderDetail = orderSummary.extend({
       productId: z.string(),
       variantId: z.string(),
       quantity: z.int().positive(),
+      backorderedQuantity: z.int().positive().optional(),
       unitAmount: z.int().nonnegative(),
     }),
   ),
@@ -290,6 +291,9 @@ function ShopperOrders() {
                           amount: item.unitAmount,
                           currency: result.detail.currency,
                         })}
+                        {item.backorderedQuantity
+                          ? ` · ${item.backorderedQuantity} on backorder`
+                          : null}
                       </li>
                     ))}
                   </ul>

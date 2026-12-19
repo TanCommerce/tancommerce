@@ -104,7 +104,7 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
       amount: 4600,
       currency: "USD",
       itemCount: 1,
-      items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
+      items: [{ variantId: "mug-blue", quantity: 2, backorderedQuantity: 1, unitAmount: 2300 }],
     },
     detailUnavailable: false,
     notes: {
@@ -146,6 +146,7 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
   expect(html).toContain("TC-100");
   expect(html).toContain("buyer@example.test");
   expect(html).toContain("mug-blue: 2 × $23.00");
+  expect(html).toContain("1 on backorder");
   expect(html).toContain('aria-label="Filter orders"');
   expect(html).toContain("Back to orders");
   expect(html).toContain("Mark order fulfilled");

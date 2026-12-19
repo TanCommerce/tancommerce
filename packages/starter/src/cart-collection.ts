@@ -13,6 +13,7 @@ export const cartSchema: z.ZodType<Cart> = z.object({
       quantity: z.int().positive(),
       unitAmount: z.int().nonnegative(),
       currency: z.string(),
+      backorderNotice: z.literal(true).optional(),
     }),
   ),
   currency: z.string().nullable(),

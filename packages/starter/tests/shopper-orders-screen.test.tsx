@@ -40,7 +40,15 @@ it("renders a private current-shopper order page without payment data", async ()
       amount: 4600,
       currency: "USD",
       itemCount: 1,
-      items: [{ productId: "mug", variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
+      items: [
+        {
+          productId: "mug",
+          variantId: "mug-blue",
+          quantity: 2,
+          backorderedQuantity: 1,
+          unitAmount: 2300,
+        },
+      ],
     },
     notes: {
       items: [
@@ -73,6 +81,7 @@ it("renders a private current-shopper order page without payment data", async ()
   expect(html).toContain("Your orders");
   expect(html).toContain("TC-100");
   expect(html).toContain("mug-blue × 2");
+  expect(html).toContain("1 on backorder");
   expect(html).toContain("Back to your orders");
   expect(html).toContain("Messages about this order");
   expect(html).toContain("Your parcel is ready for collection.");

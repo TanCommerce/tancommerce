@@ -28,12 +28,17 @@ const paymentStatusSchema = z.enum([
   "partially_refunded",
 ]);
 const fulfillmentStatusSchema = z.enum(["ready", "exception"]);
-const orderLineSchema = z.object({
-  productId: z.string().min(1).max(256),
-  variantId: z.string().min(1).max(256),
-  quantity: z.int().positive().safe(),
-  unitAmount: z.int().nonnegative().safe(),
-});
+const orderLineSchema = z
+  .object({
+    productId: z.string().min(1).max(256),
+    variantId: z.string().min(1).max(256),
+    quantity: z.int().positive().safe(),
+    backorderedQuantity: z.int().positive().safe().optional(),
+    unitAmount: z.int().nonnegative().safe(),
+  })
+  .refine(
+    (item) => item.backorderedQuantity === undefined || item.backorderedQuantity <= item.quantity,
+  );
 const orderFieldsSchema = z.object({
   checkoutAttemptId: checkoutIdSchema,
   orderNumber: z.string().trim().min(1).max(256),

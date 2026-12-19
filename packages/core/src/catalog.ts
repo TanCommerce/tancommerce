@@ -27,6 +27,8 @@ export interface CatalogVariant {
   regularPrice?: Money;
   onSale?: true;
   inStock: boolean;
+  /** Present for untracked products configured as available on backorder. */
+  onBackorder?: true;
   /** Present only when the merchant's public stock format permits showing a quantity. */
   stockDisplay?: { quantity: number; low: boolean };
 }
@@ -483,6 +485,7 @@ async function readCatalogSelection(
         ? { regularPrice: { currency, amount: parsed.regularAmount }, onSale: true as const }
         : null),
       inStock,
+      ...(parsed.onBackorder ? { onBackorder: true as const } : null),
       ...(parsed.trackInventory &&
       inStock &&
       stockSettings.stockDisplayFormat !== "no_amount" &&

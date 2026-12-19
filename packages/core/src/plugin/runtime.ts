@@ -6,6 +6,7 @@ import { taxRateCsvOps } from "../tax-rate-csv-ops.ts";
 import { reviewSettingsOps } from "../review-settings-ops.ts";
 import { stockDisplaySettingsOps } from "../stock-display.ts";
 import { stockAlertSettingsOps, stockAlertEventHandlers } from "../stock-alert.ts";
+import { stockHoldSettingsOps } from "../stock-hold.ts";
 import { productReviewRequestEventHandlers } from "../review-request.ts";
 import { productStockNotificationEventHandlers } from "../stock-notification.ts";
 import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from "../types.ts";
@@ -61,7 +62,7 @@ export function createTancommerceRuntime(
             ...stockDisplaySettingsOps(),
           ]
         : []),
-      ...(cart ? stockAlertSettingsOps() : []),
+      ...(cart ? [...stockAlertSettingsOps(), ...stockHoldSettingsOps()] : []),
       ...(taxRates ? taxRateCsvOps() : []),
     ],
     eventHandlers: [

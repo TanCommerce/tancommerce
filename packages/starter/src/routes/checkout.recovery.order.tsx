@@ -23,7 +23,14 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       currency: z.string(),
       amount: z.int(),
       fulfillmentStatus: z.string(),
-      items: z.array(z.object({ variantId: z.string(), quantity: z.int(), unitAmount: z.int() })),
+      items: z.array(
+        z.object({
+          variantId: z.string(),
+          quantity: z.int(),
+          backorderedQuantity: z.int().positive().optional(),
+          unitAmount: z.int(),
+        }),
+      ),
     })
     .parse(data);
 });
@@ -56,6 +63,9 @@ function RecoveredOrder() {
                   <li key={item.variantId}>
                     {item.variantId} × {item.quantity} ·{" "}
                     {formatMoney({ amount: item.unitAmount, currency: order.currency })} each
+                    {item.backorderedQuantity
+                      ? ` · ${item.backorderedQuantity} on backorder`
+                      : null}
                   </li>
                 ))}
               </ul>

@@ -153,16 +153,42 @@ async function readCart(id: string): Promise<{
   };
 }
 
-function cartView(
+async function cartView(
   items: Array<CartItem>,
   couponCodes: ReadonlyArray<string> = [],
   checkoutDestination?: CheckoutDestination,
   shippingMethodId?: string,
   billingDestination?: CheckoutDestination,
-): Cart {
+): Promise<Cart> {
+  const shopperItems = await Promise.all(
+    items.map(async (item) => {
+      const record = await getAs(context, {
+        collection: productVariantCollection.name,
+        id: item.variantId,
+        staged: false,
+        populate: false,
+      });
+      const variant = record && parseCatalogVariant(record);
+      const product = variant
+        ? await getAs(context, {
+            collection: productCollection.name,
+            id: variant.product,
+            staged: false,
+            populate: false,
+          })
+        : null;
+      return record?.doc.published === true &&
+        product?.doc.published === true &&
+        variant?.trackInventory &&
+        variant.backorders === "notify" &&
+        item.quantity > variant.inventory
+        ? { ...item, backorderNotice: true as const }
+        : item;
+    }),
+  );
   return {
-    items,
-    currency: items[0]?.currency ?? null,
+    items: shopperItems,
+    currency: shopperItems[0]?.currency ?? null,
     ...(couponCodes.length > 0
       ? { couponCode: couponCodes[0], couponCodes: [...couponCodes] }
       : null),
@@ -182,6 +208,8 @@ export async function loadCatalogSelection(
   onSale: boolean;
   taxProfile: { taxStatus: ProductTaxStatus; taxClass: string };
   inventory: number | null;
+  /** Server-derived managed stock policy, never accepted from a cart request. */
+  backorders: "no" | "notify" | "allow";
   /** Server-only product policy. Never included in the public cart item shape. */
   soldIndividually: boolean;
   productCategoryIds: Array<string>;
@@ -238,7 +266,10 @@ export async function loadCatalogSelection(
   ) {
     throw new CmsError("Product variant not found.", "NOT_FOUND");
   }
-  if (!variant.inStock || (variant.trackInventory && quantity > variant.inventory)) {
+  if (
+    !variant.inStock ||
+    (variant.trackInventory && quantity > variant.inventory && variant.backorders === "no")
+  ) {
     throw new CmsError("There is insufficient stock for that quantity.", "CONFLICT");
   }
   const productCategoryIds = z.array(z.string().min(1)).safeParse(product.doc.categories ?? []);
@@ -273,6 +304,7 @@ export async function loadCatalogSelection(
     onSale: variant.onSale,
     taxProfile: taxProfile.data,
     inventory: variant.trackInventory ? variant.inventory : null,
+    backorders: variant.trackInventory ? variant.backorders : "no",
     soldIndividually: product.doc.soldIndividually === true,
     productCategoryIds: [...productCategoryIds.data].sort(),
     productBrandIds: [...productBrandIds.data].sort(),
@@ -341,7 +373,7 @@ export async function updateCartCoupons(
           ctx: context,
         },
       );
-      return cartView(
+      return await cartView(
         current.items,
         nextCouponCodes,
         current.checkoutDestination,
@@ -374,7 +406,7 @@ export async function setCartItem(
     const existingIndex = current.items.findIndex((line) => line.variantId === variantId);
     const items = current.items.filter((line) => line.variantId !== variantId);
     if (!item && items.length === current.items.length) {
-      return cartView(
+      return await cartView(
         items,
         current.couponCodes,
         current.checkoutDestination,
@@ -433,7 +465,7 @@ export async function setCartItem(
           ctx: context,
         },
       );
-      return cartView(
+      return await cartView(
         items,
         current.couponCodes,
         current.checkoutDestination,
@@ -460,7 +492,7 @@ export async function updateCheckoutDestination(
     if (
       JSON.stringify(current.checkoutDestination ?? null) === JSON.stringify(checkoutDestination)
     ) {
-      return cartView(
+      return await cartView(
         current.items,
         current.couponCodes,
         current.checkoutDestination,
@@ -490,7 +522,7 @@ export async function updateCheckoutDestination(
           ctx: context,
         },
       );
-      return cartView(
+      return await cartView(
         current.items,
         current.couponCodes,
         checkoutDestination ?? undefined,
@@ -546,7 +578,7 @@ export async function updateCheckoutBillingDestination(
           ctx: context,
         },
       );
-      return cartView(
+      return await cartView(
         current.items,
         current.couponCodes,
         current.checkoutDestination,
@@ -588,7 +620,7 @@ export async function updateCheckoutShippingMethod(
       selectedId = shippingMethodId;
     }
     if (current.shippingMethodId === selectedId) {
-      return cartView(
+      return await cartView(
         current.items,
         current.couponCodes,
         current.checkoutDestination,
@@ -621,7 +653,7 @@ export async function updateCheckoutShippingMethod(
           ctx: context,
         },
       );
-      return cartView(
+      return await cartView(
         current.items,
         current.couponCodes,
         current.checkoutDestination,

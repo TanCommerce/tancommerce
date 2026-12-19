@@ -14,7 +14,7 @@ import {
   setItem,
 } from "./checkout-fixture.ts";
 
-async function createOrder(token: string, orderNumber: string) {
+async function createOrder(token: string, orderNumber: string, backorderedQuantity?: number) {
   expect((await setItem(token, "sand", 1)).status).toBe(200);
   const checkout = await confirmShopper(token);
   const attempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
@@ -47,7 +47,9 @@ async function createOrder(token: string, orderNumber: string) {
       providerPaymentIdentity: { account: `acct_private_${checkout.id}` },
       amount: quote.payableAmount,
       currency: quote.currency,
-      items: quote.items,
+      items: quote.items.map((item) =>
+        backorderedQuantity === undefined ? item : { ...item, backorderedQuantity },
+      ),
       status: "processing",
       paymentStatus: "paid",
       fulfillmentStatus: "ready",
@@ -159,6 +161,19 @@ it("returns owned details without payment identifiers or shopper email", async (
   expect(JSON.stringify(body)).not.toContain("pi_private");
   expect(JSON.stringify(body)).not.toContain("provider_private");
   expect(JSON.stringify(body)).not.toContain("acct_private");
+});
+
+it("returns backordered quantities only through the owning shopper's private order view", async () => {
+  const orderId = await createOrder(owner, "TC-BACKORDER-DETAIL", 1);
+  const owned = await op("tancommerceGetMyOrder", { token: owner, input: { orderId } });
+  const foreign = await op("tancommerceGetMyOrder", { token: otherShopper, input: { orderId } });
+
+  expect(owned.status).toBe(200);
+  expect(await owned.json()).toMatchObject({
+    result: { items: [{ variantId: "sand", quantity: 1, backorderedQuantity: 1 }] },
+  });
+  expect(foreign.status).toBe(404);
+  expect(await foreign.text()).not.toContain(orderId);
 });
 
 it("shows completed zero-total orders without inventing a payment", async () => {
