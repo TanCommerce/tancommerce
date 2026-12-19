@@ -32,6 +32,8 @@ it("keeps demo hosting tools out of generated starter dependencies", () => {
     );
     const checkoutReadme = readFileSync(join(root, "template-checkout/README.md"), "utf8");
     expect(checkoutReadme).toContain("Merchant inventory alerts");
+    expect(checkoutReadme).toContain("private digital-download route");
+    expect(checkoutReadme).toContain("only after that release is available and verified");
     expect(checkoutReadme).toContain(
       "quantities at or below the store-wide out-of-stock threshold are unavailable",
     );

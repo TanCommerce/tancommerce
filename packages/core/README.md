@@ -84,10 +84,12 @@ milestone work. Download grant operations are described below. Staff access uses
 
 ### Digital download entitlements
 
-WooCommerce supports downloadable files with per-product access limits and expiry. TanCommerce
-stores host-owned opaque asset IDs in staff-only product fields. Simple and digital products use
-the product's **Download Files**, **Download Limit**, and **Download Expiry (days)** settings.
-Variable products use those fields on each variant. Zero means unlimited requests or no expiry.
+WooCommerce's [downloadable product settings](https://woocommerce.com/document/managing-products/virtual-downloadable/)
+cover files, per-product access limits, and expiry. Its [download guide](https://woocommerce.com/document/digital-downloadable-product-handling/)
+also documents protected delivery and storage choices. TanCommerce stores host-owned opaque asset
+IDs in staff-only product fields. Simple and digital products use the product's **Download Files**,
+**Download Limit**, and **Download Expiry (days)** settings. Variable products use those fields on
+each variant. Zero means unlimited requests or no expiry.
 Each product accepts up to 20 unique files, and a checkout can grant up to 100 files total.
 
 Checkout confirmation copies those settings into private order data. Core creates one deterministic
@@ -106,14 +108,21 @@ opaque asset ID to server code. One request is counted when authorization succee
 failure after authorization also consumes the request.
 
 The host must resolve the asset through private storage and stream it from a host-controlled route.
-Do not expose public CMS media URLs or return the asset ID to the browser. For example, a route
-should authenticate the shopper, call `authorizeOwnedDownload`, read the asset from the host's
-private object store, and return a private, no-store response. TanCommerce does not provide an
-object-storage adapter, download route, or file-transfer stream. Local tests verify grants from
-zero-total, Stripe test-fixture, and registered-provider test-fixture settlements, plus ownership,
-expiry, count-limit, and refund denial. A representative host media route, provider account, and
-released artifact have not been verified, so this behavior does not establish full WooCommerce
-download parity.
+Do not expose public CMS media URLs or return the asset ID to the browser. `authorizeOwnedDownload`
+checks access and consumes one use before returning the asset ID. If storage lookup can fail, a host
+can call `prepareOwnedDownloadDelivery`, read from private storage, then call
+`consumeOwnedDownloadDelivery` with the returned `expectedDownloadCount`. The second operation
+rechecks ownership, payment and grant state, expiry, and the expected count in a storage transaction.
+Concurrent reads prepared from the same count cannot both consume a limited grant. The host remains
+responsible for authenticating the shopper, configuring private storage, and returning a private,
+no-store response. Core does not provide an object-storage adapter or file-transfer route. The
+reference starter includes a private route with these checks, but does not include a private upload
+workflow, range requests, or resumable transfers. Its media adapter returns a full byte array, so the
+route buffers the complete file in memory. Hosts with large files need a streaming storage adapter
+and route. Local tests verify grants from zero-total, Stripe
+test-fixture, and registered-provider test-fixture settlements, plus ownership, expiry, count-limit,
+and refund denial. A representative production host, provider account, and released artifact have
+not been verified, so this behavior does not establish full WooCommerce download parity.
 
 ### Staff order administration
 
