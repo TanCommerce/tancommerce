@@ -692,6 +692,61 @@ try {
           publish: true,
         });
         assert.equal(resetSlate.status, 200);
+
+        const productLowStockAmount = await operation("save", staff, {
+          collection: "product",
+          id: "demo-stoneware-mug",
+          doc: {
+            lowStockAmountOverride: { enabled: true, amount: 5 },
+            published: true,
+          },
+          publish: true,
+        });
+        assert.equal(productLowStockAmount.status, 200, "Staff can set a product alert threshold");
+        const variantLowStockAmount = await operation("save", staff, {
+          collection: "product_variant",
+          id: "demo-stoneware-mug-sand",
+          doc: {
+            lowStockAmountOverrideEnabled: true,
+            lowStockAmount: 3,
+            published: true,
+          },
+          publish: true,
+        });
+        assert.equal(variantLowStockAmount.status, 200, "Staff can override a variant threshold");
+        for (const [collection, id] of [
+          ["product", "demo-stoneware-mug"],
+          ["product_variant", "demo-stoneware-mug-sand"],
+        ]) {
+          const publicRead = await operation("get", guest, { collection, id }, "GET", "live");
+          assert.equal(publicRead.status, 200);
+          assert.doesNotMatch(
+            JSON.stringify(await publicRead.json()),
+            /lowStockAmount/,
+            "Public catalog reads must omit merchant alert thresholds",
+          );
+        }
+        const resetVariantLowStockAmount = await operation("save", staff, {
+          collection: "product_variant",
+          id: "demo-stoneware-mug-sand",
+          doc: {
+            lowStockAmountOverrideEnabled: false,
+            lowStockAmount: 0,
+            published: true,
+          },
+          publish: true,
+        });
+        assert.equal(resetVariantLowStockAmount.status, 200);
+        const resetProductLowStockAmount = await operation("save", staff, {
+          collection: "product",
+          id: "demo-stoneware-mug",
+          doc: {
+            lowStockAmountOverride: { enabled: false, amount: 0 },
+            published: true,
+          },
+          publish: true,
+        });
+        assert.equal(resetProductLowStockAmount.status, 200);
       }
       const anonymousCart = await operation("tancommerceGetCart", guest, {}, "GET");
       assert.equal(anonymousCart.status, 401);
@@ -798,7 +853,7 @@ try {
       }
     }
     const admin = await fetch(`${origin}/admin/content`);
-    assert.equal(admin.status, 200);
+    assert.equal(admin.status, 200, await admin.text());
 
     const save = await fetch(`${origin}/api/cms/v1/ops/save`, {
       method: "POST",

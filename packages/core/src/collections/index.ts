@@ -335,6 +335,31 @@ export const productCollection = defineCollection({
       },
     },
     {
+      name: "lowStockAmountOverride",
+      label: "Low stock amount override",
+      description:
+        "Use a product-specific low-stock alert amount for tracked variants. Variants can set their own amount.",
+      type: "group",
+      fields: [
+        {
+          name: "enabled",
+          label: "Override low stock amount",
+          type: "boolean",
+          defaultValue: false,
+        },
+        {
+          name: "amount",
+          label: "Low stock amount",
+          type: "number",
+          defaultValue: 0,
+          min: 0,
+          showWhen: { field: "enabled", equals: true },
+          validate: validateQuantity,
+        },
+      ],
+      access: staffOnlyFieldAccess,
+    },
+    {
       name: "virtual",
       label: "Virtual",
       description: "A virtual product is not shipped. Variable products set this per variant.",
@@ -528,6 +553,25 @@ export const productVariantCollection = defineCollection({
       options: ["in_stock", "out_of_stock"],
       defaultValue: "in_stock",
       access: variantFieldAccess,
+    },
+    {
+      name: "lowStockAmountOverrideEnabled",
+      label: "Override low stock amount",
+      description:
+        "Use a variant-specific low-stock alert amount instead of the product or store setting.",
+      type: "boolean",
+      defaultValue: false,
+      access: variantFieldAccess,
+    },
+    {
+      name: "lowStockAmount",
+      label: "Low stock amount",
+      type: "number",
+      defaultValue: 0,
+      min: 0,
+      showWhen: { field: "lowStockAmountOverrideEnabled", equals: true },
+      access: variantFieldAccess,
+      validate: validateQuantity,
     },
     {
       name: "inventory",
