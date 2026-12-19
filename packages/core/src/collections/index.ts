@@ -321,6 +321,20 @@ export const productCollection = defineCollection({
       defaultValue: "simple",
     },
     {
+      name: "soldIndividually",
+      label: "Sold individually",
+      description:
+        "Limit this product to one item per shopper order, including across its variants.",
+      type: "boolean",
+      defaultValue: false,
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (typeof value !== "boolean") {
+          return "Choose whether this product is sold individually.";
+        }
+      },
+    },
+    {
       name: "virtual",
       label: "Virtual",
       description: "A virtual product is not shipped. Variable products set this per variant.",

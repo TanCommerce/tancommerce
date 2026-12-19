@@ -41,6 +41,7 @@ async function seed() {
   await commitDocument("product", "public-parent", {
     title: "Public parent",
     virtual: true,
+    soldIndividually: true,
     published: true,
   });
   for (const [id, product, sku, published] of [
@@ -81,6 +82,7 @@ it("redacts variant fields through generic public get, list and search", async (
   expect(raw).not.toContain("priceCents");
   expect(raw).not.toContain("inventory");
   expect(raw).not.toContain('"virtual"');
+  expect(raw).not.toContain('"soldIndividually"');
   expect(search.items).toEqual([]);
   await expect(
     listAs(publicContext(), {
@@ -113,6 +115,7 @@ it("projects only published variants of public parents and validates cart select
   expect(JSON.stringify(catalog)).not.toContain("DRAFT-VARIANT-PROBE");
   await expect(loadCatalogSelection("public-child", 1)).resolves.toMatchObject({
     item: { productId: "public-parent", unitAmount: 1234 },
+    soldIndividually: true,
     requiresShipping: false,
   });
   await expect(loadCatalogSelection("published-child", 1)).rejects.toMatchObject({

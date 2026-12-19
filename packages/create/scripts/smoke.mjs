@@ -609,6 +609,90 @@ try {
       const owner = `${shoppers[0]}; ${guest}`;
       const other = `${shoppers[1]}; cms_mock_role=customer`;
       const staff = "cms_mock_role=admin";
+      if (candidate && !registryCheckout && !publishedCreator) {
+        const stockSlate = await operation("save", staff, {
+          collection: "product_variant",
+          id: "demo-stoneware-mug-slate",
+          doc: { inventory: 1, trackInventory: true, published: true },
+          publish: true,
+        });
+        assert.equal(stockSlate.status, 200, "Staff can make the second variant available");
+        const addSlateBeforePolicy = await operation("tancommerceSetCartItem", owner, {
+          variantId: "demo-stoneware-mug-slate",
+          quantity: 1,
+        });
+        assert.equal(addSlateBeforePolicy.status, 200);
+        const beforePolicy = await operation("tancommerceGetCheckoutQuote", owner, {}, "GET");
+        assert.equal(beforePolicy.status, 200);
+        const beforePolicyQuote = (await beforePolicy.json()).result.version;
+
+        const enableSoldIndividually = await operation("save", staff, {
+          collection: "product",
+          id: "demo-stoneware-mug",
+          doc: { soldIndividually: true, published: true },
+          publish: true,
+        });
+        assert.equal(
+          enableSoldIndividually.status,
+          200,
+          "Staff can save the private purchase rule",
+        );
+        const publicProduct = await operation(
+          "get",
+          guest,
+          { collection: "product", id: "demo-stoneware-mug" },
+          "GET",
+          "live",
+        );
+        assert.equal(publicProduct.status, 200);
+        assert.doesNotMatch(
+          JSON.stringify(await publicProduct.json()),
+          /soldIndividually/,
+          "Public product reads must omit the private purchase rule",
+        );
+        const quoteAfterPolicy = await operation("tancommerceGetCheckoutQuote", owner, {}, "GET");
+        assert.equal(quoteAfterPolicy.status, 409, "A saved multi-variant cart must be rechecked");
+        assert.equal((await quoteAfterPolicy.json()).error.details.reason, "SOLD_INDIVIDUALLY");
+        const confirmationAfterPolicy = await operation("tancommerceConfirmCheckout", owner, {
+          quoteVersion: beforePolicyQuote,
+          requestId: randomUUID(),
+        });
+        assert.equal(confirmationAfterPolicy.status, 409);
+        assert.equal(
+          (await confirmationAfterPolicy.json()).error.details.reason,
+          "SOLD_INDIVIDUALLY",
+        );
+        const duplicateVariant = await operation("tancommerceSetCartItem", owner, {
+          variantId: "demo-stoneware-mug-slate",
+          quantity: 1,
+        });
+        assert.equal(duplicateVariant.status, 409);
+        assert.equal((await duplicateVariant.json()).error.details.reason, "SOLD_INDIVIDUALLY");
+        const removeSlate = await operation("tancommerceSetCartItem", owner, {
+          variantId: "demo-stoneware-mug-slate",
+          quantity: 0,
+        });
+        assert.equal(removeSlate.status, 200, "A shopper can remove the conflicting cart line");
+        const disableSoldIndividually = await operation("save", staff, {
+          collection: "product",
+          id: "demo-stoneware-mug",
+          doc: { soldIndividually: false, published: true },
+          publish: true,
+        });
+        assert.equal(disableSoldIndividually.status, 200);
+        const resetSlate = await operation("save", staff, {
+          collection: "product_variant",
+          id: "demo-stoneware-mug-slate",
+          doc: {
+            inventory: 0,
+            trackInventory: false,
+            stockStatus: "out_of_stock",
+            published: true,
+          },
+          publish: true,
+        });
+        assert.equal(resetSlate.status, 200);
+      }
       const anonymousCart = await operation("tancommerceGetCart", guest, {}, "GET");
       assert.equal(anonymousCart.status, 401);
       const ownedCart = await operation("tancommerceGetCart", owner, {}, "GET");
