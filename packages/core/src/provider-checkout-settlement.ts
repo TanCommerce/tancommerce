@@ -278,6 +278,9 @@ export async function reconcileProviderCheckout(input: Input): Promise<"paid" | 
       providerPaymentKey: paymentKey,
       published: false,
     };
+    if (attempt.data.customerEmail) {
+      Object.assign(order, { customerEmail: attempt.data.customerEmail });
+    }
     if (state.shopperKind) {
       Object.assign(order, { shopperKind: state.shopperKind });
     }

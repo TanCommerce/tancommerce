@@ -1,6 +1,9 @@
-import { commitDocument, getAs, systemContext } from "@tanstack/cms-core/server";
-import { expect, it } from "vite-plus/test";
+import { commitDocument, getAs, runEventDispatch, systemContext } from "@tanstack/cms-core/server";
+import { afterEach, expect, it } from "vite-plus/test";
 import { checkoutAttemptCollection } from "../src/collections/index.ts";
+import { processDueCustomerBackorderEmails } from "../src/customer-backorder-email.ts";
+import { setMailAdapter } from "../src/mail.ts";
+import type { MailMessage } from "../src/mail.ts";
 import {
   admin,
   confirmShopper,
@@ -16,6 +19,10 @@ import {
   writeVariant,
   zeroShopper,
 } from "./offline-payment-fixture.ts";
+
+afterEach(() => {
+  setMailAdapter(null);
+});
 
 async function saveSettings(
   method: "bank_transfer" | "cheque" | "cod",
@@ -324,6 +331,62 @@ it("creates an offline order with an explicit managed-stock backorder quantity",
       })
     )?.doc.inventory,
   ).toBe(0);
+});
+
+it("emails the confirmed shopper about an offline backorder without changing unpaid status", async () => {
+  offlineStaffAuthorization.mockResolvedValue(true);
+  await saveSettings("bank_transfer", {
+    enabled: true,
+    title: "Bank transfer",
+    description: "Transfer the full amount",
+    instructions: "Use the order number as your reference.",
+    bankAccounts: [
+      { accountName: "Store", accountNumber: "server-account", bankName: "Fixture Bank" },
+    ],
+    allowedShippingMethodIds: [],
+  });
+  await writeVariant("offline-variant", { inventory: 0, backorders: "notify" });
+  expect((await setItem(owner, "offline-variant", 2)).status).toBe(200);
+  const checkout = await confirmShopper(owner, "offline-buyer@example.test");
+  const sent: Array<MailMessage> = [];
+  setMailAdapter({
+    send: async (message) => {
+      sent.push(message);
+      return {};
+    },
+  });
+
+  const created = await operation("tancommerceCreateOfflineOrder", {
+    token: owner,
+    method: "POST",
+    input: { checkoutId: checkout.id, method: "bank_transfer" },
+  });
+  expect(created.status).toBe(200);
+  expect(
+    await getAs(systemContext("verify offline backorder customer contact"), {
+      collection: "order",
+      id: checkout.id,
+    }),
+  ).toMatchObject({
+    doc: {
+      customerEmail: "offline-buyer@example.test",
+      paymentStatus: "unpaid",
+      items: [{ variantId: "offline-variant", quantity: 2, backorderedQuantity: 2 }],
+    },
+  });
+  await runEventDispatch();
+  expect(await processDueCustomerBackorderEmails(Date.now() + 1)).toMatchObject({ sent: 1 });
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({
+    to: "offline-buyer@example.test",
+    text: expect.stringContaining("2 × Offline test product"),
+  });
+  expect(
+    await getAs(systemContext("verify offline backorder did not mark payment paid"), {
+      collection: "order",
+      id: checkout.id,
+    }),
+  ).toMatchObject({ doc: { paymentStatus: "unpaid" } });
 });
 
 it("rejects zero-total and marketplace offline-order creation without stock effects", async () => {
