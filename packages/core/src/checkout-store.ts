@@ -480,6 +480,7 @@ export async function confirmCheckout(
     const attempt = {
       storeId: name,
       cartKey,
+      ...(customerEmail ? { customerEmail } : null),
       expiresAt,
       variantIds,
       quote,

@@ -414,6 +414,7 @@ export async function createOfflineOrder(
       })
       .parse(attempt.doc.quote);
     const orderStatus = method === "cod" ? "processing" : "on-hold";
+    const customerEmail = z.email().max(254).safeParse(attempt.doc.customerEmail).data;
     const order = {
       checkoutAttemptId: checkoutId,
       orderNumber: checkoutId,
@@ -437,6 +438,7 @@ export async function createOfflineOrder(
       paymentStatus: "unpaid",
       fulfillmentStatus: "ready",
       ...(reservation.shopperKind ? { shopperKind: reservation.shopperKind } : null),
+      ...(customerEmail ? { customerEmail } : null),
       published: false,
     };
     const writeContext = systemContext("create order for an eligible offline checkout");

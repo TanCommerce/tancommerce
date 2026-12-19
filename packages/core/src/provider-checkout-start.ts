@@ -39,6 +39,7 @@ export const providerAttemptSchema = z.strictObject({
   scope: scopeSchema,
   reference: z.string().min(1),
   digest: z.hash("sha256"),
+  customerEmail: z.email().max(254).optional(),
   state: z.enum(["dispatching", "ready", "unknown"]),
   url: z.url().optional(),
   session: z.string().min(1).max(256).optional(),
@@ -299,6 +300,7 @@ export async function startProviderCheckout(
       scope,
       reference,
       digest: requestDigest,
+      customerEmail: email,
       state: "dispatching" as const,
     };
     await commitDocument(

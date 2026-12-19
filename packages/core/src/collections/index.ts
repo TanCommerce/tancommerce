@@ -1656,6 +1656,12 @@ export const checkoutAttemptCollection = defineCollection({
       access: { read: [], write: [] },
     },
     { name: "cartKey", label: "Cart Key", type: "text", required: true, index: true },
+    {
+      name: "customerEmail",
+      label: "Private Checkout Email",
+      type: "email",
+      access: { read: [], write: [] },
+    },
     { name: "expiresAt", label: "Reservation Expiry", type: "number", required: true },
     { name: "couponCode", label: "Coupon Usage Reservation", type: "text", index: true },
     {
@@ -2538,6 +2544,102 @@ export const stockAlertDeliveryCollection = defineCollection({
       access: privateReviewRequestFieldAccess,
     },
     { name: "sentAt", label: "Sent At", type: "number", access: privateReviewRequestFieldAccess },
+  ],
+});
+
+/** Private durable delivery queue for customer backorder notices. */
+export const customerBackorderDeliveryCollection = defineCollection({
+  name: "customer_backorder_delivery",
+  label: "Customer Backorder Deliveries",
+  titleField: "orderNumber",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Customer backorder deliveries must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    {
+      name: "storeId",
+      label: "Store",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "orderId",
+      label: "Order",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "orderNumber",
+      label: "Order Number",
+      type: "text",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "recipientEmail",
+      label: "Private Shopper Email",
+      type: "email",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "items",
+      label: "Backordered Items",
+      type: "json",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "status",
+      label: "Delivery State",
+      type: "select",
+      options: ["queued", "sending", "sent", "failed"],
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "attempts",
+      label: "Attempts",
+      type: "number",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "createdAt",
+      label: "Created At",
+      type: "number",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "nextAttemptAt",
+      label: "Next Attempt At",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "leaseUntil",
+      label: "Delivery Lease Until",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "sentAt",
+      label: "Sent At",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
   ],
 });
 
