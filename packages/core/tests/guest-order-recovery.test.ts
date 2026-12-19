@@ -77,7 +77,9 @@ it.each(["paid", "partially_refunded", "refunded"])(
     const mail = new Array<{ to: string | Array<string>; text: string }>();
     setMailAdapter({
       send: async (message) => {
-        mail.push(message);
+        if (message.subject === "Recover your order") {
+          mail.push(message);
+        }
         return {};
       },
     });
@@ -163,7 +165,9 @@ it("recovers a zero-total guest order through its saved email without treating i
   const mail = new Array<{ to: string | Array<string>; text: string }>();
   setMailAdapter({
     send: async (message) => {
-      mail.push(message);
+      if (message.subject === "Recover your order") {
+        mail.push(message);
+      }
       return {};
     },
   });
@@ -216,7 +220,10 @@ it("reconciles missing Stripe email, suppresses repeat requests, and rotates ret
   stripe.settings.customerEmail = recipient;
   const links: Array<string> = [];
   setMailAdapter({
-    send: async ({ text }) => {
+    send: async ({ subject, text }) => {
+      if (subject !== "Recover your order") {
+        return {};
+      }
       links.push(text.match(/#([A-Za-z0-9_-]+)/)?.[1] ?? "");
       if (links.length === 1) {
         throw new Error(recipient + " " + links[0]);

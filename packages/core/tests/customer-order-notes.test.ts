@@ -97,6 +97,9 @@ it("queues customer notes to the saved order contact and exposes them only to th
   const messages: Array<{ to: string | Array<string>; text: string; idempotencyKey?: string }> = [];
   setMailAdapter({
     async send(message) {
+      if (message.subject !== "A note about your order") {
+        return { id: "order-confirmation" };
+      }
       const key = message.idempotencyKey ?? "missing-key";
       if (!sent.has(key)) {
         sent.set(key, "mail-1");
@@ -236,6 +239,9 @@ it("retries failed customer note delivery with the same adapter idempotency key"
   const attempts: Array<string | undefined> = [];
   setMailAdapter({
     async send(message) {
+      if (message.subject !== "A note about your order") {
+        return { id: "order-confirmation" };
+      }
       attempts.push(message.idempotencyKey);
       const key = message.idempotencyKey ?? "missing-key";
       if (!accepted.has(key)) {

@@ -73,7 +73,9 @@ it("queues one private shopper notice for a persisted notify backorder and sends
   const sent: Array<MailMessage> = [];
   setMailAdapter({
     send: async (message) => {
-      sent.push(message);
+      if (message.subject.startsWith("Backorder update for order ")) {
+        sent.push(message);
+      }
       return { id: `mail-${sent.length}` };
     },
   });
@@ -132,7 +134,9 @@ it("uses the email bound to a verified hosted-provider checkout", async () => {
   const sent: Array<MailMessage> = [];
   setMailAdapter({
     send: async (message) => {
-      sent.push(message);
+      if (message.subject.startsWith("Backorder update for order ")) {
+        sent.push(message);
+      }
       return {};
     },
   });
@@ -170,7 +174,9 @@ it("does not email allow backorders, untracked on-backorder stock, or orders wit
   const sent: Array<MailMessage> = [];
   setMailAdapter({
     send: async (message) => {
-      sent.push(message);
+      if (message.subject.startsWith("Backorder update for order ")) {
+        sent.push(message);
+      }
       return {};
     },
   });
@@ -236,6 +242,9 @@ it("keeps queued notices private without mail and retries failures with a stable
   let shouldFail = true;
   setMailAdapter({
     send: async (message) => {
+      if (!message.subject.startsWith("Backorder update for order ")) {
+        return {};
+      }
       sent.push(message);
       if (shouldFail) {
         throw new Error("temporary mail adapter failure");
@@ -270,6 +279,9 @@ it("claims a due customer message once when delivery workers run concurrently", 
   const blocked = deferredSignal();
   setMailAdapter({
     send: async (message) => {
+      if (!message.subject.startsWith("Backorder update for order ")) {
+        return {};
+      }
       sent.push(message);
       started.resolve();
       await blocked.promise;
@@ -290,7 +302,10 @@ it("claims a due customer message once when delivery workers run concurrently", 
 it("marks a delivery failed after ten rejected adapter attempts", async () => {
   let attempts = 0;
   setMailAdapter({
-    send: async () => {
+    send: async (message) => {
+      if (!message.subject.startsWith("Backorder update for order ")) {
+        return {};
+      }
       attempts += 1;
       throw new Error("mail provider unavailable");
     },
