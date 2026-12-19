@@ -454,7 +454,7 @@ export function writeVariant(
   id: string,
   overrides: Partial<typeof variant> & {
     trackInventory?: boolean;
-    stockStatus?: "in_stock" | "out_of_stock";
+    stockStatus?: "in_stock" | "out_of_stock" | "on_backorder";
     lowStockAmountOverrideEnabled?: boolean;
     lowStockAmount?: number;
     shippingClass?: string;

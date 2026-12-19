@@ -26,6 +26,10 @@ it("renders the configured public stock format without reconstructing hidden qua
   );
   expect(stockLabel({ inStock: true })).toBe("In stock");
   expect(stockLabel({ inStock: false })).toBe("Out of stock");
+  expect(stockLabel({ inStock: true, onBackorder: true })).toBe("In stock");
+  expect(stockLabel({ inStock: true, onBackorder: true }, { showBackorderStatus: true })).toBe(
+    "On backorder",
+  );
 });
 
 it("accepts numeric category IDs but rejects malformed category values", () => {

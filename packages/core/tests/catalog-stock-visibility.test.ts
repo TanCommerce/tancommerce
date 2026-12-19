@@ -112,6 +112,53 @@ it("uses WooCommerce stock display defaults without exposing untracked quantitie
   expect(JSON.stringify(catalog)).not.toContain('"inventory"');
 }, 30_000);
 
+it("exposes untracked on-backorder availability without stock quantities", async () => {
+  await setup();
+  await commitDocument("product_variant", "untracked-variant", {
+    product: "untracked",
+    sku: "untracked-sku",
+    currency: "USD",
+    priceCents: 1200,
+    inventory: 12,
+    trackInventory: false,
+    stockStatus: "on_backorder",
+    published: true,
+  });
+
+  const catalog = await readCatalog();
+  const untracked = catalog.find(({ id }) => id === "untracked");
+  expect(untracked?.variants[0]).toMatchObject({
+    inStock: true,
+    onBackorder: true,
+  });
+  expect(untracked?.variants[0]).not.toHaveProperty("stockDisplay");
+  expect((await readCatalogProduct("untracked"))?.variants[0]).toMatchObject({
+    inStock: true,
+    onBackorder: true,
+  });
+  expect(JSON.stringify(catalog)).not.toContain('"inventory"');
+}, 30_000);
+
+it("uses tracked quantity when a variant also has a manual on-backorder status", async () => {
+  await setup();
+  await commitDocument("product_variant", "available-variant", {
+    product: "available",
+    sku: "available-sku",
+    currency: "USD",
+    priceCents: 1200,
+    inventory: 0,
+    trackInventory: true,
+    stockStatus: "on_backorder",
+    published: true,
+  });
+
+  const available = (await readCatalog()).find(({ id }) => id === "available");
+  expect(available?.variants[0]).toMatchObject({
+    inStock: false,
+  });
+  expect(available?.variants[0]).not.toHaveProperty("onBackorder");
+}, 30_000);
+
 it("shows quantities only at or below the configured low-stock threshold", async () => {
   await setup();
   await saveSettings({ stockDisplayFormat: "low_amount", lowStockThreshold: 2 });

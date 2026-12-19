@@ -133,7 +133,7 @@ function ProductDetail() {
                 </CardHeader>
                 <CardContent className="flex flex-col items-start gap-4">
                   <Badge variant={variant.inStock ? "secondary" : "outline"}>
-                    {stockLabel(variant)}
+                    {stockLabel(variant, { showBackorderStatus: true })}
                   </Badge>
                   {variant.inStock && <CartAction variantId={variant.id} showQuantity />}
                   {!variant.inStock && (
