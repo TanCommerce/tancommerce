@@ -4,8 +4,10 @@ import { z } from "zod";
 import {
   beginSellerOnboarding,
   completeSellerOnboarding,
+  getStripeSellerPayoutRecipient,
   refreshStripeSellerCapability,
 } from "../src/marketplace-onboarding.ts";
+import { getCheckoutStorage } from "../src/checkout-store.ts";
 import { context } from "./checkout-fixture.ts";
 
 const identity = {
@@ -86,6 +88,51 @@ it("refreshes both consistent private association records from Stripe", async ()
       capabilityCheckedAt: expect.any(Number),
     });
   }
+}, 20_000);
+
+it("resolves payout access only for the same fresh active seller association", async () => {
+  await association();
+  stripe();
+  expect(
+    await refreshStripeSellerCapability({ ...identity, secretKey: "sk_test_fixture" }),
+  ).toMatchObject({ status: "capability_active" });
+  const read = async (
+    value: {
+      scope: { marketplace: string; account: string; environment: "test" | "live" };
+      sellerId: string;
+      sellerSubject: string;
+      currency: string;
+    } = identity,
+  ) =>
+    (await getCheckoutStorage()).transaction((transaction) =>
+      getStripeSellerPayoutRecipient(transaction, {
+        scope: value.scope,
+        sellerId: value.sellerId,
+        sellerSubject: value.sellerSubject,
+        currency: value.currency,
+      }),
+    );
+
+  await expect(read()).resolves.toEqual({ recipientId: "acct_seller" });
+  await expect(read({ ...identity, sellerSubject: "another-host-user" })).resolves.toBeNull();
+  await expect(
+    read({ ...identity, scope: { ...identity.scope, account: "acct_other_platform" } }),
+  ).resolves.toBeNull();
+  await expect(read({ ...identity, currency: "EUR" })).resolves.toBeNull();
+
+  stripe({
+    ...recipient,
+    configuration: {
+      recipient: {
+        applied: true,
+        capabilities: { stripe_balance: { stripe_transfers: { status: "restricted" } } },
+      },
+    },
+  });
+  expect(
+    await refreshStripeSellerCapability({ ...identity, secretKey: "sk_test_fixture" }),
+  ).toMatchObject({ status: "restricted" });
+  await expect(read()).resolves.toBeNull();
 }, 20_000);
 
 it("invalidates a previous active capability when Stripe is restricted or unavailable", async () => {

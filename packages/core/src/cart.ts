@@ -12,6 +12,7 @@ import { providerCheckoutOps } from "./provider-checkout-ops.ts";
 import { paymentExceptionOps } from "./payment-exception-ops.ts";
 import { marketplaceRecoveryOps } from "./marketplace-recovery-ops.ts";
 import { marketplaceSellerOrderOps } from "./marketplace-seller-order-ops.ts";
+import { marketplaceSellerPayoutOps } from "./marketplace-seller-payout-ops.ts";
 import { orderAdministrationOps } from "./order-administration-ops.ts";
 import { providerConnectionOps } from "./provider-connection-ops.ts";
 import { marketplacePolicyOps } from "./marketplace-policy-ops.ts";
@@ -318,6 +319,9 @@ export function createCartOps(
           ...(options.marketplaceSellerView
             ? marketplaceSellerOrderOps(options.marketplaceSellerView)
             : []),
+          ...(options.marketplaceSellerView?.resolvePayoutAccess
+            ? marketplaceSellerPayoutOps(options.marketplaceSellerView)
+            : []),
           ...(options.orderAdministration
             ? orderAdministrationOps(options.orderAdministration)
             : []),
@@ -347,4 +351,6 @@ export function createCartOps(
 }
 
 /** Operation types for a host's CMS client registration. */
-export type CheckoutOps = ReturnType<typeof createCartOps>;
+export type CheckoutOps = ReadonlyArray<
+  ReturnType<typeof createCartOps>[number] | ReturnType<typeof marketplaceSellerPayoutOps>[number]
+>;

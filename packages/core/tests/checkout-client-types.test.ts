@@ -58,6 +58,10 @@ function verifyTypedCalls(client: CmsClient) {
   const shopperDownloads = client.call("tancommerceListMyDownloads", {
     orderId: "checkout",
   });
+  const sellerPayouts = client.call("tancommerceListSellerPayouts", {
+    limit: 25,
+    cursor: "po_previous",
+  });
   const start = client.call("tancommerceStartCheckout", {
     checkoutId: "checkout",
     customerEmail: "shopper@example.com",
@@ -95,6 +99,10 @@ function verifyTypedCalls(client: CmsClient) {
   expectTypeOf(order).resolves.toHaveProperty("orderNumber");
   expectTypeOf(shopperOrderNotes).resolves.toHaveProperty("items");
   expectTypeOf(shopperDownloads).resolves.toHaveProperty("items");
+  expectTypeOf(sellerPayouts).resolves.toHaveProperty("status");
+  expectTypeOf<Extract<Awaited<typeof sellerPayouts>, { status: "observed" }>>().toHaveProperty(
+    "payouts",
+  );
   expectTypeOf(start).resolves.toHaveProperty("url");
   expectTypeOf(retry).resolves.toHaveProperty("fulfillmentStatus");
   expectTypeOf(orderNotes).resolves.toHaveProperty("items");
@@ -114,6 +122,8 @@ function verifyTypedCalls(client: CmsClient) {
   });
   // @ts-expect-error Fulfillment retry requires an order ID.
   void client.call("tancommerceRetryFulfillment", { checkoutId: "checkout" });
+  // @ts-expect-error Seller payout scope is derived from the authenticated host session.
+  void client.call("tancommerceListSellerPayouts", { recipientId: "acct_seller" });
   // @ts-expect-error Review moderation state is assigned by TanCommerce.
   void client.call("tancommerceSubmitProductReview", {
     productId: "mug",
@@ -167,6 +177,7 @@ it("exposes compile-time checkout contracts through the CMS client registration"
     | "tancommerceAcknowledgeMarketplaceDisputeAlert"
     | "tancommerceGetSellerOrder"
     | "tancommerceListSellerOrders"
+    | "tancommerceListSellerPayouts"
     | "tancommerceListAdminOrders"
     | "tancommerceGetAdminOrder"
     | "tancommerceMarkAdminOrderFulfilled"
