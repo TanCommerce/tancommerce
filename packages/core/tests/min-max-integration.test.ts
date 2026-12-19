@@ -728,7 +728,9 @@ it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL).each(["update", "delete"] 
   30_000,
 );
 
-it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL).each(["membership", "category"] as const)(
+it
+  .skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL)
+  .each(["product membership", "unused category target"] as const)(
   "serializes category %s changes with checkout confirmation",
   async (change) => {
     const connectionString = z.string().min(1).parse(process.env.TANCOMMERCE_TEST_POSTGRES_URL);
@@ -771,6 +773,10 @@ it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL).each(["membership", "categ
       name: "Beverages",
       published: true,
     });
+    await commitDocument("product_category", "unused-category", {
+      name: "Unused category",
+      published: true,
+    });
     await commitDocument("product", "tea", {
       title: "Tea",
       categories: ["beverages"],
@@ -786,7 +792,10 @@ it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL).each(["membership", "categ
     });
     await commitDocument("quantity_rule", "category-rule", {
       title: "Beverage rule",
-      rules: [{ scope: "category", targetId: "beverages", min: 1, max: 4 }],
+      rules: [
+        { scope: "category", targetId: "beverages", min: 1, max: 4 },
+        { scope: "category", targetId: "unused-category", min: 1, max: 4 },
+      ],
       published: false,
     });
     expect(
@@ -803,13 +812,13 @@ it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL).each(["membership", "categ
     );
     await entered.promise;
     const edit =
-      change === "membership"
+      change === "product membership"
         ? commitDocument("product", "tea", {
             title: "Tea",
             categories: [],
             published: true,
           })
-        : deleteDocument("product_category", "beverages");
+        : deleteDocument("product_category", "unused-category");
     try {
       expect(await Promise.race([edit.then(() => "edited"), blocked()])).toBe("blocked");
     } finally {
