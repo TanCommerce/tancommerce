@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { getStorage, listAs, publicContext, runEventDispatch } from "@tanstack/cms-core/server";
+import {
+  commitDocument,
+  getStorage,
+  listAs,
+  publicContext,
+  runEventDispatch,
+} from "@tanstack/cms-core/server";
 import { afterEach, expect, it } from "vite-plus/test";
 import { readCatalog } from "../src/catalog.ts";
 import { stockAlertDeliveryCollection, storeSettingsCollection } from "../src/collections/index.ts";
@@ -298,6 +304,75 @@ it("queues separate no-stock and low-stock notices at their configured threshold
   );
   expect(await processDueStockAlerts(Date.now() + 1)).toMatchObject({ sent: 1 });
   expect(sent[1]).toMatchObject({ subject: "Low stock: Mug" });
+});
+
+it("uses variant and product low-stock amounts before the store-wide threshold", async () => {
+  await saveSettings({
+    enabled: true,
+    lowStockThreshold: 2,
+    noStockEnabled: false,
+    outOfStockThreshold: 0,
+    recipients: ["merchant@example.test"],
+    expectedRevision: 0,
+  });
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    published: true,
+    lowStockAmountOverride: { enabled: true, amount: 5 },
+  });
+  const storage = await getStorage();
+  expect((await storage.getDocument("product", "mug"))?.doc.lowStockAmountOverride).toMatchObject({
+    enabled: true,
+    amount: 5,
+  });
+  expect(
+    (await storage.getDocument("product_variant", "sand"))?.doc.lowStockAmountOverrideEnabled,
+  ).toBe(false);
+
+  await writeVariant("sand", { inventory: 6 });
+  await runEventDispatch();
+  expect((await alertRecords()).items).toHaveLength(0);
+  await writeVariant("sand", { inventory: 5 });
+  await runEventDispatch();
+
+  await writeVariant("slate", {
+    inventory: 3,
+    lowStockAmountOverrideEnabled: true,
+    lowStockAmount: 3,
+  });
+  await runEventDispatch();
+
+  const thresholds = (await alertRecords()).items
+    .map((record) => record.doc.threshold)
+    .sort((left, right) => Number(left) - Number(right));
+  expect(thresholds).toEqual([3, 5]);
+
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    lowStockAmountOverride: { enabled: true, amount: 0 },
+  });
+  await writeVariant("sand", { inventory: 2 });
+  await runEventDispatch();
+  expect((await alertRecords()).items).toHaveLength(2);
+
+  const publicProducts = JSON.stringify(await listAs(publicContext(), { collection: "product" }));
+  expect(publicProducts).not.toContain("lowStockAmount");
+  expect(publicProducts).not.toContain("lowStockAmountOverrideEnabled");
+});
+
+it("rejects invalid product and variant low-stock amounts through CMS validation", async () => {
+  await expect(
+    commitDocument("product", "invalid-low-stock-product", {
+      title: "Invalid threshold product",
+      lowStockAmountOverride: { enabled: true, amount: -1 },
+    }),
+  ).rejects.toThrow();
+  await expect(
+    writeVariant("invalid-low-stock-variant", {
+      lowStockAmountOverrideEnabled: true,
+      lowStockAmount: 1.5,
+    }),
+  ).rejects.toThrow();
 });
 
 it("supports the zero out-of-stock threshold while keeping notices opt-in", async () => {

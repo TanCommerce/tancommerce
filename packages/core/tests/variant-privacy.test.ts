@@ -42,6 +42,7 @@ async function seed() {
     title: "Public parent",
     virtual: true,
     soldIndividually: true,
+    lowStockAmountOverride: { enabled: true, amount: 5 },
     published: true,
   });
   for (const [id, product, sku, published] of [
@@ -56,7 +57,9 @@ async function seed() {
       priceCents: 1234,
       inventory: 13,
       published,
-      ...(id === "public-child" ? { virtual: true } : null),
+      ...(id === "public-child"
+        ? { virtual: true, lowStockAmountOverrideEnabled: true, lowStockAmount: 3 }
+        : null),
     });
   }
 }
@@ -83,6 +86,9 @@ it("redacts variant fields through generic public get, list and search", async (
   expect(raw).not.toContain("inventory");
   expect(raw).not.toContain('"virtual"');
   expect(raw).not.toContain('"soldIndividually"');
+  expect(raw).not.toContain("lowStockAmount");
+  expect(raw).not.toContain("lowStockAmountOverride");
+  expect(raw).not.toContain("lowStockAmountOverrideEnabled");
   expect(search.items).toEqual([]);
   await expect(
     listAs(publicContext(), {
@@ -113,6 +119,7 @@ it("projects only published variants of public parents and validates cart select
   ]);
   expect(JSON.stringify(catalog)).not.toContain("PRIVATE-VARIANT-PROBE");
   expect(JSON.stringify(catalog)).not.toContain("DRAFT-VARIANT-PROBE");
+  expect(JSON.stringify(catalog)).not.toContain("lowStockAmount");
   await expect(loadCatalogSelection("public-child", 1)).resolves.toMatchObject({
     item: { productId: "public-parent", unitAmount: 1234 },
     soldIndividually: true,

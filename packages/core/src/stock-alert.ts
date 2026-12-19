@@ -177,6 +177,34 @@ function alertId(
     .digest("hex")}`;
 }
 
+function lowStockAmountOverride(enabled: unknown, amount: unknown, source: "product" | "variant") {
+  if (enabled !== true) {
+    return undefined;
+  }
+  const parsed = z.int().nonnegative().safeParse(amount);
+  if (!parsed.success) {
+    throw new CmsError("The configured low-stock amount override is invalid.", "CONFLICT", {
+      reason: "LOW_STOCK_AMOUNT_INVALID",
+      source,
+    });
+  }
+  return parsed.data;
+}
+
+function productLowStockAmountOverride(value: unknown) {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  const parsed = z.object({ enabled: z.boolean(), amount: z.unknown() }).safeParse(value);
+  if (!parsed.success) {
+    throw new CmsError("The configured low-stock amount override is invalid.", "CONFLICT", {
+      reason: "LOW_STOCK_AMOUNT_INVALID",
+      source: "product",
+    });
+  }
+  return lowStockAmountOverride(parsed.data.enabled, parsed.data.amount, "product");
+}
+
 /** Queue one private merchant notice when tracked quantity crosses a configured stock threshold. */
 export async function queueStockAlert(storeId: string, event: CmsEventEnvelope, now = Date.now()) {
   const previous = eventDocument(event.previous);
@@ -208,27 +236,39 @@ export async function queueStockAlert(storeId: string, event: CmsEventEnvelope, 
     return { queued: false };
   }
   const settings = await loadStoreStockAlertSettings();
-  const kind =
-    settings.noStockEnabled &&
-    before.data.inventory > settings.outOfStockThreshold &&
-    after.data.inventory <= settings.outOfStockThreshold
-      ? "no_stock"
-      : settings.enabled &&
-          after.data.inventory > settings.outOfStockThreshold &&
-          before.data.inventory > settings.lowStockThreshold &&
-          after.data.inventory <= settings.lowStockThreshold
-        ? "low_stock"
-        : null;
-  if (!kind || settings.recipients.length === 0) {
-    return { queued: false };
-  }
   const storage = await getCheckoutStorage();
   const product = await storage.getDocument(productCollection.name, after.data.product);
   if (!product || product.deletedAt) {
     return { queued: false };
   }
+  const noStock =
+    settings.noStockEnabled &&
+    before.data.inventory > settings.outOfStockThreshold &&
+    after.data.inventory <= settings.outOfStockThreshold;
+  let lowStockThreshold = settings.lowStockThreshold;
+  if (settings.enabled && after.data.inventory > settings.outOfStockThreshold) {
+    lowStockThreshold =
+      lowStockAmountOverride(
+        after.data.lowStockAmountOverrideEnabled,
+        after.data.lowStockAmount,
+        "variant",
+      ) ??
+      productLowStockAmountOverride(product.doc.lowStockAmountOverride) ??
+      settings.lowStockThreshold;
+  }
+  const kind: "low_stock" | "no_stock" | null = noStock
+    ? "no_stock"
+    : settings.enabled &&
+        after.data.inventory > settings.outOfStockThreshold &&
+        before.data.inventory > lowStockThreshold &&
+        after.data.inventory <= lowStockThreshold
+      ? "low_stock"
+      : null;
+  if (!kind || settings.recipients.length === 0) {
+    return { queued: false };
+  }
   const productTitle = z.string().min(1).safeParse(product.doc.title).data ?? after.data.product;
-  const threshold = kind === "no_stock" ? settings.outOfStockThreshold : settings.lowStockThreshold;
+  const threshold = kind === "no_stock" ? settings.outOfStockThreshold : lowStockThreshold;
   const id = alertId(storeId, variantId.data, event.id, kind);
   return storage.transaction(async (transaction) => {
     if (!transaction.lockCollection) {
