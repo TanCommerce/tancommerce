@@ -16,7 +16,10 @@ const settingsSchema = z.object({
   showVerifiedOwnerLabel: z.boolean(),
   ratingsEnabled: z.boolean(),
   ratingRequired: z.boolean(),
+  reviewRequestsEnabled: z.boolean(),
+  reviewRequestDelayDays: z.number().int().min(1).max(60),
   revision: z.number().int().nonnegative(),
+  reviewRequestsAvailable: z.boolean(),
 });
 const load = createServerFn({ method: "GET" }).handler(async () => {
   const response = await cmsCheckoutRequest(
@@ -49,6 +52,12 @@ function ReviewSettings() {
   );
   const [ratingsEnabled, setRatingsEnabled] = useState(current?.ratingsEnabled ?? true);
   const [ratingRequired, setRatingRequired] = useState(current?.ratingRequired ?? true);
+  const [reviewRequestsEnabled, setReviewRequestsEnabled] = useState(
+    current?.reviewRequestsEnabled ?? false,
+  );
+  const [reviewRequestDelayDays, setReviewRequestDelayDays] = useState(
+    current?.reviewRequestDelayDays ?? 7,
+  );
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const canManage =
@@ -73,6 +82,8 @@ function ReviewSettings() {
           showVerifiedOwnerLabel,
           ratingsEnabled,
           ratingRequired,
+          reviewRequestsEnabled,
+          reviewRequestDelayDays,
           expectedRevision: current.revision,
         },
         settingsSchema,
@@ -104,7 +115,13 @@ function ReviewSettings() {
                 type="checkbox"
                 checked={enabled}
                 disabled={!canManage || busy}
-                onChange={(event) => setEnabled(event.currentTarget.checked)}
+                onChange={(event) => {
+                  const checked = event.currentTarget.checked;
+                  setEnabled(checked);
+                  if (!checked) {
+                    setReviewRequestsEnabled(false);
+                  }
+                }}
               />
               Enable product reviews across the store
             </label>
@@ -134,7 +151,13 @@ function ReviewSettings() {
                 type="checkbox"
                 checked={ratingsEnabled}
                 disabled={!canManage || busy}
-                onChange={(event) => setRatingsEnabled(event.currentTarget.checked)}
+                onChange={(event) => {
+                  const checked = event.currentTarget.checked;
+                  setRatingsEnabled(checked);
+                  if (!checked) {
+                    setReviewRequestsEnabled(false);
+                  }
+                }}
               />
               Enable star ratings on reviews
             </label>
@@ -148,6 +171,45 @@ function ReviewSettings() {
               />
               Require a star rating when ratings are enabled
             </label>
+            <label className="cms-commerce-check" htmlFor="product-review-requests-enabled">
+              <input
+                id="product-review-requests-enabled"
+                type="checkbox"
+                checked={reviewRequestsEnabled}
+                disabled={
+                  !canManage ||
+                  busy ||
+                  !current.reviewRequestsAvailable ||
+                  !enabled ||
+                  !ratingsEnabled
+                }
+                onChange={(event) => setReviewRequestsEnabled(event.currentTarget.checked)}
+              />
+              Send a review request after an order is completed
+            </label>
+            <label
+              className="grid gap-2 text-sm font-medium"
+              htmlFor="product-review-request-delay"
+            >
+              Wait days before sending the review request
+              <input
+                id="product-review-request-delay"
+                type="number"
+                min={1}
+                max={60}
+                step={1}
+                value={reviewRequestDelayDays}
+                disabled={!canManage || busy || !reviewRequestsEnabled}
+                onChange={(event) => setReviewRequestDelayDays(Number(event.currentTarget.value))}
+                className="min-h-10 w-32 rounded-md border border-input bg-background px-3 py-2 text-foreground"
+              />
+            </label>
+            {!current.reviewRequestsAvailable && (
+              <p role="status">
+                Review requests need a secure public store URL, a configured mail adapter, and
+                durable CMS event scheduling.
+              </p>
+            )}
             <p role="status" aria-live="polite">
               {message}
             </p>

@@ -17,7 +17,10 @@ it("saves the private store-wide review setting with a revision check", async ()
       showVerifiedOwnerLabel: true,
       ratingsEnabled: true,
       ratingRequired: true,
+      reviewRequestsEnabled: false,
+      reviewRequestDelayDays: 7,
       revision: 0,
+      reviewRequestsAvailable: false,
     },
   });
 
@@ -34,7 +37,10 @@ it("saves the private store-wide review setting with a revision check", async ()
       showVerifiedOwnerLabel: true,
       ratingsEnabled: true,
       ratingRequired: true,
+      reviewRequestsEnabled: false,
+      reviewRequestDelayDays: 7,
       revision: 1,
+      reviewRequestsAvailable: false,
     },
   });
 
@@ -49,6 +55,8 @@ it("saves the private store-wide review setting with a revision check", async ()
       showVerifiedOwnerLabel: true,
       ratingsEnabled: true,
       ratingRequired: true,
+      reviewRequestsEnabled: false,
+      reviewRequestDelayDays: 7,
     }),
     published: false,
   });
@@ -73,7 +81,10 @@ it("saves the private store-wide review setting with a revision check", async ()
       showVerifiedOwnerLabel: false,
       ratingsEnabled: false,
       ratingRequired: false,
+      reviewRequestsEnabled: false,
+      reviewRequestDelayDays: 7,
       revision: 2,
+      reviewRequestsAvailable: false,
     },
   });
 
@@ -92,7 +103,10 @@ it("saves the private store-wide review setting with a revision check", async ()
       showVerifiedOwnerLabel: false,
       ratingsEnabled: false,
       ratingRequired: false,
+      reviewRequestsEnabled: false,
+      reviewRequestDelayDays: 7,
       revision: 2,
+      reviewRequestsAvailable: false,
     },
   });
 });
@@ -146,4 +160,29 @@ it("rejects batch and composite storage before saving review settings", async ()
       Reflect.deleteProperty(storage, "transactionMode");
     }
   }
+});
+
+it("fails closed when staff enable review requests without a configured delivery boundary", async () => {
+  const response = await op("tancommerceSaveProductReviewSettings", {
+    token: staff,
+    method: "POST",
+    input: {
+      enabled: true,
+      ratingsEnabled: true,
+      reviewRequestsEnabled: true,
+      expectedRevision: 0,
+    },
+  });
+
+  expect(response.status).toBeGreaterThanOrEqual(400);
+  expect(await response.json()).toMatchObject({
+    error: {
+      code: "NOT_CONFIGURED",
+      message: expect.stringContaining("durable CMS event scheduling"),
+    },
+  });
+  const record = await (
+    await getStorage()
+  ).getDocument(storeSettingsCollection.name, STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID);
+  expect(record).toBeNull();
 });

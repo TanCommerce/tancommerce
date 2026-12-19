@@ -514,6 +514,11 @@ export type ProviderCheckoutOptions = ProviderCheckoutRouteOptions & {
 
 export type GuestOrderRecoveryOptions = { origin: string; lookupKey: string };
 
+/** Server-only host URL resolver for customer review request links. */
+export type ProductReviewRequestOptions = {
+  urlForToken: (token: string, storeId: string) => string;
+};
+
 export type CheckoutQuote = {
   /** Identifies the cart revision and catalog prices the shopper saw. */
   version: string;
@@ -648,4 +653,5 @@ export type TanCommerceOptions = {
   /** Server-side URLs and optional adjustments for Stripe-hosted checkout. */
   stripeCheckout?: StripeCheckoutOptions;
   guestOrderRecovery?: GuestOrderRecoveryOptions;
+  reviewRequests?: ProductReviewRequestOptions;
 };

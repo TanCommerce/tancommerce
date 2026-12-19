@@ -521,6 +521,9 @@ beforeEach(async () => {
           resolveEvidence: fulfillmentEvidence,
         },
         guestOrderRecovery: recovery,
+        reviewRequests: {
+          urlForToken: (token) => `${origin}/review-order#${token}`,
+        },
         stripeCheckout: stripeCheckoutConfig,
       }),
     ],

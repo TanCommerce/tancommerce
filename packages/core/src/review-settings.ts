@@ -21,6 +21,8 @@ const failClosedReviewSettings: ProductReviewSettings = {
   showVerifiedOwnerLabel: false,
   ratingsEnabled: false,
   ratingRequired: true,
+  reviewRequestsEnabled: false,
+  reviewRequestDelayDays: 7,
 };
 
 /** Missing settings retain WooCommerce defaults; legacy yes/no rows remain readable. */

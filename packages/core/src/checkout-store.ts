@@ -332,6 +332,7 @@ export async function confirmCheckout(
 
     const noPaymentRequired = quote.payableAmount === 0;
     const attempt = {
+      storeId: name,
       cartKey,
       expiresAt,
       variantIds,

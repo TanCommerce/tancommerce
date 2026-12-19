@@ -38,6 +38,7 @@ const variantFieldAccess = {
 // Generic CMS reads can expose published documents even when collection reads are staff-only.
 const staffOnlyFieldAccess = { read: STAFF_ROLES } satisfies FieldAccess;
 const privateOrderNoteFieldAccess = { read: [] } satisfies FieldAccess;
+const privateReviewRequestFieldAccess = { read: [] } satisfies FieldAccess;
 
 function validateQuantity(value: unknown) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
@@ -1521,6 +1522,13 @@ export const checkoutAttemptCollection = defineCollection({
     },
   },
   fields: [
+    {
+      name: "storeId",
+      label: "Commerce Store",
+      type: "text",
+      index: true,
+      access: { read: [], write: [] },
+    },
     { name: "cartKey", label: "Cart Key", type: "text", required: true, index: true },
     { name: "expiresAt", label: "Reservation Expiry", type: "number", required: true },
     { name: "couponCode", label: "Coupon Usage Reservation", type: "text", index: true },
@@ -2199,6 +2207,86 @@ export const customerOrderNoteCollection = defineCollection({
   ],
 });
 
+/** Delayed review invitations are private bearer-link records, never CMS content. */
+export const productReviewRequestCollection = defineCollection({
+  name: "product_review_request",
+  label: "Product Review Requests",
+  titleField: "orderId",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Product review requests must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    {
+      name: "storeId",
+      label: "Store",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "orderId",
+      label: "Order",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "token",
+      label: "Private Review Link Token",
+      type: "text",
+      required: true,
+      unique: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "dueAt",
+      label: "Scheduled Time",
+      type: "number",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "nextAttemptAt",
+      label: "Next Attempt",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "leaseUntil",
+      label: "Delivery Lease",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "attempts",
+      label: "Delivery Attempts",
+      type: "number",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "status",
+      label: "Delivery State",
+      type: "select",
+      options: ["queued", "sending", "sent", "cancelled", "completed", "skipped", "failed"],
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    { name: "sentAt", label: "Sent At", type: "number", access: privateReviewRequestFieldAccess },
+  ],
+});
+
 function privateRecoveryCollection(name: string, label: string) {
   return defineCollection({
     name,
@@ -2428,13 +2516,14 @@ export const reviewCollection = defineCollection({
       name: "body",
       label: "Body",
       type: "textarea",
-      required: true,
+      required: false,
       access: staffOnlyFieldAccess,
       validate(value) {
         if (
-          typeof value !== "string" ||
-          value.trim().length === 0 ||
-          value.trim().length > 10_000
+          value !== undefined &&
+          value !== null &&
+          value !== "" &&
+          (typeof value !== "string" || value.trim().length > 10_000)
         ) {
           return "Review text must be 10,000 characters or fewer.";
         }
@@ -2468,6 +2557,18 @@ export const reviewCollection = defineCollection({
       type: "boolean",
       defaultValue: false,
       access: { read: STAFF_ROLES, write: [] },
+    },
+    {
+      name: "orderId",
+      label: "Private Source Order",
+      type: "text",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "variantId",
+      label: "Private Source Variant",
+      type: "text",
+      access: privateReviewRequestFieldAccess,
     },
     {
       name: "submittedAt",

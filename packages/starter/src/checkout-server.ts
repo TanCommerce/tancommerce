@@ -38,7 +38,7 @@ export function createStorefrontCms(options: {
   connectionString?: string;
   migrationConnectionString?: string;
   auth?: CmsAuthConfig;
-  /** Optional server-side email transport for recovery and customer order notes. */
+  /** Optional server-side email transport for recovery, order notes, and review requests. */
   mailAdapter?: MailAdapter;
   dev?: boolean;
   roles?: CmsConfig["roles"];
@@ -114,6 +114,12 @@ export function createStorefrontCms(options: {
             }
           : undefined,
         guestOrderRecovery: recoveryOptions(),
+        reviewRequests: origin
+          ? {
+              urlForToken: (token) =>
+                new URL(`/review-order#${encodeURIComponent(token)}`, origin).toString(),
+            }
+          : undefined,
       }),
       definePlugin({ definition: staffCheckoutDefinition, runtime: {} }),
     ],
