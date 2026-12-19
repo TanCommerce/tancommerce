@@ -1017,6 +1017,47 @@ export async function checkStripeSellerAssociation(
   return checkSellerAssociationForProvider(transaction, "stripe", value);
 }
 
+/** Resolve only a fresh, capability-checked Stripe recipient for the locked host seller identity. */
+export async function getStripeSellerPayoutRecipient(
+  transaction: StorageOps,
+  value: Pick<SellerAssociationCheck, "scope" | "sellerId" | "sellerSubject" | "currency">,
+): Promise<{ recipientId: string } | null> {
+  try {
+    const identity = contextOf({ ...value, providerId: "stripe" });
+    const sellerKey = sellerAssociationKey(identity);
+    const row = await transaction.getDocument(marketplaceSellerAccountCollection.name, sellerKey);
+    const association = associationSchema.safeParse(row?.doc.association);
+    if (
+      !row ||
+      row.deletedAt ||
+      !association.success ||
+      association.data.kind !== "seller" ||
+      JSON.stringify(association.data.scope) !== JSON.stringify(identity.scope) ||
+      association.data.providerId !== "stripe" ||
+      association.data.sellerId !== identity.sellerId ||
+      association.data.subjectHash !== identity.subjectHash ||
+      association.data.currency !== identity.currency ||
+      !/^acct_[a-zA-Z0-9]+$/.test(association.data.providerAccountRef)
+    ) {
+      return null;
+    }
+    const recipientId = association.data.providerAccountRef;
+    const valid = await checkStripeSellerAssociation(transaction, {
+      scope: identity.scope,
+      sellerId: identity.sellerId,
+      sellerSubject: identity.sellerSubject,
+      currency: identity.currency,
+      recipientId,
+      country: association.data.country,
+      subjectHash: identity.subjectHash,
+      proofHash: association.data.proofHash,
+    });
+    return valid ? { recipientId } : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function checkFlutterwaveSellerAssociation(
   transaction: StorageOps,
   value: SellerAssociationCheck,

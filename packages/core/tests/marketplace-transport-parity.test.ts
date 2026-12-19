@@ -23,6 +23,7 @@ import { tancommerce } from "../src/index.ts";
 import type { TanCommerceOptions } from "../src/types.ts";
 import { appendMarketplaceAudit } from "../src/marketplace-audit.ts";
 import { createMarketplaceAllocation } from "../src/marketplace-allocation.ts";
+import { getStripeSellerPayoutRecipient } from "../src/marketplace-onboarding.ts";
 import { getCheckoutStorage } from "../src/checkout-store.ts";
 import {
   marketplaceAuditCollection,
@@ -93,6 +94,7 @@ const inputByName = {
   },
   tancommerceGetSellerOrder: { orderId: "order-missing", sellerId: "seller-a" },
   tancommerceListSellerOrders: { sellerId: "seller-a", limit: 10 },
+  tancommerceListSellerPayouts: { limit: 10 },
   tancommerceRecordSellerFulfillment: {
     orderId: "order-missing",
     sellerId: "seller-a",
@@ -156,7 +158,11 @@ function isInputName(name: string): name is keyof typeof inputByName {
 }
 
 function configuredOptions(definition: ReturnType<typeof createTancommerceDefinition>) {
-  const scope = { marketplace: "market-a", account: "merchant-test", environment: "test" } as const;
+  const scope = {
+    marketplace: "market-a",
+    account: "acct_platformfixture",
+    environment: "test",
+  } as const;
   const registry = createScopedPaymentProviderRegistry();
   const initialize = vi.fn(async () => ({
     provider: "fixture",
@@ -253,6 +259,10 @@ function configuredOptions(definition: ReturnType<typeof createTancommerceDefini
       resolveSellerId: async ({ session }) =>
         session.user?.id === "market-seller" ? "seller-a" : null,
       listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+      resolvePayoutAccess: async ({ session, sellerId }) =>
+        session.user?.id === "market-seller" && sellerId === "seller-a"
+          ? { scope, sellerSubject: "host-market-seller", currency: "USD" }
+          : null,
       authorize: deny,
     },
     marketplaceOnboarding: {
@@ -285,6 +295,14 @@ function configuredOptions(definition: ReturnType<typeof createTancommerceDefini
 
 function normalizeBody(body: unknown) {
   return z.object({ result: z.unknown().optional(), error: z.unknown().optional() }).parse(body);
+}
+
+function withoutObservedAt(value: unknown) {
+  const { observedAt: _observedAt, ...result } = z
+    .object({ observedAt: z.number().finite() })
+    .passthrough()
+    .parse(value);
+  return result;
 }
 
 async function directResult(
@@ -1463,6 +1481,14 @@ it("keeps seller-scoped order and fulfillment effects consistent across HTTP and
     units: [{ lineId: "sand", quantity: 1 }],
   }));
   fulfillment.resolveEvidence = resolveEvidence;
+  let payoutSubject = "host-market-seller";
+  let changePayoutSubjectDuringRead = false;
+  const resolvePayoutAccess = vi.fn(async ({ session, sellerId }) =>
+    session.user?.id === "market-seller" && sellerId === "seller-a"
+      ? { scope: configured.scope, sellerSubject: payoutSubject, currency: "USD" }
+      : null,
+  );
+  sellerView.resolvePayoutAccess = resolvePayoutAccess;
 
   const pool = createPglitePool();
   defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
@@ -1484,6 +1510,120 @@ it("keeps seller-scoped order and fulfillment effects consistent across HTTP and
   });
 
   try {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+    const stripeRequests: Array<{ path: string; stripeAccount: string | null }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (value: string | Request | URL, init?: RequestInit) => {
+        const url = new URL(
+          typeof value === "string" ? value : "url" in value ? value.url : value.href,
+        );
+        const headers = new Headers(
+          init?.headers ??
+            (typeof value !== "string" && "headers" in value ? value.headers : undefined),
+        );
+        stripeRequests.push({
+          path: url.pathname,
+          stripeAccount: headers.get("stripe-account"),
+        });
+        if (url.pathname === "/v1/account") {
+          return Response.json({ id: configured.scope.account, object: "account" });
+        }
+        if (url.pathname === "/v1/payouts") {
+          if (changePayoutSubjectDuringRead) {
+            payoutSubject = "changed-host-market-seller";
+          }
+          return Response.json({
+            object: "list",
+            has_more: false,
+            data: [
+              {
+                id: "po_sellerpayout",
+                object: "payout",
+                amount: 630,
+                arrival_date: 1_800_000_000,
+                created: 1_799_900_000,
+                currency: "usd",
+                livemode: false,
+                status: "paid",
+                method: "standard",
+                type: "bank_account",
+                destination: "ba_private_seller_destination",
+                failure_message: "private payout details",
+              },
+            ],
+          });
+        }
+        return Response.json(
+          { error: { message: "unexpected Stripe fixture request" } },
+          { status: 404 },
+        );
+      }),
+    );
+    const subjectHash = createHash("sha256").update(payoutSubject).digest("hex");
+    const proofHash = createHash("sha256").update("seller-transport-stripe-proof").digest("hex");
+    const checkedAt = Date.now();
+    const association = {
+      scope: configured.scope,
+      providerId: "stripe",
+      sellerId: "seller-a",
+      subjectHash,
+      providerAccountRef: "acct_marketseller",
+      country: "US",
+      currency: "USD",
+      proofHash,
+      checkedAt,
+      eligibility: "capability_active",
+      capabilityCheckedAt: checkedAt,
+      actor: "seller-transport-test",
+    } as const;
+    const sellerAssociationId = `seller-${createHash("sha256")
+      .update(
+        JSON.stringify([
+          "stripe",
+          configured.scope.marketplace,
+          configured.scope.account,
+          configured.scope.environment,
+          "seller-a",
+          "USD",
+        ]),
+      )
+      .digest("hex")}`;
+    const accountAssociationId = `account-${createHash("sha256")
+      .update(
+        JSON.stringify([
+          "stripe",
+          configured.scope.account,
+          configured.scope.environment,
+          "acct_marketseller",
+        ]),
+      )
+      .digest("hex")}`;
+    await commitDocument(
+      "marketplace_seller_account",
+      sellerAssociationId,
+      { association: { ...association, kind: "seller" }, published: false },
+      { ctx: systemContext("seed payout seller association") },
+    );
+    await commitDocument(
+      "marketplace_seller_account",
+      accountAssociationId,
+      { association: { ...association, kind: "account" }, published: false },
+      { ctx: systemContext("seed payout account association") },
+    );
+    expect(
+      await (
+        await getCheckoutStorage()
+      ).transaction((transaction) =>
+        getStripeSellerPayoutRecipient(transaction, {
+          scope: configured.scope,
+          sellerId: "seller-a",
+          sellerSubject: payoutSubject,
+          currency: "USD",
+        }),
+      ),
+    ).toEqual({ recipientId: "acct_marketseller" });
+
     const version = createHash("sha256").update("seller-transport-quote").digest("hex");
     const quote = {
       version,
@@ -1579,6 +1719,70 @@ it("keeps seller-scoped order and fulfillment effects consistent across HTTP and
       nextCursor: null,
     });
 
+    const payoutInput = { limit: 10 } as const;
+    const httpPayouts = await directResult(
+      "tancommerceListSellerPayouts",
+      "GET",
+      payoutInput,
+      sellerCookie,
+    );
+    expect(httpPayouts.status).toBe(200);
+    const typedPayouts = await typedResult(
+      "tancommerceListSellerPayouts",
+      payoutInput,
+      sellerCookie,
+    );
+    const typedPayoutResult = z.object({ result: z.unknown() }).parse(typedPayouts).result;
+    expect(withoutObservedAt(typedPayoutResult)).toEqual(
+      withoutObservedAt(httpPayouts.body.result),
+    );
+    expect(process.env.STRIPE_SECRET_KEY).toBe("sk_test_fixture");
+    expect(resolvePayoutAccess).toHaveBeenCalledTimes(4);
+    expect(stripeRequests.map(({ path }) => path)).toContain("/v1/payouts");
+    expect(httpPayouts.body.result).toMatchObject({
+      status: "observed",
+      hasMore: false,
+      nextCursor: null,
+      payouts: [{ payoutId: "po_sellerpayout", amount: 630, currency: "USD", status: "paid" }],
+      observedAt: expect.any(Number),
+    });
+    expect(JSON.stringify(httpPayouts.body.result)).not.toContain("acct_marketseller");
+    expect(JSON.stringify(httpPayouts.body.result)).not.toContain("ba_private_seller_destination");
+    expect(JSON.stringify(httpPayouts.body.result)).not.toContain("private payout details");
+    expect(stripeRequests).toContainEqual({
+      path: "/v1/payouts",
+      stripeAccount: "acct_marketseller",
+    });
+
+    const payoutRequestCount = stripeRequests.filter(({ path }) => path === "/v1/payouts").length;
+    const spoofedPayoutInput = { limit: 10, sellerId: "seller-b" } as InputExample;
+    const httpSpoofedPayouts = await directResult(
+      "tancommerceListSellerPayouts",
+      "GET",
+      spoofedPayoutInput,
+      sellerCookie,
+    );
+    const typedSpoofedPayouts = await typedResult(
+      "tancommerceListSellerPayouts",
+      spoofedPayoutInput,
+      sellerCookie,
+    );
+    expect(httpSpoofedPayouts.status).toBe(400);
+    expect(typedSpoofedPayouts).toEqual(httpSpoofedPayouts.body);
+    expect(stripeRequests.filter(({ path }) => path === "/v1/payouts")).toHaveLength(
+      payoutRequestCount,
+    );
+
+    changePayoutSubjectDuringRead = true;
+    const changedIdentityPayouts = await typedResult(
+      "tancommerceListSellerPayouts",
+      payoutInput,
+      sellerCookie,
+    );
+    changePayoutSubjectDuringRead = false;
+    payoutSubject = "host-market-seller";
+    expect(changedIdentityPayouts).toEqual({ result: { status: "unavailable" } });
+
     const spoofed = { orderId: checkoutId, sellerId: "seller-b" } as const;
     const httpSpoofed = await directResult(
       "tancommerceGetSellerOrder",
@@ -1673,6 +1877,8 @@ it("keeps seller-scoped order and fulfillment effects consistent across HTTP and
       { kind: "revoked", revision: 2 },
     ]);
   } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     await closeStore();
     await pool.end();
   }

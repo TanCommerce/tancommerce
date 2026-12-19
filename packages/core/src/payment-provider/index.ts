@@ -44,6 +44,7 @@ export type {
   StripeRecipientOnboardingInput,
 } from "./stripe-recipient-onboarding.ts";
 export { findStripeTransfer, inspectStripeTransfer } from "./stripe-transfer.ts";
+export { listStripeConnectedPayouts } from "./stripe-payout.ts";
 
 export { mockPaymentProvider } from "./mock-provider.ts";
 export {

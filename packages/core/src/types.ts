@@ -597,6 +597,17 @@ export type MarketplaceSellerViewConfig = {
     cursor?: string;
     limit: number;
   }) => Promise<{ orderIds: Array<string>; nextCursor: string | null }>;
+  /** Resolve a seller's Stripe payout identity from trusted host state under a transaction lock. */
+  resolvePayoutAccess?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    sellerId: string;
+  }) => Promise<null | {
+    scope: { marketplace: string; account: string; environment: "test" | "live" };
+    sellerSubject: string;
+    currency: string;
+  }>;
   authorize: (input: {
     session: CmsSession;
     request: Request;
