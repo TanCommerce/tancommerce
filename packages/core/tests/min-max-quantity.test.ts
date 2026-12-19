@@ -20,4 +20,64 @@ describe("quantity rules", () => {
     ]);
     expect(evaluateQuantityRules(rules, [], "checkout")).toEqual([]);
   });
+
+  it("applies combined product rules to the total quantity across variations", () => {
+    const rules = [
+      { scope: "product" as const, id: "shirt", min: 5, max: 5, step: 5, combineVariations: true },
+    ];
+    const variations = [
+      { productId: "shirt", variantId: "red", quantity: 2 },
+      { productId: "shirt", variantId: "blue", quantity: 3 },
+    ];
+
+    expect(evaluateQuantityRules(rules, variations, "checkout")).toEqual([]);
+    expect(
+      evaluateQuantityRules(
+        rules,
+        [
+          { productId: "shirt", variantId: "red", quantity: 2 },
+          { productId: "shirt", variantId: "blue", quantity: 2 },
+        ],
+        "cart",
+      ),
+    ).toMatchObject([{ code: "QUANTITY_STEP", productId: "shirt", limit: 5 }]);
+    expect(
+      evaluateQuantityRules(
+        rules,
+        [
+          { productId: "shirt", variantId: "red", quantity: 2 },
+          { productId: "shirt", variantId: "blue", quantity: 1 },
+        ],
+        "checkout",
+      ),
+    ).toMatchObject([{ code: "MIN_QUANTITY", productId: "shirt", limit: 5 }]);
+    expect(
+      evaluateQuantityRules(
+        rules,
+        [
+          { productId: "shirt", variantId: "red", quantity: 3 },
+          { productId: "shirt", variantId: "blue", quantity: 3 },
+        ],
+        "cart",
+      ),
+    ).toMatchObject([{ code: "MAX_QUANTITY", productId: "shirt", limit: 5 }]);
+  });
+
+  it("keeps parent rules per variation unless combining is explicitly enabled", () => {
+    const items = [
+      { productId: "shirt", variantId: "red", quantity: 4 },
+      { productId: "shirt", variantId: "blue", quantity: 4 },
+    ];
+
+    expect(
+      evaluateQuantityRules([{ scope: "product", id: "shirt", max: 4 }], items, "cart"),
+    ).toEqual([]);
+    expect(
+      evaluateQuantityRules(
+        [{ scope: "product", id: "shirt", max: 4, combineVariations: true }],
+        items,
+        "cart",
+      ),
+    ).toMatchObject([{ code: "MAX_QUANTITY", productId: "shirt", limit: 4 }]);
+  });
 });

@@ -53,13 +53,18 @@ export const cms = defineCms(definition, {
 ## Create and apply rules
 
 Create the single quantity rule set in CMS admin and add rules using a product
-or variant ID. A variant
-rule replaces the product rule for that variant. Product rules apply to each
-variant independently; combining variations is not supported. Values are
-positive whole numbers. Maximum and multiple rules apply to cart changes;
-minimums apply at checkout. A zero value leaves an optional constraint unset.
-Removing an item is always allowed. Rule changes invalidate a reviewed quote.
-Rules are private to staff and are not exposed via the CMS public collection API.
+or variant ID. A variant rule supplies that variant's individual limits. Set
+`combineVariations: true` on a product rule to also check its min, max, and step
+against the summed quantity across that variable product's selected variants.
+When both rules exist, both the combined product limits and that variant's
+individual limits apply. The public limits operation returns the effective
+individual `min`, `max`, and `step`, plus `combinedProductRule` when combined
+limits also apply. The combined option is rejected for non-variable products
+and variant-scoped rules. Values are positive whole numbers. Maximum and
+multiple rules apply to cart changes; minimums apply at checkout. A zero value
+leaves an optional constraint unset. Removing an item is always allowed. Rule
+changes invalidate a reviewed quote. Rules are private to staff and are not
+exposed via the CMS public collection API.
 
 ## Checkout consistency
 
@@ -74,5 +79,7 @@ unsupported storage fails closed.
 
 The public `tancommerceGetQuantityRule` CMS operation accepts a `variantId`
 and returns the effective `{ min, max, step }` for a public product variant,
-or `null` when no rule applies. Use it to present constraints before adding
-an item; server validation remains authoritative.
+or `null` when no rule applies. For combined rules, it also returns
+`combineVariations: true` and a `combinedProductRule` object. Use these values
+to present constraints before adding an item; server validation remains
+authoritative.

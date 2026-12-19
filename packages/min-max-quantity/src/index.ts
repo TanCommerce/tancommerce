@@ -43,11 +43,29 @@ export function minMaxQuantityCms() {
               throw new CmsError("Product variant not found.", "NOT_FOUND");
             }
             const rules = await loadRules();
-            const rule =
-              rules.find((entry) => entry.scope === "variant" && entry.id === variantId) ??
-              rules.find((entry) => entry.scope === "product" && entry.id === productId);
+            const variantRule = rules.find(
+              (entry) => entry.scope === "variant" && entry.id === variantId,
+            );
+            const productRule = rules.find(
+              (entry) => entry.scope === "product" && entry.id === productId,
+            );
+            const rule = variantRule ?? productRule;
             return rule
-              ? { min: rule.min ?? null, max: rule.max ?? null, step: rule.step ?? null }
+              ? {
+                  min: rule.min ?? null,
+                  max: rule.max ?? null,
+                  step: rule.step ?? null,
+                  ...(productRule?.combineVariations
+                    ? {
+                        combineVariations: true,
+                        combinedProductRule: {
+                          min: productRule.min ?? null,
+                          max: productRule.max ?? null,
+                          step: productRule.step ?? null,
+                        },
+                      }
+                    : null),
+                }
               : null;
           },
         }),
@@ -65,6 +83,7 @@ const ruleSchema = z.object({
   min: z.int().nonnegative().nullish(),
   max: z.int().nonnegative().nullish(),
   step: z.int().nonnegative().nullish(),
+  combineVariations: z.boolean().optional(),
 });
 
 async function loadRules() {
@@ -83,6 +102,7 @@ async function loadRules() {
         const parsed = ruleSchema.safeParse(entry);
         if (
           !parsed.success ||
+          (parsed.data.scope === "variant" && parsed.data.combineVariations === true) ||
           (typeof parsed.data.min === "number" &&
             typeof parsed.data.max === "number" &&
             parsed.data.min > 0 &&
@@ -95,12 +115,28 @@ async function loadRules() {
         if (rules.some((rule) => rule.scope === scope && rule.id === targetId)) {
           throw new CmsError("Duplicate quantity rules are configured.", "INTERNAL");
         }
+        if (scope === "product" && parsed.data.combineVariations === true) {
+          const product = await getAs(systemContext("validate combined variation quantity rule"), {
+            collection: "product",
+            id: targetId,
+            populate: false,
+          });
+          if (product?.doc.productType !== "variable") {
+            throw new CmsError(
+              "Combine variations quantity rules require a variable product.",
+              "INTERNAL",
+            );
+          }
+        }
         rules.push({
           scope,
           id: targetId,
           min: min || undefined,
           max: max || undefined,
           step: step || undefined,
+          ...(scope === "product" && parsed.data.combineVariations
+            ? { combineVariations: true }
+            : null),
         });
       }
     }
