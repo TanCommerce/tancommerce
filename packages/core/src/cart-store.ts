@@ -19,6 +19,7 @@ import {
 } from "./collections/index.ts";
 import { loadStoreStockAlertSettings } from "./stock-alert-settings.ts";
 import type { Cart, CartItem, CheckoutDestination, ProductTaxStatus } from "./types.ts";
+import { parseDigitalDownloadSettings } from "./download-settings.ts";
 
 const context = systemContext("access the cart of a verified TanCommerce shopper");
 const cartItemsSchema = z.array(
@@ -235,6 +236,8 @@ export async function loadCatalogSelection(
   shippingClassId?: string;
   /** Per-item weight in the private store weight unit. Shipped items without a weight use zero. */
   weight?: number;
+  /** Server-only host asset references, copied into the private order snapshot at confirmation. */
+  downloadSettings: ReturnType<typeof parseDigitalDownloadSettings>;
 }> {
   const productContext = systemContext(
     "Resolve a published product and private eligibility fields",
@@ -316,6 +319,15 @@ export async function loadCatalogSelection(
   if (!taxProfile.success) {
     throw new CmsError("Product tax configuration could not be read.", "INTERNAL");
   }
+  const productDownloads = parseDigitalDownloadSettings(product.doc);
+  const variantDownloads = parseDigitalDownloadSettings(record.doc);
+  if (!productDownloads || !variantDownloads) {
+    throw new CmsError("Product download configuration could not be read.", "INTERNAL");
+  }
+  const downloadSettings =
+    product.doc.productType === "variable" || variantDownloads.files.length > 0
+      ? variantDownloads
+      : productDownloads;
   // Keep legacy digital products virtual. Simple products use their product flag, while variable
   // products use the WooCommerce per-variation virtual flag.
   const requiresShipping =
@@ -341,6 +353,7 @@ export async function loadCatalogSelection(
     productCategoryIds: [...productCategoryIds.data].sort(),
     productBrandIds: [...productBrandIds.data].sort(),
     requiresShipping,
+    downloadSettings,
     ...(requiresShipping ? { weight } : null),
     ...(requiresShipping && (variantShippingClass.data ?? productShippingClass.data)
       ? { shippingClassId: variantShippingClass.data ?? productShippingClass.data }

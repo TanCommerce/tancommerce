@@ -1,0 +1,237 @@
+import { CmsError } from "@tanstack/cms-core";
+import { commitDocument, systemContext } from "@tanstack/cms-core/server";
+import type { StorageOps } from "@tanstack/cms-core/storage";
+import { z } from "zod";
+import { cartId } from "./cart-store.ts";
+import {
+  checkoutAttemptCollection,
+  downloadGrantCollection,
+  orderCollection,
+} from "./collections/index.ts";
+import { getCheckoutStorage } from "./checkout-store.ts";
+import { checkoutDownloadSnapshotSchema } from "./download-settings.ts";
+import type { CheckoutDownloadSnapshot } from "./download-settings.ts";
+
+const context = systemContext("authorize a shopper's private digital download");
+const orderIdSchema = z.string().regex(/^checkout-[a-f0-9]{64}$/);
+const grantIdSchema = z.string().regex(/^download-[a-f0-9]{64}$/);
+const emptyObject = (value: unknown) =>
+  typeof value === "object" &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.keys(value).length === 0;
+const grantSchema = z.object({
+  order: orderIdSchema,
+  productId: z.string().min(1).max(256),
+  variantId: z.string().min(1).max(256),
+  assetId: z.string().min(1).max(512),
+  fileName: z.string().min(1).max(180),
+  expiresAt: z.preprocess(
+    (value) =>
+      value === undefined || value === null || value === "" || emptyObject(value)
+        ? undefined
+        : value,
+    z.iso.datetime().optional(),
+  ),
+  downloadLimit: z.int().min(0).max(100_000),
+  downloadCount: z.int().min(0).max(100_000),
+  revokedAt: z.preprocess(
+    (value) =>
+      value === undefined || value === null || value === "" || emptyObject(value)
+        ? undefined
+        : value,
+    z.iso.datetime().optional(),
+  ),
+});
+
+type Grant = z.infer<typeof grantSchema>;
+
+function unavailable(): never {
+  throw new CmsError("Download is unavailable.", "NOT_FOUND");
+}
+
+function orderAllowsDownloads(value: unknown) {
+  const parsed = z
+    .object({ status: z.string(), paymentStatus: z.string(), amount: z.number() })
+    .safeParse(value);
+  if (!parsed.success) {
+    return false;
+  }
+  const order = parsed.data;
+  if (order.status === "refunded" || order.status === "cancelled") {
+    return false;
+  }
+  if (order.paymentStatus === "paid") {
+    return true;
+  }
+  return (
+    order.paymentStatus === "no_payment_required" &&
+    order.amount === 0 &&
+    (order.status === "processing" || order.status === "fulfilled")
+  );
+}
+
+async function ownedOrder(
+  transaction: StorageOps,
+  storeId: string,
+  owner: string,
+  orderId: string,
+) {
+  const checkout = await transaction.getDocument(checkoutAttemptCollection.name, orderId);
+  if (!checkout || checkout.deletedAt || checkout.doc.cartKey !== cartId(storeId, owner)) {
+    return null;
+  }
+  const order = await transaction.getDocument(orderCollection.name, orderId);
+  if (
+    !order ||
+    order.deletedAt ||
+    order.doc.published === true ||
+    order.doc.checkoutAttemptId !== orderId ||
+    !orderAllowsDownloads(order.doc)
+  ) {
+    return null;
+  }
+  const snapshot = z
+    .array(checkoutDownloadSnapshotSchema)
+    .max(100)
+    .safeParse(order.doc.downloadSnapshot);
+  if (!snapshot.success) {
+    return null;
+  }
+  return { order, snapshot: snapshot.data };
+}
+
+function belongsToOrder(grant: Grant, snapshot: ReadonlyArray<CheckoutDownloadSnapshot>) {
+  return snapshot.some(
+    (line) =>
+      line.productId === grant.productId &&
+      line.variantId === grant.variantId &&
+      line.files.some((file) => file.assetId === grant.assetId && file.name === grant.fileName) &&
+      line.downloadLimit === grant.downloadLimit,
+  );
+}
+
+function isAvailable(grant: Grant, now: number) {
+  return (
+    !grant.revokedAt &&
+    (!grant.expiresAt || Date.parse(grant.expiresAt) > now) &&
+    (grant.downloadLimit === 0 || grant.downloadCount < grant.downloadLimit)
+  );
+}
+
+export type ShopperDownloadGrant = {
+  grantId: string;
+  fileName: string;
+  authorizedDownloads: number;
+  downloadLimit: number;
+  expiresAt: string | null;
+  available: boolean;
+};
+
+/** List owned grants without exposing the host's asset identifiers or storage paths. */
+export async function listOwnedDownloadGrants(
+  storeId: string,
+  owner: string,
+  orderId: string,
+): Promise<Array<ShopperDownloadGrant>> {
+  if (!orderIdSchema.safeParse(orderId).success || !owner.trim()) {
+    unavailable();
+  }
+  const storage = await getCheckoutStorage();
+  return storage.transaction(async (transaction) => {
+    const owned = await ownedOrder(transaction, storeId, owner, orderId);
+    if (!owned) {
+      unavailable();
+    }
+    const page = await transaction.queryDocuments({
+      collections: [downloadGrantCollection.name],
+      where: [{ field: "order", value: orderId, scalar: true }],
+      sort: { field: "id", dir: "asc" },
+      limit: 100,
+    });
+    const now = Date.now();
+    const grants: Array<ShopperDownloadGrant> = [];
+    for (const row of page.items) {
+      if (row.deletedAt) {
+        continue;
+      }
+      const parsed = grantSchema.safeParse(row.doc);
+      if (
+        !parsed.success ||
+        parsed.data.order !== orderId ||
+        !belongsToOrder(parsed.data, owned.snapshot)
+      ) {
+        unavailable();
+      }
+      grants.push({
+        grantId: row.id,
+        fileName: parsed.data.fileName,
+        authorizedDownloads: parsed.data.downloadCount,
+        downloadLimit: parsed.data.downloadLimit,
+        expiresAt: parsed.data.expiresAt ?? null,
+        available: isAvailable(parsed.data, now),
+      });
+    }
+    return grants;
+  });
+}
+
+export type AuthorizedDownload = {
+  assetId: string;
+  fileName: string;
+  productId: string;
+  variantId: string;
+  orderId: string;
+  authorizedDownloads: number;
+};
+
+/**
+ * Host server routes call this after resolving the current shopper identity, then stream the
+ * returned opaque asset from private host storage. Each authorization consumes one download.
+ */
+export async function authorizeOwnedDownload(
+  storeId: string,
+  owner: string,
+  grantId: string,
+): Promise<AuthorizedDownload> {
+  if (!grantIdSchema.safeParse(grantId).success || !owner.trim()) {
+    unavailable();
+  }
+  const storage = await getCheckoutStorage();
+  return storage.transaction(async (transaction) => {
+    const row = await transaction.getDocument(downloadGrantCollection.name, grantId);
+    if (!row || row.deletedAt) {
+      unavailable();
+    }
+    const parsed = grantSchema.safeParse(row.doc);
+    if (!parsed.success) {
+      unavailable();
+    }
+    const grant = parsed.data;
+    const owned = await ownedOrder(transaction, storeId, owner, grant.order);
+    const now = Date.now();
+    if (!owned || !belongsToOrder(grant, owned.snapshot) || !isAvailable(grant, now)) {
+      unavailable();
+    }
+    const authorizedDownloads = grant.downloadCount + 1;
+    await commitDocument(
+      downloadGrantCollection.name,
+      row.id,
+      { ...row.doc, downloadCount: authorizedDownloads, published: false },
+      {
+        ctx: context,
+        actor: "tancommerce-download-authorization",
+        expectedRevision: z.int().positive().parse(row.doc._revision),
+        expectedPendingVersion: 0,
+      },
+    );
+    return {
+      assetId: grant.assetId,
+      fileName: grant.fileName,
+      productId: grant.productId,
+      variantId: grant.variantId,
+      orderId: grant.order,
+      authorizedDownloads,
+    };
+  });
+}

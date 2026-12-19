@@ -55,6 +55,9 @@ function verifyTypedCalls(client: CmsClient) {
   const shopperOrderNotes = client.call("tancommerceListMyOrderNotes", {
     orderId: "checkout",
   });
+  const shopperDownloads = client.call("tancommerceListMyDownloads", {
+    orderId: "checkout",
+  });
   const start = client.call("tancommerceStartCheckout", {
     checkoutId: "checkout",
     customerEmail: "shopper@example.com",
@@ -91,6 +94,7 @@ function verifyTypedCalls(client: CmsClient) {
   expectTypeOf(orders).resolves.toHaveProperty("items");
   expectTypeOf(order).resolves.toHaveProperty("orderNumber");
   expectTypeOf(shopperOrderNotes).resolves.toHaveProperty("items");
+  expectTypeOf(shopperDownloads).resolves.toHaveProperty("items");
   expectTypeOf(start).resolves.toHaveProperty("url");
   expectTypeOf(retry).resolves.toHaveProperty("fulfillmentStatus");
   expectTypeOf(orderNotes).resolves.toHaveProperty("items");
@@ -141,6 +145,7 @@ it("exposes compile-time checkout contracts through the CMS client registration"
     | "tancommerceListMyOrders"
     | "tancommerceGetMyOrder"
     | "tancommerceListMyOrderNotes"
+    | "tancommerceListMyDownloads"
     | "tancommerceCancelCheckout"
     | "tancommerceListCheckoutRecovery"
     | "tancommerceRetryPaymentConfirmation"
