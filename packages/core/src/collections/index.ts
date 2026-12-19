@@ -404,7 +404,7 @@ export const productCollection = defineCollection({
         "Host-owned opaque asset IDs and customer-facing file names. Private file URLs are not stored here.",
       type: "json",
       defaultValue: [],
-      access: staffOnlyFieldAccess,
+      access: staffOnlyEditorFieldAccess,
       validate(value) {
         const parsed = digitalDownloadFilesSchema.safeParse(value ?? []);
         return parsed.success ? undefined : parsed.error.issues[0]?.message;
@@ -416,7 +416,7 @@ export const productCollection = defineCollection({
       description: "Maximum authorized download requests per purchased file. Zero means unlimited.",
       type: "number",
       defaultValue: 0,
-      access: staffOnlyFieldAccess,
+      access: staffOnlyEditorFieldAccess,
       validate(value) {
         if (
           typeof value !== "number" ||
@@ -434,7 +434,7 @@ export const productCollection = defineCollection({
       description: "Days after payment that downloads remain available. Zero means no expiry.",
       type: "number",
       defaultValue: 0,
-      access: staffOnlyFieldAccess,
+      access: staffOnlyEditorFieldAccess,
       validate(value) {
         if (
           typeof value !== "number" ||
@@ -553,7 +553,7 @@ export const productVariantCollection = defineCollection({
         "Host-owned opaque asset IDs and customer-facing file names. Variable products configure downloads per variation.",
       type: "json",
       defaultValue: [],
-      access: staffOnlyFieldAccess,
+      access: staffOnlyEditorFieldAccess,
       validate(value) {
         const parsed = digitalDownloadFilesSchema.safeParse(value ?? []);
         return parsed.success ? undefined : parsed.error.issues[0]?.message;
@@ -565,7 +565,7 @@ export const productVariantCollection = defineCollection({
       description: "Maximum authorized download requests per purchased file. Zero means unlimited.",
       type: "number",
       defaultValue: 0,
-      access: staffOnlyFieldAccess,
+      access: staffOnlyEditorFieldAccess,
       validate(value) {
         if (
           typeof value !== "number" ||
@@ -583,7 +583,7 @@ export const productVariantCollection = defineCollection({
       description: "Days after payment that downloads remain available. Zero means no expiry.",
       type: "number",
       defaultValue: 0,
-      access: staffOnlyFieldAccess,
+      access: staffOnlyEditorFieldAccess,
       validate(value) {
         if (
           typeof value !== "number" ||
