@@ -3,13 +3,39 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineCms } from "@tanstack/cms-core";
 import { defineCmsDefinition } from "@tanstack/cms-core/definition";
-import { closeStore, commitDocument } from "@tanstack/cms-core/server";
+import {
+  accessContext,
+  closeStore,
+  commitDocument,
+  getAs,
+  listAs,
+  publicContext,
+  saveAs,
+  systemContext,
+} from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
-import { browseCatalog } from "../src/catalog.ts";
+import { browseCatalog, readCatalogProduct } from "../src/catalog.ts";
+import { productCollection, reviewCollection } from "../src/collections/index.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 
 let dataDir: string | undefined;
+function commitReview(
+  id: string,
+  product: string,
+  rating: number,
+  status: "approved" | "pending" | "rejected" = "approved",
+) {
+  return commitDocument("review", id, {
+    product,
+    title: `Private title ${id}`,
+    body: `Private review body ${id}`,
+    rating,
+    status,
+    published: status === "approved",
+  });
+}
+
 afterEach(async () => {
   await closeStore();
   if (dataDir) {
@@ -69,6 +95,406 @@ it("sorts the published catalog with deterministic ties and paginates after filt
     total: 3,
     pageCount: 2,
   });
+}, 30_000);
+
+it("uses private CMS menu order for default catalog sorting and validates staff edits", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-catalog-menu-order-"));
+  const definition = createTancommerceDefinition();
+  defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
+    blockTypes: [],
+    dataDir,
+    storage: createPgliteStorage,
+    plugins: [tancommerce({ definition })],
+  });
+  for (const [id, title, menuOrder] of [
+    ["zulu", "Zulu", -10],
+    ["defaulted", "Beta", undefined],
+    ["later", "Alpha", 4],
+    ["first", "Alpha", 4],
+  ] as const) {
+    await commitDocument("product", id, {
+      title,
+      ...(menuOrder === undefined ? null : { menuOrder }),
+      published: true,
+    });
+    await commitDocument("product_variant", `${id}-variant`, {
+      product: id,
+      sku: id,
+      currency: "USD",
+      priceCents: 1000,
+      inventory: 1,
+      published: true,
+    });
+  }
+
+  expect((await browseCatalog({ page: 1, pageSize: 10 })).items.map(({ id }) => id)).toEqual([
+    "zulu",
+    "defaulted",
+    "first",
+    "later",
+  ]);
+  expect(
+    (await browseCatalog({ page: 1, pageSize: 2, order: "menu-order" })).items.map(({ id }) => id),
+  ).toEqual(["zulu", "defaulted"]);
+  const publicProducts = await listAs(publicContext(), {
+    collection: "product",
+    populate: false,
+  });
+  expect(publicProducts.items.every(({ doc }) => !("menuOrder" in doc))).toBe(true);
+  expect((await browseCatalog({ page: 1, pageSize: 10 })).items[0]).not.toHaveProperty("menuOrder");
+
+  const field = productCollection.fields.find((entry) => entry.name === "menuOrder");
+  expect(field).toMatchObject({
+    defaultValue: 0,
+    access: { read: expect.anything() },
+  });
+  const staff = accessContext({
+    mode: "edit",
+    session: {
+      isAuthenticated: true,
+      isAdmin: true,
+      role: "admin",
+      user: { id: "staff" },
+      permissions: ["content.read", "content.write", "content.publish"],
+    },
+  });
+  await expect(
+    saveAs(publicContext(), {
+      collection: "product",
+      id: "first",
+      doc: { menuOrder: -20 },
+    }),
+  ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  await expect(
+    saveAs(staff, {
+      collection: "product",
+      id: "first",
+      doc: { menuOrder: 1.5 },
+      publish: true,
+    }),
+  ).rejects.toThrow("Invalid product document");
+  await saveAs(staff, {
+    collection: "product",
+    id: "first",
+    doc: { menuOrder: -20 },
+    publish: true,
+  });
+  expect((await browseCatalog({ page: 1, pageSize: 10 })).items[0]?.id).toBe("first");
+}, 30_000);
+
+it("orders filtered products by their lowest published variant price before pagination", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-catalog-price-order-"));
+  const definition = createTancommerceDefinition();
+  defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
+    blockTypes: [],
+    dataDir,
+    storage: createPgliteStorage,
+    plugins: [tancommerce({ definition })],
+  });
+  await commitDocument("product_category", "cups", { name: "Cups", published: true });
+  await commitDocument("product_category", "plates", { name: "Plates", published: true });
+  for (const [id, title, price, categories] of [
+    ["single", "Single cup", 1000, ["cups"]],
+    ["single-duplicate", "Single duplicate cup", 1000, ["cups"]],
+    ["variable", "Variable cup", 1200, ["cups"]],
+    ["expensive", "Expensive cup", 1800, ["cups"]],
+    ["plate", "Low priced plate", 500, ["plates"]],
+  ] as const) {
+    await commitDocument("product", id, {
+      title,
+      categories,
+      productType: id === "variable" ? "variable" : "simple",
+      published: true,
+    });
+    await commitDocument("product_variant", `${id}-variant`, {
+      product: id,
+      sku: `${id}-one`,
+      currency: "USD",
+      priceCents: price,
+      inventory: 1,
+      published: true,
+    });
+  }
+  await commitDocument("product", "unpriced", {
+    title: "Unpriced affiliate",
+    productType: "external",
+    externalUrl: "https://merchant.example/product",
+    categories: ["cups"],
+    published: true,
+  });
+  await commitDocument("product_variant", "variable-low-variant", {
+    product: "variable",
+    sku: "variable-low",
+    currency: "USD",
+    priceCents: 700,
+    inventory: 1,
+    published: true,
+  });
+
+  const options = {
+    page: 1,
+    pageSize: 2,
+    order: "price-asc",
+    categoryId: "cups",
+  } as const;
+  expect((await browseCatalog(options)).items.map(({ id }) => id)).toEqual(["variable", "single"]);
+  expect((await browseCatalog({ ...options, page: 2 })).items.map(({ id }) => id)).toEqual([
+    "single-duplicate",
+    "expensive",
+  ]);
+  expect((await browseCatalog({ ...options, page: 3 })).items.map(({ id }) => id)).toEqual([
+    "unpriced",
+  ]);
+  const descending = { ...options, order: "price-desc" as const };
+  expect((await browseCatalog(descending)).items.map(({ id }) => id)).toEqual([
+    "expensive",
+    "variable",
+  ]);
+  expect((await browseCatalog({ ...descending, page: 2 })).items.map(({ id }) => id)).toEqual([
+    "single-duplicate",
+    "single",
+  ]);
+  expect((await browseCatalog({ ...descending, page: 3 })).items.map(({ id }) => id)).toEqual([
+    "unpriced",
+  ]);
+}, 30_000);
+
+it("rejects price ordering when the published catalog spans currencies", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-catalog-price-currencies-"));
+  const definition = createTancommerceDefinition();
+  defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
+    blockTypes: [],
+    dataDir,
+    storage: createPgliteStorage,
+    plugins: [tancommerce({ definition })],
+  });
+  await commitDocument("product_category", "usd-only", { name: "USD", published: true });
+  await commitDocument("product_category", "eur-only", { name: "EUR", published: true });
+  for (const [id, currency, priceCents] of [
+    ["usd", "USD", 1000],
+    ["eur", "EUR", 900],
+  ] as const) {
+    await commitDocument("product", id, {
+      title: id,
+      categories: [id === "usd" ? "usd-only" : "eur-only"],
+      published: true,
+    });
+    await commitDocument("product_variant", `${id}-variant`, {
+      product: id,
+      sku: id,
+      currency,
+      priceCents,
+      inventory: 1,
+      published: true,
+    });
+  }
+
+  for (const order of ["price-asc", "price-desc"] as const) {
+    await expect(browseCatalog({ page: 1, pageSize: 10, order })).rejects.toMatchObject({
+      name: "CatalogPriceOrderingUnsupportedError",
+      code: "CATALOG_PRICE_ORDERING_UNSUPPORTED",
+      message: expect.stringMatching(/currency/i),
+    });
+  }
+  expect(
+    await browseCatalog({
+      page: 1,
+      pageSize: 10,
+      order: "price-asc",
+      categoryId: "usd-only",
+    }),
+  ).toMatchObject({ items: [expect.objectContaining({ id: "usd" })], total: 1 });
+}, 30_000);
+
+it("orders products by approved public rating aggregates without exposing review details", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-catalog-ratings-"));
+  const definition = createTancommerceDefinition();
+  defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
+    blockTypes: [],
+    dataDir,
+    storage: createPgliteStorage,
+    plugins: [tancommerce({ definition })],
+  });
+  for (const id of ["10", "2", "3", "9", "zeta", "alpha", "unrated", "hidden"]) {
+    await commitDocument("product", id, {
+      title: `Product ${id}`,
+      catalogVisibility: id === "hidden" ? "hidden" : "visible",
+      published: true,
+    });
+    await commitDocument("product_variant", `${id}-variant`, {
+      product: id,
+      sku: id,
+      currency: "USD",
+      priceCents: 1000,
+      inventory: 1,
+      published: true,
+    });
+  }
+  await commitReview("10-three", "10", 3);
+  await commitReview("10-five", "10", 5);
+  await commitReview("2-four", "2", 4);
+  await commitReview("2-pending-five", "2", 5, "pending");
+  await commitReview("3-four", "3", 4);
+  await commitReview("9-five", "9", 5);
+  await commitReview("9-rejected-one", "9", 1, "rejected");
+  await commitReview("zeta-four", "zeta", 4);
+  await commitReview("alpha-four", "alpha", 4);
+  await expect(commitReview("unrated-invalid", "unrated", 6)).rejects.toThrow(
+    "Choose a whole-number rating from 1 to 5.",
+  );
+  await commitReview("hidden-five", "hidden", 5);
+
+  const results = await browseCatalog({ page: 1, pageSize: 10, order: "rating" });
+  expect(results.items.map(({ id }) => id)).toEqual([
+    "9",
+    "10",
+    "3",
+    "2",
+    "zeta",
+    "alpha",
+    "unrated",
+  ]);
+  expect(results.items.map(({ id, ratingSummary }) => [id, ratingSummary])).toEqual([
+    ["9", { averageRating: 5, count: 1 }],
+    ["10", { averageRating: 4, count: 2 }],
+    ["3", { averageRating: 4, count: 1 }],
+    ["2", { averageRating: 4, count: 1 }],
+    ["zeta", { averageRating: 4, count: 1 }],
+    ["alpha", { averageRating: 4, count: 1 }],
+    ["unrated", undefined],
+  ]);
+  for (const product of results.items) {
+    expect(product).not.toHaveProperty("body");
+    expect(product).not.toHaveProperty("reviews");
+    expect(JSON.stringify(product)).not.toContain("Private review");
+  }
+  expect(results.items.some(({ id }) => id === "hidden")).toBe(false);
+  expect(
+    (await browseCatalog({ page: 1, pageSize: 1, order: "title-asc" })).items[0],
+  ).toMatchObject({ id: "10", ratingSummary: { averageRating: 4, count: 2 } });
+  await expect(readCatalogProduct("10")).resolves.toMatchObject({
+    id: "10",
+    ratingSummary: { averageRating: 4, count: 2 },
+  });
+  const detail = await readCatalogProduct("10");
+  expect(detail).not.toHaveProperty("body");
+  expect(JSON.stringify(detail)).not.toContain("Private review");
+  await expect(readCatalogProduct("draft")).resolves.toBeNull();
+
+  const reviewFields = new Map(reviewCollection.fields.map(({ name, access }) => [name, access]));
+  for (const field of ["product", "title", "body", "rating", "status"] as const) {
+    expect(reviewFields.get(field)).toHaveProperty("read");
+  }
+  const publicReview = await getAs(publicContext(), {
+    collection: "review",
+    id: "10-three",
+    populate: false,
+  });
+  expect(publicReview).toMatchObject({ id: "10-three", doc: { published: true } });
+  for (const field of ["product", "title", "body", "rating", "status"] as const) {
+    expect(publicReview?.doc).not.toHaveProperty(field);
+  }
+  const trustedReview = await getAs(
+    systemContext("Verify stored review fixture", { mode: "live" }),
+    {
+      collection: "review",
+      id: "10-three",
+      populate: false,
+    },
+  );
+  expect(trustedReview?.doc).toMatchObject({
+    title: "Private title 10-three",
+    body: "Private review body 10-three",
+  });
+}, 30_000);
+
+it("orders active sale, external display, and grouped child prices by the storefront price range", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-catalog-price-product-types-"));
+  const definition = createTancommerceDefinition();
+  defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
+    blockTypes: [],
+    dataDir,
+    storage: createPgliteStorage,
+    plugins: [tancommerce({ definition })],
+  });
+  await commitDocument("product_category", "cups", { name: "Cups", published: true });
+  await commitDocument("product", "sale", {
+    title: "Sale cup",
+    categories: ["cups"],
+    published: true,
+  });
+  await commitDocument("product_variant", "sale-variant", {
+    product: "sale",
+    sku: "sale-cup",
+    currency: "USD",
+    priceCents: 1000,
+    salePriceEnabled: true,
+    salePriceCents: "800",
+    inventory: 1,
+    published: true,
+  });
+  await commitDocument("product", "regular", {
+    title: "Regular cup",
+    categories: ["cups"],
+    published: true,
+  });
+  await commitDocument("product_variant", "regular-variant", {
+    product: "regular",
+    sku: "regular-cup",
+    currency: "USD",
+    priceCents: 900,
+    inventory: 1,
+    published: true,
+  });
+  await commitDocument("product", "external", {
+    title: "External cup",
+    productType: "external",
+    externalUrl: "https://merchant.example/cup",
+    externalPriceEnabled: true,
+    externalPriceCents: 850,
+    externalCurrency: "USD",
+    categories: ["cups"],
+    published: true,
+  });
+  await commitDocument("product", "group-child-low", {
+    title: "Low priced grouped child",
+    published: true,
+  });
+  await commitDocument("product_variant", "group-child-low-variant", {
+    product: "group-child-low",
+    sku: "group-child-low",
+    currency: "USD",
+    priceCents: 700,
+    inventory: 1,
+    published: true,
+  });
+  await commitDocument("product", "group-child-high", {
+    title: "High priced grouped child",
+    published: true,
+  });
+  await commitDocument("product_variant", "group-child-high-variant", {
+    product: "group-child-high",
+    sku: "group-child-high",
+    currency: "USD",
+    priceCents: 2100,
+    inventory: 1,
+    published: true,
+  });
+  await commitDocument("product", "group", {
+    title: "Grouped cups",
+    productType: "grouped",
+    groupedProducts: ["group-child-low", "group-child-high"],
+    categories: ["cups"],
+    published: true,
+  });
+
+  const options = { page: 1, pageSize: 10, categoryId: "cups" };
+  expect(
+    (await browseCatalog({ ...options, order: "price-asc" })).items.map(({ id }) => id),
+  ).toEqual(["group", "sale", "external", "regular"]);
+  expect(
+    (await browseCatalog({ ...options, order: "price-desc" })).items.map(({ id }) => id),
+  ).toEqual(["group", "regular", "external", "sale"]);
 }, 30_000);
 
 it("rejects invalid page, page size and ordering rather than expanding the result set", async () => {

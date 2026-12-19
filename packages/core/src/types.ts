@@ -79,6 +79,8 @@ export type CheckoutTaxBreakdown = {
 /** Server-derived current catalog data passed to the trusted checkout adjustment callback. */
 export type CheckoutAdjustmentItem = CartItem & {
   lineSubtotal: number;
+  /** Server-derived shipping eligibility. Core always supplies this value. */
+  requiresShipping?: boolean;
   /** WooCommerce-compatible status inherited from the product for all of its variants. */
   taxStatus: ProductTaxStatus;
   /** Canonical class slug, with an empty string representing the standard class. */
@@ -512,6 +514,23 @@ export type ProviderCheckoutOptions = ProviderCheckoutRouteOptions & {
 
 export type GuestOrderRecoveryOptions = { origin: string; lookupKey: string };
 
+/** Server-only host URL resolver for customer review request links. */
+export type ProductReviewRequestOptions = {
+  urlForToken: (token: string, storeId: string) => string;
+};
+
+/** Host-owned URLs and admission control for public shopper stock-notification requests. */
+export type ProductStockNotificationOptions = {
+  urlForToken: (token: string, storeId: string, action: "confirm" | "unsubscribe") => string;
+  /** Apply host-specific abuse and rate limits without receiving the raw email address. */
+  admit: (input: {
+    request: Request;
+    storeId: string;
+    variantId: string;
+    emailDigest: string;
+  }) => boolean | Promise<boolean>;
+};
+
 export type CheckoutQuote = {
   /** Identifies the cart revision and catalog prices the shopper saw. */
   version: string;
@@ -521,6 +540,8 @@ export type CheckoutQuote = {
   subtotal: number;
   adjustments: CheckoutAdjustments;
   payableAmount: number;
+  /** False when every product in the cart is virtual. */
+  shippingRequired: boolean;
   /** True until the shopper chooses an enabled method in the matched zone. */
   shippingMethodRequired?: boolean;
   /** Eligible flat-rate and free-shipping choices for this cart and matched destination. */
@@ -585,6 +606,26 @@ export type MarketplaceSellerViewConfig = {
   }) => boolean | Promise<boolean>;
 };
 
+/** Host-scoped order administration. The host owns tenant filtering and per-order staff grants. */
+export type OrderAdministrationConfig = {
+  /** Return only order IDs in the current staff member's authorized tenant and filter scope. */
+  listAuthorizedOrders: (input: {
+    session: CmsSession;
+    request: Request;
+    cursor?: string;
+    limit: number;
+    status?: OrderStatus;
+    search?: string;
+  }) => Promise<{ orderIds: Array<string>; nextCursor: string | null }>;
+  /** Recheck the selected order's host grant within its read or completion transaction. */
+  authorize: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    orderId: string;
+  }) => boolean | Promise<boolean>;
+};
+
 export type TanCommerceOptions = {
   validationExtensions?: Array<CommerceValidationExtension>;
   marketplace?: MarketplaceCheckoutConfig;
@@ -594,6 +635,7 @@ export type TanCommerceOptions = {
   paymentException?: PaymentExceptionConfig;
   marketplaceRecovery?: MarketplaceRecoveryConfig;
   marketplaceSellerView?: MarketplaceSellerViewConfig;
+  orderAdministration?: OrderAdministrationConfig;
   marketplaceOnboarding?: MarketplaceOnboardingConfig;
   stripeMarketplace?: StripeMarketplaceOptions;
   providerCheckout?: ProviderCheckoutOptions;
@@ -623,4 +665,6 @@ export type TanCommerceOptions = {
   /** Server-side URLs and optional adjustments for Stripe-hosted checkout. */
   stripeCheckout?: StripeCheckoutOptions;
   guestOrderRecovery?: GuestOrderRecoveryOptions;
+  reviewRequests?: ProductReviewRequestOptions;
+  stockNotifications?: ProductStockNotificationOptions;
 };

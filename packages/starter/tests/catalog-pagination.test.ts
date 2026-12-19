@@ -33,7 +33,7 @@ it("provides a direct route to the first page for an out-of-range request", () =
       pageCount: 3,
       q: "",
       category: "",
-      order: "title-asc",
+      order: "menu-order",
     }),
   );
   expect(screen.getByRole("link", { name: "First page" }).getAttribute("href")).toBe(
@@ -66,6 +66,73 @@ it("submits ordering with search and resets pagination", () => {
   expect(data.get("order")).toBe("title-asc");
   expect(data.get("category")).toBe("cups");
   expect(data.has("page")).toBe(false);
+});
+
+it("offers low-to-high and high-to-low price ordering to shoppers", () => {
+  render(
+    createElement(CatalogSearch, {
+      search: "mug",
+      category: "cups",
+      categories: [{ id: "cups", name: "Cups" }],
+      order: "price-desc",
+      orderingAvailable: true,
+    }),
+  );
+  const select = screen.getByRole<HTMLSelectElement>("combobox", { name: "Sort products" });
+  expect(screen.getByRole("option", { name: "Price: low to high" })).toBeTruthy();
+  expect(screen.getByRole("option", { name: "Price: high to low" })).toBeTruthy();
+  expect(select.value).toBe("price-desc");
+  fireEvent.change(select, { target: { value: "price-asc" } });
+  expect(new FormData(screen.getByRole<HTMLFormElement>("search")).get("order")).toBe("price-asc");
+  expect(screen.getByRole("link", { name: "Clear search" }).getAttribute("href")).toBe(
+    "/?category=cups&order=price-desc#shop",
+  );
+});
+
+it("offers default menu ordering and keeps it as the storefront default", () => {
+  render(
+    createElement(CatalogSearch, {
+      search: "mug",
+      order: "menu-order",
+      orderingAvailable: true,
+    }),
+  );
+  const select = screen.getByRole<HTMLSelectElement>("combobox", { name: "Sort products" });
+  expect(select.value).toBe("menu-order");
+  expect(screen.getByRole("option", { name: "Default sorting" })).toBeTruthy();
+  fireEvent.change(select, { target: { value: "menu-order" } });
+  expect(new FormData(screen.getByRole<HTMLFormElement>("search")).get("order")).toBe("menu-order");
+  expect(screen.getByRole("link", { name: "Clear search" }).getAttribute("href")).toBe("/#shop");
+});
+
+it("omits default menu ordering from pagination links while preserving the default", () => {
+  render(
+    createElement(CatalogPagination, {
+      page: 1,
+      pageCount: 2,
+      q: "mug",
+      category: "cups",
+      order: "menu-order",
+    }),
+  );
+  expect(screen.getByRole("link", { name: "Next page" }).getAttribute("href")).toBe(
+    "/?q=mug&category=cups&page=2#shop",
+  );
+});
+
+it("preserves price ordering across pagination links", () => {
+  render(
+    createElement(CatalogPagination, {
+      page: 1,
+      pageCount: 2,
+      q: "mug",
+      category: "cups",
+      order: "price-desc",
+    }),
+  );
+  expect(screen.getByRole("link", { name: "Next page" }).getAttribute("href")).toBe(
+    "/?q=mug&category=cups&order=price-desc&page=2#shop",
+  );
 });
 
 it("retains a tag in pagination and search controls while resetting the page on submit", () => {

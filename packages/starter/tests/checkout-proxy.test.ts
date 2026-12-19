@@ -10,6 +10,7 @@ import {
   createCmsCheckoutTaxResolver,
   createCmsCheckoutTaxResolvers,
 } from "../src/checkout-server.ts";
+import type { CmsCheckoutTaxResolverInput } from "../src/checkout-server.ts";
 import { loadCatalogTaxPricePresentation } from "../src/catalog-tax-display.server.ts";
 import { loadCheckoutTaxPresentation } from "../src/checkout-tax-display.server.ts";
 import {
@@ -45,6 +46,86 @@ it("returns unavailable before resolving shipping when there is no trusted desti
 
   expect(result).toBeNull();
   expect(resolveShippingAmount).not.toHaveBeenCalled();
+});
+
+it("does not resolve host shipping for a virtual-only checkout", async () => {
+  const resolveShippingAmount = vi.fn(() => 600);
+  const resolver = createCmsCheckoutTaxResolver({
+    priceBasis: "exclusive",
+    resolveDestination: () => ({ country: "US" }),
+    resolveShippingAmount,
+  });
+
+  const result = await resolver({
+    request: new Request(origin),
+    items: [
+      {
+        variantId: "virtual-service-variant",
+        productId: "virtual-service",
+        quantity: 1,
+        unitAmount: 2300,
+        currency: "USD",
+        lineSubtotal: 2300,
+        taxStatus: "none",
+        taxClass: "",
+        requiresShipping: false,
+      },
+    ],
+    currency: "USD",
+    subtotal: 2300,
+    checkoutDestination: { country: "US" },
+    shippingTaxClass: { mode: "inherit", classOrder: [] },
+  });
+
+  expect(resolveShippingAmount).not.toHaveBeenCalled();
+  expect(result).toMatchObject({ shipping: 0, discount: 0, tax: 0 });
+});
+
+it("passes only shippable lines to the host shipping resolver", async () => {
+  const resolveShippingAmount = vi.fn((_input: CmsCheckoutTaxResolverInput) => 600);
+  const resolver = createCmsCheckoutTaxResolver({
+    priceBasis: "exclusive",
+    resolveDestination: () => ({ country: "US" }),
+    resolveShippingAmount,
+  });
+
+  const result = await resolver({
+    request: new Request(origin),
+    items: [
+      {
+        variantId: "physical-variant",
+        productId: "physical-product",
+        quantity: 1,
+        unitAmount: 5000,
+        currency: "USD",
+        lineSubtotal: 5000,
+        taxStatus: "none",
+        taxClass: "",
+        requiresShipping: true,
+      },
+      {
+        variantId: "virtual-service-variant",
+        productId: "virtual-service",
+        quantity: 1,
+        unitAmount: 2300,
+        currency: "USD",
+        lineSubtotal: 2300,
+        taxStatus: "none",
+        taxClass: "",
+        requiresShipping: false,
+      },
+    ],
+    currency: "USD",
+    subtotal: 7300,
+    checkoutDestination: { country: "US" },
+    shippingTaxClass: { mode: "inherit", classOrder: [] },
+  });
+
+  expect(resolveShippingAmount).toHaveBeenCalledOnce();
+  expect(resolveShippingAmount.mock.calls[0]?.[0]?.items).toEqual([
+    expect.objectContaining({ variantId: "physical-variant", requiresShipping: true }),
+  ]);
+  expect(result?.shipping).toBe(600);
 });
 
 it("selects the private billing tax basis and price-inclusion policy", async () => {

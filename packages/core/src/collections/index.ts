@@ -11,6 +11,9 @@ import { storeShippingTaxClassValueSchema } from "../shipping-tax-class.ts";
 import { flatRateShippingClassSettingsSchema } from "../shipping-class-cost.ts";
 import { isSupportedShippingCostExpression } from "../shipping-cost-expression.ts";
 import { checkoutDestinationSchema } from "../checkout-destination.ts";
+import { parseProductReviewSettingsJson } from "../review-settings-schema.ts";
+import { parseStockDisplaySettingsJson } from "../stock-display-schema.ts";
+import { parseStockAlertSettingsJson } from "../stock-alert-schema.ts";
 import {
   priceDisplaySuffixSchema,
   taxPriceDisplaySchema,
@@ -24,6 +27,7 @@ import {
 } from "../access.ts";
 
 export const catalogCurrencies = ["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"] as const;
+export const productCatalogVisibilities = ["visible", "catalog", "search", "hidden"] as const;
 
 // Published variants can outlive a parent's publication. Generic public CMS
 // reads cannot join the parent, so only staff may read raw variant fields.
@@ -35,6 +39,8 @@ const variantFieldAccess = {
 
 // Generic CMS reads can expose published documents even when collection reads are staff-only.
 const staffOnlyFieldAccess = { read: STAFF_ROLES } satisfies FieldAccess;
+const privateOrderNoteFieldAccess = { read: [] } satisfies FieldAccess;
+const privateReviewRequestFieldAccess = { read: [] } satisfies FieldAccess;
 
 function validateQuantity(value: unknown) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
@@ -176,6 +182,53 @@ export const productCollection = defineCollection({
     { name: "description", label: "Description", type: "textarea" },
     { name: "image", label: "Product image", type: "image" },
     {
+      name: "reviewsEnabled",
+      label: "Enable reviews",
+      description:
+        "Allow reviews for this product when product reviews are enabled in Store Settings.",
+      type: "boolean",
+      defaultValue: true,
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (typeof value !== "boolean") {
+          return "Choose whether reviews are enabled for this product.";
+        }
+      },
+    },
+    {
+      name: "catalogVisibility",
+      label: "Catalog visibility",
+      description:
+        "Choose whether this published product appears in shop browsing, search, both, or only by direct link.",
+      type: "select",
+      options: [
+        { value: "visible", label: "Shop and search" },
+        { value: "catalog", label: "Shop only" },
+        { value: "search", label: "Search only" },
+        { value: "hidden", label: "Direct link only" },
+      ],
+      defaultValue: "visible",
+      validate(value) {
+        if (!productCatalogVisibilities.some((visibility) => visibility === value)) {
+          return "Choose a supported catalog visibility.";
+        }
+      },
+    },
+    {
+      name: "menuOrder",
+      label: "Catalog order",
+      description:
+        "Lower numbers appear first in the default storefront order. Products with the same number are sorted by title.",
+      type: "number",
+      defaultValue: 0,
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+          return "Enter a whole-number catalog order.";
+        }
+      },
+    },
+    {
       name: "categories",
       label: "Categories",
       type: "relation",
@@ -268,6 +321,29 @@ export const productCollection = defineCollection({
       defaultValue: "simple",
     },
     {
+      name: "soldIndividually",
+      label: "Sold individually",
+      description:
+        "Limit this product to one item per shopper order, including across its variants.",
+      type: "boolean",
+      defaultValue: false,
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (typeof value !== "boolean") {
+          return "Choose whether this product is sold individually.";
+        }
+      },
+    },
+    {
+      name: "virtual",
+      label: "Virtual",
+      description: "A virtual product is not shipped. Variable products set this per variant.",
+      type: "boolean",
+      defaultValue: false,
+      showWhen: { field: "productType", equals: "simple" },
+      access: staffOnlyFieldAccess,
+    },
+    {
       name: "taxStatus",
       label: "Tax status",
       type: "select",
@@ -357,6 +433,15 @@ export const productVariantCollection = defineCollection({
           return "Select a product before publishing the variant.";
         }
       },
+    },
+    {
+      name: "virtual",
+      label: "Virtual",
+      description:
+        "When enabled, this variant is not shipped. Set it per variation for variable products.",
+      type: "boolean",
+      defaultValue: false,
+      access: variantFieldAccess,
     },
     {
       name: "priceCents",
@@ -1311,7 +1396,7 @@ export const storeSettingsCollection = defineCollection({
       name: "valueJson",
       label: "Value JSON",
       description:
-        "For weight_unit, use kg, g, lbs, or oz. For time_zone, use an IANA time zone such as America/New_York. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no. For tax_calculation_based_on, use shipping, billing, or base. For shop_tax_address, enter JSON with country and optional region, postcode, and city. For prices_include_tax, use yes or no. For tax_display_shop and tax_display_cart, choose inclusive or exclusive. For tax_total_display, use single or itemized. For price_display_suffix, enter up to 256 characters of literal text. Dynamic price tokens are not supported by the starter.",
+        "For weight_unit, use kg, g, lbs, or oz. For time_zone, use an IANA time zone such as America/New_York. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no. For product_reviews_enabled, use yes or no or the private review policy JSON saved by TanCommerce. For stock_display, use the private policy saved by TanCommerce. For tax_calculation_based_on, use shipping, billing, or base. For shop_tax_address, enter JSON with country and optional region, postcode, and city. For prices_include_tax, use yes or no. For tax_display_shop and tax_display_cart, choose inclusive or exclusive. For tax_total_display, use single or itemized. For price_display_suffix, enter up to 256 characters of literal text. Dynamic price tokens are not supported by the starter.",
       type: "textarea",
       required: true,
       access: staffOnlyFieldAccess,
@@ -1333,6 +1418,20 @@ export const storeSettingsCollection = defineCollection({
         }
         if (doc.key === "coupon_enabled" && value !== "yes" && value !== "no") {
           return "Choose yes or no to enable coupon codes.";
+        }
+        if (
+          doc.key === "product_reviews_enabled" &&
+          value !== "yes" &&
+          value !== "no" &&
+          !parseProductReviewSettingsJson(value)
+        ) {
+          return "Choose yes or no or a valid private review policy JSON value.";
+        }
+        if (doc.key === "stock_display" && !parseStockDisplaySettingsJson(value)) {
+          return "Choose a valid stock visibility and display policy.";
+        }
+        if (doc.key === "stock_alerts" && !parseStockAlertSettingsJson(value)) {
+          return "Choose valid merchant inventory alert settings.";
         }
         if (
           doc.key === "tax_calculation_based_on" &&
@@ -1445,6 +1544,13 @@ export const checkoutAttemptCollection = defineCollection({
     },
   },
   fields: [
+    {
+      name: "storeId",
+      label: "Commerce Store",
+      type: "text",
+      index: true,
+      access: { read: [], write: [] },
+    },
     { name: "cartKey", label: "Cart Key", type: "text", required: true, index: true },
     { name: "expiresAt", label: "Reservation Expiry", type: "number", required: true },
     { name: "couponCode", label: "Coupon Usage Reservation", type: "text", index: true },
@@ -2006,6 +2112,435 @@ export const orderCollection = defineCollection({
   ],
 });
 
+/** Order notes are readable only through host-authorized order operations. */
+export const orderNoteCollection = defineCollection({
+  name: "order_note",
+  label: "Order Notes",
+  titleField: "note",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Order notes must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    {
+      name: "orderId",
+      label: "Order",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "authorId",
+      label: "Staff Author",
+      type: "text",
+      required: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "note",
+      label: "Internal Note",
+      type: "textarea",
+      required: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "createdAt",
+      label: "Created At",
+      type: "datetime",
+      required: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "noteSortKey",
+      label: "Private Note Order Key",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateOrderNoteFieldAccess,
+    },
+  ],
+});
+
+/** Customer-visible order notes use a separate private record and delivery path. */
+export const customerOrderNoteCollection = defineCollection({
+  name: "customer_order_note",
+  label: "Customer Order Notes",
+  titleField: "note",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Customer order notes must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    {
+      name: "orderId",
+      label: "Order",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "authorId",
+      label: "Staff Author",
+      type: "text",
+      required: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "note",
+      label: "Customer Note",
+      type: "textarea",
+      required: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "recipientEmail",
+      label: "Order Contact Email",
+      type: "email",
+      required: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "createdAt",
+      label: "Created At",
+      type: "datetime",
+      required: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "noteSortKey",
+      label: "Private Customer Note Order Key",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateOrderNoteFieldAccess,
+    },
+  ],
+});
+
+/** Delayed review invitations are private bearer-link records, never CMS content. */
+export const productReviewRequestCollection = defineCollection({
+  name: "product_review_request",
+  label: "Product Review Requests",
+  titleField: "orderId",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Product review requests must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    {
+      name: "storeId",
+      label: "Store",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "orderId",
+      label: "Order",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "token",
+      label: "Private Review Link Token",
+      type: "text",
+      required: true,
+      unique: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "dueAt",
+      label: "Scheduled Time",
+      type: "number",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "nextAttemptAt",
+      label: "Next Attempt",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "leaseUntil",
+      label: "Delivery Lease",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "attempts",
+      label: "Delivery Attempts",
+      type: "number",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "status",
+      label: "Delivery State",
+      type: "select",
+      options: ["queued", "sending", "sent", "cancelled", "completed", "skipped", "failed"],
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    { name: "sentAt", label: "Sent At", type: "number", access: privateReviewRequestFieldAccess },
+  ],
+});
+
+/** Private durable delivery queue for merchant inventory notices. */
+export const stockAlertDeliveryCollection = defineCollection({
+  name: "stock_alert_delivery",
+  label: "Stock Alert Deliveries",
+  titleField: "variantId",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Stock alert deliveries must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    {
+      name: "storeId",
+      label: "Store",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "variantId",
+      label: "Variant",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "productName",
+      label: "Product Name",
+      type: "text",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    { name: "sku", label: "SKU", type: "text", access: privateReviewRequestFieldAccess },
+    {
+      name: "kind",
+      label: "Alert Kind",
+      type: "select",
+      options: ["low_stock", "no_stock"],
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "inventory",
+      label: "Inventory",
+      type: "number",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "threshold",
+      label: "Threshold",
+      type: "number",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "recipients",
+      label: "Private Recipients",
+      type: "json",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "status",
+      label: "Delivery State",
+      type: "select",
+      options: ["queued", "sending", "sent", "failed"],
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "attempts",
+      label: "Attempts",
+      type: "number",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "createdAt",
+      label: "Created At",
+      type: "number",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "nextAttemptAt",
+      label: "Next Attempt At",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "leaseUntil",
+      label: "Delivery Lease Until",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    { name: "sentAt", label: "Sent At", type: "number", access: privateReviewRequestFieldAccess },
+  ],
+});
+
+/** Private double-opt-in records for shopper-requested stock notifications. */
+export const productStockNotificationCollection = defineCollection({
+  name: "product_stock_notification",
+  label: "Product Stock Notifications",
+  titleField: "variantId",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Product stock notifications must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    {
+      name: "storeId",
+      label: "Store",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "variantId",
+      label: "Variant",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "email",
+      label: "Private Shopper Email",
+      type: "email",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "token",
+      label: "Private Action Token",
+      type: "text",
+      required: true,
+      unique: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "status",
+      label: "Notification State",
+      type: "select",
+      options: [
+        "pending_confirmation",
+        "confirmation_sent",
+        "active",
+        "queued",
+        "sending",
+        "sent",
+        "unsubscribed",
+        "failed",
+      ],
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "attempts",
+      label: "Delivery Attempts",
+      type: "number",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "createdAt",
+      label: "Created At",
+      type: "number",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "confirmedAt",
+      label: "Confirmed At",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "confirmationSentAt",
+      label: "Confirmation Sent At",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "sentAt",
+      label: "Notification Sent At",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "nextAttemptAt",
+      label: "Next Attempt",
+      type: "number",
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "leaseUntil",
+      label: "Delivery Lease",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "stockTransitionAt",
+      label: "Stock Transition At",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "deliveryKind",
+      label: "Private Delivery Kind",
+      type: "select",
+      options: ["confirmation", "restock"],
+      access: privateReviewRequestFieldAccess,
+    },
+  ],
+});
+
 function privateRecoveryCollection(name: string, label: string) {
   return defineCollection({
     name,
@@ -2194,7 +2729,18 @@ export const reviewCollection = defineCollection({
   name: "review",
   label: "Reviews",
   titleField: "title",
-  access: { ...privateCommerceAccess },
+  access: { ...privateCommerceAccess, publish: STAFF_ROLES },
+  admin: {
+    columns: ["product", "rating", "status", "verifiedBuyer", "submittedAt"],
+    defaultSort: { field: "submittedAt", dir: "desc" },
+  },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published === true && doc.status !== "approved") {
+        throw new Error("Only approved reviews can be published.");
+      }
+    },
+  },
   fields: [
     {
       name: "product",
@@ -2202,16 +2748,103 @@ export const reviewCollection = defineCollection({
       type: "relation",
       collection: "product",
       required: true,
+      access: staffOnlyFieldAccess,
     },
-    { name: "title", label: "Title", type: "text" },
-    { name: "body", label: "Body", type: "textarea", required: true },
-    { name: "rating", label: "Rating", type: "number", required: true },
+    {
+      name: "title",
+      label: "Title",
+      type: "text",
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (
+          value !== undefined &&
+          value !== null &&
+          value !== "" &&
+          (typeof value !== "string" || value.trim().length === 0 || value.trim().length > 300)
+        ) {
+          return "Review titles must be 300 characters or fewer.";
+        }
+      },
+    },
+    {
+      name: "body",
+      label: "Body",
+      type: "textarea",
+      required: false,
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (
+          value !== undefined &&
+          value !== null &&
+          value !== "" &&
+          (typeof value !== "string" || value.trim().length > 10_000)
+        ) {
+          return "Review text must be 10,000 characters or fewer.";
+        }
+      },
+    },
+    {
+      name: "rating",
+      label: "Rating (0 means no star rating)",
+      type: "number",
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (value === 0 || value === undefined || value === null || value === "") {
+          return;
+        }
+        if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 5) {
+          return "Choose a whole-number rating from 1 to 5.";
+        }
+      },
+    },
     {
       name: "status",
       label: "Status",
       type: "select",
       options: ["pending", "approved", "rejected"],
       defaultValue: "pending",
+      access: staffOnlyFieldAccess,
+    },
+    {
+      name: "verifiedBuyer",
+      label: "Verified Buyer",
+      type: "boolean",
+      defaultValue: false,
+      access: { read: STAFF_ROLES, write: [] },
+    },
+    {
+      name: "orderId",
+      label: "Private Source Order",
+      type: "text",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "variantId",
+      label: "Private Source Variant",
+      type: "text",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "submittedAt",
+      label: "Submitted At",
+      type: "text",
+      access: { read: STAFF_ROLES, write: [] },
+      validate(value) {
+        if (
+          value !== undefined &&
+          value !== null &&
+          value !== "" &&
+          (typeof value !== "string" || !Number.isFinite(Date.parse(value)))
+        ) {
+          return "Review submission time must be a valid date.";
+        }
+      },
+    },
+    {
+      name: "authorKey",
+      label: "Private Shopper Key",
+      type: "text",
+      access: { read: [], write: [] },
     },
   ],
 });
@@ -2355,4 +2988,6 @@ export const tancommerceCollections = [
   productVariantCollection,
   shippingClassCollection,
   taxClassCollection,
+  reviewCollection,
+  storeSettingsCollection,
 ] as const;

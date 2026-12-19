@@ -883,6 +883,7 @@ it("quotes current catalog prices for the verified shopper without changing thei
       subtotal: 8500,
       adjustments: noAdjustments,
       payableAmount: 8500,
+      shippingRequired: true,
       priceChanges: [
         {
           variantId: "sand",
@@ -1463,4 +1464,52 @@ it("rejects a stale external conversion before confirmation and permits removing
   expect(await (await op("tancommerceGetCart", { token: owner })).json()).toMatchObject({
     result: { items: [] },
   });
+}, 30_000);
+
+it("enforces sold-individually limits across product variants and rechecks stale carts", async () => {
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    soldIndividually: true,
+    published: true,
+  });
+  const publicProduct = await getAs(publicContext(), { collection: "product", id: "mug" });
+  expect(JSON.stringify(publicProduct)).not.toContain("soldIndividually");
+
+  expect((await setItem(owner, "sand", 2)).status).toBe(409);
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  const secondVariant = await setItem(owner, "slate", 1);
+  expect(secondVariant.status).toBe(409);
+  expect(await secondVariant.json()).toMatchObject({
+    error: { details: { reason: "SOLD_INDIVIDUALLY" } },
+  });
+  expect(await (await op("tancommerceGetCart", { token: owner })).json()).toMatchObject({
+    result: { items: [{ variantId: "sand", quantity: 1 }] },
+  });
+
+  expect((await setItem(owner, "sand", 0)).status).toBe(200);
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    soldIndividually: false,
+    published: true,
+  });
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  expect((await setItem(owner, "slate", 1)).status).toBe(200);
+  const reviewed = await getQuoteVersion(owner);
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    soldIndividually: true,
+    published: true,
+  });
+
+  const quoteAfterPolicyChange = await quote(owner);
+  expect(quoteAfterPolicyChange.status).toBe(409);
+  expect(await quoteAfterPolicyChange.json()).toMatchObject({
+    error: { details: { reason: "SOLD_INDIVIDUALLY" } },
+  });
+  const staleConfirmation = await confirm(owner, reviewed, randomUUID());
+  expect(staleConfirmation.status).toBe(409);
+  expect(await staleConfirmation.json()).toMatchObject({
+    error: { details: { reason: "SOLD_INDIVIDUALLY" } },
+  });
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
 }, 30_000);

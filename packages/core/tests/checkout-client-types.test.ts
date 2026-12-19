@@ -35,12 +35,45 @@ function verifyTypedCalls(client: CmsClient) {
     quoteVersion: "review",
     requestId: "request",
   });
+  const review = client.call("tancommerceSubmitProductReview", {
+    productId: "mug",
+    rating: 5,
+    title: "Worth the wait",
+    body: "Fits well.",
+  });
+  const orderReviewRequest = client.call("tancommerceGetOrderReviewRequest", {
+    token: "A".repeat(43),
+  });
+  const submitOrderReviews = client.call("tancommerceSubmitOrderReviews", {
+    token: "A".repeat(43),
+    items: [{ variantId: "mug-sand", rating: 5 }],
+    finishRemaining: false,
+  });
   const status = client.call("tancommerceGetCheckoutStatus", { checkoutId: "checkout" });
+  const orders = client.call("tancommerceListMyOrders", { limit: 25 });
+  const order = client.call("tancommerceGetMyOrder", { orderId: "checkout" });
+  const shopperOrderNotes = client.call("tancommerceListMyOrderNotes", {
+    orderId: "checkout",
+  });
   const start = client.call("tancommerceStartCheckout", {
     checkoutId: "checkout",
     customerEmail: "shopper@example.com",
   });
   const retry = client.call("tancommerceRetryFulfillment", { orderId: "order" });
+  const orderNotes = client.call("tancommerceListAdminOrderNotes", { orderId: "order" });
+  const addOrderNote = client.call("tancommerceAddAdminOrderNote", {
+    orderId: "order",
+    requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    note: "Internal note",
+  });
+  const customerOrderNotes = client.call("tancommerceListAdminCustomerOrderNotes", {
+    orderId: "order",
+  });
+  const addCustomerOrderNote = client.call("tancommerceAddAdminCustomerOrderNote", {
+    orderId: "order",
+    requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    note: "Customer-visible note",
+  });
   expectTypeOf(quote).resolves.toHaveProperty("payableAmount");
   expectTypeOf(applyCoupon).resolves.toHaveProperty("couponCode");
   expectTypeOf(removeCoupon).resolves.toHaveProperty("items");
@@ -51,9 +84,19 @@ function verifyTypedCalls(client: CmsClient) {
   expectTypeOf(setShippingMethod).resolves.toHaveProperty("shippingMethodId");
   expectTypeOf(clearShippingMethod).resolves.toHaveProperty("items");
   expectTypeOf(confirmation).resolves.toHaveProperty("id");
+  expectTypeOf(review).resolves.toHaveProperty("verifiedBuyer");
+  expectTypeOf(orderReviewRequest).resolves.toHaveProperty("items");
+  expectTypeOf(submitOrderReviews).resolves.toHaveProperty("submitted");
   expectTypeOf(status).resolves.toHaveProperty("paymentStatus");
+  expectTypeOf(orders).resolves.toHaveProperty("items");
+  expectTypeOf(order).resolves.toHaveProperty("orderNumber");
+  expectTypeOf(shopperOrderNotes).resolves.toHaveProperty("items");
   expectTypeOf(start).resolves.toHaveProperty("url");
   expectTypeOf(retry).resolves.toHaveProperty("fulfillmentStatus");
+  expectTypeOf(orderNotes).resolves.toHaveProperty("items");
+  expectTypeOf(addOrderNote).resolves.toHaveProperty("status");
+  expectTypeOf(customerOrderNotes).resolves.toHaveProperty("items");
+  expectTypeOf(addCustomerOrderNote).resolves.toHaveProperty("status");
   // @ts-expect-error Checkout confirmation does not accept a shopper-supplied total.
   void client.call("tancommerceConfirmCheckout", {
     quoteVersion: "review",
@@ -67,6 +110,13 @@ function verifyTypedCalls(client: CmsClient) {
   });
   // @ts-expect-error Fulfillment retry requires an order ID.
   void client.call("tancommerceRetryFulfillment", { checkoutId: "checkout" });
+  // @ts-expect-error Review moderation state is assigned by TanCommerce.
+  void client.call("tancommerceSubmitProductReview", {
+    productId: "mug",
+    rating: 5,
+    body: "Fits well.",
+    status: "approved",
+  });
 }
 
 it("exposes compile-time checkout contracts through the CMS client registration", () => {
@@ -81,8 +131,16 @@ it("exposes compile-time checkout contracts through the CMS client registration"
     | "tancommerceRemoveCoupon"
     | "tancommerceGetCheckoutQuote"
     | "tancommerceConfirmCheckout"
+    | "tancommerceSubmitProductReview"
+    | "tancommerceGetOrderReviewRequest"
+    | "tancommerceSubmitOrderReviews"
+    | "tancommerceRequestStockNotification"
+    | "tancommerceActOnStockNotification"
     | "tancommerceStartCheckout"
     | "tancommerceGetCheckoutStatus"
+    | "tancommerceListMyOrders"
+    | "tancommerceGetMyOrder"
+    | "tancommerceListMyOrderNotes"
     | "tancommerceCancelCheckout"
     | "tancommerceListCheckoutRecovery"
     | "tancommerceRetryPaymentConfirmation"
@@ -104,6 +162,13 @@ it("exposes compile-time checkout contracts through the CMS client registration"
     | "tancommerceAcknowledgeMarketplaceDisputeAlert"
     | "tancommerceGetSellerOrder"
     | "tancommerceListSellerOrders"
+    | "tancommerceListAdminOrders"
+    | "tancommerceGetAdminOrder"
+    | "tancommerceMarkAdminOrderFulfilled"
+    | "tancommerceListAdminOrderNotes"
+    | "tancommerceAddAdminOrderNote"
+    | "tancommerceListAdminCustomerOrderNotes"
+    | "tancommerceAddAdminCustomerOrderNote"
     | "tancommerceBeginSellerOnboarding"
     | "tancommerceCompleteSellerOnboarding"
     | "tancommerceListPaymentProviders"

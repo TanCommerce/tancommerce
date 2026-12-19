@@ -1,0 +1,211 @@
+import { CmsError } from "@tanstack/cms-core";
+import type { StorageOps } from "@tanstack/cms-core/storage";
+import { z } from "zod";
+import { checkoutAttemptCollection, orderCollection } from "./collections/index.ts";
+import { cartId } from "./cart-store.ts";
+import { getCheckoutStorage } from "./checkout-store.ts";
+import { listOwnedCustomerOrderNotes } from "./order-notes.ts";
+import type { ShopperOrderNote } from "./order-notes.ts";
+
+const checkoutIdSchema = z.string().regex(/^checkout-[a-f0-9]{64}$/);
+const orderStatusSchema = z.enum([
+  "pending",
+  "on-hold",
+  "processing",
+  "paid",
+  "fulfilled",
+  "cancelled",
+  "refunded",
+  "partially_refunded",
+]);
+const paymentStatusSchema = z.enum([
+  "unpaid",
+  "authorized",
+  "paid",
+  "no_payment_required",
+  "failed",
+  "refunded",
+  "partially_refunded",
+]);
+const fulfillmentStatusSchema = z.enum(["ready", "exception"]);
+const orderLineSchema = z.object({
+  productId: z.string().min(1).max(256),
+  variantId: z.string().min(1).max(256),
+  quantity: z.int().positive().safe(),
+  unitAmount: z.int().nonnegative().safe(),
+});
+const orderFieldsSchema = z.object({
+  checkoutAttemptId: checkoutIdSchema,
+  orderNumber: z.string().trim().min(1).max(256),
+  status: orderStatusSchema,
+  paymentStatus: paymentStatusSchema,
+  fulfillmentStatus: fulfillmentStatusSchema,
+  amount: z.int().nonnegative().safe(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  items: z.array(orderLineSchema).max(500),
+});
+
+export type ShopperOrderSummary = {
+  orderId: string;
+  orderNumber: string;
+  status: z.infer<typeof orderStatusSchema>;
+  paymentStatus: z.infer<typeof paymentStatusSchema>;
+  fulfillmentStatus: z.infer<typeof fulfillmentStatusSchema>;
+  amount: number;
+  currency: string;
+  itemCount: number;
+};
+
+export type ShopperOrderDetail = ShopperOrderSummary & {
+  items: Array<z.infer<typeof orderLineSchema>>;
+};
+
+function parseOrder(orderId: string, value: unknown): ShopperOrderDetail {
+  const parsed = orderFieldsSchema.safeParse(value);
+  if (!parsed.success || parsed.data.checkoutAttemptId !== orderId) {
+    throw new CmsError("Order data is unavailable.", "CONFLICT");
+  }
+  const { data } = parsed;
+  return {
+    orderId,
+    orderNumber: data.orderNumber,
+    status: data.status,
+    paymentStatus: data.paymentStatus,
+    fulfillmentStatus: data.fulfillmentStatus,
+    amount: data.amount,
+    currency: data.currency,
+    itemCount: data.items.length,
+    items: data.items.map((item) => ({ ...item })),
+  };
+}
+
+function summary(detail: ShopperOrderDetail): ShopperOrderSummary {
+  return {
+    orderId: detail.orderId,
+    orderNumber: detail.orderNumber,
+    status: detail.status,
+    paymentStatus: detail.paymentStatus,
+    fulfillmentStatus: detail.fulfillmentStatus,
+    amount: detail.amount,
+    currency: detail.currency,
+    itemCount: detail.itemCount,
+  };
+}
+
+async function ownedOrder(transaction: StorageOps, name: string, owner: string, orderId: string) {
+  const attempt = await transaction.getDocument(checkoutAttemptCollection.name, orderId);
+  if (!attempt || attempt.deletedAt || attempt.doc.cartKey !== cartId(name, owner)) {
+    throw new CmsError("Order not found.", "NOT_FOUND");
+  }
+  const order = await transaction.getDocument(orderCollection.name, orderId);
+  if (
+    !order ||
+    order.deletedAt ||
+    order.doc.published === true ||
+    order.doc.checkoutAttemptId !== orderId
+  ) {
+    throw new CmsError("Order not found.", "NOT_FOUND");
+  }
+  return parseOrder(order.id, order.doc);
+}
+
+/** List only orders joined to the current owner's private checkout records. */
+export async function listShopperOrders(
+  name: string,
+  owner: string,
+  input: { cursor?: string; limit: number },
+) {
+  const storage = await getCheckoutStorage();
+  const shopperKey = cartId(name, owner);
+  const pageSize = input.limit;
+  const scanLimit = 250;
+
+  return storage.transaction(async (transaction) => {
+    const items: Array<ShopperOrderSummary> = [];
+    let cursor = input.cursor;
+    let lastScanned: string | undefined;
+    let lastReturned: string | undefined;
+    let scanned = 0;
+    let exhausted = false;
+    let hasAnotherOrder = false;
+
+    while (scanned < scanLimit && !exhausted && !hasAnotherOrder) {
+      const batchLimit = Math.min(50, scanLimit - scanned);
+      const page = await transaction.queryDocuments({
+        collections: [checkoutAttemptCollection.name],
+        where: [
+          { field: "cartKey", value: shopperKey, scalar: true },
+          ...(cursor ? [{ field: "id", op: "gt" as const, value: cursor, scalar: true }] : []),
+        ],
+        sort: { field: "id", dir: "asc" },
+        limit: batchLimit,
+      });
+      if (page.items.length === 0) {
+        exhausted = true;
+        break;
+      }
+
+      for (const candidate of page.items) {
+        lastScanned = candidate.id;
+        scanned += 1;
+        const attempt = await transaction.getDocument(checkoutAttemptCollection.name, candidate.id);
+        if (!attempt || attempt.deletedAt || attempt.doc.cartKey !== shopperKey) {
+          continue;
+        }
+        const order = await transaction.getDocument(orderCollection.name, candidate.id);
+        if (
+          !order ||
+          order.deletedAt ||
+          order.doc.published === true ||
+          order.doc.checkoutAttemptId !== candidate.id
+        ) {
+          continue;
+        }
+        const detail = parseOrder(order.id, order.doc);
+        if (items.length === pageSize) {
+          hasAnotherOrder = true;
+          break;
+        }
+        items.push(summary(detail));
+        lastReturned = candidate.id;
+      }
+
+      if (hasAnotherOrder) {
+        break;
+      }
+      if (page.items.length < batchLimit) {
+        exhausted = true;
+      } else if (lastScanned) {
+        cursor = lastScanned;
+      }
+    }
+
+    return {
+      items,
+      nextCursor: hasAnotherOrder
+        ? (lastReturned ?? null)
+        : exhausted
+          ? null
+          : (lastReturned ?? lastScanned ?? null),
+    };
+  });
+}
+
+/** Read one order after rechecking current owner scope in the same transaction. */
+export async function getShopperOrder(name: string, owner: string, orderId: string) {
+  const storage = await getCheckoutStorage();
+  return storage.transaction((transaction) => ownedOrder(transaction, name, owner, orderId));
+}
+
+/** List customer-visible notes only after rechecking the signed shopper owner. */
+export async function listShopperOrderNotes(
+  name: string,
+  owner: string,
+  input: { orderId: string; cursor?: string; limit: number },
+): Promise<{ items: Array<ShopperOrderNote>; nextCursor: string | null }> {
+  const storage = await getCheckoutStorage();
+  return storage.transaction(async (transaction) => {
+    await ownedOrder(transaction, name, owner, input.orderId);
+    return listOwnedCustomerOrderNotes(transaction, input);
+  });
+}

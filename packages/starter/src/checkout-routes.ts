@@ -2,6 +2,7 @@ import { route } from "@tanstack/virtual-file-routes";
 
 export const checkoutRoutes = [
   route("/products/$productId", "./products.$productId.tsx"),
+  route("/stock-notifications", "./stock-notifications.tsx"),
   route("/checkout", "./checkout.tsx"),
   route("/checkout/cart", "./checkout.cart.ts"),
   route("/checkout/result", "./checkout.result.tsx"),
@@ -9,6 +10,8 @@ export const checkoutRoutes = [
   route("/checkout/recovery/request", "./checkout.recovery.request.ts"),
   route("/checkout/recovery/redeem", "./checkout.recovery.redeem.ts"),
   route("/checkout/recovery/order", "./checkout.recovery.order.tsx"),
+  route("/review-order", "./review-order.tsx"),
+  route("/account/orders", "./account.orders.tsx"),
   route("/seller/orders", "./seller.orders.tsx"),
   route("/api/stripe/webhook", "./api.stripe.webhook.ts"),
   route("/api/paystack/webhook", "./api.paystack.webhook.ts"),

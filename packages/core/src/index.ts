@@ -29,11 +29,13 @@ import {
   checkoutAttemptCollection,
   offlinePaymentReceiptCollection,
   offlinePaymentSettingsCollection,
+  storeSettingsCollection,
   taxRateCollection,
   marketplacePolicyCollection,
   marketplaceSellerCollection,
   marketplaceAuditCollection,
   marketplaceAuditHoldCollection,
+  productStockNotificationCollection,
 } from "./collections/index.ts";
 import type { GuestOrderRecoveryOptions, TanCommerceOptions } from "./types.ts";
 import {
@@ -83,6 +85,14 @@ export function tancommerce(options: TanCommerceOptions = {}) {
   if (hasCart !== Boolean(options.resolveCartOwner)) {
     throw new Error(
       "Enable cart in the TanCommerce definition and provide resolveCartOwner together.",
+    );
+  }
+  if (
+    options.stockNotifications &&
+    (!hasCart || !marketplacePolicyCollections.has(productStockNotificationCollection.name))
+  ) {
+    throw new Error(
+      "Stock notifications require a cart-enabled TanCommerce definition with the private notification collection.",
     );
   }
   if (
@@ -138,6 +148,8 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
         authorizeGlobalMarketplaceRecovery: options.authorizeGlobalMarketplaceRecovery,
         guestOrderRecovery: options.guestOrderRecovery,
+        reviewRequests: options.reviewRequests,
+        stockNotifications: options.stockNotifications,
         validationExtensions: options.validationExtensions,
         marketplace: options.marketplace,
         marketplaceAudit: options.marketplaceAudit,
@@ -146,6 +158,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         paymentException: options.paymentException,
         marketplaceRecovery: options.marketplaceRecovery,
         marketplaceSellerView: options.marketplaceSellerView,
+        orderAdministration: options.orderAdministration,
         marketplaceOnboarding: options.marketplaceOnboarding,
         stripeMarketplace: options.stripeMarketplace,
         providerCheckout: options.providerCheckout,
@@ -153,6 +166,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         offlinePayments: options.offlinePayments,
       },
       definition.collections?.some(({ name }) => name === taxRateCollection.name) ?? false,
+      definition.collections?.some(({ name }) => name === storeSettingsCollection.name) ?? false,
     ),
   });
 }
@@ -569,18 +583,21 @@ export type {
   PaymentExceptionConfig,
   MarketplaceRecoveryConfig,
   MarketplaceSellerViewConfig,
+  OrderAdministrationConfig,
   MarketplaceRefundSelection,
   MarketplaceOnboardingConfig,
   StripeMarketplaceOptions,
   ProviderCheckoutOptions,
   ProviderCheckoutRouteOptions,
   ProviderConnectionChecksConfig,
+  ProductReviewRequestOptions,
   OrderStatus,
   OfflinePaymentMethod,
   OfflinePaymentStaffAction,
   OfflinePaymentStaffAuthorizationInput,
   OfflinePaymentsConfig,
   PaymentStatus,
+  ProductStockNotificationOptions,
   ProductType,
   ProductTaxStatus,
   ResolveCartOwner,

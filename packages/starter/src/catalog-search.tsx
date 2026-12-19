@@ -17,7 +17,7 @@ export function CatalogSearch({
   categories,
   tag = "",
   tags,
-  order = "title-asc",
+  order = "menu-order",
   orderingAvailable = false,
 }: {
   search: string;
@@ -25,13 +25,13 @@ export function CatalogSearch({
   categories?: Array<{ id: string; name: string }>;
   tag?: string;
   tags?: Array<{ id: string; name: string }>;
-  order?: "title-asc" | "title-desc";
+  order?: "menu-order" | "title-asc" | "title-desc" | "price-asc" | "price-desc" | "rating";
   orderingAvailable?: boolean;
 }) {
   const query = [
     category && `category=${encodeURIComponent(category)}`,
     tag && `tag=${encodeURIComponent(tag)}`,
-    order === "title-desc" && `order=${order}`,
+    order !== "menu-order" && order && `order=${order}`,
   ]
     .filter(Boolean)
     .join("&");
@@ -76,8 +76,12 @@ export function CatalogSearch({
         <>
           <label htmlFor="catalog-order">Sort products</label>{" "}
           <select id="catalog-order" name="order" defaultValue={order}>
+            <option value="menu-order">Default sorting</option>
             <option value="title-asc">Name: A to Z</option>
             <option value="title-desc">Name: Z to A</option>
+            <option value="price-asc">Price: low to high</option>
+            <option value="price-desc">Price: high to low</option>
+            <option value="rating">Average rating</option>
           </select>{" "}
         </>
       )}

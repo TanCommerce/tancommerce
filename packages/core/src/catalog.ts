@@ -4,13 +4,21 @@ import { parseCatalogVariant } from "./catalog-variant.ts";
 import {
   catalogCurrencies,
   productCategoryCollection,
+  productCatalogVisibilities,
   productCollection,
   productTagCollection,
   productVariantCollection,
+  reviewCollection,
 } from "./collections/index.ts";
 import type { Money } from "./money.ts";
 import { safeExternalUrl } from "./external-product.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
+import { loadStoreStockDisplaySettings } from "./stock-display.ts";
+import {
+  loadStoreProductReviewSettings,
+  productReviewsEnabledFromDocument,
+} from "./review-settings.ts";
+import { loadStoreStockAlertSettings } from "./stock-alert-settings.ts";
 
 export interface CatalogVariant {
   id: string;
@@ -19,6 +27,8 @@ export interface CatalogVariant {
   regularPrice?: Money;
   onSale?: true;
   inStock: boolean;
+  /** Present only when the merchant's public stock format permits showing a quantity. */
+  stockDisplay?: { quantity: number; low: boolean };
 }
 
 export interface CatalogProduct {
@@ -27,6 +37,9 @@ export interface CatalogProduct {
   description: string;
   image: string | null;
   variants: Array<CatalogVariant>;
+  /** Omitted when enabled to preserve the default for older catalog clients. */
+  reviewsEnabled?: boolean;
+  ratingSummary?: { averageRating: number; count: number };
   groupedChildren?: Array<{
     id: string;
     title: string;
@@ -48,6 +61,35 @@ export interface CatalogCategory {
   name: string;
   slug: string | null;
   parentId: string | null;
+}
+
+export interface CatalogProductReview {
+  id: string;
+  title?: string;
+  body: string;
+  rating?: number;
+  verifiedBuyer?: true;
+  submittedAt?: string;
+}
+
+export interface CatalogProductReviewPage {
+  items: Array<CatalogProductReview>;
+  total: number;
+  page: number;
+  pageSize: number;
+  pageCount: number;
+  reviewsEnabled?: boolean;
+  ratingsEnabled?: boolean;
+  ratingRequired?: boolean;
+}
+
+type CatalogVisibility = (typeof productCatalogVisibilities)[number];
+
+function parseCatalogVisibility(value: unknown): CatalogVisibility | null {
+  if (value === undefined || value === null || value === "") {
+    return "visible";
+  }
+  return productCatalogVisibilities.find((visibility) => visibility === value) ?? null;
 }
 
 /** Search an already-authorized catalog without changing its product or variant contents. */
@@ -88,8 +130,8 @@ async function listPublished(
   return records;
 }
 
-// Only read protected relation fields for IDs already visible to public callers.
-async function readPublicCatalogLinks(collection: string, rows: ReadonlyArray<ReadResult>) {
+// Only read protected fields for IDs already visible to public callers.
+async function readProtectedCatalogFields(collection: string, rows: ReadonlyArray<ReadResult>) {
   const context = systemContext("Resolve protected fields for published catalog records", {
     mode: "live",
   });
@@ -113,7 +155,7 @@ async function readPublicCatalogLinks(collection: string, rows: ReadonlyArray<Re
 export async function readCatalogCategories(): Promise<Array<CatalogCategory>> {
   const categories = await listPublished(productCategoryCollection.name);
   const visibleIds = new Set(categories.map((category) => category.id));
-  const links = await readPublicCatalogLinks(productCategoryCollection.name, categories);
+  const links = await readProtectedCatalogFields(productCategoryCollection.name, categories);
   return categories
     .flatMap(({ id, doc }) =>
       typeof doc.name === "string"
@@ -163,7 +205,7 @@ export async function readCatalogTags(): Promise<Array<CatalogTag>> {
 export async function readCatalog(
   options: { search?: string; categoryId?: string; tagId?: string } = {},
 ): Promise<Array<CatalogProduct>> {
-  return readCatalogSelection(options);
+  return (await readCatalogSelection(options)).catalog;
 }
 
 /** Read one public catalog product without loading unrelated products or variants. */
@@ -171,20 +213,153 @@ export async function readCatalogProduct(id: string): Promise<CatalogProduct | n
   if (!id) {
     return null;
   }
-  return (await readCatalogSelection({}, id))[0] ?? null;
+  return (await readCatalogSelection({ includeRatings: true }, id)).catalog[0] ?? null;
+}
+
+/** Read only published, approved review content for a published product. */
+export async function readCatalogProductReviews(
+  productId: string,
+  options: { page?: number; pageSize?: number } = {},
+): Promise<CatalogProductReviewPage> {
+  const page = options.page ?? 1;
+  const pageSize = options.pageSize ?? 10;
+  const offset = (page - 1) * pageSize;
+  if (
+    !productId ||
+    !Number.isSafeInteger(page) ||
+    page < 1 ||
+    !Number.isSafeInteger(pageSize) ||
+    pageSize < 1 ||
+    pageSize > 100 ||
+    !Number.isSafeInteger(offset)
+  ) {
+    throw new RangeError("Product review page and pageSize are outside their supported range");
+  }
+
+  const product = await getAs(publicContext(), {
+    collection: productCollection.name,
+    id: productId,
+    populate: false,
+  });
+  if (!product) {
+    return {
+      items: [],
+      total: 0,
+      page,
+      pageSize,
+      pageCount: 0,
+      reviewsEnabled: false,
+      ratingsEnabled: false,
+      ratingRequired: true,
+    };
+  }
+  const productFields = await readProtectedCatalogFields(productCollection.name, [product]);
+  const protectedProduct = productFields.get(productId);
+  const reviewSettings = await loadStoreProductReviewSettings();
+  const reviewsEnabled =
+    reviewSettings.enabled &&
+    protectedProduct !== undefined &&
+    productReviewsEnabledFromDocument(protectedProduct);
+  if (!reviewsEnabled) {
+    return {
+      items: [],
+      total: 0,
+      page,
+      pageSize,
+      pageCount: 0,
+      reviewsEnabled: false,
+      ratingsEnabled: reviewSettings.ratingsEnabled,
+      ratingRequired: reviewSettings.ratingRequired,
+    };
+  }
+
+  const context = systemContext("Read only approved public product review content", {
+    mode: "live",
+  });
+  const records: Array<ReadResult> = [];
+  let cursor: string | undefined;
+  do {
+    const result = await listAs(context, {
+      collection: reviewCollection.name,
+      cursor,
+      limit: 100,
+      populate: false,
+      sort: { field: "submittedAt", dir: "desc" },
+      where: { product: productId, status: "approved" },
+    });
+    records.push(...result.items);
+    cursor = result.nextCursor;
+  } while (cursor);
+
+  const reviews = records.flatMap(({ id, doc }): Array<CatalogProductReview> => {
+    if (
+      doc.published !== true ||
+      doc.product !== productId ||
+      doc.status !== "approved" ||
+      typeof doc.body !== "string" ||
+      !doc.body.trim()
+    ) {
+      return [];
+    }
+    const rating = doc.rating;
+    const validRating =
+      typeof rating === "number" && Number.isInteger(rating) && rating >= 1 && rating <= 5
+        ? rating
+        : undefined;
+    const submittedAt =
+      typeof doc.submittedAt === "string" && Number.isFinite(Date.parse(doc.submittedAt))
+        ? doc.submittedAt
+        : undefined;
+    const title = typeof doc.title === "string" && doc.title.trim() ? doc.title.trim() : undefined;
+    return [
+      {
+        id,
+        ...(title ? { title } : null),
+        body: doc.body,
+        ...(reviewSettings.ratingsEnabled && validRating !== undefined
+          ? { rating: validRating }
+          : null),
+        ...(reviewSettings.showVerifiedOwnerLabel && doc.verifiedBuyer === true
+          ? { verifiedBuyer: true as const }
+          : null),
+        ...(submittedAt ? { submittedAt } : null),
+      },
+    ];
+  });
+  reviews.sort((left, right) => {
+    const dateOrder = (right.submittedAt ?? "").localeCompare(left.submittedAt ?? "");
+    return dateOrder || (left.id < right.id ? 1 : left.id > right.id ? -1 : 0);
+  });
+  const total = reviews.length;
+  const pageCount = Math.ceil(total / pageSize);
+  const start = page > pageCount ? total : offset;
+  return {
+    items: reviews.slice(start, start + pageSize),
+    total,
+    page,
+    pageSize,
+    pageCount,
+    reviewsEnabled: true,
+    ratingsEnabled: reviewSettings.ratingsEnabled,
+    ratingRequired: reviewSettings.ratingRequired,
+  };
 }
 
 async function readCatalogSelection(
-  options: { search?: string; categoryId?: string; tagId?: string },
+  options: { search?: string; categoryId?: string; tagId?: string; includeRatings?: boolean },
   productId?: string,
-): Promise<Array<CatalogProduct>> {
+  includeMenuOrder = false,
+): Promise<{
+  catalog: Array<CatalogProduct>;
+  menuOrderByProductId: Map<string, number>;
+}> {
   let selectedCategories: Set<string> | undefined;
   if (options.categoryId !== undefined) {
     const categories = await listPublished(productCategoryCollection.name);
     if (!categories.some((category) => category.id === options.categoryId)) {
-      return [];
+      return { catalog: [], menuOrderByProductId: new Map() };
     }
-    const links = await readPublicCatalogLinks(productCategoryCollection.name, categories);
+    const links = await readProtectedCatalogFields(productCategoryCollection.name, categories);
     const children = new Map<string, Array<string>>();
     for (const category of categories) {
       const parent = links.get(category.id)?.parent;
@@ -209,9 +384,13 @@ async function readCatalogSelection(
   if (options.tagId !== undefined) {
     const tags = await listPublished(productTagCollection.name);
     if (!tags.some((tag) => tag.id === options.tagId)) {
-      return [];
+      return { catalog: [], menuOrderByProductId: new Map() };
     }
   }
+  const [stockSettings, stockAlertSettings] = await Promise.all([
+    loadStoreStockDisplaySettings(),
+    loadStoreStockAlertSettings(),
+  ]);
   const selectedProduct = productId
     ? await getAs(publicContext(), {
         collection: productCollection.name,
@@ -220,7 +399,7 @@ async function readCatalogSelection(
       })
     : undefined;
   if (productId && !selectedProduct) {
-    return [];
+    return { catalog: [], menuOrderByProductId: new Map() };
   }
   const [products, allVariants] = selectedProduct
     ? ([[selectedProduct], undefined] as const)
@@ -228,12 +407,18 @@ async function readCatalogSelection(
         listPublished(productCollection.name),
         listPublished(productVariantCollection.name, true),
       ]);
+  const storeReviewsEnabled = options.includeRatings
+    ? (await loadStoreProductReviewSettings()).enabled
+    : false;
   const needsRelations = selectedCategories || options.tagId !== undefined;
-  const protectedProducts = needsRelations
-    ? products
-    : products.filter(({ doc }) => doc.productType === "external" || doc.productType === "grouped");
+  const protectedProducts =
+    needsRelations || includeMenuOrder || options.includeRatings
+      ? products
+      : products.filter(
+          ({ doc }) => doc.productType === "external" || doc.productType === "grouped",
+        );
   const productLinks = protectedProducts.length
-    ? await readPublicCatalogLinks(productCollection.name, protectedProducts)
+    ? await readProtectedCatalogFields(productCollection.name, protectedProducts)
     : undefined;
 
   const publicProducts = new Map(products.map(({ id, doc }) => [id, doc]));
@@ -280,7 +465,11 @@ async function readCatalogSelection(
   const now = Date.now();
   const variantsByProduct = new Map<string, Array<CatalogVariant>>();
   for (const row of variants) {
-    const parsed = parseCatalogVariant(row, { now, timeZone });
+    const parsed = parseCatalogVariant(row, {
+      now,
+      timeZone,
+      outOfStockThreshold: stockAlertSettings.outOfStockThreshold,
+    });
     if (!parsed) {
       continue;
     }
@@ -294,6 +483,18 @@ async function readCatalogSelection(
         ? { regularPrice: { currency, amount: parsed.regularAmount }, onSale: true as const }
         : null),
       inStock,
+      ...(parsed.trackInventory &&
+      inStock &&
+      stockSettings.stockDisplayFormat !== "no_amount" &&
+      (stockSettings.stockDisplayFormat === "always" ||
+        parsed.inventory <= stockSettings.lowStockThreshold)
+        ? {
+            stockDisplay: {
+              quantity: parsed.inventory,
+              low: stockSettings.stockDisplayFormat === "low_amount",
+            },
+          }
+        : null),
     };
     const siblings = variantsByProduct.get(product);
     if (siblings) {
@@ -303,9 +504,34 @@ async function readCatalogSelection(
     }
   }
 
-  const catalog = products.flatMap(({ id, doc }) => {
+  const catalog: Array<CatalogProduct> = products.flatMap(({ id, doc }) => {
+    const visibility = parseCatalogVisibility(doc.catalogVisibility);
+    const searchRequested = typeof options.search === "string" && options.search.trim() !== "";
+    if (
+      !visibility ||
+      (productId === undefined &&
+        (visibility === "hidden" ||
+          (searchRequested && visibility === "catalog") ||
+          (!searchRequested && visibility === "search")))
+    ) {
+      return [];
+    }
     const variants = variantsByProduct.get(id);
     const protectedDoc = productLinks?.get(id);
+    if (
+      productId === undefined &&
+      stockSettings.hideOutOfStock &&
+      !productHasPublicStock(doc, id, variantsByProduct, publicProducts, productLinks)
+    ) {
+      return [];
+    }
+    const reviewsEnabled =
+      options.includeRatings &&
+      storeReviewsEnabled &&
+      protectedDoc !== undefined &&
+      productReviewsEnabledFromDocument(protectedDoc);
+    const reviewAvailability =
+      options.includeRatings && !reviewsEnabled ? { reviewsEnabled: false } : null;
     const categories = protectedDoc?.categories;
     if (
       selectedCategories &&
@@ -349,6 +575,7 @@ async function readCatalogSelection(
           description: typeof doc.description === "string" ? doc.description : "",
           image: typeof doc.image === "string" && doc.image ? doc.image : null,
           variants: [],
+          ...reviewAvailability,
           external: {
             url: safeExternalUrl(protectedDoc.externalUrl),
             label:
@@ -400,6 +627,7 @@ async function readCatalogSelection(
           description: typeof doc.description === "string" ? doc.description : "",
           image: typeof doc.image === "string" && doc.image ? doc.image : null,
           variants: [],
+          ...reviewAvailability,
           groupedChildren,
         },
       ];
@@ -412,33 +640,285 @@ async function readCatalogSelection(
             description: typeof doc.description === "string" ? doc.description : "",
             image: typeof doc.image === "string" && doc.image ? doc.image : null,
             variants,
+            ...reviewAvailability,
           },
         ]
       : [];
   });
-  return options.search ? searchCatalog(catalog, options.search) : catalog;
+  const menuOrderByProductId = new Map<string, number>();
+  if (includeMenuOrder) {
+    for (const { id } of products) {
+      const menuOrder = productLinks?.get(id)?.menuOrder;
+      menuOrderByProductId.set(
+        id,
+        typeof menuOrder === "number" && Number.isSafeInteger(menuOrder) ? menuOrder : 0,
+      );
+    }
+  }
+  const selectedCatalog = options.search ? searchCatalog(catalog, options.search) : catalog;
+  if (options.includeRatings && selectedCatalog.length > 0) {
+    await attachCatalogRatingSummaries(
+      selectedCatalog.filter((product) => product.reviewsEnabled !== false),
+    );
+  }
+  return {
+    catalog: selectedCatalog,
+    menuOrderByProductId,
+  };
+}
+
+function productHasPublicStock(
+  document: ReadResult["doc"],
+  productId: string,
+  variantsByProduct: ReadonlyMap<string, Array<CatalogVariant>>,
+  publicProducts: ReadonlyMap<string, ReadResult["doc"]>,
+  protectedProducts: ReadonlyMap<string, ReadResult["doc"]> | undefined,
+) {
+  if (document.productType === "external") {
+    return true;
+  }
+  if (document.productType === "grouped") {
+    const children = protectedProducts?.get(productId)?.groupedProducts;
+    return (
+      Array.isArray(children) &&
+      children.some((childId) => {
+        if (typeof childId !== "string") {
+          return false;
+        }
+        const child = publicProducts.get(childId);
+        return (
+          child !== undefined &&
+          (child.productType === undefined || child.productType === "simple") &&
+          (variantsByProduct.get(childId)?.some(({ inStock }) => inStock) ?? false)
+        );
+      })
+    );
+  }
+  return variantsByProduct.get(productId)?.some(({ inStock }) => inStock) ?? false;
 }
 
 export interface CatalogBrowseOptions {
   page: number;
   pageSize: number;
-  order: "title-asc" | "title-desc";
+  order?: "menu-order" | "title-asc" | "title-desc" | "price-asc" | "price-desc" | "rating";
   search?: string;
   categoryId?: string;
   tagId?: string;
 }
 
+export class CatalogPriceOrderingUnsupportedError extends TypeError {
+  readonly code = "CATALOG_PRICE_ORDERING_UNSUPPORTED";
+
+  constructor() {
+    super("Catalog price ordering requires a single currency");
+    this.name = "CatalogPriceOrderingUnsupportedError";
+  }
+}
+
+function catalogPrices(product: CatalogProduct): Array<Money> {
+  if (product.external) {
+    return product.external.price ? [product.external.price] : [];
+  }
+  return [
+    ...product.variants.map(({ price }) => price),
+    ...(product.groupedChildren ?? []).flatMap((child) => child.variants.map(({ price }) => price)),
+  ];
+}
+
+/** Aggregate only approved rating values for products already selected publicly. */
+async function readCatalogRatingSummaries(productIds: ReadonlyArray<string>) {
+  const totals = new Map<string, { sum: number; count: number }>();
+  const context = systemContext("Aggregate approved ratings for publicly selected products", {
+    mode: "live",
+  });
+  for (let offset = 0; offset < productIds.length; offset += 64) {
+    const batch = productIds.slice(offset, offset + 64);
+    let cursor: string | undefined;
+    do {
+      const page = await listAs(context, {
+        collection: reviewCollection.name,
+        cursor,
+        limit: 100,
+        populate: false,
+        where: { product: { in: batch }, status: "approved" },
+      });
+      for (const { doc } of page.items) {
+        if (doc.published !== true || typeof doc.product !== "string") {
+          continue;
+        }
+        const rating = doc.rating;
+        if (
+          !batch.includes(doc.product) ||
+          typeof rating !== "number" ||
+          !Number.isInteger(rating) ||
+          rating < 1 ||
+          rating > 5
+        ) {
+          continue;
+        }
+        const current = totals.get(doc.product) ?? { sum: 0, count: 0 };
+        totals.set(doc.product, { sum: current.sum + rating, count: current.count + 1 });
+      }
+      cursor = page.nextCursor;
+    } while (cursor);
+  }
+  return new Map(
+    [...totals].map(([productId, { sum, count }]) => [
+      productId,
+      { averageRating: sum / count, count },
+    ]),
+  );
+}
+
+function compareCatalogIdsDescending(left: string, right: string) {
+  const leftIsNumeric = /^(?:0|[1-9]\d*)$/.test(left);
+  const rightIsNumeric = /^(?:0|[1-9]\d*)$/.test(right);
+  if (leftIsNumeric !== rightIsNumeric) {
+    return leftIsNumeric ? -1 : 1;
+  }
+  if (leftIsNumeric) {
+    const a = BigInt(left);
+    const b = BigInt(right);
+    return a === b ? 0 : a > b ? -1 : 1;
+  }
+  return left === right ? 0 : left > right ? -1 : 1;
+}
+
+async function attachCatalogRatingSummaries(products: Array<CatalogProduct>) {
+  if (products.length === 0) {
+    return;
+  }
+  const reviewSettings = await loadStoreProductReviewSettings();
+  if (!reviewSettings.enabled || !reviewSettings.ratingsEnabled) {
+    return;
+  }
+  const enabledProductIds = new Set<string>();
+  const context = systemContext("Resolve review availability for public catalog products", {
+    mode: "live",
+  });
+  for (let offset = 0; offset < products.length; offset += 32) {
+    let records: Array<ReadResult | null>;
+    try {
+      records = await Promise.all(
+        products
+          .slice(offset, offset + 32)
+          .map(({ id }) =>
+            getAs(context, { collection: productCollection.name, id, populate: false }),
+          ),
+      );
+    } catch {
+      return;
+    }
+    for (const record of records) {
+      if (record?.doc.published === true && productReviewsEnabledFromDocument(record.doc)) {
+        enabledProductIds.add(record.id);
+      }
+    }
+  }
+  if (enabledProductIds.size === 0) {
+    return;
+  }
+  const summaries = await readCatalogRatingSummaries([...enabledProductIds]);
+  for (const product of products) {
+    if (!enabledProductIds.has(product.id)) {
+      continue;
+    }
+    const summary = summaries.get(product.id);
+    if (summary) {
+      product.ratingSummary = summary;
+    }
+  }
+}
+
 /** Sort and paginate the public catalog after applying the requested filters. */
 export async function browseCatalog(options: CatalogBrowseOptions) {
-  const { page, pageSize, order, search, categoryId, tagId } = options;
+  const { page, pageSize, search, categoryId, tagId } = options;
+  const order = options.order ?? "menu-order";
   if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1) {
     throw new RangeError("Catalog page and pageSize must be positive safe integers");
   }
-  if (order !== "title-asc" && order !== "title-desc") {
+  if (
+    order !== "menu-order" &&
+    order !== "title-asc" &&
+    order !== "title-desc" &&
+    order !== "price-asc" &&
+    order !== "price-desc" &&
+    order !== "rating"
+  ) {
     throw new TypeError("Unsupported catalog ordering");
   }
-  const items = await readCatalog({ search, categoryId, tagId });
+  const selection = await readCatalogSelection(
+    { search, categoryId, tagId, includeRatings: order === "rating" },
+    undefined,
+    order === "menu-order",
+  );
+  const { catalog: items, menuOrderByProductId } = selection;
+  const priceByProductId = new Map<string, Money | undefined>();
+  if (order === "price-asc" || order === "price-desc") {
+    const currencies = new Set<string>();
+    for (const product of items) {
+      const prices = catalogPrices(product);
+      let selectedPrice: Money | undefined;
+      for (const price of prices) {
+        currencies.add(price.currency);
+        if (
+          !selectedPrice ||
+          (order === "price-asc" && price.amount < selectedPrice.amount) ||
+          (order === "price-desc" && price.amount > selectedPrice.amount)
+        ) {
+          selectedPrice = price;
+        }
+      }
+      priceByProductId.set(product.id, selectedPrice);
+    }
+    if (currencies.size > 1) {
+      throw new CatalogPriceOrderingUnsupportedError();
+    }
+  }
   items.sort((left, right) => {
+    if (order === "menu-order") {
+      const menuOrderDifference =
+        (menuOrderByProductId.get(left.id) ?? 0) - (menuOrderByProductId.get(right.id) ?? 0);
+      if (menuOrderDifference !== 0) {
+        return menuOrderDifference;
+      }
+      const a = left.title.toLowerCase();
+      const b = right.title.toLowerCase();
+      if (a !== b) {
+        return a < b ? -1 : 1;
+      }
+      return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+    }
+    if (order === "price-asc" || order === "price-desc") {
+      const leftPrice = priceByProductId.get(left.id);
+      const rightPrice = priceByProductId.get(right.id);
+      if (!leftPrice || !rightPrice) {
+        if (!leftPrice && rightPrice) {
+          return 1;
+        }
+        if (leftPrice && !rightPrice) {
+          return -1;
+        }
+      } else if (leftPrice.amount !== rightPrice.amount) {
+        return order === "price-asc"
+          ? leftPrice.amount - rightPrice.amount
+          : rightPrice.amount - leftPrice.amount;
+      }
+      if (left.id === right.id) {
+        return 0;
+      }
+      const idOrder = left.id < right.id ? -1 : 1;
+      return order === "price-asc" ? idOrder : -idOrder;
+    }
+    if (order === "rating") {
+      const leftRating = left.ratingSummary?.averageRating ?? 0;
+      const rightRating = right.ratingSummary?.averageRating ?? 0;
+      if (leftRating !== rightRating) {
+        return rightRating - leftRating;
+      }
+      const countDifference = (right.ratingSummary?.count ?? 0) - (left.ratingSummary?.count ?? 0);
+      return countDifference || compareCatalogIdsDescending(left.id, right.id);
+    }
     const a = left.title.toLowerCase();
     const b = right.title.toLowerCase();
     if (a !== b) {
@@ -449,5 +929,9 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
   const total = items.length;
   const pageCount = Math.ceil(total / pageSize);
   const offset = page > pageCount ? total : (page - 1) * pageSize;
-  return { items: items.slice(offset, offset + pageSize), total, page, pageSize, pageCount };
+  const pageItems = items.slice(offset, offset + pageSize);
+  if (order !== "rating") {
+    await attachCatalogRatingSummaries(pageItems);
+  }
+  return { items: pageItems, total, page, pageSize, pageCount };
 }

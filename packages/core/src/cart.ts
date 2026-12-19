@@ -12,10 +12,14 @@ import { providerCheckoutOps } from "./provider-checkout-ops.ts";
 import { paymentExceptionOps } from "./payment-exception-ops.ts";
 import { marketplaceRecoveryOps } from "./marketplace-recovery-ops.ts";
 import { marketplaceSellerOrderOps } from "./marketplace-seller-order-ops.ts";
+import { orderAdministrationOps } from "./order-administration-ops.ts";
 import { providerConnectionOps } from "./provider-connection-ops.ts";
 import { marketplacePolicyOps } from "./marketplace-policy-ops.ts";
 import { marketplaceAuditOps } from "./marketplace-audit.ts";
 import { offlinePaymentOps } from "./offline-payment-ops.ts";
+import { shopperOrderHistoryOps } from "./shopper-order-history-ops.ts";
+import { productReviewRequestOps } from "./review-request-ops.ts";
+import { productStockNotificationOps } from "./stock-notification-ops.ts";
 
 function requireShopperActor(actor: string, session: CmsSession) {
   if (!["api", "human"].includes(actor) || session.agent || session.scope?.apiKeyId) {
@@ -41,11 +45,14 @@ export function createCartOps(
     | "paymentException"
     | "marketplaceRecovery"
     | "marketplaceSellerView"
+    | "orderAdministration"
     | "marketplaceOnboarding"
     | "stripeMarketplace"
     | "providerCheckout"
     | "providerConnectionChecks"
     | "offlinePayments"
+    | "reviewRequests"
+    | "stockNotifications"
   > = {},
 ) {
   async function requireOwner(request: Request | undefined, actor: string, session: CmsSession) {
@@ -212,6 +219,24 @@ export function createCartOps(
             },
           }),
           defineOp({
+            name: "tancommerceSubmitProductReview",
+            method: "POST",
+            access: "public",
+            description:
+              "Submit a product review from the current shopper under the store's purchase eligibility policy for staff moderation.",
+            input: z.strictObject({
+              productId: z.string().trim().min(1).max(200),
+              rating: z.int().min(1).max(5).optional(),
+              title: z.string().trim().min(1).max(300).optional(),
+              body: z.string().trim().min(1).max(10_000),
+            }),
+            async run(input, { request, actor, session }) {
+              const { owner } = await requireOwner(request, actor, session);
+              const { submitProductReview } = await import("./review-submission.ts");
+              return submitProductReview(name, owner, input);
+            },
+          }),
+          defineOp({
             name: "tancommerceStartCheckout",
             method: "POST",
             access: "public",
@@ -265,6 +290,7 @@ export function createCartOps(
               return getCheckoutStatus(name, checkoutId, owner, staff);
             },
           }),
+          ...shopperOrderHistoryOps(name, resolveOwner),
           defineOp({
             name: "tancommerceCancelCheckout",
             method: "POST",
@@ -292,6 +318,9 @@ export function createCartOps(
           ...(options.marketplaceSellerView
             ? marketplaceSellerOrderOps(options.marketplaceSellerView)
             : []),
+          ...(options.orderAdministration
+            ? orderAdministrationOps(options.orderAdministration)
+            : []),
           ...(options.marketplaceOnboarding
             ? marketplaceOnboardingOps(options.marketplaceOnboarding)
             : []),
@@ -307,6 +336,10 @@ export function createCartOps(
             : []),
           ...(options.offlinePayments
             ? offlinePaymentOps(name, resolveOwner, options.offlinePayments)
+            : []),
+          ...(options.reviewRequests ? productReviewRequestOps(name) : []),
+          ...(options.stockNotifications
+            ? productStockNotificationOps(name, options.stockNotifications)
             : []),
         ]
       : []),

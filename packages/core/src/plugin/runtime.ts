@@ -1,7 +1,13 @@
 import { defineEventHandler } from "@tanstack/cms-core";
 import type { CmsPluginRuntime } from "@tanstack/cms-core";
+import { deliverCustomerOrderNote } from "../order-notes.ts";
 import { createCartOps } from "../cart.ts";
 import { taxRateCsvOps } from "../tax-rate-csv-ops.ts";
+import { reviewSettingsOps } from "../review-settings-ops.ts";
+import { stockDisplaySettingsOps } from "../stock-display.ts";
+import { stockAlertSettingsOps, stockAlertEventHandlers } from "../stock-alert.ts";
+import { productReviewRequestEventHandlers } from "../review-request.ts";
+import { productStockNotificationEventHandlers } from "../stock-notification.ts";
 import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from "../types.ts";
 
 /**
@@ -27,34 +33,70 @@ export function createTancommerceRuntime(
     paymentException?: TanCommerceOptions["paymentException"];
     marketplaceRecovery?: TanCommerceOptions["marketplaceRecovery"];
     marketplaceSellerView?: TanCommerceOptions["marketplaceSellerView"];
+    orderAdministration?: TanCommerceOptions["orderAdministration"];
     marketplaceOnboarding?: TanCommerceOptions["marketplaceOnboarding"];
     stripeMarketplace?: TanCommerceOptions["stripeMarketplace"];
     providerCheckout?: TanCommerceOptions["providerCheckout"];
     providerConnectionChecks?: TanCommerceOptions["providerConnectionChecks"];
     offlinePayments?: TanCommerceOptions["offlinePayments"];
+    reviewRequests?: TanCommerceOptions["reviewRequests"];
+    stockNotifications?: TanCommerceOptions["stockNotifications"];
   },
   taxRates = false,
+  reviewSettings = false,
 ): CmsPluginRuntime {
   const recovery = cart?.guestOrderRecovery;
+  const customerOrderNotesEnabled = Boolean(cart?.orderAdministration);
   return {
     ops: [
       ...(cart
         ? createCartOps(cart.name, cart.resolveOwner, cart.checkout, cart.stripeCheckout, cart)
         : []),
+      ...(reviewSettings
+        ? [
+            ...reviewSettingsOps({
+              storeId: cart?.name ?? "",
+              reviewRequests: cart?.reviewRequests,
+            }),
+            ...stockDisplaySettingsOps(),
+          ]
+        : []),
+      ...(cart ? stockAlertSettingsOps() : []),
       ...(taxRates ? taxRateCsvOps() : []),
     ],
-    eventHandlers: recovery
-      ? [
-          defineEventHandler({
-            id: "tancommerce.guest-order-recovery",
-            on: "tancommerce.guest-order-recovery.requested",
-            async run({ event }) {
-              const { deliverGuestOrderRecovery } = await import("../guest-order-recovery.ts");
-              await deliverGuestOrderRecovery(event.payload, recovery);
-            },
-          }),
-        ]
-      : [],
+    eventHandlers: [
+      ...(recovery
+        ? [
+            defineEventHandler({
+              id: "tancommerce.guest-order-recovery",
+              on: "tancommerce.guest-order-recovery.requested",
+              async run({ event }) {
+                const { deliverGuestOrderRecovery } = await import("../guest-order-recovery.ts");
+                await deliverGuestOrderRecovery(event.payload, recovery);
+              },
+            }),
+          ]
+        : []),
+      ...(customerOrderNotesEnabled
+        ? [
+            defineEventHandler({
+              id: "tancommerce.customer-order-note",
+              on: "tancommerce.customer-order-note.created",
+              maxAttempts: 10,
+              async run({ event }) {
+                await deliverCustomerOrderNote(event.payload);
+              },
+            }),
+          ]
+        : []),
+      ...(cart?.reviewRequests
+        ? productReviewRequestEventHandlers(cart.name, cart.reviewRequests)
+        : []),
+      ...(cart?.stockNotifications
+        ? productStockNotificationEventHandlers(cart.name, cart.stockNotifications)
+        : []),
+      ...(cart ? stockAlertEventHandlers(cart.name) : []),
+    ],
     blockTypes: [],
     fieldTypes: [],
   };

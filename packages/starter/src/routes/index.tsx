@@ -14,7 +14,8 @@ import { ExternalProductAction } from "../external-product-action.tsx";
 import { SalePrice } from "../sale-price.tsx";
 import { GroupedProductOptions } from "../grouped-product-options.tsx";
 import { TaxDisplayNotice } from "../tax-display.tsx";
-import { catalogSearchSchema, readCatalogView } from "../catalog-view.ts";
+import { ProductRatingSummary } from "../product-rating-summary.tsx";
+import { catalogSearchSchema, readCatalogView, stockLabel } from "../catalog-view.ts";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import {
@@ -81,7 +82,7 @@ function Catalog() {
   } = Route.useLoaderData();
   const { q, category, tag, page: requestedPage, order: requestedOrder } = Route.useSearch();
   const page = requestedPage ?? 1;
-  const order = requestedOrder ?? "title-asc";
+  const order = requestedOrder ?? "menu-order";
   let emptyTitle = "The shelves are waiting.";
   let emptyDescription = "Products will appear here once they are published.";
   if (unavailable) {
@@ -107,6 +108,7 @@ function Catalog() {
         <nav aria-label="Store navigation">
           <a href="#shop">Shop</a>
           <a href="#about">About</a>
+          <a href="/account/orders">Orders</a>
           <ClientOnly fallback={<a href="/checkout">Cart</a>}>
             <CartDrawer products={catalog} taxDisplayMessage={taxDisplayMessage} />
           </ClientOnly>
@@ -195,6 +197,7 @@ function Catalog() {
                         )}
                       </CardHeader>
                       <CardContent>
+                        <ProductRatingSummary summary={product.ratingSummary} />
                         <ExternalProductAction product={product} />
                         {product.groupedChildren && (
                           <GroupedProductOptions
@@ -217,7 +220,7 @@ function Catalog() {
                               </div>
                               <div className="shop-variant-action">
                                 <Badge variant={variant.inStock ? "secondary" : "outline"}>
-                                  {variant.inStock ? "In stock" : "Out of stock"}
+                                  {stockLabel(variant)}
                                 </Badge>
                                 {variant.inStock && <CartAction variantId={variant.id} />}
                               </div>

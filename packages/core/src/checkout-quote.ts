@@ -21,6 +21,7 @@ import { createMarketplaceAllocation } from "./marketplace-allocation.ts";
 import { resolveMarketplaceGovernance } from "./marketplace-governance.ts";
 import { calculateCoupons } from "./coupon.ts";
 import { freeShippingMethodRuleSchema, isFreeShippingAvailable } from "./shipping-free.ts";
+import { loadStoreStockAlertSettings } from "./stock-alert-settings.ts";
 import { loadTaxClassRegistry } from "./tax-classes.server.ts";
 import { resolveCheckoutShippingTaxClass } from "./tax-checkout.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
@@ -365,9 +366,28 @@ export async function priceCheckoutCart(
   inventory: Map<string, number | null>;
   marketplaceAllocation?: ReturnType<typeof createMarketplaceAllocation>;
 }> {
+  const stockSettings = await loadStoreStockAlertSettings(transaction);
   const selections = await Promise.all(
-    cart.items.map(({ variantId, quantity }) => loadCatalogSelection(variantId, quantity)),
+    cart.items.map(({ variantId, quantity }) =>
+      loadCatalogSelection(variantId, quantity, {
+        outOfStockThreshold: stockSettings.outOfStockThreshold,
+      }),
+    ),
   );
+  const soldIndividuallyProducts = new Map<string, number>();
+  for (const { item, soldIndividually } of selections) {
+    if (soldIndividually) {
+      soldIndividuallyProducts.set(
+        item.productId,
+        (soldIndividuallyProducts.get(item.productId) ?? 0) + item.quantity,
+      );
+    }
+  }
+  if ([...soldIndividuallyProducts.values()].some((quantity) => quantity > 1)) {
+    throw new CmsError("This product can only be purchased once per order.", "CONFLICT", {
+      reason: "SOLD_INDIVIDUALLY",
+    });
+  }
   const weightUnit = await loadStoreWeightUnit(transaction);
   const shippingTaxClassConfiguration = resolveAdjustments
     ? await loadStoreShippingTaxClassPolicy(transaction)
@@ -394,6 +414,7 @@ export async function priceCheckoutCart(
     ...item,
     lineSubtotal: item.unitAmount * item.quantity,
   }));
+  const shippingRequired = selections.some(({ requiresShipping }) => requiresShipping);
   const shippingClassIds = selections
     .filter(({ requiresShipping }) => requiresShipping)
     .map(({ shippingClassId }) => shippingClassId);
@@ -401,6 +422,7 @@ export async function priceCheckoutCart(
     ({ item, taxProfile, shippingClassId, requiresShipping, weight }) => ({
       ...item,
       lineSubtotal: item.unitAmount * item.quantity,
+      requiresShipping,
       ...taxProfile,
       ...(requiresShipping && shippingClassId ? { shippingClassId } : null),
       ...(requiresShipping && weight !== undefined ? { weight, weightUnit } : null),
@@ -462,7 +484,9 @@ export async function priceCheckoutCart(
         shippingTaxClass:
           shippingTaxClassConfiguration?.policy ??
           ({ mode: "inherit", classOrder: [] } satisfies CheckoutShippingTaxClass),
-        ...(cart.shippingMethodId ? { shippingMethodId: cart.shippingMethodId } : null),
+        ...(cart.shippingMethodId && shippingRequired
+          ? { shippingMethodId: cart.shippingMethodId }
+          : null),
         ...(cart.checkoutDestination ? { checkoutDestination: cart.checkoutDestination } : null),
         ...(cart.billingDestination ? { billingDestination: cart.billingDestination } : null),
       });
@@ -549,7 +573,7 @@ export async function priceCheckoutCart(
   let preselectedMethodRecord: Awaited<ReturnType<StorageOps["getDocument"]>> | undefined;
   let preselectedMethod: z.infer<typeof selectedShippingMethodSchema> | undefined;
   let preselectedMethodRevision: number | undefined;
-  if (cart.shippingMethodId) {
+  if (cart.shippingMethodId && shippingRequired) {
     try {
       selectedMethodStorage = transaction ?? (await getStorage());
       preselectedMethodRecord = await selectedMethodStorage.getDocument(
@@ -584,7 +608,9 @@ export async function priceCheckoutCart(
         subtotal,
         ...(cart.checkoutDestination ? { checkoutDestination: cart.checkoutDestination } : null),
         ...(cart.billingDestination ? { billingDestination: cart.billingDestination } : null),
-        ...(cart.shippingMethodId ? { shippingMethodId: cart.shippingMethodId } : null),
+        ...(cart.shippingMethodId && shippingRequired
+          ? { shippingMethodId: cart.shippingMethodId }
+          : null),
         ...(preselectedMethod ? { shippingMethodTaxStatus: preselectedMethod.taxStatus } : null),
         shippingTaxClass:
           shippingTaxClassConfiguration?.policy ??
@@ -597,11 +623,13 @@ export async function priceCheckoutCart(
         shipping: 0,
         discount: 0,
         tax: 0,
-        ...(cart.shippingMethodId ? { shippingMethodId: cart.shippingMethodId } : null),
+        ...(cart.shippingMethodId && shippingRequired
+          ? { shippingMethodId: cart.shippingMethodId }
+          : null),
       };
   const parsed = checkoutAdjustmentResolutionSchema.safeParse(computed);
   if (!parsed.success) {
-    if (cart.shippingMethodId) {
+    if (shippingRequired && cart.shippingMethodId) {
       throw unavailableShippingSelection();
     }
     throw new CmsError(
@@ -612,7 +640,21 @@ export async function priceCheckoutCart(
       },
     );
   }
-  if (cart.shippingMethodId && parsed.data.shippingMethodId !== cart.shippingMethodId) {
+  if (
+    !shippingRequired &&
+    (parsed.data.shipping !== 0 || parsed.data.shippingMethodId !== undefined)
+  ) {
+    throw new CmsError(
+      "The checkout resolver returned shipping for an order with no shippable products.",
+      "CONFLICT",
+      { reason: "SHIPPING_NOT_REQUIRED" },
+    );
+  }
+  if (
+    shippingRequired &&
+    cart.shippingMethodId &&
+    parsed.data.shippingMethodId !== cart.shippingMethodId
+  ) {
     throw unavailableShippingSelection();
   }
   const expectedShippingTaxClass =
@@ -620,7 +662,10 @@ export async function priceCheckoutCart(
     preselectedMethod?.taxStatus === "none" ||
     (!preselectedMethod && parsed.data.shippingMethodId !== undefined)
       ? undefined
-      : resolveCheckoutShippingTaxClass(adjustmentItems, shippingTaxClassConfiguration.policy);
+      : resolveCheckoutShippingTaxClass(
+          adjustmentItems.filter(({ requiresShipping }) => requiresShipping),
+          shippingTaxClassConfiguration.policy,
+        );
   if (
     parsed.data.taxBreakdown &&
     !validCheckoutTaxBreakdown({
@@ -666,7 +711,7 @@ export async function priceCheckoutCart(
   let shippingMethodRequired = false;
   let shippingMethods: NonNullable<CheckoutQuote["shippingMethods"]> = [];
   let unsupportedShippingMethodCount = 0;
-  if (cart.checkoutDestination) {
+  if (cart.checkoutDestination && shippingRequired) {
     try {
       const storage = transaction ?? (await getStorage());
       const zones = await loadShippingZones(storage);
@@ -776,7 +821,7 @@ export async function priceCheckoutCart(
     }
   }
   let shippingMethodRevision: number | undefined;
-  if (adjustments.shippingMethodId) {
+  if (adjustments.shippingMethodId && shippingRequired) {
     let selectedMethod: Awaited<ReturnType<StorageOps["getDocument"]>> | undefined =
       preselectedMethodRecord?.id === adjustments.shippingMethodId
         ? preselectedMethodRecord
@@ -1052,6 +1097,7 @@ export async function priceCheckoutCart(
       priceChanges,
       adjustments,
       payableAmount,
+      shippingRequired,
       ...(shippingMethodRequired ? { shippingMethodRequired: true } : null),
       ...(cart.checkoutDestination ? { shippingMethods, unsupportedShippingMethodCount } : null),
       ...(coupons.length > 0 ? { coupons } : null),

@@ -6,6 +6,7 @@ import {
   marketplaceSellerAccountCollection,
   marketplaceSellerCollection,
   orderCollection,
+  orderNoteCollection,
 } from "../src/collections/index.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 import { tancommerceDefinition } from "../src/definition.ts";
@@ -21,11 +22,18 @@ it("registers the catalog through the upstream definition and runtime APIs", () 
     "product_variant",
     "shipping_class",
     "tax_class",
+    "review",
+    "store_settings",
   ]);
   expect(
     defineCms(definition, { blockTypes: [], plugins: [plugin] }).collections.product?.name,
   ).toBe("product");
-  expect(plugin.ops).toEqual([]);
+  expect(plugin.ops?.map(({ name }) => name) ?? []).toEqual([
+    "tancommerceGetProductReviewSettings",
+    "tancommerceSaveProductReviewSettings",
+    "tancommerceGetStockDisplaySettings",
+    "tancommerceSaveStockDisplaySettings",
+  ]);
 });
 
 it("allows overriding the plugin id", () => {
@@ -61,4 +69,23 @@ it("keeps marketplace policy, seller and provider-account records system-private
       collection.name,
     ).toBe(true);
   }
+});
+
+it("keeps order notes out of generic CMS collection access", () => {
+  expect(orderNoteCollection.system).toBe(true);
+  expect(orderNoteCollection.access).toMatchObject({
+    read: [],
+    write: [],
+    create: [],
+    update: [],
+    publish: [],
+    delete: [],
+  });
+  expect(orderNoteCollection.fields.every((field) => field.access?.read?.length === 0)).toBe(true);
+  expect(createTancommerceDefinition().collections?.map(({ name }) => name)).not.toContain(
+    "order_note",
+  );
+  expect(
+    createTancommerceDefinition({ cart: true }).collections?.map(({ name }) => name),
+  ).toContain("order_note");
 });

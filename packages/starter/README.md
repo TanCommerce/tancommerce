@@ -35,13 +35,23 @@ For an empty catalog, use **Products** to create and publish a product, then **P
 
 ## Catalog features
 
-With a TanCommerce version that supports categories, staff can publish product categories, assign products, and shoppers can combine a category (including published descendants) with search. With the catalog browsing API, the checkout starter also offers name ordering and pages of 12 products. The cart retains the full public catalog for product labels. Unknown or unpublished categories return no products. When an installed core version lacks these APIs, the checkout starter continues without the controls, a requested category returns no products, and unsupported ordering or page requests offer a reset. The catalog-only starter remains on its published catalog API. Category authoring does not yet prevent cycles; other sort modes and indexed browsing remain outstanding. The current workspace reads the public catalog in full, including an additional catalog read for browsing; offset pages can shift as products change.
+With a TanCommerce version that supports categories, staff can publish product categories, assign products, and shoppers can combine a category (including published descendants) with search. With the catalog browsing API, the checkout starter offers WooCommerce-style default menu ordering, explicit name, price, and average-rating ordering, and pages of 12 products. Staff control the default order with the private **Catalog order** field in the native CMS product editor. Lower values appear first and equal values sort by title. Catalog cards and product detail pages show the average and count of approved reviews when present, with an accessible rating label. Checkout-enabled product detail pages list approved, published review titles and text with a verified-buyer badge where present, plus previous/next navigation for ten reviews per page. Shoppers can submit review text and an optional title from the product page. Store-wide review settings can disable star ratings, require a 1–5 rating, or make the rating optional; unrated reviews do not affect product rating summaries. By default, submissions require the host-resolved owner of an eligible paid or no-payment-required order; staff may turn off that verified-purchase requirement. All new submissions remain private and pending until staff approve and publish them in the native CMS review collection. The form reports ineligible purchases and never grants publication. Older core versions without the product review list API continue to show rating summaries and omit the review list and submission form. Staff can turn reviews off store-wide from **Review settings** in the admin navigation. The starter saves the private Store Settings record `product-reviews-enabled` (`product_reviews_enabled` stores the review, verified-owner, star-rating-enabled, and rating-required policies) through a staff-authorized, revision-checked core operation. Product-level availability uses **Enable reviews** in the native TanStack CMS product editor. Missing settings preserve the enabled default. Disabled reviews hide the product rating, list, and submission form, and server-side submission is rejected. The custom screen manages the private store policy because the CMS collection intentionally disallows publishing private settings records. Staff can set whether review submissions require a verified purchase and whether approved purchasers receive a public verified-owner label. Unverified submissions remain shopper-scoped and pending until staff approval. Review replies and review notifications are not provided. The cart retains the full public catalog for product labels. Price ordering uses active variant prices, grouped child variants, and optional external display prices. It requires one currency in the filtered results, puts products without a displayable price last, and uses the CMS document ID to break ties. Unknown or unpublished categories return no products. When an installed core version lacks menu ordering, default browsing falls back to title ordering; an explicit unsupported order or page request offers a reset. The catalog-only starter remains on its published catalog API. Category authoring does not yet prevent cycles; popularity, latest, relevance, drag-and-drop catalog ordering, and indexed browsing remain outstanding. The current workspace reads the public catalog in full, including an additional catalog read for browsing; offset pages can shift as products change.
 
 With the workspace tag API, staff can publish product tags and shoppers can combine one tag with category, search, ordering and pagination. Unknown or unpublished tags return no products. Older core packages remain usable without a tag filter; if a URL requests an unsupported tag, the starter shows a resettable unavailable state instead of ignoring the filter. A compatible core and starter release, representative-host verification and indexed filtering remain outstanding.
 
 With the workspace external-product API, staff can publish an item that links to an HTTP(S) seller destination instead of accepting local payment. The catalog and product detail show the validated outbound action and optional informational price; invalid legacy destinations show an unavailable state. Older core packages remain usable but cannot display this new action. A compatible release and production-host verification remain outstanding.
 
 With a workspace core that supports grouped products, staff can choose **Grouped** and order simple child products in the CMS relation field. The storefront shows only published eligible children in that order, with each child's own variants and server-priced cart action. The parent has no purchase action, and a group with no eligible children explains that none are available. Removing and reselecting a child is the supported reordering workflow until a CMS drag-to-reorder control is verified. A compatible core/starter release and production-host verification remain outstanding.
+
+With a workspace core that supports catalog visibility, staff can choose Shop and search, Shop only, Search only, or Direct link only in the native product collection editor. Shop browsing and non-empty search use the corresponding published modes. A hidden published product remains available by direct product URL, while an unpublished product remains inaccessible. Password-protected and private WordPress product visibility are not supported.
+
+The **Stock display** admin page controls whether out-of-stock products appear in shop, category, tag, and search results, and whether tracked quantities are always shown, shown only at or below the low-stock threshold, or never shown. Hidden products remain available by direct product URL. When the stock-alert option is enabled, those direct pages still include the back-in-stock form. The core README documents the settings defaults, privacy boundary, source comparison, and unsupported variable-product visibility behavior.
+
+The **Stock alerts** admin page configures private low-stock and out-of-stock email alerts, thresholds, and shared recipients. Alerts are queued when tracked inventory crosses the applicable threshold. Tracked variants at or below the out-of-stock threshold are unavailable in the catalog, cart, and checkout. Email delivery remains separately opt-in, and untracked variants use their explicit stock status. A host mail adapter is required for delivery. The core README records retry behavior and unsupported backorder notifications and manually assigned untracked stock-status changes.
+
+### Stock notifications
+
+Out-of-stock variant pages show the stock-alert form when the host configures both `mailAdapter` and `stockNotifications.admit` on `createStorefrontCms`. The admission callback is host-owned and should apply durable abuse limits using the request and store/variant scope. TanCommerce passes it a digest of the normalized email rather than the address. A sign-up email contains separate confirmation and unsubscribe actions. The action page waits for a shopper button press, avoiding changes caused by automated email-link scanners. Use the workspace core's [stock-notification runtime configuration](../core/README.md#back-in-stock-notifications) as the source of current behavior and unsupported cases. Hiding out-of-stock products removes them from catalog browsing while preserving their direct product pages. The starter does not include the WooCommerce notification dashboard, CSV export, per-product settings, or tenant-specific product catalogs.
 
 ## Staff access and recovery
 
@@ -52,6 +62,58 @@ grant recovery access to other staff. The pinned CMS admin navigation filters pl
 `content.read`, so granted staff without that permission can open `/admin/checkout-recovery`
 directly. The recovery screen renders for that staff member without granting access to other CMS
 content.
+
+Staff with `content.read` can open **Orders** at `/admin/orders` in the single-store starter. The
+screen uses the CMS `AdminShell`, theme tokens, and storage query API. Order collections remain
+private to generic CMS reads. The starter's server adapter lists orders only for authorized CMS
+staff and rechecks the grant inside each order read transaction. Staff with `content.publish` can
+mark a paid, stock-ready single-store order fulfilled. The server rechecks payment state and the
+host order grant in the same storage transaction. Unpaid, refunded, unresolved, and marketplace
+orders cannot use this action. Multi-tenant hosts must pass an `orderAdministration` option to
+`createStorefrontCms` whose list callback filters IDs by tenant and whose authorization callback
+rechecks that tenant grant in the supplied transaction. The overview omits customer email and
+provider identifiers. Authorized detail includes the customer email and line items.
+
+The order detail displays internal staff notes and customer-visible notes in separate sections.
+Staff with `content.publish` can add either kind. Internal notes remain private. A customer-visible
+note is shown to the authorized shopper in the order detail and queues an email to the address
+recorded on that order. Configure a server-side adapter with the `mailAdapter` option to
+`createStorefrontCms`. Without an adapter or a valid stored order email, the operation returns an
+explicit unsupported response and does not save the note. The admin reports that notification was
+queued, not delivered. CMS retries failed delivery up to 10 attempts before dead-lettering it.
+Adapters receive a stable idempotency key, though duplicate sends remain possible when an adapter
+does not support that key and a worker crashes after the provider accepts the email. Hosts using
+manual CMS event dispatch must run the dispatcher and monitor dead letters. This follows TanStack
+CMS's [staff and customer actor boundary](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/actors.md)
+and [operation registry](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/mcp/operations-registry.md).
+
+Shoppers can open **Your orders** at `/account/orders`. The page lists and inspects only orders
+linked to the active host-resolved shopper identity, and its response omits customer email and
+payment-provider identifiers. The reference starter uses a signed guest cookie, so its order view
+is limited to that browser session. Login, cross-device account access, profiles, address
+management, order changes, and download entitlements remain host or later milestone work. Guest
+email recovery remains available at `/checkout/recovery` for eligible recovered orders.
+
+To configure the shared mail adapter for guest recovery and customer order notes, pass it during
+CMS initialization from a server-only module:
+
+```ts
+import { createStorefrontCms } from "./checkout-server.ts";
+import { mailAdapter } from "./mail.server.ts";
+
+export const cms = createStorefrontCms({ dataDir: ".data", mailAdapter });
+```
+
+The same adapter can send customer review requests. Set `TANCOMMERCE_SITE_ORIGIN` to the store's
+HTTPS origin so the starter can build secure review links. In **Review settings**, staff can enable
+requests and choose a delay from 1 to 60 days. Requests are disabled by default and are queued only
+for eligible fulfilled, paid single-store orders with a store-scoped checkout record. Older
+checkout attempts are skipped because their store cannot be inferred safely. Requests are cancelled
+when an order leaves the fulfilled state or loses eligible payment status. Partial refunds and marketplace orders are unsupported because TanCommerce does
+not yet retain the per-order-line refund eligibility needed to decide which products can be
+reviewed. Manual CMS event dispatch is also unsupported for this feature. A sent message does not
+prove inbox delivery, and duplicate sends remain possible if a mail adapter ignores the stable
+idempotency key or fails after provider acceptance.
 
 ## Enable checkout
 
@@ -67,6 +129,32 @@ By default, this demo app uses platform-owned Stripe checkout. A host can pass s
 `providerCheckout` routes to `createStorefrontCms`; the checkout then lists only eligible configured
 routes for the shopper's confirmed checkout and lets the shopper choose when more than one applies.
 The public list contains provider labels and capabilities, never connected account references.
+
+### Manual offline payment methods
+
+The workspace starter can also demonstrate bank transfer, cheque, and cash on delivery without
+configuring Stripe, Paystack, Flutterwave, or another payment provider for those methods. The
+checkout offers only methods enabled for the shopper's confirmed server-priced order. Selecting one
+sends the checkout ID and method to the core operation. The shopper then sees the saved instructions
+and due amount on the owner-scoped order result. Bank account details are returned only for that
+shopper's bank-transfer order.
+
+Staff can open **Offline payments** at `/admin/offline-payments` to configure the methods and record
+the exact full amount they have actually observed clearing or collected. This screen uses the CMS
+`AdminShell`, the host's authenticated staff session, and the public content permissions. The demo
+grant uses `content.write` for settings and known-order reads, then `content.publish` for receipt,
+cash collection, and the explicit manual-refund outcome. It is an example policy. Replace it with
+the host's staff authorization callback before hosting the app. The screen accepts a known order ID
+from the host's authorized order surface and does not provide a general order queue.
+
+Methods are disabled until authorized staff save settings. Cash on delivery can be restricted to
+configured shipping-method IDs. Virtual-order eligibility is off by default. The core rejects
+marketplace checkout for offline methods, and offline refund requests report that manual
+reconciliation is required without claiming that funds were returned. A staff record is an
+attributed observation from the host workflow. It does not independently verify bank settlement,
+cheque clearance, or cash received. Verify actual receipts in a representative host before making a
+merchant or parity claim. The workspace starter change is not a released package or deployed-host
+verification.
 
 ### Shipping, discounts, and tax
 
@@ -247,7 +335,7 @@ is not a v4 credential.
 
 | Variable                                         | Purpose                                                                                                                          |
 | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `TANCOMMERCE_SITE_ORIGIN`                        | Canonical storefront origin for Stripe returns and recovery links. Use HTTPS for guest recovery.                                 |
+| `TANCOMMERCE_SITE_ORIGIN`                        | Canonical storefront origin for Stripe returns, recovery links, and review links. Use HTTPS for hosted stores.                   |
 | `TANCOMMERCE_CHECKOUT_DESTINATION_INPUT`         | Show the limited destination form and eligible flat-rate/free-shipping selector only when the host validates this address basis. |
 | `TANCOMMERCE_CHECKOUT_BILLING_DESTINATION_INPUT` | Show the limited billing location form for stores that calculate tax from the billing basis.                                     |
 | `DATABASE_URL`                                   | Optional PostgreSQL connection for hosted stores; leave unset to use local PGlite.                                               |
@@ -266,16 +354,20 @@ Subscribe the Stripe destination to `checkout.session.completed`, `checkout.sess
 
 ### Guest order recovery
 
-To enable delivery from `/checkout/recovery`, register your mail adapter in a server-only module loaded during CMS initialization.
+To enable delivery from `/checkout/recovery` and customer order notes, pass your mail adapter from
+a server-only module during CMS initialization.
 
-```ts fixture=mailAdapter
-import { setMailAdapter } from "tancommerce";
+```ts
+import { createStorefrontCms } from "./checkout-server.ts";
+import { mailAdapter } from "./mail.server.ts";
 
-// Host-owned server module; register during CMS initialization.
-setMailAdapter(mailAdapter);
+export const cms = createStorefrontCms({ dataDir: ".data", mailAdapter });
 ```
 
-Provide `mailAdapter` from a server-only module. The adapter sends to the address verified by Stripe. Use an inbox-capturing adapter for local tests. See the [checkout smoke test](https://github.com/TanCommerce/tancommerce/blob/main/packages/create/scripts/smoke.mjs) for replay, stock, and recovery scenarios.
+Provide `mailAdapter` from a server-only module. For guest recovery, the adapter sends to the address
+verified by Stripe. Customer note delivery uses the order's saved customer email. Use an
+inbox-capturing adapter for local tests. See the [checkout smoke test](https://github.com/TanCommerce/tancommerce/blob/main/packages/create/scripts/smoke.mjs)
+for replay, stock, and recovery scenarios.
 
 ### Local Paystack checkout acceptance
 

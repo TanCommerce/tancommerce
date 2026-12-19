@@ -52,7 +52,8 @@
 }
 
 .cms-commerce-admin input,
-.cms-commerce-admin select {
+.cms-commerce-admin select,
+.cms-commerce-admin textarea {
   min-height: 2.5rem;
   border: 1px solid var(--cms-admin-border-strong);
   border-radius: 0.375rem;
@@ -63,10 +64,24 @@
 
 .cms-commerce-admin input:focus-visible,
 .cms-commerce-admin select:focus-visible,
+.cms-commerce-admin textarea:focus-visible,
 .cms-commerce-admin button:focus-visible,
 .cms-commerce-admin a:focus-visible {
   outline: 2px solid var(--cms-admin-ring);
   outline-offset: 2px;
+}
+
+.cms-commerce-admin input[type="checkbox"] {
+  width: 1rem;
+  min-height: 1rem;
+  padding: 0;
+  accent-color: var(--cms-admin-accent);
+}
+
+.cms-commerce-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .cms-commerce-admin button {

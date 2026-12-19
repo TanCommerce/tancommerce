@@ -16,6 +16,7 @@ import {
   productCollection,
   productVariantCollection,
 } from "./collections/index.ts";
+import { loadStoreStockAlertSettings } from "./stock-alert-settings.ts";
 import type { Cart, CartItem, CheckoutDestination, ProductTaxStatus } from "./types.ts";
 
 const context = systemContext("access the cart of a verified TanCommerce shopper");
@@ -174,12 +175,15 @@ function cartView(
 export async function loadCatalogSelection(
   variantId: string,
   quantity: number,
+  options: { outOfStockThreshold?: number } = {},
 ): Promise<{
   item: CartItem;
   /** Server-derived sale eligibility, kept out of persisted and public cart shapes. */
   onSale: boolean;
   taxProfile: { taxStatus: ProductTaxStatus; taxClass: string };
   inventory: number | null;
+  /** Server-only product policy. Never included in the public cart item shape. */
+  soldIndividually: boolean;
   productCategoryIds: Array<string>;
   productBrandIds: Array<string>;
   requiresShipping: boolean;
@@ -201,8 +205,15 @@ export async function loadCatalogSelection(
       populate: false,
     },
   );
-  const timeZone = record?.doc.salePriceEnabled === true ? await loadStoreTimeZone() : "UTC";
-  const variant = record && parseCatalogVariant(record, { timeZone });
+  const [timeZone, stockSettings] = await Promise.all([
+    record?.doc.salePriceEnabled === true ? loadStoreTimeZone() : "UTC",
+    options.outOfStockThreshold === undefined && record
+      ? loadStoreStockAlertSettings()
+      : Promise.resolve(undefined),
+  ]);
+  const outOfStockThreshold =
+    options.outOfStockThreshold ?? stockSettings?.outOfStockThreshold ?? 0;
+  const variant = record && parseCatalogVariant(record, { timeZone, outOfStockThreshold });
   const product = variant
     ? await getAs(productContext, {
         collection: productCollection.name,
@@ -212,11 +223,15 @@ export async function loadCatalogSelection(
     : null;
   const variantShippingClass = optionalShippingClassIdSchema.safeParse(record?.doc.shippingClass);
   const productShippingClass = optionalShippingClassIdSchema.safeParse(product?.doc.shippingClass);
+  const variantVirtual = z.boolean().optional().safeParse(record?.doc.virtual);
+  const productVirtual = z.boolean().optional().safeParse(product?.doc.virtual);
   if (
     !variant ||
     !product ||
     !variantShippingClass.success ||
     !productShippingClass.success ||
+    !variantVirtual.success ||
+    !productVirtual.success ||
     product.doc.published !== true ||
     product.doc.productType === "external" ||
     product.doc.productType === "grouped"
@@ -238,7 +253,14 @@ export async function loadCatalogSelection(
   if (!taxProfile.success) {
     throw new CmsError("Product tax configuration could not be read.", "INTERNAL");
   }
-  const requiresShipping = product.doc.productType !== "digital";
+  // Keep legacy digital products virtual. Simple products use their product flag, while variable
+  // products use the WooCommerce per-variation virtual flag.
+  const requiresShipping =
+    product.doc.productType === "digital"
+      ? false
+      : product.doc.productType === "variable"
+        ? variantVirtual.data !== true
+        : productVirtual.data !== true && variantVirtual.data !== true;
   const weight = catalogWeight(record.doc.weight) ?? catalogWeight(product.doc.weight) ?? 0;
   return {
     item: {
@@ -251,6 +273,7 @@ export async function loadCatalogSelection(
     onSale: variant.onSale,
     taxProfile: taxProfile.data,
     inventory: variant.trackInventory ? variant.inventory : null,
+    soldIndividually: product.doc.soldIndividually === true,
     productCategoryIds: [...productCategoryIds.data].sort(),
     productBrandIds: [...productBrandIds.data].sort(),
     requiresShipping,
@@ -343,7 +366,8 @@ export async function setCartItem(
   extensions?: Array<CommerceValidationExtension>,
 ) {
   const id = cartId(name, owner);
-  const item = quantity === 0 ? null : (await loadCatalogSelection(variantId, quantity)).item;
+  const selection = quantity === 0 ? null : await loadCatalogSelection(variantId, quantity);
+  const item = selection?.item ?? null;
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const current = await readCart(id);
@@ -366,6 +390,16 @@ export async function setCartItem(
         items.push(item);
       } else {
         items.splice(existingIndex, 0, item);
+      }
+      if (
+        selection?.soldIndividually &&
+        items
+          .filter((line) => line.productId === item.productId)
+          .reduce((total, line) => total + line.quantity, 0) > 1
+      ) {
+        throw new CmsError("This product can only be purchased once per order.", "CONFLICT", {
+          reason: "SOLD_INDIVIDUALLY",
+        });
       }
     }
 

@@ -1,9 +1,11 @@
-import { defineCms, definePlugin } from "@tanstack/cms-core";
+import { defineCms, definePlugin, hasPermission } from "@tanstack/cms-core";
 import type { CmsAuthConfig, CmsConfig } from "@tanstack/cms-core";
 import { createPostgresStorage } from "@tanstack/cms-store-postgres";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { tancommerce } from "tancommerce";
 import type { TanCommerceOptions } from "tancommerce";
+import { setMailAdapter } from "tancommerce";
+import type { MailAdapter } from "tancommerce";
 import { commerce, definition, theme } from "./cms.definition.ts";
 import { recoveryOptions, siteOrigin } from "./checkout-host.ts";
 import { shopperOwner } from "./shopper-session.ts";
@@ -22,16 +24,33 @@ export type {
   CmsCheckoutTaxStorage,
 } from "./checkout-tax.server.ts";
 
+let stockNotificationsConfigured = false;
+
+export function authorizeStarterOfflinePayments({
+  session,
+  action,
+}: Parameters<NonNullable<TanCommerceOptions["offlinePayments"]>["authorize"]>[0]) {
+  const changesPaymentState =
+    action === "record_receipt" || action === "record_collection" || action === "request_refund";
+  return hasPermission(session, changesPaymentState ? "content.publish" : "content.write");
+}
+
 export function createStorefrontCms(options: {
   dataDir: string;
   connectionString?: string;
   migrationConnectionString?: string;
   auth?: CmsAuthConfig;
+  /** Optional server-side email transport for recovery, order notes, and review requests. */
+  mailAdapter?: MailAdapter;
+  /** Host admission control for public stock-notification sign-ups. */
+  stockNotifications?: Pick<NonNullable<TanCommerceOptions["stockNotifications"]>, "admit">;
   dev?: boolean;
   roles?: CmsConfig["roles"];
   authorizeCheckoutRecovery?: TanCommerceOptions["authorizeCheckoutRecovery"];
   /** Optional server-only provider routes. Never populate this from shopper input. */
   providerCheckout?: TanCommerceOptions["providerCheckout"];
+  /** Optional host staff grant for private offline payment settings and receipt operations. */
+  offlinePayments?: TanCommerceOptions["offlinePayments"];
   /** Optional host-owned server checkout pricing, including trusted shipping and tax inputs. */
   resolveCheckoutCouponPricing?: NonNullable<
     NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveCouponPricing"]
@@ -49,12 +68,20 @@ export function createStorefrontCms(options: {
   marketplaceRefund?: TanCommerceOptions["marketplaceRefund"];
   marketplaceRecovery?: TanCommerceOptions["marketplaceRecovery"];
   marketplaceSellerView?: TanCommerceOptions["marketplaceSellerView"];
+  /** Optional host tenant filter and order-level staff grant for staff order operations. */
+  orderAdministration?: TanCommerceOptions["orderAdministration"];
   stripeMarketplace?: TanCommerceOptions["stripeMarketplace"];
   paymentException?: TanCommerceOptions["paymentException"];
   providerWebhooks?: StarterProviderWebhooks;
 }) {
   configureProviderWebhooks(options.providerWebhooks);
+  if (options.mailAdapter) {
+    setMailAdapter(options.mailAdapter);
+  }
   const origin = siteOrigin();
+  stockNotificationsConfigured = Boolean(
+    origin && options.stockNotifications && options.mailAdapter,
+  );
   return defineCms(definition, {
     dataDir: options.dataDir,
     auth: options.auth,
@@ -69,6 +96,7 @@ export function createStorefrontCms(options: {
         resolveShopperKind: (request) => (shopperOwner(request) ? "guest" : undefined),
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
         providerCheckout: options.providerCheckout,
+        offlinePayments: options.offlinePayments,
         providerConnectionChecks: options.providerConnectionChecks,
         marketplace: options.marketplace,
         marketplaceAudit: options.marketplaceAudit,
@@ -77,6 +105,7 @@ export function createStorefrontCms(options: {
         marketplaceRefund: options.marketplaceRefund,
         marketplaceRecovery: options.marketplaceRecovery,
         marketplaceSellerView: options.marketplaceSellerView,
+        orderAdministration: options.orderAdministration,
         stripeMarketplace: options.stripeMarketplace,
         paymentException: options.paymentException,
         stripeCheckout: origin
@@ -92,6 +121,23 @@ export function createStorefrontCms(options: {
             }
           : undefined,
         guestOrderRecovery: recoveryOptions(),
+        reviewRequests: origin
+          ? {
+              urlForToken: (token) =>
+                new URL(`/review-order#${encodeURIComponent(token)}`, origin).toString(),
+            }
+          : undefined,
+        stockNotifications:
+          stockNotificationsConfigured && options.stockNotifications
+            ? {
+                admit: options.stockNotifications.admit,
+                urlForToken: (token, _storeId, action) =>
+                  new URL(
+                    `/stock-notifications?action=${action}#${encodeURIComponent(token)}`,
+                    origin,
+                  ).toString(),
+              }
+            : undefined,
       }),
       definePlugin({ definition: staffCheckoutDefinition, runtime: {} }),
     ],
@@ -103,4 +149,8 @@ export function createStorefrontCms(options: {
       : createPgliteStorage,
     theme,
   });
+}
+
+export function hasStorefrontStockNotifications() {
+  return stockNotificationsConfigured;
 }

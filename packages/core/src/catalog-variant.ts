@@ -5,11 +5,12 @@ import { activeSalePrice } from "./sale-pricing.ts";
 /** Validate the variant fields used by both catalog views and cart writes. */
 export function parseCatalogVariant(
   { id, doc }: ReadResult,
-  options: { now?: number; timeZone?: string } = {},
+  options: { now?: number; timeZone?: string; outOfStockThreshold?: number } = {},
 ) {
   const { product, sku, priceCents, currency, inventory, isActive, trackInventory, stockStatus } =
     doc;
   const supportedCurrency = catalogCurrencies.find((code) => code === currency);
+  const outOfStockThreshold = options.outOfStockThreshold ?? 0;
   if (
     typeof product !== "string" ||
     typeof sku !== "string" ||
@@ -20,6 +21,8 @@ export function parseCatalogVariant(
     typeof inventory !== "number" ||
     !Number.isSafeInteger(inventory) ||
     inventory < 0 ||
+    !Number.isSafeInteger(outOfStockThreshold) ||
+    outOfStockThreshold < 0 ||
     (trackInventory !== undefined && typeof trackInventory !== "boolean") ||
     (stockStatus !== undefined && stockStatus !== "in_stock" && stockStatus !== "out_of_stock") ||
     isActive === false
@@ -45,6 +48,7 @@ export function parseCatalogVariant(
     currency: supportedCurrency,
     inventory,
     trackInventory: trackInventory !== false,
-    inStock: trackInventory === false ? stockStatus !== "out_of_stock" : inventory > 0,
+    inStock:
+      trackInventory === false ? stockStatus !== "out_of_stock" : inventory > outOfStockThreshold,
   };
 }

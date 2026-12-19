@@ -13,7 +13,7 @@ import {
 } from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { tancommerce } from "tancommerce";
-import { readCatalog } from "tancommerce/catalog";
+import { readCatalog, readCatalogProduct } from "tancommerce/catalog";
 import { definition } from "../src/cms.catalog.ts";
 import { readCatalogView } from "../src/catalog-view.ts";
 
@@ -69,7 +69,13 @@ it("shows public variants with their stored prices and hides drafts and inactive
   expect(result[0]).toMatchObject({ image: "https://example.com/kettle.jpg" });
   expect(result[0]?.variants).toEqual(
     expect.arrayContaining([
-      { id: "blue", sku: "BLUE", price: { amount: 8500, currency: "USD" }, inStock: true },
+      {
+        id: "blue",
+        sku: "BLUE",
+        price: { amount: 8500, currency: "USD" },
+        inStock: true,
+        stockDisplay: { quantity: 4, low: false },
+      },
       { id: "red", sku: "RED", price: { amount: 8500, currency: "USD" }, inStock: false },
     ]),
   );
@@ -80,6 +86,41 @@ it("shows public variants with their stored prices and hides drafts and inactive
   await expect(listAs(publicContext(), { collection: "cart" })).resolves.toMatchObject({
     items: [],
   });
+}, 20_000);
+
+it("keeps published hidden products reachable by their direct product route", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-hidden-product-route-"));
+  defineCms(definition, {
+    blockTypes: [],
+    plugins: [tancommerce()],
+    storage: createPgliteStorage,
+    dataDir,
+  });
+  await commitDocument("product", "hidden-product", {
+    title: "Direct-link product",
+    catalogVisibility: "hidden",
+    published: true,
+  });
+  await commitDocument("product", "draft-product", {
+    title: "Unpublished product",
+    catalogVisibility: "hidden",
+    published: false,
+  });
+  await commitDocument("product_variant", "hidden-variant", {
+    product: "hidden-product",
+    sku: "HIDDEN-001",
+    currency: "USD",
+    priceCents: 1200,
+    inventory: 1,
+    published: true,
+  });
+
+  expect(await readCatalog()).toEqual([]);
+  await expect(readCatalogProduct("hidden-product")).resolves.toMatchObject({
+    id: "hidden-product",
+    title: "Direct-link product",
+  });
+  await expect(readCatalogProduct("draft-product")).resolves.toBeNull();
 }, 20_000);
 
 it.skipIf(!("readCatalogCategories" in catalogApi))(

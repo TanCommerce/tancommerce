@@ -453,6 +453,8 @@ export function checkoutEvent(
 export function writeVariant(
   id: string,
   overrides: Partial<typeof variant> & {
+    trackInventory?: boolean;
+    stockStatus?: "in_stock" | "out_of_stock";
     shippingClass?: string;
     salePriceEnabled?: boolean;
     salePriceCents?: string;
@@ -511,12 +513,24 @@ beforeEach(async () => {
           resolveSellerSubjects: stripeMarketplaceSubjects,
           recoveryScheduled: true,
         },
+        orderAdministration: {
+          listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+          authorize: async ({ session }) => session.user?.id === "staff",
+        },
         providerCheckout: providerCheckoutConfig,
         marketplaceFulfillment: {
           authorize: fulfillmentGrant,
           resolveEvidence: fulfillmentEvidence,
         },
         guestOrderRecovery: recovery,
+        stockNotifications: {
+          urlForToken: (token, _storeId, action) =>
+            `https://store.example.test/stock-notifications?action=${action}#${token}`,
+          admit: async () => true,
+        },
+        reviewRequests: {
+          urlForToken: (token) => `${origin}/review-order#${token}`,
+        },
         stripeCheckout: stripeCheckoutConfig,
       }),
     ],

@@ -1,4 +1,4 @@
-import type { CatalogProduct } from "tancommerce/catalog";
+import type { CatalogProduct, CatalogVariant } from "tancommerce/catalog";
 import { z } from "zod";
 import { searchProducts } from "./catalog-search.tsx";
 
@@ -16,11 +16,32 @@ export const catalogSearchSchema = z.object({
     ])
     .pipe(z.number().int().positive().max(Number.MAX_SAFE_INTEGER))
     .optional(),
-  order: z.enum(["title-asc", "title-desc"]).optional(),
+  order: z
+    .enum(["menu-order", "title-asc", "title-desc", "price-asc", "price-desc", "rating"])
+    .optional(),
 });
 
 type Category = { id: string; name: string };
-export type CatalogOrder = "title-asc" | "title-desc";
+export type CatalogOrder =
+  | "menu-order"
+  | "title-asc"
+  | "title-desc"
+  | "price-asc"
+  | "price-desc"
+  | "rating";
+
+export function stockLabel(variant: Pick<CatalogVariant, "inStock" | "stockDisplay">) {
+  if (!variant.inStock) {
+    return "Out of stock";
+  }
+  if (!variant.stockDisplay) {
+    return "In stock";
+  }
+  return variant.stockDisplay.low
+    ? `Only ${variant.stockDisplay.quantity} left in stock`
+    : `${variant.stockDisplay.quantity} in stock`;
+}
+
 type CatalogPage = {
   items: Array<CatalogProduct>;
   total: number;
@@ -44,6 +65,23 @@ type CatalogApi = {
     tagId?: string;
   }) => Promise<CatalogPage>;
 };
+
+function isUnsupportedCatalogOrderValue(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+  return "message" in error && error.message === "Unsupported catalog ordering";
+}
+
+function isUnsupportedCatalogOrdering(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+  if ("code" in error && error.code === "CATALOG_PRICE_ORDERING_UNSUPPORTED") {
+    return true;
+  }
+  return isUnsupportedCatalogOrderValue(error);
+}
 
 /** Keep older released catalog packages usable and fail closed for unsupported filters. */
 export async function readCatalogView(
@@ -73,23 +111,60 @@ export async function readCatalogView(
     };
   }
   if (api.browseCatalog) {
-    const { items: products, ...pagination } = await api.browseCatalog({
-      page: page ?? 1,
-      pageSize: 12,
-      order: order ?? "title-asc",
-      search: q,
-      ...(category ? { categoryId: category } : null),
-      ...(tag ? { tagId: tag } : null),
-    });
-    return {
-      catalog: products,
-      categories,
-      tags,
-      tagsAvailable,
-      products,
-      pagination,
-      unavailable: false,
-    };
+    try {
+      const { items: products, ...pagination } = await api.browseCatalog({
+        page: page ?? 1,
+        pageSize: 12,
+        order: order ?? "menu-order",
+        search: q,
+        ...(category ? { categoryId: category } : null),
+        ...(tag ? { tagId: tag } : null),
+      });
+      return {
+        catalog: products,
+        categories,
+        tags,
+        tagsAvailable,
+        products,
+        pagination,
+        unavailable: false,
+      };
+    } catch (error) {
+      if (order === undefined && isUnsupportedCatalogOrderValue(error)) {
+        const { items: products, ...pagination } = await api.browseCatalog({
+          page: page ?? 1,
+          pageSize: 12,
+          order: "title-asc",
+          search: q,
+          ...(category ? { categoryId: category } : null),
+          ...(tag ? { tagId: tag } : null),
+        });
+        return {
+          catalog: products,
+          categories,
+          tags,
+          tagsAvailable,
+          products,
+          pagination,
+          unavailable: false,
+        };
+      }
+      if (
+        (!order?.startsWith("price-") && order !== "menu-order" && order !== "rating") ||
+        !isUnsupportedCatalogOrdering(error)
+      ) {
+        throw error;
+      }
+      return {
+        catalog: await api.readCatalog(),
+        categories,
+        tags,
+        tagsAvailable,
+        products: [],
+        pagination: null,
+        unavailable: true,
+      };
+    }
   }
   const catalog = await api.readCatalog();
   if (page !== undefined || order !== undefined) {
