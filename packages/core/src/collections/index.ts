@@ -336,6 +336,25 @@ export const productCollection = defineCollection({
       },
     },
     {
+      name: "backorders",
+      label: "Default backorder policy",
+      description:
+        "Default policy for tracked variants that use the product setting. A variant can override this policy.",
+      type: "select",
+      options: [
+        { value: "no", label: "Do not allow" },
+        { value: "notify", label: "Allow, but notify shopper" },
+        { value: "allow", label: "Allow" },
+      ],
+      defaultValue: "no",
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (value !== "no" && value !== "notify" && value !== "allow") {
+          return "Choose a supported default backorder policy.";
+        }
+      },
+    },
+    {
       name: "lowStockAmountOverride",
       label: "Low stock amount override",
       description:
@@ -549,23 +568,23 @@ export const productVariantCollection = defineCollection({
     },
     {
       name: "backorders",
-      label: "Allow backorders",
-      description:
-        "When tracked stock is insufficient, allow the order and optionally tell shoppers that the item is on backorder.",
+      label: "Backorder policy",
+      description: "Use the product policy or override it for this tracked variant.",
       type: "select",
       options: [
+        { value: "inherit", label: "Use product default" },
         { value: "no", label: "Do not allow" },
         { value: "notify", label: "Allow, but notify shopper" },
         { value: "allow", label: "Allow" },
       ],
-      defaultValue: "no",
+      defaultValue: "inherit",
       showWhen: { field: "trackInventory", equals: true },
       access: variantFieldAccess,
       validate(value, { doc }) {
-        if (value !== "no" && value !== "notify" && value !== "allow") {
+        if (value !== "inherit" && value !== "no" && value !== "notify" && value !== "allow") {
           return "Choose whether tracked stock can be backordered.";
         }
-        if (doc.trackInventory === false && value !== "no") {
+        if (doc.trackInventory === false && value !== "no" && value !== "inherit") {
           return "Backorders are available only when inventory is tracked.";
         }
       },

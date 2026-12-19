@@ -372,6 +372,7 @@ export async function priceCheckoutCart(
     cart.items.map(({ variantId, quantity }) =>
       loadCatalogSelection(variantId, quantity, {
         outOfStockThreshold: stockSettings.outOfStockThreshold,
+        transaction,
       }),
     ),
   );
