@@ -93,8 +93,22 @@ Shoppers can open **Your orders** at `/account/orders`. The page lists and inspe
 linked to the active host-resolved shopper identity, and its response omits customer email and
 payment-provider identifiers. The reference starter uses a signed guest cookie, so its order view
 is limited to that browser session. Login, cross-device account access, profiles, address
-management, order changes, and download entitlements remain host or later milestone work. Guest
-email recovery remains available at `/checkout/recovery` for eligible recovered orders.
+management, and order changes remain host or later milestone work. Guest email recovery remains
+available at `/checkout/recovery` for eligible recovered orders.
+
+For orders with downloadable products, the detail view lists the authorized file name, expiry, and
+use count. `GET /api/downloads/:grantId` checks the signed shopper identity and core grant, resolves
+the file through the TanStack CMS media adapter, and consumes a use only after private bytes are
+available. Missing files and unauthorized or expired grants return the same not-found response.
+Storage errors and a media adapter that exposes a public URL fail closed with a service error.
+Concurrent requests compete for the same remaining use, so only one can consume a limited grant.
+Configure the CMS media adapter to use private storage, and use extensionless opaque asset keys in
+the `download-...` format. The starter does not provide a private upload or file-management screen,
+range requests, or resumable transfers. It buffers a complete file in memory, so hosts with large
+files need a streaming storage adapter and route. Marketplace downloads and access after partial
+refunds remain unsupported. Local route tests cover owner isolation, missing storage, public URL rejection,
+CMS public-media denial, safe response headers, and concurrent use limits. A representative
+production host, a released core artifact, and a published starter have not been verified.
 
 To configure the shared mail adapter for guest recovery and customer order notes, pass it during
 CMS initialization from a server-only module:

@@ -12,6 +12,7 @@ export const checkoutRoutes = [
   route("/checkout/recovery/order", "./checkout.recovery.order.tsx"),
   route("/review-order", "./review-order.tsx"),
   route("/account/orders", "./account.orders.tsx"),
+  route("/api/downloads/$grantId", "./api.downloads.$grantId.ts"),
   route("/seller/orders", "./seller.orders.tsx"),
   route("/api/stripe/webhook", "./api.stripe.webhook.ts"),
   route("/api/paystack/webhook", "./api.paystack.webhook.ts"),

@@ -475,7 +475,11 @@ export async function handleGuestOrderRecovery(
   return handleGuestOrderRecovery(request, options);
 }
 export { tancommerceCollections } from "./collections/index.ts";
-export type { AuthorizedDownload, ShopperDownloadGrant } from "./download-entitlements.ts";
+export type {
+  AuthorizedDownload,
+  PendingDownloadDelivery,
+  ShopperDownloadGrant,
+} from "./download-entitlements.ts";
 
 /** Authorize one use of a shopper-owned download grant from a host server route. */
 export async function authorizeOwnedDownload(
@@ -485,6 +489,27 @@ export async function authorizeOwnedDownload(
 ): Promise<AuthorizedDownload> {
   const { authorizeOwnedDownload } = await import("./download-entitlements.ts");
   return authorizeOwnedDownload(storeId, owner, grantId);
+}
+
+/** Validate an owned download without consuming it while a host resolves private storage. */
+export async function prepareOwnedDownloadDelivery(
+  storeId: string,
+  owner: string,
+  grantId: string,
+) {
+  const { prepareOwnedDownloadDelivery } = await import("./download-entitlements.ts");
+  return prepareOwnedDownloadDelivery(storeId, owner, grantId);
+}
+
+/** Consume a prepared download after the host has successfully resolved private storage. */
+export async function consumeOwnedDownloadDelivery(
+  storeId: string,
+  owner: string,
+  grantId: string,
+  expectedDownloadCount: number,
+) {
+  const { consumeOwnedDownloadDelivery } = await import("./download-entitlements.ts");
+  return consumeOwnedDownloadDelivery(storeId, owner, grantId, expectedDownloadCount);
 }
 export {
   privateCommerceAccess,

@@ -60,9 +60,23 @@ it("renders a private current-shopper order page without payment data", async ()
       ],
       nextCursor: `2026-12-18T09:00:00.000Z#${"c".repeat(64)}`,
     },
+    downloads: {
+      orderId: "checkout-" + "a".repeat(64),
+      items: [
+        {
+          grantId: "download-" + "d".repeat(64),
+          fileName: "Product manual.pdf",
+          authorizedDownloads: 1,
+          downloadLimit: 3,
+          expiresAt: null,
+          available: true,
+        },
+      ],
+    },
     unavailable: false,
     detailUnavailable: false,
     notesUnavailable: false,
+    downloadsUnavailable: false,
   });
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
   const Screen = Route.options.component;
@@ -85,6 +99,8 @@ it("renders a private current-shopper order page without payment data", async ()
   expect(html).toContain("Back to your orders");
   expect(html).toContain("Messages about this order");
   expect(html).toContain("Your parcel is ready for collection.");
+  expect(html).toContain("Download Product manual.pdf");
+  expect(html).toContain("/api/downloads/download-" + "d".repeat(64));
   expect(html).toContain("Older messages");
   expect(html).toContain("notesCursor=2026-12-18T09%3A00%3A00.000Z%23");
   expect(html).not.toContain("customerEmail");
@@ -101,9 +117,11 @@ it("explains that the starter order view follows the current browser identity", 
     page: null,
     detail: null,
     notes: null,
+    downloads: null,
     unavailable: false,
     detailUnavailable: false,
     notesUnavailable: false,
+    downloadsUnavailable: false,
   });
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
   const Screen = Route.options.component;

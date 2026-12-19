@@ -185,15 +185,20 @@ export type AuthorizedDownload = {
   authorizedDownloads: number;
 };
 
+export type PendingDownloadDelivery = AuthorizedDownload & {
+  /** Download count observed before host storage retrieval. */
+  expectedDownloadCount: number;
+};
+
 /**
- * Host server routes call this after resolving the current shopper identity, then stream the
- * returned opaque asset from private host storage. Each authorization consumes one download.
+ * Host server routes call this after resolving the current shopper identity. It does not consume
+ * a download, so the host can fail closed when private storage cannot provide the asset.
  */
-export async function authorizeOwnedDownload(
+export async function prepareOwnedDownloadDelivery(
   storeId: string,
   owner: string,
   grantId: string,
-): Promise<AuthorizedDownload> {
+): Promise<PendingDownloadDelivery> {
   if (!grantIdSchema.safeParse(grantId).success || !owner.trim()) {
     unavailable();
   }
@@ -211,6 +216,56 @@ export async function authorizeOwnedDownload(
     const owned = await ownedOrder(transaction, storeId, owner, grant.order);
     const now = Date.now();
     if (!owned || !belongsToOrder(grant, owned.snapshot) || !isAvailable(grant, now)) {
+      unavailable();
+    }
+    return {
+      assetId: grant.assetId,
+      fileName: grant.fileName,
+      productId: grant.productId,
+      variantId: grant.variantId,
+      orderId: grant.order,
+      authorizedDownloads: grant.downloadCount + 1,
+      expectedDownloadCount: grant.downloadCount,
+    };
+  });
+}
+
+/**
+ * Consume a prepared download only after the host successfully resolves private bytes. The
+ * count check makes concurrent requests compete for a single remaining use.
+ */
+export async function consumeOwnedDownloadDelivery(
+  storeId: string,
+  owner: string,
+  grantId: string,
+  expectedDownloadCount: number,
+): Promise<AuthorizedDownload> {
+  if (
+    !grantIdSchema.safeParse(grantId).success ||
+    !owner.trim() ||
+    !Number.isSafeInteger(expectedDownloadCount) ||
+    expectedDownloadCount < 0
+  ) {
+    unavailable();
+  }
+  const storage = await getCheckoutStorage();
+  return storage.transaction(async (transaction) => {
+    const row = await transaction.getDocument(downloadGrantCollection.name, grantId);
+    if (!row || row.deletedAt) {
+      unavailable();
+    }
+    const parsed = grantSchema.safeParse(row.doc);
+    if (!parsed.success) {
+      unavailable();
+    }
+    const grant = parsed.data;
+    const owned = await ownedOrder(transaction, storeId, owner, grant.order);
+    if (
+      !owned ||
+      !belongsToOrder(grant, owned.snapshot) ||
+      grant.downloadCount !== expectedDownloadCount ||
+      !isAvailable(grant, Date.now())
+    ) {
       unavailable();
     }
     const authorizedDownloads = grant.downloadCount + 1;
@@ -234,4 +289,14 @@ export async function authorizeOwnedDownload(
       authorizedDownloads,
     };
   });
+}
+
+/** Authorize and consume one download when no host-storage lookup is needed between the checks. */
+export async function authorizeOwnedDownload(
+  storeId: string,
+  owner: string,
+  grantId: string,
+): Promise<AuthorizedDownload> {
+  const pending = await prepareOwnedDownloadDelivery(storeId, owner, grantId);
+  return consumeOwnedDownloadDelivery(storeId, owner, grantId, pending.expectedDownloadCount);
 }

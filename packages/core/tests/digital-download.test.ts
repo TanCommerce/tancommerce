@@ -2,7 +2,11 @@ import { randomUUID } from "node:crypto";
 import { commitDocument, getAs, listAs, publicContext } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
-import { authorizeOwnedDownload } from "../src/download-entitlements.ts";
+import {
+  authorizeOwnedDownload,
+  consumeOwnedDownloadDelivery,
+  prepareOwnedDownloadDelivery,
+} from "../src/download-entitlements.ts";
 import { digitalDownloadFilesSchema } from "../src/download-settings.ts";
 import { downloadGrantCollection, productCollection } from "../src/collections/index.ts";
 import { getCheckoutQuote } from "../src/checkout-quote.ts";
@@ -27,7 +31,7 @@ it("issues private grants for a zero-total order and authorizes only the owning 
     title: "Mug",
     published: true,
     downloadFiles: [{ assetId: "manual-v1", name: "Product manual.pdf" }],
-    downloadLimit: 2,
+    downloadLimit: 4,
     downloadExpiryDays: 7,
   });
   setAdjustments({ shipping: 0, discount: 2300, tax: 0 });
@@ -49,7 +53,7 @@ it("issues private grants for a zero-total order and authorizes only the owning 
     order: orderId,
     assetId: "manual-v1",
     fileName: "Product manual.pdf",
-    downloadLimit: 2,
+    downloadLimit: 4,
     downloadCount: 0,
   });
   expect(grants.items[0]?.doc.published).toBe(false);
@@ -76,15 +80,38 @@ it("issues private grants for a zero-total order and authorizes only the owning 
     ).status,
   ).toBe(404);
 
+  const preparedOne = await prepareOwnedDownloadDelivery("tancommerce", "shopper:first", grantId);
+  const preparedTwo = await prepareOwnedDownloadDelivery("tancommerce", "shopper:first", grantId);
+  expect(preparedOne.expectedDownloadCount).toBe(0);
+  expect(preparedTwo.expectedDownloadCount).toBe(0);
+  const simultaneous = await Promise.allSettled([
+    consumeOwnedDownloadDelivery(
+      "tancommerce",
+      "shopper:first",
+      grantId,
+      preparedOne.expectedDownloadCount,
+    ),
+    consumeOwnedDownloadDelivery(
+      "tancommerce",
+      "shopper:first",
+      grantId,
+      preparedTwo.expectedDownloadCount,
+    ),
+  ]);
+  expect(simultaneous.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+  expect(simultaneous.filter(({ status }) => status === "rejected")).toHaveLength(1);
   const authorized = await authorizeOwnedDownload("tancommerce", "shopper:first", grantId);
   expect(authorized).toMatchObject({
     assetId: "manual-v1",
     fileName: "Product manual.pdf",
     orderId,
-    authorizedDownloads: 1,
+    authorizedDownloads: 2,
   });
   expect(await authorizeOwnedDownload("tancommerce", "shopper:first", grantId)).toMatchObject({
-    authorizedDownloads: 2,
+    authorizedDownloads: 3,
+  });
+  expect(await authorizeOwnedDownload("tancommerce", "shopper:first", grantId)).toMatchObject({
+    authorizedDownloads: 4,
   });
   await expect(authorizeOwnedDownload("tancommerce", "shopper:first", grantId)).rejects.toThrow(
     "Download is unavailable.",

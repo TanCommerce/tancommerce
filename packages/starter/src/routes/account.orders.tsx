@@ -67,6 +67,19 @@ const orderNote = z.object({
   createdAt: z.iso.datetime(),
 });
 const orderNotePage = z.object({ items: z.array(orderNote), nextCursor: z.string().nullable() });
+const orderDownloads = z.object({
+  orderId: checkoutId,
+  items: z.array(
+    z.object({
+      grantId: z.string().regex(/^download-[a-f0-9]{64}$/),
+      fileName: z.string(),
+      authorizedDownloads: z.int().nonnegative(),
+      downloadLimit: z.int().nonnegative(),
+      expiresAt: z.iso.datetime().nullable(),
+      available: z.boolean(),
+    }),
+  ),
+});
 
 const load = createServerFn({ method: "GET" })
   .validator(searchSchema)
@@ -78,9 +91,11 @@ const load = createServerFn({ method: "GET" })
         page: null,
         detail: null,
         notes: null,
+        downloads: null,
         unavailable: false,
         detailUnavailable: false,
         notesUnavailable: false,
+        downloadsUnavailable: false,
       };
     }
     try {
@@ -94,9 +109,11 @@ const load = createServerFn({ method: "GET" })
           page: null,
           detail: null,
           notes: null,
+          downloads: null,
           unavailable: true,
           detailUnavailable: false,
           notesUnavailable: false,
+          downloadsUnavailable: false,
         };
       }
       const listBody: unknown = await listResponse.json();
@@ -107,9 +124,11 @@ const load = createServerFn({ method: "GET" })
           page: null,
           detail: null,
           notes: null,
+          downloads: null,
           unavailable: true,
           detailUnavailable: false,
           notesUnavailable: false,
+          downloadsUnavailable: false,
         };
       }
       if (!data.orderId) {
@@ -118,9 +137,11 @@ const load = createServerFn({ method: "GET" })
           page: page.data.result,
           detail: null,
           notes: null,
+          downloads: null,
           unavailable: false,
           detailUnavailable: false,
           notesUnavailable: false,
+          downloadsUnavailable: false,
         };
       }
       const detailResponse = await cmsCheckoutRequest(request, "tancommerceGetMyOrder", {
@@ -132,9 +153,11 @@ const load = createServerFn({ method: "GET" })
           page: page.data.result,
           detail: null,
           notes: null,
+          downloads: null,
           unavailable: false,
           detailUnavailable: true,
           notesUnavailable: false,
+          downloadsUnavailable: false,
         };
       }
       const detailBody: unknown = await detailResponse.json();
@@ -145,9 +168,11 @@ const load = createServerFn({ method: "GET" })
           page: page.data.result,
           detail: null,
           notes: null,
+          downloads: null,
           unavailable: false,
           detailUnavailable: true,
           notesUnavailable: false,
+          downloadsUnavailable: false,
         };
       }
       const notesResponse = await cmsCheckoutRequest(request, "tancommerceListMyOrderNotes", {
@@ -159,14 +184,23 @@ const load = createServerFn({ method: "GET" })
         ? await notesResponse.json().catch(() => null)
         : null;
       const notes = z.object({ result: orderNotePage }).safeParse(notesBody);
+      const downloadsResponse = await cmsCheckoutRequest(request, "tancommerceListMyDownloads", {
+        orderId: data.orderId,
+      });
+      const downloadsBody: unknown = downloadsResponse.ok
+        ? await downloadsResponse.json().catch(() => null)
+        : null;
+      const downloads = z.object({ result: orderDownloads }).safeParse(downloadsBody);
       return {
         identityAvailable: true,
         page: page.data.result,
         detail: detail.data.result,
         notes: notes.success ? notes.data.result : null,
+        downloads: downloads.success ? downloads.data.result : null,
         unavailable: false,
         detailUnavailable: false,
         notesUnavailable: !notes.success,
+        downloadsUnavailable: !downloads.success,
       };
     } catch {
       return {
@@ -174,9 +208,11 @@ const load = createServerFn({ method: "GET" })
         page: null,
         detail: null,
         notes: null,
+        downloads: null,
         unavailable: true,
         detailUnavailable: false,
         notesUnavailable: false,
+        downloadsUnavailable: false,
       };
     }
   });
@@ -305,6 +341,35 @@ function ShopperOrders() {
                     })}
                   </p>
                   <a href={listLink()}>Back to your orders</a>
+                  <section aria-labelledby="customer-order-downloads-title">
+                    <h3 id="customer-order-downloads-title">Digital downloads</h3>
+                    {result.downloadsUnavailable ? (
+                      <p role="status">Downloads are unavailable right now. Try again later.</p>
+                    ) : result.downloads?.items.length ? (
+                      <ul aria-label="Available digital downloads">
+                        {result.downloads.items.map((download) => (
+                          <li key={download.grantId}>
+                            {download.available ? (
+                              <a href={`/api/downloads/${download.grantId}`}>
+                                Download {download.fileName}
+                              </a>
+                            ) : (
+                              <span>{download.fileName} is unavailable</span>
+                            )}
+                            <p>
+                              {download.authorizedDownloads} downloads used
+                              {download.downloadLimit > 0
+                                ? ` of ${download.downloadLimit}`
+                                : " · no download limit"}
+                              {download.expiresAt ? ` · access expires ${download.expiresAt}` : ""}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>No digital downloads are available for this order.</p>
+                    )}
+                  </section>
                   <section aria-labelledby="customer-order-notes-title">
                     <h3 id="customer-order-notes-title">Messages about this order</h3>
                     {result.notesUnavailable ? (
