@@ -18,6 +18,8 @@ import {
 import type { CheckoutQuote, ConfirmedCheckout } from "./types.ts";
 import { loadStoreStockHoldSettings } from "./stock-hold-settings.ts";
 import { canRepresentStockHoldExpiry } from "./stock-hold-schema.ts";
+import { checkoutDownloadSnapshotSchema } from "./download-settings.ts";
+import { issueDownloadGrants } from "./download-grants.ts";
 
 const context = systemContext("reserve stock for a verified TanCommerce shopper");
 const minute = 60_000;
@@ -63,6 +65,11 @@ const reservationSchema = z.object({
   shopperKind: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.enum(["guest", "account"]).optional(),
+  ),
+  downloadSnapshot: z.preprocess(
+    (value) =>
+      value === undefined || value === null || emptyJsonObject(value) ? undefined : value,
+    z.array(checkoutDownloadSnapshotSchema).max(100).optional(),
   ),
   quote: z.object({
     version: z.hash("sha256"),
@@ -373,12 +380,8 @@ export async function confirmCheckout(
       await extension.lockForCheckout?.(tx);
     }
     await pricing.marketplace?.lockForCheckout(tx);
-    const { quote, inventory, backorders, marketplaceAllocation } = await priceCheckoutCart(
-      name,
-      owner,
-      cart,
-      { ...pricing, transaction: tx },
-    );
+    const { quote, inventory, backorders, marketplaceAllocation, downloadSnapshot } =
+      await priceCheckoutCart(name, owner, cart, { ...pricing, transaction: tx });
     if (quote.version !== quoteVersion) {
       throw new CmsError("Your cart or its prices changed. Review the current quote.", "CONFLICT", {
         reason: "QUOTE_CHANGED",
@@ -485,6 +488,7 @@ export async function confirmCheckout(
       variantIds,
       quote,
       stockReservations,
+      ...(downloadSnapshot.length > 0 ? { downloadSnapshot } : null),
       ...(noPaymentRequired
         ? {
             paymentStatus: "no_payment_required",
@@ -564,6 +568,7 @@ export async function confirmCheckout(
             quote.items,
             new Map(stockReservations.map((item) => [item.variantId, item.backorderedQuantity])),
           ),
+          ...(downloadSnapshot.length > 0 ? { downloadSnapshot } : null),
           pricingSnapshot: {
             currency: quote.currency,
             subtotal: quote.subtotal,
@@ -586,6 +591,7 @@ export async function confirmCheckout(
           ctx: context,
         },
       );
+      await issueDownloadGrants(tx, id, downloadSnapshot, now);
       Object.assign(attempt, {
         completedEffects: [
           "no_payment_required",

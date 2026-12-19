@@ -19,6 +19,7 @@ import {
 } from "./collections/index.ts";
 import type { StripeCheckoutNotice } from "./stripe-webhook.ts";
 import { assertStripeIdentity } from "./payment-provider/stripe-identity.ts";
+import { issueDownloadGrants } from "./download-grants.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
 import { readStripeMarketplaceRouting } from "./marketplace-onboarding.ts";
 import { recordPaidStockException, resolvePaidStockException } from "./payment-exception.ts";
@@ -226,6 +227,9 @@ export async function settleStripeCheckout(
               .parse(attempt.doc.quote).items,
             allocated?.backorderedQuantities ?? new Map(),
           ),
+          ...(reservation.downloadSnapshot?.length
+            ? { downloadSnapshot: reservation.downloadSnapshot }
+            : null),
           pricingSnapshot: {
             currency: reservation.quote.currency,
             subtotal: reservation.quote.subtotal,
@@ -246,6 +250,7 @@ export async function settleStripeCheckout(
           Object.assign(order, { shopperKind: reservation.shopperKind });
         }
         await commitDocument(orders, attemptId, order, writeOptions(0));
+        await issueDownloadGrants(tx, attemptId, reservation.downloadSnapshot ?? []);
         if (!allocated) {
           await recordPaidStockException(tx, { orderId: attemptId, provider: "stripe" });
         }

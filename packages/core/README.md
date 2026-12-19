@@ -78,9 +78,42 @@ and detail reads join the private checkout attempt and order in one storage tran
 or missing order returns the same not-found outcome. Responses include order status, payment and
 fulfillment state, totals, and confirmed line snapshots, while omitting customer email and payment
 provider identifiers. The host must resolve a stable identity across checkout and later order
-reads. Login, cross-device identity, account profiles, address management, and downloadable
-entitlements remain host or later milestone work. Staff access uses the separate
+reads. Login, cross-device identity, account profiles, and address management remain host or later
+milestone work. Download grant operations are described below. Staff access uses the separate
 `orderAdministration` authorization contract.
+
+### Digital download entitlements
+
+WooCommerce supports downloadable files with per-product access limits and expiry. TanCommerce
+stores host-owned opaque asset IDs in staff-only product fields. Simple and digital products use
+the product's **Download Files**, **Download Limit**, and **Download Expiry (days)** settings.
+Variable products use those fields on each variant. Zero means unlimited requests or no expiry.
+Each product accepts up to 20 unique files, and a checkout can grant up to 100 files total.
+
+Checkout confirmation copies those settings into private order data. Core creates one deterministic
+grant per purchased file only when Stripe capture, a registered provider's server verification, or
+a zero-total order is committed. Marketplace checkout fails closed for products with downloads
+until seller-owned private delivery is configured. Pending, failed, cancelled, refunded, and
+partially refunded orders cannot authorize a download. Partial-refund access remains unsupported
+because order-level refund records do not identify refunded quantities per line.
+
+With checkout enabled, `tancommerceListMyDownloads` returns file names, grant IDs, expiry, and
+remaining-limit state for an order owned by the current `resolveCartOwner` identity. It omits asset
+IDs and storage paths. A host server route can call `authorizeOwnedDownload(storeId, owner, grantId)`
+after resolving that same identity from trusted session data. The operation atomically checks order
+ownership, verified payment state, grant state, expiry, and the request limit before returning the
+opaque asset ID to server code. One request is counted when authorization succeeds, so a storage
+failure after authorization also consumes the request.
+
+The host must resolve the asset through private storage and stream it from a host-controlled route.
+Do not expose public CMS media URLs or return the asset ID to the browser. For example, a route
+should authenticate the shopper, call `authorizeOwnedDownload`, read the asset from the host's
+private object store, and return a private, no-store response. TanCommerce does not provide an
+object-storage adapter, download route, or file-transfer stream. Local tests verify grants from
+zero-total, Stripe test-fixture, and registered-provider test-fixture settlements, plus ownership,
+expiry, count-limit, and refund denial. A representative host media route, provider account, and
+released artifact have not been verified, so this behavior does not establish full WooCommerce
+download parity.
 
 ### Staff order administration
 

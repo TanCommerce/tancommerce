@@ -83,5 +83,22 @@ export function shopperOrderHistoryOps(name: string, resolveOwner: ResolveCartOw
         return listShopperOrderNotes(name, owner, { ...data, limit: data.limit ?? 50 });
       },
     }),
+    defineOp({
+      name: "tancommerceListMyDownloads",
+      method: "GET",
+      access: "public",
+      description:
+        "List digital downloads for an order owned by the current host-resolved shopper.",
+      input: detailInputSchema,
+      async run(input, context) {
+        const owner = await requireShopperOwner(context, resolveOwner);
+        const { orderId } = detailInputSchema.parse(input);
+        const { listOwnedDownloadGrants } = await import("./download-entitlements.ts");
+        return {
+          orderId,
+          items: await listOwnedDownloadGrants(name, owner, orderId),
+        };
+      },
+    }),
   ] as const;
 }

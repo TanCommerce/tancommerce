@@ -15,6 +15,7 @@ import { parseProductReviewSettingsJson } from "../review-settings-schema.ts";
 import { parseStockDisplaySettingsJson } from "../stock-display-schema.ts";
 import { parseStockAlertSettingsJson } from "../stock-alert-schema.ts";
 import { parseStockHoldSettingsJson } from "../stock-hold-schema.ts";
+import { digitalDownloadFilesSchema } from "../download-settings.ts";
 import {
   priceDisplaySuffixSchema,
   taxPriceDisplaySchema,
@@ -49,6 +50,7 @@ const staffOnlyEditorFieldAccess = {
 } satisfies FieldAccess;
 const privateOrderNoteFieldAccess = { read: [] } satisfies FieldAccess;
 const privateReviewRequestFieldAccess = { read: [] } satisfies FieldAccess;
+const privateDownloadGrantFieldAccess = { read: [] } satisfies FieldAccess;
 
 function validateQuantity(value: unknown) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
@@ -396,6 +398,55 @@ export const productCollection = defineCollection({
       access: staffOnlyFieldAccess,
     },
     {
+      name: "downloadFiles",
+      label: "Download Files",
+      description:
+        "Host-owned opaque asset IDs and customer-facing file names. Private file URLs are not stored here.",
+      type: "json",
+      defaultValue: [],
+      access: staffOnlyEditorFieldAccess,
+      validate(value) {
+        const parsed = digitalDownloadFilesSchema.safeParse(value ?? []);
+        return parsed.success ? undefined : parsed.error.issues[0]?.message;
+      },
+    },
+    {
+      name: "downloadLimit",
+      label: "Download Limit",
+      description: "Maximum authorized download requests per purchased file. Zero means unlimited.",
+      type: "number",
+      defaultValue: 0,
+      access: staffOnlyEditorFieldAccess,
+      validate(value) {
+        if (
+          typeof value !== "number" ||
+          !Number.isSafeInteger(value) ||
+          value < 0 ||
+          value > 100_000
+        ) {
+          return "Enter a whole-number download limit from zero to 100,000.";
+        }
+      },
+    },
+    {
+      name: "downloadExpiryDays",
+      label: "Download Expiry (days)",
+      description: "Days after payment that downloads remain available. Zero means no expiry.",
+      type: "number",
+      defaultValue: 0,
+      access: staffOnlyEditorFieldAccess,
+      validate(value) {
+        if (
+          typeof value !== "number" ||
+          !Number.isSafeInteger(value) ||
+          value < 0 ||
+          value > 36_500
+        ) {
+          return "Enter a whole-number expiry from zero to 36,500 days.";
+        }
+      },
+    },
+    {
       name: "taxStatus",
       label: "Tax status",
       type: "select",
@@ -494,6 +545,55 @@ export const productVariantCollection = defineCollection({
       type: "boolean",
       defaultValue: false,
       access: variantFieldAccess,
+    },
+    {
+      name: "downloadFiles",
+      label: "Download Files",
+      description:
+        "Host-owned opaque asset IDs and customer-facing file names. Variable products configure downloads per variation.",
+      type: "json",
+      defaultValue: [],
+      access: staffOnlyEditorFieldAccess,
+      validate(value) {
+        const parsed = digitalDownloadFilesSchema.safeParse(value ?? []);
+        return parsed.success ? undefined : parsed.error.issues[0]?.message;
+      },
+    },
+    {
+      name: "downloadLimit",
+      label: "Download Limit",
+      description: "Maximum authorized download requests per purchased file. Zero means unlimited.",
+      type: "number",
+      defaultValue: 0,
+      access: staffOnlyEditorFieldAccess,
+      validate(value) {
+        if (
+          typeof value !== "number" ||
+          !Number.isSafeInteger(value) ||
+          value < 0 ||
+          value > 100_000
+        ) {
+          return "Enter a whole-number download limit from zero to 100,000.";
+        }
+      },
+    },
+    {
+      name: "downloadExpiryDays",
+      label: "Download Expiry (days)",
+      description: "Days after payment that downloads remain available. Zero means no expiry.",
+      type: "number",
+      defaultValue: 0,
+      access: staffOnlyEditorFieldAccess,
+      validate(value) {
+        if (
+          typeof value !== "number" ||
+          !Number.isSafeInteger(value) ||
+          value < 0 ||
+          value > 36_500
+        ) {
+          return "Enter a whole-number expiry from zero to 36,500 days.";
+        }
+      },
     },
     {
       name: "priceCents",
@@ -1680,6 +1780,12 @@ export const checkoutAttemptCollection = defineCollection({
       type: "json",
       access: { read: [], write: [] },
     },
+    {
+      name: "downloadSnapshot",
+      label: "Private Download Snapshot",
+      type: "json",
+      access: { read: [], write: [] },
+    },
     { name: "marketplaceAllocation", label: "Private Marketplace Allocation", type: "json" },
     { name: "marketplaceRouting", label: "Private Marketplace Routing", type: "json" },
     { name: "marketplaceEnabled", label: "Marketplace Checkout", type: "boolean" },
@@ -2187,6 +2293,12 @@ export const orderCollection = defineCollection({
     { name: "offlineStoreKey", label: "Offline Payment Store Key", type: "text" },
     { name: "offlinePayment", label: "Offline Payment Snapshot", type: "json" },
     { name: "items", label: "Confirmed Items", type: "json", required: true },
+    {
+      name: "downloadSnapshot",
+      label: "Private Download Snapshot",
+      type: "json",
+      access: { read: [] },
+    },
     {
       name: "fulfillmentStatus",
       label: "Fulfillment Status",
@@ -3181,8 +3293,16 @@ export const inventoryLedgerCollection = defineCollection({
 export const downloadGrantCollection = defineCollection({
   name: "download_grant",
   label: "Download Grants",
-  titleField: "token",
-  access: { ...privateCommerceAccess },
+  titleField: "fileName",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Download grants must remain unpublished.");
+      }
+    },
+  },
   fields: [
     {
       name: "order",
@@ -3190,19 +3310,61 @@ export const downloadGrantCollection = defineCollection({
       type: "relation",
       collection: "order",
       required: true,
+      access: privateDownloadGrantFieldAccess,
     },
-    { name: "token", label: "Token", type: "text", required: true },
+    {
+      name: "productId",
+      label: "Product",
+      type: "text",
+      required: true,
+      access: privateDownloadGrantFieldAccess,
+    },
+    {
+      name: "variantId",
+      label: "Variant",
+      type: "text",
+      required: true,
+      access: privateDownloadGrantFieldAccess,
+    },
+    {
+      name: "assetId",
+      label: "Host Asset ID",
+      type: "text",
+      required: true,
+      access: privateDownloadGrantFieldAccess,
+    },
+    {
+      name: "fileName",
+      label: "File Name",
+      type: "text",
+      required: true,
+      access: privateDownloadGrantFieldAccess,
+    },
     {
       name: "expiresAt",
       label: "Expires At",
       type: "datetime",
+      access: privateDownloadGrantFieldAccess,
+    },
+    {
+      name: "downloadLimit",
+      label: "Download Limit",
+      type: "number",
       required: true,
+      access: privateDownloadGrantFieldAccess,
     },
     {
       name: "downloadCount",
-      label: "Downloads",
+      label: "Authorized Downloads",
       type: "number",
       defaultValue: 0,
+      access: privateDownloadGrantFieldAccess,
+    },
+    {
+      name: "revokedAt",
+      label: "Revoked At",
+      type: "datetime",
+      access: privateDownloadGrantFieldAccess,
     },
   ],
 });

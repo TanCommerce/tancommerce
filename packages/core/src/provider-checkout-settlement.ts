@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { hasCapturedOrderPayment } from "./order-payment-state.ts";
+import { issueDownloadGrants } from "./download-grants.ts";
 import { recordPaidStockException } from "./payment-exception.ts";
 import { allocateStock } from "./checkout-settlement.ts";
 import {
@@ -258,6 +259,7 @@ export async function reconcileProviderCheckout(input: Input): Promise<"paid" | 
           .parse(row.doc.quote).items,
         allocated?.backorderedQuantities ?? new Map(),
       ),
+      ...(state.downloadSnapshot?.length ? { downloadSnapshot: state.downloadSnapshot } : null),
       pricingSnapshot: {
         currency: state.quote.currency,
         subtotal: state.quote.subtotal,
@@ -293,6 +295,7 @@ export async function reconcileProviderCheckout(input: Input): Promise<"paid" | 
       expectedRevision: 0,
       expectedPendingVersion: 0,
     });
+    await issueDownloadGrants(tx, checkoutId, state.downloadSnapshot ?? []);
     if (!allocated) {
       await recordPaidStockException(tx, { orderId: checkoutId, provider: providerId });
     }

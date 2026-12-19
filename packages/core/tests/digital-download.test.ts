@@ -1,0 +1,279 @@
+import { randomUUID } from "node:crypto";
+import { commitDocument, getAs, listAs, publicContext } from "@tanstack/cms-core/server";
+import { expect, it, vi } from "vite-plus/test";
+import { z } from "zod";
+import { authorizeOwnedDownload } from "../src/download-entitlements.ts";
+import { digitalDownloadFilesSchema } from "../src/download-settings.ts";
+import { downloadGrantCollection, productCollection } from "../src/collections/index.ts";
+import { getCheckoutQuote } from "../src/checkout-quote.ts";
+import {
+  op,
+  owner,
+  otherShopper,
+  context,
+  confirm,
+  getQuoteVersion,
+  checkoutEvent,
+  stripeFixture,
+  start,
+  webhook,
+  webhookSecret,
+  setAdjustments,
+  setItem,
+} from "./checkout-fixture.ts";
+
+it("issues private grants for a zero-total order and authorizes only the owning shopper", async () => {
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    published: true,
+    downloadFiles: [{ assetId: "manual-v1", name: "Product manual.pdf" }],
+    downloadLimit: 2,
+    downloadExpiryDays: 7,
+  });
+  setAdjustments({ shipping: 0, discount: 2300, tax: 0 });
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  const quoteResponse = await op("tancommerceGetCheckoutQuote", { token: owner });
+  expect(quoteResponse.status).toBe(200);
+  expect(await quoteResponse.text()).not.toContain("manual-v1");
+
+  const completed = await confirm(owner, await getQuoteVersion(owner), randomUUID());
+  expect(completed.status).toBe(200);
+  const orderId = z
+    .object({ result: z.object({ orderId: z.string() }) })
+    .parse(await completed.json()).result.orderId;
+  const grants = await listAs(context, { collection: downloadGrantCollection.name });
+  expect(grants.items).toHaveLength(1);
+  const grantId = grants.items[0]?.id;
+  expect(grantId).toMatch(/^download-[a-f0-9]{64}$/);
+  expect(grants.items[0]?.doc).toMatchObject({
+    order: orderId,
+    assetId: "manual-v1",
+    fileName: "Product manual.pdf",
+    downloadLimit: 2,
+    downloadCount: 0,
+  });
+  expect(grants.items[0]?.doc.published).toBe(false);
+
+  const listed = await op("tancommerceListMyDownloads", {
+    token: owner,
+    input: { orderId },
+  });
+  expect(listed.status).toBe(200);
+  const listedBody = await listed.json();
+  expect(listedBody).toMatchObject({
+    result: {
+      orderId,
+      items: [{ grantId, fileName: "Product manual.pdf", available: true }],
+    },
+  });
+  expect(JSON.stringify(listedBody)).not.toContain("manual-v1");
+  expect(
+    (
+      await op("tancommerceListMyDownloads", {
+        token: otherShopper,
+        input: { orderId },
+      })
+    ).status,
+  ).toBe(404);
+
+  const authorized = await authorizeOwnedDownload("tancommerce", "shopper:first", grantId);
+  expect(authorized).toMatchObject({
+    assetId: "manual-v1",
+    fileName: "Product manual.pdf",
+    orderId,
+    authorizedDownloads: 1,
+  });
+  expect(await authorizeOwnedDownload("tancommerce", "shopper:first", grantId)).toMatchObject({
+    authorizedDownloads: 2,
+  });
+  await expect(authorizeOwnedDownload("tancommerce", "shopper:first", grantId)).rejects.toThrow(
+    "Download is unavailable.",
+  );
+  await expect(authorizeOwnedDownload("tancommerce", "shopper:second", grantId)).rejects.toThrow(
+    "Download is unavailable.",
+  );
+
+  const grantRecord = grants.items[0];
+  if (!grantRecord) {
+    throw new Error("The download grant was not persisted.");
+  }
+  await commitDocument("download_grant", grantId, {
+    ...grantRecord.doc,
+    downloadCount: 0,
+    expiresAt: "2020-01-01T00:00:00.000Z",
+  });
+  await expect(authorizeOwnedDownload("tancommerce", "shopper:first", grantId)).rejects.toThrow(
+    "Download is unavailable.",
+  );
+  await commitDocument("download_grant", grantId, {
+    ...grantRecord.doc,
+    downloadCount: 0,
+    expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    revokedAt: new Date().toISOString(),
+  });
+  await expect(authorizeOwnedDownload("tancommerce", "shopper:first", grantId)).rejects.toThrow(
+    "Download is unavailable.",
+  );
+
+  const order = await getAs(context, { collection: "order", id: orderId });
+  expect(order).toBeDefined();
+  await commitDocument("order", orderId, {
+    ...order?.doc,
+    status: "partially_refunded",
+    paymentStatus: "partially_refunded",
+  });
+  await expect(authorizeOwnedDownload("tancommerce", "shopper:first", grantId)).rejects.toThrow(
+    "Download is unavailable.",
+  );
+  await commitDocument("order", orderId, {
+    ...order?.doc,
+    status: "refunded",
+    paymentStatus: "refunded",
+  });
+  await expect(authorizeOwnedDownload("tancommerce", "shopper:first", grantId)).rejects.toThrow(
+    "Download is unavailable.",
+  );
+}, 20_000);
+
+it("rejects unpaid orders, expired grants, and publicly readable download metadata", async () => {
+  const files = productCollection.fields.find(({ name }) => name === "downloadFiles");
+  const grantAsset = downloadGrantCollection.fields.find(({ name }) => name === "assetId");
+  expect(files).toMatchObject({ access: { read: expect.anything() } });
+  expect(grantAsset).toMatchObject({ access: { read: [] } });
+  expect(downloadGrantCollection.access).toMatchObject({ read: [], create: [], update: [] });
+  expect(
+    digitalDownloadFilesSchema.safeParse([
+      { assetId: "https://files.example.test/manual.pdf", name: "Manual.pdf" },
+    ]).success,
+  ).toBe(false);
+  expect(
+    digitalDownloadFilesSchema.safeParse([
+      { assetId: "same-asset", name: "Manual.pdf" },
+      { assetId: "same-asset", name: "Manual copy.pdf" },
+    ]).success,
+  ).toBe(false);
+  expect(
+    digitalDownloadFilesSchema.safeParse([{ assetId: "guide", name: "../Guide.pdf" }]).success,
+  ).toBe(false);
+
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    published: true,
+    downloadFiles: [{ assetId: "restricted-guide", name: "Guide.pdf" }],
+    downloadLimit: 0,
+    downloadExpiryDays: 0,
+  });
+  const publicProduct = await getAs(publicContext(), { collection: "product", id: "mug" });
+  expect(publicProduct?.doc).not.toHaveProperty("downloadFiles");
+  expect(publicProduct?.doc).not.toHaveProperty("downloadLimit");
+  expect(
+    (await listAs(publicContext(), { collection: downloadGrantCollection.name })).items,
+  ).toHaveLength(0);
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  const quoteResponse = await op("tancommerceGetCheckoutQuote", { token: owner });
+  const quote = z
+    .object({ result: z.object({ version: z.string() }) })
+    .parse(await quoteResponse.json());
+  const pending = await confirm(owner, quote.result.version, randomUUID());
+  expect(pending.status).toBe(200);
+  const pendingResult = z
+    .object({ result: z.object({ id: z.string() }) })
+    .parse(await pending.json());
+  const listUnpaid = await op("tancommerceListMyDownloads", {
+    token: owner,
+    input: { orderId: pendingResult.result.id },
+  });
+  expect(listUnpaid.status).toBe(404);
+}, 20_000);
+
+it("fails closed when marketplace checkout includes downloadable products", async () => {
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    published: true,
+    downloadFiles: [{ assetId: "seller-guide-v1", name: "Seller guide.pdf" }],
+    downloadLimit: 0,
+    downloadExpiryDays: 0,
+  });
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  const pricing = {
+    request: new Request("https://store.example.test/checkout"),
+    marketplace: {
+      lockForCheckout: async () => {},
+      resolve: async () => ({
+        marketplaceId: "market-a",
+        policyRevision: "v1",
+        defaultCommissionBps: 1000,
+        feeBearer: "platform" as const,
+        routing: "payment" as const,
+        lines: [{ variantId: "sand", sellerId: "seller-a" }],
+        discounts: [],
+      }),
+    },
+  };
+  await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toMatchObject({
+    code: "CONFLICT",
+    details: { reason: "MARKETPLACE_DOWNLOADS_UNSUPPORTED" },
+  });
+}, 20_000);
+
+it("issues grants from captured Stripe and independently verified provider settlements", async () => {
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    published: true,
+    downloadFiles: [{ assetId: "stripe-manual-v2", name: "Manual.pdf" }],
+    downloadLimit: 0,
+    downloadExpiryDays: 0,
+  });
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  const stripeCheckout = await confirm(owner, await getQuoteVersion(owner), randomUUID());
+  expect(stripeCheckout.status).toBe(200);
+  const stripeId = z
+    .object({ result: z.object({ id: z.string() }) })
+    .parse(await stripeCheckout.json()).result.id;
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  const startStripe = await start(owner, stripeId);
+  expect(startStripe.status).toBe(200);
+  const stripeSession = [...stripe.created.values()][0];
+  expect(stripeSession).toBeDefined();
+  if (!stripeSession) {
+    throw new Error("Stripe fixture checkout session was not created.");
+  }
+  stripe.capture(stripeSession);
+  expect((await webhook(checkoutEvent("evt_downloadstripe", stripeSession))).status).toBe(204);
+  expect((await listAs(context, { collection: downloadGrantCollection.name })).items).toHaveLength(
+    1,
+  );
+
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    published: true,
+    downloadFiles: [{ assetId: "provider-manual-v3", name: "Provider manual.pdf" }],
+    downloadLimit: 1,
+    downloadExpiryDays: 0,
+  });
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  const providerCheckout = await confirm(owner, await getQuoteVersion(owner), randomUUID());
+  expect(providerCheckout.status).toBe(200);
+  const providerId = z
+    .object({ result: z.object({ id: z.string() }) })
+    .parse(await providerCheckout.json()).result.id;
+  const providerStart = await op("tancommerceStartProviderCheckout", {
+    token: owner,
+    method: "POST",
+    input: { checkoutId: providerId, customerEmail: "buyer@example.test", providerId: "fixture" },
+  });
+  expect(providerStart.status).toBe(200);
+  const providerReconciliation = await op("tancommerceReconcileProviderCheckout", {
+    token: owner,
+    method: "POST",
+    input: { checkoutId: providerId },
+  });
+  expect(providerReconciliation.status).toBe(200);
+  expect(await providerReconciliation.json()).toMatchObject({ result: { status: "paid" } });
+  const grants = await listAs(context, { collection: downloadGrantCollection.name });
+  expect(grants.items).toHaveLength(2);
+  expect(grants.items.map(({ doc }) => doc.assetId)).toEqual(
+    expect.arrayContaining(["stripe-manual-v2", "provider-manual-v3"]),
+  );
+}, 30_000);

@@ -15,6 +15,7 @@ import type {
   MarketplaceCheckoutConfig,
   StripeCheckoutOptions,
 } from "./types.ts";
+import type { CheckoutDownloadSnapshot } from "./download-settings.ts";
 import type { CommerceValidationExtension } from "./types.ts";
 import { validateCommerce } from "./validation.ts";
 import { createMarketplaceAllocation } from "./marketplace-allocation.ts";
@@ -365,6 +366,7 @@ export async function priceCheckoutCart(
   quote: CheckoutQuote;
   inventory: Map<string, number | null>;
   backorders: Map<string, "no" | "notify" | "allow">;
+  downloadSnapshot: Array<CheckoutDownloadSnapshot>;
   marketplaceAllocation?: ReturnType<typeof createMarketplaceAllocation>;
 }> {
   const stockSettings = await loadStoreStockAlertSettings(transaction);
@@ -376,6 +378,32 @@ export async function priceCheckoutCart(
       }),
     ),
   );
+  const downloadSnapshot = selections.flatMap(({ item, downloadSettings }) =>
+    downloadSettings && downloadSettings.files.length > 0
+      ? [
+          {
+            productId: item.productId,
+            variantId: item.variantId,
+            quantity: item.quantity,
+            files: downloadSettings.files.map((file) => ({ ...file })),
+            downloadLimit: downloadSettings.downloadLimit,
+            expiryDays: downloadSettings.expiryDays,
+          },
+        ]
+      : [],
+  );
+  if (downloadSnapshot.reduce((count, line) => count + line.files.length, 0) > 100) {
+    throw new CmsError("An order can contain at most 100 downloadable files.", "CONFLICT", {
+      reason: "DOWNLOAD_FILE_LIMIT_EXCEEDED",
+    });
+  }
+  if (marketplace && downloadSnapshot.length > 0) {
+    throw new CmsError(
+      "Digital downloads are not supported for marketplace checkout until seller-owned private delivery is configured.",
+      "CONFLICT",
+      { reason: "MARKETPLACE_DOWNLOADS_UNSUPPORTED" },
+    );
+  }
   const { loadCompetingStockReservations } = await import("./checkout-store.ts");
   const competingReservations = await loadCompetingStockReservations({
     cartKey: cartId(name, owner),
@@ -1080,6 +1108,7 @@ export async function priceCheckoutCart(
         owner,
         cart.revision,
         items,
+        downloadSnapshot,
         adjustmentItems,
         adjustments,
         payableAmount,
@@ -1124,6 +1153,7 @@ export async function priceCheckoutCart(
     },
     inventory: new Map(selections.map(({ item, inventory }) => [item.variantId, inventory])),
     backorders: new Map(selections.map(({ item, backorders }) => [item.variantId, backorders])),
+    downloadSnapshot,
     marketplaceAllocation,
   };
 }

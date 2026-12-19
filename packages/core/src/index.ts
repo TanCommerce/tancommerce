@@ -53,6 +53,7 @@ import type { recoverMarketplaceRefundNotices as recoverRefundNotices } from "./
 import type { processMarketplaceRefundNotice as processRefundNotice } from "./marketplace-refund-dispatch.ts";
 import type { PaystackDisputeReader } from "./marketplace-disputes.ts";
 import type { recoverMarketplaceDisputeAlerts as recoverDisputeAlerts } from "./marketplace-disputes.ts";
+import type { AuthorizedDownload } from "./download-entitlements.ts";
 import type { processPaystackMarketplaceDisputeEvent as processPaystackDispute } from "./marketplace-disputes.ts";
 import type { recoverPaymentExceptionNotifications as recoverPaymentAlerts } from "./payment-exception.ts";
 import type { PaymentProviderScope, WebhookVerifyInput } from "./payment-provider/types.ts";
@@ -474,6 +475,17 @@ export async function handleGuestOrderRecovery(
   return handleGuestOrderRecovery(request, options);
 }
 export { tancommerceCollections } from "./collections/index.ts";
+export type { AuthorizedDownload, ShopperDownloadGrant } from "./download-entitlements.ts";
+
+/** Authorize one use of a shopper-owned download grant from a host server route. */
+export async function authorizeOwnedDownload(
+  storeId: string,
+  owner: string,
+  grantId: string,
+): Promise<AuthorizedDownload> {
+  const { authorizeOwnedDownload } = await import("./download-entitlements.ts");
+  return authorizeOwnedDownload(storeId, owner, grantId);
+}
 export {
   privateCommerceAccess,
   publicCatalogAccess,
