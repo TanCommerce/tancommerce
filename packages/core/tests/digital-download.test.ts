@@ -8,7 +8,11 @@ import {
   prepareOwnedDownloadDelivery,
 } from "../src/download-entitlements.ts";
 import { digitalDownloadFilesSchema } from "../src/download-settings.ts";
-import { downloadGrantCollection, productCollection } from "../src/collections/index.ts";
+import {
+  downloadGrantCollection,
+  productCollection,
+  productVariantCollection,
+} from "../src/collections/index.ts";
 import { getCheckoutQuote } from "../src/checkout-quote.ts";
 import {
   op,
@@ -168,6 +172,14 @@ it("rejects unpaid orders, expired grants, and publicly readable download metada
   expect(files).toMatchObject({ access: { read: expect.anything() } });
   expect(grantAsset).toMatchObject({ access: { read: [] } });
   expect(downloadGrantCollection.access).toMatchObject({ read: [], create: [], update: [] });
+  expect(productCollection.fields.find(({ name }) => name === "downloadFiles")).toMatchObject({
+    input: "privateDownloadFiles",
+  });
+  expect(
+    productVariantCollection.fields.find(({ name }) => name === "downloadFiles"),
+  ).toMatchObject({
+    input: "privateDownloadFiles",
+  });
   expect(
     digitalDownloadFilesSchema.safeParse([
       { assetId: "https://files.example.test/manual.pdf", name: "Manual.pdf" },

@@ -25,6 +25,7 @@ it("registers staff recovery and exposes both private retry workflows to authori
   expect(JSON.stringify(routes)).toContain("admin.payment-providers.tsx");
   expect(JSON.stringify(routes)).toContain("api.paystack.webhook.ts");
   expect(JSON.stringify(routes)).toContain("api.flutterwave.webhook.ts");
+  expect(JSON.stringify(routes)).toContain("api.private-download-files.ts");
   const checkoutId = await confirmCart(await createCart());
   const attempt = await getAs(context, { collection: "checkout_attempt", id: checkoutId });
   await commitDocument("checkout_attempt", checkoutId, {

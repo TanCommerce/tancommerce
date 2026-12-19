@@ -116,10 +116,14 @@ rechecks ownership, payment and grant state, expiry, and the expected count in a
 Concurrent reads prepared from the same count cannot both consume a limited grant. The host remains
 responsible for authenticating the shopper, configuring private storage, and returning a private,
 no-store response. Core does not provide an object-storage adapter or file-transfer route. The
-reference starter includes a private route with these checks, but does not include a private upload
-workflow, range requests, or resumable transfers. Its media adapter returns a full byte array, so the
-route buffers the complete file in memory. Hosts with large files need a streaming storage adapter
-and route. Local tests verify grants from zero-total, Stripe
+reference starter binds a CMS editor input to the product and variant download fields, so authorized
+staff can upload a private file and add its opaque ID and customer-facing name to the CMS draft. It
+uses the host's `MediaAdapter` directly and does not create public CMS media metadata. Uploads are
+limited by the CMS media upload limit, and adapters that return a public URL for the generated key
+are rejected. Removing a file from the product draft detaches it from future purchases and leaves
+the stored bytes in place for existing grants. The route does not support range requests or
+resumable transfers and buffers the complete file in memory. Hosts with large files need a streaming
+storage adapter and route. Local tests verify grants from zero-total, Stripe
 test-fixture, and registered-provider test-fixture settlements, plus ownership, expiry, count-limit,
 and refund denial. A representative production host, provider account, and released artifact have
 not been verified, so this behavior does not establish full WooCommerce download parity.

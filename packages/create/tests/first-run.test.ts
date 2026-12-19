@@ -27,12 +27,21 @@ it("keeps demo hosting tools out of generated starter dependencies", () => {
       'renderers: "../cms.renderers.tsx"',
     );
     expect(existsSync(join(root, "template-checkout/src/cms.renderers.tsx"))).toBe(true);
+    expect(existsSync(join(root, "template/src/private-download-files-input.tsx"))).toBe(false);
+    expect(existsSync(join(root, "template/src/routes/api.private-download-files.ts"))).toBe(false);
+    expect(existsSync(join(root, "template-checkout/src/private-download-files-input.tsx"))).toBe(
+      true,
+    );
+    expect(
+      existsSync(join(root, "template-checkout/src/routes/api.private-download-files.ts")),
+    ).toBe(true);
     expect(readFileSync(join(root, "template-checkout/vite.config.ts"), "utf8")).toContain(
       'renderers: "../cms.renderers.tsx"',
     );
     const checkoutReadme = readFileSync(join(root, "template-checkout/README.md"), "utf8");
     expect(checkoutReadme).toContain("Merchant inventory alerts");
-    expect(checkoutReadme).toContain("private digital-download route");
+    expect(checkoutReadme).toContain("upload private download files");
+    expect(checkoutReadme).toContain("fail closed when it would expose a public URL");
     expect(checkoutReadme).toContain("only after that release is available and verified");
     expect(checkoutReadme).toContain(
       "quantities at or below the store-wide out-of-stock threshold are unavailable",
