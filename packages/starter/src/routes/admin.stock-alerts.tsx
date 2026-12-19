@@ -15,6 +15,7 @@ const settingsSchema = z.object({
   lowStockThreshold: z.number().int().positive().safe(),
   noStockEnabled: z.boolean(),
   outOfStockThreshold: z.number().int().nonnegative().safe(),
+  backorderEnabled: z.boolean(),
   recipients: z.array(z.email().max(254)).max(10),
   revision: z.number().int().nonnegative(),
   mailConfigured: z.boolean(),
@@ -44,6 +45,7 @@ function StockAlertSettings() {
   const [lowStockThreshold, setLowStockThreshold] = useState(current?.lowStockThreshold ?? 2);
   const [noStockEnabled, setNoStockEnabled] = useState(current?.noStockEnabled ?? false);
   const [outOfStockThreshold, setOutOfStockThreshold] = useState(current?.outOfStockThreshold ?? 0);
+  const [backorderEnabled, setBackorderEnabled] = useState(current?.backorderEnabled ?? true);
   const [recipients, setRecipients] = useState(current?.recipients.join(", ") ?? "");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -72,6 +74,7 @@ function StockAlertSettings() {
           lowStockThreshold,
           noStockEnabled,
           outOfStockThreshold,
+          backorderEnabled,
           recipients: normalizedRecipients,
           expectedRevision: current.revision,
         },
@@ -94,8 +97,9 @@ function StockAlertSettings() {
       {current ? (
         <>
           <p>
-            Send private merchant emails when tracked inventory crosses the configured low-stock or
-            out-of-stock threshold. Alerts are queued and retried through the host mail adapter.
+            Send private merchant emails for tracked low-stock and out-of-stock thresholds and when
+            an order creates a backorder. Alerts are queued and retried through the host mail
+            adapter.
           </p>
           {!current.mailConfigured ? (
             <p role="status">
@@ -122,6 +126,16 @@ function StockAlertSettings() {
                 onChange={(event) => setNoStockEnabled(event.currentTarget.checked)}
               />
               Enable out-of-stock email alerts
+            </label>
+            <label className="cms-commerce-check" htmlFor="stock-alerts-backorder-enabled">
+              <input
+                id="stock-alerts-backorder-enabled"
+                type="checkbox"
+                checked={backorderEnabled}
+                disabled={!canManage || busy}
+                onChange={(event) => setBackorderEnabled(event.currentTarget.checked)}
+              />
+              Enable backorder email alerts
             </label>
             <label className="grid gap-2 text-sm font-medium" htmlFor="stock-alert-threshold">
               Low-stock threshold

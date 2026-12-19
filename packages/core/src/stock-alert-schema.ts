@@ -8,6 +8,7 @@ export const stockAlertSettingsSchema = z.strictObject({
   lowStockThreshold: z.int().positive().safe(),
   noStockEnabled: z.boolean().default(false),
   outOfStockThreshold: z.int().nonnegative().safe().default(0),
+  backorderEnabled: z.boolean().default(true),
   recipients: z
     .array(z.string().trim().toLowerCase().pipe(z.email().max(254)))
     .max(10)
@@ -26,6 +27,7 @@ export const defaultStockAlertSettings: StockAlertSettings = {
   lowStockThreshold: 2,
   noStockEnabled: false,
   outOfStockThreshold: 0,
+  backorderEnabled: true,
   recipients: [],
 };
 

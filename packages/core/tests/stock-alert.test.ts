@@ -7,12 +7,23 @@ import {
   runEventDispatch,
 } from "@tanstack/cms-core/server";
 import { afterEach, expect, it } from "vite-plus/test";
+import { z } from "zod";
 import { readCatalog } from "../src/catalog.ts";
-import { stockAlertDeliveryCollection, storeSettingsCollection } from "../src/collections/index.ts";
+import {
+  checkoutAttemptCollection,
+  orderCollection,
+  stockAlertDeliveryCollection,
+  storeSettingsCollection,
+} from "../src/collections/index.ts";
 import { setMailAdapter } from "../src/mail.ts";
 import type { MailMessage } from "../src/mail.ts";
 import { loadStoreStockAlertSettings } from "../src/stock-alert-settings.ts";
-import { processDueStockAlerts, stockAlertSettingsOps } from "../src/stock-alert.ts";
+import {
+  processDueStockAlerts,
+  queueBackorderStockAlerts,
+  stockAlertSettingsOps,
+} from "../src/stock-alert.ts";
+import { readReservation } from "../src/checkout-store.ts";
 import {
   parseStockAlertSettingsJson,
   STORE_STOCK_ALERT_SETTING_ID,
@@ -24,6 +35,8 @@ import {
   op,
   owner,
   setItem,
+  confirmShopper,
+  setAdjustments,
   staff,
   viewer,
   writeVariant,
@@ -40,6 +53,7 @@ async function saveSettings(input: {
   lowStockThreshold: number;
   noStockEnabled?: boolean;
   outOfStockThreshold?: number;
+  backorderEnabled?: boolean;
   recipients: Array<string>;
   expectedRevision: number;
 }) {
@@ -58,6 +72,14 @@ async function alertRecords() {
   });
 }
 
+async function confirmZeroTotalBackorder() {
+  const response = await confirm(owner, await getQuoteVersion(owner), randomUUID());
+  expect(response.status).toBe(200);
+  return z
+    .object({ result: z.object({ id: z.string(), status: z.literal("completed") }) })
+    .parse(await response.json()).result.id;
+}
+
 it("saves private merchant settings with authorization, validation and revision checks", async () => {
   const initial = await op("tancommerceGetStockAlertSettings", { token: staff });
   expect(initial.status).toBe(200);
@@ -67,6 +89,7 @@ it("saves private merchant settings with authorization, validation and revision 
       lowStockThreshold: 2,
       noStockEnabled: false,
       outOfStockThreshold: 0,
+      backorderEnabled: true,
       recipients: [],
       revision: 0,
       mailConfigured: false,
@@ -86,6 +109,7 @@ it("saves private merchant settings with authorization, validation and revision 
       lowStockThreshold: 4,
       noStockEnabled: false,
       outOfStockThreshold: 0,
+      backorderEnabled: true,
       recipients: ["merchant@example.test"],
       revision: 1,
     },
@@ -100,6 +124,7 @@ it("saves private merchant settings with authorization, validation and revision 
       lowStockThreshold: 4,
       noStockEnabled: false,
       outOfStockThreshold: 0,
+      backorderEnabled: true,
       recipients: ["merchant@example.test"],
     }),
     published: false,
@@ -115,7 +140,11 @@ it("saves private merchant settings with authorization, validation and revision 
         recipients: ["merchant@example.test"],
       }),
     ),
-  ).toMatchObject({ noStockEnabled: false, outOfStockThreshold: 0 });
+  ).toMatchObject({
+    noStockEnabled: false,
+    outOfStockThreshold: 0,
+    backorderEnabled: true,
+  });
 
   expect((await op("tancommerceGetStockAlertSettings")).status).toBe(403);
   expect((await op("tancommerceGetStockAlertSettings", { token: viewer })).status).toBe(403);
@@ -152,6 +181,167 @@ it("saves private merchant settings with authorization, validation and revision 
 
   const getOperation = stockAlertSettingsOps()[0];
   expect(getOperation.name).toBe("tancommerceGetStockAlertSettings");
+});
+
+it("queues private merchant email retries for notify and allow backorders from a real order", async () => {
+  const sent: Array<MailMessage> = [];
+  let shouldFail = true;
+  setMailAdapter({
+    send: async (message) => {
+      sent.push(message);
+      if (shouldFail) {
+        throw new Error("temporary mail adapter failure");
+      }
+      return { id: `mail-${sent.length}` };
+    },
+  });
+  await saveSettings({
+    enabled: false,
+    lowStockThreshold: 2,
+    backorderEnabled: true,
+    recipients: ["merchant@example.test"],
+    expectedRevision: 0,
+  });
+  await writeVariant("sand", { inventory: 1, backorders: "notify" });
+  await writeVariant("slate", { inventory: 0, backorders: "allow" });
+  setAdjustments({ shipping: 0, discount: 9200, tax: 0 });
+  await setItem(owner, "sand", 3);
+  await setItem(owner, "slate", 1);
+  const orderId = await confirmZeroTotalBackorder();
+  const storage = await getStorage();
+  const order = await storage.getDocument(orderCollection.name, orderId);
+  if (!order) {
+    throw new Error("Zero-total checkout order was not saved.");
+  }
+  expect(order.doc).toMatchObject({
+    checkoutAttemptId: orderId,
+    paymentStatus: "no_payment_required",
+    items: [
+      { variantId: "sand", quantity: 3, backorderedQuantity: 2 },
+      { variantId: "slate", quantity: 1, backorderedQuantity: 1 },
+    ],
+  });
+  await runEventDispatch();
+  const event = { documentId: orderId, payload: order.doc };
+  expect((await alertRecords()).items).toHaveLength(2);
+  expect(await queueBackorderStockAlerts(storeId, event)).toEqual({ queued: 0 });
+  const queued = (await alertRecords()).items.map(({ doc }) => doc);
+  expect(queued).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        storeId,
+        orderId,
+        variantId: "sand",
+        productName: "Mug",
+        kind: "backorder",
+        backorderedQuantity: 2,
+        recipients: ["merchant@example.test"],
+        status: "queued",
+        published: false,
+      }),
+      expect.objectContaining({
+        storeId,
+        orderId,
+        variantId: "slate",
+        productName: "Mug",
+        kind: "backorder",
+        backorderedQuantity: 1,
+        recipients: ["merchant@example.test"],
+        status: "queued",
+        published: false,
+      }),
+    ]),
+  );
+  expect(
+    (await listAs(publicContext(), { collection: stockAlertDeliveryCollection.name })).items,
+  ).toHaveLength(0);
+
+  expect(await processDueStockAlerts(Date.now() + 1)).toMatchObject({ retried: 2 });
+  const retryRows = (await alertRecords()).items;
+  expect(retryRows.every(({ doc }) => doc.status === "queued")).toBe(true);
+  shouldFail = false;
+  const retryAt = Math.max(...retryRows.map(({ doc }) => Number(doc.nextAttemptAt)));
+  expect(await processDueStockAlerts(retryAt + 1)).toMatchObject({ sent: 2 });
+  expect(sent).toHaveLength(4);
+  expect(sent.slice(0, 2).map(({ idempotencyKey }) => idempotencyKey)).toEqual(
+    sent.slice(2).map(({ idempotencyKey }) => idempotencyKey),
+  );
+  expect(sent.slice(2)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        to: ["merchant@example.test"],
+        subject: "Backorder: Mug",
+        text: expect.stringContaining(`Order ${orderId} has 2 backordered item(s)`),
+        idempotencyKey: expect.stringMatching(/^tancommerce-stock-alert-/),
+      }),
+      expect.objectContaining({
+        to: ["merchant@example.test"],
+        subject: "Backorder: Mug",
+        text: expect.stringContaining(`Order ${orderId} has 1 backordered item(s)`),
+        idempotencyKey: expect.stringMatching(/^tancommerce-stock-alert-/),
+      }),
+    ]),
+  );
+  expect((await alertRecords()).items.every(({ doc }) => doc.status === "sent")).toBe(true);
+});
+
+it("does not queue merchant backorder email when the setting is disabled", async () => {
+  await saveSettings({
+    enabled: false,
+    lowStockThreshold: 2,
+    backorderEnabled: false,
+    recipients: ["merchant@example.test"],
+    expectedRevision: 0,
+  });
+  await writeVariant("sand", { inventory: 1, backorders: "notify" });
+  setAdjustments({ shipping: 0, discount: 6900, tax: 0 });
+  await setItem(owner, "sand", 3);
+  const orderId = await confirmZeroTotalBackorder();
+
+  await runEventDispatch();
+  expect((await alertRecords()).items).toHaveLength(0);
+  expect(await queueBackorderStockAlerts(storeId, { documentId: orderId, payload: {} })).toEqual({
+    queued: 0,
+  });
+});
+
+it("ignores persisted order backorders that the consumed checkout does not permit", async () => {
+  await saveSettings({
+    enabled: false,
+    lowStockThreshold: 2,
+    backorderEnabled: true,
+    recipients: ["merchant@example.test"],
+    expectedRevision: 0,
+  });
+  await writeVariant("sand", { inventory: 5, backorders: "no" });
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const storage = await getStorage();
+  const attempt = await storage.getDocument(checkoutAttemptCollection.name, checkout.id);
+  expect(attempt).not.toBeNull();
+  expect(readReservation(attempt?.doc).stockReservations).toContainEqual(
+    expect.objectContaining({ variantId: "sand", backorders: "no" }),
+  );
+  await commitDocument(checkoutAttemptCollection.name, checkout.id, {
+    ...attempt?.doc,
+    reservationState: "consumed",
+    paymentStatus: "paid",
+    published: false,
+  });
+  await commitDocument(orderCollection.name, checkout.id, {
+    orderNumber: "TC-FORGED-BACKORDER",
+    checkoutAttemptId: checkout.id,
+    amount: 2500,
+    currency: "USD",
+    items: [{ variantId: "sand", quantity: 1, backorderedQuantity: 1 }],
+    fulfillmentStatus: "ready",
+    status: "paid",
+    paymentStatus: "paid",
+    published: false,
+  });
+
+  await runEventDispatch();
+  expect((await alertRecords()).items).toHaveLength(0);
 });
 
 it("queues a private low-stock alert once per crossing and suppresses out-of-stock transitions", async () => {
