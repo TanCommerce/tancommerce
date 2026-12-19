@@ -374,6 +374,20 @@ export async function priceCheckoutCart(
       }),
     ),
   );
+  const soldIndividuallyProducts = new Map<string, number>();
+  for (const { item, soldIndividually } of selections) {
+    if (soldIndividually) {
+      soldIndividuallyProducts.set(
+        item.productId,
+        (soldIndividuallyProducts.get(item.productId) ?? 0) + item.quantity,
+      );
+    }
+  }
+  if ([...soldIndividuallyProducts.values()].some((quantity) => quantity > 1)) {
+    throw new CmsError("This product can only be purchased once per order.", "CONFLICT", {
+      reason: "SOLD_INDIVIDUALLY",
+    });
+  }
   const weightUnit = await loadStoreWeightUnit(transaction);
   const shippingTaxClassConfiguration = resolveAdjustments
     ? await loadStoreShippingTaxClassPolicy(transaction)

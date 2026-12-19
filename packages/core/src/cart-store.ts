@@ -182,6 +182,8 @@ export async function loadCatalogSelection(
   onSale: boolean;
   taxProfile: { taxStatus: ProductTaxStatus; taxClass: string };
   inventory: number | null;
+  /** Server-only product policy. Never included in the public cart item shape. */
+  soldIndividually: boolean;
   productCategoryIds: Array<string>;
   productBrandIds: Array<string>;
   requiresShipping: boolean;
@@ -271,6 +273,7 @@ export async function loadCatalogSelection(
     onSale: variant.onSale,
     taxProfile: taxProfile.data,
     inventory: variant.trackInventory ? variant.inventory : null,
+    soldIndividually: product.doc.soldIndividually === true,
     productCategoryIds: [...productCategoryIds.data].sort(),
     productBrandIds: [...productBrandIds.data].sort(),
     requiresShipping,
@@ -363,7 +366,8 @@ export async function setCartItem(
   extensions?: Array<CommerceValidationExtension>,
 ) {
   const id = cartId(name, owner);
-  const item = quantity === 0 ? null : (await loadCatalogSelection(variantId, quantity)).item;
+  const selection = quantity === 0 ? null : await loadCatalogSelection(variantId, quantity);
+  const item = selection?.item ?? null;
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const current = await readCart(id);
@@ -386,6 +390,16 @@ export async function setCartItem(
         items.push(item);
       } else {
         items.splice(existingIndex, 0, item);
+      }
+      if (
+        selection?.soldIndividually &&
+        items
+          .filter((line) => line.productId === item.productId)
+          .reduce((total, line) => total + line.quantity, 0) > 1
+      ) {
+        throw new CmsError("This product can only be purchased once per order.", "CONFLICT", {
+          reason: "SOLD_INDIVIDUALLY",
+        });
       }
     }
 
