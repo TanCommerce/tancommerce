@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vite-plus/test";
-import { catalogSearchSchema, readCatalogView } from "../src/catalog-view.ts";
+import { catalogSearchSchema, readCatalogView, stockLabel } from "../src/catalog-view.ts";
 
 const mug = {
   id: "mug",
@@ -16,6 +16,17 @@ const plate = {
   variants: [{ ...mug.variants[0], id: "v2", sku: "PLATE" }],
 };
 const categories = [{ id: "table", name: "Tableware", slug: "table", parentId: null }];
+
+it("renders the configured public stock format without reconstructing hidden quantities", () => {
+  expect(stockLabel({ inStock: true, stockDisplay: { quantity: 12, low: false } })).toBe(
+    "12 in stock",
+  );
+  expect(stockLabel({ inStock: true, stockDisplay: { quantity: 2, low: true } })).toBe(
+    "Only 2 left in stock",
+  );
+  expect(stockLabel({ inStock: true })).toBe("In stock");
+  expect(stockLabel({ inStock: false })).toBe("Out of stock");
+});
 
 it("accepts numeric category IDs but rejects malformed category values", () => {
   expect(catalogSearchSchema.parse({ category: 123 })).toEqual({ q: "", category: "123", tag: "" });

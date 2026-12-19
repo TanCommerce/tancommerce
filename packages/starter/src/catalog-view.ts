@@ -1,4 +1,4 @@
-import type { CatalogProduct } from "tancommerce/catalog";
+import type { CatalogProduct, CatalogVariant } from "tancommerce/catalog";
 import { z } from "zod";
 import { searchProducts } from "./catalog-search.tsx";
 
@@ -29,6 +29,19 @@ export type CatalogOrder =
   | "price-asc"
   | "price-desc"
   | "rating";
+
+export function stockLabel(variant: Pick<CatalogVariant, "inStock" | "stockDisplay">) {
+  if (!variant.inStock) {
+    return "Out of stock";
+  }
+  if (!variant.stockDisplay) {
+    return "In stock";
+  }
+  return variant.stockDisplay.low
+    ? `Only ${variant.stockDisplay.quantity} left in stock`
+    : `${variant.stockDisplay.quantity} in stock`;
+}
+
 type CatalogPage = {
   items: Array<CatalogProduct>;
   total: number;
