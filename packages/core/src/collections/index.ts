@@ -1601,9 +1601,12 @@ export const storeSettingsCollection = defineCollection({
       description:
         "For weight_unit, use kg, g, lbs, or oz. For time_zone, use an IANA time zone such as America/New_York. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no. For product_reviews_enabled, use yes or no or the private review policy JSON saved by TanCommerce. For stock_display, use the private policy saved by TanCommerce. For tax_calculation_based_on, use shipping, billing, or base. For shop_tax_address, enter JSON with country and optional region, postcode, and city. For prices_include_tax, use yes or no. For tax_display_shop and tax_display_cart, choose inclusive or exclusive. For tax_total_display, use single or itemized. For price_display_suffix, enter up to 256 characters of literal text. Dynamic price tokens are not supported by the starter.",
       type: "textarea",
-      required: true,
+      required: false,
       access: staffOnlyFieldAccess,
       validate(value, { doc }) {
+        if (value === "" && doc.key !== "shop_tax_address" && doc.key !== "price_display_suffix") {
+          return "Value JSON is required.";
+        }
         if (doc.key === "weight_unit" && !storeWeightUnitSchema.safeParse(value).success) {
           return "Choose kg, g, lbs, or oz for the store weight unit.";
         }
@@ -1666,6 +1669,9 @@ export const storeSettingsCollection = defineCollection({
           return "Use at most 256 literal characters. Dynamic price tokens are not supported by the starter.";
         }
         if (doc.key === "shop_tax_address") {
+          if (value === "") {
+            return;
+          }
           let address: unknown;
           try {
             address = typeof value === "string" ? JSON.parse(value) : null;
