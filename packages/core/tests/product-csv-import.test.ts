@@ -1,0 +1,121 @@
+import { expect, it } from "vite-plus/test";
+import { parseProductCsvImport } from "../src/product-csv-import.ts";
+
+const headers = "Type,SKU,Name,Published,Regular price,TanCommerce currency";
+
+it("parses a supported simple product row and converts prices to integer minor units", () => {
+  const parsed = parseProductCsvImport(`${headers}\nsimple,MUG-1,"Travel mug",1,24.50,USD`);
+
+  expect(parsed).toMatchObject({
+    errors: [],
+    rows: [
+      {
+        row: 2,
+        sku: "MUG-1",
+        name: "Travel mug",
+        published: true,
+        virtual: false,
+        regularPriceCents: 2450,
+        currency: "USD",
+      },
+    ],
+  });
+});
+
+it("uses an explicit fallback currency for WooCommerce files without the TanCommerce column", () => {
+  const parsed = parseProductCsvImport(
+    `Type,SKU,Name,Published,Regular price\n"simple, virtual",REMOTE-1,"Video guide",-1,9.99`,
+    "GBP",
+  );
+
+  expect(parsed).toMatchObject({
+    errors: [],
+    rows: [{ sku: "REMOTE-1", virtual: true, published: false, currency: "GBP" }],
+  });
+});
+
+it("parses supported product fields and escaped taxonomy commas", () => {
+  const parsed = parseProductCsvImport(
+    "Type,SKU,Name,Published,Regular price,TanCommerce currency,Description,Categories,Tags,Stock,In stock?,Backorders allowed?,Tax status,Visibility in catalog,Weight (kg)\n" +
+      'simple,TEA-1,Tea,1,10.00,NGN,"Green\ntea","Food\\, pantry,Tea > Herbal","gift\\,seasonal",7,1,notify,taxable,visible,0.5',
+    undefined,
+    "lbs",
+  );
+
+  expect(parsed.errors).toEqual([]);
+  expect(parsed.rows[0]).toMatchObject({
+    sku: "TEA-1",
+    description: "Green\ntea",
+    categories: [["Food, pantry"], ["Tea", "Herbal"]],
+    tags: ["gift,seasonal"],
+    inventory: 7,
+    trackInventory: true,
+    backorders: "notify",
+    taxStatus: "taxable",
+    catalogVisibility: "visible",
+    weight: "1.102311",
+  });
+});
+
+it("rejects unsupported product types, non-empty unsupported fields, invalid status, and formula cells", () => {
+  const parsed = parseProductCsvImport(
+    `${headers},Images,"GTIN, UPC, EAN, or ISBN"\n` +
+      "variable,VAR-1,Variable product,1,10.00,USD,,\n" +
+      "simple,IMG-1,Has image,1,10.00,USD,https://cdn.example.test/item.jpg,\n" +
+      "simple,PRIVATE-1,Private status,0,10.00,USD,,\n" +
+      "simple,FORMULA-1,=HYPERLINK(1),1,10.00,USD,,",
+  );
+
+  expect(parsed.rows).toEqual([]);
+  expect(parsed.errors).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ row: 2, field: "Type" }),
+      expect.objectContaining({ row: 3, field: "Images" }),
+      expect.objectContaining({ row: 4, field: "Published" }),
+      expect.objectContaining({ row: 5, field: "Name" }),
+    ]),
+  );
+});
+
+it("rejects incomplete, malformed, duplicate-header, or extra-width rows", () => {
+  const malformed = parseProductCsvImport(`${headers}\nsimple,MUG-1,"Unclosed,1.00,USD`);
+  const tooWide = parseProductCsvImport(`${headers}\nsimple,MUG-1,Mug,1,1.00,USD,extra`);
+  const duplicateHeader = parseProductCsvImport(
+    "Type,SKU,Name,Published,Regular price,SKU\nsimple,MUG-1,Mug,1,1.00,MUG-2",
+  );
+  const duplicateSku = parseProductCsvImport(
+    `${headers}\nsimple,MUG-1,Mug,1,1.00,USD\nsimple,MUG-1,Another mug,1,2.00,USD`,
+  );
+
+  expect(malformed.errors[0]?.field).toBe("csv");
+  expect(tooWide.errors).toEqual([expect.objectContaining({ row: 2, field: "columns" })]);
+  expect(duplicateHeader.errors).toEqual(
+    expect.arrayContaining([expect.objectContaining({ row: 1, field: "header" })]),
+  );
+  expect(duplicateSku.errors).toContainEqual(expect.objectContaining({ row: 3, field: "SKU" }));
+});
+
+it("requires an explicit supported type and valid calendar sale dates", () => {
+  const emptyType = parseProductCsvImport(`${headers}\n,MUG-1,Mug,1,1.00,USD`);
+  const invalidDate = parseProductCsvImport(
+    `${headers},Date sale price starts\nsimple,MUG-1,Mug,1,1.00,USD,2026-02-30`,
+  );
+  expect(emptyType.errors).toContainEqual(expect.objectContaining({ row: 2, field: "Type" }));
+  expect(invalidDate.errors).toContainEqual(
+    expect.objectContaining({ row: 2, field: "Date sale price starts" }),
+  );
+});
+
+it("requires a fallback currency and enforces byte and row limits", () => {
+  const noCurrency = parseProductCsvImport(
+    "Type,SKU,Name,Published,Regular price\nsimple,MUG-1,Mug,1,1.00",
+  );
+  const tooLarge = parseProductCsvImport(`${headers}\n${"x".repeat(1_048_576)}`);
+  const tooManyRows = parseProductCsvImport(
+    `${headers}\n${Array.from({ length: 5001 }, (_, index) => `simple,SKU-${index},Mug,1,1.00,USD`).join("\n")}`,
+  );
+
+  expect(noCurrency.errors).toEqual([expect.objectContaining({ row: 2, field: "currency" })]);
+  expect(tooLarge.errors[0]?.message).toContain("byte");
+  expect(tooManyRows.errors[0]?.message).toContain("row");
+});

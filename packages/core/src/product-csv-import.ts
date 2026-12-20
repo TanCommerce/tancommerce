@@ -1,0 +1,836 @@
+import { catalogCurrencies } from "./collections/index.ts";
+import type { StoreWeightUnit } from "./weight-unit.ts";
+import { PRODUCT_CSV_MAX_BYTES, PRODUCT_CSV_MAX_ROWS } from "./product-csv.ts";
+
+export type ProductCsvImportIssue = Readonly<{
+  row: number;
+  field: string;
+  message: string;
+}>;
+
+export type ProductCsvImportRow = Readonly<{
+  row: number;
+  sku: string;
+  name: string;
+  published: boolean;
+  virtual: boolean;
+  currency: (typeof catalogCurrencies)[number];
+  regularPriceCents: number;
+  salePriceEnabled: boolean;
+  salePriceCents: string;
+  saleStartsOn?: string;
+  saleEndsOn?: string;
+  catalogVisibility?: "visible" | "catalog" | "search" | "hidden";
+  description?: string;
+  taxStatus?: "taxable" | "shipping" | "none";
+  taxClass?: string;
+  inventory?: number;
+  trackInventory?: boolean;
+  stockStatus?: "in_stock" | "out_of_stock" | "on_backorder";
+  backorders?: "no" | "notify" | "allow";
+  lowStockAmount?: number;
+  soldIndividually?: boolean;
+  reviewsEnabled?: boolean;
+  categories?: ReadonlyArray<ReadonlyArray<string>>;
+  tags?: ReadonlyArray<string>;
+  shippingClass?: string;
+  weight?: string;
+  menuOrder?: number;
+  present: ReadonlyArray<string>;
+}>;
+
+type CsvRecord = Readonly<{ row: number; cells: ReadonlyArray<string> }>;
+type CsvParseResult = Readonly<{ records: Array<CsvRecord>; issue?: ProductCsvImportIssue }>;
+
+const CURRENCY_SET = new Set<string>(catalogCurrencies);
+function isCatalogCurrency(value: string): value is ProductCsvImportRow["currency"] {
+  return CURRENCY_SET.has(value);
+}
+
+function isCatalogVisibility(
+  value: string,
+): value is NonNullable<ProductCsvImportRow["catalogVisibility"]> {
+  return value === "visible" || value === "catalog" || value === "search" || value === "hidden";
+}
+
+function isTaxStatus(value: string): value is NonNullable<ProductCsvImportRow["taxStatus"]> {
+  return value === "taxable" || value === "shipping" || value === "none";
+}
+const HEADER_ALIASES = new Map<string, string>([
+  ["name", "Name"],
+  ["sku", "SKU"],
+  ["type", "Type"],
+  ["published", "Published"],
+  ["regular price", "Regular price"],
+  ["sale price", "Sale price"],
+  ["date sale price starts", "Date sale price starts"],
+  ["date sale price ends", "Date sale price ends"],
+  ["tancommerce currency", "TanCommerce currency"],
+  ["visibility in catalog", "Visibility in catalog"],
+  ["description", "Description"],
+  ["tax status", "Tax status"],
+  ["tax class", "Tax class"],
+  ["in stock?", "In stock?"],
+  ["stock", "Stock"],
+  ["low stock amount", "Low stock amount"],
+  ["backorders allowed?", "Backorders allowed?"],
+  ["sold individually?", "Sold individually?"],
+  ["allow customer reviews?", "Allow customer reviews?"],
+  ["categories", "Categories"],
+  ["tags", "Tags"],
+  ["shipping class", "Shipping class"],
+  ["position", "Position"],
+  ["id", "ID"],
+  ["gtin, upc, ean, or isbn", "GTIN, UPC, EAN, or ISBN"],
+  ["mpn", "MPN"],
+  ["is featured?", "Is featured?"],
+  ["short description", "Short description"],
+  ["purchase note", "Purchase note"],
+  ["length (cm)", "Length (cm)"],
+  ["width (cm)", "Width (cm)"],
+  ["height (cm)", "Height (cm)"],
+  ["images", "Images"],
+  ["parent", "Parent"],
+  ["grouped products", "Grouped products"],
+  ["upsells", "Upsells"],
+  ["cross-sells", "Cross-sells"],
+  ["external url", "External URL"],
+  ["button text", "Button text"],
+  ["commodity code (hs code)", "Commodity code (HS code)"],
+  ["country of origin", "Country of origin"],
+  ["customs description", "Customs description"],
+]);
+
+const SUPPORTED_FIELDS = new Set([
+  "Name",
+  "SKU",
+  "Type",
+  "Published",
+  "Regular price",
+  "Sale price",
+  "Date sale price starts",
+  "Date sale price ends",
+  "TanCommerce currency",
+  "Visibility in catalog",
+  "Description",
+  "Tax status",
+  "Tax class",
+  "In stock?",
+  "Stock",
+  "Low stock amount",
+  "Backorders allowed?",
+  "Sold individually?",
+  "Allow customer reviews?",
+  "Categories",
+  "Tags",
+  "Shipping class",
+  "Position",
+  "ID",
+]);
+
+const UNSUPPORTED_REFERENCE_COLUMNS = new Set([
+  "GTIN, UPC, EAN, or ISBN",
+  "MPN",
+  "Is featured?",
+  "Short description",
+  "Purchase note",
+  "Length (cm)",
+  "Width (cm)",
+  "Height (cm)",
+  "Images",
+  "Parent",
+  "Grouped products",
+  "Upsells",
+  "Cross-sells",
+  "External URL",
+  "Button text",
+  "Commodity code (HS code)",
+  "Country of origin",
+  "Customs description",
+]);
+
+function tokenizeCsv(source: string): CsvParseResult {
+  const records: Array<CsvRecord> = [];
+  let cells: Array<string> = [];
+  let value = "";
+  let line = 1;
+  let recordLine = 1;
+  let quoted = false;
+  let quoteClosed = false;
+
+  const finishRecord = () => {
+    cells.push(value);
+    if (cells.some((cell) => cell !== "")) {
+      records.push({ row: recordLine, cells });
+    }
+    cells = [];
+    value = "";
+    quoteClosed = false;
+  };
+
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index];
+    if (character === undefined) {
+      continue;
+    }
+    if (quoted) {
+      if (character === '"') {
+        if (source[index + 1] === '"') {
+          value += '"';
+          index += 1;
+        } else {
+          quoted = false;
+          quoteClosed = true;
+        }
+      } else {
+        value += character;
+        if (character === "\n" || (character === "\r" && source[index + 1] !== "\n")) {
+          line += 1;
+        }
+      }
+      continue;
+    }
+
+    if (quoteClosed) {
+      if (character === " " || character === "\t") {
+        continue;
+      }
+      if (character === ",") {
+        cells.push(value);
+        value = "";
+        quoteClosed = false;
+        continue;
+      }
+      if (character === "\n" || character === "\r") {
+        finishRecord();
+        if (character === "\r" && source[index + 1] === "\n") {
+          index += 1;
+        }
+        line += 1;
+        recordLine = line;
+        continue;
+      }
+      return {
+        records,
+        issue: { row: line, field: "csv", message: "Unexpected text follows a quoted CSV field." },
+      };
+    }
+
+    if (character === '"') {
+      if (value !== "") {
+        return {
+          records,
+          issue: { row: line, field: "csv", message: "A quote must begin a CSV field." },
+        };
+      }
+      quoted = true;
+    } else if (character === ",") {
+      cells.push(value);
+      value = "";
+    } else if (character === "\n" || character === "\r") {
+      finishRecord();
+      if (character === "\r" && source[index + 1] === "\n") {
+        index += 1;
+      }
+      line += 1;
+      recordLine = line;
+    } else {
+      value += character;
+    }
+  }
+
+  if (quoted) {
+    return {
+      records,
+      issue: { row: line, field: "csv", message: "A quoted CSV field is not closed." },
+    };
+  }
+  if (cells.length > 0 || value !== "" || quoteClosed) {
+    finishRecord();
+  }
+  return { records };
+}
+
+function normalizedHeader(value: string) {
+  return value.trim().toLowerCase().replaceAll(/\s+/g, " ");
+}
+
+function safeCell(value: string) {
+  const trimmed = value.trimStart();
+  if (/^[=+\-@]/.test(trimmed) && !/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
+    return false;
+  }
+  return true;
+}
+
+function parseMoney(value: string): number | undefined {
+  if (!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(value.trim())) {
+    return undefined;
+  }
+  const [whole = "0", fractional = ""] = value.trim().split(".");
+  const result = Number(whole) * 100 + Number(fractional.padEnd(2, "0"));
+  return Number.isSafeInteger(result) ? result : undefined;
+}
+
+function parseInteger(value: string): number | undefined {
+  if (!/^\d+$/.test(value.trim())) {
+    return undefined;
+  }
+  const parsed = Number(value.trim());
+  return Number.isSafeInteger(parsed) ? parsed : undefined;
+}
+
+function parseBoolean(value: string): boolean | undefined {
+  switch (value.trim().toLowerCase()) {
+    case "1":
+    case "true":
+    case "yes":
+      return true;
+    case "0":
+    case "false":
+    case "no":
+      return false;
+    default:
+      return undefined;
+  }
+}
+
+function parsePublished(value: string): boolean | undefined {
+  switch (value.trim().toLowerCase()) {
+    case "1":
+    case "true":
+      return true;
+    case "-1":
+    case "false":
+      return false;
+    default:
+      return undefined;
+  }
+}
+
+function parseType(value: string): { virtual: boolean } | undefined {
+  const values = value
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+  if (values.length === 0) {
+    return undefined;
+  }
+  const productTypes = values.filter((item) => item !== "virtual");
+  if (productTypes.length > 1 || (productTypes[0] && productTypes[0] !== "simple")) {
+    return undefined;
+  }
+  if (values.some((item) => item !== "simple" && item !== "virtual")) {
+    return undefined;
+  }
+  return { virtual: values.includes("virtual") };
+}
+
+function parseTaxonomyNames(value: string): Array<string> | undefined {
+  const names: Array<string> = [];
+  let current = "";
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value[index];
+    if (character === "\\") {
+      if (value[index + 1] !== ",") {
+        return undefined;
+      }
+      current += ",";
+      index += 1;
+    } else if (character === ",") {
+      if (current.trim()) {
+        names.push(current.trim());
+      }
+      current = "";
+    } else {
+      current += character;
+    }
+  }
+  if (current.trim()) {
+    names.push(current.trim());
+  }
+  return names;
+}
+
+function parseCategories(value: string): Array<Array<string>> | undefined {
+  const paths = parseTaxonomyNames(value);
+  if (!paths) {
+    return undefined;
+  }
+  const result: Array<Array<string>> = [];
+  for (const path of paths) {
+    const parts = path.split(" > ").map((part) => part.trim());
+    if (
+      parts.length === 0 ||
+      parts.length > 32 ||
+      parts.some((part) => !part || part.includes(">"))
+    ) {
+      return undefined;
+    }
+    result.push(parts);
+  }
+  return result;
+}
+
+function parseDate(value: string): string | undefined {
+  if (!value.trim()) {
+    return "";
+  }
+  const date = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return undefined;
+  }
+  const parsed = new Date(`${date}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === date
+    ? date
+    : undefined;
+}
+
+function parseWeightUnit(header: string): StoreWeightUnit | undefined {
+  const match = /^weight \((kg|g|lbs|oz)\)$/i.exec(header.trim());
+  const unit = match?.[1]?.toLowerCase();
+  if (unit === "kg" || unit === "g" || unit === "lbs" || unit === "oz") {
+    return unit;
+  }
+  return undefined;
+}
+
+function convertWeight(value: string, from: StoreWeightUnit, to: StoreWeightUnit) {
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value.trim())) {
+    return undefined;
+  }
+  const kgFactors: Record<StoreWeightUnit, number> = {
+    kg: 1,
+    g: 0.001,
+    lbs: 0.45359237,
+    oz: 0.028349523125,
+  };
+  const converted = (Number(value) * kgFactors[from]) / kgFactors[to];
+  if (!Number.isFinite(converted) || converted < 0) {
+    return undefined;
+  }
+  return Number(converted.toFixed(6)).toString();
+}
+
+/** Parse the supported simple-product subset of WooCommerce 11.3.2 product CSV. */
+export function parseProductCsvImport(
+  input: string,
+  defaultCurrency?: string,
+  targetWeightUnit?: StoreWeightUnit,
+): { rows: Array<ProductCsvImportRow>; errors: Array<ProductCsvImportIssue> } {
+  if (typeof input !== "string" || input.length === 0) {
+    return {
+      rows: [],
+      errors: [{ row: 1, field: "csv", message: "Choose a non-empty product CSV file." }],
+    };
+  }
+  if (new TextEncoder().encode(input).byteLength > PRODUCT_CSV_MAX_BYTES) {
+    return {
+      rows: [],
+      errors: [
+        {
+          row: 1,
+          field: "csv",
+          message: `The CSV exceeds the ${PRODUCT_CSV_MAX_BYTES}-byte import limit.`,
+        },
+      ],
+    };
+  }
+
+  const source = input.startsWith("\uFEFF") ? input.slice(1) : input;
+  const parsed = tokenizeCsv(source);
+  const errors: Array<ProductCsvImportIssue> = parsed.issue ? [parsed.issue] : [];
+  const [header, ...data] = parsed.records;
+  if (!header) {
+    return {
+      rows: [],
+      errors: [{ row: 1, field: "header", message: "A product CSV header row is required." }],
+    };
+  }
+
+  const columns: Array<string | undefined> = [];
+  const seen = new Set<string>();
+  for (const cell of header.cells) {
+    const normalized = normalizedHeader(cell);
+    const known = HEADER_ALIASES.get(normalized);
+    const weightUnit = parseWeightUnit(cell);
+    const canonical = known ?? (weightUnit ? `Weight (${weightUnit})` : undefined);
+    columns.push(canonical);
+    if (canonical) {
+      if (seen.has(canonical)) {
+        errors.push({
+          row: 1,
+          field: "header",
+          message: `The ${canonical} column appears more than once.`,
+        });
+      }
+      seen.add(canonical);
+    }
+  }
+
+  for (const required of ["Type", "SKU", "Name", "Published", "Regular price"]) {
+    if (!seen.has(required)) {
+      errors.push({ row: 1, field: "header", message: `The ${required} column is required.` });
+    }
+  }
+  if (data.length > PRODUCT_CSV_MAX_ROWS) {
+    errors.push({
+      row: PRODUCT_CSV_MAX_ROWS + 2,
+      field: "csv",
+      message: `The CSV exceeds the ${PRODUCT_CSV_MAX_ROWS}-row import limit.`,
+    });
+  }
+  const fallback = defaultCurrency?.trim().toUpperCase();
+  if (fallback && !CURRENCY_SET.has(fallback)) {
+    errors.push({ row: 1, field: "currency", message: "Choose a supported fallback currency." });
+  }
+  const weightColumnIndex = columns.findIndex((column) => column?.startsWith("Weight ("));
+  const weightColumn = weightColumnIndex >= 0 ? header.cells[weightColumnIndex] : undefined;
+  const weightSourceUnit = weightColumn ? parseWeightUnit(weightColumn) : undefined;
+
+  const rows: Array<ProductCsvImportRow> = [];
+  const seenSkus = new Set<string>();
+  for (const record of data) {
+    if (record.cells.length !== header.cells.length) {
+      errors.push({
+        row: record.row,
+        field: "columns",
+        message: "Each product row must contain exactly the number of columns in the header.",
+      });
+      continue;
+    }
+    const values = new Map<string, string>();
+    for (const [index, cell] of record.cells.entries()) {
+      const column = columns[index];
+      if (column) {
+        values.set(column, cell);
+      } else if (cell.trim()) {
+        errors.push({
+          row: record.row,
+          field: header.cells[index] ?? "column",
+          message: "This unrecognized non-empty column is not supported by this import slice.",
+        });
+      }
+      if (column && !safeCell(cell) && column !== "Published") {
+        errors.push({
+          row: record.row,
+          field: column,
+          message: "Spreadsheet formula-like values are not accepted.",
+        });
+      }
+    }
+
+    const get = (field: string) => values.get(field) ?? "";
+    const supplied = [...values.keys()];
+    for (const [index, column] of columns.entries()) {
+      if (!column || SUPPORTED_FIELDS.has(column) || parseWeightUnit(header.cells[index] ?? "")) {
+        continue;
+      }
+      const value = record.cells[index] ?? "";
+      if (UNSUPPORTED_REFERENCE_COLUMNS.has(column) && value.trim()) {
+        errors.push({
+          row: record.row,
+          field: column,
+          message: "This WooCommerce field is not represented by TanCommerce and blocks this row.",
+        });
+      }
+    }
+
+    const sku = get("SKU").trim();
+    const name = get("Name").trim();
+    const published = parsePublished(get("Published"));
+    const regularPriceCents = parseMoney(get("Regular price"));
+    const productType = parseType(get("Type"));
+    if (!sku) {
+      errors.push({
+        row: record.row,
+        field: "SKU",
+        message: "A stable SKU is required for create and update matching.",
+      });
+    } else if (seenSkus.has(sku)) {
+      errors.push({
+        row: record.row,
+        field: "SKU",
+        message: "A SKU may appear only once in an import file.",
+      });
+    } else {
+      seenSkus.add(sku);
+    }
+    if (!name) {
+      errors.push({ row: record.row, field: "Name", message: "A product name is required." });
+    }
+    if (published === undefined) {
+      errors.push({
+        row: record.row,
+        field: "Published",
+        message:
+          "Only published (1/true) and draft (-1/false) statuses are supported. Private and pending-review statuses are unsupported.",
+      });
+    }
+    if (regularPriceCents === undefined) {
+      errors.push({
+        row: record.row,
+        field: "Regular price",
+        message: "Enter a non-negative price with at most two decimal places.",
+      });
+    }
+    if (!productType) {
+      errors.push({
+        row: record.row,
+        field: "Type",
+        message: "Only simple products with an optional virtual flag are supported.",
+      });
+    }
+
+    const rowCurrency = get("TanCommerce currency").trim().toUpperCase() || fallback;
+    if (!rowCurrency || !CURRENCY_SET.has(rowCurrency)) {
+      errors.push({
+        row: record.row,
+        field: "currency",
+        message:
+          "Supply TanCommerce currency or choose a fallback currency for this WooCommerce file.",
+      });
+    }
+
+    const saleCell = get("Sale price").trim();
+    const salePrice = saleCell ? parseMoney(saleCell) : undefined;
+    if (saleCell && salePrice === undefined) {
+      errors.push({
+        row: record.row,
+        field: "Sale price",
+        message: "Enter a non-negative sale price with at most two decimal places.",
+      });
+    }
+    if (
+      salePrice !== undefined &&
+      regularPriceCents !== undefined &&
+      salePrice >= regularPriceCents
+    ) {
+      errors.push({
+        row: record.row,
+        field: "Sale price",
+        message: "Sale price must be lower than the regular price.",
+      });
+    }
+
+    const visibilityText = get("Visibility in catalog").trim();
+    const catalogVisibility = isCatalogVisibility(visibilityText) ? visibilityText : undefined;
+    if (visibilityText && !catalogVisibility) {
+      errors.push({
+        row: record.row,
+        field: "Visibility in catalog",
+        message: "Choose visible, catalog, search, or hidden.",
+      });
+    }
+
+    const taxStatusText = get("Tax status").trim();
+    const taxStatus = isTaxStatus(taxStatusText) ? taxStatusText : undefined;
+    if (taxStatusText && !taxStatus) {
+      errors.push({
+        row: record.row,
+        field: "Tax status",
+        message: "Choose taxable, shipping, or none.",
+      });
+    }
+
+    const lowStockText = get("Low stock amount").trim();
+    const lowStockAmount = lowStockText ? parseInteger(lowStockText) : undefined;
+    if (lowStockText && lowStockAmount === undefined) {
+      errors.push({
+        row: record.row,
+        field: "Low stock amount",
+        message: "Enter a non-negative whole-number low-stock amount.",
+      });
+    }
+
+    const stockText = get("Stock").trim();
+    const inventory = stockText ? parseInteger(stockText) : undefined;
+    if (stockText && inventory === undefined) {
+      errors.push({
+        row: record.row,
+        field: "Stock",
+        message:
+          "Enter a non-negative whole-number stock quantity or leave it blank to disable inventory tracking.",
+      });
+    }
+    const stockAvailable = get("In stock?").trim();
+    const stockBoolean = stockAvailable ? parseBoolean(stockAvailable) : undefined;
+    if (stockAvailable && stockBoolean === undefined) {
+      errors.push({ row: record.row, field: "In stock?", message: "Enter 1/true or 0/false." });
+    }
+
+    const backordersText = get("Backorders allowed?").trim().toLowerCase();
+    const backorders =
+      backordersText === "notify"
+        ? "notify"
+        : ["1", "true", "yes", "allow", "allowed"].includes(backordersText)
+          ? "allow"
+          : ["", "0", "false", "no", "none"].includes(backordersText)
+            ? "no"
+            : undefined;
+    if (backorders === undefined) {
+      errors.push({
+        row: record.row,
+        field: "Backorders allowed?",
+        message: "Choose 0/no, 1/allow, or notify.",
+      });
+    }
+
+    const soldIndividuallyText = get("Sold individually?").trim();
+    const soldIndividually = soldIndividuallyText ? parseBoolean(soldIndividuallyText) : undefined;
+    if (soldIndividuallyText && soldIndividually === undefined) {
+      errors.push({
+        row: record.row,
+        field: "Sold individually?",
+        message: "Enter 1/true or 0/false.",
+      });
+    }
+    const reviewsText = get("Allow customer reviews?").trim();
+    const reviewsEnabled = reviewsText ? parseBoolean(reviewsText) : undefined;
+    if (reviewsText && reviewsEnabled === undefined) {
+      errors.push({
+        row: record.row,
+        field: "Allow customer reviews?",
+        message: "Enter 1/true or 0/false.",
+      });
+    }
+
+    const categories = values.has("Categories") ? parseCategories(get("Categories")) : undefined;
+    if (values.has("Categories") && !categories) {
+      errors.push({
+        row: record.row,
+        field: "Categories",
+        message:
+          "Categories must use comma-separated names and `>` for hierarchy, with commas in names escaped as `\\,`.",
+      });
+    }
+    const tags = values.has("Tags") ? parseTaxonomyNames(get("Tags")) : undefined;
+    if (values.has("Tags") && !tags) {
+      errors.push({
+        row: record.row,
+        field: "Tags",
+        message: "Tags must use comma-separated names with commas in names escaped as `\\,`.",
+      });
+    }
+
+    const startDateText = get("Date sale price starts");
+    const endDateText = get("Date sale price ends");
+    const saleStartsOn = parseDate(startDateText);
+    const saleEndsOn = parseDate(endDateText);
+    if (saleStartsOn === undefined) {
+      errors.push({
+        row: record.row,
+        field: "Date sale price starts",
+        message: "Only YYYY-MM-DD sale dates are supported.",
+      });
+    }
+    if (saleEndsOn === undefined) {
+      errors.push({
+        row: record.row,
+        field: "Date sale price ends",
+        message: "Only YYYY-MM-DD sale dates are supported.",
+      });
+    }
+    if (saleStartsOn && saleEndsOn && saleStartsOn > saleEndsOn) {
+      errors.push({
+        row: record.row,
+        field: "Date sale price ends",
+        message: "Sale end date must be on or after the start date.",
+      });
+    }
+
+    const taxClassText = get("Tax class").trim();
+    const taxClass = taxClassText.toLowerCase() === "standard" ? "" : taxClassText;
+    if (taxClass && !/^[a-z0-9][a-z0-9_-]*$/.test(taxClass)) {
+      errors.push({
+        row: record.row,
+        field: "Tax class",
+        message: "Use the existing lowercase tax-class slug.",
+      });
+    }
+
+    const shippingClass = get("Shipping class").trim();
+    const positionText = get("Position").trim();
+    const menuOrder = positionText ? parseInteger(positionText) : undefined;
+    if (positionText && menuOrder === undefined) {
+      errors.push({
+        row: record.row,
+        field: "Position",
+        message: "Enter a non-negative whole-number catalog position.",
+      });
+    }
+
+    const weightText =
+      weightColumnIndex >= 0 ? (record.cells[weightColumnIndex]?.trim() ?? "") : "";
+    const weight =
+      weightText && weightSourceUnit && targetWeightUnit
+        ? convertWeight(weightText, weightSourceUnit, targetWeightUnit)
+        : weightText
+          ? undefined
+          : "";
+    if (weightText && !weight) {
+      errors.push({
+        row: record.row,
+        field: weightColumn ?? "Weight",
+        message: "Enter a non-negative decimal weight with a recognized source and store unit.",
+      });
+    }
+
+    if (
+      sku &&
+      name &&
+      published !== undefined &&
+      regularPriceCents !== undefined &&
+      productType &&
+      rowCurrency &&
+      isCatalogCurrency(rowCurrency) &&
+      backorders !== undefined &&
+      (!saleCell || salePrice !== undefined) &&
+      (!taxStatusText || taxStatus) &&
+      (!visibilityText || catalogVisibility) &&
+      (!stockText || inventory !== undefined) &&
+      (!weightText || weight) &&
+      (!positionText || menuOrder !== undefined)
+    ) {
+      rows.push({
+        row: record.row,
+        sku,
+        name,
+        published,
+        virtual: productType.virtual,
+        currency: rowCurrency,
+        regularPriceCents,
+        salePriceEnabled: Boolean(saleCell),
+        salePriceCents: salePrice === undefined ? "" : String(salePrice),
+        ...(saleStartsOn ? { saleStartsOn } : null),
+        ...(saleEndsOn ? { saleEndsOn } : null),
+        ...(catalogVisibility ? { catalogVisibility } : null),
+        ...(values.has("Description")
+          ? { description: get("Description").replaceAll(String.raw`\n`, "\n") }
+          : null),
+        ...(taxStatus ? { taxStatus } : null),
+        ...(values.has("Tax class") ? { taxClass } : null),
+        ...(inventory !== undefined ? { inventory } : null),
+        ...(values.has("Stock") ? { trackInventory: Boolean(stockText) } : null),
+        ...(stockBoolean !== undefined
+          ? { stockStatus: stockBoolean ? ("in_stock" as const) : ("out_of_stock" as const) }
+          : null),
+        ...(backorders ? { backorders } : null),
+        ...(lowStockAmount !== undefined ? { lowStockAmount } : null),
+        ...(soldIndividually !== undefined ? { soldIndividually } : null),
+        ...(reviewsEnabled !== undefined ? { reviewsEnabled } : null),
+        ...(categories ? { categories } : null),
+        ...(tags ? { tags } : null),
+        ...(values.has("Shipping class") ? { shippingClass } : null),
+        ...(weightColumnIndex >= 0 ? { weight } : null),
+        ...(menuOrder !== undefined ? { menuOrder } : null),
+        present: supplied,
+      });
+    }
+  }
+
+  if (errors.length > 0) {
+    return { rows: [], errors };
+  }
+  return { rows, errors };
+}

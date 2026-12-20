@@ -36,6 +36,8 @@ it("registers the catalog through the upstream definition and runtime APIs", () 
     "tancommerceGetTaxSettings",
     "tancommerceSaveTaxSettings",
     "tancommerceExportProductsCsv",
+    "tancommercePreviewProductsCsvImport",
+    "tancommerceImportProductsCsv",
   ]);
 });
 

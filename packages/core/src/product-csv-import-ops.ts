@@ -1,0 +1,679 @@
+import { CmsError, defineOp } from "@tanstack/cms-core";
+import type { CmsOpContext } from "@tanstack/cms-core";
+import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
+import { z } from "zod";
+import {
+  catalogCurrencies,
+  productCategoryCollection,
+  productCollection,
+  productTagCollection,
+  productVariantCollection,
+  shippingClassCollection,
+  storeSettingsCollection,
+  taxClassCollection,
+} from "./collections/index.ts";
+import { STAFF_ROLES } from "./access.ts";
+import { loadStoreWeightUnit } from "./shipping-weight.ts";
+import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
+import type { ProductCsvImportIssue, ProductCsvImportRow } from "./product-csv-import.ts";
+import { parseProductCsvImport } from "./product-csv-import.ts";
+import { PRODUCT_CSV_MAX_BYTES, PRODUCT_CSV_MAX_ROWS } from "./product-csv.ts";
+
+const csvInput = z.strictObject({
+  csv: z.string().min(1).max(PRODUCT_CSV_MAX_BYTES),
+  defaultCurrency: z.enum(catalogCurrencies).optional(),
+  updateExisting: z.boolean().default(false),
+});
+type Document = IndexedDocumentRecord;
+type ProductDocument = Document["doc"];
+type ImportCheck = Readonly<{
+  rows: Array<ProductCsvImportRow>;
+  errors: Array<ProductCsvImportIssue>;
+  skipped: Set<string>;
+  matches: Map<string, { product: Document; variant: Document }>;
+}>;
+
+async function requireStaff(context: CmsOpContext, write: boolean) {
+  const { request, session } = context;
+  if (
+    !request ||
+    !["api", "human"].includes(context.actor) ||
+    session.agent ||
+    !session.isAuthenticated ||
+    !session.user?.id ||
+    !STAFF_ROLES.some((role) => role === session.role) ||
+    session.scope?.apiKeyId ||
+    session.scope?.collections
+  ) {
+    throw new CmsError(
+      "Product CSV import requires an authenticated CMS staff session.",
+      "FORBIDDEN",
+    );
+  }
+  const { assertCollectionAccess } = await import("@tanstack/cms-core/server");
+  for (const collection of [
+    productCollection,
+    productVariantCollection,
+    productCategoryCollection,
+    productTagCollection,
+    shippingClassCollection,
+    storeSettingsCollection,
+    taxClassCollection,
+  ]) {
+    assertCollectionAccess(session, collection.name, "read");
+  }
+  if (write) {
+    for (const collection of [
+      productCollection,
+      productVariantCollection,
+      productCategoryCollection,
+      productTagCollection,
+    ]) {
+      assertCollectionAccess(session, collection.name, "create");
+      assertCollectionAccess(session, collection.name, "publish");
+    }
+    for (const collection of [productCollection, productVariantCollection]) {
+      assertCollectionAccess(session, collection.name, "update");
+    }
+  }
+  return { actor: session.user.id, session };
+}
+
+function requireAtomicStorage(storage: {
+  transactionMode?: "atomic" | "batch" | "composite";
+  readOnly?: boolean;
+}) {
+  if (
+    storage.readOnly ||
+    storage.transactionMode === "batch" ||
+    storage.transactionMode === "composite"
+  ) {
+    throw new CmsError(
+      "Product CSV import requires writable storage with atomic transactions.",
+      "NOT_CONFIGURED",
+    );
+  }
+}
+
+async function readAll(storage: Pick<StorageOps, "queryDocuments">, collection: string) {
+  const items: Array<Document> = [];
+  let offset = 0;
+  while (true) {
+    const page = await storage.queryDocuments({
+      collections: [collection],
+      publishedOnly: false,
+      sort: { field: "id", dir: "asc" },
+      limit: 100,
+      offset,
+    });
+    items.push(...page.items);
+    offset += page.items.length;
+    if (page.items.length === 0 || offset >= page.total) {
+      break;
+    }
+    if (items.length > PRODUCT_CSV_MAX_ROWS * 4) {
+      throw new CmsError(
+        "Product CSV import lookup exceeds the supported document limit.",
+        "CONFLICT",
+      );
+    }
+  }
+  return items.filter((item) => !item.deletedAt);
+}
+
+function bySku(rows: Array<Document>) {
+  const result = new Map<string, Array<Document>>();
+  for (const row of rows) {
+    const sku = typeof row.doc.sku === "string" ? row.doc.sku.trim() : "";
+    if (!sku) {
+      continue;
+    }
+    const matches = result.get(sku) ?? [];
+    matches.push(row);
+    result.set(sku, matches);
+  }
+  return result;
+}
+
+function slugFor(value: string) {
+  const slug = value
+    .normalize("NFKD")
+    .replaceAll(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/^-+|-+$/g, "");
+  return slug || "term";
+}
+
+function categoryKey(parent: string | undefined, name: string) {
+  return `${parent ?? ""}\u0000${name.trim().toLocaleLowerCase()}`;
+}
+
+function termName(record: Document) {
+  return typeof record.doc.name === "string" ? record.doc.name.trim() : "";
+}
+
+function issue(row: number, field: string, message: string): ProductCsvImportIssue {
+  return { row, field, message };
+}
+
+async function checkImport(
+  csv: string,
+  defaultCurrency: string | undefined,
+  updateExisting: boolean,
+  storage: Pick<StorageOps, "queryDocuments" | "getDocument">,
+): Promise<ImportCheck> {
+  const weightUnit = await loadStoreWeightUnit(storage);
+  const parsed = parseProductCsvImport(csv, defaultCurrency, weightUnit);
+  if (parsed.errors.length > 0) {
+    return { rows: [], errors: parsed.errors, skipped: new Set(), matches: new Map() };
+  }
+  const [productRows, variantRows, shippingClassRows, taxClasses] = await Promise.all([
+    readAll(storage, productCollection.name),
+    readAll(storage, productVariantCollection.name),
+    readAll(storage, shippingClassCollection.name),
+    loadPublishedTaxClassSlugs(storage),
+  ]);
+  const products = new Map(productRows.map((row) => [row.id, row]));
+  const variantsByProduct = new Map<string, Array<Document>>();
+  for (const variant of variantRows) {
+    const productId = typeof variant.doc.product === "string" ? variant.doc.product : "";
+    if (!productId) {
+      continue;
+    }
+    const variants = variantsByProduct.get(productId) ?? [];
+    variants.push(variant);
+    variantsByProduct.set(productId, variants);
+  }
+  const skuIndex = bySku(variantRows);
+  const shippingClasses = new Set(
+    shippingClassRows.map((row) => termName(row).toLocaleLowerCase()),
+  );
+  const errors: Array<ProductCsvImportIssue> = [];
+  const skipped = new Set<string>();
+  const matches = new Map<string, { product: Document; variant: Document }>();
+
+  for (const row of parsed.rows) {
+    if (row.taxClass && !taxClasses.has(row.taxClass)) {
+      errors.push(
+        issue(
+          row.row,
+          "Tax class",
+          "The referenced tax class is not configured and published in this store.",
+        ),
+      );
+    }
+    if (row.shippingClass && !shippingClasses.has(row.shippingClass.toLocaleLowerCase())) {
+      errors.push(
+        issue(
+          row.row,
+          "Shipping class",
+          "The shipping class must already exist in this store. CSV import will not create shipping rules.",
+        ),
+      );
+    }
+    for (const name of row.tags ?? []) {
+      if (name.length === 0) {
+        errors.push(issue(row.row, "Tags", "Tag names must not be empty."));
+      }
+    }
+    const skuMatches = skuIndex.get(row.sku) ?? [];
+    if (skuMatches.length > 1) {
+      errors.push(
+        issue(row.row, "SKU", "This SKU is already assigned to more than one stored variant."),
+      );
+      continue;
+    }
+    const existingVariant = skuMatches[0];
+    if (!existingVariant) {
+      continue;
+    }
+    if (!updateExisting) {
+      skipped.add(row.sku);
+      continue;
+    }
+    const productId =
+      typeof existingVariant.doc.product === "string" ? existingVariant.doc.product : "";
+    const existingProduct = products.get(productId);
+    const productVariants = variantsByProduct.get(productId) ?? [];
+    if (
+      !existingProduct ||
+      existingProduct.doc.productType !== "simple" ||
+      productVariants.length !== 1 ||
+      productVariants[0]?.id !== existingVariant.id
+    ) {
+      errors.push(
+        issue(
+          row.row,
+          "SKU",
+          "SKU updates are limited to the sole variant of an existing simple product.",
+        ),
+      );
+      continue;
+    }
+    matches.set(row.sku, { product: existingProduct, variant: existingVariant });
+  }
+  return { rows: parsed.rows, errors, skipped, matches };
+}
+
+async function ensureCategoryPath(
+  path: ReadonlyArray<string>,
+  categoryMap: Map<string, string>,
+  staff: Awaited<ReturnType<typeof requireStaff>>,
+  context: CmsOpContext,
+) {
+  const { commitDocument } = await import("@tanstack/cms-core/server");
+  let parent: string | undefined;
+  for (const name of path) {
+    const key = categoryKey(parent, name);
+    let id = categoryMap.get(key);
+    if (!id) {
+      id = `product-category-${crypto.randomUUID()}`;
+      await commitDocument(
+        productCategoryCollection.name,
+        id,
+        {
+          name,
+          slug: slugFor(name),
+          ...(parent ? { parent } : null),
+          published: true,
+        },
+        {
+          actor: staff.actor,
+          session: staff.session,
+          ctx: context.access,
+          expectedRevision: 0,
+          expectedPendingVersion: 0,
+          summary: `Created product category "${name}" from CSV import.`,
+        },
+      );
+      categoryMap.set(key, id);
+    }
+    parent = id;
+  }
+  if (!parent) {
+    throw new CmsError("Category path is empty.", "CONFLICT");
+  }
+  return parent;
+}
+
+async function ensureTag(
+  name: string,
+  tagMap: Map<string, string>,
+  staff: Awaited<ReturnType<typeof requireStaff>>,
+  context: CmsOpContext,
+) {
+  const key = name.trim().toLocaleLowerCase();
+  let id = tagMap.get(key);
+  if (!id) {
+    id = `product-tag-${crypto.randomUUID()}`;
+    const { commitDocument } = await import("@tanstack/cms-core/server");
+    await commitDocument(
+      productTagCollection.name,
+      id,
+      {
+        name: name.trim(),
+        slug: slugFor(name),
+        published: true,
+      },
+      {
+        actor: staff.actor,
+        session: staff.session,
+        ctx: context.access,
+        expectedRevision: 0,
+        expectedPendingVersion: 0,
+        summary: `Created product tag "${name.trim()}" from CSV import.`,
+      },
+    );
+    tagMap.set(key, id);
+  }
+  return id;
+}
+
+function shippingClassId(name: string, rows: Array<Document>) {
+  return rows.find((row) => termName(row).toLocaleLowerCase() === name.toLocaleLowerCase())?.id;
+}
+
+function mergeExistingProduct(
+  row: ProductCsvImportRow,
+  existing: Document,
+  categoryIds: Array<string>,
+  tagIds: Array<string>,
+  classId?: string,
+): ProductDocument {
+  const doc: ProductDocument = { ...existing.doc, title: row.name, published: row.published };
+  const present = new Set(row.present);
+  if (present.has("Type")) {
+    doc.productType = "simple";
+    doc.virtual = row.virtual;
+  }
+  if (present.has("Description")) {
+    doc.description = row.description ?? "";
+  }
+  if (present.has("Visibility in catalog") && row.catalogVisibility) {
+    doc.catalogVisibility = row.catalogVisibility;
+  }
+  if (present.has("Tax status") && row.taxStatus) {
+    doc.taxStatus = row.taxStatus;
+  }
+  if (present.has("Tax class")) {
+    doc.taxClass = row.taxClass ?? "";
+  }
+  if (present.has("Categories")) {
+    doc.categories = categoryIds;
+  }
+  if (present.has("Tags")) {
+    doc.tags = tagIds;
+  }
+  if (present.has("Shipping class")) {
+    if (classId) {
+      doc.shippingClass = classId;
+    } else {
+      delete doc.shippingClass;
+    }
+  }
+  if (present.has("Position") && row.menuOrder !== undefined) {
+    doc.menuOrder = row.menuOrder;
+  }
+  if (present.has("Sold individually?") && row.soldIndividually !== undefined) {
+    doc.soldIndividually = row.soldIndividually;
+  }
+  if (present.has("Allow customer reviews?") && row.reviewsEnabled !== undefined) {
+    doc.reviewsEnabled = row.reviewsEnabled;
+  }
+  if (present.has("Backorders allowed?") && row.backorders) {
+    doc.backorders = row.backorders;
+  }
+  if (present.has("Low stock amount")) {
+    doc.lowStockAmountOverride = { enabled: false, amount: 0 };
+  }
+  if (
+    present.has("Weight (kg)") ||
+    present.has("Weight (g)") ||
+    present.has("Weight (lbs)") ||
+    present.has("Weight (oz)")
+  ) {
+    doc.weight = row.weight ?? "";
+  }
+  return doc;
+}
+
+function mergeExistingVariant(
+  row: ProductCsvImportRow,
+  existing: Document,
+  productId: string,
+): ProductDocument {
+  const doc: ProductDocument = {
+    ...existing.doc,
+    product: productId,
+    sku: row.sku,
+    published: row.published,
+  };
+  const present = new Set(row.present);
+  if (present.has("Type")) {
+    doc.virtual = row.virtual;
+  }
+  doc.priceCents = row.regularPriceCents;
+  doc.currency = row.currency;
+  if (present.has("Sale price")) {
+    doc.salePriceEnabled = row.salePriceEnabled;
+    doc.salePriceCents = row.salePriceCents;
+  }
+  if (present.has("Date sale price starts")) {
+    doc.saleStartsOn = row.saleStartsOn ?? "";
+  }
+  if (present.has("Date sale price ends")) {
+    doc.saleEndsOn = row.saleEndsOn ?? "";
+  }
+  if (present.has("Stock")) {
+    doc.trackInventory = row.trackInventory ?? false;
+    doc.inventory = row.inventory ?? 0;
+  }
+  if (present.has("In stock?") && row.stockStatus) {
+    doc.stockStatus = row.stockStatus;
+  }
+  if (present.has("Backorders allowed?")) {
+    doc.backorders = "inherit";
+  }
+  if (present.has("Low stock amount")) {
+    doc.lowStockAmountOverrideEnabled = row.lowStockAmount !== undefined;
+    doc.lowStockAmount = row.lowStockAmount ?? 0;
+  }
+  if (
+    present.has("Weight (kg)") ||
+    present.has("Weight (g)") ||
+    present.has("Weight (lbs)") ||
+    present.has("Weight (oz)")
+  ) {
+    doc.weight = "";
+  }
+  return doc;
+}
+
+function newProduct(
+  row: ProductCsvImportRow,
+  categories: Array<string>,
+  tags: Array<string>,
+  classId?: string,
+): ProductDocument {
+  return {
+    title: row.name,
+    productType: "simple",
+    published: row.published,
+    catalogVisibility: row.catalogVisibility ?? "visible",
+    description: row.description ?? "",
+    categories,
+    tags,
+    brands: [],
+    reviewsEnabled: row.reviewsEnabled ?? true,
+    soldIndividually: row.soldIndividually ?? false,
+    virtual: row.virtual,
+    backorders: row.backorders ?? "no",
+    lowStockAmountOverride: { enabled: false, amount: 0 },
+    taxStatus: row.taxStatus ?? "taxable",
+    taxClass: row.taxClass ?? "",
+    ...(classId ? { shippingClass: classId } : null),
+    weight: row.weight ?? "",
+    menuOrder: row.menuOrder ?? 0,
+  };
+}
+
+function newVariant(row: ProductCsvImportRow, productId: string): ProductDocument {
+  return {
+    product: productId,
+    sku: row.sku,
+    virtual: row.virtual,
+    downloadFiles: [],
+    downloadLimit: 0,
+    downloadExpiryDays: 0,
+    priceCents: row.regularPriceCents,
+    salePriceEnabled: row.salePriceEnabled,
+    salePriceCents: row.salePriceCents,
+    ...(row.saleStartsOn ? { saleStartsOn: row.saleStartsOn } : null),
+    ...(row.saleEndsOn ? { saleEndsOn: row.saleEndsOn } : null),
+    currency: row.currency,
+    trackInventory: row.trackInventory ?? false,
+    stockStatus: row.stockStatus ?? "in_stock",
+    backorders: "inherit",
+    lowStockAmountOverrideEnabled: row.lowStockAmount !== undefined,
+    lowStockAmount: row.lowStockAmount ?? 0,
+    inventory: row.inventory ?? 0,
+    isActive: true,
+    weight: "",
+    published: row.published,
+  };
+}
+
+function weightColumnPresent(row: ProductCsvImportRow) {
+  return row.present.some((column) => /^Weight \((kg|g|lbs|oz)\)$/.test(column));
+}
+
+export function productCsvImportOps() {
+  return [
+    defineOp({
+      name: "tancommercePreviewProductsCsvImport",
+      method: "POST",
+      access: "content.publish",
+      description:
+        "Validate a WooCommerce 11.3.2 product CSV before importing supported simple products.",
+      input: csvInput,
+      async run(input, context) {
+        await requireStaff(context, false);
+        const { getStorage } = await import("@tanstack/cms-core/server");
+        const storage = await getStorage();
+        const checked = await checkImport(
+          input.csv,
+          input.defaultCurrency,
+          input.updateExisting,
+          storage,
+        );
+        return checked.errors.length > 0
+          ? { status: "invalid" as const, count: 0, existing: 0, errors: checked.errors }
+          : {
+              status: "ready" as const,
+              count: checked.rows.length,
+              existing: checked.skipped.size + checked.matches.size,
+              errors: [],
+            };
+      },
+    }),
+    defineOp({
+      name: "tancommerceImportProductsCsv",
+      method: "POST",
+      access: "content.publish",
+      description:
+        "Import supported WooCommerce 11.3.2 simple product rows with SKU-only matching and atomic CMS writes.",
+      input: csvInput,
+      async run(input, context) {
+        const staff = await requireStaff(context, true);
+        const { commitDocument, getStorage } = await import("@tanstack/cms-core/server");
+        const storage = await getStorage();
+        requireAtomicStorage(storage);
+        return storage.transaction(async (transaction) => {
+          const checked = await checkImport(
+            input.csv,
+            input.defaultCurrency,
+            input.updateExisting,
+            transaction,
+          );
+          if (checked.errors.length > 0) {
+            return {
+              status: "invalid" as const,
+              imported: 0,
+              updated: 0,
+              skipped: 0,
+              errors: checked.errors,
+            };
+          }
+          const [categoryRows, tagRows, shippingRows] = await Promise.all([
+            readAll(transaction, productCategoryCollection.name),
+            readAll(transaction, productTagCollection.name),
+            readAll(transaction, shippingClassCollection.name),
+          ]);
+          const categoryMap = new Map<string, string>();
+          for (const row of categoryRows) {
+            const parent = typeof row.doc.parent === "string" ? row.doc.parent : undefined;
+            categoryMap.set(categoryKey(parent, termName(row)), row.id);
+          }
+          const tagMap = new Map(tagRows.map((row) => [termName(row).toLocaleLowerCase(), row.id]));
+          let imported = 0;
+          let updated = 0;
+          for (const row of checked.rows) {
+            if (checked.skipped.has(row.sku)) {
+              continue;
+            }
+            const existing = checked.matches.get(row.sku);
+            const categories = new Array<string>();
+            if (!existing || row.present.includes("Categories")) {
+              for (const path of row.categories ?? []) {
+                categories.push(await ensureCategoryPath(path, categoryMap, staff, context));
+              }
+            } else if (Array.isArray(existing.product.doc.categories)) {
+              categories.push(
+                ...existing.product.doc.categories.filter(
+                  (id): id is string => typeof id === "string",
+                ),
+              );
+            }
+            const tags = new Array<string>();
+            if (!existing || row.present.includes("Tags")) {
+              for (const name of row.tags ?? []) {
+                tags.push(await ensureTag(name, tagMap, staff, context));
+              }
+            } else if (Array.isArray(existing.product.doc.tags)) {
+              tags.push(
+                ...existing.product.doc.tags.filter((id): id is string => typeof id === "string"),
+              );
+            }
+            const classId = row.shippingClass
+              ? shippingClassId(row.shippingClass, shippingRows)
+              : undefined;
+            if (existing) {
+              const productDoc = mergeExistingProduct(
+                row,
+                existing.product,
+                categories,
+                tags,
+                classId,
+              );
+              const variantDoc = mergeExistingVariant(row, existing.variant, existing.product.id);
+              if (weightColumnPresent(row)) {
+                productDoc.weight = row.weight ?? "";
+                variantDoc.weight = "";
+              }
+              await commitDocument(productCollection.name, existing.product.id, productDoc, {
+                actor: staff.actor,
+                session: staff.session,
+                ctx: context.access,
+                expectedRevision: z.int().positive().parse(existing.product.doc._revision),
+                expectedPendingVersion: 0,
+                summary: `Updated product from CSV row ${row.row}.`,
+              });
+              await commitDocument(productVariantCollection.name, existing.variant.id, variantDoc, {
+                actor: staff.actor,
+                session: staff.session,
+                ctx: context.access,
+                expectedRevision: z.int().positive().parse(existing.variant.doc._revision),
+                expectedPendingVersion: 0,
+                summary: `Updated product variant from CSV row ${row.row}.`,
+              });
+              updated += 1;
+            } else {
+              const productId = `product-${crypto.randomUUID()}`;
+              const variantId = `product-variant-${crypto.randomUUID()}`;
+              const productDoc = newProduct(row, categories, tags, classId);
+              const variantDoc = newVariant(row, productId);
+              if (weightColumnPresent(row)) {
+                productDoc.weight = row.weight ?? "";
+              }
+              await commitDocument(productCollection.name, productId, productDoc, {
+                actor: staff.actor,
+                session: staff.session,
+                ctx: context.access,
+                expectedRevision: 0,
+                expectedPendingVersion: 0,
+                summary: `Imported product from CSV row ${row.row}.`,
+              });
+              await commitDocument(productVariantCollection.name, variantId, variantDoc, {
+                actor: staff.actor,
+                session: staff.session,
+                ctx: context.access,
+                expectedRevision: 0,
+                expectedPendingVersion: 0,
+                summary: `Imported product variant from CSV row ${row.row}.`,
+              });
+              imported += 1;
+            }
+          }
+          return {
+            status: "imported" as const,
+            imported,
+            updated,
+            skipped: checked.skipped.size,
+            errors: [],
+          };
+        });
+      },
+    }),
+  ];
+}
