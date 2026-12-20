@@ -1,4 +1,4 @@
-import { commitDocument } from "@tanstack/cms-core/server";
+import { commitDocument, getStorage } from "@tanstack/cms-core/server";
 import { expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { op, staff, viewer } from "./checkout-fixture.ts";
@@ -116,7 +116,7 @@ it("exports representable simple products and reports skipped or omitted product
   expect(result.omissions).toContainEqual(
     expect.objectContaining({ productId: "csv-mug", field: "Images" }),
   );
-  expect(result.limitations).toContainEqual(expect.stringContaining("does not import"));
+  expect(result.limitations).toContainEqual(expect.stringContaining("matches by SKU"));
 });
 
 it("requires staff content-read access for product CSV export", async () => {
@@ -124,4 +124,196 @@ it("requires staff content-read access for product CSV export", async () => {
     const response = await op("tancommerceExportProductsCsv", { token });
     expect(response.status, await response.clone().text()).not.toBe(200);
   }
+});
+
+it("previews, imports, skips duplicate SKUs by default, and updates a matching simple product by SKU", async () => {
+  const csv =
+    "ID,Type,SKU,Name,Published,Regular price,TanCommerce currency,Categories,Tags,Stock,In stock?,Backorders allowed?\n" +
+    "942,simple,IMPORT-1,Imported mug,1,24.50,USD,Cups,gift,5,1,notify\n";
+  const preview = await op("tancommercePreviewProductsCsvImport", {
+    token: staff,
+    method: "POST",
+    input: { csv },
+  });
+  expect(preview.status, await preview.clone().text()).toBe(200);
+  expect(await preview.json()).toMatchObject({
+    result: { status: "ready", count: 1, existing: 0, errors: [] },
+  });
+
+  const imported = await op("tancommerceImportProductsCsv", {
+    token: staff,
+    method: "POST",
+    input: { csv },
+  });
+  expect(imported.status, await imported.clone().text()).toBe(200);
+  expect(await imported.json()).toMatchObject({
+    result: { status: "imported", imported: 1, updated: 0, skipped: 0, errors: [] },
+  });
+
+  let storage = await getStorage();
+  let products = (await storage.queryDocuments({ collections: ["product"], publishedOnly: false }))
+    .items;
+  let variants = (
+    await storage.queryDocuments({ collections: ["product_variant"], publishedOnly: false })
+  ).items;
+  const product = products.find((row) => row.doc.title === "Imported mug");
+  const variant = variants.find((row) => row.doc.sku === "IMPORT-1");
+  expect(product?.doc).toMatchObject({
+    productType: "simple",
+    published: true,
+    categories: [expect.any(String)],
+  });
+  expect(variant?.doc).toMatchObject({
+    product: product?.id,
+    priceCents: 2450,
+    currency: "USD",
+    inventory: 5,
+    trackInventory: true,
+    backorders: "inherit",
+  });
+  expect(
+    (await storage.queryDocuments({ collections: ["product_category"], publishedOnly: false }))
+      .items,
+  ).toContainEqual(expect.objectContaining({ doc: expect.objectContaining({ name: "Cups" }) }));
+
+  const duplicate = await op("tancommerceImportProductsCsv", {
+    token: staff,
+    method: "POST",
+    input: { csv },
+  });
+  expect(await duplicate.json()).toMatchObject({
+    result: { status: "imported", imported: 0, updated: 0, skipped: 1, errors: [] },
+  });
+
+  const updateCsv =
+    "Type,SKU,Name,Published,Regular price,TanCommerce currency\n" +
+    "simple,IMPORT-1,Renamed mug,1,25.00,USD\n";
+  const updated = await op("tancommerceImportProductsCsv", {
+    token: staff,
+    method: "POST",
+    input: { csv: updateCsv, updateExisting: true },
+  });
+  expect(updated.status, await updated.clone().text()).toBe(200);
+  expect(await updated.json()).toMatchObject({
+    result: { status: "imported", imported: 0, updated: 1, skipped: 0, errors: [] },
+  });
+  storage = await getStorage();
+  products = (await storage.queryDocuments({ collections: ["product"], publishedOnly: false }))
+    .items;
+  variants = (
+    await storage.queryDocuments({ collections: ["product_variant"], publishedOnly: false })
+  ).items;
+  expect(products.find((row) => row.id === product?.id)?.doc).toMatchObject({
+    title: "Renamed mug",
+  });
+  expect(products.find((row) => row.id === product?.id)?.doc.categories).toEqual(
+    product?.doc.categories,
+  );
+  expect(variants.find((row) => row.id === variant?.id)?.doc).toMatchObject({
+    priceCents: 2500,
+    sku: "IMPORT-1",
+  });
+});
+
+it("rejects unsupported or unconfigured rows before writing any product", async () => {
+  const csv =
+    "Type,SKU,Name,Published,Regular price,TanCommerce currency,Categories,Shipping class\n" +
+    "simple,GOOD-ROW,Valid product,1,10.00,USD,Created category,\n" +
+    "simple,BAD-ROW,Unsupported product,1,10.00,USD,Other category,missing-class\n";
+  const response = await op("tancommerceImportProductsCsv", {
+    token: staff,
+    method: "POST",
+    input: { csv },
+  });
+  expect(response.status, await response.clone().text()).toBe(200);
+  expect(await response.json()).toMatchObject({
+    result: {
+      status: "invalid",
+      imported: 0,
+      updated: 0,
+      skipped: 0,
+      errors: [expect.objectContaining({ row: 3, field: "Shipping class" })],
+    },
+  });
+  const products = await (
+    await getStorage()
+  ).queryDocuments({
+    collections: ["product"],
+    publishedOnly: false,
+  });
+  expect(products.items.some((product) => product.doc.title === "Valid product")).toBe(false);
+  const categories = await (
+    await getStorage()
+  ).queryDocuments({
+    collections: ["product_category"],
+    publishedOnly: false,
+  });
+  expect(categories.items.some((category) => category.doc.name === "Created category")).toBe(false);
+});
+
+it("requires staff publish permission and rejects cross-origin preview requests", async () => {
+  const input = {
+    csv: "SKU,Name,Published,Regular price,TanCommerce currency\nMUG-1,Mug,1,1.00,USD",
+  };
+  for (const token of [undefined, viewer]) {
+    const response = await op("tancommercePreviewProductsCsvImport", {
+      token,
+      method: "POST",
+      input,
+    });
+    expect(response.status).not.toBe(200);
+  }
+  const crossOrigin = await op("tancommercePreviewProductsCsvImport", {
+    token: staff,
+    method: "POST",
+    input,
+    requestOrigin: "https://untrusted.example.test",
+  });
+  expect(crossOrigin.status).not.toBe(200);
+});
+
+it("does not convert or update an existing non-simple product from a matching SKU", async () => {
+  await commitDocument("product", "import-variable", {
+    title: "Existing variable product",
+    productType: "variable",
+    published: false,
+  });
+  await commitDocument("product_variant", "import-variable-variant", {
+    product: "import-variable",
+    sku: "VARIABLE-IMPORT-1",
+    currency: "USD",
+    priceCents: 3000,
+    inventory: 1,
+    isActive: true,
+    published: false,
+  });
+  const response = await op("tancommerceImportProductsCsv", {
+    token: staff,
+    method: "POST",
+    input: {
+      csv:
+        "Type,SKU,Name,Published,Regular price,TanCommerce currency\n" +
+        "simple,VARIABLE-IMPORT-1,Do not convert,1,10.00,USD",
+      updateExisting: true,
+    },
+  });
+  expect(await response.json()).toMatchObject({
+    result: {
+      status: "invalid",
+      errors: [
+        expect.objectContaining({ field: "SKU", message: expect.stringContaining("sole variant") }),
+      ],
+    },
+  });
+  const products = await (
+    await getStorage()
+  ).queryDocuments({
+    collections: ["product"],
+    publishedOnly: false,
+  });
+  expect(products.items.find((product) => product.id === "import-variable")?.doc).toMatchObject({
+    title: "Existing variable product",
+    productType: "variable",
+    published: false,
+  });
 });

@@ -88,7 +88,7 @@ it("downloads the supported CSV and displays skipped products and omitted fields
       omissions: [
         { productId: "mug", title: "Mug", field: "Images", reason: "Host media adapter." },
       ],
-      limitations: ["This slice does not import CSV files."],
+      limitations: ["Product import matches existing products by SKU."],
     }),
   );
   vi.stubGlobal("fetch", fetchMock);
@@ -96,11 +96,13 @@ it("downloads the supported CSV and displays skipped products and omitted fields
 
   fireEvent.click(screen.getByRole("button", { name: "Export supported products CSV" }));
   await waitFor(() =>
-    expect(screen.getByRole("status").textContent).toContain("Downloaded 1 supported product row."),
+    expect(screen.getByRole("status", { name: "Product export status" }).textContent).toContain(
+      "Downloaded 1 supported product row.",
+    ),
   );
   expect(screen.getByText(/Shirt \(variable\): No attributes\./)).toBeTruthy();
   expect(screen.getByText(/Mug, Images: Host media adapter\./)).toBeTruthy();
-  expect(screen.getByText("This slice does not import CSV files.")).toBeTruthy();
+  expect(screen.getByText("Product import matches existing products by SKU.")).toBeTruthy();
   const request = new URL(String(fetchMock.mock.calls[0]?.[0]));
   expect(request.pathname).toBe("/api/cms/v1/ops/tancommerceExportProductsCsv");
   expect(request.searchParams.get("input")).toBe("{}");
@@ -112,4 +114,64 @@ it("downloads the supported CSV and displays skipped products and omitted fields
   await renderProductCsv("viewer");
   expect(screen.queryByRole("button", { name: "Export supported products CSV" })).toBeNull();
   expect(screen.getByText("Product CSV export requires CMS staff read permission.")).toBeTruthy();
+  expect(
+    screen.getByText("Product CSV import requires CMS staff publish permission."),
+  ).toBeTruthy();
+});
+
+it("previews the selected file and imports the exact previewed bytes", async () => {
+  const requests: Array<{ url: URL; options: RequestInit | undefined }> = [];
+  const results: Array<unknown> = [
+    { status: "ready", count: 1, existing: 0, errors: [] },
+    { status: "imported", imported: 1, updated: 0, skipped: 0, errors: [] },
+  ];
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) => {
+    requests.push({ url: new URL(String(input)), options });
+    const result = results[requests.length - 1];
+    return { ok: true, json: async () => ({ result }) };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  await renderProductCsv();
+
+  const file = new File(
+    ["SKU,Name,Published,Regular price,TanCommerce currency\nMUG-1,Mug,1,1.00,USD"],
+    "products.csv",
+    {
+      type: "text/csv",
+    },
+  );
+  Object.defineProperty(file, "text", {
+    configurable: true,
+    value: async () =>
+      "SKU,Name,Published,Regular price,TanCommerce currency\nMUG-1,Mug,1,1.00,USD",
+  });
+  fireEvent.change(screen.getByLabelText("WooCommerce product CSV"), { target: { files: [file] } });
+  await waitFor(() =>
+    expect(screen.getByRole("status", { name: "Product import status" }).textContent).toContain(
+      "Preview it before importing.",
+    ),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Preview product CSV import" }));
+  await waitFor(() => expect(screen.getByText(/1 row validated\./)).toBeTruthy());
+  const previewRequest = requests[0];
+  expect(previewRequest?.url.pathname).toBe("/api/cms/v1/ops/tancommercePreviewProductsCsvImport");
+  expect(previewRequest?.options).toMatchObject({ method: "POST", cache: "no-store" });
+  expect(JSON.parse(String(previewRequest?.options?.body))).toMatchObject({
+    csv: "SKU,Name,Published,Regular price,TanCommerce currency\nMUG-1,Mug,1,1.00,USD",
+    updateExisting: false,
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "Import previewed products" }));
+  await waitFor(() =>
+    expect(screen.getByRole("status", { name: "Product import status" }).textContent).toContain(
+      "Imported 1, updated 0, and skipped 0",
+    ),
+  );
+  const importRequest = requests[1];
+  expect(importRequest?.url.pathname).toBe("/api/cms/v1/ops/tancommerceImportProductsCsv");
+  expect(JSON.parse(String(importRequest?.options?.body))).toMatchObject({
+    csv: "SKU,Name,Published,Regular price,TanCommerce currency\nMUG-1,Mug,1,1.00,USD",
+    updateExisting: false,
+  });
 });

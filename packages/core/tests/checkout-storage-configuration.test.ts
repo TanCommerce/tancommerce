@@ -98,11 +98,11 @@ it("fails closed when uniqueness readiness does not complete", async () => {
     await getStorage();
     vi.spyOn(storage, "ensureUniqueIndexes").mockImplementation(() => new Promise(() => {}));
     vi.useFakeTimers();
-    const checkoutStorageAssertion = expect(getCheckoutStorage()).rejects.toMatchObject({
+    const checkoutStorageRejection = getCheckoutStorage().catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(10_001);
+    await expect(checkoutStorageRejection).resolves.toMatchObject({
       message: expect.stringContaining("unique indexes"),
     });
-    await vi.advanceTimersByTimeAsync(10_001);
-    await checkoutStorageAssertion;
   } finally {
     vi.useRealTimers();
     vi.restoreAllMocks();

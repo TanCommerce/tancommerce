@@ -22,6 +22,48 @@ const exportResult = z.object({
   ),
   limitations: z.array(z.string()),
 });
+const importPreviewResult = z.object({
+  status: z.enum(["ready", "invalid"]),
+  count: z.number().int().nonnegative(),
+  existing: z.number().int().nonnegative(),
+  errors: z.array(
+    z.object({ row: z.number().int().positive(), field: z.string(), message: z.string() }),
+  ),
+});
+const importResultSchema = z.object({
+  status: z.enum(["imported", "invalid"]),
+  imported: z.number().int().nonnegative(),
+  updated: z.number().int().nonnegative(),
+  skipped: z.number().int().nonnegative(),
+  errors: z.array(
+    z.object({ row: z.number().int().positive(), field: z.string(), message: z.string() }),
+  ),
+});
+const fallbackCurrencies = ["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"] as const;
+const PRODUCT_CSV_IMPORT_MAX_BYTES = 1_048_576;
+type ProductCsvImportInput = {
+  csv: string;
+  defaultCurrency?: (typeof fallbackCurrencies)[number];
+  updateExisting: boolean;
+};
+
+function isFallbackCurrency(value: string): value is (typeof fallbackCurrencies)[number] {
+  return fallbackCurrencies.some((currency) => currency === value);
+}
+
+async function postImportOp<T>(name: string, input: ProductCsvImportInput, schema: z.ZodType<T>) {
+  const response = await fetch(new URL(`/api/cms/v1/ops/${name}`, window.location.origin), {
+    method: "POST",
+    headers: { accept: "application/json", "content-type": "application/json" },
+    body: JSON.stringify(input),
+    cache: "no-store",
+  });
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error("Product import was denied or unavailable.");
+  }
+  return z.object({ result: schema }).parse(body).result;
+}
 
 function downloadCsv(csv: string) {
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -43,12 +85,115 @@ function ProductCsv() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [result, setResult] = useState<z.infer<typeof exportResult>>();
+  const [csv, setCsv] = useState("");
+  const [fileName, setFileName] = useState("");
+  const [defaultCurrency, setDefaultCurrency] = useState<(typeof fallbackCurrencies)[number] | "">(
+    "",
+  );
+  const [updateExisting, setUpdateExisting] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
+  const [importMessage, setImportMessage] = useState("");
+  const [importPreview, setImportPreview] = useState<z.infer<typeof importPreviewResult>>();
+  const [importResult, setImportResult] = useState<z.infer<typeof importResultSchema>>();
   const isStaff =
     (session.isAdmin || session.role === "editor") &&
     !session.agent &&
     !session.scope?.apiKeyId &&
     !session.scope?.collections;
   const canRead = isStaff && hasPermission(session, "content.read");
+  const canPublish = isStaff && hasPermission(session, "content.publish");
+
+  function invalidateImportPreview() {
+    setImportPreview(undefined);
+    setImportResult(undefined);
+    setImportMessage("");
+  }
+
+  async function selectCsv(file: File | undefined) {
+    invalidateImportPreview();
+    setCsv("");
+    setFileName("");
+    if (!file) {
+      return;
+    }
+    if (file.size > PRODUCT_CSV_IMPORT_MAX_BYTES) {
+      setImportMessage("Choose a CSV no larger than 1 MiB.");
+      return;
+    }
+    try {
+      const contents = await file.text();
+      setCsv(contents);
+      setFileName(file.name);
+      setImportMessage(`Loaded ${file.name}. Preview it before importing.`);
+    } catch {
+      setImportMessage("The selected CSV file could not be read.");
+    }
+  }
+
+  async function previewImport() {
+    if (!csv) {
+      return;
+    }
+    setImportBusy(true);
+    setImportResult(undefined);
+    setImportMessage("Validating CSV without changing products.");
+    try {
+      const preview = await postImportOp(
+        "tancommercePreviewProductsCsvImport",
+        {
+          csv,
+          ...(defaultCurrency ? { defaultCurrency } : null),
+          updateExisting,
+        },
+        importPreviewResult,
+      );
+      setImportPreview(preview);
+      setImportMessage(
+        preview.status === "ready"
+          ? `Preview ready for ${preview.count} row${preview.count === 1 ? "" : "s"}. No products were changed.`
+          : `Found ${preview.errors.length} import issue${preview.errors.length === 1 ? "" : "s"}. No products were changed.`,
+      );
+    } catch {
+      setImportPreview(undefined);
+      setImportMessage(
+        "The CSV could not be validated. Check staff access and the store configuration.",
+      );
+    } finally {
+      setImportBusy(false);
+    }
+  }
+
+  async function importProducts() {
+    if (!csv || importPreview?.status !== "ready") {
+      return;
+    }
+    setImportBusy(true);
+    setImportResult(undefined);
+    setImportMessage("Importing product rows atomically.");
+    try {
+      const imported = await postImportOp(
+        "tancommerceImportProductsCsv",
+        {
+          csv,
+          ...(defaultCurrency ? { defaultCurrency } : null),
+          updateExisting,
+        },
+        importResultSchema,
+      );
+      setImportResult(imported);
+      setImportPreview(undefined);
+      setImportMessage(
+        imported.status === "imported"
+          ? `Imported ${imported.imported}, updated ${imported.updated}, and skipped ${imported.skipped} row${imported.imported + imported.updated + imported.skipped === 1 ? "" : "s"}.`
+          : `Import stopped with ${imported.errors.length} issue${imported.errors.length === 1 ? "" : "s"}. No product changes were committed.`,
+      );
+    } catch {
+      setImportPreview(undefined);
+      setImportMessage("The import could not be completed. No partial transaction was accepted.");
+    } finally {
+      setImportBusy(false);
+    }
+  }
 
   async function exportProducts() {
     setBusy(true);
@@ -103,6 +248,102 @@ function ProductCsv() {
       ) : (
         <p>Product CSV export requires CMS staff read permission.</p>
       )}
+      {canPublish ? (
+        <section aria-labelledby="product-csv-import-heading">
+          <h2 id="product-csv-import-heading">Import products</h2>
+          <p>
+            Preview validates the complete file before writing. Imports support simple products with
+            one SKU and use that SKU for matching. Existing SKUs are skipped unless updates are
+            enabled. Published rows become visible when committed.
+          </p>
+          <label htmlFor="product-csv-file">WooCommerce product CSV</label>
+          <input
+            id="product-csv-file"
+            type="file"
+            accept=".csv,text/csv"
+            disabled={importBusy}
+            onChange={(event) => void selectCsv(event.currentTarget.files?.[0])}
+          />
+          {fileName ? <p>Selected file: {fileName}</p> : null}
+          <label htmlFor="product-csv-currency">Fallback currency</label>
+          <select
+            id="product-csv-currency"
+            value={defaultCurrency}
+            disabled={importBusy}
+            onChange={(event) => {
+              invalidateImportPreview();
+              const currency = event.currentTarget.value;
+              setDefaultCurrency(isFallbackCurrency(currency) ? currency : "");
+            }}
+          >
+            <option value="">Select only if the CSV has no TanCommerce currency column</option>
+            {fallbackCurrencies.map((currency) => (
+              <option key={currency} value={currency}>
+                {currency}
+              </option>
+            ))}
+          </select>
+          <label>
+            <input
+              type="checkbox"
+              checked={updateExisting}
+              disabled={importBusy}
+              onChange={(event) => {
+                invalidateImportPreview();
+                setUpdateExisting(event.currentTarget.checked);
+              }}
+            />
+            Update an existing simple product when its SKU matches
+          </label>
+          <div>
+            <button
+              type="button"
+              disabled={importBusy || !csv}
+              onClick={() => void previewImport()}
+            >
+              {importBusy ? "Working…" : "Preview product CSV import"}
+            </button>
+            <button
+              type="button"
+              disabled={importBusy || !csv || importPreview?.status !== "ready"}
+              onClick={() => void importProducts()}
+            >
+              Import previewed products
+            </button>
+          </div>
+          {importPreview?.status === "ready" ? (
+            <p>
+              {importPreview.count} row{importPreview.count === 1 ? "" : "s"} validated.
+              {importPreview.existing > 0
+                ? ` ${importPreview.existing} existing SKU match${importPreview.existing === 1 ? "" : "es"} will ${updateExisting ? "be updated" : "be skipped"}.`
+                : ""}
+            </p>
+          ) : null}
+          {importPreview?.errors.length ? (
+            <ul aria-label="Product CSV import issues">
+              {importPreview.errors.map((item, index) => (
+                <li key={`${item.row}-${item.field}-${index}`}>
+                  Row {item.row}, {item.field}: {item.message}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {importResult?.errors.length ? (
+            <ul aria-label="Product CSV import errors">
+              {importResult.errors.map((item, index) => (
+                <li key={`${item.row}-${item.field}-${index}`}>
+                  Row {item.row}, {item.field}: {item.message}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <p role="status" aria-label="Product import status" aria-live="polite">
+            {importMessage}
+          </p>
+        </section>
+      ) : (
+        <p>Product CSV import requires CMS staff publish permission.</p>
+      )}
       {result ? (
         <>
           {result.unsupported.length > 0 ? (
@@ -139,7 +380,7 @@ function ProductCsv() {
           </section>
         </>
       ) : null}
-      <p role="status" aria-live="polite">
+      <p role="status" aria-label="Product export status" aria-live="polite">
         {message}
       </p>
     </div>

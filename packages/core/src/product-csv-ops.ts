@@ -432,7 +432,7 @@ export function productCsvOps() {
             unsupported,
             omissions,
             limitations: [
-              "This slice exports simple products only and does not import CSV files.",
+              "Product CSV import supports simple products only, matches by SKU, and ignores store-local WooCommerce ID values.",
               "Variable, grouped, subscription, digital, bundle, and external products are reported as unsupported.",
               "Product and variation attributes, dimensions, GTIN, custom fields, and host-resolved media URLs are not available in TanCommerce core CSV output.",
               "The TanCommerce currency column preserves per-variant currencies and is ignored by WooCommerce core.",
