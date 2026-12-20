@@ -1,0 +1,427 @@
+import { CmsError } from "@tanstack/cms-core";
+import { z } from "zod";
+import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
+
+const idSchema = z.string().trim().min(1).max(256);
+const amountSchema = z.int().nonnegative().safe();
+const lineDiscountSchema = z.strictObject({ variantId: idSchema, amount: amountSchema });
+const couponSchema = z.object({
+  discount: amountSchema,
+  lineDiscounts: z.array(lineDiscountSchema).max(500).optional(),
+});
+const taxEntrySchema = z.strictObject({
+  rateId: z.union([idSchema, z.int().positive().safe()]),
+  amount: amountSchema,
+});
+const taxLineSchema = z.object({
+  variantId: idSchema,
+  amount: amountSchema,
+  netAmount: amountSchema,
+  baseTaxAmount: amountSchema.optional(),
+  taxes: z.array(taxEntrySchema).max(100),
+  taxAmount: amountSchema,
+  grossAmount: amountSchema,
+});
+const pricingSnapshotSchema = z.object({
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  adjustments: z
+    .object({
+      discount: amountSchema.optional(),
+      tax: amountSchema.optional(),
+      taxBreakdown: z
+        .object({
+          priceBasis: z.enum(["exclusive", "inclusive"]).optional(),
+          lines: z.array(taxLineSchema).max(500),
+        })
+        .optional(),
+    })
+    .optional(),
+  coupon: couponSchema.optional(),
+  coupons: z.array(couponSchema).max(100).optional(),
+});
+const orderItemSchema = z
+  .object({
+    variantId: idSchema,
+    quantity: z.int().positive().safe(),
+    backorderedQuantity: z.int().positive().safe().optional(),
+    unitAmount: amountSchema,
+  })
+  .refine(
+    (item) => item.backorderedQuantity === undefined || item.backorderedQuantity <= item.quantity,
+  );
+const emptyObjectSchema = z.strictObject({});
+
+export type ProductSalesReportOrder = {
+  orderId: string;
+  placedAt: string;
+  status: string;
+  paymentStatus: string;
+  currency: string;
+  refundedAmount: number;
+  marketplaceRefundedAmount?: unknown;
+  items: ReadonlyArray<unknown>;
+  pricingSnapshot: unknown;
+  refundLedger: unknown;
+};
+
+type ProductSalesLine = {
+  variantId: string;
+  currency: string;
+  itemsSold: number;
+  netSales: number;
+  orders: number;
+};
+
+type SalesAccumulator = {
+  itemsSold: bigint;
+  netSales: bigint;
+  orderIds: Set<string>;
+};
+
+function localDate(placedAt: string, timeZone: string) {
+  const date = new Date(placedAt);
+  if (!Number.isFinite(date.getTime())) {
+    throw new CmsError("Order placement time is unavailable for reporting.", "CONFLICT");
+  }
+  let parts: Array<Intl.DateTimeFormatPart>;
+  try {
+    parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(date);
+  } catch {
+    throw new CmsError("The store time zone is unavailable for reporting.", "CONFLICT");
+  }
+  const values = new Map(parts.map(({ type, value }) => [type, value]));
+  const year = values.get("year");
+  const month = values.get("month");
+  const day = values.get("day");
+  if (!year || !month || !day) {
+    throw new CmsError("Order placement time is unavailable for reporting.", "CONFLICT");
+  }
+  return `${year}-${month}-${day}`;
+}
+
+function reportableOrder(order: ProductSalesReportOrder) {
+  return (
+    ["processing", "paid", "fulfilled", "partially_refunded", "refunded"].includes(order.status) &&
+    ["paid", "no_payment_required", "partially_refunded", "refunded"].includes(order.paymentStatus)
+  );
+}
+
+function addAmount(target: bigint, amount: number) {
+  const total = target + BigInt(amount);
+  if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new CmsError("Product sales report totals exceed supported bounds.", "CONFLICT");
+  }
+  return total;
+}
+
+function snapshotForOrder(order: ProductSalesReportOrder) {
+  const snapshot = pricingSnapshotSchema.safeParse(order.pricingSnapshot);
+  const items = z.array(orderItemSchema).max(500).safeParse(order.items);
+  if (!snapshot.success || !items.success) {
+    return null;
+  }
+  if (snapshot.data.currency !== order.currency) {
+    throw new CmsError("Product sales report currency does not match the saved order.", "CONFLICT");
+  }
+
+  const uniqueItems = new Map(items.data.map((item) => [item.variantId, item]));
+  if (uniqueItems.size !== items.data.length) {
+    throw new CmsError("Product sales order items are duplicated.", "CONFLICT");
+  }
+
+  const coupons = snapshot.data.coupons ?? (snapshot.data.coupon ? [snapshot.data.coupon] : []);
+  const lineDiscounts = new Map<string, bigint>();
+  let couponTotal = 0n;
+  let hasLineAllocations = coupons.length > 0;
+  for (const coupon of coupons) {
+    const couponVariants = new Set<string>();
+    couponTotal += BigInt(coupon.discount);
+    if (!coupon.lineDiscounts) {
+      hasLineAllocations = false;
+      continue;
+    }
+    for (const line of coupon.lineDiscounts) {
+      if (!uniqueItems.has(line.variantId) || couponVariants.has(line.variantId)) {
+        throw new CmsError("Product sales coupon allocation is inconsistent.", "CONFLICT");
+      }
+      couponVariants.add(line.variantId);
+      lineDiscounts.set(
+        line.variantId,
+        (lineDiscounts.get(line.variantId) ?? 0n) + BigInt(line.amount),
+      );
+    }
+  }
+  const configuredDiscount = BigInt(snapshot.data.adjustments?.discount ?? 0);
+  if (couponTotal !== configuredDiscount) {
+    throw new CmsError("Product sales coupon total is inconsistent.", "CONFLICT");
+  }
+  if (
+    hasLineAllocations &&
+    [...lineDiscounts.values()].reduce((total, value) => total + value, 0n) !== couponTotal
+  ) {
+    throw new CmsError("Product sales coupon allocation is incomplete.", "CONFLICT");
+  }
+  if (configuredDiscount > 0n && !hasLineAllocations) {
+    return null;
+  }
+
+  const taxLines = snapshot.data.adjustments?.taxBreakdown?.lines;
+  if (!taxLines && (snapshot.data.adjustments?.tax ?? 0) > 0) {
+    return null;
+  }
+  const taxAmounts = new Map<string, number>();
+  const taxLineAmounts = new Map<string, number>();
+  const grossAmounts = new Map<string, number>();
+  if (taxLines) {
+    for (const line of taxLines) {
+      if (!uniqueItems.has(line.variantId) || taxAmounts.has(line.variantId)) {
+        throw new CmsError("Product sales tax allocation is inconsistent.", "CONFLICT");
+      }
+      const taxTotal = line.taxes.reduce((total, tax) => total + BigInt(tax.amount), 0n);
+      const validInclusiveAmount =
+        line.baseTaxAmount === undefined
+          ? line.amount === line.grossAmount
+          : line.baseTaxAmount <= line.amount &&
+            BigInt(line.amount) - BigInt(line.baseTaxAmount) === BigInt(line.netAmount);
+      const validAmount =
+        line.amount === line.netAmount ||
+        (snapshot.data.adjustments?.taxBreakdown?.priceBasis === "inclusive" &&
+          validInclusiveAmount);
+      if (
+        !validAmount ||
+        taxTotal !== BigInt(line.taxAmount) ||
+        BigInt(line.netAmount) + BigInt(line.taxAmount) !== BigInt(line.grossAmount)
+      ) {
+        throw new CmsError("Product sales tax allocation is inconsistent.", "CONFLICT");
+      }
+      taxAmounts.set(line.variantId, line.netAmount);
+      taxLineAmounts.set(line.variantId, line.amount);
+      grossAmounts.set(line.variantId, line.grossAmount);
+    }
+    if (taxAmounts.size !== uniqueItems.size) {
+      return null;
+    }
+  }
+
+  const netByVariant = new Map<
+    string,
+    { quantity: number; netSales: bigint; grossSales: bigint }
+  >();
+  for (const item of items.data) {
+    const subtotal = BigInt(item.unitAmount) * BigInt(item.quantity);
+    if (subtotal > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new CmsError("Product sales line totals exceed supported bounds.", "CONFLICT");
+    }
+    const expectedLineAmount = subtotal - (lineDiscounts.get(item.variantId) ?? 0n);
+    if (expectedLineAmount < 0n) {
+      throw new CmsError("Product sales coupon exceeds its item subtotal.", "CONFLICT");
+    }
+    const taxLineAmount = taxLineAmounts.get(item.variantId);
+    if (taxLineAmount !== undefined && BigInt(taxLineAmount) !== expectedLineAmount) {
+      throw new CmsError("Product sales tax snapshot does not match item discounts.", "CONFLICT");
+    }
+    netByVariant.set(item.variantId, {
+      quantity: item.quantity,
+      netSales: BigInt(taxAmounts.get(item.variantId) ?? Number(expectedLineAmount)),
+      grossSales: BigInt(grossAmounts.get(item.variantId) ?? Number(expectedLineAmount)),
+    });
+  }
+  return netByVariant;
+}
+
+/** Aggregate saved order product lines without mixing currencies or guessing refund allocation. */
+export function buildProductSalesReport(input: {
+  orders: ReadonlyArray<ProductSalesReportOrder>;
+  startDate: string;
+  endDate: string;
+  timeZone: string;
+}) {
+  if (input.startDate > input.endDate) {
+    throw new CmsError(
+      "The product report start date must be on or before its end date.",
+      "BAD_REQUEST",
+    );
+  }
+  const totals = new Map<string, SalesAccumulator>();
+  let ordersIncluded = 0;
+  let ordersMissingSalesSnapshot = 0;
+  let ordersMissingRefundAllocation = 0;
+
+  for (const order of input.orders) {
+    if (!reportableOrder(order)) {
+      continue;
+    }
+    const date = localDate(order.placedAt, input.timeZone);
+    if (date < input.startDate || date > input.endDate) {
+      throw new CmsError("Authorized product report discovery is unavailable.", "INTERNAL");
+    }
+    if (!/^[A-Z]{3}$/.test(order.currency)) {
+      throw new CmsError("Product sales order currency is invalid.", "CONFLICT");
+    }
+    const source = snapshotForOrder(order);
+    if (!source) {
+      ordersMissingSalesSnapshot += 1;
+      continue;
+    }
+
+    const marketplaceRefund = order.marketplaceRefundedAmount ?? 0;
+    if (
+      typeof marketplaceRefund !== "number" ||
+      !Number.isSafeInteger(marketplaceRefund) ||
+      marketplaceRefund < 0
+    ) {
+      throw new CmsError(
+        "Marketplace refund totals are invalid for product reporting.",
+        "CONFLICT",
+      );
+    }
+    if (marketplaceRefund > 0) {
+      ordersMissingRefundAllocation += 1;
+      continue;
+    }
+
+    if (!Number.isSafeInteger(order.refundedAmount) || order.refundedAmount < 0) {
+      throw new CmsError("Product sales refund total is invalid.", "CONFLICT");
+    }
+    const emptyLedger =
+      order.refundLedger === undefined ||
+      order.refundLedger === null ||
+      emptyObjectSchema.safeParse(order.refundLedger).success;
+    if (emptyLedger && order.refundedAmount > 0) {
+      ordersMissingRefundAllocation += 1;
+      continue;
+    }
+    const ledger = orderRefundLedgerSchema.safeParse(
+      emptyLedger ? { orderId: order.orderId, entries: [] } : order.refundLedger,
+    );
+    if (!ledger.success || ledger.data.orderId !== order.orderId) {
+      throw new CmsError("Product sales refund history is malformed.", "CONFLICT");
+    }
+    const recordedRefunds = ledger.data.entries.filter((entry) => entry.status === "recorded");
+    const pendingRefunds = ledger.data.entries.some(
+      (entry) => entry.status === "provider_pending" || entry.status === "provider_unknown",
+    );
+    const recordedRefundAmount = recordedRefunds.reduce(
+      (total, entry) => total + BigInt(entry.amount),
+      0n,
+    );
+    if (recordedRefundAmount !== BigInt(order.refundedAmount)) {
+      throw new CmsError("Product sales refund totals do not match the order.", "CONFLICT");
+    }
+    if (recordedRefunds.some((entry) => entry.currency !== order.currency)) {
+      throw new CmsError("Product sales refund currency does not match the order.", "CONFLICT");
+    }
+    if (pendingRefunds || recordedRefunds.some((entry) => !entry.components)) {
+      ordersMissingRefundAllocation += 1;
+      continue;
+    }
+
+    const remaining = new Map(
+      [...source].map(([variantId, line]) => [
+        variantId,
+        { quantity: line.quantity, netSales: line.netSales, grossSales: line.grossSales },
+      ]),
+    );
+    for (const refund of recordedRefunds) {
+      for (const item of refund.components?.items ?? []) {
+        const line = remaining.get(item.variantId);
+        if (
+          !line ||
+          item.quantity > line.quantity ||
+          item.taxAmount > item.amount ||
+          BigInt(item.amount) > line.grossSales
+        ) {
+          throw new CmsError(
+            "Product sales refund quantity exceeds the order snapshot.",
+            "CONFLICT",
+          );
+        }
+        const netRefund = BigInt(item.amount - item.taxAmount);
+        if (netRefund > line.netSales) {
+          throw new CmsError("Product sales refund exceeds the item net sales.", "CONFLICT");
+        }
+        remaining.set(item.variantId, {
+          quantity: line.quantity - item.quantity,
+          netSales: line.netSales - netRefund,
+          grossSales: line.grossSales - BigInt(item.amount),
+        });
+      }
+    }
+
+    ordersIncluded += 1;
+    for (const [variantId, line] of remaining) {
+      if (line.quantity === 0 && line.netSales === 0n) {
+        continue;
+      }
+      const key = `${variantId}\u0000${order.currency}`;
+      const aggregate = totals.get(key) ?? {
+        itemsSold: 0n,
+        netSales: 0n,
+        orderIds: new Set<string>(),
+      };
+      aggregate.itemsSold = addAmount(aggregate.itemsSold, line.quantity);
+      aggregate.netSales = addAmount(aggregate.netSales, Number(line.netSales));
+      aggregate.orderIds.add(order.orderId);
+      totals.set(key, aggregate);
+    }
+  }
+
+  const items: Array<ProductSalesLine> = [...totals.entries()]
+    .map(([key, value]) => {
+      const [variantId, currency] = key.split("\u0000");
+      return {
+        variantId,
+        currency,
+        itemsSold: Number(value.itemsSold),
+        netSales: Number(value.netSales),
+        orders: value.orderIds.size,
+      };
+    })
+    .sort(
+      (left, right) =>
+        left.variantId.localeCompare(right.variantId) ||
+        left.currency.localeCompare(right.currency),
+    );
+  const currencyTotals = new Map<string, { itemsSold: bigint; netSales: bigint }>();
+  for (const item of items) {
+    const total = currencyTotals.get(item.currency) ?? {
+      itemsSold: 0n,
+      netSales: 0n,
+    };
+    total.itemsSold = addAmount(total.itemsSold, item.itemsSold);
+    total.netSales = addAmount(total.netSales, item.netSales);
+    currencyTotals.set(item.currency, total);
+  }
+  return {
+    startDate: input.startDate,
+    endDate: input.endDate,
+    timeZone: input.timeZone,
+    dateBasis: "order_placement" as const,
+    refundAttribution: "original_order_placement" as const,
+    ordersIncluded,
+    ordersMissingSalesSnapshot,
+    ordersMissingRefundAllocation,
+    complete: ordersMissingSalesSnapshot === 0 && ordersMissingRefundAllocation === 0,
+    totalsByCurrency: [...currencyTotals.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([currency, total]) => ({
+        currency,
+        itemsSold: Number(total.itemsSold),
+        netSales: Number(total.netSales),
+        orders: [...totals.entries()]
+          .filter(([key]) => key.endsWith(`\u0000${currency}`))
+          .reduce((ids, [, value]) => {
+            for (const orderId of value.orderIds) {
+              ids.add(orderId);
+            }
+            return ids;
+          }, new Set<string>()).size,
+      })),
+    items,
+  };
+}
