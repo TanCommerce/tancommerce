@@ -357,15 +357,15 @@ it("reserves and reuses the same selected components when Stripe refund outcome 
   const input = {
     orderId: id,
     requestId,
-    amount: 4600,
-    components: { items: [{ variantId: "mug-blue" }], shipping: false, fees: [] },
+    amount: 2300,
+    components: { items: [{ variantId: "mug-blue", quantity: 1 }], shipping: false, fees: [] },
     restock: true,
   };
 
   await expect(refund.run(input, staff)).resolves.toMatchObject({
     status: "unknown",
     refundedAmount: 0,
-    remainingAmount: 0,
+    remainingAmount: 2300,
     paymentStatus: "paid",
   });
   expect(await getAs(context, { collection: "product_variant", id: "mug-blue" })).toMatchObject({
@@ -377,8 +377,8 @@ it("reserves and reuses the same selected components when Stripe refund outcome 
         entries: [
           {
             status: "provider_unknown",
-            amount: 4600,
-            components: { items: [{ variantId: "mug-blue", quantity: 2, amount: 4600 }] },
+            amount: 2300,
+            components: { items: [{ variantId: "mug-blue", quantity: 1, amount: 2300 }] },
           },
         ],
       },
@@ -393,7 +393,7 @@ it("reserves and reuses the same selected components when Stripe refund outcome 
     object: "refund",
     charge: identity.chargeId,
     payment_intent: identity.paymentIntentId,
-    amount: 4600,
+    amount: 2300,
     currency: "usd",
     status: "succeeded",
     metadata: { tancommerceRefundRequest: refundKey(id) },
@@ -401,15 +401,15 @@ it("reserves and reuses the same selected components when Stripe refund outcome 
   await expect(refund.run(input, staff)).resolves.toMatchObject({
     status: "recorded",
     duplicate: true,
-    amount: 4600,
-    refundedAmount: 4600,
-    remainingAmount: 0,
-    paymentStatus: "refunded",
+    amount: 2300,
+    refundedAmount: 2300,
+    remainingAmount: 2300,
+    paymentStatus: "partially_refunded",
     restockStatus: "completed",
     restocked: true,
   });
   expect(await getAs(context, { collection: "product_variant", id: "mug-blue" })).toMatchObject({
-    doc: { inventory: 5 },
+    doc: { inventory: 4 },
   });
   await expect(refund.run(input, staff)).resolves.toMatchObject({
     status: "recorded",
@@ -418,7 +418,7 @@ it("reserves and reuses the same selected components when Stripe refund outcome 
     restocked: true,
   });
   expect(await getAs(context, { collection: "product_variant", id: "mug-blue" })).toMatchObject({
-    doc: { inventory: 5 },
+    doc: { inventory: 4 },
   });
   expect(
     stripe.calls.filter(({ path, method }) => path === "/v1/refunds" && method === "POST"),

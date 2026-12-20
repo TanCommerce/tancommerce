@@ -82,7 +82,15 @@ export type StoreOrderDetail = StoreOrderSummary & {
   items: Array<z.infer<typeof orderLineSchema>>;
   refundComponents?: {
     required: boolean;
-    items: Array<{ variantId: string; quantity: number; amount: number; taxAmount: number }>;
+    items: Array<{
+      variantId: string;
+      quantity: number;
+      amount: number;
+      taxAmount: number;
+      sourceQuantity: number;
+      sourceAmount: number;
+      closeRoundingResidue: boolean;
+    }>;
     shipping?: { amount: number; taxAmount: number };
     fees: Array<{ id: string; name: string; amount: number; taxAmount: number }>;
   };

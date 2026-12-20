@@ -27,9 +27,14 @@ The admin screen does not duplicate payment processing: Stripe refunds call the 
   If browser storage cannot preserve the retry key, the screen sends no refund request.
 - Confirmed offline orders require an external reference and record a merchant observation only.
   The screen says that this action does not move money.
+- Itemized product refunds may select a positive integer quantity up to the remaining units. The
+  server derives the partial gross and saved tax buckets from the checkout snapshot; client amount
+  and tax fields are not accepted. The starter amount is an estimate for staff and is not
+  authoritative.
 - Itemized refunds may request a stock restoration step. TanCommerce restores only selected item
-  quantities that the checkout attempt records as inventory reductions. A refund remains recorded
-  if inventory restoration fails; the same request can retry that step without duplicating stock.
+  quantities that the checkout attempt records as inventory reductions. A partial quantity refund
+  restores only its selected quantity. A refund remains recorded if inventory restoration fails;
+  the same request can retry that step without duplicating stock.
 - Marketplace and unsupported orders never invoke either single-store refund operation. A fully
   refunded order can reconcile an earlier pending request, while a new refund is disabled when the
   confirmed total equals the stored order amount.
@@ -58,24 +63,31 @@ The admin screen does not duplicate payment processing: Stripe refunds call the 
     confirmed success restores only checkout-reduced inventory once. A missing or invalid variant
     leaves the refund recorded with restock marked failed, and retrying the same request after
     fixing the variant completes the restock once.
+11. Staff selects one of two remaining units. The server records the saved per-unit gross and saved
+    tax share, then a confirmed Stripe refund restores at most one checkout-reduced unit. An
+    over-quantity selection or malformed saved component snapshot records no refund and changes no
+    inventory.
 
 ## Evidence state
 
-| Stage                  | State                             | Evidence                                                                                                                                                                                                               |
-| ---------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Specified              | Passed for this bounded increment | This document plus the existing core and offline refund contracts                                                                                                                                                      |
-| Implemented            | Completed in this worktree        | Order detail method classification, starter option wiring, host authorization, CMS Orders UI, and session-scoped retry retention                                                                                       |
-| Locally verified       | Passed on 2026-12-20              | Full readiness: 896 core tests passed, 24 skipped; 218 starter passed, 1 skipped; create 14, Paystack 60, Flutterwave 56 passed. `vp check`, hygiene, publint, declaration scan, and docs typecheck/test/build passed. |
-| Provider/host verified | Not established                   | UI tests use mocked operation responses; no representative host, Stripe account, or offline refund was exercised                                                                                                       |
-| Released               | Not established                   | No package publication or clean-install verification is part of this increment                                                                                                                                         |
+| Stage                  | State                                       | Evidence                                                                                                                                                                                                                                                                                                        |
+| ---------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Specified              | Defined for this bounded increment          | This document and the partial line quantity comparison                                                                                                                                                                                                                                                          |
+| Implemented            | In this worktree; awaiting review and merge | Existing order-detail and retry flow plus integer quantity selection                                                                                                                                                                                                                                            |
+| Locally verified       | Focused refund tests passed                 | Core refund component, administration and Stripe suites; starter Orders screen suite. Workspace build, `vp check`, hygiene, publint and declaration scan pass. A combined recursive test run hit one checkout-screen timeout under load; the same test passed alone and the full starter suite passed serially. |
+| Provider/host verified | Not established                             | Tests use mocked operation responses; no representative host, Stripe account, or offline refund was exercised                                                                                                                                                                                                   |
+| Released               | Not established                             | No package publication or clean-install verification                                                                                                                                                                                                                                                            |
 
 ## Remaining gaps and exclusions
 
-This is not WooCommerce refund parity. It does not support custom partial line-item quantities,
-dedicated refund search/reporting, disputes, asynchronous webhooks, scheduled reconciliation, Stripe
-Connect or other marketplace refund flows, or customer notifications about refunds. Session recovery is scoped to the same browser tab and staff identity;
-hosts still need a supported operations process for unresolved reservations when that session is
-lost. Provider, host, release, and parity gates remain open.
+This is not WooCommerce refund parity. It does not support fractional returned quantities or
+arbitrary custom monetary allocations within a line, dedicated refund search/reporting, disputes,
+asynchronous webhooks, scheduled reconciliation, Stripe Connect or other marketplace refund flows,
+or customer notifications about refunds. Session recovery is scoped to the same browser tab and
+staff identity; hosts still need a supported operations process for unresolved reservations when
+that session is lost. Provider, host, release, and parity gates remain open. See [M05 partial line
+quantity refunds](m05-partial-line-quantity-refunds.md) for the source comparison and focused
+acceptance evidence.
 
 ## References
 

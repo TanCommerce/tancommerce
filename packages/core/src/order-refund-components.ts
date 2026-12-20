@@ -59,7 +59,14 @@ export const orderRefundComponentsSchema = z
 
 export const orderRefundComponentSelectionSchema = z
   .strictObject({
-    items: z.array(z.strictObject({ variantId: idSchema })).max(500),
+    items: z
+      .array(
+        z.strictObject({
+          variantId: idSchema,
+          quantity: z.int().positive().safe().optional(),
+        }),
+      )
+      .max(500),
     shipping: z.boolean(),
     fees: z.array(idSchema).max(100),
   })
@@ -104,6 +111,10 @@ type AccumulatedComponent = {
   amount: number;
   taxAmount: number;
   taxes: Map<string, number>;
+};
+type ItemRefundHistory = AccumulatedComponent & {
+  quantity: number;
+  entries: Array<{ quantity: number; amount: number }>;
 };
 
 const selectedOrderItemSchema = z.object({
@@ -176,6 +187,22 @@ function activeEntries(entries: ReadonlyArray<RefundEntry>) {
 function sum(values: ReadonlyArray<number>) {
   const total = values.reduce((current, value) => current + BigInt(value), 0n);
   return total <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(total) : null;
+}
+
+function roundRatio(amount: number, numerator: number, denominator: number) {
+  if (
+    !Number.isSafeInteger(amount) ||
+    amount < 0 ||
+    !Number.isSafeInteger(numerator) ||
+    numerator < 0 ||
+    !Number.isSafeInteger(denominator) ||
+    denominator <= 0
+  ) {
+    return null;
+  }
+  const divisor = BigInt(denominator);
+  const rounded = (BigInt(amount) * BigInt(numerator) * 2n + divisor) / (divisor * 2n);
+  return rounded <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(rounded) : null;
 }
 
 function readTaxEntries(value: ReadonlyArray<z.infer<typeof taxEntrySchema>>) {
@@ -422,7 +449,7 @@ function activeComponents(entries: ReadonlyArray<RefundEntry>) {
 
 function remainingSource(source: SourceRefundComponents, entries: ReadonlyArray<RefundEntry>) {
   const allocated = activeComponents(entries);
-  const itemRefunds = new Map<string, AccumulatedComponent & { quantity: number }>();
+  const itemRefunds = new Map<string, ItemRefundHistory>();
   const feeRefunds = new Map<string, AccumulatedComponent>();
   let shippingRefund: AccumulatedComponent | undefined;
   for (const components of allocated) {
@@ -432,8 +459,10 @@ function remainingSource(source: SourceRefundComponents, entries: ReadonlyArray<
         amount: 0,
         taxAmount: 0,
         taxes: new Map<string, number>(),
+        entries: [],
       };
       previous.quantity += item.quantity;
+      previous.entries.push({ quantity: item.quantity, amount: item.amount });
       accumulateRefundComponent(previous, item);
       itemRefunds.set(item.variantId, previous);
     }
@@ -535,11 +564,22 @@ function remainingSource(source: SourceRefundComponents, entries: ReadonlyArray<
     items: remainingItems,
     ...(remainingShipping && remainingShipping.amount > 0 ? { shipping: remainingShipping } : null),
     fees: remainingFees,
+    itemRefunds,
   };
 }
 
 function activeUnallocatedEntries(entries: ReadonlyArray<RefundEntry>) {
   return activeEntries(entries).some((entry) => !entry.components);
+}
+
+function itemHistoryMatchesQuantityPricing(sourceItem: SourceItem, history?: ItemRefundHistory) {
+  return (
+    !history ||
+    history.entries.every(({ quantity, amount }) => {
+      const expectedAmount = roundRatio(sourceItem.amount, quantity, sourceItem.quantity);
+      return quantity > 0 && expectedAmount === amount;
+    })
+  );
 }
 
 export function readOrderRefundComponentOptions(input: {
@@ -560,12 +600,27 @@ export function readOrderRefundComponentOptions(input: {
     const remaining = remainingSource(source, input.entries);
     return {
       required: activeComponents(input.entries).length > 0,
-      items: remaining.items.map(({ variantId, quantity, amount, taxAmount }) => ({
-        variantId,
-        quantity,
-        amount,
-        taxAmount,
-      })),
+      items: remaining.items.map(({ variantId, quantity, amount, taxAmount }) => {
+        const original = source.items.find((item) => item.variantId === variantId);
+        if (!original) {
+          throw new CmsError(
+            "Refund component details are unavailable for this order.",
+            "CONFLICT",
+          );
+        }
+        return {
+          variantId,
+          quantity,
+          amount,
+          taxAmount,
+          sourceQuantity: original.quantity,
+          sourceAmount: original.amount,
+          closeRoundingResidue: itemHistoryMatchesQuantityPricing(
+            original,
+            remaining.itemRefunds.get(variantId),
+          ),
+        };
+      }),
       ...(remaining.shipping
         ? {
             shipping: {
@@ -609,17 +664,60 @@ export function resolveOrderRefundComponents(input: {
   const remaining = remainingSource(source, input.entries);
   const remainingItems = new Map(remaining.items.map((item) => [item.variantId, item]));
   const remainingFees = new Map(remaining.fees.map((fee) => [fee.id, fee]));
-  const items = selection.items.map(({ variantId }) => {
+  const items = selection.items.map(({ variantId, quantity: selectedQuantity }) => {
     const item = remainingItems.get(variantId);
     if (!item) {
       throw new CmsError("A selected order item is no longer refundable.", "CONFLICT");
     }
+    const sourceItem = source.items.find((candidate) => candidate.variantId === variantId);
+    if (!sourceItem) {
+      throw new CmsError("A selected order item is unavailable in the order snapshot.", "CONFLICT");
+    }
+    const quantity = selectedQuantity ?? item.quantity;
+    if (quantity > item.quantity) {
+      throw new CmsError(
+        "Selected item quantity exceeds its remaining refundable quantity.",
+        "CONFLICT",
+      );
+    }
+    const computedAmount = roundRatio(sourceItem.amount, quantity, sourceItem.quantity);
+    if (computedAmount === null) {
+      throw new CmsError("Selected item refund amount exceeds supported bounds.", "CONFLICT");
+    }
+    const history = remaining.itemRefunds.get(variantId);
+    const historyMatchesQuantities = itemHistoryMatchesQuantityPricing(sourceItem, history);
+    let amount = Math.min(computedAmount, item.amount);
+    if (quantity === item.quantity && computedAmount < item.amount && historyMatchesQuantities) {
+      amount = item.amount;
+    }
+    if (amount <= 0) {
+      throw new CmsError(
+        "Selected item quantity does not produce a refundable amount.",
+        "CONFLICT",
+      );
+    }
+    const remainingTaxes = new Map(item.taxes.map((tax) => [String(tax.rateId), tax.amount]));
+    const taxes = sourceItem.taxes.map((tax) => {
+      const taxAmount = roundRatio(tax.amount, amount, sourceItem.amount);
+      const availableTax = remainingTaxes.get(String(tax.rateId));
+      if (taxAmount === null || availableTax === undefined || taxAmount > availableTax) {
+        throw new CmsError(
+          "Selected item quantity exceeds its remaining refundable tax.",
+          "CONFLICT",
+        );
+      }
+      return { ...tax, amount: taxAmount };
+    });
+    const taxAmount = sum(taxes.map((tax) => tax.amount));
+    if (taxAmount === null || taxAmount > amount) {
+      throw new CmsError("Selected item tax exceeds its refund amount.", "CONFLICT");
+    }
     return {
       variantId,
-      quantity: item.quantity,
-      amount: item.amount,
-      taxAmount: item.taxAmount,
-      taxes: item.taxes,
+      quantity,
+      amount,
+      taxAmount,
+      taxes,
     };
   });
   const shipping = selection.shipping ? remaining.shipping : undefined;
