@@ -42,6 +42,8 @@ export function createStorefrontCms(options: {
   auth?: CmsAuthConfig;
   /** Resolve a stable authenticated shopper owner; null keeps signed guest checkout available. */
   resolveShopperOwner?: TanCommerceOptions["resolveCartOwner"];
+  /** Optional host-owned billing and shipping address persistence for signed-in shoppers. */
+  shopperAddresses?: TanCommerceOptions["shopperAddresses"];
   /** Optional server-side email transport for recovery, order notes, and review requests. */
   mailAdapter?: MailAdapter;
   /** Host admission control for public stock-notification sign-ups. */
@@ -103,6 +105,7 @@ export function createStorefrontCms(options: {
         definition: commerce,
         resolveCartOwner: getShopperOwner,
         resolveShopperKind: getShopperKind,
+        shopperAddresses: options.shopperAddresses,
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
         providerCheckout: options.providerCheckout,
         offlinePayments: options.offlinePayments,

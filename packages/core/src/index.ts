@@ -95,6 +95,11 @@ export function tancommerce(options: TanCommerceOptions = {}) {
       "Enable cart in the TanCommerce definition and provide resolveCartOwner together.",
     );
   }
+  if (options.shopperAddresses && (!hasCart || !options.resolveShopperKind)) {
+    throw new Error(
+      "Shopper addresses require a cart-enabled definition, resolveCartOwner, and resolveShopperKind.",
+    );
+  }
   if (
     options.stockNotifications &&
     (!hasCart || !marketplacePolicyCollections.has(productStockNotificationCollection.name))
@@ -153,6 +158,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         ),
         stripeCheckout: options.stripeCheckout,
         resolveShopperKind: options.resolveShopperKind,
+        shopperAddresses: options.shopperAddresses,
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
         authorizeGlobalMarketplaceRecovery: options.authorizeGlobalMarketplaceRecovery,
         guestOrderRecovery: options.guestOrderRecovery,
@@ -645,6 +651,9 @@ export type {
   OfflinePaymentsConfig,
   PaymentStatus,
   ProductStockNotificationOptions,
+  ShopperAddress,
+  ShopperAddressBook,
+  ShopperAddressKind,
   ProductType,
   ProductTaxStatus,
   ResolveCartOwner,
@@ -653,6 +662,11 @@ export type {
   TanCommerceOptions,
 } from "./types.ts";
 
+export {
+  shopperAddressBookSchema,
+  shopperAddressKindSchema,
+  shopperAddressSchema,
+} from "./shopper-address.ts";
 export type { MailAdapter, MailAdapterFactory, MailMessage } from "./mail.ts";
 export type { FlutterwaveMarketplaceTransferAdapter } from "./marketplace-flutterwave-movement.ts";
 export { getMailAdapter, noopMailAdapter, sendMail, setMailAdapter } from "./mail.ts";

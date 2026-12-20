@@ -38,6 +38,7 @@
     "./definition": "./dist/definition.mjs",
     "./money": "./dist/money.mjs",
     "./payment-provider": "./dist/payment-provider/index.mjs",
+    "./shopper-address": "./dist/shopper-address.mjs",
     "./package.json": "./package.json"
   },
   "publishConfig": {
