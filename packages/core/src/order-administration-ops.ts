@@ -319,6 +319,10 @@ export function orderAdministrationOps(config: OrderAdministrationConfig) {
         const paymentCounts = new Map<string, number>(
           reportPaymentStatuses.map((value) => [value, 0]),
         );
+        const orderMoneyByCurrency = new Map<
+          string,
+          { orderTotalAmount: bigint; recordedRefundAmount: bigint }
+        >();
         let orderCount = 0;
 
         while (true) {
@@ -384,6 +388,18 @@ export function orderAdministrationOps(config: OrderAdministrationConfig) {
             if (!Number.isSafeInteger(orderCount)) {
               throw new CmsError("Order report totals exceed supported bounds.", "CONFLICT");
             }
+            if (["paid", "partially_refunded", "refunded"].includes(paymentStatus)) {
+              if (result.summary.refundedAmount > result.summary.amount) {
+                throw new CmsError("Order refund totals exceed the order amount.", "CONFLICT");
+              }
+              const money = orderMoneyByCurrency.get(result.summary.currency) ?? {
+                orderTotalAmount: 0n,
+                recordedRefundAmount: 0n,
+              };
+              money.orderTotalAmount += BigInt(result.summary.amount);
+              money.recordedRefundAmount += BigInt(result.summary.refundedAmount);
+              orderMoneyByCurrency.set(result.summary.currency, money);
+            }
           }
 
           if (page.nextCursor === null) {
@@ -406,6 +422,28 @@ export function orderAdministrationOps(config: OrderAdministrationConfig) {
             paymentStatus,
             count: paymentCounts.get(paymentStatus) ?? 0,
           })),
+          orderMoneyByCurrency: [...orderMoneyByCurrency.entries()]
+            .sort(([left], [right]) => left.localeCompare(right))
+            .map(([currency, money]) => {
+              const netAfterRecordedRefunds = money.orderTotalAmount - money.recordedRefundAmount;
+              if (
+                money.orderTotalAmount > BigInt(Number.MAX_SAFE_INTEGER) ||
+                money.recordedRefundAmount > BigInt(Number.MAX_SAFE_INTEGER) ||
+                netAfterRecordedRefunds < 0n ||
+                netAfterRecordedRefunds > BigInt(Number.MAX_SAFE_INTEGER)
+              ) {
+                throw new CmsError(
+                  "Order report money totals exceed supported bounds.",
+                  "CONFLICT",
+                );
+              }
+              return {
+                currency,
+                orderTotalAmount: Number(money.orderTotalAmount),
+                recordedRefundAmount: Number(money.recordedRefundAmount),
+                netAfterRecordedRefunds: Number(netAfterRecordedRefunds),
+              };
+            }),
         };
       },
     }),

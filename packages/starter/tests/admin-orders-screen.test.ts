@@ -164,6 +164,14 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
         { paymentStatus: "refunded", count: 0 },
         { paymentStatus: "partially_refunded", count: 0 },
       ],
+      orderMoneyByCurrency: [
+        {
+          currency: "USD",
+          orderTotalAmount: 4600,
+          recordedRefundAmount: 0,
+          netAfterRecordedRefunds: 4600,
+        },
+      ],
     },
   });
   const Screen = Route.options.component;
@@ -183,6 +191,9 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
   expect(html).toContain('aria-label="Order status report"');
   expect(html).toContain("2 orders from 2026-12-01 through 2026-12-31 (UTC)");
   expect(html).toContain("fulfilled: 2");
+  expect(html).toContain(
+    "USD: $46.00 order total, $0.00 recorded refunds, $46.00 after recorded refunds",
+  );
   expect(html).toContain("Back to orders");
   expect(html).toContain("Mark order fulfilled");
   expect(html).toContain("Checking for a refund request that needs reconciliation.");
