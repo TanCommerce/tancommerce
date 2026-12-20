@@ -487,6 +487,15 @@ export type MarketplaceOnboardingConfig = {
 export type StripeCheckoutOptions = {
   successUrl: string;
   cancelUrl: string;
+  /**
+   * Map the authenticated host shopper to a Stripe Customer in the configured account.
+   * Return null for guests or shoppers without a Stripe Customer. This callback is server-only;
+   * never accept the customer ID from checkout input.
+   */
+  resolveStripeCustomerId?: (input: {
+    request: Request;
+    owner: string;
+  }) => string | null | Promise<string | null>;
   /** Resolve trusted line amounts before the core validates coupon eligibility and allocation. */
   resolveCouponPricing?: CheckoutCouponPricingResolver;
   /** Return null when a configured adjustment or selected shipping method is unavailable. */

@@ -12,6 +12,7 @@ import type {
 
 type StripeCheckoutInput = Omit<HostedCheckoutInput, "customerEmail"> & {
   customerEmail?: string;
+  customerId?: string;
   transferGroup?: string;
 };
 
@@ -126,6 +127,9 @@ export function createStripeCheckoutClient(secretKey = process.env.STRIPE_SECRET
       if (!input.idempotencyKey || !input.expiresAt) {
         throw new Error("Stripe checkout requires a stable idempotency key and an expiration.");
       }
+      if (input.customerId && !/^cus_[a-zA-Z0-9]+$/.test(input.customerId)) {
+        throw new Error("Stripe checkout requires a valid configured Customer ID.");
+      }
       if (input.transferGroup && !/^order-[a-f0-9]{64}$/.test(input.transferGroup)) {
         throw new Error("Invalid marketplace transfer group.");
       }
@@ -137,7 +141,11 @@ export function createStripeCheckoutClient(secretKey = process.env.STRIPE_SECRET
           success_url: input.successUrl,
           cancel_url: input.cancelUrl,
           expires_at: input.expiresAt,
-          customer_email: input.customerEmail,
+          customer: input.customerId,
+          customer_email: input.customerId ? undefined : input.customerEmail,
+          saved_payment_method_options: input.customerId
+            ? { allow_redisplay_filters: ["always"] }
+            : undefined,
           adaptive_pricing: { enabled: false },
           automatic_tax: { enabled: false },
           allow_promotion_codes: false,

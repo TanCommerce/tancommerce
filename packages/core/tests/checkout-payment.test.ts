@@ -15,6 +15,7 @@ import { calculateCheckoutTax } from "../src/tax-checkout.ts";
 import {
   owner,
   otherShopper,
+  guest,
   staff,
   context,
   variant,
@@ -33,6 +34,7 @@ import {
   checkoutEvent,
   writeVariant,
   setAdjustments,
+  resolveStripeCustomerId,
 } from "./checkout-fixture.ts";
 
 function startWithEmail(input: { checkoutId: string; customerEmail: string }) {
@@ -1333,6 +1335,86 @@ it("prefills Stripe with the shopper email and preserves it across retries", asy
     input: { ...input, customerEmail: "other@example.com" },
   });
   expect(changed.status).toBe(409);
+  expect(stripe.creates).toHaveLength(1);
+}, 20_000);
+
+it("uses only the host-resolved Stripe Customer for saved cards and pins it across retries", async () => {
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  resolveStripeCustomerId.mockResolvedValue("cus_owner");
+
+  const input = { checkoutId: checkout.id, customerEmail: "shopper@example.com" };
+  const first = await op("tancommerceStartCheckout", { token: owner, method: "POST", input });
+  expect(first.status).toBe(200);
+  expect(resolveStripeCustomerId).toHaveBeenCalledWith(
+    expect.objectContaining({ owner: "shopper:first", request: expect.any(Request) }),
+  );
+  expect(stripe.creates[0]?.form.get("customer")).toBe("cus_owner");
+  expect(stripe.creates[0]?.form.get("customer_email")).toBeNull();
+  expect(
+    stripe.creates[0]?.form.get("saved_payment_method_options[allow_redisplay_filters][0]"),
+  ).toBe("always");
+  expect(await first.json()).toMatchObject({ result: { checkoutId: checkout.id } });
+  expect(JSON.stringify(await (await checkoutStatus(owner, checkout.id)).json())).not.toContain(
+    "cus_owner",
+  );
+
+  resolveStripeCustomerId.mockClear();
+  expect((await start(otherShopper, checkout.id)).status).toBe(404);
+  expect(resolveStripeCustomerId).not.toHaveBeenCalled();
+
+  resolveStripeCustomerId.mockResolvedValue("cus_owner");
+  const retry = await op("tancommerceStartCheckout", { token: owner, method: "POST", input });
+  expect(retry.status).toBe(200);
+  expect(stripe.creates).toHaveLength(1);
+
+  resolveStripeCustomerId.mockResolvedValue("cus_anothercustomer");
+  const changedMapping = await op("tancommerceStartCheckout", {
+    token: owner,
+    method: "POST",
+    input,
+  });
+  expect(changedMapping.status).toBe(409);
+  expect(stripe.creates).toHaveLength(1);
+
+  const callerSupplied = await op("tancommerceStartCheckout", {
+    token: owner,
+    method: "POST",
+    input: { ...input, customerId: "cus_attacker" },
+  });
+  expect(callerSupplied.status).toBe(400);
+  expect(stripe.creates).toHaveLength(1);
+}, 20_000);
+
+it("keeps guests on email checkout and rejects an invalid host Customer mapping", async () => {
+  const stripe = stripeFixture();
+  resolveStripeCustomerId.mockImplementation(async ({ owner: shopper }) =>
+    shopper === "shopper:second" ? "not-a-customer" : null,
+  );
+
+  await setItem(guest, "sand", 1);
+  const guestCheckout = await confirmShopper(guest);
+  const guestStart = await op("tancommerceStartCheckout", {
+    token: guest,
+    method: "POST",
+    input: { checkoutId: guestCheckout.id, customerEmail: "guest@example.com" },
+  });
+  expect(guestStart.status).toBe(200);
+  expect(stripe.creates[0]?.form.get("customer")).toBeNull();
+  expect(stripe.creates[0]?.form.get("customer_email")).toBe("guest@example.com");
+  expect(
+    stripe.creates[0]?.form.get("saved_payment_method_options[allow_redisplay_filters][0]"),
+  ).toBeNull();
+
+  await setItem(otherShopper, "sand", 1);
+  const accountCheckout = await confirmShopper(otherShopper);
+  const invalidMapping = await op("tancommerceStartCheckout", {
+    token: otherShopper,
+    method: "POST",
+    input: { checkoutId: accountCheckout.id, customerEmail: "shopper@example.com" },
+  });
+  expect(invalidMapping.status).not.toBe(200);
   expect(stripe.creates).toHaveLength(1);
 }, 20_000);
 

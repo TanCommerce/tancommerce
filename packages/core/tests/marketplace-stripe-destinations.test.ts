@@ -40,6 +40,7 @@ import {
   staff,
   stripeFixture,
   stripeMarketplaceSubjects,
+  resolveStripeCustomerId,
   webhook,
   webhookSecret,
 } from "./checkout-fixture.ts";
@@ -872,11 +873,16 @@ it("starts a configured marketplace checkout for its shopper but not an agent", 
   ).toMatchObject({ status: "capability_active" });
   const stripe = stripeFixture();
   stripe.settings.account = "acct_platform";
+  resolveStripeCustomerId.mockResolvedValue("cus_platform");
   const operations = createCartOps(
     "tancommerce",
     () => "shopper:first",
     true,
-    { successUrl: origin + "/success", cancelUrl: origin + "/cancel" },
+    {
+      successUrl: origin + "/success",
+      cancelUrl: origin + "/cancel",
+      resolveStripeCustomerId,
+    },
     {
       stripeMarketplace: {
         scope,
@@ -922,6 +928,8 @@ it("starts a configured marketplace checkout for its shopper but not an agent", 
   expect([...stripe.created.values()][0]?.transferGroup).toBe(
     readStripeMarketplaceRouting(attempt.doc, checkoutId, scope).transferGroup,
   );
+  expect(resolveStripeCustomerId).not.toHaveBeenCalled();
+  expect(stripe.creates[0]?.form.get("customer")).toBeNull();
 });
 
 it("does not settle a marketplace session with an unsupported payment method", async () => {

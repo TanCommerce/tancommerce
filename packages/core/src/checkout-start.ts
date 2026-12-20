@@ -39,6 +39,10 @@ const stripeRequestSchema = z.object({
     successUrl: z.url(),
     cancelUrl: z.url(),
     customerEmail: z.email().max(254).optional(),
+    customerId: z
+      .string()
+      .regex(/^cus_[a-zA-Z0-9]{1,64}$/)
+      .optional(),
     expiresAt: z.int().positive().optional(),
   }),
 });
@@ -197,6 +201,7 @@ async function startCheckout(
   options?: StripeCheckoutOptions,
   customerEmail?: string,
   marketplace?: MarketplaceStart,
+  stripeCustomerId?: string,
 ) {
   const marketplaceConfig = marketplace
     ? { ...marketplace, scope: { ...marketplace.scope } }
@@ -252,6 +257,12 @@ async function startCheckout(
       ) {
         throw new CmsError(
           "This checkout belongs to a different Stripe account or mode.",
+          "CONFLICT",
+        );
+      }
+      if ((existing.stripeSessionOptions.customerId ?? null) !== (stripeCustomerId ?? null)) {
+        throw new CmsError(
+          "This checkout's saved payment account changed. Start a new checkout to continue.",
           "CONFLICT",
         );
       }
@@ -334,6 +345,7 @@ async function startCheckout(
         successUrl: returnUrl(options.successUrl, id, stripe.livemode),
         cancelUrl: returnUrl(options.cancelUrl, id, stripe.livemode),
         customerEmail,
+        customerId: stripeCustomerId,
         expiresAt: sessionExpiresAt,
       },
     };
@@ -362,9 +374,12 @@ async function startCheckout(
           idempotencyKey: prepared.stripeIdempotencyKey,
           expiresAt,
           customerEmail: prepared.stripeSessionOptions.customerEmail,
+          customerId: prepared.stripeSessionOptions.customerId,
           transferGroup: prepared.transferGroup,
         }),
   );
+  const sessionCustomerId =
+    typeof session.customer === "string" ? session.customer : (session.customer?.id ?? undefined);
   if (
     !sessionIdSchema.safeParse(session.id).success ||
     !session.id.startsWith(prepared.stripeSessionOptions.livemode ? "cs_live_" : "cs_test_") ||
@@ -374,6 +389,7 @@ async function startCheckout(
     session.metadata?.checkoutAttemptId !== id ||
     session.amount_total !== prepared.payableAmount ||
     session.currency?.toUpperCase() !== prepared.currency ||
+    (sessionCustomerId ?? null) !== (prepared.stripeSessionOptions.customerId ?? null) ||
     (marketplaceConfig &&
       (!Array.isArray(session.payment_method_types) ||
         session.payment_method_types.length !== 1 ||
@@ -514,6 +530,7 @@ export async function startConfiguredCheckout(
   name: string,
   owner: string,
   id: string,
+  request: Request,
   options: StripeCheckoutOptions | undefined,
   marketplace: StripeMarketplaceOptions | undefined,
   customerEmail?: string,
@@ -521,7 +538,22 @@ export async function startConfiguredCheckout(
   const storage = await getCheckoutStorage();
   const attempt = ownedAttempt(await storage.getDocument(collection, id), cartId(name, owner));
   if (!hasMarketplaceState(attempt.doc)) {
-    return startCheckout(name, owner, id, options, customerEmail);
+    activeReservation(attempt.doc);
+    let stripeCustomerId: string | undefined;
+    if (options?.resolveStripeCustomerId) {
+      const resolved = await options.resolveStripeCustomerId({ request, owner });
+      if (resolved !== null) {
+        const validCustomerId = z
+          .string()
+          .regex(/^cus_[a-zA-Z0-9]{1,64}$/)
+          .safeParse(resolved);
+        if (!validCustomerId.success) {
+          throw new CmsError("The configured Stripe Customer could not be used.", "NOT_CONFIGURED");
+        }
+        stripeCustomerId = validCustomerId.data;
+      }
+    }
+    return startCheckout(name, owner, id, options, customerEmail, undefined, stripeCustomerId);
   }
   if (!options || !marketplace || marketplace.recoveryScheduled !== true) {
     throw new CmsError("Marketplace payment routing is not configured.", "NOT_CONFIGURED");

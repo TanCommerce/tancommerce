@@ -264,6 +264,7 @@ export function createCartOps(
                 name,
                 owner,
                 checkoutId,
+                request,
                 stripeCheckout,
                 options.stripeMarketplace,
                 customerEmail,
