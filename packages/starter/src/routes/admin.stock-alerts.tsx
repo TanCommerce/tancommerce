@@ -1,4 +1,4 @@
-import { hasPermission } from "@tanstack/cms-core";
+import { adminPath, hasPermission } from "@tanstack/cms-core";
 import { AdminShell } from "@tanstack/cms-ui-react/primitives";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
@@ -94,6 +94,9 @@ function StockAlertSettings() {
   const content = (
     <div className="cms-commerce-admin">
       <h1>Stock alerts</h1>
+      <p>
+        <a href={adminPath("/stock-report")}>Open the stock report</a>
+      </p>
       {current ? (
         <>
           <p>

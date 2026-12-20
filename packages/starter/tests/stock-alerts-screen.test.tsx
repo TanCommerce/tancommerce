@@ -76,6 +76,9 @@ it("renders private low-stock controls and submits revisioned settings", async (
   );
 
   expect(screen.getByRole("heading", { name: "Stock alerts" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Open the stock report" }).getAttribute("href")).toBe(
+    "/admin/stock-report",
+  );
   expect(
     screen.getByText(/Tracked variants at or below this threshold are unavailable to shoppers/),
   ).toBeTruthy();

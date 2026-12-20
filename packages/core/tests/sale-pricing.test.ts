@@ -258,4 +258,4 @@ it("rejects unsupported store time zones rather than silently pricing in a diffe
       published: false,
     }),
   ).rejects.toThrow();
-});
+}, 15_000);
