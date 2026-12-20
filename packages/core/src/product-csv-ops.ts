@@ -1,0 +1,452 @@
+import { CmsError, defineOp } from "@tanstack/cms-core";
+import type { CmsOpContext } from "@tanstack/cms-core";
+import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
+import { z } from "zod";
+import {
+  productCategoryCollection,
+  productCollection,
+  productTagCollection,
+  productVariantCollection,
+  shippingClassCollection,
+  catalogCurrencies,
+} from "./collections/index.ts";
+import { STAFF_ROLES } from "./access.ts";
+import { parseCatalogVariant } from "./catalog-variant.ts";
+import { loadStoreWeightUnit } from "./shipping-weight.ts";
+import { formatProductCsvPrice, PRODUCT_CSV_MAX_ROWS, serializeProductCsv } from "./product-csv.ts";
+
+const exportInput = z.strictObject({});
+const productSchema = z
+  .object({
+    title: z.string().trim().min(1),
+    productType: z
+      .enum(["simple", "variable", "subscription", "digital", "bundle", "external", "grouped"])
+      .default("simple"),
+    published: z.boolean().optional(),
+    catalogVisibility: z.enum(["visible", "catalog", "search", "hidden"]).default("visible"),
+    description: z.string().default(""),
+    categories: z.array(z.string()).default([]),
+    tags: z.array(z.string()).default([]),
+    brands: z.array(z.string()).default([]),
+    image: z.unknown().optional(),
+    reviewsEnabled: z.boolean().default(true),
+    soldIndividually: z.boolean().default(false),
+    virtual: z.boolean().default(false),
+    downloadFiles: z.array(z.object({ assetId: z.string(), name: z.string() })).default([]),
+    downloadLimit: z.number().int().nonnegative().default(0),
+    downloadExpiryDays: z.number().int().nonnegative().default(0),
+    taxStatus: z.enum(["taxable", "shipping", "none"]).default("taxable"),
+    taxClass: z.string().default(""),
+    shippingClass: z.string().optional(),
+    weight: z.string().default(""),
+    menuOrder: z.number().int().default(0),
+    backorders: z.enum(["no", "notify", "allow"]).default("no"),
+    lowStockAmountOverride: z
+      .object({
+        enabled: z.boolean().default(false),
+        amount: z.number().int().nonnegative().default(0),
+      })
+      .default({ enabled: false, amount: 0 }),
+  })
+  .passthrough();
+const variantSchema = z.object({
+  product: z.string().min(1),
+  sku: z.string().trim().min(1),
+  priceCents: z.number().int().nonnegative(),
+  currency: z.enum(catalogCurrencies),
+  salePriceEnabled: z.boolean().default(false),
+  salePriceCents: z.string().default(""),
+  saleStartsOn: z.string().optional(),
+  saleEndsOn: z.string().optional(),
+  inventory: z.number().int().nonnegative().default(0),
+  trackInventory: z.boolean().default(true),
+  stockStatus: z.enum(["in_stock", "out_of_stock", "on_backorder"]).default("in_stock"),
+  backorders: z.enum(["inherit", "no", "notify", "allow"]).default("inherit"),
+  isActive: z.boolean().default(true),
+  virtual: z.boolean().default(false),
+  downloadFiles: z.array(z.object({ assetId: z.string(), name: z.string() })).default([]),
+  downloadLimit: z.number().int().nonnegative().default(0),
+  downloadExpiryDays: z.number().int().nonnegative().default(0),
+  weight: z.string().default(""),
+  lowStockAmountOverrideEnabled: z.boolean().default(false),
+  lowStockAmount: z.number().int().nonnegative().default(0),
+  published: z.boolean().optional(),
+});
+const taxonomySchema = z
+  .object({ name: z.string().trim().min(1), parent: z.string().optional() })
+  .passthrough();
+const shippingClassSchema = z.object({ name: z.string().trim().min(1) }).passthrough();
+
+type CsvUnsupportedProduct = Readonly<{
+  productId: string;
+  title: string;
+  productType: string;
+  reason: string;
+}>;
+type CsvOmission = Readonly<{
+  productId: string;
+  title: string;
+  field: string;
+  reason: string;
+}>;
+type Document = IndexedDocumentRecord;
+
+async function requireStaff(context: CmsOpContext) {
+  const { request, session } = context;
+  if (
+    !request ||
+    !["api", "human"].includes(context.actor) ||
+    session.agent ||
+    !session.isAuthenticated ||
+    !session.user?.id ||
+    !STAFF_ROLES.some((role) => role === session.role) ||
+    session.scope?.apiKeyId ||
+    session.scope?.collections
+  ) {
+    throw new CmsError(
+      "Product CSV export requires an authenticated CMS staff session.",
+      "FORBIDDEN",
+    );
+  }
+  const { assertCollectionAccess } = await import("@tanstack/cms-core/server");
+  assertCollectionAccess(session, productCollection.name, "read");
+  assertCollectionAccess(session, productVariantCollection.name, "read");
+  return session;
+}
+
+async function readAll(storage: Pick<StorageOps, "queryDocuments">, collection: string) {
+  const items: Array<Document> = [];
+  let offset = 0;
+  while (true) {
+    const page = await storage.queryDocuments({
+      collections: [collection],
+      publishedOnly: false,
+      sort: { field: "id", dir: "asc" },
+      limit: 100,
+      offset,
+    });
+    items.push(...page.items);
+    offset += page.items.length;
+    if (page.items.length === 0 || offset >= page.total) {
+      break;
+    }
+    if (items.length > PRODUCT_CSV_MAX_ROWS) {
+      throw new CmsError("Product CSV export exceeds the supported document limit.", "CONFLICT");
+    }
+  }
+  return items.filter((item) => !item.deletedAt);
+}
+
+function taxonomyPath(id: string, terms: Map<string, { name: string; parent?: string }>) {
+  const names: Array<string> = [];
+  const visited = new Set<string>();
+  let currentId: string | undefined = id;
+  while (currentId) {
+    if (visited.has(currentId)) {
+      throw new TypeError("Category hierarchy contains a cycle.");
+    }
+    visited.add(currentId);
+    const current: { name: string; parent?: string } | undefined = terms.get(currentId);
+    if (!current) {
+      throw new TypeError("A product category reference is missing.");
+    }
+    names.unshift(current.name);
+    currentId = current.parent;
+    if (names.length > 32) {
+      throw new TypeError("Category hierarchy exceeds the supported depth.");
+    }
+  }
+  return names.join(" > ");
+}
+
+function csvTaxonomyValue(value: string) {
+  if (value.includes("\\")) {
+    throw new TypeError("Taxonomy names containing backslashes cannot be exported safely.");
+  }
+  return value.replaceAll(",", String.raw`\,`);
+}
+
+function valuesFor(ids: ReadonlyArray<string>, terms: Map<string, string>) {
+  return ids.map((id) => {
+    const value = terms.get(id);
+    if (!value) {
+      throw new TypeError("A product taxonomy reference is missing.");
+    }
+    return csvTaxonomyValue(value);
+  });
+}
+
+function productRow(input: {
+  product: { id: string; published: boolean };
+  doc: z.infer<typeof productSchema>;
+  variant: { id: string; published?: boolean };
+  variantDoc: z.infer<typeof variantSchema>;
+  categories: Map<string, { name: string; parent?: string }>;
+  tags: Map<string, string>;
+  shippingClasses: Map<string, string>;
+  weightUnit: Awaited<ReturnType<typeof loadStoreWeightUnit>>;
+}): { row: Record<string, string>; omissions: Array<CsvOmission> } {
+  const { product, doc, variant, variantDoc, categories, tags, shippingClasses, weightUnit } =
+    input;
+  if (product.published && variant.published === false) {
+    throw new TypeError(
+      "Published product has an unpublished variant and cannot be represented safely.",
+    );
+  }
+  const parsedVariant = parseCatalogVariant(
+    { id: variant.id, doc: variantDoc },
+    { productBackorders: doc.backorders },
+  );
+  if (!parsedVariant) {
+    throw new TypeError("Variant price or inventory data is not valid for catalog export.");
+  }
+  const categoryNames = valuesFor(
+    doc.categories,
+    new Map([...categories].map(([id]) => [id, taxonomyPath(id, categories)])),
+  );
+  const tagNames = valuesFor(doc.tags, tags);
+  const shippingClass = doc.shippingClass ? shippingClasses.get(doc.shippingClass) : undefined;
+  if (doc.shippingClass && !shippingClass) {
+    throw new TypeError("A product shipping class reference is missing.");
+  }
+  const stockStatus = parsedVariant.onBackorder ? "backorder" : parsedVariant.inStock ? "1" : "0";
+  const effectiveWeight = variantDoc.weight || doc.weight;
+  const salePrice =
+    variantDoc.salePriceEnabled && /^(?:0|[1-9]\d*)$/.test(variantDoc.salePriceCents)
+      ? Number(variantDoc.salePriceCents)
+      : undefined;
+  if (
+    variantDoc.salePriceEnabled &&
+    (salePrice === undefined ||
+      !Number.isSafeInteger(salePrice) ||
+      salePrice < 0 ||
+      salePrice >= variantDoc.priceCents)
+  ) {
+    throw new TypeError("Variant sale price is not valid for export.");
+  }
+  const omissions: Array<CsvOmission> = [];
+  if (doc.image) {
+    omissions.push({
+      productId: product.id,
+      title: doc.title,
+      field: "Images",
+      reason:
+        "Image references are resolved by the host media adapter, so no public image URL was inferred.",
+    });
+  }
+  if (doc.brands.length > 0) {
+    omissions.push({
+      productId: product.id,
+      title: doc.title,
+      field: "Brands",
+      reason: "WooCommerce core product CSV has no brand column.",
+    });
+  }
+  if (doc.downloadFiles.length > 0 || variantDoc.downloadFiles.length > 0) {
+    omissions.push({
+      productId: product.id,
+      title: doc.title,
+      field: "Downloads",
+      reason: "Private TanCommerce asset IDs cannot be exported as WooCommerce download URLs.",
+    });
+  }
+  const type = ["simple", ...(doc.virtual || variantDoc.virtual ? ["virtual"] : [])].join(", ");
+  return {
+    row: {
+      Type: type,
+      SKU: variantDoc.sku,
+      Name: doc.title,
+      Published: product.published ? "1" : "-1",
+      "Visibility in catalog": doc.catalogVisibility,
+      Description: doc.description
+        .replaceAll(String.raw`\n`, String.raw`\\n`)
+        .replaceAll("\n", String.raw`\n`),
+      "Date sale price starts": variantDoc.saleStartsOn ?? "",
+      "Date sale price ends": variantDoc.saleEndsOn ?? "",
+      "Tax status": doc.taxStatus,
+      "Tax class": doc.taxClass,
+      "In stock?": stockStatus,
+      Stock: variantDoc.trackInventory ? String(variantDoc.inventory) : "",
+      "Low stock amount":
+        variantDoc.trackInventory && variantDoc.lowStockAmountOverrideEnabled
+          ? String(variantDoc.lowStockAmount)
+          : doc.lowStockAmountOverride.enabled
+            ? String(doc.lowStockAmountOverride.amount)
+            : "",
+      "Backorders allowed?":
+        parsedVariant.backorders === "notify"
+          ? "notify"
+          : parsedVariant.backorders === "allow"
+            ? "1"
+            : "0",
+      "Sold individually?": doc.soldIndividually ? "1" : "0",
+      "Allow customer reviews?": doc.reviewsEnabled ? "1" : "0",
+      "Sale price": salePrice === undefined ? "" : formatProductCsvPrice(salePrice),
+      "Regular price": formatProductCsvPrice(variantDoc.priceCents),
+      Categories: categoryNames.join(", "),
+      Tags: tagNames.join(", "),
+      "Shipping class": shippingClass ?? "",
+      "Download limit":
+        doc.downloadFiles.length + variantDoc.downloadFiles.length > 0
+          ? String(variantDoc.downloadLimit || doc.downloadLimit)
+          : "",
+      "Download expiry days":
+        doc.downloadFiles.length + variantDoc.downloadFiles.length > 0
+          ? String(variantDoc.downloadExpiryDays || doc.downloadExpiryDays)
+          : "",
+      "External URL": "",
+      "Button text": "",
+      Position: String(doc.menuOrder),
+      "TanCommerce currency": variantDoc.currency,
+      ...(effectiveWeight ? { [`Weight (${weightUnit})`]: effectiveWeight } : null),
+    },
+    omissions,
+  };
+}
+
+export function productCsvOps() {
+  return [
+    defineOp({
+      name: "tancommerceExportProductsCsv",
+      method: "GET",
+      access: "content.read",
+      description: "Export supported simple products in WooCommerce 11.3.2 CSV format.",
+      input: exportInput,
+      async run(_input, context) {
+        await requireStaff(context);
+        const { getStorage } = await import("@tanstack/cms-core/server");
+        const storage = await getStorage();
+        const [products, variants, categoryRows, tagRows, shippingClassRows, weightUnit] =
+          await Promise.all([
+            readAll(storage, productCollection.name),
+            readAll(storage, productVariantCollection.name),
+            readAll(storage, productCategoryCollection.name),
+            readAll(storage, productTagCollection.name),
+            readAll(storage, shippingClassCollection.name),
+            loadStoreWeightUnit(storage),
+          ]);
+        if (products.length > PRODUCT_CSV_MAX_ROWS) {
+          throw new CmsError("Product CSV export exceeds the supported row limit.", "CONFLICT");
+        }
+
+        const categories = new Map<string, { name: string; parent?: string }>();
+        for (const row of categoryRows) {
+          const parsed = taxonomySchema.safeParse(row.doc);
+          if (parsed.success) {
+            categories.set(row.id, {
+              name: parsed.data.name,
+              ...(parsed.data.parent ? { parent: parsed.data.parent } : null),
+            });
+          }
+        }
+        const tags = new Map<string, string>();
+        for (const row of tagRows) {
+          const parsed = taxonomySchema.safeParse(row.doc);
+          if (parsed.success) {
+            tags.set(row.id, parsed.data.name);
+          }
+        }
+        const shippingClasses = new Map<string, string>();
+        for (const row of shippingClassRows) {
+          const parsed = shippingClassSchema.safeParse(row.doc);
+          if (parsed.success) {
+            shippingClasses.set(row.id, parsed.data.name);
+          }
+        }
+        const variantsByProduct = new Map<string, Array<Document>>();
+        for (const variant of variants) {
+          const productId = variant.doc.product;
+          if (typeof productId !== "string") {
+            continue;
+          }
+          const list = variantsByProduct.get(productId);
+          if (list) {
+            list.push(variant);
+          } else {
+            variantsByProduct.set(productId, [variant]);
+          }
+        }
+
+        const rows: Array<Record<string, string>> = [];
+        const unsupported: Array<CsvUnsupportedProduct> = [];
+        const omissions: Array<CsvOmission> = [];
+        for (const product of products) {
+          const parsed = productSchema.safeParse(product.doc);
+          const title = parsed.success ? parsed.data.title : product.id;
+          const productType = parsed.success ? parsed.data.productType : "unknown";
+          const reject = (reason: string) =>
+            unsupported.push({ productId: product.id, title, productType, reason });
+          if (!parsed.success) {
+            reject("Product document does not match the supported export shape.");
+            continue;
+          }
+          if (productType !== "simple") {
+            reject(
+              "This export slice only supports simple products. Other product types are reported without a row.",
+            );
+            continue;
+          }
+          const productVariants = variantsByProduct.get(product.id) ?? [];
+          if (productVariants.length !== 1) {
+            reject(
+              productVariants.length === 0
+                ? "The product has no variant to supply a SKU, currency, and price."
+                : "The product has multiple variants and cannot be represented as one simple-product row.",
+            );
+            continue;
+          }
+          const variant = productVariants[0];
+          if (!variant) {
+            reject("The product variant is unavailable.");
+            continue;
+          }
+          const parsedVariant = variantSchema.safeParse(variant.doc);
+          if (!parsedVariant.success) {
+            reject("Variant document does not match the supported export shape.");
+            continue;
+          }
+          try {
+            const result = productRow({
+              product,
+              doc: parsed.data,
+              variant,
+              variantDoc: parsedVariant.data,
+              categories,
+              tags,
+              shippingClasses,
+              weightUnit,
+            });
+            rows.push(result.row);
+            omissions.push(...result.omissions);
+          } catch (error) {
+            reject(
+              error instanceof Error ? error.message : "Product data could not be exported safely.",
+            );
+          }
+        }
+
+        try {
+          return {
+            csv: serializeProductCsv(rows, weightUnit),
+            count: rows.length,
+            unsupported,
+            omissions,
+            limitations: [
+              "This slice exports simple products only and does not import CSV files.",
+              "Variable, grouped, subscription, digital, bundle, and external products are reported as unsupported.",
+              "Product and variation attributes, dimensions, GTIN, custom fields, and host-resolved media URLs are not available in TanCommerce core CSV output.",
+              "The TanCommerce currency column preserves per-variant currencies and is ignored by WooCommerce core.",
+            ],
+          };
+        } catch (error) {
+          throw new CmsError(
+            error instanceof Error
+              ? `Product data cannot be exported safely as CSV: ${error.message}`
+              : "Product data cannot be exported safely as CSV.",
+            "CONFLICT",
+          );
+        }
+      },
+    }),
+  ];
+}

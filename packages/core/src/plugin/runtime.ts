@@ -3,6 +3,7 @@ import type { CmsPluginRuntime } from "@tanstack/cms-core";
 import { deliverCustomerOrderNote } from "../order-notes.ts";
 import { createCartOps } from "../cart.ts";
 import { taxRateCsvOps } from "../tax-rate-csv-ops.ts";
+import { productCsvOps } from "../product-csv-ops.ts";
 import { reviewSettingsOps } from "../review-settings-ops.ts";
 import { stockDisplaySettingsOps } from "../stock-display.ts";
 import { stockAlertSettingsOps, stockAlertEventHandlers } from "../stock-alert.ts";
@@ -51,6 +52,7 @@ export function createTancommerceRuntime(
   },
   taxRates = false,
   reviewSettings = false,
+  productCsv = false,
 ): CmsPluginRuntime {
   const recovery = cart?.guestOrderRecovery;
   const customerOrderNotesEnabled = Boolean(cart?.orderAdministration);
@@ -71,6 +73,7 @@ export function createTancommerceRuntime(
       ...(cart ? [...stockAlertSettingsOps(), ...stockHoldSettingsOps()] : []),
       ...(reviewSettings ? taxSettingsOps() : []),
       ...(taxRates ? taxRateCsvOps() : []),
+      ...(productCsv ? productCsvOps() : []),
     ],
     eventHandlers: [
       ...(recovery
