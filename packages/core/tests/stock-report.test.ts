@@ -1,8 +1,9 @@
 import { expect, it } from "vite-plus/test";
-import { commitDocument } from "@tanstack/cms-core/server";
+import type { CmsOpContext } from "@tanstack/cms-core";
+import { commitDocument, publicContext } from "@tanstack/cms-core/server";
 import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
-import { stockReportPage } from "../src/stock-report.ts";
+import { stockReportOps, stockReportPage } from "../src/stock-report.ts";
 import { op, staff, viewer, writeVariant } from "./checkout-fixture.ts";
 
 it("reports published tracked variants in the configured low-stock range", async () => {
@@ -60,6 +61,33 @@ it("denies stock reports to anonymous and read-only non-staff sessions", async (
   expect(
     (await op("tancommerceGetStockReport", { token: viewer, input: { filter: "all" } })).status,
   ).toBe(403);
+});
+
+it("denies agent, API-key and collection-scoped sessions before querying inventory", async () => {
+  const operation = stockReportOps()[0];
+  const base: CmsOpContext = {
+    actor: "api",
+    request: new Request("https://store.example.test/api/cms/v1/ops/tancommerceGetStockReport"),
+    access: publicContext(),
+    session: {
+      isAuthenticated: true,
+      isAdmin: true,
+      role: "admin",
+      user: { id: "staff-1" },
+      permissions: ["content.read"],
+    },
+  };
+
+  for (const denied of [
+    { ...base, actor: "mcp" },
+    { ...base, session: { ...base.session, agent: "review-agent" } },
+    { ...base, session: { ...base.session, scope: { apiKeyId: "cms-key" } } },
+    { ...base, session: { ...base.session, scope: { collections: ["product"] } } },
+  ]) {
+    await expect(operation.run({ filter: "all" }, denied)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  }
 });
 
 it("uses merchant stock thresholds and reports backorder availability separately", async () => {
