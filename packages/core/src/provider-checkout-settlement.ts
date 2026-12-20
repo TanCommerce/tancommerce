@@ -250,6 +250,7 @@ export async function reconcileProviderCheckout(input: Input): Promise<"paid" | 
     );
     const order = {
       checkoutAttemptId: checkoutId,
+      placedAt: state.placedAt ?? new Date().toISOString(),
       orderNumber: checkoutId,
       amount: expected.amount.amount,
       currency: expected.amount.currency,

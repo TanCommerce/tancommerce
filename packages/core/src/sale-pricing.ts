@@ -63,6 +63,39 @@ function nextDate(date: string) {
   return Number.isFinite(nextDay) ? new Date(nextDay).toISOString().slice(0, 10) : null;
 }
 
+/** Convert inclusive store-local calendar dates to an exclusive UTC interval. */
+export function storeCalendarDateRange({
+  startDate,
+  endDate,
+  timeZone,
+}: {
+  startDate: string;
+  endDate: string;
+  timeZone: string;
+}) {
+  if (
+    !saleDateSchema.safeParse(startDate).success ||
+    !saleDateSchema.safeParse(endDate).success ||
+    startDate > endDate ||
+    !isSupportedStoreTimeZone(timeZone)
+  ) {
+    return null;
+  }
+  const endDateExclusive = nextDate(endDate);
+  if (!endDateExclusive) {
+    return null;
+  }
+  const startInclusive = firstInstantOnOrAfterLocalDate(startDate, timeZone);
+  const endExclusive = firstInstantOnOrAfterLocalDate(endDateExclusive, timeZone);
+  if (startInclusive === null || endExclusive === null || startInclusive >= endExclusive) {
+    return null;
+  }
+  return {
+    startInclusive: new Date(startInclusive).toISOString(),
+    endExclusive: new Date(endExclusive).toISOString(),
+  };
+}
+
 function saleWindowContainsNow({
   startsOn,
   endsOn,

@@ -32,6 +32,10 @@ const emptyJsonObject = (value: unknown) =>
   Object.keys(value).length === 0;
 const reservationSchema = z.object({
   cartKey: z.string(),
+  placedAt: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.iso.datetime().optional(),
+  ),
   expiresAt: z.int().positive(),
   couponCode: z.preprocess(
     (value) => (value === "" ? undefined : value),
@@ -483,6 +487,7 @@ export async function confirmCheckout(
     const attempt = {
       storeId: name,
       cartKey,
+      placedAt: new Date(now).toISOString(),
       ...(customerEmail ? { customerEmail } : null),
       expiresAt,
       variantIds,
@@ -561,6 +566,7 @@ export async function confirmCheckout(
         id,
         {
           checkoutAttemptId: id,
+          placedAt: attempt.placedAt,
           orderNumber: id,
           amount: 0,
           currency: quote.currency,

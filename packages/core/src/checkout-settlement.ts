@@ -215,6 +215,7 @@ export async function settleStripeCheckout(
         );
         const order = {
           checkoutAttemptId: attemptId,
+          placedAt: reservation.placedAt ?? new Date().toISOString(),
           orderNumber: attemptId,
           stripePaymentIntentId: evidence.intentId,
           amount,

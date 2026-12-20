@@ -101,7 +101,7 @@ function readOrderFields(orderId: string, value: unknown): StoreOrderDetail {
   };
 }
 
-export async function readAuthorizedStoreOrder(value: {
+async function readAuthorizedStoreOrderRecord(value: {
   orderId: string;
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
@@ -121,8 +121,31 @@ export async function readAuthorizedStoreOrder(value: {
     if (!allowed) {
       throw new CmsError("Order not found.", "NOT_FOUND");
     }
-    return readOrderFields(orderId, order.doc);
+    const placedAt = z.iso.datetime().safeParse(order.doc.placedAt);
+    return {
+      detail: readOrderFields(orderId, order.doc),
+      ...(placedAt.success ? { placedAt: placedAt.data } : null),
+    };
   });
+}
+
+export async function readAuthorizedStoreOrder(value: {
+  orderId: string;
+  authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
+}) {
+  return (await readAuthorizedStoreOrderRecord(value)).detail;
+}
+
+/** Read a sanitized order summary and placement timestamp for date-filtered reports. */
+export async function readAuthorizedStoreOrderForReport(value: {
+  orderId: string;
+  authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
+}) {
+  const { detail, placedAt } = await readAuthorizedStoreOrderRecord(value);
+  if (!placedAt) {
+    throw new CmsError("Order placement time is unavailable for reporting.", "CONFLICT");
+  }
+  return { summary: storeOrderSummary(detail), placedAt };
 }
 
 export function storeOrderSummary(detail: StoreOrderDetail): StoreOrderSummary {

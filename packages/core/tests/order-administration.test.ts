@@ -8,6 +8,7 @@ import { context } from "./checkout-fixture.ts";
 
 type OrderOverrides = Partial<{
   checkoutAttemptId: string;
+  placedAt: string;
   orderNumber: string;
   customerEmail: string;
   amount: number;
@@ -46,6 +47,7 @@ const order = (id: string, overrides: OrderOverrides = {}) =>
     id,
     {
       checkoutAttemptId: `checkout-${id}`,
+      placedAt: new Date().toISOString(),
       orderNumber: `TC-${id}`,
       customerEmail: `${id}@example.test`,
       amount: 4600,
@@ -420,6 +422,128 @@ it("lists only host-authorized orders with a redacted overview and validated fil
   expect(JSON.stringify(result)).not.toContain("provider_private");
   expect(JSON.stringify(result)).not.toContain("acct_private");
   expect(authorize).toHaveBeenCalledTimes(2);
+});
+
+it("reports authorized order and payment states for inclusive store-local dates", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-03-08T12:00:00.000Z"));
+  await commitDocument(
+    "store_settings",
+    "time-zone",
+    { key: "time_zone", valueJson: "America/New_York", published: false },
+    { ctx: context },
+  );
+  await order("report-paid", { status: "fulfilled", paymentStatus: "paid" });
+  await order("report-refunded", { status: "refunded", paymentStatus: "refunded" });
+  await order("report-failed", { status: "cancelled", paymentStatus: "failed" });
+  await order("report-foreign");
+
+  const authorize = vi.fn(async ({ orderId }: { orderId: string }) => orderId !== "report-foreign");
+  const listAuthorizedOrders = vi.fn(async ({ cursor }: { cursor?: string }) =>
+    cursor
+      ? { orderIds: ["report-failed"], nextCursor: null }
+      : {
+          orderIds: ["report-paid", "report-refunded", "report-foreign"],
+          nextCursor: "tenant:page-2",
+        },
+  );
+  const operations = orderAdministrationOps({ authorize, listAuthorizedOrders });
+  const report = operations[7];
+
+  const result = await report.run(
+    { startDate: "2026-03-08", endDate: "2026-03-08" },
+    staffContext(),
+  );
+
+  expect(listAuthorizedOrders).toHaveBeenCalledTimes(2);
+  expect(listAuthorizedOrders).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({
+      placedAtFrom: "2026-03-08T05:00:00.000Z",
+      placedAtBefore: "2026-03-09T04:00:00.000Z",
+      limit: 50,
+    }),
+  );
+  expect(result).toEqual({
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "America/New_York",
+    orderCount: 3,
+    byStatus: [
+      { status: "pending", count: 0 },
+      { status: "on-hold", count: 0 },
+      { status: "processing", count: 0 },
+      { status: "paid", count: 0 },
+      { status: "fulfilled", count: 1 },
+      { status: "cancelled", count: 1 },
+      { status: "refunded", count: 1 },
+      { status: "partially_refunded", count: 0 },
+    ],
+    byPaymentStatus: [
+      { paymentStatus: "unpaid", count: 0 },
+      { paymentStatus: "authorized", count: 0 },
+      { paymentStatus: "paid", count: 1 },
+      { paymentStatus: "no_payment_required", count: 0 },
+      { paymentStatus: "failed", count: 1 },
+      { paymentStatus: "refunded", count: 1 },
+      { paymentStatus: "partially_refunded", count: 0 },
+    ],
+  });
+  expect(JSON.stringify(result)).not.toContain("report-paid");
+  expect(JSON.stringify(result)).not.toContain("example.test");
+  expect(JSON.stringify(result)).not.toContain("pi_private");
+  expect(authorize).toHaveBeenCalledTimes(4);
+  vi.useRealTimers();
+});
+
+it("rejects invalid order report date ranges and hides report data from unauthorized actors", async () => {
+  const operations = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  });
+  const report = operations[7];
+  const staff = staffContext();
+
+  await expect(
+    report.run({ startDate: "2026-03-09", endDate: "2026-03-08" }, staff),
+  ).rejects.toThrow();
+  await expect(
+    report.run({ startDate: "2026-02-30", endDate: "2026-03-01" }, staff),
+  ).rejects.toThrow();
+  await expect(
+    report.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, { ...staff, actor: "mcp" }),
+  ).rejects.toThrow("access");
+});
+
+it("keeps legacy orders readable and excludes their unknown placement date from reports", async () => {
+  await commitDocument(
+    "order",
+    "legacy-report-order",
+    {
+      checkoutAttemptId: "legacy-report-checkout",
+      orderNumber: "TC-LEGACY",
+      amount: 4600,
+      currency: "USD",
+      items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
+      status: "processing",
+      paymentStatus: "paid",
+      fulfillmentStatus: "ready",
+      published: false,
+    },
+    { ctx: context },
+  );
+  const operations = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: ["legacy-report-order"], nextCursor: null }),
+  });
+  await expect(
+    operations[1].run({ orderId: "legacy-report-order" }, staffContext()),
+  ).resolves.toMatchObject({ orderNumber: "TC-LEGACY" });
+
+  const report = operations[7];
+  await expect(
+    report.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, staffContext()),
+  ).rejects.toThrow("placement time is unavailable");
 });
 
 it("reads an order detail only after rechecking host authorization in its storage transaction", async () => {

@@ -77,6 +77,8 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
     status: "processing",
     q: "TC-100",
     orderId: "order-100",
+    reportStartDate: "2026-12-01",
+    reportEndDate: "2026-12-31",
   });
   vi.spyOn(Route, "useLoaderData").mockReturnValue({
     page: {
@@ -133,6 +135,32 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
       nextCursor: null,
     },
     customerNotesUnavailable: false,
+    reportUnavailable: false,
+    report: {
+      startDate: "2026-12-01",
+      endDate: "2026-12-31",
+      timeZone: "UTC",
+      orderCount: 2,
+      byStatus: [
+        { status: "pending", count: 0 },
+        { status: "on-hold", count: 0 },
+        { status: "processing", count: 0 },
+        { status: "paid", count: 0 },
+        { status: "fulfilled", count: 2 },
+        { status: "cancelled", count: 0 },
+        { status: "refunded", count: 0 },
+        { status: "partially_refunded", count: 0 },
+      ],
+      byPaymentStatus: [
+        { paymentStatus: "unpaid", count: 0 },
+        { paymentStatus: "authorized", count: 0 },
+        { paymentStatus: "paid", count: 2 },
+        { paymentStatus: "no_payment_required", count: 0 },
+        { paymentStatus: "failed", count: 0 },
+        { paymentStatus: "refunded", count: 0 },
+        { paymentStatus: "partially_refunded", count: 0 },
+      ],
+    },
   });
   const Screen = Route.options.component;
   if (!Screen) {
@@ -148,6 +176,9 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
   expect(html).toContain("mug-blue: 2 × $23.00");
   expect(html).toContain("1 on backorder");
   expect(html).toContain('aria-label="Filter orders"');
+  expect(html).toContain('aria-label="Order status report"');
+  expect(html).toContain("2 orders from 2026-12-01 through 2026-12-31 (UTC)");
+  expect(html).toContain("fulfilled: 2");
   expect(html).toContain("Back to orders");
   expect(html).toContain("Mark order fulfilled");
   expect(html).toContain(
@@ -279,6 +310,8 @@ it("queues a customer-visible order note and does not claim that email was deliv
     notesUnavailable: false,
     customerNotes: { items: [], nextCursor: null },
     customerNotesUnavailable: false,
+    reportUnavailable: false,
+    report: null,
   });
   const Screen = Route.options.component;
   if (!Screen) {

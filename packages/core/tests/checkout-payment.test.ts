@@ -72,6 +72,7 @@ it("completes a zero-total checkout without contacting Stripe and returns the sa
   });
   expect(await getAs(context, { collection: "order", id: checkoutId })).toMatchObject({
     doc: {
+      placedAt: expect.any(String),
       amount: 0,
       status: "processing",
       paymentStatus: "no_payment_required",
@@ -1568,8 +1569,10 @@ it("settles the first verified paid delivery using the confirmed order lines", a
   stripe.capture(session);
 
   expect((await webhook(checkoutEvent("evt_firstdelivery", session))).status).toBe(204);
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
   const orders = await listAs(context, { collection: "order" });
   expect(orders.items).toHaveLength(1);
+  expect(orders.items[0]?.doc.placedAt).toBe(attempt?.doc.placedAt);
   expect(orders.items[0]?.doc).toMatchObject({
     checkoutAttemptId: checkout.id,
     stripePaymentIntentId: "pi_cs_test_1",

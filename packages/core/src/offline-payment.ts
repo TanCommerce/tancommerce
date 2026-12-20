@@ -417,6 +417,7 @@ export async function createOfflineOrder(
     const customerEmail = z.email().max(254).safeParse(attempt.doc.customerEmail).data;
     const order = {
       checkoutAttemptId: checkoutId,
+      placedAt: reservation.placedAt ?? new Date().toISOString(),
       orderNumber: checkoutId,
       offlineStoreKey: storeKey,
       amount,
