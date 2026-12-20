@@ -3,7 +3,7 @@ import { commitDocument, getAs, publicContext } from "@tanstack/cms-core/server"
 import type { CmsOpContext } from "@tanstack/cms-core";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { stripeOrderRefundOps } from "../src/order-stripe-refund-ops.ts";
-import { context, origin } from "./checkout-fixture.ts";
+import { context, origin, writeVariant } from "./checkout-fixture.ts";
 
 const staff: CmsOpContext = {
   actor: "api" as const,
@@ -55,6 +55,7 @@ async function writePaidStripeOrder(
     paymentStatus?: "paid" | "failed";
     amount?: number;
     quote?: unknown;
+    completedEffects?: unknown;
     stripeAccountId?: string;
     stripeSessionOptions?: { livemode: boolean };
   } = {},
@@ -76,7 +77,7 @@ async function writePaidStripeOrder(
       },
       paymentStatus: overrides.paymentStatus ?? "paid",
       reservationState: "consumed",
-      completedEffects: ["payment", "order", "reservation"],
+      completedEffects: overrides.completedEffects ?? ["payment", "order", "reservation"],
       stripeAccountId: overrides.stripeAccountId ?? stripeAccountId,
       stripeSessionId: identity.sessionId,
       stripeSessionOptions: overrides.stripeSessionOptions ?? { livemode: false },
@@ -346,7 +347,10 @@ it("persists selected Stripe refund components from the confirmed checkout quote
 
 it("reserves and reuses the same selected components when Stripe refund outcome is uncertain", async () => {
   const id = "stripe-refund-components-reconcile";
-  await writePaidStripeOrder(id);
+  await writeVariant("mug-blue", { inventory: 3, trackInventory: true });
+  await writePaidStripeOrder(id, {
+    completedEffects: ["payment", "order", "reservation", "inventory:mug-blue"],
+  });
   const stripe = mockStripe({ orderId: id, throwOnPost: true });
   const identity = providerIdentity(id);
   const refund = operation();
@@ -355,6 +359,7 @@ it("reserves and reuses the same selected components when Stripe refund outcome 
     requestId,
     amount: 4600,
     components: { items: [{ variantId: "mug-blue" }], shipping: false, fees: [] },
+    restock: true,
   };
 
   await expect(refund.run(input, staff)).resolves.toMatchObject({
@@ -362,6 +367,9 @@ it("reserves and reuses the same selected components when Stripe refund outcome 
     refundedAmount: 0,
     remainingAmount: 0,
     paymentStatus: "paid",
+  });
+  expect(await getAs(context, { collection: "product_variant", id: "mug-blue" })).toMatchObject({
+    doc: { inventory: 3 },
   });
   expect(await getAs(context, { collection: "order", id })).toMatchObject({
     doc: {
@@ -397,6 +405,20 @@ it("reserves and reuses the same selected components when Stripe refund outcome 
     refundedAmount: 4600,
     remainingAmount: 0,
     paymentStatus: "refunded",
+    restockStatus: "completed",
+    restocked: true,
+  });
+  expect(await getAs(context, { collection: "product_variant", id: "mug-blue" })).toMatchObject({
+    doc: { inventory: 5 },
+  });
+  await expect(refund.run(input, staff)).resolves.toMatchObject({
+    status: "recorded",
+    duplicate: true,
+    restockStatus: "completed",
+    restocked: true,
+  });
+  expect(await getAs(context, { collection: "product_variant", id: "mug-blue" })).toMatchObject({
+    doc: { inventory: 5 },
   });
   expect(
     stripe.calls.filter(({ path, method }) => path === "/v1/refunds" && method === "POST"),

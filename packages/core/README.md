@@ -179,11 +179,15 @@ reused on retry.
 Orders with an existing amount-only refund cannot switch to component allocations, and an order
 with an itemized refund must keep using itemized allocations. Orders without a complete, internally
 consistent saved component breakdown can use amount-level refunds if they have no itemized history;
-an inconsistent snapshot after an itemized refund fails closed. Custom partial amounts per line,
-fee, or shipping component, stock restoration, asynchronous refund reconciliation, disputes, and
-marketplace refunds remain outside this slice. Mocked Stripe HTTP tests are local
-provider-boundary evidence, not a test against a merchant Stripe account; host and released-artifact
-acceptance remain separate.
+an inconsistent snapshot after an itemized refund fails closed. Staff may request inventory
+restoration only with selected item components. TanCommerce restores only quantities whose checkout
+attempt records an inventory reduction, and records completion with the refund request so retries do
+not add stock twice. A stock or order consistency failure leaves the refund recorded and the restock
+marked failed; staff can retry the same request after resolving the inventory issue. Items that were
+not reduced at checkout are left unchanged. Custom partial amounts per line, fee, or shipping
+component, asynchronous refund reconciliation, disputes, and marketplace refunds remain outside
+this slice. Mocked Stripe HTTP tests are local provider-boundary evidence, not a test against a
+merchant Stripe account; host and released-artifact acceptance remain separate.
 
 The same opt-in configuration exposes `tancommerceListAdminOrderNotes` and
 `tancommerceAddAdminOrderNote`. Notes are append-only, capped at 5,000 characters, and paged with

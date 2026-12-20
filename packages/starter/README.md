@@ -87,8 +87,10 @@ itemized refund, later refunds must select remaining components. The starter let
 refund already completed through an offline payment channel; this only records the staff
 observation and does not move money. Marketplace, unsupported, and unpaid orders do not get the
 single-store refund form. Selected items refund their full remaining quantity; custom partial
-quantities and inventory restoration remain unsupported. A hosted merchant account and
-provider-backed checkout have not been verified by the starter's local tests.
+quantities remain unsupported. Staff may also choose to restore inventory for selected items whose
+stock was reduced at checkout. Refund confirmation is kept even if inventory cannot be restored;
+the same saved request can be retried after the inventory issue is resolved. A hosted merchant
+account and provider-backed checkout have not been verified by the starter's local tests.
 
 The order detail displays internal staff notes and customer-visible notes in separate sections.
 Staff with `content.publish` can add either kind. Internal notes remain private. A customer-visible
@@ -294,7 +296,8 @@ cart, and checkout rechecks the current sale schedule. Global and per-shopper us
 limits count active checkout holds and paid uses. Verified cancellation, expiry, and definitive
 payment failure release a held use, while refunds do not return a consumed use. Single-store
 refunds can record server-derived line, shipping, fee, and tax allocations from the saved checkout
-quote. The refund workflow does not restore stock or establish provider/host acceptance.
+quote and optionally restore selected tracked inventory after the refund is confirmed. The starter's
+local UI tests do not establish provider/host acceptance.
 Per-shopper limits use the host's stable `ResolveCartOwner` identity, so guest usage is not
 aggregated by billing email as WooCommerce can do. Spend limits use the coupon currency and
 pre-tax, pre-shipping merchandise subtotal. The CMS field defaults an omitted currency to USD, so

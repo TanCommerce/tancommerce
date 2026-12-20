@@ -5,7 +5,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { createCartOps } from "../src/cart.ts";
 import { orderAdministrationOps } from "../src/order-administration-ops.ts";
 import { orderRefundOps } from "../src/order-refund-ops.ts";
-import { context } from "./checkout-fixture.ts";
+import { context, writeVariant } from "./checkout-fixture.ts";
 
 type OrderOverrides = Partial<{
   checkoutAttemptId: string;
@@ -84,6 +84,7 @@ type CheckoutAttemptOverrides = Partial<{
   variantId: string;
   quantity: number;
   quote: unknown;
+  completedEffects: unknown;
 }>;
 
 const checkoutAttempt = (id: string, overrides: CheckoutAttemptOverrides = {}) => {
@@ -833,6 +834,107 @@ it("records an itemized manual refund with its saved zero-rate tax row", async (
         ],
       },
     },
+  });
+});
+
+it("restocks only checkout-reduced inventory once for a recorded offline refund", async () => {
+  const id = "manual-refund-restock";
+  await writeVariant("mug-blue", { inventory: 3, trackInventory: true });
+  await checkoutAttempt(id, {
+    paymentStatus: "paid",
+    completedEffects: ["payment", "order", "reservation", "inventory:mug-blue"],
+  });
+  await order(id, {
+    checkoutAttemptId: id,
+    offlineStoreKey: "bank_transfer",
+    offlinePayment: offlinePaymentSnapshot(),
+  });
+  await offlineReceipt(id);
+  const record = orderRefundOps({ authorize: async () => true })[0];
+  const staff = staffContext();
+  staff.session.permissions.push("content.publish");
+  const input = {
+    orderId: id,
+    requestId: "12111111-1111-4111-8111-111111111111",
+    amount: 4600,
+    externalReference: "bank-refund-restock",
+    components: { items: [{ variantId: "mug-blue" }], shipping: false, fees: [] },
+    restock: true,
+  };
+
+  await expect(
+    record.run(
+      {
+        ...input,
+        requestId: "14111111-1111-4111-8111-111111111111",
+        components: undefined,
+      },
+      staff,
+    ),
+  ).rejects.toThrow("Restock requires at least one selected order item.");
+  const results = await Promise.all([record.run(input, staff), record.run(input, staff)]);
+  expect(results).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ status: "recorded", restockStatus: "completed", restocked: true }),
+    ]),
+  );
+  expect(await getAs(context, { collection: "product_variant", id: "mug-blue" })).toMatchObject({
+    doc: { inventory: 5 },
+  });
+  await expect(record.run(input, staff)).resolves.toMatchObject({
+    status: "recorded",
+    duplicate: true,
+    restockStatus: "completed",
+    restocked: true,
+  });
+  expect(await getAs(context, { collection: "product_variant", id: "mug-blue" })).toMatchObject({
+    doc: { inventory: 5 },
+  });
+});
+
+it("keeps an offline refund recorded when restock fails and retries restock idempotently", async () => {
+  const id = "manual-refund-restock-retry";
+  await checkoutAttempt(id, {
+    paymentStatus: "paid",
+    completedEffects: ["payment", "order", "reservation", "inventory:mug-blue"],
+  });
+  await order(id, {
+    checkoutAttemptId: id,
+    offlineStoreKey: "bank_transfer",
+    offlinePayment: offlinePaymentSnapshot(),
+  });
+  await offlineReceipt(id);
+  const record = orderRefundOps({ authorize: async () => true })[0];
+  const staff = staffContext();
+  staff.session.permissions.push("content.publish");
+  const input = {
+    orderId: id,
+    requestId: "13111111-1111-4111-8111-111111111111",
+    amount: 4600,
+    externalReference: "bank-refund-restock-retry",
+    components: { items: [{ variantId: "mug-blue" }], shipping: false, fees: [] },
+    restock: true,
+  };
+
+  await expect(record.run(input, staff)).resolves.toMatchObject({
+    status: "recorded",
+    restockStatus: "failed",
+  });
+  expect(await getAs(context, { collection: "order", id })).toMatchObject({
+    doc: {
+      paymentStatus: "refunded",
+      refundLedger: { entries: [{ restockStatus: "failed" }] },
+    },
+  });
+  await writeVariant("mug-blue", { inventory: 3, trackInventory: true });
+  await expect(record.run(input, staff)).resolves.toMatchObject({
+    status: "recorded",
+    duplicate: true,
+    restockStatus: "completed",
+    restocked: true,
+  });
+  expect(await getAs(context, { collection: "product_variant", id: "mug-blue" })).toMatchObject({
+    doc: { inventory: 5 },
   });
 });
 
