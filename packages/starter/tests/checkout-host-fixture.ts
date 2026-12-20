@@ -75,8 +75,12 @@ type ResolveCheckoutAdjustments = NonNullable<
 type ResolveCheckoutCouponPricing = NonNullable<
   NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveCouponPricing"]
 >;
+type ResolveStripeCustomerId = NonNullable<
+  NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveStripeCustomerId"]
+>;
 let checkoutAdjustmentsResolver: ResolveCheckoutAdjustments | undefined;
 let checkoutCouponPricingResolver: ResolveCheckoutCouponPricing | undefined;
+let stripeCustomerResolver: ResolveStripeCustomerId | undefined;
 let dataDir: string | undefined;
 
 export function setCheckoutAdjustmentsResolver(resolver?: ResolveCheckoutAdjustments) {
@@ -87,11 +91,16 @@ export function setCheckoutCouponPricingResolver(resolver?: ResolveCheckoutCoupo
   checkoutCouponPricingResolver = resolver;
 }
 
+export function setStripeCustomerResolver(resolver?: ResolveStripeCustomerId) {
+  stripeCustomerResolver = resolver;
+}
+
 beforeEach(async () => {
   vi.stubEnv("TANCOMMERCE_SITE_ORIGIN", origin);
   vi.stubEnv("TANCOMMERCE_SHOPPER_SECRET", "testing-only-storefront-cookie-signing-key");
   checkoutAdjustmentsResolver = undefined;
   checkoutCouponPricingResolver = undefined;
+  stripeCustomerResolver = undefined;
   providerInitialize.mockClear();
   dataDir = await mkdtemp(join(tmpdir(), "tancommerce-starter-checkout-"));
   createStorefrontCms({
@@ -114,6 +123,7 @@ beforeEach(async () => {
             })),
             version: "fixture-unadjusted-price-basis",
           },
+    resolveStripeCustomerId: (input) => stripeCustomerResolver?.(input) ?? null,
     providerConnectionChecks: {
       checks: [
         {

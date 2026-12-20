@@ -162,6 +162,15 @@ By default, this demo app uses platform-owned Stripe checkout. A host can pass s
 routes for the shopper's confirmed checkout and lets the shopper choose when more than one applies.
 The public list contains provider labels and capabilities, never connected account references.
 
+For an existing Stripe Customer, pass `resolveStripeCustomerId({ request, owner })` to
+`createStorefrontCms`. Resolve the host-authenticated shopper to a Customer in the account selected
+by `STRIPE_SECRET_KEY`, or return `null` when there is no mapping. The callback runs only on the
+server and receives TanCommerce's host-resolved owner; the browser cannot supply the Customer ID.
+Stripe Checkout may then show saved cards whose redisplay permission is `always`. The starter's
+default identity is a signed browser session, so account-based identity and the owner-to-Customer
+mapping remain host responsibilities. This does not add a customer sign-in or card-management flow,
+and does not enable saved methods for Paystack, Flutterwave, or marketplace checkout.
+
 ### Manual offline payment methods
 
 The workspace starter can also demonstrate bank transfer, cheque, and cash on delivery without
