@@ -5,7 +5,8 @@
 This increment exposes TanCommerce's existing single-store refund operations in the starter's
 CMS-native Orders page. It compares with the order refund controls in the WooCommerce 11.3.2
 [refund guide](https://woocommerce.com/document/woocommerce-refunds/) and pinned
-[`wc_create_refund` behavior](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/wc-order-functions.php#L570).
+[`wc_create_refund` behavior](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/wc-order-functions.php#L570) plus its
+[stock-restoration helper](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/wc-order-functions.php#L3555).
 The admin screen does not duplicate payment processing: Stripe refunds call the existing core
 `tancommerceRequestStripeOrderRefund` operation, while offline refunds call
 `tancommerceRecordManualOrderRefund` only after the external action has already happened.
@@ -26,6 +27,9 @@ The admin screen does not duplicate payment processing: Stripe refunds call the 
   If browser storage cannot preserve the retry key, the screen sends no refund request.
 - Confirmed offline orders require an external reference and record a merchant observation only.
   The screen says that this action does not move money.
+- Itemized refunds may request a stock restoration step. TanCommerce restores only selected item
+  quantities that the checkout attempt records as inventory reductions. A refund remains recorded
+  if inventory restoration fails; the same request can retry that step without duplicating stock.
 - Marketplace and unsupported orders never invoke either single-store refund operation. A fully
   refunded order can reconcile an earlier pending request, while a new refund is disabled when the
   confirmed total equals the stored order amount.
@@ -50,23 +54,26 @@ The admin screen does not duplicate payment processing: Stripe refunds call the 
 8. Marketplace, unpaid, and unsupported payment methods do not render a single-store refund form.
 9. A fully refunded order does not accept a new refund amount, but can reconcile the stored
    request after a lost browser response.
+10. Staff selects an item and requests restock. An uncertain Stripe result leaves inventory alone;
+    confirmed success restores only checkout-reduced inventory once. A missing or invalid variant
+    leaves the refund recorded with restock marked failed, and retrying the same request after
+    fixing the variant completes the restock once.
 
 ## Evidence state
 
-| Stage                  | State                             | Evidence                                                                                                                                                                                                                                                                                     |
-| ---------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Specified              | Passed for this bounded increment | This document plus the existing core and offline refund contracts                                                                                                                                                                                                                            |
-| Implemented            | Completed in this worktree        | Order detail method classification, starter option wiring, host authorization, CMS Orders UI, and session-scoped retry retention                                                                                                                                                             |
-| Locally verified       | Passed on 2026-12-20              | Full core suite: 885 passed, 24 skipped; full starter suite: 217 passed, 1 skipped; full workspace suite also passed before the final two starter cases, which passed in the final starter run. Repository `vp check`, 9/9 serialized builds, hygiene, publint, and declaration scan passed. |
-| Provider/host verified | Not established                   | UI tests use mocked operation responses; no representative host, Stripe account, or offline refund was exercised                                                                                                                                                                             |
-| Released               | Not established                   | No package publication or clean-install verification is part of this increment                                                                                                                                                                                                               |
+| Stage                  | State                             | Evidence                                                                                                                                                                                                               |
+| ---------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Specified              | Passed for this bounded increment | This document plus the existing core and offline refund contracts                                                                                                                                                      |
+| Implemented            | Completed in this worktree        | Order detail method classification, starter option wiring, host authorization, CMS Orders UI, and session-scoped retry retention                                                                                       |
+| Locally verified       | Passed on 2026-12-20              | Full readiness: 896 core tests passed, 24 skipped; 218 starter passed, 1 skipped; create 14, Paystack 60, Flutterwave 56 passed. `vp check`, hygiene, publint, declaration scan, and docs typecheck/test/build passed. |
+| Provider/host verified | Not established                   | UI tests use mocked operation responses; no representative host, Stripe account, or offline refund was exercised                                                                                                       |
+| Released               | Not established                   | No package publication or clean-install verification is part of this increment                                                                                                                                         |
 
 ## Remaining gaps and exclusions
 
-This is not WooCommerce refund parity. It does not support line-item quantity returns, stock
-restocking, tax/shipping/fee allocations, dedicated refund search/reporting, disputes, asynchronous
-webhooks, scheduled reconciliation, Stripe Connect or other marketplace refund flows, or customer
-notifications about refunds. Session recovery is scoped to the same browser tab and staff identity;
+This is not WooCommerce refund parity. It does not support custom partial line-item quantities,
+dedicated refund search/reporting, disputes, asynchronous webhooks, scheduled reconciliation, Stripe
+Connect or other marketplace refund flows, or customer notifications about refunds. Session recovery is scoped to the same browser tab and staff identity;
 hosts still need a supported operations process for unresolved reservations when that session is
 lost. Provider, host, release, and parity gates remain open.
 

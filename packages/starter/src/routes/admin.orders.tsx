@@ -127,6 +127,8 @@ const orderRefundResult = z.object({
   refundedAmount: z.int().nonnegative(),
   remainingAmount: z.int().nonnegative(),
   paymentStatus: z.enum(["paid", "partially_refunded", "refunded"]),
+  restockStatus: z.enum(["pending", "completed", "failed"]).optional(),
+  restocked: z.boolean().optional(),
   providerStatus: z
     .enum(["pending", "requires_action", "succeeded", "failed", "canceled"])
     .optional(),
@@ -137,6 +139,7 @@ const pendingAdminRefundSchema = z
     requestId: z.uuid(),
     amount: z.int().positive().safe(),
     components: refundComponentSelection.optional(),
+    restock: z.boolean().optional(),
     reason: z.string().trim().min(1).max(500).optional(),
     externalReference: z.string().trim().min(1).max(256).optional(),
   })
@@ -254,6 +257,7 @@ type PendingAdminRefund = {
   requestId: string;
   amount: number;
   components?: z.infer<typeof refundComponentSelection>;
+  restock?: boolean;
   reason?: string;
   externalReference?: string;
 };
@@ -478,6 +482,7 @@ function AdminOrders() {
   const [selectedRefundItems, setSelectedRefundItems] = useState<Array<string>>([]);
   const [selectedRefundShipping, setSelectedRefundShipping] = useState(false);
   const [selectedRefundFees, setSelectedRefundFees] = useState<Array<string>>([]);
+  const [restockRefundItems, setRestockRefundItems] = useState(false);
   const [refundExternalReference, setRefundExternalReference] = useState("");
   const [refundReason, setRefundReason] = useState("");
   const [refundBusy, setRefundBusy] = useState(false);
@@ -672,6 +677,7 @@ function AdminOrders() {
           requestId: crypto.randomUUID(),
           amount,
           ...(components ? { components } : null),
+          ...(restockRefundItems && components?.items.length ? { restock: true } : null),
           ...(refundReason.trim() ? { reason: refundReason.trim() } : null),
           ...(detail.refundMethod === "manual_offline" ? { externalReference } : null),
         };
@@ -695,6 +701,7 @@ function AdminOrders() {
           requestId: request.requestId,
           amount: request.amount,
           ...(request.components ? { components: request.components } : null),
+          ...(request.restock ? { restock: true } : null),
           ...(request.reason ? { reason: request.reason } : null),
           ...(request.externalReference ? { externalReference: request.externalReference } : null),
         },
@@ -704,7 +711,7 @@ function AdminOrders() {
           `Stripe reports ${outcome.status}. The amount remains reserved. Retry this same request to reconcile it.`,
         );
       } else if (request.method === "manual_offline") {
-        if (refundStorageKey) {
+        if (refundStorageKey && outcome.restockStatus !== "failed") {
           clearPendingAdminRefund(refundStorageKey);
         }
         setRefundAmount("");
@@ -715,10 +722,12 @@ function AdminOrders() {
         setRefundExternalReference("");
         setRefundReason("");
         setRefundMessage(
-          `External refund ${outcome.duplicate ? "was already recorded" : "recorded"}: ${formatMoney({ amount: outcome.amount, currency: outcome.currency })}. This records the staff observation; it does not move money.`,
+          outcome.restockStatus === "failed"
+            ? `External refund recorded: ${formatMoney({ amount: outcome.amount, currency: outcome.currency })}. Inventory restock failed; resolve the inventory issue and retry this same request.`
+            : `External refund ${outcome.duplicate ? "was already recorded" : "recorded"}: ${formatMoney({ amount: outcome.amount, currency: outcome.currency })}. ${outcome.restockStatus === "completed" ? "The selected inventory restock step completed. " : ""}This records the staff observation; it does not move money.`,
         );
       } else if (outcome.status === "recorded") {
-        if (refundStorageKey) {
+        if (refundStorageKey && outcome.restockStatus !== "failed") {
           clearPendingAdminRefund(refundStorageKey);
         }
         setRefundAmount("");
@@ -728,7 +737,9 @@ function AdminOrders() {
         setSelectedRefundFees([]);
         setRefundReason("");
         setRefundMessage(
-          `Stripe confirmed the refund: ${formatMoney({ amount: outcome.amount, currency: outcome.currency })}. ${formatMoney({ amount: outcome.remainingAmount, currency: outcome.currency })} remains available.`,
+          outcome.restockStatus === "failed"
+            ? `Stripe confirmed the refund: ${formatMoney({ amount: outcome.amount, currency: outcome.currency })}. Inventory restock failed; resolve the inventory issue and retry this same request.`
+            : `Stripe confirmed the refund: ${formatMoney({ amount: outcome.amount, currency: outcome.currency })}. ${outcome.restockStatus === "completed" ? "The selected inventory restock step completed. " : ""}${formatMoney({ amount: outcome.remainingAmount, currency: outcome.currency })} remains available.`,
         );
       } else {
         if (refundStorageKey) {
@@ -1227,6 +1238,22 @@ function AdminOrders() {
                             amount, turn this option off and enter the amount directly.
                           </p>
                         </fieldset>
+                      )}
+                      {(validSelectedRefundItems.length > 0 || pendingRefund?.restock) && (
+                        <label htmlFor="admin-order-refund-restock">
+                          <input
+                            id="admin-order-refund-restock"
+                            type="checkbox"
+                            checked={
+                              pendingRefund ? pendingRefund.restock === true : restockRefundItems
+                            }
+                            disabled={
+                              refundBusy || pendingRefund?.method === result.detail.refundMethod
+                            }
+                            onChange={(event) => setRestockRefundItems(event.currentTarget.checked)}
+                          />
+                          Restore inventory for selected items whose stock was reduced at checkout
+                        </label>
                       )}
                       {pendingRefund?.components && (
                         <p role="status">

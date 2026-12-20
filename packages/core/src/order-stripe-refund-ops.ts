@@ -11,6 +11,7 @@ import {
   resolveOrderRefundComponents,
 } from "./order-refund-components.ts";
 import {
+  completeOrderRefundRestock,
   orderRefundDigest,
   orderRefundEntrySchema,
   orderRefundLedgerSchema,
@@ -29,6 +30,7 @@ const inputSchema = z.strictObject({
   requestId: z.uuid(),
   amount: z.int().positive().safe(),
   components: orderRefundComponentSelectionSchema.optional(),
+  restock: z.boolean().optional(),
   reason: z.string().trim().min(1).max(500).optional(),
 });
 const emptyObjectSchema = z.strictObject({});
@@ -262,6 +264,7 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
           actor: staff.actorId,
           amount: data.amount,
           ...(data.components ? { components: data.components } : null),
+          ...(data.restock ? { restock: true } : null),
           ...(data.reason ? { reason: data.reason } : null),
         });
         const providerKey = requestKey(data.orderId, requestId);
@@ -302,6 +305,7 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
               return {
                 terminal: prior.status === "recorded" ? ("recorded" as const) : ("failed" as const),
                 duplicate: true,
+                restockRequested: prior.restockRequested === true,
                 amount: prior.amount,
                 currency: prior.currency,
                 confirmed: state.confirmed,
@@ -326,6 +330,9 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
 
           if (state.ledger.entries.length >= 1000) {
             throw new CmsError("The order refund history is full.", "CONFLICT");
+          }
+          if (data.restock && (!data.components || data.components.items.length === 0)) {
+            throw new CmsError("Restock requires at least one selected order item.", "CONFLICT");
           }
           const components = data.components
             ? resolveOrderRefundComponents({
@@ -361,6 +368,7 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
             currency: state.currency,
             method: "stripe",
             ...(components ? { components } : null),
+            ...(data.restock ? { restockRequested: true } : null),
             ...(data.reason ? { reason: data.reason } : null),
             status: "provider_pending",
             createdAt: Date.now(),
@@ -396,7 +404,7 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
         });
 
         if (claim.terminal) {
-          return {
+          const terminalResult = {
             status: claim.terminal,
             duplicate: true,
             amount: claim.amount,
@@ -404,7 +412,24 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
             refundedAmount: Number(claim.confirmed),
             remainingAmount: claim.orderAmount - Number(claim.confirmed) - Number(claim.reserved),
             paymentStatus: claim.paymentStatus,
+            ...(claim.terminal === "recorded" && claim.restockRequested
+              ? { restockStatus: "pending" as const }
+              : null),
           };
+          if (claim.terminal === "recorded" && claim.restockRequested) {
+            const restockStatus = await completeOrderRefundRestock({
+              orderId: data.orderId,
+              requestId,
+              actor: staff.actorId,
+            });
+            return {
+              ...terminalResult,
+              ...(restockStatus
+                ? { restockStatus, ...(restockStatus === "completed" ? { restocked: true } : null) }
+                : null),
+            };
+          }
+          return terminalResult;
         }
 
         const providerInput = {
@@ -430,7 +455,7 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
           outcome = { status: claim.action === "submit" ? "not_started" : "unresolved" };
         }
 
-        return storage.transaction(async (transaction) => {
+        const result = await storage.transaction(async (transaction) => {
           const order = await transaction.getDocument(orderCollection.name, data.orderId);
           if (!order || order.deletedAt || order.doc.published === true) {
             throw new CmsError("Order not found.", "NOT_FOUND");
@@ -505,6 +530,9 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
           const nextEntry = orderRefundEntrySchema.parse({
             ...current,
             status: nextStatus,
+            ...(nextStatus === "recorded" && current.restockRequested
+              ? { restockStatus: "pending" as const }
+              : null),
             ...(externalReference ? { externalReference } : null),
             ...(providerStatus ? { providerStatus } : null),
           });
@@ -558,8 +586,28 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
             remainingAmount: state.amount - Number(confirmed) - Number(reserved),
             paymentStatus,
             ...(providerStatus ? { providerStatus } : null),
+            ...(nextStatus === "recorded" && current.restockRequested
+              ? { restockStatus: "pending" as const }
+              : null),
           };
         });
+        if (result.status === "recorded" && data.restock) {
+          const restockStatus = await completeOrderRefundRestock({
+            orderId: data.orderId,
+            requestId,
+            actor: staff.actorId,
+          });
+          return {
+            ...result,
+            ...(restockStatus
+              ? {
+                  restockStatus,
+                  ...(restockStatus === "completed" ? { restocked: true } : null),
+                }
+              : null),
+          };
+        }
+        return result;
       },
     }),
   ] as const;

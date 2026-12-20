@@ -40,6 +40,10 @@ is pinned to commit `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`.
 - The order's `refundedAmount` and payment status are updated only from confirmed refunds. Its
   fulfillment status remains intact. Manual offline records and Stripe refunds use one ledger and
   share the order amount cap.
+- For itemized refunds, staff may request inventory restoration. TanCommerce waits for Stripe
+  confirmation before applying it, and restores only selected quantities whose checkout attempt
+  records an inventory reduction. The refund remains recorded if the stock update fails; the same
+  request can retry the restock after the variant issue is fixed.
 - The generic `stripePaymentProvider.capabilities.refunds` flag remains false; this action is a
   checkout-specific operation and does not claim generic provider refund support.
 
@@ -67,21 +71,25 @@ is pinned to commit `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`.
    revision checks prevent a stale provider result from overwriting newer order state.
 9. A successful full refund updates the payment status to refunded without changing an already
    fulfilled order's fulfillment status.
+10. An itemized Stripe refund with restock requested does not change inventory while pending or
+    unknown. A verified success restores the selected checkout-reduced quantity once, including on
+    readback retry. A missing, deleted, or invalid variant leaves the confirmed refund intact and
+    marks restock failed for staff retry.
 
 ## Evidence state
 
-| Stage                  | State                             | Evidence                                                                                                                                                                                     |
-| ---------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Specified              | Passed for this bounded increment | This document and the WooCommerce 11.3.2 tagged source reference above                                                                                                                       |
-| Implemented            | Passed locally                    | Opt-in core operation, private refund ledger, Stripe Checkout identity verification, request idempotency, and reconciliation path                                                            |
-| Locally verified       | Passed for focused scope          | Focused `vp check` and refund tests against mocked Stripe HTTP responses; tests include success, replay, unknown readback, pending reservation, account mismatch, and access/scope rejection |
-| Provider/host verified | Not established                   | No representative host authorization implementation or merchant Stripe account was exercised                                                                                                 |
-| Released               | Not established                   | No published artifact or clean-install evidence is part of this slice; package publication remains a separate gate                                                                           |
+| Stage                  | State                             | Evidence                                                                                                                                                                         |
+| ---------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Specified              | Passed for this bounded increment | This document and the WooCommerce 11.3.2 tagged source reference above                                                                                                           |
+| Implemented            | Passed locally                    | Opt-in core operation, private refund ledger, Stripe Checkout identity verification, request idempotency, and reconciliation path                                                |
+| Locally verified       | Passed on 2026-12-20              | Full readiness: 896 core tests passed, 24 skipped; focused Stripe tests cover unknown readback, confirmation, exact-once restock, duplicate replay, and account/access failures. |
+| Provider/host verified | Not established                   | No representative host authorization implementation or merchant Stripe account was exercised                                                                                     |
+| Released               | Not established                   | No published artifact or clean-install evidence is part of this slice; package publication remains a separate gate                                                               |
 
 ## Remaining gaps and exclusions
 
 This does not complete WooCommerce core refund parity. It does not provide a dedicated refund
-report, asynchronous webhook or scheduled reconciliation, refund restocking, line-item quantity
+report, asynchronous webhook or scheduled reconciliation, custom partial line-item quantity
 returns, shipping/fee/tax allocation, refunds to a payment method other than the configured Stripe
 Checkout account, or any Stripe Connect/marketplace refund. The starter screen and its evidence
 are recorded separately in [M05 starter refund administration](m05-refund-admin.md).

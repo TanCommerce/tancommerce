@@ -15,6 +15,7 @@ import {
   orderRefundComponentsSchema,
   resolveOrderRefundComponents,
 } from "./order-refund-components.ts";
+import { restockOrderRefundItems } from "./order-refund-restock.ts";
 import type { OrderRefundConfig } from "./types.ts";
 
 const context = systemContext("record an externally completed offline order refund");
@@ -28,6 +29,7 @@ const inputSchema = z.strictObject({
   requestId: z.uuid(),
   amount: z.int().positive().safe(),
   components: orderRefundComponentSelectionSchema.optional(),
+  restock: z.boolean().optional(),
   externalReference: z.string().trim().min(1).max(256),
   reason: z.string().trim().min(1).max(500).optional(),
 });
@@ -51,6 +53,9 @@ export const orderRefundEntrySchema = z
     currency: z.string().regex(/^[A-Z]{3}$/),
     method: z.enum(["manual", "stripe"]).optional(),
     components: orderRefundComponentsSchema.optional(),
+    restockRequested: z.literal(true).optional(),
+    restockStatus: z.enum(["pending", "completed", "failed"]).optional(),
+    restocked: z.strictObject({ actor: idSchema, at: z.int().positive().safe() }).optional(),
     externalReference: z.string().trim().min(1).max(256).optional(),
     reason: z.string().trim().min(1).max(500).optional(),
     status: z.enum(["recorded", "provider_pending", "provider_unknown", "provider_failed"]),
@@ -59,17 +64,37 @@ export const orderRefundEntrySchema = z
       .optional(),
     createdAt: z.int().positive().safe(),
   })
-  .refine(
-    (entry) =>
+  .superRefine((entry, context) => {
+    if (!(
       (entry.status === "recorded" && Boolean(entry.externalReference)) ||
-      (entry.status !== "recorded" && entry.method === "stripe"),
-    "Refund ledger entry is inconsistent.",
-  );
+      (entry.status !== "recorded" && entry.method === "stripe")
+    )) {
+      context.addIssue({ code: "custom", message: "Refund ledger entry is inconsistent." });
+    }
+    if (
+      (entry.restockStatus && (!entry.restockRequested || entry.status !== "recorded")) ||
+      (entry.restockStatus === "completed") !== Boolean(entry.restocked) ||
+      (entry.restocked && (!entry.restockRequested || entry.status !== "recorded"))
+    ) {
+      context.addIssue({ code: "custom", message: "Refund restock state is inconsistent." });
+    }
+  });
 export const orderRefundLedgerSchema = z.strictObject({
   orderId: idSchema,
   entries: z.array(orderRefundEntrySchema).max(1000),
 });
 const emptyObjectSchema = z.strictObject({});
+
+function ledgerFromDocument(orderId: string, value: unknown) {
+  if (value === undefined || value === null || emptyObjectSchema.safeParse(value).success) {
+    return { orderId, entries: [] } as z.infer<typeof orderRefundLedgerSchema>;
+  }
+  const parsed = orderRefundLedgerSchema.safeParse(value);
+  if (!parsed.success || parsed.data.orderId !== orderId) {
+    throw new CmsError("Refund ledger is inconsistent.", "CONFLICT");
+  }
+  return parsed.data;
+}
 
 export function requireStaffRefundAccess(context: CmsOpContext) {
   const { request, session, actor } = context;
@@ -94,6 +119,103 @@ export function requireStaffRefundAccess(context: CmsOpContext) {
   return { request, session, actorId: actorId.data };
 }
 
+/** Complete restock separately so an inventory failure cannot undo a confirmed refund. */
+export async function completeOrderRefundRestock(input: {
+  orderId: string;
+  requestId: string;
+  actor: string;
+}) {
+  const storage = await getCheckoutStorage();
+  try {
+    return await storage.transaction(async (transaction) => {
+      const order = await transaction.getDocument(orderCollection.name, input.orderId);
+      if (!order || order.deletedAt) {
+        throw new CmsError("Order refund restock is unavailable.", "CONFLICT");
+      }
+      const ledger = ledgerFromDocument(input.orderId, order.doc.refundLedger);
+      const index = ledger.entries.findIndex((entry) => entry.requestId === input.requestId);
+      const entry = index < 0 ? undefined : ledger.entries[index];
+      if (!entry?.restockRequested || entry.status !== "recorded") {
+        return undefined;
+      }
+      if (entry.restockStatus === "completed") {
+        return "completed" as const;
+      }
+      const attemptId = idSchema.safeParse(order.doc.checkoutAttemptId);
+      if (!attemptId.success) {
+        throw new CmsError("Original order inventory details are unavailable.", "CONFLICT");
+      }
+      const attempt = await transaction.getDocument(checkoutAttemptCollection.name, attemptId.data);
+      if (!attempt || attempt.deletedAt || !entry.components) {
+        throw new CmsError("Original order inventory details are unavailable.", "CONFLICT");
+      }
+      await restockOrderRefundItems({
+        transaction,
+        orderItems: order.doc.items,
+        completedEffects: attempt.doc.completedEffects,
+        components: entry.components,
+        actor: input.actor,
+      });
+      const entries = [...ledger.entries];
+      entries[index] = orderRefundEntrySchema.parse({
+        ...entry,
+        restockStatus: "completed",
+        restocked: { actor: input.actor, at: Date.now() },
+      });
+      await commitDocument(
+        orderCollection.name,
+        input.orderId,
+        {
+          ...order.doc,
+          refundLedger: orderRefundLedgerSchema.parse({ orderId: input.orderId, entries }),
+          published: false,
+        },
+        {
+          actor: input.actor,
+          ctx: context,
+          expectedRevision: z.int().positive().safe().parse(order.doc._revision),
+          expectedPendingVersion: 0,
+        },
+      );
+      return "completed" as const;
+    });
+  } catch {
+    return storage.transaction(async (transaction) => {
+      const order = await transaction.getDocument(orderCollection.name, input.orderId);
+      if (!order || order.deletedAt) {
+        return "failed" as const;
+      }
+      const ledger = ledgerFromDocument(input.orderId, order.doc.refundLedger);
+      const index = ledger.entries.findIndex((entry) => entry.requestId === input.requestId);
+      const entry = index < 0 ? undefined : ledger.entries[index];
+      if (!entry?.restockRequested || entry.status !== "recorded") {
+        return "failed" as const;
+      }
+      if (entry.restockStatus === "completed") {
+        return "completed" as const;
+      }
+      const entries = [...ledger.entries];
+      entries[index] = orderRefundEntrySchema.parse({ ...entry, restockStatus: "failed" });
+      await commitDocument(
+        orderCollection.name,
+        input.orderId,
+        {
+          ...order.doc,
+          refundLedger: orderRefundLedgerSchema.parse({ orderId: input.orderId, entries }),
+          published: false,
+        },
+        {
+          actor: input.actor,
+          ctx: context,
+          expectedRevision: z.int().positive().safe().parse(order.doc._revision),
+          expectedPendingVersion: 0,
+        },
+      );
+      return "failed" as const;
+    });
+  }
+}
+
 export function orderRefundDigest(value: {
   orderId: string;
   requestId: string;
@@ -102,14 +224,17 @@ export function orderRefundDigest(value: {
   externalReference?: string;
   reason?: string;
   components?: unknown;
+  restock?: boolean;
 }) {
-  const normalizedComponents = value.components
-    ? orderRefundComponentSelectionSchema.parse(value.components)
+  const { components: inputComponents, restock, ...digestInput } = value;
+  const normalizedComponents = inputComponents
+    ? orderRefundComponentSelectionSchema.parse(inputComponents)
     : undefined;
   return createHash("sha256")
     .update(
       JSON.stringify({
-        ...value,
+        ...digestInput,
+        ...(restock ? { restock: true } : null),
         ...(normalizedComponents
           ? {
               components: {
@@ -133,7 +258,7 @@ export function orderRefundOps(config: OrderRefundConfig) {
       method: "POST",
       access: "public",
       description:
-        "Record an offline refund already completed outside TanCommerce after host staff authorization.",
+        "Record an externally completed offline refund and optionally restore tracked selected inventory after host staff authorization.",
       input: inputSchema,
       async run(input, cmsContext) {
         const staff = requireStaffRefundAccess(cmsContext);
@@ -141,7 +266,7 @@ export function orderRefundOps(config: OrderRefundConfig) {
         const requestId = data.requestId.toLowerCase();
         const storage = await getCheckoutStorage();
 
-        return storage.transaction(async (transaction) => {
+        const result = await storage.transaction(async (transaction) => {
           const order = await transaction.getDocument(orderCollection.name, data.orderId);
           if (!order || order.deletedAt || order.doc.published === true) {
             throw new CmsError("Order not found.", "NOT_FOUND");
@@ -267,6 +392,7 @@ export function orderRefundOps(config: OrderRefundConfig) {
             externalReference: data.externalReference,
             ...(data.reason ? { reason: data.reason } : null),
             ...(data.components ? { components: data.components } : null),
+            ...(data.restock ? { restock: true } : null),
           });
 
           const total = ledger.entries
@@ -318,6 +444,7 @@ export function orderRefundOps(config: OrderRefundConfig) {
               refundedAmount,
               remainingAmount: amount.data - refundedAmount - Number(reserved),
               paymentStatus: paymentStatus.data,
+              ...(prior.restocked ? { restocked: true } : null),
             };
           }
 
@@ -325,6 +452,9 @@ export function orderRefundOps(config: OrderRefundConfig) {
             throw new CmsError("This external refund reference is already recorded.", "CONFLICT");
           }
 
+          if (data.restock && (!data.components || data.components.items.length === 0)) {
+            throw new CmsError("Restock requires at least one selected order item.", "CONFLICT");
+          }
           const components = data.components
             ? resolveOrderRefundComponents({
                 selection: data.components,
@@ -376,6 +506,9 @@ export function orderRefundOps(config: OrderRefundConfig) {
             currency: currency.data,
             method: "manual",
             ...(components ? { components } : null),
+            ...(data.restock
+              ? { restockRequested: true, restockStatus: "pending" as const }
+              : null),
             externalReference: data.externalReference,
             ...(data.reason ? { reason: data.reason } : null),
             status: "recorded",
@@ -416,6 +549,23 @@ export function orderRefundOps(config: OrderRefundConfig) {
             paymentStatus: nextPaymentStatus,
           };
         });
+        if (data.restock && result.status === "recorded") {
+          const restockStatus = await completeOrderRefundRestock({
+            orderId: data.orderId,
+            requestId,
+            actor: staff.actorId,
+          });
+          return {
+            ...result,
+            ...(restockStatus
+              ? {
+                  restockStatus,
+                  ...(restockStatus === "completed" ? { restocked: true } : null),
+                }
+              : null),
+          };
+        }
+        return result;
       },
     }),
   ] as const;

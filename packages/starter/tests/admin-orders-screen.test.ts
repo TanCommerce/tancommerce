@@ -731,6 +731,8 @@ it("submits the selected saved order components and tax-aware total", async () =
           refundedAmount: 4600,
           remainingAmount: 0,
           paymentStatus: "refunded",
+          restockStatus: "completed",
+          restocked: true,
         },
       }),
       { status: 200 },
@@ -743,6 +745,11 @@ it("submits the selected saved order components and tax-aware total", async () =
     screen.getByLabelText("Refund selected order components with their saved tax breakdown"),
   );
   fireEvent.click(screen.getByLabelText(/Item mug-blue, 2 remaining unit/));
+  fireEvent.click(
+    screen.getByLabelText(
+      "Restore inventory for selected items whose stock was reduced at checkout",
+    ),
+  );
   expect(screen.getByLabelText("Refund amount in minor units (USD)")).toHaveProperty(
     "value",
     "4600",
@@ -759,6 +766,7 @@ it("submits the selected saved order components and tax-aware total", async () =
       requestId: z.uuid(),
       amount: z.int(),
       externalReference: z.string(),
+      restock: z.boolean(),
       components: z.object({
         items: z.array(z.object({ variantId: z.string() })),
         shipping: z.boolean(),
@@ -769,6 +777,7 @@ it("submits the selected saved order components and tax-aware total", async () =
   expect(payload).toMatchObject({
     orderId: "offline-itemized-order",
     amount: 4600,
+    restock: true,
     components: { items: [{ variantId: "mug-blue" }], shipping: false, fees: [] },
   });
 });

@@ -38,6 +38,10 @@ and [operations registry](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f
 - The ledger, `refundedAmount`, and payment status are updated together with the order revision.
   Concurrent refunds cannot make the recorded total exceed the order amount. An already fulfilled
   order retains its fulfillment status while its payment status records the refund.
+- With itemized selection, staff can separately request inventory restoration. TanCommerce restores
+  only quantities recorded as reduced by the original checkout attempt. If the stock update fails,
+  the offline refund stays recorded, the ledger marks restock failed, and the same request can retry
+  after the inventory issue is resolved.
 
 ## Acceptance scenarios
 
@@ -57,27 +61,30 @@ and [operations registry](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f
    balance cannot both commit.
 8. A full refund changes the payment status to refunded. A previously fulfilled order retains its
    fulfillment status.
+9. An itemized refund with restock requested restores only inventory reduced by the original
+   checkout, and concurrent duplicate requests restore it once. Missing or malformed variant data
+   leaves the refund recorded and can be retried with the same request after correction.
 
 ## Evidence state
 
-| Stage                  | State                             | Evidence                                                                                                                               |
-| ---------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Specified              | Passed for this bounded increment | Approved M05 roadmap and REF-01/REF-03 reference rows                                                                                  |
-| Implemented            | Passed for this bounded increment | Core operation, private order fields, opt-in host authorization, and client operation type coverage                                    |
-| Locally verified       | Passed on 2026-12-20              | Core tests, full `vp check`, serialized recursive build, public-package `publint`, declaration scan, and repository hygiene all passed |
-| Provider/host verified | Not established                   | No representative host or provider readback. The flow records staff attestation only                                                   |
-| Released               | Not established                   | No package publication or clean-install verification                                                                                   |
+| Stage                  | State                             | Evidence                                                                                                                                                                                   |
+| ---------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Specified              | Passed for this bounded increment | Approved M05 roadmap and REF-01/REF-03 reference rows                                                                                                                                      |
+| Implemented            | Passed for this bounded increment | Core operation, private order fields, opt-in host authorization, and client operation type coverage                                                                                        |
+| Locally verified       | Passed on 2026-12-20              | Full readiness: 896 core tests passed, 24 skipped; full starter and provider package suites passed. `vp check`, hygiene, `publint`, declaration scan, and docs typecheck/test/build passed |
+| Provider/host verified | Not established                   | No representative host or provider readback. The flow records staff attestation only                                                                                                       |
+| Released               | Not established                   | No package publication or clean-install verification                                                                                                                                       |
 
-The core suite passed with 876 tests and 24 skipped. `vp check` passed for 501 files. The
-serialized recursive build completed all nine tasks. The default parallel recursive build can
-overlap the root build script with package builds and hit Vite's build lock, so verification used
-`vp run -r --concurrency-limit 1 build`.
+The recorded full readiness run used the repository's `vp run ready` flow, which builds packages
+before running type checks and serialized tests. A direct recursive build can overlap the root build
+script with package builds and hit Vite's build lock; the supported root readiness command avoids
+that overlap.
 
 ## Remaining gaps and exclusions
 
 This is not M05 or WooCommerce refund parity. It does not initiate or verify a Stripe refund,
-record a refund made in the Stripe Dashboard, restock inventory, identify returned quantities,
-allocate line-item/shipping/fee/tax amounts, or provide a dedicated refund report. Those behaviors
+record a refund made in the Stripe Dashboard, support custom partial returned quantities, allocate
+line-item/shipping/fee/tax amounts, or provide a dedicated refund report. Those behaviors
 remain required or unresolved in their respective parity rows. A manual record is evidence of
 what an authorized staff member entered, not independent proof of an external refund. The starter
 screen for this operation is described in [M05 starter refund administration](m05-refund-admin.md).
