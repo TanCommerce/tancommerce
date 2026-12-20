@@ -1,5 +1,75 @@
 # tancommerce
 
+## 0.1.0-alpha.14
+
+### Minor Changes
+
+- e67599e: Expose a server-derived shopper notice when a notify-policy cart quantity exceeds current tracked inventory, and show it on the starter cart and checkout review.
+- e0884f3: Add host-authorized offline payment settings, order, receipt, and cash-on-delivery operations.
+- 54ad61c: Add private merchant out-of-stock threshold alerts alongside low-stock alerts in the checkout runtime and generated starter admin.
+- 70da9ba: Add shopper catalog ordering by active low-to-high and high-to-low price.
+- b18f162: Expose approved product rating summaries in catalog results and support average-rating sorting.
+- e466753: Add private customer-visible order notes with shopper-scoped reads and queued mail notifications.
+- 6313a1e: Add store-wide and per-product controls for enabling product reviews.
+- 708b4dd: Add opt-in delayed review requests for eligible single-store orders, with private bearer links, durable delivery, and explicit partial-refund exclusions.
+- dee948e: Support host-verified tax-exempt checkout calculations and inclusive base-tax adjustment.
+- b98ef11: Expose safe refund method and confirmed refund totals in authorized store order details.
+- e7a296e: Support untracked product variants configured as available on backorder, with explicit catalog availability and checkout acceptance.
+- 1d6c7e1: Add staff-managed product brands and server-validated coupon brand inclusion and exclusion rules.
+- 0535b12: Add private, idempotent staff order notes to authorized order administration.
+- da31c4a: Add private, double-opt-in back-in-stock notifications with host-owned admission and email delivery.
+- 9dfa761: Send retryable customer notices when authorized staff completes eligible single-store orders.
+- 1620549: Support WooCommerce-style coupon targeting for individual product variants.
+- 0561bc2: Add host-authorized staff order listing and detail operations.
+- 0081764: Complete valid zero-total orders without a payment-provider charge.
+- 936098e: Expose host-authorized seller reads of sanitized Stripe connected-account payout observations.
+- 140760d: Add staff-managed low-stock alert settings and durable merchant email notifications for inventory threshold crossings. Include the updated checkout starter in the next creator release.
+- 29f5429: Add CMS-staff tax-rate CSV preview, atomic import, export, and starter administration.
+- 11a1f7d: Add a CMS product-editor input for private downloadable files, with staff-authorized uploads through the host media adapter. The checkout starter template targets the compatible core release.
+- 648db16: Add a staff-authorized order and payment status report with store-local date filters to the core API and starter Orders screen. Persist trusted order placement times from checkout through settlement so reports use a stable date field.
+- df99db5: Support store-managed backorders with checkout-safe stock allocation and order visibility in generated storefronts.
+- 4116931: Support staff-configured checkout tax-total display and literal storefront price suffixes.
+- b070b47: Add host helpers for private digital-download delivery with transactional count revalidation.
+- 91761bf: Add trusted per-line checkout coupon pricing so hosts can apply coupons after tax-exempt inclusive-price adjustments.
+- f3f2e33: Add an authorized staff operation to complete eligible paid single-store orders.
+- 79c1d2d: Add private order-linked download grants with shopper ownership, expiry, request limits, and host-side authorization.
+- 86ef920: Include approved review aggregates in single-product catalog reads so storefront product detail pages can show the same rating summary as catalog cards.
+- 4c020c9: Add an authorized, idempotent operation for recording externally completed offline-payment refunds.
+- 2bdd3dc: Keep checkout and tax-adjusted storefront pricing usable for products and saved shipping settings that reference a soft-deleted tax class. Retained rates for removed classes no longer apply.
+- 180e6f7: Enable native CMS staff moderation for verified product reviews, with server-side publication guards and review queue columns.
+- 17df4a2: Add owner-scoped shopper order history and detail operations.
+- f1525fe: Support private store tax-address and price-inclusion policies in checkout quotes.
+- 5f0cdf8: Add revision-checked store settings for stock visibility and quantity display, and apply them to public catalog results and the checkout starter.
+- cfd4eaf: Allow authorized itemized refunds to restore inventory that the original checkout reduced, with retry-safe recording for offline and confirmed Stripe refunds.
+- 99fc6b1: Add trusted, tax-aware checkout fee lines to quotes and paid-order pricing snapshots.
+- 982bd1e: Add staff-managed positive stock hold durations and independent Stripe session expiry to checkout-enabled starters.
+- 2dd17b0: Apply the configured out-of-stock threshold to tracked catalog, cart, and checkout availability.
+- 215c31b: Add staff-configurable product and variant low-stock alert amount overrides with store-setting fallback.
+- 21c1b1f: Support WooCommerce-compatible per-line and subtotal checkout tax rounding.
+- 3bbd689: Enforce one-per-order product inventory policy in cart and checkout operations.
+- 47c4e8f: Add durable merchant email notifications for permitted managed-stock backorders and expose the setting in the generated starter admin.
+- 04dee28: Add private merchant catalog ordering and use it as the default storefront sort.
+- e1a4b94: Allow stores to disable product star ratings or make them optional while preserving server-side review validation and unrated review display.
+- dd44a57: Add an authorized, idempotent Stripe refund operation for single-store orders.
+- 2cf76b4: Add an optional CMS admin input for assigning published tax classes to products and tax-rate rows by their canonical slug. Keep the published catalog starter compatible with its pinned core while the checkout starter opts into the new renderer.
+- 00143f5: Send retryable customer confirmations for paid and zero-total single-store orders.
+- 7f93297: Recalculate tax-inclusive catalog prices from the store tax location to the shopper destination.
+- a8a21a8: Send private, retryable customer notices for managed backorders configured to notify shoppers, and document the supported starter behavior.
+- 68dec74: Add private product-level backorder defaults with per-variant inheritance and overrides.
+- 7e388f6: Add staff controls for verified-purchase review eligibility and verified-owner labels.
+- b7b2e55: Support tax-adjusted catalog and cart price displays without changing checkout quote totals.
+
+### Patch Changes
+
+- ea0f31e: Support coupon rules that reject carts containing an active scheduled sale item.
+- bf64ccb: Add server-derived item, shipping, fee, and tax allocations to authorized single-store refunds.
+- 53b15c1: Account for active stock holds from other checkouts when showing notify-backorder notices in carts and checkout quotes.
+- bb76091: Display approved product reviews and let eligible shoppers submit feedback from the starter storefront.
+- 5b0c051: Add verified-purchase product review submissions with private authorship and pending moderation.
+- 9faf836: Support WooCommerce-style virtual shipping flags for simple products and variations, and omit shipping for virtual-only checkout.
+- 8f8f234: Support staff-managed WooCommerce-style catalog visibility for published products.
+- 4b0041e: Clarify the implemented shipping tax-class policy and cover WooCommerce's standard-class priority when a cart contains mixed tax classes.
+
 ## 0.1.0-alpha.13
 
 ### Minor Changes
