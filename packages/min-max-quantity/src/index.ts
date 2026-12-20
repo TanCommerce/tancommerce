@@ -85,12 +85,24 @@ export function minMaxQuantityCms() {
           name: "tancommerceGetOrderQuantityRule",
           method: "GET",
           access: "public",
-          description: "Read the public order item-count limits.",
+          description: "Read the public order item-count and merchandise-value limits.",
           input: z.strictObject({}),
           async run() {
             const { orderRule } = await loadQuantityConfig();
-            return orderRule.min !== undefined || orderRule.max !== undefined
-              ? { min: orderRule.min ?? null, max: orderRule.max ?? null }
+            const hasValueRule =
+              orderRule.minValue !== undefined || orderRule.maxValue !== undefined;
+            return orderRule.min !== undefined || orderRule.max !== undefined || hasValueRule
+              ? {
+                  min: orderRule.min ?? null,
+                  max: orderRule.max ?? null,
+                  ...(hasValueRule
+                    ? {
+                        minValue: orderRule.minValue ?? null,
+                        maxValue: orderRule.maxValue ?? null,
+                        currency: orderRule.currency,
+                      }
+                    : null),
+                }
               : null;
           },
         }),
@@ -116,7 +128,29 @@ const ruleSchema = z.object({
 const orderQuantitySchema = z.object({
   minOrderQuantity: z.int().nonnegative().nullish(),
   maxOrderQuantity: z.int().nonnegative().nullish(),
+  minOrderValue: z.int().nonnegative().safe().nullish(),
+  maxOrderValue: z.int().nonnegative().safe().nullish(),
+  orderValueCurrency: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^[A-Z]{3}$/)
+      .nullish(),
+  ),
 });
+
+function formatOrderValue(amount: number, currency?: string) {
+  if (!currency) {
+    return `${amount} minor units`;
+  }
+  try {
+    const formatter = new Intl.NumberFormat(undefined, { style: "currency", currency });
+    const fractionDigits = formatter.resolvedOptions().maximumFractionDigits ?? 2;
+    return formatter.format(amount / 10 ** fractionDigits);
+  } catch {
+    return `${amount} ${currency} minor units`;
+  }
+}
 
 async function loadQuantityConfig(): Promise<{
   rules: Array<QuantityRule>;
@@ -141,18 +175,41 @@ async function loadQuantityConfig(): Promise<{
       const orderSettings = orderQuantitySchema.safeParse({
         minOrderQuantity: record.doc.minOrderQuantity,
         maxOrderQuantity: record.doc.maxOrderQuantity,
+        minOrderValue: record.doc.minOrderValue,
+        maxOrderValue: record.doc.maxOrderValue,
+        orderValueCurrency: record.doc.orderValueCurrency,
       });
+      if (!orderSettings.success) {
+        throw new CmsError("Order quantity or value rules are invalid.", "INTERNAL");
+      }
+      const minOrderValue =
+        orderSettings.data.minOrderValue && orderSettings.data.minOrderValue > 0
+          ? orderSettings.data.minOrderValue
+          : undefined;
+      const maxOrderValue =
+        orderSettings.data.maxOrderValue && orderSettings.data.maxOrderValue > 0
+          ? orderSettings.data.maxOrderValue
+          : undefined;
+      const orderValueCurrency = orderSettings.data.orderValueCurrency || undefined;
       if (
-        !orderSettings.success ||
-        (orderSettings.data.minOrderQuantity !== null &&
-          orderSettings.data.minOrderQuantity !== undefined &&
-          orderSettings.data.minOrderQuantity > 0 &&
-          orderSettings.data.maxOrderQuantity !== null &&
-          orderSettings.data.maxOrderQuantity !== undefined &&
-          orderSettings.data.maxOrderQuantity > 0 &&
-          orderSettings.data.minOrderQuantity > orderSettings.data.maxOrderQuantity)
+        orderSettings.data.minOrderQuantity !== null &&
+        orderSettings.data.minOrderQuantity !== undefined &&
+        orderSettings.data.minOrderQuantity > 0 &&
+        orderSettings.data.maxOrderQuantity !== null &&
+        orderSettings.data.maxOrderQuantity !== undefined &&
+        orderSettings.data.maxOrderQuantity > 0 &&
+        orderSettings.data.minOrderQuantity > orderSettings.data.maxOrderQuantity
       ) {
         throw new CmsError("Order quantity rules are invalid.", "INTERNAL");
+      }
+      if (
+        (minOrderValue !== undefined || maxOrderValue !== undefined) &&
+        (!orderValueCurrency ||
+          (minOrderValue !== undefined &&
+            maxOrderValue !== undefined &&
+            minOrderValue > maxOrderValue))
+      ) {
+        throw new CmsError("Order value rules are invalid.", "INTERNAL");
       }
       orderRule = {
         min:
@@ -163,6 +220,11 @@ async function loadQuantityConfig(): Promise<{
           orderSettings.data.maxOrderQuantity && orderSettings.data.maxOrderQuantity > 0
             ? orderSettings.data.maxOrderQuantity
             : undefined,
+        ...(minOrderValue !== undefined ? { minValue: minOrderValue } : null),
+        ...(maxOrderValue !== undefined ? { maxValue: maxOrderValue } : null),
+        ...(minOrderValue !== undefined || maxOrderValue !== undefined
+          ? { currency: orderValueCurrency }
+          : null),
       };
       const entries = z.array(z.unknown()).parse(record.doc.rules ?? []);
       for (const entry of entries) {
@@ -362,7 +424,13 @@ export function minMaxQuantity(): CommerceValidationExtension {
             : issue.scope === "order"
               ? issue.code === "MIN_QUANTITY"
                 ? `Order at least ${issue.limit} eligible items.`
-                : `Order no more than ${issue.limit} eligible items.`
+                : issue.code === "MAX_QUANTITY"
+                  ? `Order no more than ${issue.limit} eligible items.`
+                  : issue.code === "MIN_ORDER_VALUE"
+                    ? `Order merchandise must be at least ${formatOrderValue(issue.limit ?? 0, issue.currency)}.`
+                    : issue.code === "MAX_ORDER_VALUE"
+                      ? `Order merchandise must be no more than ${formatOrderValue(issue.limit ?? 0, issue.currency)}.`
+                      : "Order value limits cannot be checked for this cart currency."
               : issue.code === "MIN_QUANTITY"
                 ? `Order at least ${issue.limit} of this item.`
                 : issue.code === "MAX_QUANTITY"

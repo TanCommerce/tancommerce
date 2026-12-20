@@ -1,12 +1,12 @@
 # `@tancommerce/min-max-quantity`
 
 An optional TanCommerce extension for product, variant, category, and order
-item-count minimums, maximums, and purchase multiples. It requires the commerce
+quantity limits, merchandise-value limits, and purchase multiples. It requires the commerce
 validation extension API in TanCommerce core.
 
 ## Install
 
-First follow the [core installation guide](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/README.md#add-tancommerce-to-an-existing-cms-app) to prepare the compatible CMS and install core. The workspace extension requires `@tanstack/cms-core@0.1.0` and `tancommerce >=0.1.0-alpha.11` as peers. Check the published package's peer requirements before installing it. Then install the extension:
+First follow the [core installation guide](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/README.md#add-tancommerce-to-an-existing-cms-app) to prepare the compatible CMS and install core. The workspace extension requires `@tanstack/cms-core@0.1.0` and `tancommerce >=0.1.0-alpha.14` as peers. Check the published package's peer requirements before installing it. Then install the extension:
 
 ```bash
 pnpm add @tancommerce/min-max-quantity@alpha
@@ -71,10 +71,24 @@ Set `minOrderQuantity` and `maxOrderQuantity` on the single rule set to limit
 the total eligible item count across the cart. The minimum is checked at
 checkout and the maximum is checked when cart changes are reviewed. A product
 rule may set `excludeFromOrderRules: true` to omit that product's quantities
-from the order count. Its product and variant limits still apply. The public
-`tancommerceGetOrderQuantityRule` operation returns only the configured order
-minimum and maximum. Server-side validation remains authoritative. This
-extension measures item count, so order-value limits are not supported.
+and merchandise value from order-level rules. Its product and variant limits
+still apply.
+
+Set `minOrderValue` and/or `maxOrderValue` to whole minor-unit amounts and set
+`orderValueCurrency` to the matching three-letter currency code. Zero disables
+each bound. TanCommerce adds the server-priced current unit amount times
+quantity for eligible cart lines. This merchandise basis uses the active
+catalog price and excludes coupon discounts, tax, shipping, and fees. The
+minimum is checked at checkout. The maximum is checked for cart changes and
+checkout. If the cart currency differs from `orderValueCurrency`, validation
+fails closed. No currency conversion is performed. This bounded basis is a
+TanCommerce contract and does not claim to reproduce every WooCommerce
+Min/Max Quantities order-value calculation.
+
+The public `tancommerceGetOrderQuantityRule` operation returns configured
+quantity and value limits, including the configured value currency. Server-side
+validation remains authoritative. Changing any rule invalidates the reviewed
+checkout quote.
 
 Add category rules with `scope: "category"` and the product category ID as
 `targetId`. The category minimum, maximum, and purchase multiple apply to the
