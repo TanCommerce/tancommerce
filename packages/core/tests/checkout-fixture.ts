@@ -60,10 +60,16 @@ const stripeCheckoutConfig: StripeCheckoutOptions = {
   successUrl: origin + "/checkout/result",
   cancelUrl: origin + "/checkout",
   resolveAdjustments: (input) => resolveAdjustment(input),
+  resolveStripeCustomerId: (input) => resolveStripeCustomerId(input),
 };
 export const resolveAdjustment = vi.fn(
   async (_input: Parameters<NonNullable<StripeCheckoutOptions["resolveAdjustments"]>>[0]) =>
     adjustments,
+);
+export const resolveStripeCustomerId = vi.fn(
+  async (
+    _input: Parameters<NonNullable<StripeCheckoutOptions["resolveStripeCustomerId"]>>[0],
+  ): Promise<string | null> => null,
 );
 export const validationExtensions: Array<{
   id: string;
@@ -234,6 +240,7 @@ function stripeSessionFixture(id: string, form: URLSearchParams) {
     currency: form.get("line_items[0][price_data][currency]"),
     metadata: { checkoutAttemptId: form.get("metadata[checkoutAttemptId]") },
     payment_method_types: [form.get("allowed_payment_method_types[0]") ?? "card"],
+    customer: form.get("customer"),
     transferGroup: form.get("payment_intent_data[transfer_group]"),
     url: "https://checkout.stripe.com/c/pay/" + id,
   };
@@ -471,7 +478,9 @@ export function writeVariant(
 beforeEach(async () => {
   adjustments = noAdjustments;
   stripeCheckoutConfig.resolveAdjustments = (input) => resolveAdjustment(input);
+  stripeCheckoutConfig.resolveStripeCustomerId = (input) => resolveStripeCustomerId(input);
   resolveAdjustment.mockReset().mockImplementation(async () => adjustments);
+  resolveStripeCustomerId.mockReset().mockResolvedValue(null);
   validationExtensions.length = 0;
   warn.mockClear();
   errors.mockClear();

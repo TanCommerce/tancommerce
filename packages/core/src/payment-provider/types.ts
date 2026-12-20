@@ -12,6 +12,8 @@ export type PaymentProviderScope = {
 export type HostedCheckoutInput = {
   orderDraftId: string;
   customerEmail: string;
+  /** Provider customer reference resolved by the host from its verified shopper identity. */
+  customerId?: string;
   amount: Money;
   successUrl: string;
   cancelUrl: string;
