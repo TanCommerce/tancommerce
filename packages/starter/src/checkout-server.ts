@@ -70,6 +70,8 @@ export function createStorefrontCms(options: {
   marketplaceSellerView?: TanCommerceOptions["marketplaceSellerView"];
   /** Optional host tenant filter and order-level staff grant for staff order operations. */
   orderAdministration?: TanCommerceOptions["orderAdministration"];
+  /** Host grant for single-store manual and Stripe refunds, rechecked in storage transactions. */
+  orderRefunds?: TanCommerceOptions["orderRefunds"];
   stripeMarketplace?: TanCommerceOptions["stripeMarketplace"];
   paymentException?: TanCommerceOptions["paymentException"];
   providerWebhooks?: StarterProviderWebhooks;
@@ -106,6 +108,7 @@ export function createStorefrontCms(options: {
         marketplaceRecovery: options.marketplaceRecovery,
         marketplaceSellerView: options.marketplaceSellerView,
         orderAdministration: options.orderAdministration,
+        orderRefunds: options.orderRefunds,
         stripeMarketplace: options.stripeMarketplace,
         paymentException: options.paymentException,
         stripeCheckout: origin

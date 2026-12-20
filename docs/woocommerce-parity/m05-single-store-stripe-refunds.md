@@ -80,10 +80,11 @@ is pinned to commit `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`.
 
 ## Remaining gaps and exclusions
 
-This does not complete WooCommerce core refund parity. It does not provide a starter refund UI,
-admin refund discovery or reporting, asynchronous webhook or scheduled reconciliation, refund
-restocking, line-item quantity returns, shipping/fee/tax allocation, refunds to a payment method
-other than the configured Stripe Checkout account, or any Stripe Connect/marketplace refund.
+This does not complete WooCommerce core refund parity. It does not provide a dedicated refund
+report, asynchronous webhook or scheduled reconciliation, refund restocking, line-item quantity
+returns, shipping/fee/tax allocation, refunds to a payment method other than the configured Stripe
+Checkout account, or any Stripe Connect/marketplace refund. The starter screen and its evidence
+are recorded separately in [M05 starter refund administration](m05-refund-admin.md).
 Hosts must keep the same Stripe account and test/live environment available for reconciliation.
 Unknown provider outcomes deliberately block use of the reserved balance until a later exact
 readback succeeds or a host-supported recovery process resolves it.
