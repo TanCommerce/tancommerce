@@ -1,5 +1,23 @@
 # tancommerce
 
+## 0.1.0-alpha.15
+
+### Minor Changes
+
+- 8edd695: Allow hosts to bind existing Stripe saved cards to an authenticated shopper during single-store checkout.
+- a7fa6b5: Add revision-checked, staff-only store tax settings operations for the merchant admin.
+- 43876ae: Add staff-authorized order totals and recorded-refund summaries by currency.
+- 6bf4858: Add a staff-only saved-order tax report grouped by store-local placement date and saved rate ID.
+- 11bd273: Add a staff-only tracked-stock report operation with threshold filters, search, and paging.
+
+### Patch Changes
+
+- ebaf14c: Add a staff-only WooCommerce-shaped product CSV export for supported simple products.
+- 77361dd: Update the Stripe SDK to 23.4.0.
+- a88bc68: Allow generated storefronts to resolve host-authenticated shopper identities and expose host-owned saved billing and shipping addresses.
+- 0e97b9b: Add staff-only WooCommerce 11.3.2 simple-product CSV preview and atomic SKU-based import to the CMS product CSV operations.
+- 313b230: Allow single-store itemized refunds to select a quantity, with server-derived partial amounts and tax allocations.
+
 ## 0.1.0-alpha.14
 
 ### Minor Changes

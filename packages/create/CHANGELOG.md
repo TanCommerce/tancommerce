@@ -1,5 +1,12 @@
 # @tancommerce/create
 
+## 0.1.0-alpha.8
+
+### Patch Changes
+
+- a88bc68: Allow generated storefronts to resolve host-authenticated shopper identities and expose host-owned saved billing and shipping addresses.
+- 7e9a71c: Expose the host-owned Stripe Customer resolver in generated storefronts.
+
 ## 0.1.0-alpha.7
 
 ### Minor Changes
