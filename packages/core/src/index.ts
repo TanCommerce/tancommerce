@@ -36,6 +36,7 @@ import {
   marketplaceAuditCollection,
   marketplaceAuditHoldCollection,
   productStockNotificationCollection,
+  orderCollection,
 } from "./collections/index.ts";
 import type { GuestOrderRecoveryOptions, TanCommerceOptions } from "./types.ts";
 import {
@@ -82,6 +83,12 @@ export function tancommerce(options: TanCommerceOptions = {}) {
     throw new Error(
       "Offline payment operations require the checkout-enabled TanCommerce definition.",
     );
+  }
+  if (
+    options.orderRefunds &&
+    (!hasCart || !definition.collections?.some(({ name }) => name === orderCollection.name))
+  ) {
+    throw new Error("Order refund operations require the checkout-enabled TanCommerce definition.");
   }
   if (hasCart !== Boolean(options.resolveCartOwner)) {
     throw new Error(
@@ -160,6 +167,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         marketplaceRecovery: options.marketplaceRecovery,
         marketplaceSellerView: options.marketplaceSellerView,
         orderAdministration: options.orderAdministration,
+        orderRefunds: options.orderRefunds,
         marketplaceOnboarding: options.marketplaceOnboarding,
         stripeMarketplace: options.stripeMarketplace,
         providerCheckout: options.providerCheckout,
@@ -622,6 +630,7 @@ export type {
   MarketplaceRecoveryConfig,
   MarketplaceSellerViewConfig,
   OrderAdministrationConfig,
+  OrderRefundConfig,
   MarketplaceRefundSelection,
   MarketplaceOnboardingConfig,
   StripeMarketplaceOptions,

@@ -659,6 +659,17 @@ export type OrderAdministrationConfig = {
   }) => boolean | Promise<boolean>;
 };
 
+/** Host grants store-scoped permission to record a refund already completed externally. */
+export type OrderRefundConfig = {
+  authorize: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    orderId: string;
+    action: "record_manual";
+  }) => boolean | Promise<boolean>;
+};
+
 export type TanCommerceOptions = {
   validationExtensions?: Array<CommerceValidationExtension>;
   marketplace?: MarketplaceCheckoutConfig;
@@ -669,6 +680,7 @@ export type TanCommerceOptions = {
   marketplaceRecovery?: MarketplaceRecoveryConfig;
   marketplaceSellerView?: MarketplaceSellerViewConfig;
   orderAdministration?: OrderAdministrationConfig;
+  orderRefunds?: OrderRefundConfig;
   marketplaceOnboarding?: MarketplaceOnboardingConfig;
   stripeMarketplace?: StripeMarketplaceOptions;
   providerCheckout?: ProviderCheckoutOptions;
