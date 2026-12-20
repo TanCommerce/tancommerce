@@ -158,6 +158,24 @@ marketplace refund workflow for marketplace orders. Automatic single-store Strip
 remaining refund allocation and restock behavior are not implemented by this slice. The starter
 does not yet expose a refund screen.
 
+The same opt-in configuration also exposes `tancommerceRequestStripeOrderRefund` for paid
+single-store Stripe orders. It requires the same staff permissions and a transaction-scoped host
+grant. TanCommerce derives the amount and currency from the saved order and verifies the original
+Checkout Session, PaymentIntent, account, mode, and captured charge before asking Stripe for a
+refund. Orders with marketplace state, Connect transfers, offline payment evidence, a changed
+payment identity, or an unverified Stripe response are rejected or left reserved for reconciliation.
+
+Each request has a UUID and immutable server digest. TanCommerce saves a pending claim before the
+Stripe request, uses a stable provider idempotency key, and checks Stripe's refund list when a
+previous request has an unknown result. It does not submit the same claimed request again during
+reconciliation. Pending and unknown provider outcomes reserve the amount against later refunds;
+only a verified successful refund increases `refundedAmount`. A verified provider failure or
+cancellation releases the reservation. This is an operation-specific Stripe checkout flow; it does
+not enable the generic payment-provider refund capability. The starter has no refund screen, and
+this slice does not restock inventory, allocate refunds to line items, shipping, fees, or tax,
+reconcile asynchronously, or refund marketplace orders. Mocked Stripe HTTP tests are local
+provider-boundary evidence, not a test against a merchant Stripe account.
+
 The same opt-in configuration exposes `tancommerceListAdminOrderNotes` and
 `tancommerceAddAdminOrderNote`. Notes are append-only, capped at 5,000 characters, and paged with
 a stable keyset cursor. Listing requires `content.read`; adding requires `content.publish`, a

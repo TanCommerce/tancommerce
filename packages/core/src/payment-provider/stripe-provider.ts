@@ -1,5 +1,6 @@
 import Stripe from "stripe";
 import { CmsError } from "@tanstack/cms-core";
+import { inspectStripeRefund, submitStripeRefundOnce } from "./stripe-refund.ts";
 import { registerPaymentProvider, validatePaymentProviderScope } from "./registry.ts";
 import type {
   HostedCheckoutInput,
@@ -28,8 +29,11 @@ export async function verifyStripeEvent({ rawBody, signatureHeader, secret }: We
 }
 
 export function createStripeCheckoutClient(secretKey = process.env.STRIPE_SECRET_KEY) {
-  const key = secretKey?.trim();
-  const mode = key && /^(?:sk|rk)_(test|live)_/.exec(key)?.[1];
+  if (typeof secretKey !== "string") {
+    throw new CmsError("Stripe checkout is not configured.", "NOT_CONFIGURED");
+  }
+  const key = secretKey.trim();
+  const mode = /^(?:sk|rk)_(test|live)_/.exec(key)?.[1];
   if (!key || !mode) {
     throw new CmsError("Stripe checkout is not configured.", "NOT_CONFIGURED");
   }
@@ -38,6 +42,80 @@ export function createStripeCheckoutClient(secretKey = process.env.STRIPE_SECRET
     maxNetworkRetries: 2,
     timeout: 10_000,
   });
+  async function prepareRefund(input: {
+    checkoutAttemptId: string;
+    sessionId: string;
+    paymentIntentId: string;
+    paymentAmount: number;
+    amount: number;
+    currency: string;
+    requestKey: string;
+  }) {
+    if (
+      !/^pi_[a-zA-Z0-9_]+$/.test(input.paymentIntentId) ||
+      !/^cs_(?:test|live)_[a-zA-Z0-9]+$/.test(input.sessionId) ||
+      !input.checkoutAttemptId ||
+      !/^[A-Z]{3}$/.test(input.currency) ||
+      !Number.isSafeInteger(input.paymentAmount) ||
+      !Number.isSafeInteger(input.amount) ||
+      input.amount <= 0 ||
+      input.paymentAmount <= 0 ||
+      input.amount > input.paymentAmount
+    ) {
+      return null;
+    }
+    const session = await stripe.checkout.sessions.retrieve(input.sessionId);
+    const sessionIntent =
+      typeof session.payment_intent === "string"
+        ? session.payment_intent
+        : session.payment_intent?.id;
+    if (
+      session.id !== input.sessionId ||
+      session.livemode !== (mode === "live") ||
+      session.mode !== "payment" ||
+      session.status !== "complete" ||
+      session.payment_status !== "paid" ||
+      session.client_reference_id !== input.checkoutAttemptId ||
+      session.metadata?.checkoutAttemptId !== input.checkoutAttemptId ||
+      session.amount_total !== input.paymentAmount ||
+      session.currency?.toUpperCase() !== input.currency ||
+      sessionIntent !== input.paymentIntentId
+    ) {
+      return null;
+    }
+    const intent = await stripe.paymentIntents.retrieve(input.paymentIntentId);
+    const latestCharge = intent.latest_charge;
+    const chargeId = typeof latestCharge === "string" ? latestCharge : latestCharge?.id;
+    if (
+      intent.id !== input.paymentIntentId ||
+      intent.status !== "succeeded" ||
+      intent.amount_received !== input.paymentAmount ||
+      intent.currency.toUpperCase() !== input.currency ||
+      !chargeId
+    ) {
+      return null;
+    }
+    const account = await stripe.accounts.retrieveCurrent();
+    if (!/^acct_[a-zA-Z0-9]+$/.test(account.id)) {
+      return null;
+    }
+    return {
+      scope: {
+        // The shared low-level refund validator requires a namespace. This identifies the
+        // core single-store path; marketplace operations keep their own configured scope.
+        marketplace: "tancommerce-single-store",
+        account: account.id,
+        environment: mode === "live" ? ("live" as const) : ("test" as const),
+      },
+      secretKey: key,
+      chargeId,
+      paymentIntentId: input.paymentIntentId,
+      paymentAmount: input.paymentAmount,
+      amount: input.amount,
+      currency: input.currency,
+      requestKey: input.requestKey,
+    };
+  }
   return {
     livemode: mode === "live",
     async accountId() {
@@ -86,6 +164,44 @@ export function createStripeCheckoutClient(secretKey = process.env.STRIPE_SECRET
     },
     retrievePaymentIntent(id: string) {
       return stripe.paymentIntents.retrieve(id);
+    },
+    async submitRefundOnce(input: {
+      checkoutAttemptId: string;
+      sessionId: string;
+      paymentIntentId: string;
+      paymentAmount: number;
+      amount: number;
+      currency: string;
+      requestKey: string;
+    }) {
+      try {
+        const prepared = await prepareRefund(input);
+        if (!prepared) {
+          return { status: "not_started" as const };
+        }
+        return await submitStripeRefundOnce(prepared);
+      } catch {
+        return { status: "not_started" as const };
+      }
+    },
+    async inspectRefund(input: {
+      checkoutAttemptId: string;
+      sessionId: string;
+      paymentIntentId: string;
+      paymentAmount: number;
+      amount: number;
+      currency: string;
+      requestKey: string;
+    }) {
+      try {
+        const prepared = await prepareRefund(input);
+        if (!prepared) {
+          return { status: "unresolved" as const };
+        }
+        return await inspectStripeRefund(prepared);
+      } catch {
+        return { status: "unresolved" as const };
+      }
     },
     expireSession(id: string) {
       return stripe.checkout.sessions.expire(
