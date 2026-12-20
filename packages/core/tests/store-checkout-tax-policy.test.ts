@@ -2,6 +2,7 @@ import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/stora
 import { expect, it } from "vite-plus/test";
 import {
   loadStoreCheckoutTaxPolicy,
+  loadStoreTaxSettingsPolicy,
   loadStorePriceDisplaySuffix,
 } from "../src/store-checkout-tax-policy.server.ts";
 
@@ -99,17 +100,27 @@ it("loads the storefront suffix without requiring checkout tax policy", async ()
 });
 
 it("does not change the financial quote version for display-only settings", async () => {
+  const storage = storageWith([
+    record("tax-total-display", "tax_total_display", "single"),
+    record("price-display-suffix", "price_display_suffix", " incl. tax"),
+    record("tax-display-shop", "tax_display_shop", "exclusive"),
+    record("tax-display-cart", "tax_display_cart", "inclusive"),
+  ]);
   const baseline = await loadStoreCheckoutTaxPolicy(storageWith([]));
-  const displaySettings = await loadStoreCheckoutTaxPolicy(
-    storageWith([
-      record("tax-total-display", "tax_total_display", "single"),
-      record("price-display-suffix", "price_display_suffix", " incl. tax"),
-      record("tax-display-shop", "tax_display_shop", "exclusive"),
-      record("tax-display-cart", "tax_display_cart", "inclusive"),
-    ]),
-  );
+  const displaySettings = await loadStoreCheckoutTaxPolicy(storage);
 
   expect(displaySettings.version).toBe(baseline.version);
+  expect((await loadStoreTaxSettingsPolicy(storage)).settingsVersion).not.toBe(
+    (await loadStoreTaxSettingsPolicy(storageWith([]))).settingsVersion,
+  );
+});
+
+it("allows staff configuration to inspect an incomplete base-address policy", async () => {
+  await expect(
+    loadStoreTaxSettingsPolicy(
+      storageWith([record("tax-calculation-based-on", "tax_calculation_based_on", "base")]),
+    ),
+  ).resolves.toMatchObject({ calculationBasedOn: "base", settingsVersion: expect.any(String) });
 });
 
 it("validates and normalizes the shop base tax location", async () => {

@@ -7,6 +7,7 @@ import { reviewSettingsOps } from "../review-settings-ops.ts";
 import { stockDisplaySettingsOps } from "../stock-display.ts";
 import { stockAlertSettingsOps, stockAlertEventHandlers } from "../stock-alert.ts";
 import { stockHoldSettingsOps } from "../stock-hold.ts";
+import { taxSettingsOps } from "../tax-settings-ops.ts";
 import { productReviewRequestEventHandlers } from "../review-request.ts";
 import { productStockNotificationEventHandlers } from "../stock-notification.ts";
 import { customerBackorderEmailEventHandlers } from "../customer-backorder-email.ts";
@@ -68,6 +69,7 @@ export function createTancommerceRuntime(
           ]
         : []),
       ...(cart ? [...stockAlertSettingsOps(), ...stockHoldSettingsOps()] : []),
+      ...(reviewSettings ? taxSettingsOps() : []),
       ...(taxRates ? taxRateCsvOps() : []),
     ],
     eventHandlers: [

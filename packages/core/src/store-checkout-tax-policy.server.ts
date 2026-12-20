@@ -49,6 +49,8 @@ export type StoreCheckoutTaxPolicy = Readonly<{
   version: string;
 }>;
 
+type StoreCheckoutTaxSettingsPolicy = StoreCheckoutTaxPolicy & { settingsVersion: string };
+
 function invalidStoreCheckoutTaxPolicy() {
   return new CmsError("Store checkout tax configuration is invalid.", "CONFLICT", {
     reason: "STORE_CHECKOUT_TAX_POLICY_INVALID",
@@ -97,16 +99,19 @@ function parseShopTaxAddress(value: unknown): CheckoutDestination | undefined {
 }
 
 /** Resolve private store tax settings, applying WooCommerce's shipping/exclusive defaults. */
-export function storeCheckoutTaxPolicyFromRecords(input: {
-  calculationBasedOn?: StoreTaxSettingRecord;
-  shopTaxAddress?: StoreTaxSettingRecord;
-  pricesIncludeTax?: StoreTaxSettingRecord;
-  taxRoundAtSubtotal?: StoreTaxSettingRecord;
-  taxTotalDisplay?: StoreTaxSettingRecord;
-  taxDisplayShop?: StoreTaxSettingRecord;
-  taxDisplayCart?: StoreTaxSettingRecord;
-  priceDisplaySuffix?: StoreTaxSettingRecord;
-}): StoreCheckoutTaxPolicy {
+function storeCheckoutTaxPolicyFromRecords(
+  input: {
+    calculationBasedOn?: StoreTaxSettingRecord;
+    shopTaxAddress?: StoreTaxSettingRecord;
+    pricesIncludeTax?: StoreTaxSettingRecord;
+    taxRoundAtSubtotal?: StoreTaxSettingRecord;
+    taxTotalDisplay?: StoreTaxSettingRecord;
+    taxDisplayShop?: StoreTaxSettingRecord;
+    taxDisplayCart?: StoreTaxSettingRecord;
+    priceDisplaySuffix?: StoreTaxSettingRecord;
+  },
+  options: { allowIncompleteBaseAddress?: boolean } = {},
+): StoreCheckoutTaxSettingsPolicy {
   const basisSetting = settingValue(
     input.calculationBasedOn ?? null,
     STORE_TAX_CALCULATION_BASED_ON_SETTING_KEY,
@@ -196,9 +201,11 @@ export function storeCheckoutTaxPolicyFromRecords(input: {
   ) {
     throw invalidStoreCheckoutTaxPolicy();
   }
-  if (calculationBasedOn === "base" && !shopTaxAddress) {
+  if (calculationBasedOn === "base" && !shopTaxAddress && !options.allowIncompleteBaseAddress) {
     throw invalidStoreCheckoutTaxPolicy();
   }
+
+  const normalizedShopTaxAddress = shopTaxAddress ?? null;
 
   return {
     calculationBasedOn,
@@ -211,17 +218,28 @@ export function storeCheckoutTaxPolicyFromRecords(input: {
     ...(shopTaxAddress ? { shopTaxAddress } : null),
     version: JSON.stringify([
       [basisSetting.revision, basisSetting.value ?? "shipping"],
-      [addressSetting.revision, shopTaxAddress ?? null],
+      [addressSetting.revision, normalizedShopTaxAddress],
       [pricesSetting.revision, pricesSetting.value ?? "no"],
       [roundingSetting.revision, taxRoundAtSubtotal],
+    ]),
+    settingsVersion: JSON.stringify([
+      [basisSetting.revision, calculationBasedOn],
+      [addressSetting.revision, normalizedShopTaxAddress],
+      [pricesSetting.revision, pricesIncludeTax],
+      [roundingSetting.revision, taxRoundAtSubtotal],
+      [taxTotalDisplaySetting.revision, taxTotalDisplay],
+      [taxDisplayShopSetting.revision, taxDisplayShop],
+      [taxDisplayCartSetting.revision, taxDisplayCart],
+      [priceDisplaySuffixSetting.revision, priceDisplaySuffix],
     ]),
   };
 }
 
 /** Load tax calculation basis and catalog price policy from private store settings. */
-export async function loadStoreCheckoutTaxPolicy(
+async function loadStoreCheckoutTaxPolicyFromStorage(
   storage?: Pick<StorageOps, "getDocument">,
-): Promise<StoreCheckoutTaxPolicy> {
+  options: { allowIncompleteBaseAddress?: boolean } = {},
+): Promise<StoreCheckoutTaxSettingsPolicy> {
   let source: Pick<StorageOps, "getDocument">;
   try {
     source = storage ?? (await getStorage());
@@ -246,22 +264,41 @@ export async function loadStoreCheckoutTaxPolicy(
   }
 
   try {
-    return storeCheckoutTaxPolicyFromRecords({
-      calculationBasedOn: records[0],
-      shopTaxAddress: records[1],
-      pricesIncludeTax: records[2],
-      taxRoundAtSubtotal: records[3],
-      taxTotalDisplay: records[4],
-      taxDisplayShop: records[5],
-      taxDisplayCart: records[6],
-      priceDisplaySuffix: records[7],
-    });
+    return storeCheckoutTaxPolicyFromRecords(
+      {
+        calculationBasedOn: records[0],
+        shopTaxAddress: records[1],
+        pricesIncludeTax: records[2],
+        taxRoundAtSubtotal: records[3],
+        taxTotalDisplay: records[4],
+        taxDisplayShop: records[5],
+        taxDisplayCart: records[6],
+        priceDisplaySuffix: records[7],
+      },
+      options,
+    );
   } catch (error) {
     if (error instanceof CmsError) {
       throw error;
     }
     throw invalidStoreCheckoutTaxPolicy();
   }
+}
+
+/** Load the strict tax calculation and catalog price policy used by checkout. */
+export async function loadStoreCheckoutTaxPolicy(
+  storage?: Pick<StorageOps, "getDocument">,
+): Promise<StoreCheckoutTaxPolicy> {
+  const { settingsVersion: _settingsVersion, ...policy } =
+    await loadStoreCheckoutTaxPolicyFromStorage(storage);
+  return policy;
+}
+
+/** Load the full private policy for staff administration, including repair states. */
+export async function loadStoreTaxSettingsPolicy(
+  storage?: Pick<StorageOps, "getDocument">,
+): Promise<StoreCheckoutTaxSettingsPolicy> {
+  return loadStoreCheckoutTaxPolicyFromStorage(storage, { allowIncompleteBaseAddress: true });
 }
 
 /** Load only the customer-facing literal price suffix for storefront catalog rendering. */
