@@ -109,7 +109,7 @@ it("renders a private current-shopper order page without payment data", async ()
   expect(html).not.toContain("stripePaymentIntentId");
 });
 
-it("explains that the starter order view follows the current browser identity", async () => {
+it("explains how to continue when no shopper identity is available", async () => {
   const { Route } = await import("../src/routes/account.orders.tsx");
   vi.spyOn(Route, "useSearch").mockReturnValue({});
   vi.spyOn(Route, "useLoaderData").mockReturnValue({
@@ -136,7 +136,7 @@ it("explains that the starter order view follows the current browser identity", 
     }),
   );
 
-  expect(html).toContain("No active checkout session");
-  expect(html).toContain("Sign-in, cross-device access, profile details, and address management");
+  expect(html).toContain("No active shopper session");
+  expect(html).toContain("Sign in through the host application");
   expect(html).toContain("Find a guest order by email");
 });

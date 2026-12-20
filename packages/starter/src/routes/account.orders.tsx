@@ -7,7 +7,7 @@ import { Card, CardContent } from "../components/ui/card.tsx";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { privateHeaders } from "../checkout-client.ts";
 import { StoreShell } from "../store-shell.tsx";
-import { shopperOwner } from "../shopper-session.ts";
+import { getShopperIdentity } from "../shopper-session.ts";
 import "./storefront.css";
 
 const checkoutId = z.string().regex(/^checkout-[a-f0-9]{64}$/);
@@ -85,7 +85,23 @@ const load = createServerFn({ method: "GET" })
   .validator(searchSchema)
   .handler(async ({ data }) => {
     const request = getRequest();
-    if (!shopperOwner(request)) {
+    let identity: Awaited<ReturnType<typeof getShopperIdentity>>;
+    try {
+      identity = await getShopperIdentity(request);
+    } catch {
+      return {
+        identityAvailable: true,
+        page: null,
+        detail: null,
+        notes: null,
+        downloads: null,
+        unavailable: true,
+        detailUnavailable: false,
+        notesUnavailable: false,
+        downloadsUnavailable: false,
+      };
+    }
+    if (!identity) {
       return {
         identityAvailable: false,
         page: null,
@@ -266,11 +282,11 @@ function ShopperOrders() {
         {!result.identityAvailable ? (
           <Card>
             <CardContent className="flex flex-col gap-3">
-              <h2 className="m-0 text-lg font-semibold">No active checkout session</h2>
+              <h2 className="m-0 text-lg font-semibold">No active shopper session</h2>
               <p className="m-0 text-muted-foreground">
-                This starter shows guest orders for the secure browser session used at checkout.
-                Sign-in, cross-device access, profile details, and address management are supplied
-                by the host application.
+                Sign in through the host application or use the secure browser session from guest
+                checkout. The host application supplies sign-in, profile details, and address
+                management.
               </p>
               <p className="m-0">
                 <a href="/checkout/recovery">Find a guest order by email</a>

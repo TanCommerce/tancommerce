@@ -8,7 +8,7 @@ import { setMailAdapter } from "tancommerce";
 import type { MailAdapter } from "tancommerce";
 import { commerce, definition, theme } from "./cms.definition.ts";
 import { recoveryOptions, siteOrigin } from "./checkout-host.ts";
-import { shopperOwner } from "./shopper-session.ts";
+import { configureShopperIdentity, getShopperKind, getShopperOwner } from "./shopper-session.ts";
 import { staffCheckoutDefinition } from "./staff-checkout.definition.ts";
 import { configureProviderWebhooks } from "./provider-webhooks.server.ts";
 import type { StarterProviderWebhooks } from "./provider-webhooks.server.ts";
@@ -40,6 +40,8 @@ export function createStorefrontCms(options: {
   connectionString?: string;
   migrationConnectionString?: string;
   auth?: CmsAuthConfig;
+  /** Resolve a stable authenticated shopper owner; null keeps signed guest checkout available. */
+  resolveShopperOwner?: TanCommerceOptions["resolveCartOwner"];
   /** Optional server-side email transport for recovery, order notes, and review requests. */
   mailAdapter?: MailAdapter;
   /** Host admission control for public stock-notification sign-ups. */
@@ -80,6 +82,7 @@ export function createStorefrontCms(options: {
   paymentException?: TanCommerceOptions["paymentException"];
   providerWebhooks?: StarterProviderWebhooks;
 }) {
+  configureShopperIdentity(options.resolveShopperOwner);
   configureProviderWebhooks(options.providerWebhooks);
   if (options.mailAdapter) {
     setMailAdapter(options.mailAdapter);
@@ -98,8 +101,8 @@ export function createStorefrontCms(options: {
     plugins: [
       tancommerce({
         definition: commerce,
-        resolveCartOwner: shopperOwner,
-        resolveShopperKind: (request) => (shopperOwner(request) ? "guest" : undefined),
+        resolveCartOwner: getShopperOwner,
+        resolveShopperKind: getShopperKind,
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
         providerCheckout: options.providerCheckout,
         offlinePayments: options.offlinePayments,

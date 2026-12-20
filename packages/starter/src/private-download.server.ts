@@ -4,7 +4,7 @@ import { consumeOwnedDownloadDelivery, prepareOwnedDownloadDelivery } from "tanc
 import type { PendingDownloadDelivery } from "tancommerce";
 import { z } from "zod";
 import { commerce } from "./cms.definition.ts";
-import { shopperOwner } from "./shopper-session.ts";
+import { getShopperIdentity } from "./shopper-session.ts";
 
 const grantIdSchema = z.string().regex(/^download-[a-f0-9]{64}$/);
 // Starter downloads use opaque, extensionless keys so the CMS public media
@@ -45,7 +45,15 @@ function contentType(value: string | undefined) {
 
 /** Authorize a shopper grant before reading bytes from the host's CMS media adapter. */
 export async function handleStarterPrivateDownload(request: Request, grantId: string) {
-  const owner = shopperOwner(request);
+  let owner: string | null;
+  try {
+    owner = (await getShopperIdentity(request))?.owner ?? null;
+  } catch {
+    return new Response("Download service unavailable.", {
+      status: 503,
+      headers: privateDownloadHeaders,
+    });
+  }
   if (!owner || !grantIdSchema.safeParse(grantId).success) {
     return unavailable();
   }

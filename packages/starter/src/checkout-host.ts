@@ -1,6 +1,6 @@
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
 import { handleGuestOrderRecovery } from "tancommerce";
-import { createShopperCookie, shopperOwner } from "./shopper-session.ts";
+import { createShopperCookie, getShopperIdentity } from "./shopper-session.ts";
 
 export function siteOrigin() {
   return URL.parse(process.env.TANCOMMERCE_SITE_ORIGIN ?? "")?.origin;
@@ -118,8 +118,14 @@ export async function addToCart(request: Request) {
   if (!Number.isSafeInteger(quantity)) {
     return new Response(null, { status: 400 });
   }
-  const cookie = createShopperCookie(request);
-  if (!shopperOwner(request) && !cookie) {
+  let identity: Awaited<ReturnType<typeof getShopperIdentity>>;
+  try {
+    identity = await getShopperIdentity(request);
+  } catch {
+    return new Response("Shopper sessions are unavailable.", { status: 503 });
+  }
+  const cookie = identity?.kind === "account" ? null : createShopperCookie(request);
+  if (!identity && !cookie) {
     return new Response("Shopper sessions are unavailable.", { status: 503 });
   }
   const response = await cmsCheckoutRequest(
