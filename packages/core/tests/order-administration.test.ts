@@ -567,16 +567,27 @@ it("reports authorized order and payment states for inclusive store-local dates"
     { ctx: context },
   );
   await order("report-paid", { status: "fulfilled", paymentStatus: "paid" });
-  await order("report-refunded", { status: "refunded", paymentStatus: "refunded" });
+  await order("report-refunded", {
+    status: "refunded",
+    paymentStatus: "refunded",
+    refundedAmount: 4600,
+  });
+  await order("report-partial", {
+    status: "partially_refunded",
+    paymentStatus: "partially_refunded",
+    amount: 5000,
+    refundedAmount: 1200,
+  });
   await order("report-failed", { status: "cancelled", paymentStatus: "failed" });
+  await order("report-eur", { amount: 2000, currency: "EUR" });
   await order("report-foreign");
 
   const authorize = vi.fn(async ({ orderId }: { orderId: string }) => orderId !== "report-foreign");
   const listAuthorizedOrders = vi.fn(async ({ cursor }: { cursor?: string }) =>
     cursor
-      ? { orderIds: ["report-failed"], nextCursor: null }
+      ? { orderIds: ["report-failed", "report-eur"], nextCursor: null }
       : {
-          orderIds: ["report-paid", "report-refunded", "report-foreign"],
+          orderIds: ["report-paid", "report-refunded", "report-partial", "report-foreign"],
           nextCursor: "tenant:page-2",
         },
   );
@@ -601,32 +612,80 @@ it("reports authorized order and payment states for inclusive store-local dates"
     startDate: "2026-03-08",
     endDate: "2026-03-08",
     timeZone: "America/New_York",
-    orderCount: 3,
+    orderCount: 5,
     byStatus: [
       { status: "pending", count: 0 },
       { status: "on-hold", count: 0 },
-      { status: "processing", count: 0 },
+      { status: "processing", count: 1 },
       { status: "paid", count: 0 },
       { status: "fulfilled", count: 1 },
       { status: "cancelled", count: 1 },
       { status: "refunded", count: 1 },
-      { status: "partially_refunded", count: 0 },
+      { status: "partially_refunded", count: 1 },
     ],
     byPaymentStatus: [
       { paymentStatus: "unpaid", count: 0 },
       { paymentStatus: "authorized", count: 0 },
-      { paymentStatus: "paid", count: 1 },
+      { paymentStatus: "paid", count: 2 },
       { paymentStatus: "no_payment_required", count: 0 },
       { paymentStatus: "failed", count: 1 },
       { paymentStatus: "refunded", count: 1 },
-      { paymentStatus: "partially_refunded", count: 0 },
+      { paymentStatus: "partially_refunded", count: 1 },
+    ],
+    orderMoneyByCurrency: [
+      {
+        currency: "EUR",
+        orderTotalAmount: 2000,
+        recordedRefundAmount: 0,
+        netAfterRecordedRefunds: 2000,
+      },
+      {
+        currency: "USD",
+        orderTotalAmount: 14_200,
+        recordedRefundAmount: 5800,
+        netAfterRecordedRefunds: 8400,
+      },
     ],
   });
   expect(JSON.stringify(result)).not.toContain("report-paid");
   expect(JSON.stringify(result)).not.toContain("example.test");
   expect(JSON.stringify(result)).not.toContain("pi_private");
-  expect(authorize).toHaveBeenCalledTimes(4);
+  expect(authorize).toHaveBeenCalledTimes(6);
   vi.useRealTimers();
+});
+
+it("rejects inconsistent refund records and unsafe aggregate order totals", async () => {
+  await order("report-over-refund", {
+    paymentStatus: "refunded",
+    refundedAmount: 5000,
+  });
+  const overRefund = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: ["report-over-refund"], nextCursor: null }),
+  })[7];
+  await expect(
+    overRefund.run(
+      {
+        startDate: new Date().toISOString().slice(0, 10),
+        endDate: new Date().toISOString().slice(0, 10),
+      },
+      staffContext(),
+    ),
+  ).rejects.toThrow("refund totals exceed");
+
+  await order("report-max", { amount: Number.MAX_SAFE_INTEGER });
+  await order("report-one", { amount: 1 });
+  const overflow = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: ["report-max", "report-one"],
+      nextCursor: null,
+    }),
+  })[7];
+  const today = new Date().toISOString().slice(0, 10);
+  await expect(overflow.run({ startDate: today, endDate: today }, staffContext())).rejects.toThrow(
+    "money totals exceed",
+  );
 });
 
 it("rejects invalid order report date ranges and hides report data from unauthorized actors", async () => {

@@ -109,6 +109,14 @@ const orderStatusReport = z.object({
   byPaymentStatus: z.array(
     z.object({ paymentStatus: z.enum(paymentStatuses), count: z.int().nonnegative() }),
   ),
+  orderMoneyByCurrency: z.array(
+    z.object({
+      currency: z.string().regex(/^[A-Z]{3}$/),
+      orderTotalAmount: z.int().nonnegative(),
+      recordedRefundAmount: z.int().nonnegative(),
+      netAfterRecordedRefunds: z.int().nonnegative(),
+    }),
+  ),
 });
 const fulfillmentResult = z.object({ status: z.enum(["fulfilled", "already_fulfilled"]) });
 const refundComponentSelection = z
@@ -916,7 +924,10 @@ function AdminOrders() {
             <h2 id="order-status-report-title">Order status report</h2>
             <p>
               Counts use the store time zone and current order and payment statuses. Legacy orders
-              without a trusted placement time are unavailable for date reports.
+              without a trusted placement time are unavailable for date reports. Amounts include
+              paid, partially refunded, and refunded orders by placement date. They are order
+              totals, including any tax, shipping, or fees, and recorded refunds are shown against
+              the original order date. Manually recorded refunds do not prove that funds moved.
             </p>
             <form method="get" aria-label="Order status report">
               {search.status && <input type="hidden" name="status" value={search.status} />}
@@ -960,6 +971,26 @@ function AdminOrders() {
                   {result.report.byPaymentStatus.map(({ paymentStatus, count }) => (
                     <li key={paymentStatus}>
                       {paymentStatus}: {count}
+                    </li>
+                  ))}
+                </ul>
+                <h3>Order totals by currency</h3>
+                <ul aria-label="Order totals by currency">
+                  {result.report.orderMoneyByCurrency.map((money) => (
+                    <li key={money.currency}>
+                      {money.currency}:{" "}
+                      {formatMoney({ amount: money.orderTotalAmount, currency: money.currency })}
+                      {" order total, "}
+                      {formatMoney({
+                        amount: money.recordedRefundAmount,
+                        currency: money.currency,
+                      })}
+                      {" recorded refunds, "}
+                      {formatMoney({
+                        amount: money.netAfterRecordedRefunds,
+                        currency: money.currency,
+                      })}
+                      {" after recorded refunds"}
                     </li>
                   ))}
                 </ul>

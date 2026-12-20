@@ -13,6 +13,7 @@ This implementation is a partial M13 increment for order status visibility. It d
 - Core staff authorization requires an authenticated human staff session with `content.read`, rejects agent and API-key sessions, and checks collection scope. The host supplies tenant-scoped order discovery and TanCommerce rechecks each order grant inside its storage transaction.
 - New checkout attempts receive a server-created `placedAt` value. Zero-total, Stripe, other provider, and offline orders carry that value into the private order document. Clients cannot supply it through checkout input, and the CMS field is private.
 - The starter host queries its public CMS storage API by `placedAt`. The starter Orders screen provides date inputs and shows the current status counts without returning customer email, payment references, or order-level details in the report response.
+- The follow-up [order-money summary](./m13-order-money-summary.md) adds per-currency order totals and recorded-refund amounts for paid, partially refunded, and refunded orders. It labels both amounts by original order placement date and explicitly does not claim WooCommerce Revenue report parity.
 - Existing order administration continues to read records without a valid `placedAt`. The report returns an unavailable outcome when such a record is included by a host report query. The starter's range query naturally omits records without the field.
 
 ## Local acceptance evidence
