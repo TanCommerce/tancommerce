@@ -1,13 +1,25 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vite-plus/test";
 import { z } from "zod";
-import { addToCart } from "../src/checkout-host.ts";
+import { addToCart, saveShopperAddress } from "../src/checkout-host.ts";
 import {
   cmsOperation,
+  createCart,
   origin,
   setCheckoutAdjustmentsResolver,
+  setShopperAddressBookResolver,
   setShopperOwnerResolver,
 } from "./checkout-host-fixture.ts";
+
+const address = {
+  firstName: "Alex",
+  lastName: "Asomba",
+  address1: "14 Market Road",
+  city: "Lagos",
+  region: "Lagos",
+  postcode: "100001",
+  country: "ng",
+};
 
 it("uses the host account owner across sessions and isolates another shopper", async () => {
   setCheckoutAdjustmentsResolver(() => ({ shipping: 0, discount: 2300, tax: 0 }));
@@ -89,4 +101,107 @@ it("does not switch to a guest when host identity resolution fails", async () =>
 
   expect(added.status).toBe(503);
   expect(added.headers.get("set-cookie")).toBeNull();
+});
+
+it("stores and reads only the current signed-in shopper's saved addresses", async () => {
+  setShopperOwnerResolver((request) => {
+    const cookie = request.headers.get("cookie");
+    return cookie === "store-shopper=alice"
+      ? "account:alice"
+      : cookie === "store-shopper=bob"
+        ? "account:bob"
+        : null;
+  });
+
+  const saved = await cmsOperation(
+    "tancommerceSaveMyAddress",
+    { kind: "billing", address },
+    "store-shopper=alice",
+    "POST",
+  );
+  expect(saved.status).toBe(200);
+  expect(await saved.json()).toMatchObject({ result: { saved: true } });
+
+  const ownAddresses = await cmsOperation("tancommerceGetMyAddresses", {}, "store-shopper=alice");
+  expect(ownAddresses.status).toBe(200);
+  expect(await ownAddresses.json()).toMatchObject({
+    result: {
+      configured: true,
+      billing: { ...address, country: "NG" },
+      shipping: null,
+    },
+  });
+
+  const cleared = await cmsOperation(
+    "tancommerceSaveMyAddress",
+    { kind: "billing", address: null },
+    "store-shopper=alice",
+    "POST",
+  );
+  expect(cleared.status).toBe(200);
+  const afterClear = await cmsOperation("tancommerceGetMyAddresses", {}, "store-shopper=alice");
+  expect(await afterClear.json()).toMatchObject({
+    result: { configured: true, billing: null, shipping: null },
+  });
+
+  const anotherShopper = await cmsOperation("tancommerceGetMyAddresses", {}, "store-shopper=bob");
+  expect(anotherShopper.status).toBe(200);
+  expect(await anotherShopper.json()).toMatchObject({
+    result: { configured: true, billing: null, shipping: null },
+  });
+
+  const invalidCountry = await cmsOperation(
+    "tancommerceSaveMyAddress",
+    { kind: "shipping", address: { ...address, country: "NGA" } },
+    "store-shopper=bob",
+    "POST",
+  );
+  expect(invalidCountry.status).toBe(400);
+
+  const tamperedOwner = await cmsOperation(
+    "tancommerceSaveMyAddress",
+    { owner: "account:alice", kind: "shipping", address },
+    "store-shopper=bob",
+    "POST",
+  );
+  expect(tamperedOwner.status).toBe(400);
+});
+
+it("rejects cross-origin address writes before calling the CMS operation", async () => {
+  const request = new Request(origin + "/account/addresses", {
+    method: "POST",
+    headers: { origin: "https://attacker.example.test" },
+  });
+  const response = await saveShopperAddress(request, "billing", address);
+  expect(response.status).toBe(403);
+});
+
+it("rejects saved-address access for guests and hides host storage failures", async () => {
+  const guestCookie = await createCart();
+  const guestRead = await cmsOperation("tancommerceGetMyAddresses", {}, guestCookie);
+  expect(guestRead.status).toBe(401);
+
+  setShopperOwnerResolver((request) =>
+    request.headers.get("cookie") === "store-shopper=alice" ? "account:alice" : null,
+  );
+  setShopperAddressBookResolver({
+    read: () => {
+      throw new Error("private database detail");
+    },
+    save: () => {
+      throw new Error("private database detail");
+    },
+  });
+  const unavailable = await cmsOperation("tancommerceGetMyAddresses", {}, "store-shopper=alice");
+  expect(unavailable.status).toBe(500);
+  expect(await unavailable.text()).not.toContain("private database detail");
+
+  const saveUnavailable = await cmsOperation(
+    "tancommerceSaveMyAddress",
+    { kind: "billing", address },
+    "store-shopper=alice",
+    "POST",
+  );
+  expect(saveUnavailable.status).toBe(500);
+  expect(await saveUnavailable.text()).not.toContain("private database detail");
 });

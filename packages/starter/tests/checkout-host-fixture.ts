@@ -78,11 +78,28 @@ type ResolveCheckoutCouponPricing = NonNullable<
 type ResolveStripeCustomerId = NonNullable<
   NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveStripeCustomerId"]
 >;
+type ShopperAddressBook = NonNullable<TanCommerceOptions["shopperAddresses"]>;
 type ResolveShopperOwner = NonNullable<TanCommerceOptions["resolveCartOwner"]>;
 let checkoutAdjustmentsResolver: ResolveCheckoutAdjustments | undefined;
 let checkoutCouponPricingResolver: ResolveCheckoutCouponPricing | undefined;
 let stripeCustomerResolver: ResolveStripeCustomerId | undefined;
 let shopperOwnerResolver: ResolveShopperOwner | undefined;
+let shopperAddressBookResolver: ShopperAddressBook | undefined;
+const shopperAddressRecords = new Map<string, Awaited<ReturnType<ShopperAddressBook["read"]>>>();
+const shopperAddresses: ShopperAddressBook = {
+  read(input) {
+    if (!shopperAddressBookResolver) {
+      throw new Error("Address storage is unavailable");
+    }
+    return shopperAddressBookResolver.read(input);
+  },
+  save(input) {
+    if (!shopperAddressBookResolver) {
+      throw new Error("Address storage is unavailable");
+    }
+    return shopperAddressBookResolver.save(input);
+  },
+};
 let dataDir: string | undefined;
 
 export function setCheckoutAdjustmentsResolver(resolver?: ResolveCheckoutAdjustments) {
@@ -101,6 +118,10 @@ export function setShopperOwnerResolver(resolver?: ResolveShopperOwner) {
   shopperOwnerResolver = resolver;
 }
 
+export function setShopperAddressBookResolver(resolver?: ShopperAddressBook) {
+  shopperAddressBookResolver = resolver;
+}
+
 beforeEach(async () => {
   vi.stubEnv("TANCOMMERCE_SITE_ORIGIN", origin);
   vi.stubEnv("TANCOMMERCE_SHOPPER_SECRET", "testing-only-storefront-cookie-signing-key");
@@ -108,12 +129,21 @@ beforeEach(async () => {
   checkoutCouponPricingResolver = undefined;
   stripeCustomerResolver = undefined;
   shopperOwnerResolver = undefined;
+  shopperAddressRecords.clear();
+  shopperAddressBookResolver = {
+    read: ({ owner }) => shopperAddressRecords.get(owner) ?? { billing: null, shipping: null },
+    save: ({ owner, kind, address }) => {
+      const current = shopperAddressRecords.get(owner) ?? { billing: null, shipping: null };
+      shopperAddressRecords.set(owner, { ...current, [kind]: address });
+    },
+  };
   providerInitialize.mockClear();
   dataDir = await mkdtemp(join(tmpdir(), "tancommerce-starter-checkout-"));
   createStorefrontCms({
     dataDir,
     roles: { recovery: [] },
     resolveShopperOwner: (request) => shopperOwnerResolver?.(request) ?? null,
+    shopperAddresses,
     authorizeCheckoutRecovery: (session) => session.user?.id === "granted",
     offlinePayments: { authorize: authorizeStarterOfflinePayments },
     providerCheckout,

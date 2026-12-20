@@ -21,6 +21,7 @@ import { marketplacePolicyOps } from "./marketplace-policy-ops.ts";
 import { marketplaceAuditOps } from "./marketplace-audit.ts";
 import { offlinePaymentOps } from "./offline-payment-ops.ts";
 import { shopperOrderHistoryOps } from "./shopper-order-history-ops.ts";
+import { shopperAddressOps } from "./shopper-address-ops.ts";
 import { productReviewRequestOps } from "./review-request-ops.ts";
 import { productStockNotificationOps } from "./stock-notification-ops.ts";
 
@@ -38,6 +39,7 @@ export function createCartOps(
   options: Pick<
     TanCommerceOptions,
     | "resolveShopperKind"
+    | "shopperAddresses"
     | "authorizeCheckoutRecovery"
     | "authorizeGlobalMarketplaceRecovery"
     | "validationExtensions"
@@ -296,6 +298,7 @@ export function createCartOps(
             },
           }),
           ...shopperOrderHistoryOps(name, resolveOwner),
+          ...shopperAddressOps(resolveOwner, options.resolveShopperKind, options.shopperAddresses),
           defineOp({
             name: "tancommerceCancelCheckout",
             method: "POST",

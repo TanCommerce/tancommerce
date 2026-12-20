@@ -26,6 +26,7 @@ export function createTancommerceRuntime(
     checkout?: boolean;
     stripeCheckout?: StripeCheckoutOptions;
     resolveShopperKind?: TanCommerceOptions["resolveShopperKind"];
+    shopperAddresses?: TanCommerceOptions["shopperAddresses"];
     authorizeCheckoutRecovery?: TanCommerceOptions["authorizeCheckoutRecovery"];
     authorizeGlobalMarketplaceRecovery?: TanCommerceOptions["authorizeGlobalMarketplaceRecovery"];
     guestOrderRecovery?: TanCommerceOptions["guestOrderRecovery"];

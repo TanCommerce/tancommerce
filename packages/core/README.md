@@ -78,9 +78,25 @@ and detail reads join the private checkout attempt and order in one storage tran
 or missing order returns the same not-found outcome. Responses include order status, payment and
 fulfillment state, totals, and confirmed line snapshots, while omitting customer email and payment
 provider identifiers. The host must resolve a stable identity across checkout and later order
-reads. Login, cross-device identity, account profiles, and address management remain host or later
-milestone work. Download grant operations are described below. Staff access uses the separate
+reads. Login, cross-device identity, and account profiles remain host-owned. Download grant operations are described below. Staff access uses the separate
 `orderAdministration` authorization contract.
+
+### Saved account addresses
+
+For a cart-enabled definition, pass both `resolveShopperKind` and `shopperAddresses` to `tancommerce()`
+to expose `tancommerceGetMyAddresses` and `tancommerceSaveMyAddress`. Core requires an account
+shopper request, derives the owner from `resolveCartOwner`, rejects guest, agent and API-key access,
+and rejects any submitted owner field. The optional host adapter receives the trusted opaque owner
+and request, and owns address persistence and tenant isolation. Reads are checked against the strict
+public address shape before being returned. The address has first/last name, company, street lines,
+city, region, postal code, country code and phone fields. It does not carry account email, login data
+or host-specific fields. Passing `null` to the save operation clears one address. Without an adapter,
+the read operation explicitly reports `configured: false` and writes return `NOT_CONFIGURED`.
+
+TanCommerce does not create customer profile collections or authenticate shoppers. The host must
+keep the same owner binding for each account, store addresses with that account, and apply its
+retention and privacy policy. The reference starter page is `/account/addresses`; its default
+configuration reports address storage as unavailable until a host supplies the adapter.
 
 ### Digital download entitlements
 

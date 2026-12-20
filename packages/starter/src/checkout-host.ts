@@ -1,5 +1,6 @@
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
 import { handleGuestOrderRecovery } from "tancommerce";
+import type { ShopperAddress, ShopperAddressKind } from "tancommerce";
 import { createShopperCookie, getShopperIdentity } from "./shopper-session.ts";
 
 export function siteOrigin() {
@@ -98,6 +99,18 @@ export function setCheckoutShippingMethod(request: Request, shippingMethodId: st
     { shippingMethodId },
     "POST",
   );
+}
+
+export function saveShopperAddress(
+  request: Request,
+  kind: ShopperAddressKind,
+  address: ShopperAddress | null,
+) {
+  const origin = siteOrigin() ?? new URL(request.url).origin;
+  if (request.headers.get("origin") !== origin) {
+    return Promise.resolve(new Response(null, { status: 403 }));
+  }
+  return cmsCheckoutRequest(request, "tancommerceSaveMyAddress", { kind, address }, "POST");
 }
 
 export async function addToCart(request: Request) {

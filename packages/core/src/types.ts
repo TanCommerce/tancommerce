@@ -139,6 +139,37 @@ import type { bindStripeMarketplaceDestinations } from "./marketplace-onboarding
 /** Resolve a stable, namespaced shopper or guest identity from host-verified credentials. */
 export type ResolveCartOwner = (request: Request) => string | null | Promise<string | null>;
 
+export type ShopperAddress = {
+  firstName: string;
+  lastName: string;
+  company?: string;
+  address1: string;
+  address2?: string;
+  city: string;
+  region?: string;
+  postcode?: string;
+  country: string;
+  phone?: string;
+};
+
+export type ShopperAddressKind = "billing" | "shipping";
+
+/** Host-owned persistence for account addresses; `owner` comes from ResolveCartOwner. */
+export type ShopperAddressBook = {
+  read: (input: {
+    request: Request;
+    owner: string;
+  }) =>
+    | { billing: ShopperAddress | null; shipping: ShopperAddress | null }
+    | Promise<{ billing: ShopperAddress | null; shipping: ShopperAddress | null }>;
+  save: (input: {
+    request: Request;
+    owner: string;
+    kind: ShopperAddressKind;
+    address: ShopperAddress | null;
+  }) => void | Promise<void>;
+};
+
 export type OfflinePaymentMethod = "bank_transfer" | "cheque" | "cod";
 
 export type OfflinePaymentStaffAction =
@@ -707,6 +738,8 @@ export type TanCommerceOptions = {
   resolveShopperKind?: (
     request: Request,
   ) => "guest" | "account" | undefined | Promise<"guest" | "account" | undefined>;
+  /** Optional host-owned billing and shipping address persistence for signed-in shoppers. */
+  shopperAddresses?: ShopperAddressBook;
   authorizeCheckoutRecovery?: (
     session: CmsSession,
     request?: Request,

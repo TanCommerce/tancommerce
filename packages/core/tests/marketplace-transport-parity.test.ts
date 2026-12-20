@@ -57,6 +57,17 @@ const inputByName = {
   tancommerceGetCheckoutStatus: { checkoutId },
   tancommerceListMyOrders: { limit: 10 },
   tancommerceGetMyOrder: { orderId: checkoutId },
+  tancommerceGetMyAddresses: {},
+  tancommerceSaveMyAddress: {
+    kind: "billing",
+    address: {
+      firstName: "Alex",
+      lastName: "Example",
+      address1: "1 Market Road",
+      city: "Lagos",
+      country: "NG",
+    },
+  },
   tancommerceListMyOrderNotes: { orderId: checkoutId },
   tancommerceListMyDownloads: { orderId: checkoutId },
   tancommerceCancelCheckout: { checkoutId },
@@ -220,6 +231,7 @@ function configuredOptions(definition: ReturnType<typeof createTancommerceDefini
   const options: TanCommerceOptions = {
     definition,
     resolveCartOwner: () => null,
+    resolveShopperKind: () => "account",
     authorizeCheckoutRecovery: deny,
     authorizeGlobalMarketplaceRecovery: deny,
     stripeCheckout: {

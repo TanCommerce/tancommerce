@@ -113,10 +113,14 @@ order view is limited to that browser session. A host can pass `resolveShopperOw
 That owner takes precedence over the guest cookie for checkout, order history, and private
 downloads; returning `null` keeps guest checkout available. Resolver failures stop the protected
 request instead of silently switching to a guest owner. The resolver must use the same owner for
-the same shopper across sessions and must not return an email address or a staff identity. Login
-and authentication remain host-owned. Profiles, saved addresses, and order changes remain host or
-later milestone work. Guest email recovery remains available at `/checkout/recovery` for eligible
-recovered orders.
+the same shopper across sessions and must not return an email address or a staff identity. Login,
+account recovery, profile edits and email remain host-owned. To let signed-in shoppers manage their
+billing and shipping addresses at `/account/addresses`, pass a `shopperAddresses` adapter to
+`createStorefrontCms`. Its `read` and `save` callbacks receive the request and the owner resolved by
+TanCommerce. The host stores the address records and must isolate every read and write by that owner.
+Core exposes only the validated public address fields, rejects guest writes and never accepts an
+owner from the form. Passing `null` clears one address. With no adapter the starter explains that
+address storage is not configured. Guest checkout and guest email recovery remain separate flows.
 
 For orders with downloadable products, the detail view lists the authorized file name, expiry, and
 use count. `GET /api/downloads/:grantId` checks the host-resolved account identity or signed guest

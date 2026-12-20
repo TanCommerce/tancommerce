@@ -52,6 +52,17 @@ function verifyTypedCalls(client: CmsClient) {
   const status = client.call("tancommerceGetCheckoutStatus", { checkoutId: "checkout" });
   const orders = client.call("tancommerceListMyOrders", { limit: 25 });
   const order = client.call("tancommerceGetMyOrder", { orderId: "checkout" });
+  const addresses = client.call("tancommerceGetMyAddresses", {});
+  const saveAddress = client.call("tancommerceSaveMyAddress", {
+    kind: "billing",
+    address: {
+      firstName: "Alex",
+      lastName: "Example",
+      address1: "1 Market Road",
+      city: "Lagos",
+      country: "NG",
+    },
+  });
   const shopperOrderNotes = client.call("tancommerceListMyOrderNotes", {
     orderId: "checkout",
   });
@@ -97,6 +108,8 @@ function verifyTypedCalls(client: CmsClient) {
   expectTypeOf(status).resolves.toHaveProperty("paymentStatus");
   expectTypeOf(orders).resolves.toHaveProperty("items");
   expectTypeOf(order).resolves.toHaveProperty("orderNumber");
+  expectTypeOf(addresses).resolves.toHaveProperty("billing");
+  expectTypeOf(saveAddress).resolves.toHaveProperty("saved");
   expectTypeOf(shopperOrderNotes).resolves.toHaveProperty("items");
   expectTypeOf(shopperDownloads).resolves.toHaveProperty("items");
   expectTypeOf(sellerPayouts).resolves.toHaveProperty("status");
@@ -145,6 +158,8 @@ it("exposes compile-time checkout contracts through the CMS client registration"
     | "tancommerceRemoveCoupon"
     | "tancommerceGetCheckoutQuote"
     | "tancommerceConfirmCheckout"
+    | "tancommerceGetMyAddresses"
+    | "tancommerceSaveMyAddress"
     | "tancommerceSubmitProductReview"
     | "tancommerceGetOrderReviewRequest"
     | "tancommerceSubmitOrderReviews"
