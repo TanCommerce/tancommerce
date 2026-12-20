@@ -58,6 +58,10 @@ export function createStorefrontCms(options: {
   resolveCheckoutAdjustments?: NonNullable<
     NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveAdjustments"]
   >;
+  /** Map the host-resolved shopper owner to an existing Stripe Customer in the configured account. */
+  resolveStripeCustomerId?: NonNullable<
+    NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveStripeCustomerId"]
+  >;
   /** Optional server-only connection probes; each request requires the host staff grant. */
   providerConnectionChecks?: TanCommerceOptions["providerConnectionChecks"];
   /** Optional host-owned marketplace policy and seller account checks. */
@@ -120,6 +124,9 @@ export function createStorefrontCms(options: {
                 : null),
               ...(options.resolveCheckoutAdjustments
                 ? { resolveAdjustments: options.resolveCheckoutAdjustments }
+                : null),
+              ...(options.resolveStripeCustomerId
+                ? { resolveStripeCustomerId: options.resolveStripeCustomerId }
                 : null),
             }
           : undefined,
