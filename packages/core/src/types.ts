@@ -685,9 +685,9 @@ export type OrderAdministrationConfig = {
     limit: number;
     status?: OrderStatus;
     search?: string;
-    /** Inclusive lower bound on trusted order placement time for the order-status report. */
+    /** Inclusive lower bound on trusted order placement time for staff order reports. */
     placedAtFrom?: string;
-    /** Exclusive upper bound on trusted order placement time for the order-status report. */
+    /** Exclusive upper bound on trusted order placement time for staff order reports. */
     placedAtBefore?: string;
   }) => Promise<{ orderIds: Array<string>; nextCursor: string | null }>;
   /** Recheck the selected order's host grant within its read or completion transaction. */

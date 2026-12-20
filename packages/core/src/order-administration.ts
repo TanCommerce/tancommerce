@@ -259,6 +259,7 @@ async function readAuthorizedStoreOrderRecord(value: {
     return {
       detail: readOrderFields(orderId, order.doc, refundMethod, refundComponents),
       ...(placedAt.success ? { placedAt: placedAt.data } : null),
+      pricingSnapshot: order.doc.pricingSnapshot,
     };
   });
 }
@@ -280,6 +281,22 @@ export async function readAuthorizedStoreOrderForReport(value: {
     throw new CmsError("Order placement time is unavailable for reporting.", "CONFLICT");
   }
   return { summary: storeOrderSummary(detail), placedAt };
+}
+
+/** Read the original pricing snapshot only after the host authorizes a report row. */
+export async function readAuthorizedStoreOrderTaxForReport(value: {
+  orderId: string;
+  authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
+}) {
+  const { detail, placedAt, pricingSnapshot } = await readAuthorizedStoreOrderRecord(value);
+  if (!placedAt) {
+    throw new CmsError("Order placement time is unavailable for reporting.", "CONFLICT");
+  }
+  return {
+    summary: storeOrderSummary(detail),
+    placedAt,
+    pricingSnapshot,
+  };
 }
 
 export function storeOrderSummary(detail: StoreOrderDetail): StoreOrderSummary {
