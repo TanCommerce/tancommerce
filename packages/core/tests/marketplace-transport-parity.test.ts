@@ -130,6 +130,7 @@ const inputByName = {
   tancommerceGetMarketplaceRefund: { orderId: "order-missing", requestId },
   tancommerceGetStockAlertSettings: {},
   tancommerceGetStockHoldSettings: {},
+  tancommerceGetStockReport: { filter: "all" },
   tancommerceSaveStockAlertSettings: {
     enabled: false,
     lowStockThreshold: 2,
