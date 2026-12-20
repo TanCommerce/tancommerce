@@ -83,17 +83,19 @@ type CheckoutAttemptOverrides = Partial<{
   payableAmount: number;
   variantId: string;
   quantity: number;
+  quote: unknown;
 }>;
 
-const checkoutAttempt = (id: string, overrides: CheckoutAttemptOverrides = {}) =>
-  commitDocument(
+const checkoutAttempt = (id: string, overrides: CheckoutAttemptOverrides = {}) => {
+  const { quote: savedQuote, ...documentOverrides } = overrides;
+  return commitDocument(
     "checkout_attempt",
     id,
     {
       cartKey: "cart:shopper",
       expiresAt: Date.now() + 60_000,
       variantIds: [overrides.variantId ?? "mug-blue"],
-      quote: {
+      quote: savedQuote ?? {
         version: "a".repeat(64),
         currency: "USD",
         subtotal: overrides.subtotal ?? 4600,
@@ -106,10 +108,11 @@ const checkoutAttempt = (id: string, overrides: CheckoutAttemptOverrides = {}) =
       reservationState: "consumed",
       completedEffects: ["payment", "order", "reservation"],
       published: false,
-      ...overrides,
+      ...documentOverrides,
     },
     { ctx: context },
   );
+};
 
 const offlineReceipt = (
   orderId: string,
@@ -250,12 +253,21 @@ it("exposes a safe refund method and confirmed total in authorized order details
   const marketplace = await getOrder.run({ orderId: "refund-surface-marketplace" }, staff);
 
   expect(stripe).toMatchObject({ refundMethod: "stripe", refundedAmount: 900 });
+  expect(stripe).not.toHaveProperty("refundComponents");
   expect(fullyRefundedStripe).toMatchObject({
     refundMethod: "stripe",
     refundedAmount: 4600,
     paymentStatus: "refunded",
   });
-  expect(offline).toMatchObject({ refundMethod: "manual_offline", refundedAmount: 0 });
+  expect(offline).toMatchObject({
+    refundMethod: "manual_offline",
+    refundedAmount: 0,
+    refundComponents: {
+      required: false,
+      items: [{ variantId: "mug-blue", quantity: 2, amount: 4600, taxAmount: 0 }],
+      fees: [],
+    },
+  });
   expect(marketplace).toMatchObject({ refundMethod: "marketplace", refundedAmount: 0 });
   expect(JSON.stringify(stripe)).not.toContain("acct_refundsurface");
   expect(JSON.stringify(stripe)).not.toContain("cs_test_refundsurface");
@@ -729,6 +741,98 @@ it("records an authorized manual external refund once and updates the order paym
   );
   expect(await getAs(context, { collection: "order", id: "manual-refund" })).toMatchObject({
     doc: { refundedAmount: 1200, refundLedger: { entries: [{ amount: 1200 }] } },
+  });
+});
+
+it("records an itemized manual refund with its saved zero-rate tax row", async () => {
+  await checkoutAttempt("manual-refund-components", {
+    paymentStatus: "paid",
+    quote: {
+      version: "b".repeat(64),
+      currency: "USD",
+      subtotal: 4600,
+      payableAmount: 4600,
+      items: [{ variantId: "mug-blue", quantity: 2, lineSubtotal: 4600 }],
+      adjustments: {
+        shipping: 0,
+        discount: 0,
+        tax: 0,
+        taxBreakdown: {
+          priceBasis: "exclusive",
+          lines: [
+            {
+              variantId: "mug-blue",
+              taxClass: "standard",
+              amount: 4600,
+              netAmount: 4600,
+              taxes: [{ rateId: 20, amount: 0 }],
+              taxAmount: 0,
+              grossAmount: 4600,
+            },
+          ],
+          shipping: {
+            taxClass: null,
+            amount: 0,
+            netAmount: 0,
+            taxes: [],
+            taxAmount: 0,
+            grossAmount: 0,
+          },
+          taxAmount: 0,
+        },
+      },
+    },
+  });
+  await order("manual-refund-components", {
+    checkoutAttemptId: "manual-refund-components",
+    offlineStoreKey: "bank_transfer",
+    offlinePayment: offlinePaymentSnapshot(),
+  });
+  await offlineReceipt("manual-refund-components");
+  const record = orderRefundOps({ authorize: async () => true })[0];
+  const staff = staffContext();
+  staff.session.permissions.push("content.publish");
+  const input = {
+    orderId: "manual-refund-components",
+    requestId: "12111111-1111-4111-8111-111111111111",
+    amount: 4600,
+    externalReference: "bank-receipt-components",
+    components: {
+      items: [{ variantId: "mug-blue" }],
+      shipping: false,
+      fees: [],
+    },
+  };
+
+  await expect(record.run({ ...input, amount: 4599 }, staff)).rejects.toThrow(
+    "Refund amount must equal the selected order components.",
+  );
+  await expect(record.run(input, staff)).resolves.toMatchObject({
+    status: "recorded",
+    amount: 4600,
+    refundedAmount: 4600,
+    paymentStatus: "refunded",
+  });
+  expect(await getAs(context, { collection: "order", id: input.orderId })).toMatchObject({
+    doc: {
+      refundLedger: {
+        entries: [
+          {
+            components: {
+              items: [
+                {
+                  variantId: "mug-blue",
+                  quantity: 2,
+                  amount: 4600,
+                  taxAmount: 0,
+                  taxes: [{ rateId: 20, amount: 0 }],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    },
   });
 });
 

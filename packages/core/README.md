@@ -152,11 +152,8 @@ while changed details, a repeated external reference, an unpaid order, an excess
 marketplace order is rejected.
 
 `recorded` means a staff member recorded an external action. It is not provider readback or proof
-that funds moved. This operation does not call Stripe, handle Stripe Dashboard refunds, restock
-inventory, or allocate refunds to order lines, shipping, fees, or tax. Use the existing
-marketplace refund workflow for marketplace orders. Automatic single-store Stripe refunds and the
-remaining refund allocation and restock behavior are not implemented by this slice. The starter
-does not yet expose a refund screen.
+that funds moved. This operation does not call Stripe or handle Stripe Dashboard refunds. Use the
+existing marketplace refund workflow for marketplace orders.
 
 The same opt-in configuration also exposes `tancommerceRequestStripeOrderRefund` for paid
 single-store Stripe orders. It requires the same staff permissions and a transaction-scoped host
@@ -171,10 +168,22 @@ previous request has an unknown result. It does not submit the same claimed requ
 reconciliation. Pending and unknown provider outcomes reserve the amount against later refunds;
 only a verified successful refund increases `refundedAmount`. A verified provider failure or
 cancellation releases the reservation. This is an operation-specific Stripe checkout flow; it does
-not enable the generic payment-provider refund capability. The starter has no refund screen, and
-this slice does not restock inventory, allocate refunds to line items, shipping, fees, or tax,
-reconcile asynchronously, or refund marketplace orders. Mocked Stripe HTTP tests are local
-provider-boundary evidence, not a test against a merchant Stripe account.
+not enable the generic payment-provider refund capability. For either single-store refund
+operation, staff may include a `components` selection with variant IDs, a shipping flag, and fee
+IDs. TanCommerce derives the selected amounts and tax-rate rows from the saved checkout quote, then
+requires the requested amount to match that derived total. Item selection refunds the entire
+remaining quantity of that line; shipping and fee selection refund the entire remaining component.
+Zero-rate tax rows remain in the ledger. A saved provider-pending allocation stays reserved and is
+reused on retry.
+
+Orders with an existing amount-only refund cannot switch to component allocations, and an order
+with an itemized refund must keep using itemized allocations. Orders without a complete, internally
+consistent saved component breakdown can use amount-level refunds if they have no itemized history;
+an inconsistent snapshot after an itemized refund fails closed. Custom partial amounts per line,
+fee, or shipping component, stock restoration, asynchronous refund reconciliation, disputes, and
+marketplace refunds remain outside this slice. Mocked Stripe HTTP tests are local
+provider-boundary evidence, not a test against a merchant Stripe account; host and released-artifact
+acceptance remain separate.
 
 The same opt-in configuration exposes `tancommerceListAdminOrderNotes` and
 `tancommerceAddAdminOrderNote`. Notes are append-only, capped at 5,000 characters, and paged with

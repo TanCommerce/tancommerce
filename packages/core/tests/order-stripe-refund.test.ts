@@ -54,6 +54,7 @@ async function writePaidStripeOrder(
     offline?: boolean;
     paymentStatus?: "paid" | "failed";
     amount?: number;
+    quote?: unknown;
     stripeAccountId?: string;
     stripeSessionOptions?: { livemode: boolean };
   } = {},
@@ -66,7 +67,7 @@ async function writePaidStripeOrder(
       cartKey: `cart:${id}`,
       expiresAt: Date.now() + 60_000,
       variantIds: ["mug-blue"],
-      quote: {
+      quote: overrides.quote ?? {
         version: "a".repeat(64),
         currency: "USD",
         subtotal: overrides.amount ?? 4600,
@@ -281,6 +282,127 @@ it("records a Stripe partial refund and replays it without submitting twice", as
   );
   expect(
     stripe.calls.filter(({ path, method }) => path === "/v1/refunds" && method === "POST"),
+  ).toHaveLength(1);
+});
+
+it("persists selected Stripe refund components from the confirmed checkout quote", async () => {
+  await writePaidStripeOrder("stripe-refund-components", {
+    amount: 4600,
+    quote: {
+      version: "b".repeat(64),
+      currency: "USD",
+      subtotal: 4600,
+      payableAmount: 4600,
+      items: [{ variantId: "mug-blue", quantity: 2, lineSubtotal: 4600 }],
+      adjustments: { shipping: 0, discount: 0, tax: 0 },
+    },
+  });
+  const stripe = mockStripe({ orderId: "stripe-refund-components" });
+  const refund = stripeOrderRefundOps({ authorize: async () => true })[0];
+  const input = {
+    orderId: "stripe-refund-components",
+    requestId: "12111111-1111-4111-8111-111111111111",
+    amount: 4600,
+    components: {
+      items: [{ variantId: "mug-blue" }],
+      shipping: false,
+      fees: [],
+    },
+  };
+
+  await expect(refund.run({ ...input, amount: 4599 }, staff)).rejects.toThrow(
+    "Refund amount must equal the selected order components.",
+  );
+  expect(stripe.calls).toHaveLength(0);
+  await expect(refund.run(input, staff)).resolves.toMatchObject({
+    status: "recorded",
+    amount: 4600,
+    refundedAmount: 4600,
+    paymentStatus: "refunded",
+  });
+  expect(stripe.calls.filter((call) => call.method === "POST")).toHaveLength(1);
+  expect(await getAs(context, { collection: "order", id: input.orderId })).toMatchObject({
+    doc: {
+      refundLedger: {
+        entries: [
+          {
+            amount: 4600,
+            components: {
+              items: [
+                {
+                  variantId: "mug-blue",
+                  quantity: 2,
+                  amount: 4600,
+                  taxAmount: 0,
+                },
+              ],
+            },
+          },
+        ],
+      },
+    },
+  });
+});
+
+it("reserves and reuses the same selected components when Stripe refund outcome is uncertain", async () => {
+  const id = "stripe-refund-components-reconcile";
+  await writePaidStripeOrder(id);
+  const stripe = mockStripe({ orderId: id, throwOnPost: true });
+  const identity = providerIdentity(id);
+  const refund = operation();
+  const input = {
+    orderId: id,
+    requestId,
+    amount: 4600,
+    components: { items: [{ variantId: "mug-blue" }], shipping: false, fees: [] },
+  };
+
+  await expect(refund.run(input, staff)).resolves.toMatchObject({
+    status: "unknown",
+    refundedAmount: 0,
+    remainingAmount: 0,
+    paymentStatus: "paid",
+  });
+  expect(await getAs(context, { collection: "order", id })).toMatchObject({
+    doc: {
+      refundLedger: {
+        entries: [
+          {
+            status: "provider_unknown",
+            amount: 4600,
+            components: { items: [{ variantId: "mug-blue", quantity: 2, amount: 4600 }] },
+          },
+        ],
+      },
+    },
+  });
+  await expect(
+    refund.run({ ...input, components: { items: [], shipping: true, fees: [] } }, staff),
+  ).rejects.toThrow("reused with different details");
+
+  stripe.observedRefunds.push({
+    id: "re_components123",
+    object: "refund",
+    charge: identity.chargeId,
+    payment_intent: identity.paymentIntentId,
+    amount: 4600,
+    currency: "usd",
+    status: "succeeded",
+    metadata: { tancommerceRefundRequest: refundKey(id) },
+  });
+  await expect(refund.run(input, staff)).resolves.toMatchObject({
+    status: "recorded",
+    duplicate: true,
+    amount: 4600,
+    refundedAmount: 4600,
+    remainingAmount: 0,
+    paymentStatus: "refunded",
+  });
+  expect(
+    stripe.calls.filter(({ path, method }) => path === "/v1/refunds" && method === "POST"),
+  ).toHaveLength(1);
+  expect(
+    stripe.calls.filter(({ path, method }) => path === "/v1/refunds" && method === "GET"),
   ).toHaveLength(1);
 });
 

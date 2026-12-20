@@ -7,6 +7,10 @@ import { getCheckoutStorage } from "./checkout-store.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
 import { createStripeCheckoutClient } from "./payment-provider/stripe-provider.ts";
 import {
+  orderRefundComponentSelectionSchema,
+  resolveOrderRefundComponents,
+} from "./order-refund-components.ts";
+import {
   orderRefundDigest,
   orderRefundEntrySchema,
   orderRefundLedgerSchema,
@@ -24,6 +28,7 @@ const inputSchema = z.strictObject({
   orderId: idSchema,
   requestId: z.uuid(),
   amount: z.int().positive().safe(),
+  components: orderRefundComponentSelectionSchema.optional(),
   reason: z.string().trim().min(1).max(500).optional(),
 });
 const emptyObjectSchema = z.strictObject({});
@@ -256,6 +261,7 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
           requestId,
           actor: staff.actorId,
           amount: data.amount,
+          ...(data.components ? { components: data.components } : null),
           ...(data.reason ? { reason: data.reason } : null),
         });
         const providerKey = requestKey(data.orderId, requestId);
@@ -321,6 +327,29 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
           if (state.ledger.entries.length >= 1000) {
             throw new CmsError("The order refund history is full.", "CONFLICT");
           }
+          const components = data.components
+            ? resolveOrderRefundComponents({
+                selection: data.components,
+                quote: attempt.doc.quote,
+                orderItems: order.doc.items,
+                orderAmount: state.amount,
+                currency: state.currency,
+                amount: data.amount,
+                entries: state.ledger.entries,
+              })
+            : undefined;
+          const activeEntries = state.ledger.entries.filter((entry) =>
+            ["recorded", "provider_pending", "provider_unknown"].includes(entry.status),
+          );
+          if (
+            (components && activeEntries.some((entry) => !entry.components)) ||
+            (!components && activeEntries.some((entry) => entry.components))
+          ) {
+            throw new CmsError(
+              "Refunds on this order must keep one allocation method.",
+              "CONFLICT",
+            );
+          }
           if (state.confirmed + state.reserved + BigInt(data.amount) > BigInt(state.amount)) {
             throw new CmsError("Stripe refund exceeds the remaining order amount.", "CONFLICT");
           }
@@ -331,6 +360,7 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
             amount: data.amount,
             currency: state.currency,
             method: "stripe",
+            ...(components ? { components } : null),
             ...(data.reason ? { reason: data.reason } : null),
             status: "provider_pending",
             createdAt: Date.now(),
