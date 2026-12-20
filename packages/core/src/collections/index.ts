@@ -2290,6 +2290,18 @@ export const orderCollection = defineCollection({
     { name: "amount", label: "Total (minor units)", type: "number", required: true },
     { name: "pricingSnapshot", label: "Confirmed Pricing Snapshot", type: "json" },
     {
+      name: "refundedAmount",
+      label: "Recorded Refund Total (minor units)",
+      type: "number",
+      access: { read: [], write: [] },
+    },
+    {
+      name: "refundLedger",
+      label: "Refund Ledger",
+      type: "json",
+      access: { read: [], write: [] },
+    },
+    {
       name: "marketplaceRefundedAmount",
       label: "Confirmed Marketplace Refunds (minor units)",
       type: "number",

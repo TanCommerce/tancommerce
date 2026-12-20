@@ -4,15 +4,20 @@ import type { CmsOpContext } from "@tanstack/cms-core";
 import { expect, it, vi } from "vite-plus/test";
 import { createCartOps } from "../src/cart.ts";
 import { orderAdministrationOps } from "../src/order-administration-ops.ts";
+import { orderRefundOps } from "../src/order-refund-ops.ts";
 import { context } from "./checkout-fixture.ts";
 
 type OrderOverrides = Partial<{
   checkoutAttemptId: string;
+  offlineStoreKey: string;
+  offlinePayment: unknown;
   placedAt: string;
   orderNumber: string;
   customerEmail: string;
   amount: number;
   currency: string;
+  refundLedger: unknown;
+  refundedAmount: number;
   items: Array<{
     variantId: string;
     quantity: number;
@@ -50,6 +55,7 @@ const order = (id: string, overrides: OrderOverrides = {}) =>
       placedAt: new Date().toISOString(),
       orderNumber: `TC-${id}`,
       customerEmail: `${id}@example.test`,
+      ...(overrides.offlineStoreKey ? { offlineStoreKey: overrides.offlineStoreKey } : null),
       amount: 4600,
       currency: "USD",
       items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
@@ -101,6 +107,56 @@ const checkoutAttempt = (id: string, overrides: CheckoutAttemptOverrides = {}) =
     { ctx: context },
   );
 
+const offlineReceipt = (
+  orderId: string,
+  overrides: Partial<{
+    amount: number;
+    method: "bank_transfer" | "cheque" | "cod";
+    outcome: "cleared" | "collected";
+  }> = {},
+) => {
+  const method = overrides.method ?? "bank_transfer";
+  return commitDocument(
+    "offline_payment_receipt",
+    orderId,
+    {
+      orderId,
+      checkoutAttemptId: orderId,
+      method,
+      outcome: overrides.outcome ?? (method === "cod" ? "collected" : "cleared"),
+      amount: overrides.amount ?? 4600,
+      currency: "USD",
+      actorId: "staff-1",
+      recordedAt: new Date().toISOString(),
+      requestId: "00000000-0000-4000-8000-000000000001",
+      published: false,
+    },
+    { ctx: context },
+  );
+};
+
+const offlinePaymentSnapshot = (method: "bank_transfer" | "cheque" | "cod" = "bank_transfer") => ({
+  method,
+  title:
+    method === "bank_transfer"
+      ? "Bank transfer"
+      : method === "cheque"
+        ? "Cheque"
+        : "Cash on delivery",
+  description: "Pay by bank transfer.",
+  instructions: "Transfer the exact order amount to the listed account.",
+  ...(method === "bank_transfer"
+    ? {
+        bankAccounts: [
+          { accountName: "Example Store", accountNumber: "123456", bankName: "Example Bank" },
+        ],
+      }
+    : null),
+  settingsRevision: 1,
+  dueAmount: 4600,
+  currency: "USD",
+});
+
 function staffContext(): CmsOpContext {
   return {
     actor: "api",
@@ -124,6 +180,7 @@ it("registers staff order operations only when host authorization is configured"
         authorize: async () => true,
         listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
       },
+      orderRefunds: { authorize: async () => true },
     }),
   );
 
@@ -134,6 +191,7 @@ it("registers staff order operations only when host authorization is configured"
   expect(absent).not.toContain("tancommerceAddAdminOrderNote");
   expect(absent).not.toContain("tancommerceListAdminCustomerOrderNotes");
   expect(absent).not.toContain("tancommerceAddAdminCustomerOrderNote");
+  expect(absent).not.toContain("tancommerceRecordManualOrderRefund");
   expect(configured).toContain("tancommerceListAdminOrders");
   expect(configured).toContain("tancommerceGetAdminOrder");
   expect(configured).toContain("tancommerceMarkAdminOrderFulfilled");
@@ -141,6 +199,7 @@ it("registers staff order operations only when host authorization is configured"
   expect(configured).toContain("tancommerceAddAdminOrderNote");
   expect(configured).toContain("tancommerceListAdminCustomerOrderNotes");
   expect(configured).toContain("tancommerceAddAdminCustomerOrderNote");
+  expect(configured).toContain("tancommerceRecordManualOrderRefund");
 });
 
 it("stores private staff notes and returns them only through an authorized order operation", async () => {
@@ -544,6 +603,359 @@ it("keeps legacy orders readable and excludes their unknown placement date from 
   await expect(
     report.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, staffContext()),
   ).rejects.toThrow("placement time is unavailable");
+});
+
+it("records an authorized manual external refund once and updates the order payment summary", async () => {
+  await checkoutAttempt("manual-refund", { paymentStatus: "paid" });
+  await order("manual-refund", {
+    checkoutAttemptId: "manual-refund",
+    offlineStoreKey: "bank_transfer",
+    offlinePayment: offlinePaymentSnapshot(),
+  });
+  await offlineReceipt("manual-refund");
+  const authorize = vi.fn(async () => true);
+  const record = orderRefundOps({ authorize })[0];
+  const staff = staffContext();
+  staff.session.permissions.push("content.publish");
+  const input = {
+    orderId: "manual-refund",
+    requestId: "11111111-1111-4111-8111-111111111111",
+    amount: 1200,
+    externalReference: "bank-receipt-17",
+    reason: "Customer return",
+  };
+
+  const result = await record.run(input, staff);
+  expect(result).toEqual({
+    status: "recorded",
+    duplicate: false,
+    amount: 1200,
+    currency: "USD",
+    refundedAmount: 1200,
+    remainingAmount: 3400,
+    paymentStatus: "partially_refunded",
+  });
+  expect(JSON.stringify(result)).not.toContain("bank-receipt-17");
+  expect(JSON.stringify(result)).not.toContain("Customer return");
+  expect(await getAs(context, { collection: "order", id: "manual-refund" })).toMatchObject({
+    doc: {
+      refundedAmount: 1200,
+      paymentStatus: "partially_refunded",
+      refundLedger: {
+        orderId: "manual-refund",
+        entries: [
+          {
+            requestId: input.requestId,
+            amount: 1200,
+            externalReference: input.externalReference,
+            reason: input.reason,
+            status: "recorded",
+          },
+        ],
+      },
+    },
+  });
+
+  await expect(record.run(input, staff)).resolves.toMatchObject({
+    status: "recorded",
+    duplicate: true,
+    refundedAmount: 1200,
+    remainingAmount: 3400,
+  });
+  expect(authorize).toHaveBeenCalledTimes(2);
+  expect(authorize).toHaveBeenCalledWith(
+    expect.objectContaining({ orderId: "manual-refund", action: "record_manual" }),
+  );
+  expect(await getAs(context, { collection: "order", id: "manual-refund" })).toMatchObject({
+    doc: { refundedAmount: 1200, refundLedger: { entries: [{ amount: 1200 }] } },
+  });
+});
+
+it("records a full offline refund without changing an already fulfilled order", async () => {
+  await checkoutAttempt("refund-full", { paymentStatus: "paid" });
+  await order("refund-full", {
+    checkoutAttemptId: "refund-full",
+    offlineStoreKey: "bank_transfer",
+    offlinePayment: offlinePaymentSnapshot(),
+    status: "fulfilled",
+  });
+  await offlineReceipt("refund-full");
+  const record = orderRefundOps({ authorize: async () => true })[0];
+  const staff = staffContext();
+  staff.session.permissions.push("content.publish");
+
+  await expect(
+    record.run(
+      {
+        orderId: "refund-full",
+        requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        amount: 4600,
+        externalReference: "bank-receipt-full-1",
+      },
+      staff,
+    ),
+  ).resolves.toMatchObject({
+    status: "recorded",
+    duplicate: false,
+    refundedAmount: 4600,
+    remainingAmount: 0,
+    paymentStatus: "refunded",
+  });
+  expect(await getAs(context, { collection: "order", id: "refund-full" })).toMatchObject({
+    doc: {
+      status: "fulfilled",
+      paymentStatus: "refunded",
+      refundedAmount: 4600,
+    },
+  });
+});
+
+it("requires cheque clearance and COD collection receipts for their offline refunds", async () => {
+  const cases = [
+    {
+      id: "refund-cheque",
+      method: "cheque" as const,
+      requestId: "bbbbbbbb-0000-4000-8000-000000000001",
+      externalReference: "cheque-refund-1",
+    },
+    {
+      id: "refund-cod",
+      method: "cod" as const,
+      requestId: "bbbbbbbb-0000-4000-8000-000000000002",
+      externalReference: "cod-refund-1",
+    },
+  ];
+  for (const { id, method } of cases) {
+    await checkoutAttempt(id, { paymentStatus: "paid" });
+    await order(id, {
+      checkoutAttemptId: id,
+      offlineStoreKey: "offline-store-1",
+      offlinePayment: offlinePaymentSnapshot(method),
+    });
+    await offlineReceipt(id, { method });
+  }
+
+  await checkoutAttempt("refund-cod-wrong-outcome", { paymentStatus: "paid" });
+  await order("refund-cod-wrong-outcome", {
+    checkoutAttemptId: "refund-cod-wrong-outcome",
+    offlineStoreKey: "offline-store-1",
+    offlinePayment: offlinePaymentSnapshot("cod"),
+  });
+  await offlineReceipt("refund-cod-wrong-outcome", { method: "cod", outcome: "cleared" });
+
+  const record = orderRefundOps({ authorize: async () => true })[0];
+  const staff = staffContext();
+  staff.session.permissions.push("content.publish");
+  for (const { id, requestId, externalReference } of cases) {
+    await expect(
+      record.run({ orderId: id, requestId, amount: 500, externalReference }, staff),
+    ).resolves.toMatchObject({
+      status: "recorded",
+      currency: "USD",
+      refundedAmount: 500,
+      paymentStatus: "partially_refunded",
+    });
+  }
+  await expect(
+    record.run(
+      {
+        orderId: "refund-cod-wrong-outcome",
+        requestId: "bbbbbbbb-0000-4000-8000-000000000003",
+        amount: 500,
+        externalReference: "cod-refund-wrong-outcome",
+      },
+      staff,
+    ),
+  ).rejects.toThrow("paid order");
+});
+
+it("rejects unauthorized, invalid, excessive, reused, marketplace, and unpaid manual refunds", async () => {
+  await checkoutAttempt("refund-guards", { paymentStatus: "paid" });
+  await order("refund-guards", {
+    checkoutAttemptId: "refund-guards",
+    offlineStoreKey: "bank_transfer",
+    offlinePayment: offlinePaymentSnapshot(),
+  });
+  await offlineReceipt("refund-guards");
+  await checkoutAttempt("checkout-refund-marketplace", { marketplaceEnabled: true });
+  await order("refund-marketplace", {
+    checkoutAttemptId: "checkout-refund-marketplace",
+  });
+  await checkoutAttempt("refund-unpaid", { paymentStatus: "failed" });
+  await order("refund-unpaid", {
+    checkoutAttemptId: "refund-unpaid",
+    offlineStoreKey: "bank_transfer",
+    offlinePayment: offlinePaymentSnapshot(),
+    paymentStatus: "failed",
+    status: "cancelled",
+  });
+  await checkoutAttempt("refund-mismatched-receipt", { paymentStatus: "paid" });
+  await order("refund-mismatched-receipt", {
+    checkoutAttemptId: "refund-mismatched-receipt",
+    offlineStoreKey: "bank_transfer",
+    offlinePayment: offlinePaymentSnapshot(),
+  });
+  await offlineReceipt("refund-mismatched-receipt", { amount: 4599 });
+  await checkoutAttempt("refund-corrupt-ledger", { paymentStatus: "paid" });
+  await order("refund-corrupt-ledger", {
+    checkoutAttemptId: "refund-corrupt-ledger",
+    offlineStoreKey: "bank_transfer",
+    offlinePayment: offlinePaymentSnapshot(),
+    refundLedger: { orderId: "refund-corrupt-ledger", entries: "invalid" },
+  });
+  await offlineReceipt("refund-corrupt-ledger");
+  await checkoutAttempt("checkout-refund-stripe");
+  await order("refund-stripe", { checkoutAttemptId: "checkout-refund-stripe" });
+  const authorize = vi.fn(async () => true);
+  const record = orderRefundOps({ authorize })[0];
+  const staff = staffContext();
+  staff.session.permissions.push("content.publish");
+  const input = {
+    orderId: "refund-guards",
+    requestId: "22222222-2222-4222-8222-222222222222",
+    amount: 5000,
+    externalReference: "external-refund-1",
+  };
+
+  await expect(record.run(input, staff)).rejects.toThrow("remaining order amount");
+  await expect(record.run({ ...input, amount: 0 }, staff)).rejects.toThrow();
+  await expect(record.run({ ...input, externalReference: "   " }, staff)).rejects.toThrow();
+  await expect(record.run({ ...input, amount: 1000 }, staff)).resolves.toMatchObject({
+    status: "recorded",
+    refundedAmount: 1000,
+  });
+  await expect(
+    record.run({ ...input, amount: 900, externalReference: "changed" }, staff),
+  ).rejects.toThrow("request ID was reused");
+  await expect(
+    record.run(
+      {
+        ...input,
+        orderId: "refund-guards",
+        requestId: "33333333-3333-4333-8333-333333333333",
+        amount: 100,
+        externalReference: "external-refund-1",
+      },
+      staff,
+    ),
+  ).rejects.toThrow("already recorded");
+  await expect(
+    record.run(
+      {
+        ...input,
+        orderId: "refund-stripe",
+        requestId: "99999999-9999-4999-8999-999999999999",
+        amount: 100,
+        externalReference: "stripe-manual-refund",
+      },
+      staff,
+    ),
+  ).rejects.toThrow("limited to confirmed offline-payment orders");
+  await expect(
+    record.run(
+      {
+        ...input,
+        orderId: "refund-marketplace",
+        requestId: "44444444-4444-4444-8444-444444444444",
+        amount: 100,
+        externalReference: "marketplace-refund-1",
+      },
+      staff,
+    ),
+  ).rejects.toThrow("marketplace refund workflow");
+  await expect(
+    record.run(
+      {
+        ...input,
+        orderId: "refund-unpaid",
+        requestId: "55555555-5555-4555-8555-555555555555",
+        amount: 100,
+        externalReference: "unpaid-refund-1",
+      },
+      staff,
+    ),
+  ).rejects.toThrow("paid order");
+  await expect(
+    record.run(
+      {
+        ...input,
+        orderId: "refund-mismatched-receipt",
+        requestId: "aaaaaaaa-0000-4000-8000-000000000001",
+        amount: 100,
+        externalReference: "mismatched-receipt-refund",
+      },
+      staff,
+    ),
+  ).rejects.toThrow("paid order");
+  await expect(
+    record.run(
+      {
+        ...input,
+        orderId: "refund-corrupt-ledger",
+        requestId: "aaaaaaaa-0000-4000-8000-000000000002",
+        amount: 100,
+        externalReference: "corrupt-ledger-refund",
+      },
+      staff,
+    ),
+  ).rejects.toThrow("Refund ledger is inconsistent");
+
+  const denied = staffContext();
+  denied.session.permissions = ["content.read"];
+  await expect(record.run(input, denied)).rejects.toThrow("staff refund access");
+  await expect(record.run(input, { ...staff, actor: "mcp" })).rejects.toThrow(
+    "staff refund access",
+  );
+  authorize.mockResolvedValueOnce(false);
+  await expect(
+    record.run(
+      {
+        ...input,
+        requestId: "66666666-6666-4666-8666-666666666666",
+        amount: 100,
+        externalReference: "denied-refund",
+      },
+      staff,
+    ),
+  ).rejects.toThrow("not found");
+});
+
+it("serializes concurrent manual refunds against the remaining order balance", async () => {
+  await checkoutAttempt("refund-race", { paymentStatus: "paid" });
+  await order("refund-race", {
+    checkoutAttemptId: "refund-race",
+    offlineStoreKey: "bank_transfer",
+    offlinePayment: offlinePaymentSnapshot(),
+  });
+  await offlineReceipt("refund-race");
+  const record = orderRefundOps({ authorize: async () => true })[0];
+  const staff = staffContext();
+  staff.session.permissions.push("content.publish");
+  const attempts = await Promise.allSettled([
+    record.run(
+      {
+        orderId: "refund-race",
+        requestId: "77777777-7777-4777-8777-777777777777",
+        amount: 3000,
+        externalReference: "race-refund-a",
+      },
+      staff,
+    ),
+    record.run(
+      {
+        orderId: "refund-race",
+        requestId: "88888888-8888-4888-8888-888888888888",
+        amount: 3000,
+        externalReference: "race-refund-b",
+      },
+      staff,
+    ),
+  ]);
+
+  expect(attempts.filter((attempt) => attempt.status === "fulfilled")).toHaveLength(1);
+  const saved = await getAs(context, { collection: "order", id: "refund-race" });
+  expect(saved?.doc.refundedAmount).toBe(3000);
+  expect(saved?.doc.paymentStatus).toBe("partially_refunded");
 });
 
 it("reads an order detail only after rechecking host authorization in its storage transaction", async () => {

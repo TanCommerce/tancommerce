@@ -140,6 +140,24 @@ Unpaid, refunded, unresolved, and marketplace orders are rejected. Repeating com
 orders remain on their existing seller fulfillment workflow. Hosts with multiple tenants must
 scope the supplied authorization callback to the current staff member and order.
 
+When the host opts into `orderRefunds`, TanCommerce exposes
+`tancommerceRecordManualOrderRefund`. This action is only for a bank-transfer, cheque, or
+cash-on-delivery refund that the merchant has already completed outside TanCommerce. It requires
+an authenticated staff member with `content.read` and `content.publish`, a host authorization
+grant for that order, a prior private offline receipt matching the order snapshot, a positive
+amount in minor units, and an external receipt/reference. The currency is derived from the stored
+order. TanCommerce records the merchant's attestation and updates the order refund total in the
+same storage transaction. Reusing the same UUID with the same details returns the prior record,
+while changed details, a repeated external reference, an unpaid order, an excessive amount, or a
+marketplace order is rejected.
+
+`recorded` means a staff member recorded an external action. It is not provider readback or proof
+that funds moved. This operation does not call Stripe, handle Stripe Dashboard refunds, restock
+inventory, or allocate refunds to order lines, shipping, fees, or tax. Use the existing
+marketplace refund workflow for marketplace orders. Automatic single-store Stripe refunds and the
+remaining refund allocation and restock behavior are not implemented by this slice. The starter
+does not yet expose a refund screen.
+
 The same opt-in configuration exposes `tancommerceListAdminOrderNotes` and
 `tancommerceAddAdminOrderNote`. Notes are append-only, capped at 5,000 characters, and paged with
 a stable keyset cursor. Listing requires `content.read`; adding requires `content.publish`, a

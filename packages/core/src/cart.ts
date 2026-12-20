@@ -14,6 +14,7 @@ import { marketplaceRecoveryOps } from "./marketplace-recovery-ops.ts";
 import { marketplaceSellerOrderOps } from "./marketplace-seller-order-ops.ts";
 import { marketplaceSellerPayoutOps } from "./marketplace-seller-payout-ops.ts";
 import { orderAdministrationOps } from "./order-administration-ops.ts";
+import { orderRefundOps } from "./order-refund-ops.ts";
 import { providerConnectionOps } from "./provider-connection-ops.ts";
 import { marketplacePolicyOps } from "./marketplace-policy-ops.ts";
 import { marketplaceAuditOps } from "./marketplace-audit.ts";
@@ -47,6 +48,7 @@ export function createCartOps(
     | "marketplaceRecovery"
     | "marketplaceSellerView"
     | "orderAdministration"
+    | "orderRefunds"
     | "marketplaceOnboarding"
     | "stripeMarketplace"
     | "providerCheckout"
@@ -325,6 +327,7 @@ export function createCartOps(
           ...(options.orderAdministration
             ? orderAdministrationOps(options.orderAdministration)
             : []),
+          ...(options.orderRefunds ? orderRefundOps(options.orderRefunds) : []),
           ...(options.marketplaceOnboarding
             ? marketplaceOnboardingOps(options.marketplaceOnboarding)
             : []),

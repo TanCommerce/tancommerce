@@ -38,6 +38,7 @@ export function createTancommerceRuntime(
     marketplaceRecovery?: TanCommerceOptions["marketplaceRecovery"];
     marketplaceSellerView?: TanCommerceOptions["marketplaceSellerView"];
     orderAdministration?: TanCommerceOptions["orderAdministration"];
+    orderRefunds?: TanCommerceOptions["orderRefunds"];
     marketplaceOnboarding?: TanCommerceOptions["marketplaceOnboarding"];
     stripeMarketplace?: TanCommerceOptions["stripeMarketplace"];
     providerCheckout?: TanCommerceOptions["providerCheckout"];
