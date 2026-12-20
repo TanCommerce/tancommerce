@@ -260,6 +260,8 @@ async function readAuthorizedStoreOrderRecord(value: {
       detail: readOrderFields(orderId, order.doc, refundMethod, refundComponents),
       ...(placedAt.success ? { placedAt: placedAt.data } : null),
       pricingSnapshot: order.doc.pricingSnapshot,
+      refundLedger: order.doc.refundLedger,
+      marketplaceRefundedAmount: order.doc.marketplaceRefundedAmount,
     };
   });
 }
@@ -296,6 +298,26 @@ export async function readAuthorizedStoreOrderTaxForReport(value: {
     summary: storeOrderSummary(detail),
     placedAt,
     pricingSnapshot,
+  };
+}
+
+/** Read only saved product and refund facts after the host authorizes the order row. */
+export async function readAuthorizedStoreOrderProductSalesForReport(value: {
+  orderId: string;
+  authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
+}) {
+  const { detail, placedAt, pricingSnapshot, refundLedger, marketplaceRefundedAmount } =
+    await readAuthorizedStoreOrderRecord(value);
+  if (!placedAt) {
+    throw new CmsError("Order placement time is unavailable for reporting.", "CONFLICT");
+  }
+  return {
+    summary: storeOrderSummary(detail),
+    placedAt,
+    items: detail.items,
+    pricingSnapshot,
+    refundLedger,
+    marketplaceRefundedAmount,
   };
 }
 

@@ -1842,3 +1842,92 @@ it("rejects unpaid or marketplace orders from the single-store completion operat
     status: "processing",
   });
 });
+
+it("reports host-authorized product sales with store date filtering and catalog labels", async () => {
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  await writeVariant("mug-blue");
+  await order("product-sales-order", {
+    placedAt,
+    amount: 4500,
+    items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2500 }],
+    pricingSnapshot: {
+      currency: "USD",
+      adjustments: { discount: 500 },
+      coupon: {
+        discount: 500,
+        lineDiscounts: [{ variantId: "mug-blue", amount: 500 }],
+      },
+    },
+    refundLedger: { orderId: "product-sales-order", entries: [] },
+  });
+  await order("product-sales-hidden", {
+    placedAt,
+    amount: 4600,
+    items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
+    pricingSnapshot: { currency: "USD", adjustments: { discount: 0 } },
+  });
+
+  const authorize = vi.fn(
+    async ({ orderId }: { orderId: string }) => orderId !== "product-sales-hidden",
+  );
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["product-sales-order", "product-sales-hidden"],
+    nextCursor: null,
+  }));
+  const operation = orderAdministrationOps({ authorize, listAuthorizedOrders })[9];
+  expect(operation?.name).toBe("tancommerceGetProductSalesReport");
+  const result = await operation?.run({ startDate: today, endDate: today }, staffContext());
+
+  expect(listAuthorizedOrders).toHaveBeenCalledWith(
+    expect.objectContaining({
+      placedAtFrom: `${today}T00:00:00.000Z`,
+      limit: 50,
+    }),
+  );
+  expect(result).toMatchObject({
+    startDate: today,
+    endDate: today,
+    timeZone: "UTC",
+    dateBasis: "order_placement",
+    refundAttribution: "original_order_placement",
+    complete: true,
+    totalsByCurrency: [{ currency: "USD", itemsSold: 2, netSales: 4500, orders: 1 }],
+    items: [
+      {
+        variantId: "mug-blue",
+        productTitle: "Mug",
+        sku: "MUG-BLUE",
+        currency: "USD",
+        itemsSold: 2,
+        netSales: 4500,
+        orders: 1,
+      },
+    ],
+  });
+  expect(authorize).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(result)).not.toContain("product-sales-order");
+  expect(JSON.stringify(result)).not.toContain("example.test");
+  expect(JSON.stringify(result)).not.toContain("pi_private");
+});
+
+it("rejects product-report discovery failures and API-key order scopes", async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const duplicateOrders = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: ["duplicate-product-order", "duplicate-product-order"],
+      nextCursor: null,
+    }),
+  })[9];
+  await expect(
+    duplicateOrders.run({ startDate: today, endDate: today }, staffContext()),
+  ).rejects.toThrow("product report discovery is unavailable");
+
+  const listAuthorizedOrders = vi.fn(async () => ({ orderIds: [], nextCursor: null }));
+  const report = orderAdministrationOps({ authorize: async () => true, listAuthorizedOrders })[9];
+  const apiKey = staffContext();
+  apiKey.session.scope = { apiKeyId: "api-key-1" };
+  await expect(report.run({ startDate: today, endDate: today }, apiKey)).rejects.toThrow("access");
+  expect(listAuthorizedOrders).not.toHaveBeenCalled();
+});

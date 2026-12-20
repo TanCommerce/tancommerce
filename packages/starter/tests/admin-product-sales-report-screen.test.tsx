@@ -1,0 +1,123 @@
+// @vitest-environment jsdom
+import { createElement } from "react";
+import { CmsAuthProvider } from "@tanstack/cms-ui-react";
+import { normalizeSession } from "@tanstack/cms-core";
+import { afterEach, expect, it, vi } from "vite-plus/test";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from "@tanstack/react-router";
+import { cleanup, render, screen } from "@testing-library/react";
+import "./checkout-host-fixture.ts";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+it("shows product sales rows, completeness, and sorting in the CMS admin shell", async () => {
+  const { Route } = await import("../src/routes/admin.product-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({
+    startDate: "2026-12-20",
+    endDate: "2026-12-20",
+    q: "Widget",
+    sortBy: "netSales",
+  });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    report: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-20",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      refundAttribution: "original_order_placement",
+      ordersIncluded: 2,
+      ordersMissingSalesSnapshot: 1,
+      ordersMissingRefundAllocation: 0,
+      complete: false,
+      totalsByCurrency: [{ currency: "USD", itemsSold: 2, netSales: 4500, orders: 1 }],
+      items: [
+        {
+          variantId: "widget-blue",
+          productId: "widget",
+          productTitle: "Widget",
+          sku: "WIDGET-BLUE",
+          currency: "USD",
+          itemsSold: 2,
+          netSales: 4500,
+          orders: 1,
+        },
+      ],
+      nextCursor: null,
+    },
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Product sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  expect(screen.getByRole("heading", { name: "Product sales report" })).toBeTruthy();
+  expect(screen.getByRole("table", { name: "Product variant sales by currency" })).toBeTruthy();
+  expect(screen.getByText("WIDGET-BLUE")).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toContain("1 order is missing");
+  expect(screen.getByRole("link", { name: "Sort by Units sold" }).getAttribute("href")).toContain(
+    "sortBy=itemsSold",
+  );
+  expect(screen.getByText(/attributes refunds to the original order placement date/)).toBeTruthy();
+});
+
+it("shows a safe unavailable state when the staff product report fails", async () => {
+  const { Route } = await import("../src/routes/admin.product-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({});
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({ report: null, reportUnavailable: true });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Product sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  expect(screen.getByRole("alert").textContent).toContain("Product sales report is unavailable");
+});
