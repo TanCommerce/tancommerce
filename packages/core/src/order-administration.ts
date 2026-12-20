@@ -5,6 +5,8 @@ import { z } from "zod";
 import { checkoutAttemptCollection, orderCollection } from "./collections/index.ts";
 import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
+import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
+import { readOrderRefundComponentOptions } from "./order-refund-components.ts";
 
 const revisionSchema = z.int().positive().safe();
 const orderAdministrationContext = systemContext("complete an authorized single-store order");
@@ -78,6 +80,12 @@ export type StoreOrderDetail = StoreOrderSummary & {
   refundMethod: z.infer<typeof refundMethodSchema>;
   customerEmail?: string;
   items: Array<z.infer<typeof orderLineSchema>>;
+  refundComponents?: {
+    required: boolean;
+    items: Array<{ variantId: string; quantity: number; amount: number; taxAmount: number }>;
+    shipping?: { amount: number; taxAmount: number };
+    fees: Array<{ id: string; name: string; amount: number; taxAmount: number }>;
+  };
 };
 
 function hasMarketplaceOrderState(value: RefundMethodOrderSource) {
@@ -132,6 +140,7 @@ function readOrderFields(
   orderId: string,
   value: unknown,
   refundMethod: z.infer<typeof refundMethodSchema>,
+  refundComponents?: StoreOrderDetail["refundComponents"],
 ): StoreOrderDetail {
   const parsed = z
     .object({
@@ -164,6 +173,7 @@ function readOrderFields(
     itemCount: parsed.data.items.length,
     refundMethod,
     ...(parsed.data.customerEmail ? { customerEmail: parsed.data.customerEmail } : null),
+    ...(refundComponents ? { refundComponents } : null),
     items: parsed.data.items.map((item) => ({
       variantId: item.variantId,
       quantity: item.quantity,
@@ -204,8 +214,42 @@ async function readAuthorizedStoreOrderRecord(value: {
       order.doc,
       attempt && !attempt.deletedAt ? attempt.doc : undefined,
     );
+    const storedLedger = order.doc.refundLedger;
+    const ledger = orderRefundLedgerSchema.safeParse(
+      storedLedger === undefined ||
+        storedLedger === null ||
+        emptyObjectSchema.safeParse(storedLedger).success
+        ? { orderId, entries: [] }
+        : storedLedger,
+    );
+    const recordedLedgerTotal = ledger.success
+      ? ledger.data.entries
+          .filter((entry) => entry.status === "recorded")
+          .reduce((total, entry) => total + BigInt(entry.amount), 0n)
+      : -1n;
+    const storedRefundedAmount = z
+      .int()
+      .nonnegative()
+      .safe()
+      .safeParse(order.doc.refundedAmount ?? 0);
+    const refundComponents =
+      attempt &&
+      !attempt.deletedAt &&
+      (refundMethod === "manual_offline" || refundMethod === "stripe") &&
+      ledger.success &&
+      ledger.data.orderId === orderId &&
+      storedRefundedAmount.success &&
+      recordedLedgerTotal === BigInt(storedRefundedAmount.data)
+        ? (readOrderRefundComponentOptions({
+            quote: attempt.doc.quote,
+            orderItems: order.doc.items,
+            orderAmount: Number(order.doc.amount),
+            currency: String(order.doc.currency),
+            entries: ledger.data.entries,
+          }) ?? undefined)
+        : undefined;
     return {
-      detail: readOrderFields(orderId, order.doc, refundMethod),
+      detail: readOrderFields(orderId, order.doc, refundMethod, refundComponents),
       ...(placedAt.success ? { placedAt: placedAt.data } : null),
     };
   });

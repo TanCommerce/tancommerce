@@ -71,6 +71,30 @@ const orderDetail = orderSummary.extend({
       unitAmount: z.int().nonnegative(),
     }),
   ),
+  refundComponents: z
+    .object({
+      required: z.boolean(),
+      items: z.array(
+        z.object({
+          variantId: z.string(),
+          quantity: z.int().positive(),
+          amount: z.int().positive(),
+          taxAmount: z.int().nonnegative(),
+        }),
+      ),
+      shipping: z
+        .object({ amount: z.int().positive(), taxAmount: z.int().nonnegative() })
+        .optional(),
+      fees: z.array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          amount: z.int().positive(),
+          taxAmount: z.int().nonnegative(),
+        }),
+      ),
+    })
+    .optional(),
 });
 const orderPage = z.object({ items: z.array(orderSummary), nextCursor: z.string().nullable() });
 const orderStatusReport = z.object({
@@ -84,6 +108,17 @@ const orderStatusReport = z.object({
   ),
 });
 const fulfillmentResult = z.object({ status: z.enum(["fulfilled", "already_fulfilled"]) });
+const refundComponentSelection = z
+  .strictObject({
+    items: z.array(z.strictObject({ variantId: z.string().min(1).max(256) })).max(500),
+    shipping: z.boolean(),
+    fees: z.array(z.string().min(1).max(256)).max(100),
+  })
+  .superRefine((selection, context) => {
+    if (selection.items.length === 0 && !selection.shipping && selection.fees.length === 0) {
+      context.addIssue({ code: "custom", message: "Choose at least one order component." });
+    }
+  });
 const orderRefundResult = z.object({
   status: z.enum(["recorded", "failed", "pending", "unknown"]),
   duplicate: z.boolean(),
@@ -101,6 +136,7 @@ const pendingAdminRefundSchema = z
     method: z.enum(["manual_offline", "stripe"]),
     requestId: z.uuid(),
     amount: z.int().positive().safe(),
+    components: refundComponentSelection.optional(),
     reason: z.string().trim().min(1).max(500).optional(),
     externalReference: z.string().trim().min(1).max(256).optional(),
   })
@@ -217,6 +253,7 @@ type PendingAdminRefund = {
   method: "manual_offline" | "stripe";
   requestId: string;
   amount: number;
+  components?: z.infer<typeof refundComponentSelection>;
   reason?: string;
   externalReference?: string;
 };
@@ -437,6 +474,10 @@ function AdminOrders() {
   const [customerNoteMessage, setCustomerNoteMessage] = useState("");
   const customerNoteRequest = useRef<{ text: string; id: string } | null>(null);
   const [refundAmount, setRefundAmount] = useState("");
+  const [refundComponentMode, setRefundComponentMode] = useState(false);
+  const [selectedRefundItems, setSelectedRefundItems] = useState<Array<string>>([]);
+  const [selectedRefundShipping, setSelectedRefundShipping] = useState(false);
+  const [selectedRefundFees, setSelectedRefundFees] = useState<Array<string>>([]);
   const [refundExternalReference, setRefundExternalReference] = useState("");
   const [refundReason, setRefundReason] = useState("");
   const [refundBusy, setRefundBusy] = useState(false);
@@ -460,6 +501,40 @@ function AdminOrders() {
   );
   const refundRecoveryReady = storedRefundRequest !== refundRecoveryLoading;
   const pendingRefund = parsePendingAdminRefund(storedRefundRequest);
+  const availableRefundComponents = result?.detail?.refundComponents;
+  const validSelectedRefundItems = selectedRefundItems.filter((variantId) =>
+    availableRefundComponents?.items.some((item) => item.variantId === variantId),
+  );
+  const validSelectedRefundFees = selectedRefundFees.filter((id) =>
+    availableRefundComponents?.fees.some((fee) => fee.id === id),
+  );
+  const selectedRefundComponents = {
+    items: validSelectedRefundItems.map((variantId) => ({ variantId })),
+    shipping: selectedRefundShipping && Boolean(availableRefundComponents?.shipping),
+    fees: validSelectedRefundFees,
+  };
+  const selectedRefundComponentTotal = availableRefundComponents
+    ? availableRefundComponents.items
+        .filter((item) => validSelectedRefundItems.includes(item.variantId))
+        .reduce((total, item) => total + BigInt(item.amount), 0n) +
+      (selectedRefundComponents.shipping
+        ? BigInt(availableRefundComponents.shipping?.amount ?? 0)
+        : 0n) +
+      availableRefundComponents.fees
+        .filter((fee) => validSelectedRefundFees.includes(fee.id))
+        .reduce((total, fee) => total + BigInt(fee.amount), 0n)
+    : 0n;
+  const selectedRefundComponentAmount =
+    selectedRefundComponentTotal <= BigInt(Number.MAX_SAFE_INTEGER)
+      ? Number(selectedRefundComponentTotal)
+      : 0;
+  const useRefundComponents = Boolean(availableRefundComponents?.required || refundComponentMode);
+  const hasSelectableRefundComponents = Boolean(
+    availableRefundComponents &&
+    (availableRefundComponents.items.length > 0 ||
+      availableRefundComponents.shipping ||
+      availableRefundComponents.fees.length > 0),
+  );
   const visibleRefundMessage =
     refundMessage ||
     (pendingRefund
@@ -566,7 +641,21 @@ function AdminOrders() {
     }
     const priorRequest =
       pendingRefund && pendingRefund.method === detail.refundMethod ? pendingRefund : null;
-    const amount = priorRequest?.amount ?? Number(refundAmount);
+    if (
+      !priorRequest &&
+      useRefundComponents &&
+      selectedRefundComponents.items.length === 0 &&
+      !selectedRefundComponents.shipping &&
+      selectedRefundComponents.fees.length === 0
+    ) {
+      setRefundMessage("Select at least one refundable order component.");
+      return;
+    }
+    const components =
+      priorRequest?.components ??
+      (useRefundComponents ? refundComponentSelection.parse(selectedRefundComponents) : undefined);
+    const amount =
+      priorRequest?.amount ?? (components ? selectedRefundComponentAmount : Number(refundAmount));
     if (!priorRequest && (!Number.isSafeInteger(amount) || amount <= 0)) {
       setRefundMessage("Enter a positive whole amount in the order currency's minor units.");
       return;
@@ -582,6 +671,7 @@ function AdminOrders() {
           method: detail.refundMethod,
           requestId: crypto.randomUUID(),
           amount,
+          ...(components ? { components } : null),
           ...(refundReason.trim() ? { reason: refundReason.trim() } : null),
           ...(detail.refundMethod === "manual_offline" ? { externalReference } : null),
         };
@@ -604,6 +694,7 @@ function AdminOrders() {
           orderId: detail.orderId,
           requestId: request.requestId,
           amount: request.amount,
+          ...(request.components ? { components: request.components } : null),
           ...(request.reason ? { reason: request.reason } : null),
           ...(request.externalReference ? { externalReference: request.externalReference } : null),
         },
@@ -617,6 +708,10 @@ function AdminOrders() {
           clearPendingAdminRefund(refundStorageKey);
         }
         setRefundAmount("");
+        setRefundComponentMode(false);
+        setSelectedRefundItems([]);
+        setSelectedRefundShipping(false);
+        setSelectedRefundFees([]);
         setRefundExternalReference("");
         setRefundReason("");
         setRefundMessage(
@@ -627,6 +722,10 @@ function AdminOrders() {
           clearPendingAdminRefund(refundStorageKey);
         }
         setRefundAmount("");
+        setRefundComponentMode(false);
+        setSelectedRefundItems([]);
+        setSelectedRefundShipping(false);
+        setSelectedRefundFees([]);
         setRefundReason("");
         setRefundMessage(
           `Stripe confirmed the refund: ${formatMoney({ amount: outcome.amount, currency: outcome.currency })}. ${formatMoney({ amount: outcome.remainingAmount, currency: outcome.currency })} remains available.`,
@@ -636,6 +735,10 @@ function AdminOrders() {
           clearPendingAdminRefund(refundStorageKey);
         }
         setRefundAmount("");
+        setRefundComponentMode(false);
+        setSelectedRefundItems([]);
+        setSelectedRefundShipping(false);
+        setSelectedRefundFees([]);
         setRefundReason("");
         setRefundMessage("Stripe failed or canceled this refund. Its reservation was released.");
       }
@@ -1021,6 +1124,115 @@ function AdminOrders() {
                           ? "Stripe verifies the saved payment and may return a pending or unknown result. Retry an uncertain request with the same values before starting another."
                           : "Use this only after the refund has been completed outside the store. This records the staff observation and does not move funds."}
                       </p>
+                      {hasSelectableRefundComponents && (
+                        <label htmlFor="admin-order-refund-components-mode">
+                          <input
+                            id="admin-order-refund-components-mode"
+                            type="checkbox"
+                            checked={useRefundComponents || Boolean(pendingRefund?.components)}
+                            disabled={
+                              refundBusy ||
+                              pendingRefund?.method === result.detail.refundMethod ||
+                              Boolean(availableRefundComponents?.required)
+                            }
+                            onChange={(event) =>
+                              setRefundComponentMode(event.currentTarget.checked)
+                            }
+                          />
+                          Refund selected order components with their saved tax breakdown
+                        </label>
+                      )}
+                      {useRefundComponents && availableRefundComponents && (
+                        <fieldset
+                          disabled={
+                            refundBusy || pendingRefund?.method === result.detail.refundMethod
+                          }
+                        >
+                          <legend>Order components</legend>
+                          {availableRefundComponents.required && (
+                            <p>
+                              This order already has an itemized refund. Continue selecting the
+                              remaining components so refund accounting stays complete.
+                            </p>
+                          )}
+                          {availableRefundComponents.items.map((item) => (
+                            <label key={item.variantId}>
+                              <input
+                                type="checkbox"
+                                checked={validSelectedRefundItems.includes(item.variantId)}
+                                onChange={(event) => {
+                                  const checked = event.currentTarget.checked;
+                                  setSelectedRefundItems((current) =>
+                                    checked
+                                      ? [...new Set([...current, item.variantId])]
+                                      : current.filter((id) => id !== item.variantId),
+                                  );
+                                }}
+                              />
+                              Item {item.variantId}, {item.quantity} remaining unit(s),{" "}
+                              {formatMoney({
+                                amount: item.amount,
+                                currency: result.detail.currency,
+                              })}
+                              {item.taxAmount > 0
+                                ? ` including ${formatMoney({ amount: item.taxAmount, currency: result.detail.currency })} tax`
+                                : " including zero tax"}
+                            </label>
+                          ))}
+                          {availableRefundComponents.shipping && (
+                            <label>
+                              <input
+                                type="checkbox"
+                                checked={selectedRefundComponents.shipping}
+                                onChange={(event) =>
+                                  setSelectedRefundShipping(event.currentTarget.checked)
+                                }
+                              />
+                              Shipping,{" "}
+                              {formatMoney({
+                                amount: availableRefundComponents.shipping.amount,
+                                currency: result.detail.currency,
+                              })}
+                              {availableRefundComponents.shipping.taxAmount > 0
+                                ? ` including ${formatMoney({ amount: availableRefundComponents.shipping.taxAmount, currency: result.detail.currency })} tax`
+                                : " including zero tax"}
+                            </label>
+                          )}
+                          {availableRefundComponents.fees.map((fee) => (
+                            <label key={fee.id}>
+                              <input
+                                type="checkbox"
+                                checked={validSelectedRefundFees.includes(fee.id)}
+                                onChange={(event) => {
+                                  const checked = event.currentTarget.checked;
+                                  setSelectedRefundFees((current) =>
+                                    checked
+                                      ? [...new Set([...current, fee.id])]
+                                      : current.filter((id) => id !== fee.id),
+                                  );
+                                }}
+                              />
+                              {fee.name},{" "}
+                              {formatMoney({
+                                amount: fee.amount,
+                                currency: result.detail.currency,
+                              })}
+                              {fee.taxAmount > 0
+                                ? ` including ${formatMoney({ amount: fee.taxAmount, currency: result.detail.currency })} tax`
+                                : " including zero tax"}
+                            </label>
+                          ))}
+                          <p>
+                            Selecting an item refunds all of its remaining quantity. For a custom
+                            amount, turn this option off and enter the amount directly.
+                          </p>
+                        </fieldset>
+                      )}
+                      {pendingRefund?.components && (
+                        <p role="status">
+                          The saved component selection and amount will be reused for this retry.
+                        </p>
+                      )}
                       <label htmlFor="admin-order-refund-amount">
                         Refund amount in minor units ({result.detail.currency})
                       </label>
@@ -1033,10 +1245,10 @@ function AdminOrders() {
                         inputMode="numeric"
                         required
                         value={
-                          pendingRefund?.method === result.detail.refundMethod
-                            ? pendingRefund.amount
-                            : refundAmount
+                          pendingRefund?.amount ??
+                          (useRefundComponents ? selectedRefundComponentAmount : refundAmount)
                         }
+                        readOnly={useRefundComponents && !pendingRefund}
                         disabled={
                           refundBusy || pendingRefund?.method === result.detail.refundMethod
                         }
@@ -1080,7 +1292,16 @@ function AdminOrders() {
                         }
                         onChange={(event) => setRefundReason(event.currentTarget.value)}
                       />
-                      <button type="submit" disabled={refundBusy || !refundRecoveryReady}>
+                      <button
+                        type="submit"
+                        disabled={
+                          refundBusy ||
+                          !refundRecoveryReady ||
+                          (useRefundComponents &&
+                            !pendingRefund &&
+                            selectedRefundComponentAmount <= 0)
+                        }
+                      >
                         {refundBusy
                           ? "Processing refund…"
                           : pendingRefund?.method === "stripe"

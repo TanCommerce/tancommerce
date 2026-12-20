@@ -10,6 +10,11 @@ import {
 } from "./collections/index.ts";
 import { getCheckoutStorage } from "./checkout-store.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
+import {
+  orderRefundComponentSelectionSchema,
+  orderRefundComponentsSchema,
+  resolveOrderRefundComponents,
+} from "./order-refund-components.ts";
 import type { OrderRefundConfig } from "./types.ts";
 
 const context = systemContext("record an externally completed offline order refund");
@@ -22,6 +27,7 @@ const inputSchema = z.strictObject({
   orderId: idSchema,
   requestId: z.uuid(),
   amount: z.int().positive().safe(),
+  components: orderRefundComponentSelectionSchema.optional(),
   externalReference: z.string().trim().min(1).max(256),
   reason: z.string().trim().min(1).max(500).optional(),
 });
@@ -44,6 +50,7 @@ export const orderRefundEntrySchema = z
     amount: z.int().positive().safe(),
     currency: z.string().regex(/^[A-Z]{3}$/),
     method: z.enum(["manual", "stripe"]).optional(),
+    components: orderRefundComponentsSchema.optional(),
     externalReference: z.string().trim().min(1).max(256).optional(),
     reason: z.string().trim().min(1).max(500).optional(),
     status: z.enum(["recorded", "provider_pending", "provider_unknown", "provider_failed"]),
@@ -94,8 +101,29 @@ export function orderRefundDigest(value: {
   amount: number;
   externalReference?: string;
   reason?: string;
+  components?: unknown;
 }) {
-  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  const normalizedComponents = value.components
+    ? orderRefundComponentSelectionSchema.parse(value.components)
+    : undefined;
+  return createHash("sha256")
+    .update(
+      JSON.stringify({
+        ...value,
+        ...(normalizedComponents
+          ? {
+              components: {
+                items: [...normalizedComponents.items].sort((a, b) =>
+                  a.variantId.localeCompare(b.variantId),
+                ),
+                shipping: normalizedComponents.shipping,
+                fees: [...normalizedComponents.fees].sort(),
+              },
+            }
+          : null),
+      }),
+    )
+    .digest("hex");
 }
 
 export function orderRefundOps(config: OrderRefundConfig) {
@@ -238,6 +266,7 @@ export function orderRefundOps(config: OrderRefundConfig) {
             amount: data.amount,
             externalReference: data.externalReference,
             ...(data.reason ? { reason: data.reason } : null),
+            ...(data.components ? { components: data.components } : null),
           });
 
           const total = ledger.entries
@@ -295,6 +324,30 @@ export function orderRefundOps(config: OrderRefundConfig) {
           if (ledger.entries.some((entry) => entry.externalReference === data.externalReference)) {
             throw new CmsError("This external refund reference is already recorded.", "CONFLICT");
           }
+
+          const components = data.components
+            ? resolveOrderRefundComponents({
+                selection: data.components,
+                quote: attempt.doc.quote,
+                orderItems: order.doc.items,
+                orderAmount: amount.data,
+                currency: currency.data,
+                amount: data.amount,
+                entries: ledger.entries,
+              })
+            : undefined;
+          const activeEntries = ledger.entries.filter((entry) =>
+            ["recorded", "provider_pending", "provider_unknown"].includes(entry.status),
+          );
+          if (
+            (components && activeEntries.some((entry) => !entry.components)) ||
+            (!components && activeEntries.some((entry) => entry.components))
+          ) {
+            throw new CmsError(
+              "Refunds on this order must keep one allocation method.",
+              "CONFLICT",
+            );
+          }
           if (ledger.entries.length >= 1000) {
             throw new CmsError("The order refund history is full.", "CONFLICT");
           }
@@ -322,6 +375,7 @@ export function orderRefundOps(config: OrderRefundConfig) {
             amount: data.amount,
             currency: currency.data,
             method: "manual",
+            ...(components ? { components } : null),
             externalReference: data.externalReference,
             ...(data.reason ? { reason: data.reason } : null),
             status: "recorded",

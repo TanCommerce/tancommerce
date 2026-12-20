@@ -79,13 +79,16 @@ provider identifiers. Authorized detail includes the customer email and line ite
 Staff with `content.publish` can request or reconcile a partial or full Stripe refund for an
 eligible single-store Stripe order. The starter forwards the host's `orderRefunds.authorize`
 callback and rechecks the order grant in the refund transaction. An uncertain Stripe request keeps
-the same request ID, amount, and reason in this browser tab's session storage so staff can retry
-after a refresh. The starter also lets staff record a refund already completed through an offline
-payment channel; this only records the staff observation and does not move money. Marketplace,
-unsupported, and unpaid orders do not get the single-store refund form. Refunds currently operate
-on the order amount and do not return selected quantities, restock products, or allocate shipping,
-fees, and tax. A hosted merchant account and provider-backed checkout have not been verified by the
-starter's local tests.
+the same request ID, amount, component selection, and reason in this browser tab's session storage
+so staff can retry after a refresh. Staff can select the remaining quantity of an item, shipping,
+or a fee; the server derives the amount and tax breakdown from the saved checkout quote. Before an
+order's first itemized refund, the form also supports a custom order-level amount; after an
+itemized refund, later refunds must select remaining components. The starter lets staff record a
+refund already completed through an offline payment channel; this only records the staff
+observation and does not move money. Marketplace, unsupported, and unpaid orders do not get the
+single-store refund form. Selected items refund their full remaining quantity; custom partial
+quantities and inventory restoration remain unsupported. A hosted merchant account and
+provider-backed checkout have not been verified by the starter's local tests.
 
 The order detail displays internal staff notes and customer-visible notes in separate sections.
 Staff with `content.publish` can add either kind. Internal notes remain private. A customer-visible
@@ -290,10 +293,8 @@ native CMS collection. When enabled, any active sale-priced line makes the coupo
 cart, and checkout rechecks the current sale schedule. Global and per-shopper usage
 limits count active checkout holds and paid uses. Verified cancellation, expiry, and definitive
 payment failure release a held use, while refunds do not return a consumed use. Single-store
-refunds are payment-level operations: eligible Stripe orders can request or reconcile a Stripe
-refund, and confirmed offline orders can record a staff-reported external refund. This does not
-allocate refunds to lines, shipping, fees, or tax, restore stock, or establish provider/host
-acceptance.
+refunds can record server-derived line, shipping, fee, and tax allocations from the saved checkout
+quote. The refund workflow does not restore stock or establish provider/host acceptance.
 Per-shopper limits use the host's stable `ResolveCartOwner` identity, so guest usage is not
 aggregated by billing email as WooCommerce can do. Spend limits use the coupon currency and
 pre-tax, pre-shipping merchandise subtotal. The CMS field defaults an omitted currency to USD, so

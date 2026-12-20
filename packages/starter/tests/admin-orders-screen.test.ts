@@ -683,6 +683,96 @@ it("records an already completed offline refund with its external reference", as
   expect(screen.getByText(/does not move money/)).toBeDefined();
 });
 
+it("submits the selected saved order components and tax-aware total", async () => {
+  const { Route } = await import("../src/routes/admin.orders.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read", "content.publish"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({ orderId: "offline-itemized-order" });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    page: { items: [], nextCursor: null },
+    detail: {
+      orderId: "offline-itemized-order",
+      orderNumber: "TC-ITEMIZED",
+      status: "processing",
+      paymentStatus: "paid",
+      fulfillmentStatus: "ready",
+      amount: 4600,
+      refundedAmount: 0,
+      currency: "USD",
+      itemCount: 1,
+      refundMethod: "manual_offline",
+      items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
+      refundComponents: {
+        required: false,
+        items: [{ variantId: "mug-blue", quantity: 2, amount: 4600, taxAmount: 0 }],
+        fees: [],
+      },
+    },
+    detailUnavailable: false,
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Admin orders route has no component");
+  }
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        result: {
+          status: "recorded",
+          duplicate: false,
+          amount: 4600,
+          currency: "USD",
+          refundedAmount: 4600,
+          remainingAmount: 0,
+          paymentStatus: "refunded",
+        },
+      }),
+      { status: 200 },
+    ),
+  );
+  const router = renderInteractiveRoute(Screen, session);
+  vi.spyOn(router, "invalidate").mockResolvedValue(undefined);
+
+  fireEvent.click(
+    screen.getByLabelText("Refund selected order components with their saved tax breakdown"),
+  );
+  fireEvent.click(screen.getByLabelText(/Item mug-blue, 2 remaining unit/));
+  expect(screen.getByLabelText("Refund amount in minor units (USD)")).toHaveProperty(
+    "value",
+    "4600",
+  );
+  fireEvent.change(screen.getByLabelText("External refund reference"), {
+    target: { value: "bank-return-itemized" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Record completed offline refund" }));
+
+  await screen.findByText(/External refund recorded: \$46\.00/);
+  const payload = z
+    .object({
+      orderId: z.string(),
+      requestId: z.uuid(),
+      amount: z.int(),
+      externalReference: z.string(),
+      components: z.object({
+        items: z.array(z.object({ variantId: z.string() })),
+        shipping: z.boolean(),
+        fees: z.array(z.string()),
+      }),
+    })
+    .parse(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)) as unknown);
+  expect(payload).toMatchObject({
+    orderId: "offline-itemized-order",
+    amount: 4600,
+    components: { items: [{ variantId: "mug-blue" }], shipping: false, fees: [] },
+  });
+});
+
 it("does not send a Stripe refund when session storage cannot keep its retry key", async () => {
   const { Route } = await import("../src/routes/admin.orders.tsx");
   const session = normalizeSession({
