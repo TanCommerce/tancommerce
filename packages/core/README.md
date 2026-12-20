@@ -170,11 +170,15 @@ only a verified successful refund increases `refundedAmount`. A verified provide
 cancellation releases the reservation. This is an operation-specific Stripe checkout flow; it does
 not enable the generic payment-provider refund capability. For either single-store refund
 operation, staff may include a `components` selection with variant IDs, a shipping flag, and fee
-IDs. TanCommerce derives the selected amounts and tax-rate rows from the saved checkout quote, then
-requires the requested amount to match that derived total. Item selection refunds the entire
-remaining quantity of that line; shipping and fee selection refund the entire remaining component.
-Zero-rate tax rows remain in the ledger. A saved provider-pending allocation stays reserved and is
-reused on retry.
+IDs. Product selections may specify a positive integer quantity; omitted quantity means all
+remaining units. TanCommerce derives the selected gross and tax-rate rows from the saved checkout
+quote, then requires the requested amount to match that derived total. Shipping and fee selection
+refund the entire remaining component. The final quantity request closes minor-unit rounding residue
+only when prior item allocations match their quantity-derived amounts. Zero-rate tax rows remain in
+the ledger. A saved provider-pending allocation stays reserved and is reused on retry. The source
+arithmetic is compared with the executable WooCommerce 11.3.2 `DataUtils` methods using
+`scripts/reference/woocommerce-11.3.2-refund-quantity.sh`; fractional quantity and arbitrary
+within-line amount allocations remain unsupported.
 
 Orders with an existing amount-only refund cannot switch to component allocations, and an order
 with an itemized refund must keep using itemized allocations. Orders without a complete, internally

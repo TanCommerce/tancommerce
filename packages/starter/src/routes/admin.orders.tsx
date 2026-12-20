@@ -80,6 +80,9 @@ const orderDetail = orderSummary.extend({
           quantity: z.int().positive(),
           amount: z.int().positive(),
           taxAmount: z.int().nonnegative(),
+          sourceQuantity: z.int().positive(),
+          sourceAmount: z.int().nonnegative(),
+          closeRoundingResidue: z.boolean(),
         }),
       ),
       shipping: z
@@ -110,7 +113,14 @@ const orderStatusReport = z.object({
 const fulfillmentResult = z.object({ status: z.enum(["fulfilled", "already_fulfilled"]) });
 const refundComponentSelection = z
   .strictObject({
-    items: z.array(z.strictObject({ variantId: z.string().min(1).max(256) })).max(500),
+    items: z
+      .array(
+        z.strictObject({
+          variantId: z.string().min(1).max(256),
+          quantity: z.int().positive().safe().optional(),
+        }),
+      )
+      .max(500),
     shipping: z.boolean(),
     fees: z.array(z.string().min(1).max(256)).max(100),
   })
@@ -119,6 +129,33 @@ const refundComponentSelection = z
       context.addIssue({ code: "custom", message: "Choose at least one order component." });
     }
   });
+
+function refundItemAmountForQuantity(
+  item: {
+    amount: number;
+    quantity: number;
+    sourceAmount: number;
+    sourceQuantity: number;
+    closeRoundingResidue: boolean;
+  },
+  quantity: number,
+) {
+  if (quantity === item.quantity && item.closeRoundingResidue) {
+    return item.amount;
+  }
+  const divisor = BigInt(item.sourceQuantity);
+  const amount = (BigInt(item.sourceAmount) * BigInt(quantity) * 2n + divisor) / (divisor * 2n);
+  return Math.min(item.amount, Number(amount));
+}
+
+function parseRefundItemQuantity(value: string | undefined, remainingQuantity: number) {
+  const raw = value ?? String(remainingQuantity);
+  if (!/^[1-9]\d*$/.test(raw)) {
+    return null;
+  }
+  const quantity = Number(raw);
+  return Number.isSafeInteger(quantity) && quantity <= remainingQuantity ? quantity : null;
+}
 const orderRefundResult = z.object({
   status: z.enum(["recorded", "failed", "pending", "unknown"]),
   duplicate: z.boolean(),
@@ -480,6 +517,9 @@ function AdminOrders() {
   const [refundAmount, setRefundAmount] = useState("");
   const [refundComponentMode, setRefundComponentMode] = useState(false);
   const [selectedRefundItems, setSelectedRefundItems] = useState<Array<string>>([]);
+  const [selectedRefundItemQuantities, setSelectedRefundItemQuantities] = useState<
+    Record<string, string>
+  >({});
   const [selectedRefundShipping, setSelectedRefundShipping] = useState(false);
   const [selectedRefundFees, setSelectedRefundFees] = useState<Array<string>>([]);
   const [restockRefundItems, setRestockRefundItems] = useState(false);
@@ -513,15 +553,46 @@ function AdminOrders() {
   const validSelectedRefundFees = selectedRefundFees.filter((id) =>
     availableRefundComponents?.fees.some((fee) => fee.id === id),
   );
+  const invalidSelectedRefundQuantity =
+    !pendingRefund &&
+    validSelectedRefundItems.some((variantId) => {
+      const item = availableRefundComponents?.items.find(
+        (candidate) => candidate.variantId === variantId,
+      );
+      return (
+        !item ||
+        parseRefundItemQuantity(selectedRefundItemQuantities[variantId], item.quantity) === null
+      );
+    });
   const selectedRefundComponents = {
-    items: validSelectedRefundItems.map((variantId) => ({ variantId })),
+    items: validSelectedRefundItems.flatMap((variantId) => {
+      const item = availableRefundComponents?.items.find(
+        (candidate) => candidate.variantId === variantId,
+      );
+      if (!item) {
+        return [];
+      }
+      const quantity = parseRefundItemQuantity(
+        selectedRefundItemQuantities[variantId],
+        item.quantity,
+      );
+      return [{ variantId, quantity: quantity ?? 0 }];
+    }),
     shipping: selectedRefundShipping && Boolean(availableRefundComponents?.shipping),
     fees: validSelectedRefundFees,
   };
   const selectedRefundComponentTotal = availableRefundComponents
     ? availableRefundComponents.items
         .filter((item) => validSelectedRefundItems.includes(item.variantId))
-        .reduce((total, item) => total + BigInt(item.amount), 0n) +
+        .reduce((total, item) => {
+          const quantity = parseRefundItemQuantity(
+            selectedRefundItemQuantities[item.variantId],
+            item.quantity,
+          );
+          return quantity === null
+            ? total
+            : total + BigInt(refundItemAmountForQuantity(item, quantity));
+        }, 0n) +
       (selectedRefundComponents.shipping
         ? BigInt(availableRefundComponents.shipping?.amount ?? 0)
         : 0n) +
@@ -646,6 +717,10 @@ function AdminOrders() {
     }
     const priorRequest =
       pendingRefund && pendingRefund.method === detail.refundMethod ? pendingRefund : null;
+    if (!priorRequest && useRefundComponents && invalidSelectedRefundQuantity) {
+      setRefundMessage("Enter a whole quantity within the remaining item quantity.");
+      return;
+    }
     if (
       !priorRequest &&
       useRefundComponents &&
@@ -1166,30 +1241,71 @@ function AdminOrders() {
                               remaining components so refund accounting stays complete.
                             </p>
                           )}
-                          {availableRefundComponents.items.map((item) => (
-                            <label key={item.variantId}>
-                              <input
-                                type="checkbox"
-                                checked={validSelectedRefundItems.includes(item.variantId)}
-                                onChange={(event) => {
-                                  const checked = event.currentTarget.checked;
-                                  setSelectedRefundItems((current) =>
-                                    checked
-                                      ? [...new Set([...current, item.variantId])]
-                                      : current.filter((id) => id !== item.variantId),
-                                  );
-                                }}
-                              />
-                              Item {item.variantId}, {item.quantity} remaining unit(s),{" "}
-                              {formatMoney({
-                                amount: item.amount,
-                                currency: result.detail.currency,
-                              })}
-                              {item.taxAmount > 0
-                                ? ` including ${formatMoney({ amount: item.taxAmount, currency: result.detail.currency })} tax`
-                                : " including zero tax"}
-                            </label>
-                          ))}
+                          {availableRefundComponents.items.map((item, index) => {
+                            const selected = validSelectedRefundItems.includes(item.variantId);
+                            const quantityId = `admin-order-refund-quantity-${index}`;
+                            return (
+                              <div key={item.variantId}>
+                                <label>
+                                  <input
+                                    type="checkbox"
+                                    checked={selected}
+                                    onChange={(event) => {
+                                      const checked = event.currentTarget.checked;
+                                      setSelectedRefundItems((current) =>
+                                        checked
+                                          ? [...new Set([...current, item.variantId])]
+                                          : current.filter((id) => id !== item.variantId),
+                                      );
+                                      if (checked) {
+                                        setSelectedRefundItemQuantities((current) => ({
+                                          ...current,
+                                          [item.variantId]: String(item.quantity),
+                                        }));
+                                      } else {
+                                        setSelectedRefundItemQuantities((current) => {
+                                          const next = { ...current };
+                                          delete next[item.variantId];
+                                          return next;
+                                        });
+                                      }
+                                    }}
+                                  />
+                                  Item {item.variantId}, {item.quantity} remaining unit(s),{" "}
+                                  {formatMoney({
+                                    amount: item.amount,
+                                    currency: result.detail.currency,
+                                  })}
+                                  {item.taxAmount > 0
+                                    ? ` including ${formatMoney({ amount: item.taxAmount, currency: result.detail.currency })} tax`
+                                    : " including zero tax"}
+                                </label>
+                                {selected && (
+                                  <label htmlFor={quantityId}>
+                                    Quantity to refund for Item {item.variantId}
+                                    <input
+                                      id={quantityId}
+                                      type="number"
+                                      min={1}
+                                      max={item.quantity}
+                                      step={1}
+                                      value={
+                                        selectedRefundItemQuantities[item.variantId] ??
+                                        String(item.quantity)
+                                      }
+                                      onChange={(event) => {
+                                        const rawQuantity = event.currentTarget.value;
+                                        setSelectedRefundItemQuantities((current) => ({
+                                          ...current,
+                                          [item.variantId]: rawQuantity,
+                                        }));
+                                      }}
+                                    />
+                                  </label>
+                                )}
+                              </div>
+                            );
+                          })}
                           {availableRefundComponents.shipping && (
                             <label>
                               <input
@@ -1234,10 +1350,16 @@ function AdminOrders() {
                             </label>
                           ))}
                           <p>
-                            Selecting an item refunds all of its remaining quantity. For a custom
-                            amount, turn this option off and enter the amount directly.
+                            Selecting an item defaults to its remaining quantity. Change the
+                            quantity to refund fewer units. Amounts and taxes come from the saved
+                            checkout; for a custom monetary amount, turn this option off.
                           </p>
                         </fieldset>
+                      )}
+                      {useRefundComponents && invalidSelectedRefundQuantity && (
+                        <p role="alert">
+                          Enter a whole quantity within the remaining item quantity.
+                        </p>
                       )}
                       {(validSelectedRefundItems.length > 0 || pendingRefund?.restock) && (
                         <label htmlFor="admin-order-refund-restock">
@@ -1324,6 +1446,7 @@ function AdminOrders() {
                         disabled={
                           refundBusy ||
                           !refundRecoveryReady ||
+                          (useRefundComponents && invalidSelectedRefundQuantity) ||
                           (useRefundComponents &&
                             !pendingRefund &&
                             selectedRefundComponentAmount <= 0)

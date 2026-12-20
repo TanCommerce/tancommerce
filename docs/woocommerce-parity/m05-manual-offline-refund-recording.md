@@ -83,8 +83,9 @@ that overlap.
 ## Remaining gaps and exclusions
 
 This is not M05 or WooCommerce refund parity. It does not initiate or verify a Stripe refund,
-record a refund made in the Stripe Dashboard, support custom partial returned quantities, allocate
-line-item/shipping/fee/tax amounts, or provide a dedicated refund report. Those behaviors
-remain required or unresolved in their respective parity rows. A manual record is evidence of
-what an authorized staff member entered, not independent proof of an external refund. The starter
-screen for this operation is described in [M05 starter refund administration](m05-refund-admin.md).
+record a refund made in the Stripe Dashboard, support fractional returned quantities or arbitrary
+custom monetary allocations within an item, or provide a dedicated refund report. Integer
+quantity-selected line refunds and saved tax allocation are described in
+[M05 partial line quantity refunds](m05-partial-line-quantity-refunds.md). A manual record is
+evidence of what an authorized staff member entered, not independent proof of an external refund.
+The starter screen for this operation is described in [M05 starter refund administration](m05-refund-admin.md).

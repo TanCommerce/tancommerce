@@ -710,7 +710,17 @@ it("submits the selected saved order components and tax-aware total", async () =
       items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
       refundComponents: {
         required: false,
-        items: [{ variantId: "mug-blue", quantity: 2, amount: 4600, taxAmount: 0 }],
+        items: [
+          {
+            variantId: "mug-blue",
+            quantity: 2,
+            amount: 4600,
+            taxAmount: 0,
+            sourceQuantity: 2,
+            sourceAmount: 4600,
+            closeRoundingResidue: true,
+          },
+        ],
         fees: [],
       },
     },
@@ -745,6 +755,28 @@ it("submits the selected saved order components and tax-aware total", async () =
     screen.getByLabelText("Refund selected order components with their saved tax breakdown"),
   );
   fireEvent.click(screen.getByLabelText(/Item mug-blue, 2 remaining unit/));
+  const quantityInput = screen.getByLabelText("Quantity to refund for Item mug-blue");
+  fireEvent.change(quantityInput, { target: { value: "" } });
+  expect(quantityInput).toHaveProperty("value", "");
+  fireEvent.change(screen.getByLabelText("External refund reference"), {
+    target: { value: "bank-return-itemized" },
+  });
+  const quantityAlert = await screen.findByText(
+    "Enter a whole quantity within the remaining item quantity.",
+  );
+  expect(quantityAlert.getAttribute("role")).toBe("alert");
+  expect(screen.getByRole("button", { name: "Record completed offline refund" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.change(quantityInput, {
+    target: { value: "1" },
+  });
+  expect(screen.getByRole("button", { name: "Record completed offline refund" })).toHaveProperty(
+    "disabled",
+    false,
+  );
   fireEvent.click(
     screen.getByLabelText(
       "Restore inventory for selected items whose stock was reduced at checkout",
@@ -752,11 +784,8 @@ it("submits the selected saved order components and tax-aware total", async () =
   );
   expect(screen.getByLabelText("Refund amount in minor units (USD)")).toHaveProperty(
     "value",
-    "4600",
+    "2300",
   );
-  fireEvent.change(screen.getByLabelText("External refund reference"), {
-    target: { value: "bank-return-itemized" },
-  });
   fireEvent.click(screen.getByRole("button", { name: "Record completed offline refund" }));
 
   await screen.findByText(/External refund recorded: \$46\.00/);
@@ -768,7 +797,7 @@ it("submits the selected saved order components and tax-aware total", async () =
       externalReference: z.string(),
       restock: z.boolean(),
       components: z.object({
-        items: z.array(z.object({ variantId: z.string() })),
+        items: z.array(z.object({ variantId: z.string(), quantity: z.int().positive() })),
         shipping: z.boolean(),
         fees: z.array(z.string()),
       }),
@@ -776,9 +805,9 @@ it("submits the selected saved order components and tax-aware total", async () =
     .parse(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)) as unknown);
   expect(payload).toMatchObject({
     orderId: "offline-itemized-order",
-    amount: 4600,
+    amount: 2300,
     restock: true,
-    components: { items: [{ variantId: "mug-blue" }], shipping: false, fees: [] },
+    components: { items: [{ variantId: "mug-blue", quantity: 1 }], shipping: false, fees: [] },
   });
 });
 

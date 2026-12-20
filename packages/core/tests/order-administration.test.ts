@@ -856,9 +856,13 @@ it("restocks only checkout-reduced inventory once for a recorded offline refund"
   const input = {
     orderId: id,
     requestId: "12111111-1111-4111-8111-111111111111",
-    amount: 4600,
+    amount: 2300,
     externalReference: "bank-refund-restock",
-    components: { items: [{ variantId: "mug-blue" }], shipping: false, fees: [] },
+    components: {
+      items: [{ variantId: "mug-blue", quantity: 1 }],
+      shipping: false,
+      fees: [],
+    },
     restock: true,
   };
 
@@ -879,7 +883,7 @@ it("restocks only checkout-reduced inventory once for a recorded offline refund"
     ]),
   );
   expect(await getAs(context, { collection: "product_variant", id: "mug-blue" })).toMatchObject({
-    doc: { inventory: 5 },
+    doc: { inventory: 4 },
   });
   await expect(record.run(input, staff)).resolves.toMatchObject({
     status: "recorded",
@@ -888,7 +892,7 @@ it("restocks only checkout-reduced inventory once for a recorded offline refund"
     restocked: true,
   });
   expect(await getAs(context, { collection: "product_variant", id: "mug-blue" })).toMatchObject({
-    doc: { inventory: 5 },
+    doc: { inventory: 4 },
   });
 });
 
