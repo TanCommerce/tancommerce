@@ -43,6 +43,7 @@ type OrderOverrides = Partial<{
     | "refunded"
     | "partially_refunded";
   fulfillmentStatus: "ready" | "exception";
+  pricingSnapshot: unknown;
 }>;
 
 const operationNames = (ops: ReturnType<typeof createCartOps>) => ops.map(({ name }) => name);
@@ -736,6 +737,288 @@ it("keeps legacy orders readable and excludes their unknown placement date from 
   await expect(
     report.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, staffContext()),
   ).rejects.toThrow("placement time is unavailable");
+});
+
+it("reports saved order tax by store-local placement date and host-authorized order scope", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-03-08T12:00:00.000Z"));
+  await commitDocument(
+    "store_settings",
+    "time-zone",
+    { key: "time_zone", valueJson: "America/New_York", published: false },
+    { ctx: context },
+  );
+  const taxBreakdown = {
+    lines: [
+      { taxes: [{ rateId: "standard", amount: 230 }] },
+      {
+        taxes: [
+          { rateId: "reduced", amount: 45 },
+          { rateId: "unattributed", amount: 0 },
+        ],
+      },
+    ],
+    shipping: { taxes: [{ rateId: "standard", amount: 23 }] },
+    taxAmount: 315,
+  };
+  await order("tax-report-paid", {
+    placedAt: "2026-03-09T03:30:00.000Z",
+    pricingSnapshot: {
+      adjustments: { taxBreakdown, fees: [{ taxes: [{ rateId: "standard", amount: 12 }] }] },
+    },
+  });
+  await order("tax-report-refunded", {
+    status: "refunded",
+    paymentStatus: "refunded",
+    placedAt: "2026-03-08T15:00:00.000Z",
+    pricingSnapshot: {
+      adjustments: {
+        taxBreakdown: {
+          lines: [{ taxes: [{ rateId: "standard", amount: 100 }] }],
+          shipping: { taxes: [] },
+          taxAmount: 100,
+        },
+      },
+    },
+  });
+  await order("tax-report-failed", {
+    status: "cancelled",
+    paymentStatus: "failed",
+    pricingSnapshot: { adjustments: { taxBreakdown } },
+  });
+  await order("tax-report-hidden", {
+    placedAt: "2026-03-09T03:30:00.000Z",
+    pricingSnapshot: { adjustments: { taxBreakdown } },
+  });
+
+  const authorize = vi.fn(
+    async ({ orderId }: { orderId: string }) => orderId !== "tax-report-hidden",
+  );
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["tax-report-paid", "tax-report-refunded", "tax-report-failed", "tax-report-hidden"],
+    nextCursor: null,
+  }));
+  const operation = orderAdministrationOps({ authorize, listAuthorizedOrders })[8];
+  expect(operation?.name).toBe("tancommerceGetOrderTaxReport");
+  const result = await operation?.run(
+    { startDate: "2026-03-08", endDate: "2026-03-08" },
+    staffContext(),
+  );
+  expect(listAuthorizedOrders).toHaveBeenCalledWith(
+    expect.objectContaining({
+      placedAtFrom: "2026-03-08T05:00:00.000Z",
+      placedAtBefore: "2026-03-09T04:00:00.000Z",
+      limit: 50,
+    }),
+  );
+  expect(result).toEqual({
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "America/New_York",
+    dateBasis: "order_placement",
+    refundsIncluded: false,
+    ordersIncluded: 2,
+    ordersMissingTaxBreakdown: 0,
+    complete: true,
+    totalsByCurrency: [{ currency: "USD", taxAmount: 415 }],
+    byDateAndRate: [
+      { date: "2026-03-08", currency: "USD", rateId: null, taxAmount: 5 },
+      { date: "2026-03-08", currency: "USD", rateId: "reduced", taxAmount: 45 },
+      { date: "2026-03-08", currency: "USD", rateId: "standard", taxAmount: 365 },
+      { date: "2026-03-08", currency: "USD", rateId: "unattributed", taxAmount: 0 },
+    ],
+  });
+  expect(JSON.stringify(result)).not.toContain("tax-report-paid");
+  expect(authorize).toHaveBeenCalledTimes(4);
+  vi.useRealTimers();
+});
+
+it("marks missing tax snapshots incomplete and rejects malformed or overflowing tax data", async () => {
+  await order("tax-report-missing", { pricingSnapshot: undefined });
+  const report = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: ["tax-report-missing"], nextCursor: null }),
+  })[8];
+  const today = new Date().toISOString().slice(0, 10);
+  await expect(
+    report?.run({ startDate: today, endDate: today }, staffContext()),
+  ).resolves.toMatchObject({
+    ordersIncluded: 0,
+    ordersMissingTaxBreakdown: 1,
+    complete: false,
+    totalsByCurrency: [],
+  });
+
+  await order("tax-report-malformed", {
+    pricingSnapshot: {
+      adjustments: {
+        taxBreakdown: {
+          lines: [{ taxes: [{ rateId: "standard", amount: -1 }] }],
+          shipping: { taxes: [] },
+          taxAmount: 0,
+        },
+      },
+    },
+  });
+  const malformed = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: ["tax-report-malformed"], nextCursor: null }),
+  })[8];
+  await expect(
+    malformed?.run({ startDate: today, endDate: today }, staffContext()),
+  ).rejects.toThrow("tax data is malformed");
+
+  await order("tax-report-inconsistent", {
+    pricingSnapshot: {
+      adjustments: {
+        tax: 1,
+        taxBreakdown: { lines: [], shipping: { taxes: [] }, taxAmount: 0 },
+      },
+    },
+  });
+  const inconsistent = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: ["tax-report-inconsistent"], nextCursor: null }),
+  })[8];
+  await expect(
+    inconsistent?.run({ startDate: today, endDate: today }, staffContext()),
+  ).rejects.toThrow("do not match the recorded tax total");
+
+  await order("tax-report-overflow-a", {
+    pricingSnapshot: {
+      adjustments: {
+        taxBreakdown: { lines: [], shipping: { taxes: [] }, taxAmount: Number.MAX_SAFE_INTEGER },
+      },
+    },
+  });
+  await order("tax-report-overflow-b", {
+    pricingSnapshot: {
+      adjustments: { taxBreakdown: { lines: [], shipping: { taxes: [] }, taxAmount: 1 } },
+    },
+  });
+  const overflow = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: ["tax-report-overflow-a", "tax-report-overflow-b"],
+      nextCursor: null,
+    }),
+  })[8];
+  await expect(overflow?.run({ startDate: today, endDate: today }, staffContext())).rejects.toThrow(
+    "tax report totals exceed supported bounds",
+  );
+});
+
+it("rejects duplicate host discovery and orders outside the requested tax-report interval", async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const duplicate = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: ["tax-report-duplicate", "tax-report-duplicate"],
+      nextCursor: null,
+    }),
+  })[8];
+  await expect(duplicate.run({ startDate: today, endDate: today }, staffContext())).rejects.toThrow(
+    "tax report discovery is unavailable",
+  );
+
+  await order("tax-report-outside-range", {
+    placedAt: "2020-01-01T00:00:00.000Z",
+    pricingSnapshot: {
+      adjustments: {
+        taxBreakdown: { lines: [], shipping: { taxes: [] }, taxAmount: 0 },
+      },
+    },
+  });
+  const outsideRange = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: ["tax-report-outside-range"],
+      nextCursor: null,
+    }),
+  })[8];
+  await expect(
+    outsideRange.run({ startDate: today, endDate: today }, staffContext()),
+  ).rejects.toThrow("tax report discovery is unavailable");
+});
+
+it("includes reportable order states and keeps currencies separate", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-03-08T12:00:00.000Z"));
+  await commitDocument(
+    "store_settings",
+    "time-zone",
+    { key: "time_zone", valueJson: "UTC", published: false },
+    { ctx: context },
+  );
+  const pricingSnapshot = {
+    adjustments: {
+      taxBreakdown: { lines: [], shipping: { taxes: [] }, taxAmount: 1 },
+    },
+  };
+  for (const status of [
+    "processing",
+    "paid",
+    "fulfilled",
+    "partially_refunded",
+    "refunded",
+  ] as const) {
+    await order(`tax-state-${status}`, {
+      status,
+      currency: status === "paid" ? "EUR" : "USD",
+      placedAt: "2026-03-08T12:00:00.000Z",
+      pricingSnapshot,
+    });
+  }
+  for (const status of ["pending", "on-hold", "cancelled"] as const) {
+    await order(`tax-state-${status}`, {
+      status,
+      placedAt: "2026-03-08T12:00:00.000Z",
+      pricingSnapshot,
+    });
+  }
+  const report = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: [
+        "tax-state-processing",
+        "tax-state-paid",
+        "tax-state-fulfilled",
+        "tax-state-partially_refunded",
+        "tax-state-refunded",
+        "tax-state-pending",
+        "tax-state-on-hold",
+        "tax-state-cancelled",
+      ],
+      nextCursor: null,
+    }),
+  })[8];
+  await expect(
+    report.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, staffContext()),
+  ).resolves.toMatchObject({
+    ordersIncluded: 5,
+    totalsByCurrency: [
+      { currency: "EUR", taxAmount: 1 },
+      { currency: "USD", taxAmount: 4 },
+    ],
+    byDateAndRate: [
+      { date: "2026-03-08", currency: "EUR", rateId: null, taxAmount: 1 },
+      { date: "2026-03-08", currency: "USD", rateId: null, taxAmount: 4 },
+    ],
+  });
+  vi.useRealTimers();
+});
+
+it("denies tax-report access to non-staff actors", async () => {
+  const report = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  })[8];
+  await expect(
+    report?.run(
+      { startDate: "2026-03-08", endDate: "2026-03-08" },
+      { ...staffContext(), actor: "mcp" },
+    ),
+  ).rejects.toThrow("access");
 });
 
 it("records an authorized manual external refund once and updates the order payment summary", async () => {
