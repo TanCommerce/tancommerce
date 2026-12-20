@@ -583,6 +583,187 @@ it("enforces order quantity limits and private product exclusions through checko
   ).toBe(200);
 }, 30_000);
 
+it("enforces order merchandise-value limits with server prices, currency, and product exclusions", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "order-value-rules-"));
+  const definition = createTancommerceDefinition({ cart: true });
+  defineCms(
+    defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
+    {
+      blockTypes: [],
+      plugins: [
+        tancommerce({
+          definition,
+          resolveCartOwner: () => "shopper",
+          validationExtensions: [minMaxQuantity()],
+        }),
+        minMaxQuantityCms(),
+      ],
+      storage: createPgliteStorage,
+      dataDir,
+      auth: { getUser: () => null },
+    },
+  );
+  for (const [id, priceCents] of [
+    ["shirt", 1000],
+    ["gift-wrap", 10_000],
+  ] as const) {
+    await commitDocument("product", id, { title: id, published: true });
+    await commitDocument("product_variant", `${id}-variant`, {
+      product: id,
+      sku: id.toUpperCase(),
+      currency: "USD",
+      priceCents,
+      inventory: 20,
+      published: true,
+    });
+  }
+  await commitDocument("quantity_rule", "order-rule", {
+    title: "Order merchandise value rules",
+    minOrderValue: 1500,
+    maxOrderValue: 2000,
+    orderValueCurrency: "USD",
+    rules: [
+      {
+        scope: "product",
+        targetId: "gift-wrap",
+        excludeFromOrderRules: true,
+      },
+    ],
+    published: false,
+  });
+
+  expect(await (await op("tancommerceGetOrderQuantityRule", {}, "GET")).json()).toEqual({
+    result: { min: null, max: null, minValue: 1500, maxValue: 2000, currency: "USD" },
+  });
+  const forgedPrice = await op(
+    "tancommerceSetCartItem",
+    { variantId: "shirt-variant", quantity: 1, unitAmount: 1, currency: "EUR" },
+    "POST",
+  );
+  expect([200, 400]).toContain(forgedPrice.status);
+  if (forgedPrice.status === 400) {
+    expect(
+      (await op("tancommerceSetCartItem", { variantId: "shirt-variant", quantity: 1 }, "POST"))
+        .status,
+    ).toBe(200);
+  }
+  expect(
+    (await op("tancommerceSetCartItem", { variantId: "gift-wrap-variant", quantity: 1 }, "POST"))
+      .status,
+  ).toBe(200);
+  const belowMinimum = await op("tancommerceGetCheckoutQuote", {}, "GET");
+  expect(belowMinimum.status).toBe(409);
+  expect(await belowMinimum.json()).toMatchObject({
+    error: {
+      details: {
+        reason: "MIN_ORDER_VALUE",
+        issues: [{ code: "MIN_ORDER_VALUE", limit: 1500, currency: "USD" }],
+      },
+    },
+  });
+
+  expect(
+    (await op("tancommerceSetCartItem", { variantId: "shirt-variant", quantity: 2 }, "POST"))
+      .status,
+  ).toBe(200);
+  const atValueBoundary = await op("tancommerceGetCheckoutQuote", {}, "GET");
+  expect(atValueBoundary.status).toBe(200);
+  const reviewedVersion = z
+    .object({ result: z.object({ version: z.string() }) })
+    .parse(await atValueBoundary.json()).result.version;
+  await commitDocument("quantity_rule", "order-rule", {
+    title: "Changed order merchandise value rules",
+    minOrderValue: 1500,
+    maxOrderValue: 2500,
+    orderValueCurrency: "USD",
+    rules: [
+      {
+        scope: "product",
+        targetId: "gift-wrap",
+        excludeFromOrderRules: true,
+      },
+    ],
+    published: false,
+  });
+  const updatedValueQuote = await op("tancommerceGetCheckoutQuote", {}, "GET");
+  const updatedVersion = z
+    .object({ result: z.object({ version: z.string() }) })
+    .parse(await updatedValueQuote.json()).result.version;
+  expect(updatedValueQuote.status).toBe(200);
+  expect(updatedVersion).not.toBe(reviewedVersion);
+  await commitDocument("quantity_rule", "order-rule", {
+    title: "Order merchandise value rules",
+    minOrderValue: 1500,
+    maxOrderValue: 2000,
+    orderValueCurrency: "USD",
+    rules: [
+      {
+        scope: "product",
+        targetId: "gift-wrap",
+        excludeFromOrderRules: true,
+      },
+    ],
+    published: false,
+  });
+  const aboveMaximum = await op(
+    "tancommerceSetCartItem",
+    { variantId: "shirt-variant", quantity: 3 },
+    "POST",
+  );
+  expect(aboveMaximum.status).toBe(409);
+  expect(await aboveMaximum.json()).toMatchObject({
+    error: {
+      details: {
+        reason: "MAX_ORDER_VALUE",
+        issues: [{ code: "MAX_ORDER_VALUE", limit: 2000, currency: "USD" }],
+      },
+    },
+  });
+
+  await commitDocument("quantity_rule", "order-rule", {
+    title: "Mismatched order merchandise value currency",
+    minOrderValue: 1500,
+    orderValueCurrency: "EUR",
+    rules: [],
+    published: false,
+  });
+  const unsupportedCurrency = await op("tancommerceGetCheckoutQuote", {}, "GET");
+  expect(unsupportedCurrency.status).toBe(409);
+  expect(await unsupportedCurrency.json()).toMatchObject({
+    error: {
+      details: {
+        reason: "ORDER_VALUE_UNAVAILABLE",
+        issues: [{ code: "ORDER_VALUE_UNAVAILABLE", currency: "EUR" }],
+      },
+    },
+  });
+  await commitDocument("quantity_rule", "order-rule", {
+    title: "Missing order value currency",
+    minOrderValue: 1500,
+    orderValueCurrency: "",
+    rules: [],
+    published: false,
+  });
+  const missingCurrency = await op("tancommerceGetOrderQuantityRule", {}, "GET");
+  expect(missingCurrency.status).toBe(500);
+  expect(await missingCurrency.json()).toMatchObject({
+    error: { message: "Order value rules are invalid." },
+  });
+  await commitDocument("quantity_rule", "order-rule", {
+    title: "Reversed order value bounds",
+    minOrderValue: 2000,
+    maxOrderValue: 1000,
+    orderValueCurrency: "USD",
+    rules: [],
+    published: false,
+  });
+  const reversedBounds = await op("tancommerceGetOrderQuantityRule", {}, "GET");
+  expect(reversedBounds.status).toBe(500);
+  expect(await reversedBounds.json()).toMatchObject({
+    error: { message: "Order value rules are invalid." },
+  });
+}, 30_000);
+
 it("fails closed for invalid order limits and variant product exclusions", async () => {
   dataDir = await mkdtemp(join(tmpdir(), "invalid-order-quantity-rules-"));
   const definition = createTancommerceDefinition({ cart: true });

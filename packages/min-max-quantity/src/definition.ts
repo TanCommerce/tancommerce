@@ -29,6 +29,28 @@ export const quantityRuleCollection = defineCollection({
       defaultValue: 0,
     },
     {
+      name: "minOrderValue",
+      label: "Minimum order merchandise value (minor units)",
+      description:
+        "Minimum value of eligible merchandise before coupons, tax, shipping, and fees. Zero disables the limit.",
+      type: "number",
+      defaultValue: 0,
+    },
+    {
+      name: "maxOrderValue",
+      label: "Maximum order merchandise value (minor units)",
+      description:
+        "Maximum value of eligible merchandise before coupons, tax, shipping, and fees. Zero disables the limit.",
+      type: "number",
+      defaultValue: 0,
+    },
+    {
+      name: "orderValueCurrency",
+      label: "Order value currency",
+      description: "Three-letter currency required when either order value limit is enabled.",
+      type: "text",
+    },
+    {
       name: "rules",
       label: "Rules",
       type: "array",

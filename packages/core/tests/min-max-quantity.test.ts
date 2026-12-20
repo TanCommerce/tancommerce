@@ -113,6 +113,67 @@ describe("quantity rules", () => {
     ).toMatchObject([{ code: "MAX_QUANTITY", scope: "product", productId: "gift-wrap" }]);
   });
 
+  it("enforces order merchandise-value bounds in the configured currency and honors exclusions", () => {
+    const rules = [
+      {
+        scope: "product" as const,
+        id: "gift-wrap",
+        excludeFromOrderRules: true,
+      },
+    ];
+    const items = [
+      {
+        productId: "shirt",
+        variantId: "shirt-red",
+        quantity: 2,
+        unitAmount: 2500,
+        currency: "USD",
+      },
+      { productId: "mug", variantId: "mug-white", quantity: 1, unitAmount: 1000, currency: "USD" },
+      {
+        productId: "gift-wrap",
+        variantId: "wrap",
+        quantity: 1,
+        unitAmount: 9000,
+        currency: "USD",
+      },
+    ];
+    const orderRule = { minValue: 6000, maxValue: 6000, currency: "USD" };
+
+    expect(evaluateQuantityRules(rules, items, "checkout", orderRule)).toEqual([]);
+    expect(evaluateQuantityRules(rules, items.slice(0, 1), "cart", orderRule)).toEqual([]);
+    expect(evaluateQuantityRules(rules, items.slice(0, 1), "checkout", orderRule)).toMatchObject([
+      { code: "MIN_ORDER_VALUE", scope: "order", limit: 6000, currency: "USD" },
+    ]);
+    expect(
+      evaluateQuantityRules(
+        rules,
+        [...items, { ...items[1], variantId: "mug-black" }],
+        "cart",
+        orderRule,
+      ),
+    ).toMatchObject([{ code: "MAX_ORDER_VALUE", scope: "order", limit: 6000, currency: "USD" }]);
+    expect(
+      evaluateQuantityRules(rules, [{ ...items[0], currency: "EUR" }], "checkout", orderRule),
+    ).toMatchObject([{ code: "ORDER_VALUE_UNAVAILABLE", scope: "order" }]);
+    expect(
+      evaluateQuantityRules(
+        [],
+        [
+          {
+            productId: "bulk",
+            variantId: "bulk-variant",
+            quantity: 2,
+            unitAmount: Number.MAX_SAFE_INTEGER,
+            currency: "USD",
+          },
+        ],
+        "checkout",
+        { minValue: 1, currency: "USD" },
+      ),
+    ).toMatchObject([{ code: "ORDER_VALUE_UNAVAILABLE", scope: "order" }]);
+  });
+
   it("aggregates category rules across assigned products and applies matching product overrides", () => {
     const rules = [
       { scope: "category" as const, id: "drinks", min: 3, max: 6, step: 3 },

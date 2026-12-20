@@ -12,14 +12,24 @@ export type QuantityRule = {
 export type OrderQuantityRule = {
   min?: number;
   max?: number;
+  minValue?: number;
+  maxValue?: number;
+  currency?: string;
 };
 
 export type QuantityIssue = {
-  code: "MIN_QUANTITY" | "MAX_QUANTITY" | "QUANTITY_STEP";
+  code:
+    | "MIN_QUANTITY"
+    | "MAX_QUANTITY"
+    | "QUANTITY_STEP"
+    | "MIN_ORDER_VALUE"
+    | "MAX_ORDER_VALUE"
+    | "ORDER_VALUE_UNAVAILABLE";
   scope?: "product" | "category" | "order";
   productId: string;
   variantId: string;
-  limit: number;
+  limit?: number;
+  currency?: string;
   categoryId?: string;
 };
 
@@ -29,6 +39,8 @@ export function evaluateQuantityRules(
     productId: string;
     variantId: string;
     quantity: number;
+    unitAmount?: number;
+    currency?: string;
     categories?: ReadonlyArray<string>;
   }>,
   stage: "cart" | "checkout",
@@ -176,6 +188,53 @@ export function evaluateQuantityRules(
       totalOrderQuantity < orderRule.min
     ) {
       issues.push(orderIssue("MIN_QUANTITY", orderRule.min));
+    }
+
+    if (orderRule.minValue !== undefined || orderRule.maxValue !== undefined) {
+      const hasComparableAmounts =
+        typeof orderRule.currency === "string" &&
+        /^[A-Z]{3}$/.test(orderRule.currency) &&
+        (orderRule.minValue === undefined ||
+          (Number.isSafeInteger(orderRule.minValue) && orderRule.minValue >= 0)) &&
+        (orderRule.maxValue === undefined ||
+          (Number.isSafeInteger(orderRule.maxValue) && orderRule.maxValue >= 0)) &&
+        includedItems.every(
+          (item) =>
+            Number.isSafeInteger(item.unitAmount) &&
+            (item.unitAmount ?? -1) >= 0 &&
+            item.currency === orderRule.currency &&
+            Number.isSafeInteger(item.quantity) &&
+            item.quantity > 0,
+        );
+      const totalOrderValue = hasComparableAmounts
+        ? includedItems.reduce(
+            (total, item) => total + BigInt(item.unitAmount ?? 0) * BigInt(item.quantity),
+            0n,
+          )
+        : null;
+      if (totalOrderValue === null || totalOrderValue > BigInt(Number.MAX_SAFE_INTEGER)) {
+        issues.push({
+          code: "ORDER_VALUE_UNAVAILABLE",
+          scope: "order",
+          productId: orderContext.productId,
+          variantId: orderContext.variantId,
+          currency: orderRule.currency,
+        });
+      } else if (orderRule.maxValue !== undefined && totalOrderValue > BigInt(orderRule.maxValue)) {
+        issues.push({
+          ...orderIssue("MAX_ORDER_VALUE", orderRule.maxValue),
+          currency: orderRule.currency,
+        });
+      } else if (
+        stage === "checkout" &&
+        orderRule.minValue !== undefined &&
+        totalOrderValue < BigInt(orderRule.minValue)
+      ) {
+        issues.push({
+          ...orderIssue("MIN_ORDER_VALUE", orderRule.minValue),
+          currency: orderRule.currency,
+        });
+      }
     }
   }
 
