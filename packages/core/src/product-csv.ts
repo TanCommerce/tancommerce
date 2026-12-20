@@ -1,0 +1,103 @@
+import type { StoreWeightUnit } from "./weight-unit.ts";
+
+/** WooCommerce 11.3.2 product CSV default columns, plus a TanCommerce currency column. */
+const productCsvColumnNames = [
+  "ID",
+  "Type",
+  "SKU",
+  "GTIN, UPC, EAN, or ISBN",
+  "Name",
+  "Published",
+  "Is featured?",
+  "Visibility in catalog",
+  "Short description",
+  "Description",
+  "Date sale price starts",
+  "Date sale price ends",
+  "Tax status",
+  "Tax class",
+  "In stock?",
+  "Stock",
+  "Low stock amount",
+  "Backorders allowed?",
+  "Sold individually?",
+  "Length (cm)",
+  "Width (cm)",
+  "Height (cm)",
+  "Allow customer reviews?",
+  "Purchase note",
+  "Sale price",
+  "Regular price",
+  "Categories",
+  "Tags",
+  "Shipping class",
+  "Images",
+  "Download limit",
+  "Download expiry days",
+  "Parent",
+  "Grouped products",
+  "Upsells",
+  "Cross-sells",
+  "External URL",
+  "Button text",
+  "Position",
+  "Commodity code (HS code)",
+  "Country of origin",
+  "Customs description",
+] as const;
+
+export const PRODUCT_CSV_MAX_BYTES = 1_048_576;
+export const PRODUCT_CSV_MAX_ROWS = 5000;
+
+export type ProductCsvRecord = Readonly<Record<string, string>>;
+
+export function productCsvHeaders(weightUnit: StoreWeightUnit) {
+  const headers: Array<string> = [...productCsvColumnNames];
+  headers.splice(19, 0, `Weight (${weightUnit})`);
+  headers.push("TanCommerce currency");
+  return headers;
+}
+
+export const PRODUCT_CSV_HEADERS: ReadonlyArray<string> = Object.freeze(productCsvHeaders("kg"));
+
+function isSpreadsheetFormula(value: string) {
+  return /^[=+\-@]/.test(value.trimStart());
+}
+
+function escapeCsv(value: string) {
+  const numericCell = /^-?\d+(?:\.\d+)?$/.test(value.trim());
+  if (isSpreadsheetFormula(value) && !numericCell) {
+    throw new TypeError(
+      "Product data beginning with a spreadsheet formula marker cannot be exported.",
+    );
+  }
+  return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+}
+
+/** Format a validated minor-unit catalog price without a locale-dependent separator. */
+export function formatProductCsvPrice(amount: number) {
+  if (!Number.isSafeInteger(amount) || amount < 0) {
+    throw new TypeError("Product price must be a non-negative whole number of minor units.");
+  }
+  return `${Math.floor(amount / 100)}.${String(amount % 100).padStart(2, "0")}`;
+}
+
+/** Serialize supported product rows using WooCommerce's stable default column order. */
+export function serializeProductCsv(
+  rows: ReadonlyArray<ProductCsvRecord>,
+  weightUnit: StoreWeightUnit = "kg",
+) {
+  if (rows.length > PRODUCT_CSV_MAX_ROWS) {
+    throw new RangeError(`At most ${PRODUCT_CSV_MAX_ROWS} products can be exported at once.`);
+  }
+  const headers = productCsvHeaders(weightUnit);
+  const csv =
+    [
+      headers.map(escapeCsv).join(","),
+      ...rows.map((row) => headers.map((header) => escapeCsv(row[header] ?? "")).join(",")),
+    ].join("\n") + "\n";
+  if (new TextEncoder().encode(csv).byteLength > PRODUCT_CSV_MAX_BYTES) {
+    throw new RangeError(`Product export exceeds the ${PRODUCT_CSV_MAX_BYTES}-byte CSV limit.`);
+  }
+  return csv;
+}

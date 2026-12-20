@@ -182,6 +182,8 @@ export function tancommerce(options: TanCommerceOptions = {}) {
       },
       definition.collections?.some(({ name }) => name === taxRateCollection.name) ?? false,
       definition.collections?.some(({ name }) => name === storeSettingsCollection.name) ?? false,
+      (definition.collections?.some(({ name }) => name === "product") ?? false) &&
+        (definition.collections?.some(({ name }) => name === "product_variant") ?? false),
     ),
   });
 }
@@ -193,6 +195,15 @@ export {
   TAX_RATE_CSV_MAX_BYTES,
   TAX_RATE_CSV_MAX_ROWS,
 } from "./tax-rate-csv.ts";
+
+export {
+  formatProductCsvPrice,
+  productCsvHeaders,
+  serializeProductCsv,
+  PRODUCT_CSV_HEADERS,
+  PRODUCT_CSV_MAX_BYTES,
+  PRODUCT_CSV_MAX_ROWS,
+} from "./product-csv.ts";
 
 export { createTancommerceDefinition, tancommerceDefinition, TANCOMMERCE_PLUGIN_NAME };
 
