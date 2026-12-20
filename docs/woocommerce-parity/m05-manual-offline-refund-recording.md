@@ -76,8 +76,8 @@ overlap the root build script with package builds and hit Vite's build lock, so 
 ## Remaining gaps and exclusions
 
 This is not M05 or WooCommerce refund parity. It does not initiate or verify a Stripe refund,
-record a refund made in the Stripe Dashboard, expose a starter refund screen, restock inventory,
-identify returned quantities, allocate line-item/shipping/fee/tax amounts, or provide refund
-reporting. Those behaviors remain required or unresolved in their respective parity rows. A
-manual record is evidence of what an authorized staff member entered, not independent proof of an
-external refund.
+record a refund made in the Stripe Dashboard, restock inventory, identify returned quantities,
+allocate line-item/shipping/fee/tax amounts, or provide a dedicated refund report. Those behaviors
+remain required or unresolved in their respective parity rows. A manual record is evidence of
+what an authorized staff member entered, not independent proof of an external refund. The starter
+screen for this operation is described in [M05 starter refund administration](m05-refund-admin.md).

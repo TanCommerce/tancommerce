@@ -1,7 +1,10 @@
 import { normalizeSession } from "@tanstack/cms-core";
 import { commitDocument, getStorage } from "@tanstack/cms-core/server";
 import { expect, it } from "vite-plus/test";
-import { starterOrderAdministration } from "../src/order-administration.server.ts";
+import {
+  starterOrderAdministration,
+  starterOrderRefunds,
+} from "../src/order-administration.server.ts";
 import { context, origin } from "./checkout-host-fixture.ts";
 
 const order = (id: string, orderNumber: string, status: "processing" | "fulfilled") =>
@@ -122,5 +125,76 @@ it("grants the single-store adapter only to staff with content read permission",
         orderId: "order-a",
       }),
     ).resolves.toBe(false);
+  });
+});
+
+it("grants refund operations only to publishing staff with the same authorized order", async () => {
+  await order("refund-access-order", "TC-REFUND", "processing");
+  const readOnly = normalizeSession({
+    id: "read-only",
+    name: "Order Reader",
+    email: "reader@example.test",
+    role: "staff",
+    permissions: ["content.read"],
+  });
+  const refundStaff = normalizeSession({
+    id: "refund-staff",
+    name: "Refund Staff",
+    email: "refund@example.test",
+    role: "admin",
+    permissions: ["content.read", "content.publish"],
+  });
+  const agent = normalizeSession({
+    isAuthenticated: true,
+    isAdmin: true,
+    user: {
+      id: "refund-agent",
+      name: "Refund Agent",
+      email: "agent@example.test",
+    },
+    role: "admin",
+    permissions: ["content.read", "content.publish"],
+    agent: "refund-agent",
+  });
+  const apiKey = normalizeSession({
+    isAuthenticated: true,
+    isAdmin: true,
+    user: {
+      id: "refund-api-key",
+      name: "Refund API Key",
+      email: "api-key@example.test",
+    },
+    role: "admin",
+    permissions: ["content.read", "content.publish"],
+    scope: { apiKeyId: "order-refunds" },
+  });
+  const outOfScope = normalizeSession({
+    isAuthenticated: true,
+    isAdmin: true,
+    user: {
+      id: "refund-out-of-scope",
+      name: "Catalog Staff",
+      email: "catalog@example.test",
+    },
+    role: "admin",
+    permissions: ["content.read", "content.publish"],
+    scope: { collections: ["product"] },
+  });
+  const storage = await getStorage();
+
+  await storage.transaction(async (transaction) => {
+    const authorize = (session: typeof refundStaff) =>
+      starterOrderRefunds.authorize({
+        session,
+        request: new Request(origin),
+        transaction,
+        orderId: "refund-access-order",
+        action: "request_stripe",
+      });
+    await expect(authorize(readOnly)).resolves.toBe(false);
+    await expect(authorize(refundStaff)).resolves.toBe(true);
+    await expect(authorize(agent)).resolves.toBe(false);
+    await expect(authorize(apiKey)).resolves.toBe(false);
+    await expect(authorize(outOfScope)).resolves.toBe(false);
   });
 });

@@ -65,3 +65,17 @@ export const starterOrderAdministration = {
     return Boolean(order && !order.deletedAt && order.doc.published !== true);
   },
 } satisfies StarterOrderAdministration;
+
+export const starterOrderRefunds = {
+  async authorize({ session, request, transaction, orderId }) {
+    if (
+      session.agent ||
+      session.scope?.apiKeyId ||
+      !hasPermission(session, "content.publish") ||
+      (session.scope?.collections && !session.scope.collections.includes("order"))
+    ) {
+      return false;
+    }
+    return starterOrderAdministration.authorize({ session, request, transaction, orderId });
+  },
+} satisfies NonNullable<TanCommerceOptions["orderRefunds"]>;

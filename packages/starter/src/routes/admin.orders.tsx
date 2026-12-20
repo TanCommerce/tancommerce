@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { hasPermission } from "@tanstack/cms-core";
 import { AdminShell } from "@tanstack/cms-ui-react/primitives";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import { z } from "zod";
 import { formatMoney } from "tancommerce/money";
@@ -54,10 +54,14 @@ const orderSummary = z.object({
   paymentStatus: z.enum(paymentStatuses),
   fulfillmentStatus: z.enum(["ready", "exception"]),
   amount: z.int().nonnegative(),
+  refundedAmount: z.int().nonnegative().default(0),
   currency: z.string().regex(/^[A-Z]{3}$/),
   itemCount: z.int().nonnegative(),
 });
 const orderDetail = orderSummary.extend({
+  refundMethod: z
+    .enum(["manual_offline", "stripe", "marketplace", "unsupported"])
+    .default("unsupported"),
   customerEmail: z.email().optional(),
   items: z.array(
     z.object({
@@ -80,6 +84,27 @@ const orderStatusReport = z.object({
   ),
 });
 const fulfillmentResult = z.object({ status: z.enum(["fulfilled", "already_fulfilled"]) });
+const orderRefundResult = z.object({
+  status: z.enum(["recorded", "failed", "pending", "unknown"]),
+  duplicate: z.boolean(),
+  amount: z.int().positive(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  refundedAmount: z.int().nonnegative(),
+  remainingAmount: z.int().nonnegative(),
+  paymentStatus: z.enum(["paid", "partially_refunded", "refunded"]),
+  providerStatus: z
+    .enum(["pending", "requires_action", "succeeded", "failed", "canceled"])
+    .optional(),
+});
+const pendingAdminRefundSchema = z
+  .strictObject({
+    method: z.enum(["manual_offline", "stripe"]),
+    requestId: z.uuid(),
+    amount: z.int().positive().safe(),
+    reason: z.string().trim().min(1).max(500).optional(),
+    externalReference: z.string().trim().min(1).max(256).optional(),
+  })
+  .refine((value) => value.method !== "manual_offline" || Boolean(value.externalReference));
 const orderNote = z.object({
   noteId: z.string().regex(/^[a-f0-9]{64}$/),
   orderId: z.string(),
@@ -145,6 +170,123 @@ async function completeAdminOrder(orderId: string) {
     throw new Error("Order completion was denied or unavailable.");
   }
   return z.object({ result: fulfillmentResult }).parse(body).result;
+}
+
+class AdminOrderRefundError extends Error {
+  readonly ambiguous: boolean;
+
+  constructor(ambiguous: boolean) {
+    super("The refund result could not be confirmed.");
+    this.ambiguous = ambiguous;
+  }
+}
+
+async function submitAdminOrderRefund(
+  operation: "tancommerceRecordManualOrderRefund" | "tancommerceRequestStripeOrderRefund",
+  input: {
+    orderId: string;
+    requestId: string;
+    amount: number;
+    reason?: string;
+    externalReference?: string;
+  },
+) {
+  let response: Response;
+  try {
+    response = await fetch("/api/cms/v1/ops/" + operation, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      cache: "no-store",
+      body: JSON.stringify(input),
+    });
+  } catch {
+    throw new AdminOrderRefundError(true);
+  }
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new AdminOrderRefundError(
+      response.status === 408 ||
+        response.status >= 500 ||
+        (operation === "tancommerceRequestStripeOrderRefund" && response.status === 409),
+    );
+  }
+  return z.object({ result: orderRefundResult }).parse(body).result;
+}
+
+type PendingAdminRefund = {
+  method: "manual_offline" | "stripe";
+  requestId: string;
+  amount: number;
+  reason?: string;
+  externalReference?: string;
+};
+
+function adminOrderRefundStorageKey(userId: string, orderId: string) {
+  return `tancommerce:admin-order-refund:${encodeURIComponent(userId)}:${encodeURIComponent(orderId)}`;
+}
+
+const refundRecoveryLoading = "__tancommerce_refund_recovery_loading__";
+const refundStorageSubscribers = new Map<string, Set<() => void>>();
+
+function subscribeToRefundStorage(key: string | null, listener: () => void) {
+  if (!key) {
+    return () => undefined;
+  }
+  const subscribers = refundStorageSubscribers.get(key) ?? new Set();
+  subscribers.add(listener);
+  refundStorageSubscribers.set(key, subscribers);
+  return () => {
+    subscribers.delete(listener);
+    if (subscribers.size === 0) {
+      refundStorageSubscribers.delete(key);
+    }
+  };
+}
+
+function notifyRefundStorage(key: string) {
+  refundStorageSubscribers.get(key)?.forEach((listener) => listener());
+}
+
+function readPendingAdminRefundRaw(key: string | null): string | null {
+  if (!key) {
+    return null;
+  }
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function parsePendingAdminRefund(raw: string | null): PendingAdminRefund | null {
+  if (!raw) {
+    return null;
+  }
+  try {
+    const parsed = pendingAdminRefundSchema.safeParse(JSON.parse(raw) as unknown);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePendingAdminRefund(key: string, request: PendingAdminRefund) {
+  try {
+    window.sessionStorage.setItem(key, JSON.stringify(request));
+    notifyRefundStorage(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function clearPendingAdminRefund(key: string) {
+  try {
+    window.sessionStorage.removeItem(key);
+    notifyRefundStorage(key);
+  } catch {
+    // The in-memory state still clears when browser storage is unavailable.
+  }
 }
 
 async function addAdminOrderNote(orderId: string, requestId: string, note: string) {
@@ -294,8 +436,45 @@ function AdminOrders() {
   const [customerNoteBusy, setCustomerNoteBusy] = useState(false);
   const [customerNoteMessage, setCustomerNoteMessage] = useState("");
   const customerNoteRequest = useRef<{ text: string; id: string } | null>(null);
+  const [refundAmount, setRefundAmount] = useState("");
+  const [refundExternalReference, setRefundExternalReference] = useState("");
+  const [refundReason, setRefundReason] = useState("");
+  const [refundBusy, setRefundBusy] = useState(false);
+  const [refundMessage, setRefundMessage] = useState("");
+  const refundStorageKey =
+    result?.detail && session.user?.id
+      ? adminOrderRefundStorageKey(session.user.id, result.detail.orderId)
+      : null;
+  const subscribeRefundStorage = useCallback(
+    (listener: () => void) => subscribeToRefundStorage(refundStorageKey, listener),
+    [refundStorageKey],
+  );
+  const getRefundStorageSnapshot = useCallback(
+    () => readPendingAdminRefundRaw(refundStorageKey),
+    [refundStorageKey],
+  );
+  const storedRefundRequest = useSyncExternalStore(
+    subscribeRefundStorage,
+    getRefundStorageSnapshot,
+    () => refundRecoveryLoading,
+  );
+  const refundRecoveryReady = storedRefundRequest !== refundRecoveryLoading;
+  const pendingRefund = parsePendingAdminRefund(storedRefundRequest);
+  const visibleRefundMessage =
+    refundMessage ||
+    (pendingRefund
+      ? "A previous refund request has an uncertain result. Retry this same request to reconcile it."
+      : "");
   const canRead = hasPermission(session, "content.read");
   const canCompleteOrders = hasPermission(session, "content.publish");
+  const canRefundOrders =
+    session.isAuthenticated &&
+    Boolean(session.user?.id) &&
+    canRead &&
+    canCompleteOrders &&
+    !session.agent &&
+    !session.scope?.apiKeyId &&
+    (!session.scope?.collections || session.scope.collections.includes("order"));
   const handleAddOrderNote = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (!result?.detail || !noteText.trim()) {
@@ -374,6 +553,108 @@ function AdminOrders() {
         );
       })
       .finally(() => setCompletionBusy(false));
+  };
+  const handleOrderRefund = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const detail = result?.detail;
+    if (!detail || !canRefundOrders) {
+      return;
+    }
+    if (detail.refundMethod !== "manual_offline" && detail.refundMethod !== "stripe") {
+      setRefundMessage("This payment must use its separate refund workflow.");
+      return;
+    }
+    const priorRequest =
+      pendingRefund && pendingRefund.method === detail.refundMethod ? pendingRefund : null;
+    const amount = priorRequest?.amount ?? Number(refundAmount);
+    if (!priorRequest && (!Number.isSafeInteger(amount) || amount <= 0)) {
+      setRefundMessage("Enter a positive whole amount in the order currency's minor units.");
+      return;
+    }
+    const externalReference = priorRequest?.externalReference ?? refundExternalReference.trim();
+    if (detail.refundMethod === "manual_offline" && !externalReference) {
+      setRefundMessage("Enter the reference for the refund already completed outside the store.");
+      return;
+    }
+    const request: PendingAdminRefund = priorRequest
+      ? priorRequest
+      : {
+          method: detail.refundMethod,
+          requestId: crypto.randomUUID(),
+          amount,
+          ...(refundReason.trim() ? { reason: refundReason.trim() } : null),
+          ...(detail.refundMethod === "manual_offline" ? { externalReference } : null),
+        };
+    if (!refundStorageKey || !writePendingAdminRefund(refundStorageKey, request)) {
+      setRefundMessage("This browser cannot save a safe retry key. No refund request was sent.");
+      return;
+    }
+    setRefundBusy(true);
+    setRefundMessage(
+      request.method === "stripe"
+        ? "Requesting a Stripe refund."
+        : "Recording the external refund.",
+    );
+    try {
+      const outcome = await submitAdminOrderRefund(
+        request.method === "stripe"
+          ? "tancommerceRequestStripeOrderRefund"
+          : "tancommerceRecordManualOrderRefund",
+        {
+          orderId: detail.orderId,
+          requestId: request.requestId,
+          amount: request.amount,
+          ...(request.reason ? { reason: request.reason } : null),
+          ...(request.externalReference ? { externalReference: request.externalReference } : null),
+        },
+      );
+      if (request.method === "stripe" && ["pending", "unknown"].includes(outcome.status)) {
+        setRefundMessage(
+          `Stripe reports ${outcome.status}. The amount remains reserved. Retry this same request to reconcile it.`,
+        );
+      } else if (request.method === "manual_offline") {
+        if (refundStorageKey) {
+          clearPendingAdminRefund(refundStorageKey);
+        }
+        setRefundAmount("");
+        setRefundExternalReference("");
+        setRefundReason("");
+        setRefundMessage(
+          `External refund ${outcome.duplicate ? "was already recorded" : "recorded"}: ${formatMoney({ amount: outcome.amount, currency: outcome.currency })}. This records the staff observation; it does not move money.`,
+        );
+      } else if (outcome.status === "recorded") {
+        if (refundStorageKey) {
+          clearPendingAdminRefund(refundStorageKey);
+        }
+        setRefundAmount("");
+        setRefundReason("");
+        setRefundMessage(
+          `Stripe confirmed the refund: ${formatMoney({ amount: outcome.amount, currency: outcome.currency })}. ${formatMoney({ amount: outcome.remainingAmount, currency: outcome.currency })} remains available.`,
+        );
+      } else {
+        if (refundStorageKey) {
+          clearPendingAdminRefund(refundStorageKey);
+        }
+        setRefundAmount("");
+        setRefundReason("");
+        setRefundMessage("Stripe failed or canceled this refund. Its reservation was released.");
+      }
+      await router.invalidate().catch(() => {
+        setRefundMessage((current) => `${current} Refresh the order to confirm its latest status.`);
+      });
+    } catch (error) {
+      const ambiguous = !(error instanceof AdminOrderRefundError) || error.ambiguous;
+      if (!ambiguous && refundStorageKey) {
+        clearPendingAdminRefund(refundStorageKey);
+      }
+      setRefundMessage(
+        ambiguous
+          ? "The refund result is not confirmed. Retry this same request before entering another amount."
+          : "The refund was rejected. Check order eligibility and your CMS staff access.",
+      );
+    } finally {
+      setRefundBusy(false);
+    }
   };
   const orderLink = (item: z.infer<typeof orderSummary>) => {
     const params = new URLSearchParams();
@@ -519,6 +800,12 @@ function AdminOrders() {
                   label: "Total",
                   render: (item) => formatMoney({ amount: item.amount, currency: item.currency }),
                 },
+                {
+                  id: "refunded",
+                  label: "Refunded",
+                  render: (item) =>
+                    formatMoney({ amount: item.refundedAmount, currency: item.currency }),
+                },
                 { id: "items", label: "Items", render: (item) => item.itemCount },
               ]}
             />
@@ -554,6 +841,15 @@ function AdminOrders() {
                 Total{" "}
                 {formatMoney({ amount: result.detail.amount, currency: result.detail.currency })}
               </p>
+              {result.detail.refundedAmount > 0 && (
+                <p>
+                  Confirmed refunds{" "}
+                  {formatMoney({
+                    amount: result.detail.refundedAmount,
+                    currency: result.detail.currency,
+                  })}
+                </p>
+              )}
               <ul aria-label={`Items in order ${result.detail.orderNumber}`}>
                 {result.detail.items.map((item, index) => (
                   <li key={`${item.variantId}-${index}`}>
@@ -688,6 +984,120 @@ function AdminOrders() {
                   </form>
                 )}
               </section>
+              {result.detail.refundMethod === "marketplace" && (
+                <section aria-labelledby="order-refund-title">
+                  <h3 id="order-refund-title">Refunds</h3>
+                  <p>
+                    This order has marketplace payment state. Use the separate marketplace refund
+                    and seller-recovery workflow; this form never submits a single-store refund.
+                  </p>
+                </section>
+              )}
+              {(result.detail.refundMethod === "manual_offline" ||
+                result.detail.refundMethod === "stripe") && (
+                <section aria-labelledby="order-refund-title">
+                  <h3 id="order-refund-title">Refund</h3>
+                  <p>
+                    Confirmed refunds:{" "}
+                    {formatMoney({
+                      amount: result.detail.refundedAmount,
+                      currency: result.detail.currency,
+                    })}
+                  </p>
+                  {!canRefundOrders ? (
+                    <p role="status">
+                      Refund actions require authorized staff with content publish permission.
+                    </p>
+                  ) : !refundRecoveryReady ? (
+                    <p role="status">Checking for a refund request that needs reconciliation.</p>
+                  ) : result.detail.refundedAmount >= result.detail.amount && !pendingRefund ? (
+                    <p role="status">
+                      The recorded refund total leaves no amount available for another refund.
+                    </p>
+                  ) : (
+                    <form onSubmit={(event) => void handleOrderRefund(event)}>
+                      <p>
+                        {result.detail.refundMethod === "stripe"
+                          ? "Stripe verifies the saved payment and may return a pending or unknown result. Retry an uncertain request with the same values before starting another."
+                          : "Use this only after the refund has been completed outside the store. This records the staff observation and does not move funds."}
+                      </p>
+                      <label htmlFor="admin-order-refund-amount">
+                        Refund amount in minor units ({result.detail.currency})
+                      </label>
+                      <input
+                        id="admin-order-refund-amount"
+                        name="amount"
+                        type="number"
+                        min={1}
+                        step={1}
+                        inputMode="numeric"
+                        required
+                        value={
+                          pendingRefund?.method === result.detail.refundMethod
+                            ? pendingRefund.amount
+                            : refundAmount
+                        }
+                        disabled={
+                          refundBusy || pendingRefund?.method === result.detail.refundMethod
+                        }
+                        onChange={(event) => setRefundAmount(event.currentTarget.value)}
+                      />
+                      {result.detail.refundMethod === "manual_offline" && (
+                        <>
+                          <label htmlFor="admin-order-refund-reference">
+                            External refund reference
+                          </label>
+                          <input
+                            id="admin-order-refund-reference"
+                            name="externalReference"
+                            maxLength={256}
+                            required
+                            value={
+                              pendingRefund?.method === "manual_offline"
+                                ? (pendingRefund.externalReference ?? "")
+                                : refundExternalReference
+                            }
+                            disabled={refundBusy || pendingRefund?.method === "manual_offline"}
+                            onChange={(event) =>
+                              setRefundExternalReference(event.currentTarget.value)
+                            }
+                          />
+                        </>
+                      )}
+                      <label htmlFor="admin-order-refund-reason">Reason (optional)</label>
+                      <textarea
+                        id="admin-order-refund-reason"
+                        name="reason"
+                        maxLength={500}
+                        rows={3}
+                        value={
+                          pendingRefund?.method === result.detail.refundMethod
+                            ? (pendingRefund.reason ?? "")
+                            : refundReason
+                        }
+                        disabled={
+                          refundBusy || pendingRefund?.method === result.detail.refundMethod
+                        }
+                        onChange={(event) => setRefundReason(event.currentTarget.value)}
+                      />
+                      <button type="submit" disabled={refundBusy || !refundRecoveryReady}>
+                        {refundBusy
+                          ? "Processing refund…"
+                          : pendingRefund?.method === "stripe"
+                            ? "Reconcile same Stripe request"
+                            : pendingRefund?.method === "manual_offline"
+                              ? "Retry same refund record"
+                              : result.detail.refundMethod === "stripe"
+                                ? "Request Stripe refund"
+                                : "Record completed offline refund"}
+                      </button>
+                      <p role="status" aria-live="polite">
+                        {visibleRefundMessage}
+                      </p>
+                    </form>
+                  )}
+                </section>
+              )}
               {canCompleteOrders &&
               (result.detail.status === "processing" || result.detail.status === "paid") &&
               (result.detail.paymentStatus === "paid" ||

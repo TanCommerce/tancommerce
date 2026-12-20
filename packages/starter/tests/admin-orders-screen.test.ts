@@ -16,6 +16,7 @@ import "./checkout-host-fixture.ts";
 
 afterEach(() => {
   cleanup();
+  window.sessionStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -90,6 +91,7 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
           paymentStatus: "paid",
           fulfillmentStatus: "ready",
           amount: 4600,
+          refundedAmount: 0,
           currency: "USD",
           itemCount: 1,
         },
@@ -104,8 +106,10 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
       paymentStatus: "paid",
       fulfillmentStatus: "ready",
       amount: 4600,
+      refundedAmount: 0,
       currency: "USD",
       itemCount: 1,
+      refundMethod: "stripe",
       items: [{ variantId: "mug-blue", quantity: 2, backorderedQuantity: 1, unitAmount: 2300 }],
     },
     detailUnavailable: false,
@@ -181,6 +185,7 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
   expect(html).toContain("fulfilled: 2");
   expect(html).toContain("Back to orders");
   expect(html).toContain("Mark order fulfilled");
+  expect(html).toContain("Checking for a refund request that needs reconciliation.");
   expect(html).toContain(
     "Visible to authorized staff only. These notes are not sent to the customer.",
   );
@@ -491,4 +496,324 @@ it("does not render order data for a staff session without content read permissi
   expect(html).toContain("Order administration requires an authorized CMS staff session.");
   expect(html).not.toContain("Authorized store orders");
   expect(html).not.toContain("TC-100");
+});
+
+it("reconciles an uncertain Stripe refund using the same request ID and amount", async () => {
+  const { Route } = await import("../src/routes/admin.orders.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read", "content.publish"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({ orderId: "stripe-order" });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    page: { items: [], nextCursor: null },
+    detail: {
+      orderId: "stripe-order",
+      orderNumber: "TC-STRIPE",
+      status: "processing",
+      paymentStatus: "paid",
+      fulfillmentStatus: "ready",
+      amount: 4600,
+      refundedAmount: 0,
+      currency: "USD",
+      itemCount: 1,
+      refundMethod: "stripe",
+      items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
+    },
+    detailUnavailable: false,
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Admin orders route has no component");
+  }
+  const successful = {
+    status: "recorded",
+    duplicate: true,
+    amount: 1200,
+    currency: "USD",
+    refundedAmount: 1200,
+    remainingAmount: 3400,
+    paymentStatus: "partially_refunded",
+    providerStatus: "succeeded",
+  };
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          result: {
+            status: "unknown",
+            duplicate: false,
+            amount: 1200,
+            currency: "USD",
+            refundedAmount: 0,
+            remainingAmount: 3400,
+            paymentStatus: "paid",
+          },
+        }),
+        { status: 200 },
+      ),
+    )
+    .mockResolvedValueOnce(new Response(JSON.stringify({ result: successful }), { status: 200 }));
+  const router = renderInteractiveRoute(Screen, session);
+  vi.spyOn(router, "invalidate").mockResolvedValue(undefined);
+
+  fireEvent.change(screen.getByLabelText("Refund amount in minor units (USD)"), {
+    target: { value: "1200" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Request Stripe refund" }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  await screen.findByText(
+    "Stripe reports unknown. The amount remains reserved. Retry this same request to reconcile it.",
+  );
+  expect(screen.getByLabelText("Refund amount in minor units (USD)")).toHaveProperty(
+    "disabled",
+    true,
+  );
+  const savedRequest = window.sessionStorage.getItem(
+    "tancommerce:admin-order-refund:staff-1:stripe-order",
+  );
+  expect(savedRequest).not.toBeNull();
+  cleanup();
+  const recoveredRouter = renderInteractiveRoute(Screen, session);
+  vi.spyOn(recoveredRouter, "invalidate").mockResolvedValue(undefined);
+  await screen.findByRole("button", { name: "Reconcile same Stripe request" });
+  fireEvent.click(screen.getByRole("button", { name: "Reconcile same Stripe request" }));
+
+  await screen.findByText(/Stripe confirmed the refund: \$12\.00/);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  const refundRequest = z.object({ orderId: z.string(), requestId: z.uuid(), amount: z.int() });
+  const firstBody = refundRequest.parse(
+    JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)) as unknown,
+  );
+  const secondBody = refundRequest.parse(
+    JSON.parse(String(fetch.mock.calls[1]?.[1]?.body)) as unknown,
+  );
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    "/api/cms/v1/ops/tancommerceRequestStripeOrderRefund",
+    "/api/cms/v1/ops/tancommerceRequestStripeOrderRefund",
+  ]);
+  expect(firstBody).toMatchObject({ orderId: "stripe-order", amount: 1200 });
+  expect(secondBody).toEqual(firstBody);
+  expect(JSON.stringify(firstBody)).not.toContain("paymentIntent");
+  expect(JSON.stringify(firstBody)).not.toContain("acct_");
+});
+
+it("records an already completed offline refund with its external reference", async () => {
+  const { Route } = await import("../src/routes/admin.orders.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read", "content.publish"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({ orderId: "offline-order" });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    page: { items: [], nextCursor: null },
+    detail: {
+      orderId: "offline-order",
+      orderNumber: "TC-OFFLINE",
+      status: "processing",
+      paymentStatus: "paid",
+      fulfillmentStatus: "ready",
+      amount: 4600,
+      refundedAmount: 0,
+      currency: "USD",
+      itemCount: 1,
+      refundMethod: "manual_offline",
+      items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
+    },
+    detailUnavailable: false,
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Admin orders route has no component");
+  }
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        result: {
+          status: "recorded",
+          duplicate: false,
+          amount: 1200,
+          currency: "USD",
+          refundedAmount: 1200,
+          remainingAmount: 3400,
+          paymentStatus: "partially_refunded",
+        },
+      }),
+      { status: 200 },
+    ),
+  );
+  const router = renderInteractiveRoute(Screen, session);
+  vi.spyOn(router, "invalidate").mockResolvedValue(undefined);
+
+  fireEvent.change(screen.getByLabelText("Refund amount in minor units (USD)"), {
+    target: { value: "1200" },
+  });
+  fireEvent.change(screen.getByLabelText("External refund reference"), {
+    target: { value: "bank-return-42" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Record completed offline refund" }));
+
+  await screen.findByText(/External refund recorded: \$12\.00/);
+  const payload = z
+    .object({
+      orderId: z.string(),
+      requestId: z.uuid(),
+      amount: z.int(),
+      externalReference: z.string(),
+    })
+    .parse(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)) as unknown);
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/cms/v1/ops/tancommerceRecordManualOrderRefund",
+    expect.objectContaining({ method: "POST" }),
+  );
+  expect(payload).toMatchObject({
+    orderId: "offline-order",
+    amount: 1200,
+    externalReference: "bank-return-42",
+  });
+  expect(screen.getByText(/does not move money/)).toBeDefined();
+});
+
+it("does not send a Stripe refund when session storage cannot keep its retry key", async () => {
+  const { Route } = await import("../src/routes/admin.orders.tsx");
+  const session = normalizeSession({
+    id: "staff-storage",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read", "content.publish"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({ orderId: "stripe-storage-order" });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    page: { items: [], nextCursor: null },
+    detail: {
+      orderId: "stripe-storage-order",
+      orderNumber: "TC-STRIPE-STORAGE",
+      status: "processing",
+      paymentStatus: "paid",
+      fulfillmentStatus: "ready",
+      amount: 4600,
+      refundedAmount: 0,
+      currency: "USD",
+      itemCount: 1,
+      refundMethod: "stripe",
+      items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
+    },
+    detailUnavailable: false,
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Admin orders route has no component");
+  }
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(new Response(JSON.stringify({ result: {} }), { status: 200 }));
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("session storage unavailable");
+  });
+  renderInteractiveRoute(Screen, session);
+
+  fireEvent.change(screen.getByLabelText("Refund amount in minor units (USD)"), {
+    target: { value: "1200" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Request Stripe refund" }));
+
+  await screen.findByText("This browser cannot save a safe retry key. No refund request was sent.");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("lets staff correct an offline refund after a definitive conflict", async () => {
+  const { Route } = await import("../src/routes/admin.orders.tsx");
+  const session = normalizeSession({
+    id: "staff-conflict",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read", "content.publish"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({ orderId: "offline-conflict-order" });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    page: { items: [], nextCursor: null },
+    detail: {
+      orderId: "offline-conflict-order",
+      orderNumber: "TC-OFFLINE-CONFLICT",
+      status: "processing",
+      paymentStatus: "paid",
+      fulfillmentStatus: "ready",
+      amount: 4600,
+      refundedAmount: 0,
+      currency: "USD",
+      itemCount: 1,
+      refundMethod: "manual_offline",
+      items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
+    },
+    detailUnavailable: false,
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Admin orders route has no component");
+  }
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { message: "Refund conflicts with order state." } }), {
+        status: 409,
+      }),
+    )
+    .mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          result: {
+            status: "recorded",
+            duplicate: false,
+            amount: 1400,
+            currency: "USD",
+            refundedAmount: 1400,
+            remainingAmount: 3200,
+            paymentStatus: "partially_refunded",
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+  const router = renderInteractiveRoute(Screen, session);
+  vi.spyOn(router, "invalidate").mockResolvedValue(undefined);
+
+  fireEvent.change(screen.getByLabelText("Refund amount in minor units (USD)"), {
+    target: { value: "1200" },
+  });
+  fireEvent.change(screen.getByLabelText("External refund reference"), {
+    target: { value: "bank-return-42" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Record completed offline refund" }));
+  await screen.findByText(
+    "The refund was rejected. Check order eligibility and your CMS staff access.",
+  );
+
+  fireEvent.change(screen.getByLabelText("Refund amount in minor units (USD)"), {
+    target: { value: "1400" },
+  });
+  fireEvent.change(screen.getByLabelText("External refund reference"), {
+    target: { value: "bank-return-43" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Record completed offline refund" }));
+  await screen.findByText(/External refund recorded: \$14\.00/);
+  const requestIds = fetch.mock.calls.map(
+    (call) =>
+      z.object({ requestId: z.uuid() }).parse(JSON.parse(String(call[1]?.body)) as unknown)
+        .requestId,
+  );
+  expect(requestIds).toHaveLength(2);
+  expect(requestIds[0]).not.toBe(requestIds[1]);
 });

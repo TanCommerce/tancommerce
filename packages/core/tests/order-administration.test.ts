@@ -9,6 +9,7 @@ import { context } from "./checkout-fixture.ts";
 
 type OrderOverrides = Partial<{
   checkoutAttemptId: string;
+  stripePaymentIntentId: string;
   offlineStoreKey: string;
   offlinePayment: unknown;
   placedAt: string;
@@ -75,6 +76,9 @@ type CheckoutAttemptOverrides = Partial<{
   paymentStatus: "pending" | "paid" | "failed" | "expired" | "no_payment_required";
   reservationState: "held" | "released" | "consumed";
   marketplaceEnabled: boolean;
+  stripeAccountId: string;
+  stripeSessionId: string;
+  stripeSessionOptions: unknown;
   subtotal: number;
   payableAmount: number;
   variantId: string;
@@ -200,6 +204,62 @@ it("registers staff order operations only when host authorization is configured"
   expect(configured).toContain("tancommerceListAdminCustomerOrderNotes");
   expect(configured).toContain("tancommerceAddAdminCustomerOrderNote");
   expect(configured).toContain("tancommerceRecordManualOrderRefund");
+});
+
+it("exposes a safe refund method and confirmed total in authorized order details", async () => {
+  await checkoutAttempt("refund-surface-stripe-attempt", {
+    stripeAccountId: "acct_refundsurface",
+    stripeSessionId: "cs_test_refundsurface",
+    stripeSessionOptions: { livemode: false },
+  });
+  await order("refund-surface-stripe", {
+    checkoutAttemptId: "refund-surface-stripe-attempt",
+    stripePaymentIntentId: "pi_refundsurfacestripe",
+    refundedAmount: 900,
+  });
+  await checkoutAttempt("refund-surface-stripe-full-attempt", {
+    stripeAccountId: "acct_refundsurfacefull",
+    stripeSessionId: "cs_test_refundsurfacefull",
+    stripeSessionOptions: { livemode: false },
+  });
+  await order("refund-surface-stripe-full", {
+    checkoutAttemptId: "refund-surface-stripe-full-attempt",
+    stripePaymentIntentId: "pi_refundsurfacefull",
+    paymentStatus: "refunded",
+    refundedAmount: 4600,
+  });
+  await checkoutAttempt("refund-surface-offline-attempt");
+  await order("refund-surface-offline", {
+    checkoutAttemptId: "refund-surface-offline-attempt",
+    offlineStoreKey: "bank_transfer",
+    offlinePayment: offlinePaymentSnapshot(),
+  });
+  await checkoutAttempt("refund-surface-marketplace-attempt", { marketplaceEnabled: true });
+  await order("refund-surface-marketplace", {
+    checkoutAttemptId: "refund-surface-marketplace-attempt",
+  });
+
+  const getOrder = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  })[1];
+  const staff = staffContext();
+  const stripe = await getOrder.run({ orderId: "refund-surface-stripe" }, staff);
+  const fullyRefundedStripe = await getOrder.run({ orderId: "refund-surface-stripe-full" }, staff);
+  const offline = await getOrder.run({ orderId: "refund-surface-offline" }, staff);
+  const marketplace = await getOrder.run({ orderId: "refund-surface-marketplace" }, staff);
+
+  expect(stripe).toMatchObject({ refundMethod: "stripe", refundedAmount: 900 });
+  expect(fullyRefundedStripe).toMatchObject({
+    refundMethod: "stripe",
+    refundedAmount: 4600,
+    paymentStatus: "refunded",
+  });
+  expect(offline).toMatchObject({ refundMethod: "manual_offline", refundedAmount: 0 });
+  expect(marketplace).toMatchObject({ refundMethod: "marketplace", refundedAmount: 0 });
+  expect(JSON.stringify(stripe)).not.toContain("acct_refundsurface");
+  expect(JSON.stringify(stripe)).not.toContain("cs_test_refundsurface");
+  expect(JSON.stringify(stripe)).not.toContain("pi_private_refund-surface-stripe");
 });
 
 it("stores private staff notes and returns them only through an authorized order operation", async () => {
@@ -470,6 +530,7 @@ it("lists only host-authorized orders with a redacted overview and validated fil
         paymentStatus: "paid",
         fulfillmentStatus: "ready",
         amount: 4600,
+        refundedAmount: 0,
         currency: "USD",
         itemCount: 1,
       },
@@ -978,8 +1039,10 @@ it("reads an order detail only after rechecking host authorization in its storag
     paymentStatus: "paid",
     fulfillmentStatus: "ready",
     amount: 4600,
+    refundedAmount: 0,
     currency: "USD",
     itemCount: 1,
+    refundMethod: "unsupported",
     items: [{ variantId: "mug-blue", quantity: 2, backorderedQuantity: 1, unitAmount: 2300 }],
   });
   expect(JSON.stringify(result)).not.toContain("pi_private");
@@ -1055,6 +1118,7 @@ it("lists valid zero-total orders without inventing a provider payment", async (
         paymentStatus: "no_payment_required",
         fulfillmentStatus: "ready",
         amount: 0,
+        refundedAmount: 0,
         currency: "USD",
         itemCount: 1,
       },

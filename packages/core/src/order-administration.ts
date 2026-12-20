@@ -33,7 +33,24 @@ const paymentStatusSchema = z.enum([
   "refunded",
   "partially_refunded",
 ]);
+const refundMethodSchema = z.enum(["manual_offline", "stripe", "marketplace", "unsupported"]);
 const fulfillmentStatusSchema = z.enum(["ready", "exception"]);
+const emptyObjectSchema = z.strictObject({});
+const stripeAccountSchema = z.string().regex(/^acct_[a-zA-Z0-9]+$/);
+const stripeSessionSchema = z.string().regex(/^cs_(?:test|live)_[a-zA-Z0-9]+$/);
+const stripeIntentSchema = z.string().regex(/^pi_[a-zA-Z0-9_]+$/);
+const stripeSessionModeSchema = z.object({ livemode: z.boolean() });
+const offlinePaymentSchema = z.object({ method: z.enum(["bank_transfer", "cheque", "cod"]) });
+type RefundMethodOrderSource = {
+  marketplaceSettlementEventId?: unknown;
+  marketplaceRefundedAmount?: unknown;
+  marketplaceAllocation?: unknown;
+  marketplaceRouting?: unknown;
+  paymentStatus?: unknown;
+  offlineStoreKey?: unknown;
+  offlinePayment?: unknown;
+  stripePaymentIntentId?: unknown;
+};
 const orderLineSchema = z
   .object({
     variantId: idSchema,
@@ -52,16 +69,70 @@ export type StoreOrderSummary = {
   paymentStatus: z.infer<typeof paymentStatusSchema>;
   fulfillmentStatus: z.infer<typeof fulfillmentStatusSchema>;
   amount: number;
+  refundedAmount: number;
   currency: string;
   itemCount: number;
 };
 
 export type StoreOrderDetail = StoreOrderSummary & {
+  refundMethod: z.infer<typeof refundMethodSchema>;
   customerEmail?: string;
   items: Array<z.infer<typeof orderLineSchema>>;
 };
 
-function readOrderFields(orderId: string, value: unknown): StoreOrderDetail {
+function hasMarketplaceOrderState(value: RefundMethodOrderSource) {
+  const settlementId = value.marketplaceSettlementEventId;
+  const refundAmount = value.marketplaceRefundedAmount;
+  return (
+    (typeof settlementId === "string" && settlementId.trim().length > 0) ||
+    (typeof refundAmount === "number" && refundAmount !== 0) ||
+    [value.marketplaceAllocation, value.marketplaceRouting].some(
+      (item) => item !== undefined && item !== null && !emptyObjectSchema.safeParse(item).success,
+    )
+  );
+}
+
+function orderRefundMethod(
+  order: RefundMethodOrderSource,
+  attempt?: Parameters<typeof hasMarketplaceState>[0],
+) {
+  const paymentStatus = paymentStatusSchema.safeParse(order.paymentStatus);
+  if (
+    !paymentStatus.success ||
+    !["paid", "partially_refunded", "refunded"].includes(paymentStatus.data)
+  ) {
+    return "unsupported" as const;
+  }
+  if ((attempt && hasMarketplaceState(attempt)) || hasMarketplaceOrderState(order)) {
+    return "marketplace" as const;
+  }
+  const offlineStoreKey =
+    typeof order.offlineStoreKey === "string" ? order.offlineStoreKey.trim() : "";
+  if (offlineStoreKey && offlinePaymentSchema.safeParse(order.offlinePayment).success) {
+    return "manual_offline" as const;
+  }
+
+  const paymentIntent = stripeIntentSchema.safeParse(order.stripePaymentIntentId);
+  const account = stripeAccountSchema.safeParse(attempt?.stripeAccountId);
+  const session = stripeSessionSchema.safeParse(attempt?.stripeSessionId);
+  const mode = stripeSessionModeSchema.safeParse(attempt?.stripeSessionOptions);
+  if (
+    paymentIntent.success &&
+    account.success &&
+    session.success &&
+    mode.success &&
+    session.data.startsWith(mode.data.livemode ? "cs_live_" : "cs_test_")
+  ) {
+    return "stripe" as const;
+  }
+  return "unsupported" as const;
+}
+
+function readOrderFields(
+  orderId: string,
+  value: unknown,
+  refundMethod: z.infer<typeof refundMethodSchema>,
+): StoreOrderDetail {
   const parsed = z
     .object({
       orderNumber: z.string().trim().min(1).max(256),
@@ -73,6 +144,7 @@ function readOrderFields(orderId: string, value: unknown): StoreOrderDetail {
       paymentStatus: paymentStatusSchema,
       fulfillmentStatus: fulfillmentStatusSchema,
       amount: z.int().nonnegative().safe(),
+      refundedAmount: z.int().nonnegative().safe().default(0),
       currency: z.string().regex(/^[A-Z]{3}$/),
       items: z.array(orderLineSchema).max(500),
     })
@@ -87,8 +159,10 @@ function readOrderFields(orderId: string, value: unknown): StoreOrderDetail {
     paymentStatus: parsed.data.paymentStatus,
     fulfillmentStatus: parsed.data.fulfillmentStatus,
     amount: parsed.data.amount,
+    refundedAmount: parsed.data.refundedAmount,
     currency: parsed.data.currency,
     itemCount: parsed.data.items.length,
+    refundMethod,
     ...(parsed.data.customerEmail ? { customerEmail: parsed.data.customerEmail } : null),
     items: parsed.data.items.map((item) => ({
       variantId: item.variantId,
@@ -122,8 +196,16 @@ async function readAuthorizedStoreOrderRecord(value: {
       throw new CmsError("Order not found.", "NOT_FOUND");
     }
     const placedAt = z.iso.datetime().safeParse(order.doc.placedAt);
+    const attemptId = idSchema.safeParse(order.doc.checkoutAttemptId);
+    const attempt = attemptId.success
+      ? await transaction.getDocument(checkoutAttemptCollection.name, attemptId.data)
+      : null;
+    const refundMethod = orderRefundMethod(
+      order.doc,
+      attempt && !attempt.deletedAt ? attempt.doc : undefined,
+    );
     return {
-      detail: readOrderFields(orderId, order.doc),
+      detail: readOrderFields(orderId, order.doc, refundMethod),
       ...(placedAt.success ? { placedAt: placedAt.data } : null),
     };
   });
@@ -156,6 +238,7 @@ export function storeOrderSummary(detail: StoreOrderDetail): StoreOrderSummary {
     paymentStatus: detail.paymentStatus,
     fulfillmentStatus: detail.fulfillmentStatus,
     amount: detail.amount,
+    refundedAmount: detail.refundedAmount,
     currency: detail.currency,
     itemCount: detail.itemCount,
   };
