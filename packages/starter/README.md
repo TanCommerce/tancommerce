@@ -107,14 +107,20 @@ and [operation registry](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f1
 
 Shoppers can open **Your orders** at `/account/orders`. The page lists and inspects only orders
 linked to the active host-resolved shopper identity, and its response omits customer email and
-payment-provider identifiers. The reference starter uses a signed guest cookie, so its order view
-is limited to that browser session. Login, cross-device account access, profiles, address
-management, and order changes remain host or later milestone work. Guest email recovery remains
-available at `/checkout/recovery` for eligible recovered orders.
+payment-provider identifiers. By default, the reference starter uses a signed guest cookie, so its
+order view is limited to that browser session. A host can pass `resolveShopperOwner` to
+`createStorefrontCms` to map its authenticated shopper session to a stable, opaque owner string.
+That owner takes precedence over the guest cookie for checkout, order history, and private
+downloads; returning `null` keeps guest checkout available. Resolver failures stop the protected
+request instead of silently switching to a guest owner. The resolver must use the same owner for
+the same shopper across sessions and must not return an email address or a staff identity. Login
+and authentication remain host-owned. Profiles, saved addresses, and order changes remain host or
+later milestone work. Guest email recovery remains available at `/checkout/recovery` for eligible
+recovered orders.
 
 For orders with downloadable products, the detail view lists the authorized file name, expiry, and
-use count. `GET /api/downloads/:grantId` checks the signed shopper identity and core grant, resolves
-the file through the TanStack CMS media adapter, and consumes a use only after private bytes are
+use count. `GET /api/downloads/:grantId` checks the host-resolved account identity or signed guest
+session and core grant, resolves the file through the TanStack CMS media adapter, and consumes a use only after private bytes are
 available. Missing files and unauthorized or expired grants return the same not-found response.
 Storage errors and a media adapter that exposes a public URL fail closed with a service error.
 Concurrent requests compete for the same remaining use, so only one can consume a limited grant.

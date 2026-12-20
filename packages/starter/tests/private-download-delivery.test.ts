@@ -3,9 +3,16 @@ import { handleMediaApi } from "@tanstack/cms-api/http";
 import { expect, it } from "vite-plus/test";
 import { z } from "zod";
 import "./checkout-host-fixture.ts";
-import { cmsOperation, confirmCart, createCart, origin } from "./checkout-host-fixture.ts";
+import {
+  cmsOperation,
+  confirmCart,
+  createCart,
+  origin,
+  setShopperOwnerResolver,
+} from "./checkout-host-fixture.ts";
 import { handleStarterPrivateDownload } from "../src/private-download.server.ts";
 import { createShopperCookie } from "../src/shopper-session.ts";
+import { addToCart } from "../src/checkout-host.ts";
 
 const assetId = "download-test-manual-001";
 const downloadBytes = new TextEncoder().encode("Private manual contents");
@@ -93,3 +100,66 @@ it("serves a private download only to its shopper after storage succeeds", async
   expect(download.headers.get("content-type")).toBe("application/octet-stream");
   expect(new Uint8Array(await download.arrayBuffer())).toEqual(downloadBytes);
 }, 20_000);
+
+it("serves a private download to its host-authenticated shopper owner", async () => {
+  setShopperOwnerResolver((request) => {
+    const cookie = request.headers.get("cookie");
+    return cookie === "store-shopper=alice"
+      ? "account:alice"
+      : cookie === "store-shopper=bob"
+        ? "account:bob"
+        : null;
+  });
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    productType: "digital",
+    published: true,
+    downloadFiles: [{ assetId, name: "Product manual.pdf" }],
+    downloadLimit: 1,
+    downloadExpiryDays: 0,
+  });
+  await commitDocument("product_variant", "sand", {
+    product: "mug",
+    priceCents: 0,
+    currency: "USD",
+    inventory: 1,
+    sku: "SAND",
+    published: true,
+  });
+  const ownerCookie = "store-shopper=alice";
+  const added = await addToCart(
+    new Request(origin + "/checkout/cart", {
+      method: "POST",
+      headers: { origin, cookie: ownerCookie },
+      body: new URLSearchParams({ variantId: "sand" }),
+    }),
+  );
+  expect(added.status).toBe(303);
+  expect(added.headers.get("set-cookie")).toBeNull();
+
+  const orderId = await confirmCart(ownerCookie);
+  const response = await cmsOperation("tancommerceListMyDownloads", { orderId }, ownerCookie);
+  const page = z
+    .object({ result: z.object({ items: z.array(z.object({ grantId: z.string() })) }) })
+    .parse(await response.json());
+  const grantId = page.result.items[0]?.grantId;
+  if (!grantId) {
+    throw new Error("The host-authenticated checkout did not issue a download grant.");
+  }
+
+  const media = resolveMediaAdapter();
+  await media.put(assetId, downloadBytes, { contentType: "application/pdf" });
+  const owned = await handleStarterPrivateDownload(
+    new Request(`${origin}/api/downloads/${grantId}`, { headers: { cookie: ownerCookie } }),
+    grantId,
+  );
+  const foreign = await handleStarterPrivateDownload(
+    new Request(`${origin}/api/downloads/${grantId}`, {
+      headers: { cookie: "store-shopper=bob" },
+    }),
+    grantId,
+  );
+
+  expect(owned.status).toBe(200);
+  expect(foreign.status).toBe(404);
+});

@@ -78,9 +78,11 @@ type ResolveCheckoutCouponPricing = NonNullable<
 type ResolveStripeCustomerId = NonNullable<
   NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveStripeCustomerId"]
 >;
+type ResolveShopperOwner = NonNullable<TanCommerceOptions["resolveCartOwner"]>;
 let checkoutAdjustmentsResolver: ResolveCheckoutAdjustments | undefined;
 let checkoutCouponPricingResolver: ResolveCheckoutCouponPricing | undefined;
 let stripeCustomerResolver: ResolveStripeCustomerId | undefined;
+let shopperOwnerResolver: ResolveShopperOwner | undefined;
 let dataDir: string | undefined;
 
 export function setCheckoutAdjustmentsResolver(resolver?: ResolveCheckoutAdjustments) {
@@ -95,17 +97,23 @@ export function setStripeCustomerResolver(resolver?: ResolveStripeCustomerId) {
   stripeCustomerResolver = resolver;
 }
 
+export function setShopperOwnerResolver(resolver?: ResolveShopperOwner) {
+  shopperOwnerResolver = resolver;
+}
+
 beforeEach(async () => {
   vi.stubEnv("TANCOMMERCE_SITE_ORIGIN", origin);
   vi.stubEnv("TANCOMMERCE_SHOPPER_SECRET", "testing-only-storefront-cookie-signing-key");
   checkoutAdjustmentsResolver = undefined;
   checkoutCouponPricingResolver = undefined;
   stripeCustomerResolver = undefined;
+  shopperOwnerResolver = undefined;
   providerInitialize.mockClear();
   dataDir = await mkdtemp(join(tmpdir(), "tancommerce-starter-checkout-"));
   createStorefrontCms({
     dataDir,
     roles: { recovery: [] },
+    resolveShopperOwner: (request) => shopperOwnerResolver?.(request) ?? null,
     authorizeCheckoutRecovery: (session) => session.user?.id === "granted",
     offlinePayments: { authorize: authorizeStarterOfflinePayments },
     providerCheckout,
