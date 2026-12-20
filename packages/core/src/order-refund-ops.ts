@@ -36,24 +36,35 @@ const orderStatusSchema = z.enum([
   "refunded",
   "partially_refunded",
 ]);
-const entrySchema = z.strictObject({
-  requestId: z.uuid(),
-  digest: z.hash("sha256"),
-  actor: idSchema,
-  amount: z.int().positive().safe(),
-  currency: z.string().regex(/^[A-Z]{3}$/),
-  externalReference: z.string().trim().min(1).max(256),
-  reason: z.string().trim().min(1).max(500).optional(),
-  status: z.literal("recorded"),
-  createdAt: z.int().positive().safe(),
-});
-const ledgerSchema = z.strictObject({
+export const orderRefundEntrySchema = z
+  .strictObject({
+    requestId: z.uuid(),
+    digest: z.hash("sha256"),
+    actor: idSchema,
+    amount: z.int().positive().safe(),
+    currency: z.string().regex(/^[A-Z]{3}$/),
+    method: z.enum(["manual", "stripe"]).optional(),
+    externalReference: z.string().trim().min(1).max(256).optional(),
+    reason: z.string().trim().min(1).max(500).optional(),
+    status: z.enum(["recorded", "provider_pending", "provider_unknown", "provider_failed"]),
+    providerStatus: z
+      .enum(["pending", "requires_action", "succeeded", "failed", "canceled"])
+      .optional(),
+    createdAt: z.int().positive().safe(),
+  })
+  .refine(
+    (entry) =>
+      (entry.status === "recorded" && Boolean(entry.externalReference)) ||
+      (entry.status !== "recorded" && entry.method === "stripe"),
+    "Refund ledger entry is inconsistent.",
+  );
+export const orderRefundLedgerSchema = z.strictObject({
   orderId: idSchema,
-  entries: z.array(entrySchema).max(1000),
+  entries: z.array(orderRefundEntrySchema).max(1000),
 });
 const emptyObjectSchema = z.strictObject({});
 
-function requireStaffRefundAccess(context: CmsOpContext) {
+export function requireStaffRefundAccess(context: CmsOpContext) {
   const { request, session, actor } = context;
   if (
     !request ||
@@ -76,12 +87,12 @@ function requireStaffRefundAccess(context: CmsOpContext) {
   return { request, session, actorId: actorId.data };
 }
 
-function digest(value: {
+export function orderRefundDigest(value: {
   orderId: string;
   requestId: string;
   actor: string;
   amount: number;
-  externalReference: string;
+  externalReference?: string;
   reason?: string;
 }) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -213,14 +224,14 @@ export function orderRefundOps(config: OrderRefundConfig) {
             storedLedger === null ||
             emptyObjectSchema.safeParse(storedLedger).success
               ? { orderId: data.orderId, entries: [] }
-              : ledgerSchema.safeParse(storedLedger).success
-                ? ledgerSchema.parse(storedLedger)
+              : orderRefundLedgerSchema.safeParse(storedLedger).success
+                ? orderRefundLedgerSchema.parse(storedLedger)
                 : null;
           if (!ledger || ledger.orderId !== data.orderId) {
             throw new CmsError("Refund ledger is inconsistent.", "CONFLICT");
           }
 
-          const digestValue = digest({
+          const digestValue = orderRefundDigest({
             orderId: data.orderId,
             requestId,
             actor: staff.actorId,
@@ -229,7 +240,14 @@ export function orderRefundOps(config: OrderRefundConfig) {
             ...(data.reason ? { reason: data.reason } : null),
           });
 
-          const total = ledger.entries.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
+          const total = ledger.entries
+            .filter((entry) => entry.status === "recorded")
+            .reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
+          const reserved = ledger.entries
+            .filter(
+              (entry) => entry.status === "provider_pending" || entry.status === "provider_unknown",
+            )
+            .reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
           const storedRefundedAmount =
             order.doc.refundedAmount === undefined || order.doc.refundedAmount === null
               ? { success: true as const, data: 0 }
@@ -241,8 +259,8 @@ export function orderRefundOps(config: OrderRefundConfig) {
                 ? "refunded"
                 : "partially_refunded";
           if (
-            total > BigInt(amount.data) ||
-            total > BigInt(Number.MAX_SAFE_INTEGER) ||
+            total + reserved > BigInt(amount.data) ||
+            total + reserved > BigInt(Number.MAX_SAFE_INTEGER) ||
             ledger.entries.some((entry) => entry.currency !== currency.data) ||
             !storedRefundedAmount.success ||
             storedRefundedAmount.data !== Number(total) ||
@@ -269,7 +287,7 @@ export function orderRefundOps(config: OrderRefundConfig) {
               amount: prior.amount,
               currency: prior.currency,
               refundedAmount,
-              remainingAmount: amount.data - refundedAmount,
+              remainingAmount: amount.data - refundedAmount - Number(reserved),
               paymentStatus: paymentStatus.data,
             };
           }
@@ -281,33 +299,35 @@ export function orderRefundOps(config: OrderRefundConfig) {
             throw new CmsError("The order refund history is full.", "CONFLICT");
           }
 
-          const nextTotal = total + BigInt(data.amount);
+          const nextTotal = total + reserved + BigInt(data.amount);
           if (nextTotal > BigInt(amount.data)) {
             throw new CmsError("Manual refund exceeds the remaining order amount.", "CONFLICT");
           }
           if (nextTotal > BigInt(Number.MAX_SAFE_INTEGER)) {
             throw new CmsError("Refund totals exceed supported bounds.", "CONFLICT");
           }
-          const refundedAmount = Number(nextTotal);
+          const confirmedAfterRefund = total + BigInt(data.amount);
+          const refundedAmount = Number(confirmedAfterRefund);
           const nextPaymentStatus =
-            nextTotal === BigInt(amount.data) ? "refunded" : "partially_refunded";
+            confirmedAfterRefund === BigInt(amount.data) ? "refunded" : "partially_refunded";
           const nextOrderStatus = ["paid", "partially_refunded", "refunded"].includes(
             orderStatus.data,
           )
             ? nextPaymentStatus
             : orderStatus.data;
-          const entry = entrySchema.parse({
+          const entry = orderRefundEntrySchema.parse({
             requestId,
             digest: digestValue,
             actor: staff.actorId,
             amount: data.amount,
             currency: currency.data,
+            method: "manual",
             externalReference: data.externalReference,
             ...(data.reason ? { reason: data.reason } : null),
             status: "recorded",
             createdAt: Date.now(),
           });
-          const nextLedger = ledgerSchema.parse({
+          const nextLedger = orderRefundLedgerSchema.parse({
             orderId: data.orderId,
             entries: [...ledger.entries, entry],
           });
@@ -338,7 +358,7 @@ export function orderRefundOps(config: OrderRefundConfig) {
             amount: data.amount,
             currency: currency.data,
             refundedAmount,
-            remainingAmount: amount.data - refundedAmount,
+            remainingAmount: amount.data - refundedAmount - Number(reserved),
             paymentStatus: nextPaymentStatus,
           };
         });

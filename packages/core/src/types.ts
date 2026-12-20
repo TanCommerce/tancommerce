@@ -666,7 +666,7 @@ export type OrderRefundConfig = {
     request: Request;
     transaction: StorageOps;
     orderId: string;
-    action: "record_manual";
+    action: "record_manual" | "request_stripe";
   }) => boolean | Promise<boolean>;
 };
 
