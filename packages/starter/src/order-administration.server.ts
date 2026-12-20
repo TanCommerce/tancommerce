@@ -17,7 +17,15 @@ function canReadOrders(session: CmsSession) {
 
 /** Single-store reference authorization. Multi-tenant hosts must supply tenant-scoped callbacks. */
 export const starterOrderAdministration = {
-  async listAuthorizedOrders({ session, cursor, limit, status, search }) {
+  async listAuthorizedOrders({
+    session,
+    cursor,
+    limit,
+    status,
+    search,
+    placedAtFrom,
+    placedAtBefore,
+  }) {
     if (!canReadOrders(session)) {
       return { orderIds: [], nextCursor: null };
     }
@@ -28,6 +36,12 @@ export const starterOrderAdministration = {
     }
     if (status) {
       where.push({ field: "status", op: "eq", value: status, scalar: true });
+    }
+    if (placedAtFrom) {
+      where.push({ field: "placedAt", op: "gte", value: placedAtFrom, scalar: true });
+    }
+    if (placedAtBefore) {
+      where.push({ field: "placedAt", op: "lt", value: placedAtBefore, scalar: true });
     }
     const terms = search?.trim().split(/\s+/).filter(Boolean);
     const page = await storage.queryDocuments({

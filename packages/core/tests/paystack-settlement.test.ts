@@ -98,6 +98,7 @@ it("settles a verified Paystack payment once, even for concurrent reconciliation
   expect(order?.doc).toMatchObject({
     amount: 2300,
     currency: "USD",
+    placedAt: expect.any(String),
     paymentStatus: "paid",
     fulfillmentStatus: "ready",
     providerPaymentIdentity: {

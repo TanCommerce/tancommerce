@@ -10,6 +10,7 @@ const order = (id: string, orderNumber: string, status: "processing" | "fulfille
     id,
     {
       checkoutAttemptId: `checkout-${id}`,
+      placedAt: "2026-03-08T05:00:00.000Z",
       orderNumber,
       amount: 4600,
       currency: "USD",
@@ -27,6 +28,35 @@ const staff = normalizeSession({
   name: "Store Admin",
   email: "admin@example.test",
   role: "admin",
+});
+
+it("filters report orders by their trusted placement time", async () => {
+  await order("order-in-range", "TC-200", "processing");
+  await commitDocument(
+    "order",
+    "order-after-range",
+    {
+      checkoutAttemptId: "checkout-order-after-range",
+      placedAt: "2026-03-09T04:00:00.000Z",
+      orderNumber: "TC-201",
+      amount: 4600,
+      currency: "USD",
+      items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
+      status: "processing",
+      paymentStatus: "paid",
+      fulfillmentStatus: "ready",
+      published: false,
+    },
+    { ctx: context },
+  );
+  const result = await starterOrderAdministration.listAuthorizedOrders({
+    session: staff,
+    request: new Request(origin),
+    placedAtFrom: "2026-03-08T05:00:00.000Z",
+    placedAtBefore: "2026-03-09T04:00:00.000Z",
+    limit: 10,
+  });
+  expect(result).toEqual({ orderIds: ["order-in-range"], nextCursor: null });
 });
 
 it("filters and pages single-store orders using CMS storage queries", async () => {

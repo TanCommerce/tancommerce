@@ -1759,6 +1759,12 @@ export const checkoutAttemptCollection = defineCollection({
     },
     { name: "cartKey", label: "Cart Key", type: "text", required: true, index: true },
     {
+      name: "placedAt",
+      label: "Order Placement Time",
+      type: "text",
+      access: { read: [], write: [] },
+    },
+    {
       name: "customerEmail",
       label: "Private Checkout Email",
       type: "email",
@@ -2257,6 +2263,12 @@ export const orderCollection = defineCollection({
   },
   fields: [
     { name: "shopperKind", label: "Shopper Kind", type: "text" },
+    {
+      name: "placedAt",
+      label: "Order Placement Time",
+      type: "text",
+      access: { read: [], write: [] },
+    },
     {
       name: "orderNumber",
       label: "Order Number",

@@ -5,8 +5,11 @@ import type { OrderAdministrationConfig, OrderStatus } from "./types.ts";
 import {
   markAuthorizedStoreOrderFulfilled,
   readAuthorizedStoreOrder,
+  readAuthorizedStoreOrderForReport,
   storeOrderSummary,
 } from "./order-administration.ts";
+import { loadStoreTimeZone } from "./store-time-zone.ts";
+import { storeCalendarDateRange } from "./sale-pricing.ts";
 import {
   addAuthorizedStoreCustomerOrderNote,
   addAuthorizedStoreOrderNote,
@@ -49,6 +52,31 @@ const noteAddInputSchema = z.strictObject({
   requestId: z.uuid(),
   note: z.string().trim().min(1).max(5000),
 });
+const orderReportInputSchema = z
+  .strictObject({ startDate: z.iso.date(), endDate: z.iso.date() })
+  .refine(({ startDate, endDate }) => startDate <= endDate, {
+    message: "The report start date must be on or before its end date.",
+    path: ["endDate"],
+  });
+const reportOrderStatuses = [
+  "pending",
+  "on-hold",
+  "processing",
+  "paid",
+  "fulfilled",
+  "cancelled",
+  "refunded",
+  "partially_refunded",
+] as const;
+const reportPaymentStatuses = [
+  "unpaid",
+  "authorized",
+  "paid",
+  "no_payment_required",
+  "failed",
+  "refunded",
+  "partially_refunded",
+] as const;
 
 function requireStaffOrderAccess(context: CmsOpContext) {
   const { request, session } = context;
@@ -264,6 +292,121 @@ export function orderAdministrationOps(config: OrderAdministrationConfig) {
           authorize: ({ transaction, orderId }) =>
             config.authorize({ ...staff, transaction, orderId }),
         });
+      },
+    }),
+    defineOp({
+      name: "tancommerceGetOrderStatusReport",
+      method: "GET",
+      access: "public",
+      description:
+        "Count host-authorized orders and payment outcomes for store-local calendar dates.",
+      input: orderReportInputSchema,
+      async run(input, context) {
+        const staff = requireStaffOrderAccess(context);
+        const { startDate, endDate } = orderReportInputSchema.parse(input);
+        const timeZone = await loadStoreTimeZone();
+        const range = storeCalendarDateRange({ startDate, endDate, timeZone });
+        if (!range) {
+          throw new CmsError("The order report date range is invalid.", "BAD_REQUEST");
+        }
+
+        let cursor: string | undefined;
+        const seenCursors = new Set<string>();
+        const seenOrderIds = new Set<string>();
+        const statusCounts = new Map<string, number>(
+          reportOrderStatuses.map((value) => [value, 0]),
+        );
+        const paymentCounts = new Map<string, number>(
+          reportPaymentStatuses.map((value) => [value, 0]),
+        );
+        let orderCount = 0;
+
+        while (true) {
+          let page: { orderIds: Array<string>; nextCursor: string | null };
+          try {
+            page = z
+              .strictObject({
+                orderIds: z.array(idSchema).max(50),
+                nextCursor: z.string().min(1).max(1024).nullable(),
+              })
+              .parse(
+                await config.listAuthorizedOrders({
+                  ...staff,
+                  cursor,
+                  limit: 50,
+                  placedAtFrom: range.startInclusive,
+                  placedAtBefore: range.endExclusive,
+                }),
+              );
+          } catch {
+            throw new CmsError("Authorized order report discovery is unavailable.", "INTERNAL");
+          }
+          if (
+            new Set(page.orderIds).size !== page.orderIds.length ||
+            (page.nextCursor !== null &&
+              (page.orderIds.length === 0 ||
+                page.nextCursor === cursor ||
+                seenCursors.has(page.nextCursor)))
+          ) {
+            throw new CmsError("Authorized order report discovery is unavailable.", "INTERNAL");
+          }
+
+          for (const orderId of page.orderIds) {
+            if (seenOrderIds.has(orderId)) {
+              throw new CmsError("Authorized order report discovery is unavailable.", "INTERNAL");
+            }
+            seenOrderIds.add(orderId);
+            let result: Awaited<ReturnType<typeof readAuthorizedStoreOrderForReport>>;
+            try {
+              result = await readAuthorizedStoreOrderForReport({
+                orderId,
+                authorize: ({ transaction, orderId: authorizedOrderId }) =>
+                  config.authorize({ ...staff, transaction, orderId: authorizedOrderId }),
+              });
+            } catch (error) {
+              if (error instanceof CmsError && error.code === "NOT_FOUND") {
+                continue;
+              }
+              throw error;
+            }
+            const placedAt = Date.parse(result.placedAt);
+            if (
+              !Number.isFinite(placedAt) ||
+              placedAt < Date.parse(range.startInclusive) ||
+              placedAt >= Date.parse(range.endExclusive)
+            ) {
+              throw new CmsError("Authorized order report discovery is unavailable.", "INTERNAL");
+            }
+            const { status, paymentStatus } = result.summary;
+            statusCounts.set(status, (statusCounts.get(status) ?? 0) + 1);
+            paymentCounts.set(paymentStatus, (paymentCounts.get(paymentStatus) ?? 0) + 1);
+            orderCount += 1;
+            if (!Number.isSafeInteger(orderCount)) {
+              throw new CmsError("Order report totals exceed supported bounds.", "CONFLICT");
+            }
+          }
+
+          if (page.nextCursor === null) {
+            break;
+          }
+          seenCursors.add(page.nextCursor);
+          cursor = page.nextCursor;
+        }
+
+        return {
+          startDate,
+          endDate,
+          timeZone,
+          orderCount,
+          byStatus: reportOrderStatuses.map((status) => ({
+            status,
+            count: statusCounts.get(status) ?? 0,
+          })),
+          byPaymentStatus: reportPaymentStatuses.map((paymentStatus) => ({
+            paymentStatus,
+            count: paymentCounts.get(paymentStatus) ?? 0,
+          })),
+        };
       },
     }),
   ] as const;

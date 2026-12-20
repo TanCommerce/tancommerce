@@ -22,9 +22,20 @@ const orderStatuses = [
   "refunded",
   "partially_refunded",
 ] as const;
+const paymentStatuses = [
+  "unpaid",
+  "authorized",
+  "paid",
+  "no_payment_required",
+  "failed",
+  "refunded",
+  "partially_refunded",
+] as const;
 const searchSchema = z.object({
   status: z.enum(orderStatuses).optional(),
   q: z.string().max(100).optional(),
+  reportStartDate: z.iso.date().optional(),
+  reportEndDate: z.iso.date().optional(),
   cursor: z.string().min(1).max(1024).optional(),
   notesCursor: z
     .string()
@@ -40,15 +51,7 @@ const orderSummary = z.object({
   orderId: z.string(),
   orderNumber: z.string(),
   status: z.enum(orderStatuses),
-  paymentStatus: z.enum([
-    "unpaid",
-    "authorized",
-    "paid",
-    "no_payment_required",
-    "failed",
-    "refunded",
-    "partially_refunded",
-  ]),
+  paymentStatus: z.enum(paymentStatuses),
   fulfillmentStatus: z.enum(["ready", "exception"]),
   amount: z.int().nonnegative(),
   currency: z.string().regex(/^[A-Z]{3}$/),
@@ -66,6 +69,16 @@ const orderDetail = orderSummary.extend({
   ),
 });
 const orderPage = z.object({ items: z.array(orderSummary), nextCursor: z.string().nullable() });
+const orderStatusReport = z.object({
+  startDate: z.iso.date(),
+  endDate: z.iso.date(),
+  timeZone: z.string(),
+  orderCount: z.int().nonnegative(),
+  byStatus: z.array(z.object({ status: z.enum(orderStatuses), count: z.int().nonnegative() })),
+  byPaymentStatus: z.array(
+    z.object({ paymentStatus: z.enum(paymentStatuses), count: z.int().nonnegative() }),
+  ),
+});
 const fulfillmentResult = z.object({ status: z.enum(["fulfilled", "already_fulfilled"]) });
 const orderNote = z.object({
   noteId: z.string().regex(/^[a-f0-9]{64}$/),
@@ -94,6 +107,31 @@ const addCustomerOrderNoteResult = z.object({
   status: z.enum(["queued", "already_queued"]),
   note: customerOrderNote,
 });
+
+async function loadOrderStatusReport(request: Request, startDate?: string, endDate?: string) {
+  if (!startDate && !endDate) {
+    return { report: null, reportUnavailable: false };
+  }
+  if (!startDate || !endDate) {
+    return { report: null, reportUnavailable: true };
+  }
+  try {
+    const response = await cmsCheckoutRequest(request, "tancommerceGetOrderStatusReport", {
+      startDate,
+      endDate,
+    });
+    if (!response.ok) {
+      return { report: null, reportUnavailable: true };
+    }
+    const body: unknown = await response.json();
+    const parsed = z.object({ result: orderStatusReport }).safeParse(body);
+    return parsed.success
+      ? { report: parsed.data.result, reportUnavailable: false }
+      : { report: null, reportUnavailable: true };
+  } catch {
+    return { report: null, reportUnavailable: true };
+  }
+}
 
 async function completeAdminOrder(orderId: string) {
   const response = await fetch("/api/cms/v1/ops/tancommerceMarkAdminOrderFulfilled", {
@@ -140,6 +178,11 @@ async function addAdminCustomerOrderNote(orderId: string, requestId: string, not
 const load = createServerFn({ method: "GET" })
   .validator(searchSchema)
   .handler(async ({ data }) => {
+    const reporting = await loadOrderStatusReport(
+      getRequest(),
+      data.reportStartDate,
+      data.reportEndDate,
+    );
     const listResponse = await cmsCheckoutRequest(getRequest(), "tancommerceListAdminOrders", {
       status: data.status,
       search: data.q?.trim() || undefined,
@@ -163,6 +206,7 @@ const load = createServerFn({ method: "GET" })
         notesUnavailable: false,
         customerNotes: null,
         customerNotesUnavailable: false,
+        ...reporting,
       };
     }
     const detailResponse = await cmsCheckoutRequest(getRequest(), "tancommerceGetAdminOrder", {
@@ -177,6 +221,7 @@ const load = createServerFn({ method: "GET" })
         notesUnavailable: false,
         customerNotes: null,
         customerNotesUnavailable: false,
+        ...reporting,
       };
     }
     const detailBody: unknown = await detailResponse.json();
@@ -190,6 +235,7 @@ const load = createServerFn({ method: "GET" })
         notesUnavailable: false,
         customerNotes: null,
         customerNotesUnavailable: false,
+        ...reporting,
       };
     }
     const notesResponse = await cmsCheckoutRequest(getRequest(), "tancommerceListAdminOrderNotes", {
@@ -220,6 +266,7 @@ const load = createServerFn({ method: "GET" })
       notesUnavailable: !parsedNotes.success,
       customerNotes: parsedCustomerNotes.success ? parsedCustomerNotes.data.result : null,
       customerNotesUnavailable: !parsedCustomerNotes.success,
+      ...reporting,
     };
   });
 
@@ -336,6 +383,12 @@ function AdminOrders() {
     if (search.q) {
       params.set("q", search.q);
     }
+    if (search.reportStartDate) {
+      params.set("reportStartDate", search.reportStartDate);
+    }
+    if (search.reportEndDate) {
+      params.set("reportEndDate", search.reportEndDate);
+    }
     params.set("orderId", item.orderId);
     return "?" + params.toString();
   };
@@ -346,6 +399,12 @@ function AdminOrders() {
     }
     if (search.q) {
       params.set("q", search.q);
+    }
+    if (search.reportStartDate) {
+      params.set("reportStartDate", search.reportStartDate);
+    }
+    if (search.reportEndDate) {
+      params.set("reportEndDate", search.reportEndDate);
     }
     return "?" + params.toString();
   };
@@ -360,6 +419,12 @@ function AdminOrders() {
       ) : (
         <>
           <form method="get" aria-label="Filter orders">
+            {search.reportStartDate && (
+              <input type="hidden" name="reportStartDate" value={search.reportStartDate} />
+            )}
+            {search.reportEndDate && (
+              <input type="hidden" name="reportEndDate" value={search.reportEndDate} />
+            )}
             <label>
               Search orders
               <input name="q" type="search" maxLength={100} defaultValue={search.q ?? ""} />
@@ -377,6 +442,60 @@ function AdminOrders() {
             </label>
             <button type="submit">Filter orders</button>
           </form>
+          <section aria-labelledby="order-status-report-title">
+            <h2 id="order-status-report-title">Order status report</h2>
+            <p>
+              Counts use the store time zone and current order and payment statuses. Legacy orders
+              without a trusted placement time are unavailable for date reports.
+            </p>
+            <form method="get" aria-label="Order status report">
+              {search.status && <input type="hidden" name="status" value={search.status} />}
+              {search.q && <input type="hidden" name="q" value={search.q} />}
+              <label>
+                Start date
+                <input
+                  name="reportStartDate"
+                  type="date"
+                  required
+                  defaultValue={search.reportStartDate ?? ""}
+                />
+              </label>
+              <label>
+                End date
+                <input
+                  name="reportEndDate"
+                  type="date"
+                  required
+                  defaultValue={search.reportEndDate ?? ""}
+                />
+              </label>
+              <button type="submit">Run report</button>
+            </form>
+            {result.reportUnavailable ? (
+              <p role="status">The order status report is unavailable for these dates.</p>
+            ) : result.report ? (
+              <div aria-label="Order status report results">
+                <p>
+                  {result.report.orderCount} orders from {result.report.startDate} through{" "}
+                  {result.report.endDate} ({result.report.timeZone})
+                </p>
+                <ul aria-label="Orders by status">
+                  {result.report.byStatus.map(({ status, count }) => (
+                    <li key={status}>
+                      {status}: {count}
+                    </li>
+                  ))}
+                </ul>
+                <ul aria-label="Orders by payment status">
+                  {result.report.byPaymentStatus.map(({ paymentStatus, count }) => (
+                    <li key={paymentStatus}>
+                      {paymentStatus}: {count}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </section>
           {result.page.items.length ? (
             <AdminDataTable
               caption="Authorized store orders"
@@ -413,6 +532,8 @@ function AdminOrders() {
                 new URLSearchParams({
                   ...(search.status ? { status: search.status } : null),
                   ...(search.q ? { q: search.q } : null),
+                  ...(search.reportStartDate ? { reportStartDate: search.reportStartDate } : null),
+                  ...(search.reportEndDate ? { reportEndDate: search.reportEndDate } : null),
                   cursor: result.page.nextCursor,
                 })
               }
@@ -471,6 +592,10 @@ function AdminOrders() {
                       new URLSearchParams({
                         ...(search.status ? { status: search.status } : null),
                         ...(search.q ? { q: search.q } : null),
+                        ...(search.reportStartDate
+                          ? { reportStartDate: search.reportStartDate }
+                          : null),
+                        ...(search.reportEndDate ? { reportEndDate: search.reportEndDate } : null),
                         ...(search.orderId ? { orderId: search.orderId } : null),
                         notesCursor: result.notes.nextCursor,
                       })
@@ -509,6 +634,12 @@ function AdminOrders() {
                         new URLSearchParams({
                           ...(search.status ? { status: search.status } : null),
                           ...(search.q ? { q: search.q } : null),
+                          ...(search.reportStartDate
+                            ? { reportStartDate: search.reportStartDate }
+                            : null),
+                          ...(search.reportEndDate
+                            ? { reportEndDate: search.reportEndDate }
+                            : null),
                           ...(search.orderId ? { orderId: search.orderId } : null),
                           customerNotesCursor: result.customerNotes.nextCursor,
                         })

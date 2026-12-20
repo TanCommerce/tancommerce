@@ -10,6 +10,7 @@ import { loadCatalogSelection } from "../src/cart-store.ts";
 import { readCatalogProduct } from "../src/catalog.ts";
 import { getCheckoutQuote } from "../src/checkout-quote.ts";
 import { setCartItem } from "../src/cart-store.ts";
+import { storeCalendarDateRange } from "../src/sale-pricing.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 
 let dataDir: string | undefined;
@@ -58,6 +59,43 @@ async function addVariant(
       : null),
   });
 }
+
+it("maps inclusive store calendar dates to UTC instants across daylight-saving transitions", () => {
+  expect(
+    storeCalendarDateRange({
+      startDate: "2026-03-08",
+      endDate: "2026-03-08",
+      timeZone: "America/New_York",
+    }),
+  ).toEqual({
+    startInclusive: "2026-03-08T05:00:00.000Z",
+    endExclusive: "2026-03-09T04:00:00.000Z",
+  });
+  expect(
+    storeCalendarDateRange({
+      startDate: "2026-11-01",
+      endDate: "2026-11-01",
+      timeZone: "America/New_York",
+    }),
+  ).toEqual({
+    startInclusive: "2026-11-01T04:00:00.000Z",
+    endExclusive: "2026-11-02T05:00:00.000Z",
+  });
+  expect(
+    storeCalendarDateRange({
+      startDate: "2026-02-30",
+      endDate: "2026-03-01",
+      timeZone: "UTC",
+    }),
+  ).toBeNull();
+  expect(
+    storeCalendarDateRange({
+      startDate: "2026-03-02",
+      endDate: "2026-03-01",
+      timeZone: "UTC",
+    }),
+  ).toBeNull();
+});
 
 it("shows the active sale price in the public catalog and server-priced cart selection", async () => {
   await setup();

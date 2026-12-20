@@ -261,6 +261,7 @@ it("creates one unpaid bank-transfer order from the confirmed server quote", asy
     id: checkout.id,
   });
   expect(order?.doc).toMatchObject({
+    placedAt: expect.any(String),
     amount: 2500,
     currency: "USD",
     status: "on-hold",
