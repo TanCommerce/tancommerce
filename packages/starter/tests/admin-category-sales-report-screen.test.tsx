@@ -72,6 +72,13 @@ it("shows category totals, parent rollup behavior, category filter links, and so
         nextCursor: null,
       },
     },
+    categoryPicker: {
+      items: [{ id: "category-ceramics", name: "Ceramics" }],
+      selected: [{ id: "category-home", name: "Home" }],
+      missingSelectedIds: [],
+      nextCursor: "50",
+    },
+    categoryPickerUnavailable: false,
     report: {
       startDate: "2026-12-20",
       endDate: "2026-12-20",
@@ -126,6 +133,17 @@ it("shows category totals, parent rollup behavior, category filter links, and so
   );
 
   expect(screen.getByRole("heading", { name: "Category sales report" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Compare categories" })).toBeTruthy();
+  expect(screen.getByRole("searchbox", { name: "Category name" })).toBeTruthy();
+  expect(screen.getByRole("checkbox", { name: "Home" })).toHaveProperty("checked", true);
+  expect(screen.getByRole("checkbox", { name: "Ceramics" })).toHaveProperty("checked", false);
+  const pickerForm = screen
+    .getByRole("button", { name: "Apply category comparison" })
+    .closest("form");
+  if (!pickerForm) {
+    throw new Error("Category comparison picker form was not rendered");
+  }
+  expect(new FormData(pickerForm).getAll("compareIds")).toEqual(["category-home"]);
   expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Compare with" }).value).toBe(
     "previous_year",
   );
@@ -178,6 +196,15 @@ it("shows category totals, parent rollup behavior, category filter links, and so
   );
   expect(nextPageUrl.searchParams.get("cursor")).toBe("1");
   expect(JSON.parse(nextPageUrl.searchParams.get("compareIds") ?? "[]")).toEqual(["category-home"]);
+  const pickerPageUrl = new URL(
+    screen.getByRole("link", { name: "More matching categories" }).getAttribute("href") ?? "",
+    "https://store.example.test",
+  );
+  expect(pickerPageUrl.searchParams.get("categoryPickerCursor")).toBe("50");
+  expect(pickerPageUrl.searchParams.has("categorySearch")).toBe(false);
+  expect(JSON.parse(pickerPageUrl.searchParams.get("compareIds") ?? "[]")).toEqual([
+    "category-home",
+  ]);
 });
 
 it("shows a safe unavailable state when the staff category report fails", async () => {

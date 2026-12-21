@@ -87,6 +87,10 @@ function verifyTypedCalls(client: CmsClient) {
   const customerOrderNotes = client.call("tancommerceListAdminCustomerOrderNotes", {
     orderId: "order",
   });
+  const comparisonCategories = client.call("tancommerceSearchCategorySalesReportCategories", {
+    search: "home",
+    selectedCategoryIds: ["home"],
+  });
   const addCustomerOrderNote = client.call("tancommerceAddAdminCustomerOrderNote", {
     orderId: "order",
     requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -121,6 +125,7 @@ function verifyTypedCalls(client: CmsClient) {
   expectTypeOf(orderNotes).resolves.toHaveProperty("items");
   expectTypeOf(addOrderNote).resolves.toHaveProperty("status");
   expectTypeOf(customerOrderNotes).resolves.toHaveProperty("items");
+  expectTypeOf(comparisonCategories).resolves.toHaveProperty("missingSelectedIds");
   expectTypeOf(addCustomerOrderNote).resolves.toHaveProperty("status");
   // @ts-expect-error Checkout confirmation does not accept a shopper-supplied total.
   void client.call("tancommerceConfirmCheckout", {
@@ -229,6 +234,7 @@ it("exposes compile-time checkout contracts through the CMS client registration"
     | "tancommerceSaveOfflinePaymentSettings"
     | "tancommerceGetProductSalesReport"
     | "tancommerceGetCategorySalesReport"
+    | "tancommerceSearchCategorySalesReportCategories"
     | "tancommerceGetCouponSalesReport"
     | "tancommerceGetCustomerOrdersReport"
     | "tancommerceExportProductSalesReportCsv"

@@ -46,7 +46,7 @@ The starter owns the report presentation and composition of two authorized repor
 ## Known limitations
 
 - Without explicit selection, comparison is limited to category IDs on the current page. It does not compare every matching category across every page.
-- The report does not provide WooCommerce metric cards, percentage-change indicators, chart series, interval or chart-type controls, a category picker, saved column preferences, CSV export, page-size selection, or arbitrary page navigation.
+- The report does not provide WooCommerce metric cards, percentage-change indicators, chart series, interval or chart-type controls, saved column preferences, CSV export, page-size selection, or arbitrary page navigation. The category-name comparison picker is covered separately in [M13 category comparison picker evidence](m13-category-comparison-picker.md).
 - Product/category names and assignments are read from the current catalog. The report does not reconstruct historical category names, membership, or hierarchy.
 - Core's existing report semantics for date basis, order status, refund allocation, and host-provided order discovery remain in force and differ from some WooCommerce Analytics behavior. This increment does not change or close those gaps.
 - No capacity, latency, external-host, package-release, or production-readiness claim is made.
