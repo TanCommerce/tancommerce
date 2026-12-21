@@ -11,17 +11,56 @@ import { privateHeaders } from "../checkout-client.ts";
 import "../admin-commerce.css";
 
 const reportSortFields = ["category", "products", "itemsSold", "netSales", "orders"] as const;
-const searchSchema = z.object({
-  startDate: z.iso.date().optional(),
-  endDate: z.iso.date().optional(),
-  q: z.string().trim().max(100).optional(),
-  categoryId: z.string().min(1).max(256).optional(),
-  cursor: z
-    .string()
-    .regex(/^(0|[1-9]\d{0,14})$/)
-    .optional(),
-  sortBy: z.enum(reportSortFields).optional(),
-  direction: z.enum(["asc", "desc"]).optional(),
+const categoryComparisonLimit = 20;
+const categoryComparisonIdsSchema = z
+  .array(z.string().trim().min(1).max(256))
+  .min(1)
+  .max(categoryComparisonLimit)
+  .refine((ids) => new Set(ids).size === ids.length);
+
+function parseCategoryComparisonIds(value?: string) {
+  if (!value) {
+    return [];
+  }
+  try {
+    const result = categoryComparisonIdsSchema.safeParse(JSON.parse(value));
+    return result.success ? result.data : [];
+  } catch {
+    return [];
+  }
+}
+
+const searchSchema = z
+  .object({
+    startDate: z.iso.date().optional(),
+    endDate: z.iso.date().optional(),
+    q: z.string().trim().max(100).optional(),
+    categoryId: z.string().min(1).max(256).optional(),
+    compareIds: z.string().max(32_000).optional(),
+    cursor: z
+      .string()
+      .regex(/^(0|[1-9]\d{0,14})$/)
+      .optional(),
+    sortBy: z.enum(reportSortFields).optional(),
+    direction: z.enum(["asc", "desc"]).optional(),
+  })
+  .superRefine(({ compareIds }, context) => {
+    if (compareIds && parseCategoryComparisonIds(compareIds).length === 0) {
+      context.addIssue({
+        code: "custom",
+        message: `Choose up to ${categoryComparisonLimit} distinct categories for comparison.`,
+        path: ["compareIds"],
+      });
+    }
+  });
+const categorySalesReportItemSchema = z.object({
+  categoryId: z.string().min(1),
+  categoryName: z.string().min(1),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  products: z.int().nonnegative(),
+  itemsSold: z.int().nonnegative(),
+  netSales: z.int().nonnegative(),
+  orders: z.int().nonnegative(),
 });
 const categorySalesReportSchema = z.object({
   startDate: z.iso.date(),
@@ -40,17 +79,8 @@ const categorySalesReportSchema = z.object({
       orders: z.int().nonnegative(),
     }),
   ),
-  items: z.array(
-    z.object({
-      categoryId: z.string().min(1),
-      categoryName: z.string().min(1),
-      currency: z.string().regex(/^[A-Z]{3}$/),
-      products: z.int().nonnegative(),
-      itemsSold: z.int().nonnegative(),
-      netSales: z.int().nonnegative(),
-      orders: z.int().nonnegative(),
-    }),
-  ),
+  items: z.array(categorySalesReportItemSchema),
+  comparisonItems: z.array(categorySalesReportItemSchema),
   nextCursor: z.string().nullable(),
 });
 type CategorySalesReport = z.infer<typeof categorySalesReportSchema>;
@@ -64,6 +94,7 @@ async function loadCategorySalesReport(
     endDate?: string;
     q?: string;
     categoryId?: string;
+    compareIds?: string;
     cursor?: string;
     sortBy: SortBy;
     direction?: Direction;
@@ -81,6 +112,9 @@ async function loadCategorySalesReport(
       endDate: input.endDate,
       ...(input.q ? { search: input.q } : null),
       ...(input.categoryId ? { categoryId: input.categoryId } : null),
+      ...(input.compareIds
+        ? { comparisonCategoryIds: parseCategoryComparisonIds(input.compareIds) }
+        : null),
       ...(input.cursor ? { cursor: input.cursor } : null),
       sortBy: input.sortBy,
       ...(input.direction ? { direction: input.direction } : null),
@@ -113,6 +147,8 @@ function reportHref(input: {
   endDate?: string;
   q?: string;
   categoryId?: string;
+  cursor?: string;
+  comparisonCategoryIds?: ReadonlyArray<string>;
   sortBy: SortBy;
   direction: Direction;
 }) {
@@ -128,6 +164,12 @@ function reportHref(input: {
   }
   if (input.categoryId) {
     params.set("categoryId", input.categoryId);
+  }
+  if (input.cursor) {
+    params.set("cursor", input.cursor);
+  }
+  if (input.comparisonCategoryIds?.length) {
+    params.set("compareIds", JSON.stringify(input.comparisonCategoryIds));
   }
   return `/admin/category-sales-report?${params}`;
 }
@@ -153,6 +195,7 @@ function CategorySalesReportScreen() {
     hasPermission(session, "content.read");
   const report: CategorySalesReport | null = result.report;
   const query = search.q?.trim() || undefined;
+  const comparisonCategoryIds = parseCategoryComparisonIds(search.compareIds);
   const sortBy = search.sortBy ?? "itemsSold";
   const content = (
     <main className="cms-commerce-admin">
@@ -184,6 +227,9 @@ function CategorySalesReportScreen() {
         {search.categoryId ? (
           <input type="hidden" name="categoryId" value={search.categoryId} />
         ) : null}
+        {comparisonCategoryIds.length ? (
+          <input type="hidden" name="compareIds" value={JSON.stringify(comparisonCategoryIds)} />
+        ) : null}
         <button type="submit">Run category sales report</button>
       </form>
       {result.reportUnavailable ? (
@@ -211,6 +257,7 @@ function CategorySalesReportScreen() {
                   startDate: report.startDate,
                   endDate: report.endDate,
                   q: query,
+                  comparisonCategoryIds,
                   sortBy,
                   direction: search.direction ?? (sortBy === "category" ? "asc" : "desc"),
                 })}
@@ -218,6 +265,52 @@ function CategorySalesReportScreen() {
                 Show all matching categories
               </a>
             </p>
+          ) : null}
+          {comparisonCategoryIds.length ? (
+            <section aria-labelledby="category-sales-comparison-heading">
+              <h2 id="category-sales-comparison-heading">Selected category comparison</h2>
+              <p>
+                Comparing {comparisonCategoryIds.length} selected categor
+                {comparisonCategoryIds.length === 1 ? "y" : "ies"}. Select up to{" "}
+                {categoryComparisonLimit} categories. Categories without sales in this date range
+                have no comparison row.
+              </p>
+              {report.comparisonItems.length > 0 ? (
+                <AdminDataTable
+                  caption="Selected category comparison by currency"
+                  rows={report.comparisonItems}
+                  getRowId={(row) => `${row.categoryId}:${row.currency}`}
+                  columns={[
+                    { id: "category", label: "Category", render: (row) => row.categoryName },
+                    { id: "currency", label: "Currency", render: (row) => row.currency },
+                    { id: "products", label: "Products", render: (row) => row.products },
+                    { id: "itemsSold", label: "Units sold", render: (row) => row.itemsSold },
+                    {
+                      id: "netSales",
+                      label: "Net sales",
+                      render: (row) =>
+                        formatMoney({ amount: row.netSales, currency: row.currency }),
+                    },
+                    { id: "orders", label: "Orders", render: (row) => row.orders },
+                  ]}
+                />
+              ) : (
+                <p role="status">No selected categories have sales in this date range.</p>
+              )}
+              <a
+                href={reportHref({
+                  startDate: report.startDate,
+                  endDate: report.endDate,
+                  q: query,
+                  categoryId: search.categoryId,
+                  cursor: search.cursor,
+                  sortBy,
+                  direction: search.direction ?? (sortBy === "category" ? "asc" : "desc"),
+                })}
+              >
+                Clear category comparison
+              </a>
+            </section>
           ) : null}
           <h2>Whole-store sales totals by currency</h2>
           <p>
@@ -258,6 +351,7 @@ function CategorySalesReportScreen() {
                     endDate: report.endDate,
                     q: query,
                     categoryId: search.categoryId,
+                    comparisonCategoryIds,
                     sortBy: field,
                     direction,
                   })}
@@ -277,18 +371,46 @@ function CategorySalesReportScreen() {
                 id: "category",
                 label: "Category",
                 render: (row) => (
-                  <a
-                    href={reportHref({
-                      startDate: report.startDate,
-                      endDate: report.endDate,
-                      q: query,
-                      categoryId: row.categoryId,
-                      sortBy,
-                      direction: search.direction ?? (sortBy === "category" ? "asc" : "desc"),
-                    })}
-                  >
-                    {row.categoryName}
-                  </a>
+                  <>
+                    <a
+                      href={reportHref({
+                        startDate: report.startDate,
+                        endDate: report.endDate,
+                        q: query,
+                        categoryId: row.categoryId,
+                        comparisonCategoryIds,
+                        sortBy,
+                        direction: search.direction ?? (sortBy === "category" ? "asc" : "desc"),
+                      })}
+                    >
+                      {row.categoryName}
+                    </a>{" "}
+                    {comparisonCategoryIds.includes(row.categoryId) ||
+                    comparisonCategoryIds.length < categoryComparisonLimit ? (
+                      <a
+                        href={reportHref({
+                          startDate: report.startDate,
+                          endDate: report.endDate,
+                          q: query,
+                          categoryId: search.categoryId,
+                          cursor: search.cursor,
+                          sortBy,
+                          direction: search.direction ?? (sortBy === "category" ? "asc" : "desc"),
+                          comparisonCategoryIds: comparisonCategoryIds.includes(row.categoryId)
+                            ? comparisonCategoryIds.filter(
+                                (categoryId) => categoryId !== row.categoryId,
+                              )
+                            : [...comparisonCategoryIds, row.categoryId],
+                        })}
+                      >
+                        {comparisonCategoryIds.includes(row.categoryId)
+                          ? `Remove ${row.categoryName} from comparison`
+                          : `Add ${row.categoryName} to comparison`}
+                      </a>
+                    ) : (
+                      <span>Comparison limit reached</span>
+                    )}
+                  </>
                 ),
               },
               { id: "currency", label: "Currency", render: (row) => row.currency },
@@ -315,6 +437,9 @@ function CategorySalesReportScreen() {
                 ...(search.direction ? { direction: search.direction } : null),
                 ...(query ? { q: query } : null),
                 ...(search.categoryId ? { categoryId: search.categoryId } : null),
+                ...(comparisonCategoryIds.length
+                  ? { compareIds: JSON.stringify(comparisonCategoryIds) }
+                  : null),
               })}`}
             >
               Next page
@@ -323,9 +448,8 @@ function CategorySalesReportScreen() {
           <p>
             This bounded report attributes refunded units and net amounts to original order
             placement dates when the saved refund ledger includes item allocations. It does not
-            provide date-paid filtering, refund-date adjustments, category comparison charts, CSV
-            exports, or historical catalog snapshots for categories that have since been deleted or
-            changed.
+            provide date-paid filtering, refund-date adjustments, comparison charts, CSV exports, or
+            historical catalog snapshots for categories that have since been deleted or changed.
           </p>
         </>
       ) : (

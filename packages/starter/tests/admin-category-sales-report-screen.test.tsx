@@ -31,6 +31,9 @@ it("shows category totals, parent rollup behavior, category filter links, and so
     startDate: "2026-12-20",
     endDate: "2026-12-20",
     q: "Ceramics",
+    categoryId: "category-ceramics",
+    cursor: "7",
+    compareIds: JSON.stringify(["category-home"]),
     sortBy: "netSales",
   });
   vi.spyOn(Route, "useLoaderData").mockReturnValue({
@@ -49,6 +52,17 @@ it("shows category totals, parent rollup behavior, category filter links, and so
         {
           categoryId: "category-ceramics",
           categoryName: "Ceramics",
+          currency: "USD",
+          products: 1,
+          itemsSold: 2,
+          netSales: 4500,
+          orders: 1,
+        },
+      ],
+      comparisonItems: [
+        {
+          categoryId: "category-home",
+          categoryName: "Home",
           currency: "USD",
           products: 1,
           itemsSold: 2,
@@ -85,10 +99,33 @@ it("shows category totals, parent rollup behavior, category filter links, and so
   expect(screen.getByRole("link", { name: "Sort by Products" }).getAttribute("href")).toContain(
     "sortBy=products",
   );
-  expect(screen.getByText(/Category rows can sum above these totals/)).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Next page" }).getAttribute("href")).toContain(
-    "cursor=1",
+  expect(
+    screen.getByRole("table", { name: "Selected category comparison by currency" }),
+  ).toBeTruthy();
+  const addCeramics = screen.getByRole("link", { name: "Add Ceramics to comparison" });
+  const addUrl = new URL(addCeramics.getAttribute("href") ?? "", "https://store.example.test");
+  expect(JSON.parse(addUrl.searchParams.get("compareIds") ?? "[]")).toEqual([
+    "category-home",
+    "category-ceramics",
+  ]);
+  expect(addUrl.searchParams.get("q")).toBe("Ceramics");
+  expect(addUrl.searchParams.get("categoryId")).toBe("category-ceramics");
+  expect(addUrl.searchParams.get("cursor")).toBe("7");
+  expect(addUrl.searchParams.get("sortBy")).toBe("netSales");
+  const clearUrl = new URL(
+    screen.getByRole("link", { name: "Clear category comparison" }).getAttribute("href") ?? "",
+    "https://store.example.test",
   );
+  expect(clearUrl.searchParams.has("compareIds")).toBe(false);
+  expect(clearUrl.searchParams.get("categoryId")).toBe("category-ceramics");
+  expect(clearUrl.searchParams.get("cursor")).toBe("7");
+  expect(screen.getByText(/Category rows can sum above these totals/)).toBeTruthy();
+  const nextPageUrl = new URL(
+    screen.getByRole("link", { name: "Next page" }).getAttribute("href") ?? "",
+    "https://store.example.test",
+  );
+  expect(nextPageUrl.searchParams.get("cursor")).toBe("1");
+  expect(JSON.parse(nextPageUrl.searchParams.get("compareIds") ?? "[]")).toEqual(["category-home"]);
 });
 
 it("shows a safe unavailable state when the staff category report fails", async () => {

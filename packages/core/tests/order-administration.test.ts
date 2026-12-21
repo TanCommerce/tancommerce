@@ -2346,6 +2346,66 @@ it("reports category sales with parent rollups and currency-separated totals", a
     ],
   });
   expect(JSON.stringify(result)).not.toContain("category-sales-order");
+  const comparison = await operation?.run(
+    {
+      startDate: today,
+      endDate: today,
+      comparisonCategoryIds: ["category-home", "category-ceramics"],
+      sortBy: "category",
+      direction: "asc",
+    },
+    staffContext(),
+  );
+  expect(comparison).toMatchObject({
+    totalsByCurrency: [
+      { currency: "EUR", itemsSold: 2, netSales: 1800, orders: 1 },
+      { currency: "USD", itemsSold: 2, netSales: 4500, orders: 1 },
+    ],
+    comparisonItems: [
+      { categoryId: "category-ceramics", categoryName: "Ceramics", currency: "EUR" },
+      { categoryId: "category-ceramics", categoryName: "Ceramics", currency: "USD" },
+      { categoryId: "category-home", categoryName: "Home", currency: "EUR" },
+      { categoryId: "category-home", categoryName: "Home", currency: "USD" },
+    ],
+  });
+  expect(comparison?.items).toHaveLength(4);
+  const maximumComparison = await operation?.run(
+    {
+      startDate: today,
+      endDate: today,
+      comparisonCategoryIds: [
+        "category-home",
+        ...Array.from({ length: 19 }, (_, index) => `unused-category-${index}`),
+      ],
+    },
+    staffContext(),
+  );
+  expect(maximumComparison).toMatchObject({
+    comparisonItems: [
+      { categoryId: "category-home", categoryName: "Home", currency: "USD" },
+      { categoryId: "category-home", categoryName: "Home", currency: "EUR" },
+    ],
+  });
+  await expect(
+    operation?.run(
+      {
+        startDate: today,
+        endDate: today,
+        comparisonCategoryIds: ["category-home", "category-home"],
+      },
+      staffContext(),
+    ),
+  ).rejects.toThrow("Category comparison IDs must be unique");
+  await expect(
+    operation?.run(
+      {
+        startDate: today,
+        endDate: today,
+        comparisonCategoryIds: Array.from({ length: 21 }, (_, index) => `category-${index}`),
+      },
+      staffContext(),
+    ),
+  ).rejects.toThrow();
   const filtered = await operation?.run(
     {
       startDate: today,
@@ -2367,7 +2427,7 @@ it("reports category sales with parent rollups and currency-separated totals", a
     ],
     nextCursor: "1",
   });
-  expect(listAuthorizedOrders).toHaveBeenCalledTimes(2);
+  expect(listAuthorizedOrders).toHaveBeenCalledTimes(4);
 });
 
 it("fails closed when a sold variant is missing from the current catalog", async () => {
