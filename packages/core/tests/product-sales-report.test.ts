@@ -1,5 +1,49 @@
 import { expect, it } from "vite-plus/test";
-import { buildProductSalesReport } from "../src/product-sales-report.ts";
+import {
+  buildProductSalesDailyTotals,
+  buildProductSalesReport,
+} from "../src/product-sales-report.ts";
+
+it("returns currency-separated daily totals using the store time zone", () => {
+  const dailyTotals = buildProductSalesDailyTotals({
+    startDate: "2026-12-20",
+    endDate: "2026-12-21",
+    timeZone: "America/Los_Angeles",
+    orders: [
+      {
+        orderId: "order-dec-20",
+        placedAt: "2026-12-21T01:00:00.000Z",
+        status: "processing",
+        paymentStatus: "paid",
+        currency: "USD",
+        refundedAmount: 0,
+        items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2500 }],
+        pricingSnapshot: {
+          currency: "USD",
+          adjustments: { discount: 500 },
+          coupon: { discount: 500, lineDiscounts: [{ variantId: "mug-blue", amount: 500 }] },
+        },
+        refundLedger: { orderId: "order-dec-20", entries: [] },
+      },
+      {
+        orderId: "order-dec-21",
+        placedAt: "2026-12-21T12:00:00.000Z",
+        status: "paid",
+        paymentStatus: "paid",
+        currency: "EUR",
+        refundedAmount: 0,
+        items: [{ variantId: "teapot", quantity: 1, unitAmount: 1300 }],
+        pricingSnapshot: { currency: "EUR" },
+        refundLedger: { orderId: "order-dec-21", entries: [] },
+      },
+    ],
+  });
+
+  expect(dailyTotals).toEqual([
+    { date: "2026-12-20", currency: "USD", itemsSold: 2, netSales: 4500, orders: 1 },
+    { date: "2026-12-21", currency: "EUR", itemsSold: 1, netSales: 1300, orders: 1 },
+  ]);
+});
 
 it("groups category sales by currency, expands parent categories, and counts orders and products once", () => {
   const report = buildProductSalesReport({

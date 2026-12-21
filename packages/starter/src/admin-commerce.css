@@ -184,3 +184,111 @@
   color: var(--cms-admin-fg-strong);
   font-weight: 600;
 }
+
+.cms-commerce-chart-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  margin-block: 1rem;
+  border: 1px solid var(--cms-admin-border);
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  background: var(--cms-admin-surface);
+  color: var(--cms-admin-fg);
+}
+
+.cms-commerce-chart-options legend {
+  padding-inline: 0.25rem;
+  color: var(--cms-admin-fg-strong);
+  font-weight: 600;
+}
+
+.cms-commerce-admin input[type="radio"] {
+  width: 1rem;
+  min-height: 1rem;
+  padding: 0;
+  accent-color: var(--cms-admin-accent);
+}
+
+.cms-commerce-chart-currency {
+  display: inline-grid;
+  gap: 0.4rem;
+  margin-block: 0.5rem 1rem;
+  color: var(--cms-admin-fg-strong);
+}
+
+.cms-commerce-chart {
+  overflow-x: auto;
+  border: 1px solid var(--cms-admin-border);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  background: var(--cms-admin-surface);
+  color: var(--cms-admin-fg);
+}
+
+.cms-commerce-chart figcaption {
+  padding: 0.5rem;
+  color: var(--cms-admin-fg-strong);
+  font-weight: 600;
+}
+
+.cms-commerce-chart-svg {
+  display: block;
+  width: 100%;
+  min-width: 40rem;
+  height: auto;
+  overflow: visible;
+}
+
+.cms-commerce-chart-axis {
+  stroke: var(--cms-admin-border-strong);
+  stroke-width: 1;
+}
+
+.cms-commerce-chart-line {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.cms-commerce-chart-line--current,
+.cms-commerce-chart-bar--current {
+  stroke: var(--cms-admin-accent);
+  fill: var(--cms-admin-accent);
+}
+
+.cms-commerce-chart-line--comparison,
+.cms-commerce-chart-bar--comparison {
+  stroke: var(--cms-admin-fg-strong);
+  fill: var(--cms-admin-fg-strong);
+  stroke-dasharray: 7 4;
+  opacity: 0.75;
+}
+
+.cms-commerce-chart-date {
+  fill: var(--cms-admin-muted);
+  font-size: 10px;
+  text-anchor: middle;
+}
+
+.cms-commerce-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  padding-inline-start: 1.25rem;
+  color: var(--cms-admin-fg);
+}
+
+.cms-commerce-chart-legend--current {
+  color: var(--cms-admin-accent);
+}
+
+.cms-commerce-chart-legend--comparison {
+  color: var(--cms-admin-fg-strong);
+}
+
+.cms-commerce-chart-data {
+  max-width: 100%;
+  overflow-x: auto;
+}

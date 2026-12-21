@@ -64,6 +64,14 @@ export type ProductSalesReportOrder = {
   refundLedger: unknown;
 };
 
+export type ProductSalesDailyTotal = {
+  date: string;
+  currency: string;
+  itemsSold: number;
+  netSales: number;
+  orders: number;
+};
+
 type ProductSalesLine = {
   variantId: string;
   currency: string;
@@ -484,4 +492,47 @@ export function buildProductSalesReport(input: {
     items,
     ...(input.categoriesByVariant ? { categoryItems } : null),
   };
+}
+
+export function buildProductSalesDailyTotals(input: {
+  orders: ReadonlyArray<ProductSalesReportOrder>;
+  startDate: string;
+  endDate: string;
+  timeZone: string;
+}): Array<ProductSalesDailyTotal> {
+  if (input.startDate > input.endDate) {
+    throw new CmsError(
+      "The product report start date must be on or before its end date.",
+      "BAD_REQUEST",
+    );
+  }
+  const ordersByDate = new Map<string, Array<ProductSalesReportOrder>>();
+  for (const order of input.orders) {
+    if (!reportableOrder(order)) {
+      continue;
+    }
+    const date = localDate(order.placedAt, input.timeZone);
+    if (date < input.startDate || date > input.endDate) {
+      throw new CmsError("Authorized product report discovery is unavailable.", "INTERNAL");
+    }
+    const dailyOrders = ordersByDate.get(date) ?? [];
+    dailyOrders.push(order);
+    ordersByDate.set(date, dailyOrders);
+  }
+
+  const dailyTotals: Array<ProductSalesDailyTotal> = [];
+  for (const [date, orders] of [...ordersByDate.entries()].sort(([left], [right]) =>
+    left.localeCompare(right),
+  )) {
+    const report = buildProductSalesReport({
+      orders,
+      startDate: date,
+      endDate: date,
+      timeZone: input.timeZone,
+    });
+    for (const total of report.totalsByCurrency) {
+      dailyTotals.push({ date, ...total });
+    }
+  }
+  return dailyTotals;
 }
