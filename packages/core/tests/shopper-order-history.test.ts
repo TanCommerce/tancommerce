@@ -96,15 +96,68 @@ it("lists only the current shopper's orders with stable, private cursor pages", 
     input: { limit: 1 },
   });
   expect(firstResponse.status).toBe(200);
+  const firstBody: unknown = await firstResponse.json();
+  const firstJson = JSON.stringify(firstBody);
+  expect(firstJson).not.toContain("FOREIGN");
+  expect(firstJson).not.toContain("private-shopper");
+  expect(firstJson).not.toContain("pi_private");
+  expect(firstJson).not.toContain("provider_private");
+  expect(firstJson).not.toContain("acct_private");
+
   const first = z
     .object({
-      result: z.object({
-        items: z.array(z.object({ orderId: z.string(), orderNumber: z.string(), amount: z.int() })),
-        nextCursor: z.string().nullable(),
-      }),
+      result: z
+        .object({
+          items: z.array(
+            z
+              .object({
+                orderId: z.string(),
+                orderNumber: z.string(),
+                status: z.enum([
+                  "pending",
+                  "on-hold",
+                  "processing",
+                  "paid",
+                  "fulfilled",
+                  "cancelled",
+                  "refunded",
+                  "partially_refunded",
+                ]),
+                paymentStatus: z.enum([
+                  "unpaid",
+                  "authorized",
+                  "paid",
+                  "no_payment_required",
+                  "failed",
+                  "refunded",
+                  "partially_refunded",
+                ]),
+                fulfillmentStatus: z.enum(["ready", "exception"]),
+                amount: z.int(),
+                currency: z.string(),
+                itemCount: z.int(),
+              })
+              .strict(),
+          ),
+          nextCursor: z.string().nullable(),
+        })
+        .strict(),
     })
-    .parse(await firstResponse.json()).result;
+    .strict()
+    .parse(firstBody).result;
   expect(first.items).toHaveLength(1);
+  expect(first.items).toEqual([
+    {
+      orderId: firstOrderId,
+      orderNumber: "TC-OWNED-1",
+      status: "processing",
+      paymentStatus: "paid",
+      fulfillmentStatus: "ready",
+      amount: 2300,
+      currency: "USD",
+      itemCount: 1,
+    },
+  ]);
   expect(first.nextCursor).toBeTruthy();
 
   const secondResponse = await op("tancommerceListMyOrders", {
@@ -125,14 +178,6 @@ it("lists only the current shopper's orders with stable, private cursor pages", 
   expect(new Set([first.items[0]?.orderId, second.items[0]?.orderId])).toEqual(
     new Set([firstOrderId, secondOrderId]),
   );
-  expect(JSON.stringify(first)).not.toContain("FOREIGN");
-  expect(JSON.stringify(first)).not.toContain("private-shopper");
-  expect(JSON.stringify(first)).not.toContain("pi_private");
-  expect(JSON.stringify(first)).not.toContain("provider_private");
-  expect(JSON.stringify(first)).not.toContain("acct_private");
-  expect(JSON.stringify(first)).not.toContain("unitCostAmount");
-  expect(JSON.stringify(first)).not.toContain("999");
-
   const foreign = await op("tancommerceGetMyOrder", {
     token: owner,
     input: { orderId: foreignOrderId },
