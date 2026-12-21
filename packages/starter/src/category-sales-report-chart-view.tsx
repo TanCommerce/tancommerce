@@ -1,7 +1,14 @@
 import { useState } from "react";
 import { formatMoney } from "tancommerce/money";
-import { buildCategorySalesChartSeries } from "./category-sales-report-chart.ts";
-import type { CategorySalesChartMetric } from "./category-sales-report-chart.ts";
+import {
+  buildCategorySalesChartSeries,
+  getCategorySalesChartBucketCount,
+  getCategorySalesChartIntervals,
+} from "./category-sales-report-chart.ts";
+import type {
+  CategorySalesChartInterval,
+  CategorySalesChartMetric,
+} from "./category-sales-report-chart.ts";
 import type { CategorySalesReport } from "./category-sales-report-loader.ts";
 
 const chartMetrics: ReadonlyArray<{ id: CategorySalesChartMetric; label: string }> = [
@@ -10,22 +17,20 @@ const chartMetrics: ReadonlyArray<{ id: CategorySalesChartMetric; label: string 
   { id: "orders", label: "Orders" },
 ];
 
-const maxDailyChartDays = 366;
+const maxChartBuckets = 366;
+const intervalLabels: Record<CategorySalesChartInterval, string> = {
+  day: "Day",
+  week: "Week",
+  month: "Month",
+  quarter: "Quarter",
+  year: "Year",
+};
 
 function formatValue(value: number, metric: CategorySalesChartMetric, currency?: string) {
   if (metric === "netSales" && currency) {
     return formatMoney({ amount: value, currency });
   }
   return new Intl.NumberFormat().format(value);
-}
-
-function dateCount(startDate: string, endDate: string) {
-  const start = Date.parse(`${startDate}T00:00:00.000Z`);
-  const end = Date.parse(`${endDate}T00:00:00.000Z`);
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
-    return 0;
-  }
-  return Math.floor((end - start) / (24 * 60 * 60 * 1000)) + 1;
 }
 
 export function CategorySalesReportChart({
@@ -36,6 +41,7 @@ export function CategorySalesReportChart({
   comparison?: CategorySalesReport;
 }) {
   const [metric, setMetric] = useState<CategorySalesChartMetric>("itemsSold");
+  const [interval, setInterval] = useState<CategorySalesChartInterval>("day");
   const [chartType, setChartType] = useState<"line" | "bar">("line");
   const [showCurrent, setShowCurrent] = useState(true);
   const [showComparison, setShowComparison] = useState(true);
@@ -48,9 +54,13 @@ export function CategorySalesReportChart({
   ].sort();
   const selectedCurrency =
     currency && currencies.includes(currency) ? currency : (currentCurrencies[0] ?? currencies[0]);
-  const tooManyDays = dateCount(current.startDate, current.endDate) > maxDailyChartDays;
+  const intervals = getCategorySalesChartIntervals(current.startDate, current.endDate);
+  const selectedInterval = intervals.includes(interval) ? interval : "day";
+  const tooManyBuckets =
+    getCategorySalesChartBucketCount(current.startDate, current.endDate, selectedInterval) >
+    maxChartBuckets;
   let chartData: ReturnType<typeof buildCategorySalesChartSeries> | null = null;
-  if (!tooManyDays) {
+  if (!tooManyBuckets) {
     try {
       chartData = buildCategorySalesChartSeries({
         current: { ...current, dailyTotalsByCurrency: currentDailyTotals },
@@ -58,6 +68,7 @@ export function CategorySalesReportChart({
           ? { comparison: { ...comparison, dailyTotalsByCurrency: comparisonDailyTotals } }
           : null),
         metric,
+        interval: selectedInterval,
         ...(metric === "netSales" && selectedCurrency ? { currency: selectedCurrency } : null),
       });
     } catch {
@@ -88,10 +99,28 @@ export function CategorySalesReportChart({
     <section aria-labelledby="category-sales-chart-heading">
       <h2 id="category-sales-chart-heading">Category sales trends</h2>
       <p>
-        Daily whole-store totals use order placement dates in {current.timeZone}. Counts combine
-        currencies. Net sales stay separate by currency. The displayed chart uses the current and
-        comparison periods by interval position.
+        Whole-store totals use order placement dates in {current.timeZone}. Counts combine
+        currencies. Net sales stay separate by currency. Weekly buckets start on Monday. The
+        displayed chart uses the current and comparison periods by interval position.
       </p>
+      <label className="cms-commerce-chart-interval">
+        Chart interval
+        <select
+          value={selectedInterval}
+          onChange={(event) => {
+            const nextInterval = intervals.find((value) => value === event.target.value);
+            if (nextInterval) {
+              setInterval(nextInterval);
+            }
+          }}
+        >
+          {intervals.map((value) => (
+            <option key={value} value={value}>
+              {intervalLabels[value]}
+            </option>
+          ))}
+        </select>
+      </label>
       <fieldset className="cms-commerce-chart-options">
         <legend>Chart metric</legend>
         {chartMetrics.map((option) => (
@@ -163,10 +192,10 @@ export function CategorySalesReportChart({
           </label>
         </fieldset>
       ) : null}
-      {tooManyDays ? (
+      {tooManyBuckets ? (
         <p role="status">
-          Daily charting supports up to {maxDailyChartDays} days. Shorten the date range to view
-          this chart.
+          Charting supports up to {maxChartBuckets} {selectedInterval} buckets. Shorten the date
+          range or choose a wider interval to view this chart.
         </p>
       ) : chartData === null ? (
         <p role="alert">Category sales chart data is unavailable or exceeds supported totals.</p>
@@ -177,10 +206,11 @@ export function CategorySalesReportChart({
           <figure className="cms-commerce-chart">
             <figcaption>
               {metricLabel}
-              {metric === "netSales" && selectedCurrency ? ` (${selectedCurrency})` : ""} by day
+              {metric === "netSales" && selectedCurrency ? ` (${selectedCurrency})` : ""} by{" "}
+              {selectedInterval}
             </figcaption>
             <svg
-              aria-label={`${metricLabel} by day from ${current.startDate} through ${current.endDate}`}
+              aria-label={`${metricLabel} by ${selectedInterval} from ${current.startDate} through ${current.endDate}`}
               className="cms-commerce-chart-svg"
               role="img"
               viewBox={`0 0 ${width} ${height}`}
@@ -227,15 +257,15 @@ export function CategorySalesReportChart({
                       );
                     }),
                   )}
-              {chartData.dates.map((date, index) =>
+              {chartData.labels.map((label, index) =>
                 index % xLabelStride === 0 || index === chartData.dates.length - 1 ? (
                   <text
                     className="cms-commerce-chart-date"
-                    key={date}
+                    key={chartData.dates[index]}
                     x={pointX(index)}
                     y={height - 12}
                   >
-                    {date}
+                    {label}
                   </text>
                 ) : null,
               )}
@@ -254,12 +284,12 @@ export function CategorySalesReportChart({
             <div className="cms-commerce-chart-data">
               <table>
                 <caption>
-                  Daily {metricLabel.toLocaleLowerCase()} values in store-local order placement
-                  dates
+                  {intervalLabels[selectedInterval]} {metricLabel.toLocaleLowerCase()} values
+                  grouped by store-local order placement dates
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">Date</th>
+                    <th scope="col">{intervalLabels[selectedInterval]}</th>
                     {visibleSeries.map((series) => (
                       <th key={series.id} scope="col">
                         {series.label}
@@ -270,7 +300,7 @@ export function CategorySalesReportChart({
                 <tbody>
                   {chartData.dates.map((date, index) => (
                     <tr key={date}>
-                      <th scope="row">{date}</th>
+                      <th scope="row">{chartData.labels[index]}</th>
                       {visibleSeries.map((series) => (
                         <td key={series.id}>
                           {formatValue(series.values[index] ?? 0, metric, series.currency)}

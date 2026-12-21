@@ -8,71 +8,94 @@ The WooCommerce core comparison baseline is 11.3.2, tag commit
 and [Analytics guide](https://woocommerce.com/document/woocommerce-analytics/)
 were checked on 2026-12-21. WooCommerce documents Items sold, Net sales, and
 Orders indicators, selecting a metric for the chart, current and comparison
-period data visibility, line and bar chart types, and day/week/month/quarter/year
-interval choices based on the selected range. A one-day range also supports
-hourly intervals.
+period visibility, line and bar chart types, and day, week, month, quarter, and
+year interval choices based on range length. Its Analytics guide also allows an
+hour interval for a one-day range.
 
-This increment adds bounded daily series for the existing category report
-summary values. Core derives them from the same host-authorized saved order
-records, store-local placement dates, saved pricing snapshots, and recorded
-refund allocations as the report. Counts combine currencies. Net sales remain
-separate by currency. The chart continues to use whole-store summary totals,
-which do not change with category filters or table search. TanCommerce keeps the
-report in the TanStack CMS `AdminShell` and uses CMS admin theme tokens for its
-chart and controls. No upstream CMS change is required for this bounded slice.
+The report remains in the TanStack CMS `AdminShell` and uses CMS theme tokens.
+The pinned CMS InterfaceRenderer chart node renders static bar rows and does
+not provide the selectable time-series controls required by this report, so the
+interactive chart remains a starter view. This slice does not require an
+upstream CMS change.
 
 ## Implemented behavior
 
-- The category report returns daily whole-store totals by store-local date and
+- The category report returns whole-store daily totals by store-local date and
   currency. Each row contains only date, currency, items sold, net sales, and
   order count. It contains no order, customer, payment, or refund identifiers.
 - The starter chart supports Items sold, Net sales, and Orders. Items sold and
   Orders combine currencies. Net sales uses a currency selector and never
   combines unlike currencies.
-- Staff can switch between line and bar charts and show or hide the current and
-  comparison period independently. A comparison period uses the current chart's
-  interval positions, while the two date ranges remain visible in the report.
-- Quiet days display zero values. A report with incomplete saved sales or refund
-  data retains the existing incomplete-data warning. A totals overflow or an
-  unavailable report does not render a partial chart as complete.
-- Daily charting supports date ranges up to 366 days. A longer range asks staff
-  to narrow the date range instead of silently dropping data.
-- The chart includes an expandable HTML data table for assistive technology and
-  precise values. Its shell, table, surface, text, border, focus, and chart
-  colors use TanStack CMS theme variables for light and dark themes.
+- Staff can select day, week, month, quarter, or year buckets when available
+  for the selected range. The selector uses inclusive local calendar-day counts
+  at 7, 28, 90, and 366 days to resolve the overlapping range descriptions in
+  the WooCommerce guide. This boundary interpretation still requires an
+  executable WooCommerce comparison before exact interval parity can be
+  claimed.
+- Weekly buckets start on Monday. The starter currently has no setting that
+  maps to WordPress's documented Week Starts On preference.
+- Calendar intervals sum daily totals from the authorized report result.
+  Quiet buckets show zero, rows outside the selected dates are excluded, and
+  the comparison period aligns by interval position.
+- Counts combine currencies. Net sales remains separate by currency. The
+  current and comparison periods can be shown or hidden independently, and the
+  chart can switch between line and bar forms.
+- Charting is limited to 366 buckets. A longer display gives staff an explicit
+  message to narrow the range or choose a wider interval.
+- Incomplete saved sales or refund data retains the report's incomplete-data
+  warning. Totals beyond safe integer bounds and unavailable report data do not
+  render partial values as complete.
+- The chart includes an expandable HTML data table. Its surfaces, text,
+  borders, focus, and chart colors use TanStack CMS theme variables in light
+  and dark themes.
 
 ## Acceptance scenarios
 
-| Scenario                                                                         | Expected outcome                                                                                                                                                         |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Two paid orders on one store-local date contain USD and EUR lines.               | The daily response returns one row per currency with saved tax-exclusive net sales and distinct order counts. The shopper or order IDs are absent.                       |
-| An order is placed near midnight UTC and the store timezone is behind UTC.       | The row is grouped under the store-local placement date used by the report.                                                                                              |
-| A report range contains a day with no eligible orders.                           | The chart displays zero for that day and keeps later values under their correct dates.                                                                                   |
-| Staff switches between Items sold, Net sales, and Orders.                        | The chart and data table change to the selected metric. Counts combine currencies, and net sales stays separated by the selected currency.                               |
-| Staff switches between Line and Bar and hides the comparison period.             | The chart type changes, and the comparison series is removed while current-period data remains visible.                                                                  |
-| A report has unresolved saved sales or refund allocations.                       | The report retains its incomplete-data warning. The chart only presents available saved totals and makes no completeness claim.                                          |
-| A date range is longer than 366 days or chart totals exceed safe integer bounds. | The starter gives an explicit range or unavailable message. It does not display partial values as a complete result.                                                     |
-| A request lacks staff access or the host does not authorize an order.            | The report operation is denied or omits the inaccessible order through the existing authorization boundary. No new public chart operation exposes private order records. |
+| Scenario                                                                                                  | Expected outcome                                                                                                                                                                                        |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Two paid orders on one store-local date contain USD and EUR lines.                                        | The report returns one total row per currency with saved tax-exclusive net sales and distinct order counts. Shopper and order identifiers are absent.                                                   |
+| An order is placed near midnight UTC and the store timezone is behind UTC.                                | The daily row uses the same store-local placement date as the report.                                                                                                                                   |
+| Staff selects a range of 7, 28, 90, or 366 inclusive local dates.                                         | The interval selector exposes, respectively, week, month, quarter, or year in addition to finer intervals documented for that range. The selected interval groups its daily rows into calendar buckets. |
+| A selected period crosses a month, quarter, year, or Monday week boundary.                                | Each daily total is assigned to its calendar bucket. Empty buckets display zero, and interval labels identify the bucket start or period.                                                               |
+| A range contains daily rows outside its selected start or end date that share an overlapping week bucket. | Those out-of-range rows do not contribute to the chart.                                                                                                                                                 |
+| Staff switches between Items sold, Net sales, and Orders.                                                 | The chart and data table change metric. Counts combine currencies, while net sales remains separate by currency.                                                                                        |
+| Staff switches between Line and Bar and hides the comparison period.                                      | The chart type changes and the comparison series is removed while current-period data remains visible.                                                                                                  |
+| A report has unresolved saved sales or refund allocations.                                                | The existing incomplete-data warning remains. The chart does not claim complete totals.                                                                                                                 |
+| A date range produces more than 366 chart buckets or totals exceed safe integer bounds.                   | The starter gives an explicit range or unavailable message and does not silently truncate or render a partial chart as complete.                                                                        |
+| A request lacks staff access or the host does not authorize an order.                                     | The existing report operation denies access or omits the inaccessible order. No public chart operation exposes private order records.                                                                   |
 
 ## Evidence state
 
-| Stage                  | State                                                                                | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ---------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Specified              | Complete for this bounded daily chart increment                                      | The official WooCommerce Categories Report and Analytics guides were checked on 2026-12-21. The scenarios cover dates, currency separation, metric selection, period visibility, line/bar mode, incomplete data, range limits, and staff authorization.                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Implemented            | Complete for this bounded increment                                                  | Core derives daily totals from the existing authorized order report path. The starter provides metric and chart-type controls, comparison visibility, a currency selector, and an expandable data table.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Locally verified       | Complete for this increment                                                          | `vp run ready` passed on 2026-12-21. This included package builds, `vp check` with no formatting, lint, or type errors, repository hygiene and relative-link checks, and serial package tests. The core suite passed 997 tests with 24 skipped, the starter suite passed 282 with 1 skipped, the create suite passed 14, Paystack passed 60, and Flutterwave passed 56. Packages without tests exited successfully. Focused chart and screen tests passed 13 tests, the core daily-report tests passed 4, and the starter production build succeeded with a chunk-size advisory above 500 kB and an ineffective chunk-optimization warning for an import cycle. |
-| Provider/host verified | Provider verification not applicable. External host verification is not established. | The chart makes no provider calls. Local CMS tests do not verify a separately deployed host's order discovery or authorization callbacks.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Merged                 | Complete for this increment                                                          | [PR #245](https://github.com/TanCommerce/tancommerce/pull/245) merged to `origin/main` at commit `216790a044350563d9945faaf72ff3b9006ad822` on 2026-12-21. [Post-merge main CI](https://github.com/TanCommerce/tancommerce/actions/runs/50838896105), [CodeQL](https://github.com/TanCommerce/tancommerce/actions/runs/50838896182), and [GitHub Actions security](https://github.com/TanCommerce/tancommerce/actions/runs/50838896029) passed on that commit.                                                                                                                                                                                                  |
-| Released               | Not established                                                                      | No package publication or clean-install release-artifact verification is claimed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Stage                  | State                                                                                                                                             | Evidence                                                                                                                                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Specified              | Complete for daily through yearly interval aggregation. Hourly intervals and configurable week-start behavior remain out of scope for this slice. | The official WooCommerce guides were checked on 2026-12-21. Scenarios cover range selection, calendar aggregation, currency separation, comparisons, quiet buckets, limits, incomplete data, and staff authorization.                                 |
+| Implemented            | Complete for the interval aggregation and controls described above.                                                                               | Core daily totals continue to use the existing authorized order-report path. Starter aggregation builds calendar buckets from those daily totals and provides interval, metric, currency, visibility, chart-type, and accessible data-table controls. |
+| Locally verified       | Complete for this slice.                                                                                                                          | On 2026-12-21, focused chart and screen tests passed 18 tests. The full starter suite passed with 287 tests and 1 skipped. `vp check` passed with no formatting, lint, or type errors. The starter production build succeeded.                        |
+| Hosted CI              | Not established for this increment.                                                                                                               | No pull request checks have run for this change.                                                                                                                                                                                                      |
+| Provider/host verified | Provider verification is not applicable. External host verification is not established.                                                           | The chart makes no provider calls. Local CMS tests do not verify a deployed host's order discovery or authorization callbacks.                                                                                                                        |
+| Merged                 | Not yet merged.                                                                                                                                   | This increment has no merged pull request or main commit.                                                                                                                                                                                             |
+| Released               | Not established.                                                                                                                                  | No package publication or clean-install release-artifact verification is claimed.                                                                                                                                                                     |
 
 ## Remaining parity gaps
 
-- This increment is daily-only and caps the range at 366 days. WooCommerce also
-  offers hour, week, month, quarter, and year intervals based on range length.
-- Comparison values align by interval position. Calendar-bucket behavior around
+- WooCommerce supports hourly chart intervals for a one-day range. The report
+  currently supplies daily aggregates only. Hourly behavior, including
+  store-local time and repeated or skipped hours around daylight-saving
+  transitions, needs a separate implementation and executable reference check.
+- WooCommerce weekly reporting follows the WordPress Week Starts On setting.
+  TanCommerce currently uses Monday and has no mapped host or CMS preference.
+  Ownership and configuration need clarification before claiming configurable
+  weekly parity.
+- The guide does not fully define exact interval boundaries for every date
+  count. TanCommerce's inclusive-day interpretation has local tests but has not
+  been compared against a running WooCommerce 11.3.2 instance.
+- Comparison values align by interval position. Calendar-bucket behavior for
   leap years and unequal month lengths has not been verified against the
-  WooCommerce reference.
-- Chart metric, chart type, and currency preferences are not persisted between
-  visits. WooCommerce documents a saved chart-type preference for the dashboard.
-- This slice does not close M13, the reporting reference rows, or the M08 core
-  parity gate. It makes no external-host, production-readiness, or release claim.
+  executable WooCommerce reference.
+- Metric, chart type, interval, currency, and visible-period preferences are
+  not persisted between visits. WooCommerce documents a saved chart-type
+  preference for its dashboard.
+- The 366-bucket display cap is a TanCommerce safeguard and excludes longer
+  charts that WooCommerce may display. This increment does not close M13, the
+  reporting reference rows, or the M08 WooCommerce core parity gate. It makes
+  no external-host, production-readiness, or release claim.

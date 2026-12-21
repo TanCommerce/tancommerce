@@ -7,6 +7,7 @@ type DailyTotal = {
 };
 
 export type CategorySalesChartMetric = "itemsSold" | "netSales" | "orders";
+export type CategorySalesChartInterval = "day" | "week" | "month" | "quarter" | "year";
 
 export type CategorySalesChartSeries = {
   id: string;
@@ -16,50 +17,181 @@ export type CategorySalesChartSeries = {
   values: ReadonlyArray<number>;
 };
 
-function listDates(startDate: string, endDate: string) {
-  const first = Date.parse(`${startDate}T00:00:00.000Z`);
-  const last = Date.parse(`${endDate}T00:00:00.000Z`);
-  if (!Number.isFinite(first) || !Number.isFinite(last) || first > last) {
+const dayMilliseconds = 24 * 60 * 60 * 1000;
+
+function parseDate(date: string) {
+  const timestamp = Date.parse(`${date}T00:00:00.000Z`);
+  return Number.isFinite(timestamp) ? new Date(timestamp) : null;
+}
+
+function formatDate(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function dateCount(startDate: string, endDate: string) {
+  const first = parseDate(startDate)?.getTime();
+  const last = parseDate(endDate)?.getTime();
+  if (first === undefined || last === undefined || first > last) {
+    return 0;
+  }
+  return Math.floor((last - first) / dayMilliseconds) + 1;
+}
+
+export function getCategorySalesChartIntervals(startDate: string, endDate: string) {
+  const days = dateCount(startDate, endDate);
+  if (days === 0) {
+    return [] as Array<CategorySalesChartInterval>;
+  }
+  if (days === 1) {
+    return ["day"] as Array<CategorySalesChartInterval>;
+  }
+  if (days < 7) {
+    return ["day"] as Array<CategorySalesChartInterval>;
+  }
+  if (days < 28) {
+    return ["day", "week"] as Array<CategorySalesChartInterval>;
+  }
+  if (days <= 89) {
+    return ["day", "week", "month"] as Array<CategorySalesChartInterval>;
+  }
+  if (days < 366) {
+    return ["day", "week", "month", "quarter"] as Array<CategorySalesChartInterval>;
+  }
+  return ["day", "week", "month", "quarter", "year"] as Array<CategorySalesChartInterval>;
+}
+
+function intervalStart(date: string, interval: CategorySalesChartInterval) {
+  const parsed = parseDate(date);
+  if (!parsed) {
+    return null;
+  }
+  switch (interval) {
+    case "day":
+      return parsed;
+    case "week": {
+      const mondayBasedDay = (parsed.getUTCDay() + 6) % 7;
+      return new Date(parsed.getTime() - mondayBasedDay * dayMilliseconds);
+    }
+    case "month":
+      return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), 1));
+    case "quarter":
+      return new Date(
+        Date.UTC(parsed.getUTCFullYear(), Math.floor(parsed.getUTCMonth() / 3) * 3, 1),
+      );
+    case "year":
+      return new Date(Date.UTC(parsed.getUTCFullYear(), 0, 1));
+  }
+}
+
+function nextInterval(start: Date, interval: CategorySalesChartInterval) {
+  switch (interval) {
+    case "day":
+      return new Date(start.getTime() + dayMilliseconds);
+    case "week":
+      return new Date(start.getTime() + 7 * dayMilliseconds);
+    case "month":
+      return new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
+    case "quarter":
+      return new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 3, 1));
+    case "year":
+      return new Date(Date.UTC(start.getUTCFullYear() + 1, 0, 1));
+  }
+}
+
+function intervalLabel(start: Date, interval: CategorySalesChartInterval) {
+  const year = start.getUTCFullYear();
+  switch (interval) {
+    case "day":
+    case "week":
+      return formatDate(start);
+    case "month":
+      return `${year}-${String(start.getUTCMonth() + 1).padStart(2, "0")}`;
+    case "quarter":
+      return `${year} Q${Math.floor(start.getUTCMonth() / 3) + 1}`;
+    case "year":
+      return String(year);
+  }
+}
+
+function listIntervals(startDate: string, endDate: string, interval: CategorySalesChartInterval) {
+  const first = parseDate(startDate);
+  const last = parseDate(endDate);
+  if (!first || !last || first > last) {
     return [];
   }
-  const dates: Array<string> = [];
-  for (let day = first; day <= last; day += 24 * 60 * 60 * 1000) {
-    dates.push(new Date(day).toISOString().slice(0, 10));
+  const result: Array<{ key: string; label: string }> = [];
+  let cursor = intervalStart(startDate, interval);
+  while (cursor && cursor <= last) {
+    result.push({ key: formatDate(cursor), label: intervalLabel(cursor, interval) });
+    cursor = nextInterval(cursor, interval);
   }
-  return dates;
+  return result;
 }
 
-function valuesByDate(
+export function getCategorySalesChartBucketCount(
+  startDate: string,
+  endDate: string,
+  interval: CategorySalesChartInterval,
+) {
+  const first = intervalStart(startDate, interval);
+  const last = intervalStart(endDate, interval);
+  if (!first || !last || first > last) {
+    return 0;
+  }
+  switch (interval) {
+    case "day":
+      return dateCount(startDate, endDate);
+    case "week":
+      return Math.floor((last.getTime() - first.getTime()) / (7 * dayMilliseconds)) + 1;
+    case "month":
+      return (
+        (last.getUTCFullYear() - first.getUTCFullYear()) * 12 +
+        last.getUTCMonth() -
+        first.getUTCMonth() +
+        1
+      );
+    case "quarter":
+      return (
+        Math.floor(
+          ((last.getUTCFullYear() - first.getUTCFullYear()) * 12 +
+            last.getUTCMonth() -
+            first.getUTCMonth()) /
+            3,
+        ) + 1
+      );
+    case "year":
+      return last.getUTCFullYear() - first.getUTCFullYear() + 1;
+  }
+}
+
+function sumByInterval(
   rows: ReadonlyArray<DailyTotal>,
   dates: ReadonlyArray<string>,
-  metric: Exclude<CategorySalesChartMetric, "netSales">,
+  interval: CategorySalesChartInterval,
+  metric: keyof Pick<DailyTotal, "itemsSold" | "netSales" | "orders">,
+  startDate: string,
+  endDate: string,
+  currency?: string,
 ) {
   const totals = new Map<string, bigint>();
   for (const row of rows) {
-    const total = (totals.get(row.date) ?? 0n) + BigInt(row[metric]);
-    if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
-      throw new RangeError("Category report chart totals exceed supported bounds.");
-    }
-    totals.set(row.date, total);
-  }
-  return dates.map((date) => Number(totals.get(date) ?? 0n));
-}
-
-function netSalesValuesByDate(
-  rows: ReadonlyArray<DailyTotal>,
-  dates: ReadonlyArray<string>,
-  currency: string,
-) {
-  const totals = new Map<string, bigint>();
-  for (const row of rows) {
-    if (row.currency !== currency) {
+    if (
+      row.date < startDate ||
+      row.date > endDate ||
+      (currency !== undefined && row.currency !== currency)
+    ) {
       continue;
     }
-    const total = (totals.get(row.date) ?? 0n) + BigInt(row.netSales);
+    const key = intervalStart(row.date, interval);
+    if (!key) {
+      continue;
+    }
+    const bucket = formatDate(key);
+    const total = (totals.get(bucket) ?? 0n) + BigInt(row[metric]);
     if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
       throw new RangeError("Category report chart totals exceed supported bounds.");
     }
-    totals.set(row.date, total);
+    totals.set(bucket, total);
   }
   return dates.map((date) => Number(totals.get(date) ?? 0n));
 }
@@ -72,39 +204,53 @@ export function buildCategorySalesChartSeries(input: {
     dailyTotalsByCurrency: ReadonlyArray<DailyTotal>;
   };
   metric: CategorySalesChartMetric;
+  interval?: CategorySalesChartInterval;
   currency?: string;
 }) {
-  const currentDates = listDates(input.current.startDate, input.current.endDate);
-  const comparisonDates = input.comparison
-    ? listDates(input.comparison.startDate, input.comparison.endDate)
+  const interval = input.interval ?? "day";
+  const currentIntervals = listIntervals(input.current.startDate, input.current.endDate, interval);
+  const comparisonIntervals = input.comparison
+    ? listIntervals(input.comparison.startDate, input.comparison.endDate, interval)
     : [];
-  if (currentDates.length === 0) {
-    return { dates: currentDates, series: [] as Array<CategorySalesChartSeries> };
+  if (currentIntervals.length === 0) {
+    return {
+      dates: [] as Array<string>,
+      labels: [] as Array<string>,
+      series: [] as Array<CategorySalesChartSeries>,
+    };
   }
+  const dates = currentIntervals.map(({ key }) => key);
+  const labels = currentIntervals.map(({ label }) => label);
 
   if (input.metric !== "netSales") {
-    const currentValues = valuesByDate(
+    const currentValues = sumByInterval(
       input.current.dailyTotalsByCurrency,
-      currentDates,
+      dates,
+      interval,
       input.metric,
+      input.current.startDate,
+      input.current.endDate,
     );
     const series: Array<CategorySalesChartSeries> = [
       { id: "current", label: "Current period", period: "current", values: currentValues },
     ];
     if (input.comparison) {
-      const comparisonValues = valuesByDate(
+      const comparisonValues = sumByInterval(
         input.comparison.dailyTotalsByCurrency,
-        comparisonDates,
+        comparisonIntervals.map(({ key }) => key),
+        interval,
         input.metric,
+        input.comparison.startDate,
+        input.comparison.endDate,
       );
       series.push({
         id: "comparison",
         label: "Comparison period",
         period: "comparison",
-        values: currentDates.map((_, index) => comparisonValues[index] ?? 0),
+        values: currentIntervals.map((_, index) => comparisonValues[index] ?? 0),
       });
     }
-    return { dates: currentDates, series };
+    return { dates, labels, series };
   }
 
   const currencies = [
@@ -123,12 +269,24 @@ export function buildCategorySalesChartSeries(input: {
       label: `Current period (${currency})`,
       period: "current",
       currency,
-      values: netSalesValuesByDate(input.current.dailyTotalsByCurrency, currentDates, currency),
+      values: sumByInterval(
+        input.current.dailyTotalsByCurrency,
+        dates,
+        interval,
+        "netSales",
+        input.current.startDate,
+        input.current.endDate,
+        currency,
+      ),
     });
     if (input.comparison) {
-      const comparisonValues = netSalesValuesByDate(
+      const comparisonValues = sumByInterval(
         input.comparison.dailyTotalsByCurrency,
-        comparisonDates,
+        comparisonIntervals.map(({ key }) => key),
+        interval,
+        "netSales",
+        input.comparison.startDate,
+        input.comparison.endDate,
         currency,
       );
       series.push({
@@ -136,9 +294,9 @@ export function buildCategorySalesChartSeries(input: {
         label: `Comparison period (${currency})`,
         period: "comparison",
         currency,
-        values: currentDates.map((_, index) => comparisonValues[index] ?? 0),
+        values: currentIntervals.map((_, index) => comparisonValues[index] ?? 0),
       });
     }
   }
-  return { dates: currentDates, series };
+  return { dates, labels, series };
 }
