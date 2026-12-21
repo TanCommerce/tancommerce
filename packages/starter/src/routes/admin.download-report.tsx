@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { hasPermission } from "@tanstack/cms-core";
 import { AdminShell } from "@tanstack/cms-ui-react/primitives";
 import { createFileRoute } from "@tanstack/react-router";
@@ -37,6 +38,29 @@ const downloadReportSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 type DownloadReport = z.infer<typeof downloadReportSchema>;
+const downloadReportCsvExportSchema = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("ready"),
+    csv: z.string(),
+    fileName: z.string().min(1),
+    rowCount: z.int().nonnegative(),
+    timeZone: z.string().min(1),
+  }),
+  z.object({
+    status: z.literal("limit_exceeded"),
+    rowCount: z.int().positive(),
+    rowLimit: z.int().positive(),
+  }),
+]);
+
+function downloadCsv(fileName: string, csv: string) {
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
 
 async function loadDownloadReport(
   request: Request,
@@ -111,8 +135,59 @@ function DownloadReportScreen() {
     !session.scope?.collections &&
     hasPermission(session, "content.read");
   const report: DownloadReport | null = result.report;
+  const [csvExportBusy, setCsvExportBusy] = useState(false);
+  const [csvExportMessage, setCsvExportMessage] = useState("");
   const offset = Number(search.cursor ?? "0");
   const previousCursor = offset > 0 ? String(Math.max(0, offset - 25)) : undefined;
+
+  async function exportDownloadReportCsv() {
+    if (!report) {
+      return;
+    }
+    setCsvExportBusy(true);
+    setCsvExportMessage("Preparing downloads report CSV.");
+    try {
+      const url = new URL(
+        "/api/cms/v1/ops/tancommerceExportDownloadReportCsv",
+        window.location.origin,
+      );
+      url.searchParams.set(
+        "input",
+        JSON.stringify({ startDate: report.startDate, endDate: report.endDate }),
+      );
+      const response = await fetch(url, {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      const body: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error("Downloads report CSV export failed.");
+      }
+      const parsed = z.object({ result: downloadReportCsvExportSchema }).safeParse(body);
+      if (!parsed.success) {
+        throw new Error("Downloads report CSV response was invalid.");
+      }
+      const exported = parsed.data.result;
+      if (exported.status === "limit_exceeded") {
+        setCsvExportMessage(
+          `The date range contains ${exported.rowCount} matching events. Narrow the range to export at most ${exported.rowLimit} rows.`,
+        );
+        return;
+      }
+      downloadCsv(exported.fileName, exported.csv);
+      setCsvExportMessage(
+        `Downloaded ${exported.rowCount} recorded download authorization${exported.rowCount === 1 ? "" : "s"}.`,
+      );
+    } catch {
+      setCsvExportMessage(
+        "Downloads report CSV export is unavailable. Check staff access and retry.",
+      );
+    } finally {
+      setCsvExportBusy(false);
+    }
+  }
+
   const content = (
     <main className="cms-commerce-admin">
       <h1>Downloads report</h1>
@@ -150,6 +225,15 @@ function DownloadReportScreen() {
             {report.downloadAuthorizations} recorded download authorizations from {report.startDate}{" "}
             to {report.endDate} ({report.timeZone}). Repeated authorizations count separately.
           </p>
+          <button
+            type="button"
+            disabled={csvExportBusy}
+            aria-busy={csvExportBusy}
+            onClick={() => void exportDownloadReportCsv()}
+          >
+            {csvExportBusy ? "Preparing CSV…" : "Download report CSV"}
+          </button>
+          {csvExportMessage ? <p role="status">{csvExportMessage}</p> : null}
           <h2>Download authorizations by date</h2>
           <AdminDataTable
             caption="Private download authorizations by store-local date"
@@ -201,8 +285,9 @@ function DownloadReportScreen() {
           </nav>
           <p>
             TanCommerce does not currently reconstruct download history from before event tracking
-            was introduced. Customer, IP-address, product-title filters, downloadable-file links and
-            CSV export are not included.
+            was introduced. Customer and IP-address filters, product-title sorting,
+            downloadable-file links and asynchronous CSV delivery are not included. CSV export is
+            limited to 5,000 matching events per request.
           </p>
         </>
       ) : (

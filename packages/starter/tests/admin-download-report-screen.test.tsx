@@ -2,7 +2,7 @@
 import { createElement } from "react";
 import { CmsAuthProvider } from "@tanstack/cms-ui-react";
 import { normalizeSession } from "@tanstack/cms-core";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -115,4 +115,71 @@ it("shows an unavailable state when the staff report request fails", async () =>
   );
 
   expect(screen.getByRole("alert").textContent).toContain("Downloads report is unavailable");
+});
+
+it("exports the full date range and explains the synchronous CSV row cap", async () => {
+  const { Route } = await import("../src/routes/admin.download-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    cursor: "25",
+  });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    report: {
+      startDate: "2026-03-08",
+      endDate: "2026-03-08",
+      timeZone: "America/New_York",
+      dateBasis: "download_authorization",
+      downloadAuthorizations: 30,
+      byDate: [{ date: "2026-03-08", downloadAuthorizations: 30 }],
+      items: [],
+      nextCursor: null,
+    },
+  });
+  const fetchMock = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(
+      new Response(
+        JSON.stringify({ result: { status: "limit_exceeded", rowCount: 5001, rowLimit: 5000 } }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Downloads report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Download report CSV" }));
+  expect(await screen.findByText(/date range contains 5001 matching events/)).toBeTruthy();
+  const requestUrl = new URL(String(fetchMock.mock.calls[0]?.[0]));
+  expect(requestUrl.pathname).toBe("/api/cms/v1/ops/tancommerceExportDownloadReportCsv");
+  expect(JSON.parse(requestUrl.searchParams.get("input") ?? "{}") as unknown).toEqual({
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+  });
+  expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+    cache: "no-store",
+    credentials: "same-origin",
+  });
 });

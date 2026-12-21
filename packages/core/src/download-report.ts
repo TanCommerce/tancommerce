@@ -1,6 +1,9 @@
 import { CmsError } from "@tanstack/cms-core";
 import { z } from "zod";
+import { csvRow } from "./csv-utils.ts";
 import { storeCalendarDateRange } from "./sale-pricing.ts";
+
+export const DOWNLOAD_REPORT_CSV_MAX_ROWS = 5000;
 
 export type DownloadReportEvent = {
   eventId: string;
@@ -134,5 +137,113 @@ export function buildDownloadReport(input: DownloadReportInput) {
       .map(([date, downloadAuthorizations]) => ({ date, downloadAuthorizations })),
     items,
     nextCursor,
+  };
+}
+
+export type DownloadReportCsvExport =
+  | {
+      status: "ready";
+      csv: string;
+      fileName: string;
+      rowCount: number;
+      timeZone: string;
+    }
+  | {
+      status: "limit_exceeded";
+      rowCount: number;
+      rowLimit: number;
+    };
+
+/** Serialize every matching event with injection-safe fields and an explicit synchronous row cap. */
+export function buildDownloadReportCsvExport(input: {
+  events: ReadonlyArray<DownloadReportEvent>;
+  startDate: string;
+  endDate: string;
+  timeZone: string;
+}): DownloadReportCsvExport {
+  if (
+    !z.iso.date().safeParse(input.startDate).success ||
+    !z.iso.date().safeParse(input.endDate).success ||
+    input.startDate > input.endDate ||
+    !storeCalendarDateRange({
+      startDate: input.startDate,
+      endDate: input.endDate,
+      timeZone: input.timeZone,
+    })
+  ) {
+    throw new CmsError("The download report date range is invalid.", "BAD_REQUEST");
+  }
+
+  const eventIds = new Set<string>();
+  const matching = input.events.flatMap((rawEvent) => {
+    const parsed = eventSchema.safeParse(rawEvent);
+    if (!parsed.success) {
+      throw new CmsError("Download report data is malformed.", "CONFLICT");
+    }
+    if (eventIds.has(parsed.data.eventId)) {
+      throw new CmsError("Download report discovery returned a duplicate event.", "CONFLICT");
+    }
+    eventIds.add(parsed.data.eventId);
+    const date = localDate(parsed.data.authorizedAt, input.timeZone);
+    return date >= input.startDate && date <= input.endDate ? [{ event: parsed.data, date }] : [];
+  });
+  matching.sort((left, right) => {
+    const byTime = right.event.authorizedAt.localeCompare(left.event.authorizedAt);
+    return byTime || left.event.eventId.localeCompare(right.event.eventId);
+  });
+  if (matching.length > DOWNLOAD_REPORT_CSV_MAX_ROWS) {
+    return {
+      status: "limit_exceeded",
+      rowCount: matching.length,
+      rowLimit: DOWNLOAD_REPORT_CSV_MAX_ROWS,
+    };
+  }
+
+  const lines = [
+    csvRow([
+      "record_type",
+      "start_date",
+      "end_date",
+      "time_zone",
+      "date_basis",
+      "authorized_at_utc",
+      "store_date",
+      "product_id",
+      "variant_id",
+      "file_name",
+      "order_id",
+      "download_number",
+    ]),
+    csvRow([
+      "report",
+      input.startDate,
+      input.endDate,
+      input.timeZone,
+      "download_authorization",
+      ...Array.from({ length: 7 }, () => null),
+    ]),
+    ...matching.map(({ event, date }) =>
+      csvRow([
+        "download",
+        input.startDate,
+        input.endDate,
+        input.timeZone,
+        "download_authorization",
+        event.authorizedAt,
+        date,
+        event.productId,
+        event.variantId,
+        event.fileName,
+        event.orderId,
+        event.downloadNumber,
+      ]),
+    ),
+  ];
+  return {
+    status: "ready",
+    csv: `${lines.join("\r\n")}\r\n`,
+    fileName: `tancommerce-downloads-${input.startDate}-${input.endDate}.csv`,
+    rowCount: matching.length,
+    timeZone: input.timeZone,
   };
 }

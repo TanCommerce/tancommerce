@@ -1890,6 +1890,12 @@ it("denies download reports to agents and scoped API sessions before reading eve
   if (!report) {
     throw new Error("The store-scoped download report operation was not registered.");
   }
+  const exportCsv = operations.find(
+    (operation) => operation.name === "tancommerceExportDownloadReportCsv",
+  );
+  if (!exportCsv) {
+    throw new Error("The store-scoped download CSV operation was not registered.");
+  }
   const ctx = staffContext();
   const deniedContexts = [
     { ...ctx, actor: "mcp" as const },
@@ -1902,6 +1908,9 @@ it("denies download reports to agents and scoped API sessions before reading eve
   for (const denied of deniedContexts) {
     await expect(
       report.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, denied),
+    ).rejects.toThrow("access");
+    await expect(
+      exportCsv.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, denied),
     ).rejects.toThrow("access");
   }
 });
