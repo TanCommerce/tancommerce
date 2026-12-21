@@ -15,7 +15,11 @@ import { buildOrderTaxReport } from "./tax-report.ts";
 import { buildProductSalesReport } from "./product-sales-report.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
 import { storeCalendarDateRange } from "./sale-pricing.ts";
-import { productCollection, productVariantCollection } from "./collections/index.ts";
+import {
+  productCategoryCollection,
+  productCollection,
+  productVariantCollection,
+} from "./collections/index.ts";
 import {
   addAuthorizedStoreCustomerOrderNote,
   addAuthorizedStoreOrderNote,
@@ -81,6 +85,415 @@ const productSalesReportInputSchema = z
     message: "The product sales report start date must be on or before its end date.",
     path: ["endDate"],
   });
+const categorySalesReportInputSchema = z
+  .strictObject({
+    startDate: z.iso.date(),
+    endDate: z.iso.date(),
+    search: z.string().trim().min(1).max(100).optional(),
+    categoryId: idSchema.optional(),
+    cursor: z
+      .string()
+      .regex(/^(0|[1-9]\d{0,14})$/)
+      .optional(),
+    limit: z.int().min(1).max(100).optional(),
+    sortBy: z.enum(["category", "products", "itemsSold", "netSales", "orders"]).optional(),
+    direction: z.enum(["asc", "desc"]).optional(),
+  })
+  .refine(({ startDate, endDate }) => startDate <= endDate, {
+    message: "The category sales report start date must be on or before its end date.",
+    path: ["endDate"],
+  });
+
+async function runProductSalesReport(
+  config: OrderAdministrationConfig,
+  input: unknown,
+  context: CmsOpContext,
+  kind: "product" | "category",
+) {
+  const staff = requireStaffOrderAccess(context);
+  const { assertCollectionAccess } = await import("@tanstack/cms-core/server");
+  assertCollectionAccess(staff.session, productCollection.name, "read");
+  assertCollectionAccess(staff.session, productVariantCollection.name, "read");
+  if (kind === "category") {
+    assertCollectionAccess(staff.session, productCategoryCollection.name, "read");
+  }
+  const data =
+    kind === "product"
+      ? productSalesReportInputSchema.parse(input)
+      : categorySalesReportInputSchema.parse(input);
+  const timeZone = await loadStoreTimeZone();
+  const range = storeCalendarDateRange({
+    startDate: data.startDate,
+    endDate: data.endDate,
+    timeZone,
+  });
+  if (!range) {
+    throw new CmsError("The product sales report date range is invalid.", "BAD_REQUEST");
+  }
+
+  let cursor: string | undefined;
+  const seenCursors = new Set<string>();
+  const seenOrderIds = new Set<string>();
+  const orders: Array<{
+    orderId: string;
+    placedAt: string;
+    status: string;
+    paymentStatus: string;
+    currency: string;
+    refundedAmount: number;
+    marketplaceRefundedAmount?: unknown;
+    items: ReadonlyArray<unknown>;
+    pricingSnapshot: unknown;
+    refundLedger: unknown;
+  }> = [];
+
+  while (true) {
+    let page: { orderIds: Array<string>; nextCursor: string | null };
+    try {
+      page = z
+        .strictObject({
+          orderIds: z.array(idSchema).max(50),
+          nextCursor: z.string().min(1).max(1024).nullable(),
+        })
+        .parse(
+          await config.listAuthorizedOrders({
+            ...staff,
+            cursor,
+            limit: 50,
+            placedAtFrom: range.startInclusive,
+            placedAtBefore: range.endExclusive,
+          }),
+        );
+    } catch {
+      throw new CmsError("Authorized product report discovery is unavailable.", "INTERNAL");
+    }
+    if (
+      new Set(page.orderIds).size !== page.orderIds.length ||
+      (page.nextCursor !== null &&
+        (page.orderIds.length === 0 ||
+          page.nextCursor === cursor ||
+          seenCursors.has(page.nextCursor)))
+    ) {
+      throw new CmsError("Authorized product report discovery is unavailable.", "INTERNAL");
+    }
+
+    for (const orderId of page.orderIds) {
+      if (seenOrderIds.has(orderId)) {
+        throw new CmsError("Authorized product report discovery is unavailable.", "INTERNAL");
+      }
+      seenOrderIds.add(orderId);
+      let result: Awaited<ReturnType<typeof readAuthorizedStoreOrderProductSalesForReport>>;
+      try {
+        result = await readAuthorizedStoreOrderProductSalesForReport({
+          orderId,
+          authorize: ({ transaction, orderId: authorizedOrderId }) =>
+            config.authorize({ ...staff, transaction, orderId: authorizedOrderId }),
+        });
+      } catch (error) {
+        if (error instanceof CmsError && error.code === "NOT_FOUND") {
+          continue;
+        }
+        throw error;
+      }
+      const placedAt = Date.parse(result.placedAt);
+      if (
+        !Number.isFinite(placedAt) ||
+        placedAt < Date.parse(range.startInclusive) ||
+        placedAt >= Date.parse(range.endExclusive)
+      ) {
+        throw new CmsError("Authorized product report discovery is unavailable.", "INTERNAL");
+      }
+      orders.push({
+        ...result.summary,
+        placedAt: result.placedAt,
+        items: result.items,
+        pricingSnapshot: result.pricingSnapshot,
+        refundLedger: result.refundLedger,
+        ...(result.marketplaceRefundedAmount === undefined
+          ? null
+          : { marketplaceRefundedAmount: result.marketplaceRefundedAmount }),
+      });
+    }
+
+    if (page.nextCursor === null) {
+      break;
+    }
+    seenCursors.add(page.nextCursor);
+    cursor = page.nextCursor;
+  }
+
+  const baseReport = buildProductSalesReport({
+    orders,
+    startDate: data.startDate,
+    endDate: data.endDate,
+    timeZone,
+  });
+  const storage = await getStorage();
+  const productSalesVariantSchema = z.object({
+    product: idSchema.optional(),
+    sku: z.string().trim().min(1).max(256).optional(),
+  });
+  const variantById = new Map<string, { productId?: string; sku: string | null }>();
+  const variantIds = [...new Set(baseReport.items.map(({ variantId }) => variantId))];
+  try {
+    for (let offset = 0; offset < variantIds.length; offset += 100) {
+      const batch = variantIds.slice(offset, offset + 100);
+      const rows = await storage.getDocuments(productVariantCollection.name, batch);
+      for (const row of rows) {
+        const parsed = productSalesVariantSchema.safeParse(row.doc);
+        variantById.set(row.id, {
+          ...(parsed?.success && parsed.data.product ? { productId: parsed.data.product } : null),
+          sku: parsed?.success ? (parsed.data.sku ?? null) : null,
+        });
+      }
+    }
+  } catch {
+    throw new CmsError("Product report catalog lookup is unavailable.", "INTERNAL");
+  }
+  if (kind === "category" && variantById.size !== variantIds.length) {
+    throw new CmsError("Product category report catalog lookup is unavailable.", "INTERNAL");
+  }
+  const productIds = [
+    ...new Set(
+      [...variantById.values()].flatMap(({ productId }) =>
+        productId === undefined ? [] : [productId],
+      ),
+    ),
+  ];
+  if (kind === "category" && [...variantById.values()].some(({ productId }) => !productId)) {
+    throw new CmsError("Product category report catalog lookup is unavailable.", "INTERNAL");
+  }
+  const productDetails = new Map<string, { title: string; categoryIds: Array<string> }>();
+  const productSalesProductTitleSchema = z.object({
+    title: z.string().trim().min(1).max(500),
+  });
+  const productSalesCategoriesSchema = z.object({
+    categories: z.array(idSchema).optional(),
+  });
+  try {
+    for (let offset = 0; offset < productIds.length; offset += 100) {
+      const rows = await storage.getDocuments(
+        productCollection.name,
+        productIds.slice(offset, offset + 100),
+      );
+      for (const row of rows) {
+        const parsedTitle = productSalesProductTitleSchema.safeParse(row.doc);
+        if (parsedTitle.success) {
+          let categoryIds: Array<string> = [];
+          if (kind === "category") {
+            const parsedCategories = productSalesCategoriesSchema.safeParse(row.doc);
+            if (!parsedCategories.success) {
+              throw new Error("A product category assignment is malformed.");
+            }
+            categoryIds = [...new Set(parsedCategories.data.categories ?? [])];
+          }
+          productDetails.set(row.id, {
+            title: parsedTitle.data.title,
+            categoryIds,
+          });
+        } else if (kind === "category") {
+          throw new Error("A product required for category reporting is malformed.");
+        }
+      }
+    }
+    if (kind === "category" && productDetails.size !== productIds.length) {
+      throw new Error("A product required for category reporting is unavailable.");
+    }
+  } catch {
+    throw new CmsError(
+      kind === "category"
+        ? "Product category report catalog lookup is unavailable."
+        : "Product report catalog lookup is unavailable.",
+      "INTERNAL",
+    );
+  }
+
+  const categoryById = new Map<string, { name: string; parentId?: string }>();
+  const categoriesByVariant = new Map<
+    string,
+    { productId: string; categoryIds: ReadonlyArray<string> }
+  >();
+  if (kind === "category") {
+    let pending = new Set([...productDetails.values()].flatMap(({ categoryIds }) => categoryIds));
+    try {
+      while (pending.size > 0) {
+        const batch = [...pending].slice(0, 100);
+        pending = new Set([...pending].slice(100));
+        const rows = await storage.getDocuments(productCategoryCollection.name, batch);
+        if (rows.length !== batch.length) {
+          throw new Error("A referenced product category is unavailable.");
+        }
+        const categorySchema = z.object({
+          name: z.string().trim().min(1).max(500),
+          parent: z.union([idSchema, z.literal("")]).optional(),
+        });
+        for (const row of rows) {
+          const parsed = categorySchema.safeParse(row.doc);
+          if (!parsed.success) {
+            throw new Error("A product category is malformed.");
+          }
+          categoryById.set(row.id, {
+            name: parsed.data.name,
+            ...(parsed.data.parent ? { parentId: parsed.data.parent } : null),
+          });
+          if (parsed.data.parent && !categoryById.has(parsed.data.parent)) {
+            pending.add(parsed.data.parent);
+          }
+        }
+      }
+
+      for (const [variantId, variant] of variantById) {
+        const product = variant.productId ? productDetails.get(variant.productId) : undefined;
+        if (!variant.productId || !product) {
+          continue;
+        }
+        const ancestorIds = new Set<string>();
+        for (const directCategoryId of product.categoryIds) {
+          let categoryId: string | undefined = directCategoryId;
+          const visited = new Set<string>();
+          while (categoryId) {
+            if (visited.has(categoryId) || visited.size >= 100) {
+              throw new Error("The product category hierarchy is cyclic or too deep.");
+            }
+            visited.add(categoryId);
+            const category = categoryById.get(categoryId);
+            if (!category) {
+              throw new Error("A referenced product category is unavailable.");
+            }
+            ancestorIds.add(categoryId);
+            categoryId = category.parentId;
+          }
+        }
+        categoriesByVariant.set(variantId, {
+          productId: variant.productId,
+          categoryIds: [...ancestorIds],
+        });
+      }
+    } catch {
+      throw new CmsError("Product category report catalog lookup is unavailable.", "INTERNAL");
+    }
+  }
+
+  const report =
+    kind === "category"
+      ? buildProductSalesReport({
+          orders,
+          startDate: data.startDate,
+          endDate: data.endDate,
+          timeZone,
+          categoriesByVariant,
+        })
+      : baseReport;
+  if (kind === "category") {
+    const categoryData = categorySalesReportInputSchema.parse(input);
+    const normalizedSearch = data.search?.toLocaleLowerCase();
+    const categoryItems = (report.categoryItems ?? []).flatMap((item) => {
+      const category = categoryById.get(item.categoryId);
+      if (!category) {
+        return [];
+      }
+      const result = { ...item, categoryName: category.name };
+      if (categoryData.categoryId && item.categoryId !== categoryData.categoryId) {
+        return [];
+      }
+      if (normalizedSearch && !category.name.toLocaleLowerCase().includes(normalizedSearch)) {
+        return [];
+      }
+      return [result];
+    });
+    const sortBy = categoryData.sortBy ?? "itemsSold";
+    const direction = data.direction ?? (sortBy === "category" ? "asc" : "desc");
+    const sorted = [...categoryItems].sort((left, right) => {
+      const primaryOrder = (() => {
+        switch (sortBy) {
+          case "category":
+            return left.categoryName.localeCompare(right.categoryName);
+          case "products":
+            return left.products - right.products;
+          case "itemsSold":
+            return left.itemsSold - right.itemsSold;
+          case "netSales":
+            return left.netSales - right.netSales;
+          case "orders":
+            return left.orders - right.orders;
+        }
+      })();
+      const order =
+        primaryOrder ||
+        left.categoryId.localeCompare(right.categoryId) ||
+        left.currency.localeCompare(right.currency);
+      return direction === "asc" ? order : -order;
+    });
+    const offset = Number(data.cursor ?? "0");
+    if (!Number.isSafeInteger(offset)) {
+      throw new CmsError("The category report cursor is invalid.", "BAD_REQUEST");
+    }
+    const limit = data.limit ?? 20;
+    const pageItems = sorted.slice(offset, offset + limit);
+    const { categoryItems: _categoryItems, ...summary } = report;
+    return {
+      ...summary,
+      items: pageItems,
+      nextCursor:
+        offset + pageItems.length < sorted.length ? String(offset + pageItems.length) : null,
+    };
+  }
+
+  const items = baseReport.items.map((item) => {
+    const variant = variantById.get(item.variantId);
+    return {
+      ...item,
+      productId: variant?.productId ?? null,
+      productTitle:
+        (variant?.productId && productDetails.get(variant.productId)?.title) || "Archived product",
+      sku: variant?.sku,
+    };
+  });
+  const normalizedSearch = data.search?.toLocaleLowerCase();
+  const filtered = normalizedSearch
+    ? items.filter(
+        (item) =>
+          item.productTitle.toLocaleLowerCase().includes(normalizedSearch) ||
+          item.sku?.toLocaleLowerCase().includes(normalizedSearch),
+      )
+    : items;
+  const productData = productSalesReportInputSchema.parse(input);
+  const sortBy = productData.sortBy ?? "itemsSold";
+  const direction = data.direction ?? (["product", "sku"].includes(sortBy) ? "asc" : "desc");
+  const sorted = [...filtered].sort((left, right) => {
+    const primaryOrder = (() => {
+      switch (sortBy) {
+        case "product":
+          return left.productTitle.localeCompare(right.productTitle);
+        case "sku":
+          return (left.sku ?? "").localeCompare(right.sku ?? "");
+        case "itemsSold":
+          return left.itemsSold - right.itemsSold;
+        case "netSales":
+          return left.netSales - right.netSales;
+        case "orders":
+          return left.orders - right.orders;
+      }
+    })();
+    const order =
+      primaryOrder ||
+      left.variantId.localeCompare(right.variantId) ||
+      left.currency.localeCompare(right.currency);
+    return direction === "asc" ? order : -order;
+  });
+  const offset = Number(data.cursor ?? "0");
+  if (!Number.isSafeInteger(offset)) {
+    throw new CmsError("The product report cursor is invalid.", "BAD_REQUEST");
+  }
+  const limit = data.limit ?? 20;
+  const pageItems = sorted.slice(offset, offset + limit);
+  return {
+    ...baseReport,
+    items: pageItems,
+    nextCursor:
+      offset + pageItems.length < sorted.length ? String(offset + pageItems.length) : null,
+  };
+}
 const reportOrderStatuses = [
   "pending",
   "on-hold",
@@ -577,214 +990,18 @@ export function orderAdministrationOps(config: OrderAdministrationConfig) {
         "Summarize saved product units and tax-exclusive net sales for host-authorized orders by store-local placement date.",
       input: productSalesReportInputSchema,
       async run(input, context) {
-        const staff = requireStaffOrderAccess(context);
-        const { assertCollectionAccess } = await import("@tanstack/cms-core/server");
-        assertCollectionAccess(staff.session, productCollection.name, "read");
-        assertCollectionAccess(staff.session, productVariantCollection.name, "read");
-        const data = productSalesReportInputSchema.parse(input);
-        const timeZone = await loadStoreTimeZone();
-        const range = storeCalendarDateRange({
-          startDate: data.startDate,
-          endDate: data.endDate,
-          timeZone,
-        });
-        if (!range) {
-          throw new CmsError("The product sales report date range is invalid.", "BAD_REQUEST");
-        }
-
-        let cursor: string | undefined;
-        const seenCursors = new Set<string>();
-        const seenOrderIds = new Set<string>();
-        const orders: Array<{
-          orderId: string;
-          placedAt: string;
-          status: string;
-          paymentStatus: string;
-          currency: string;
-          refundedAmount: number;
-          marketplaceRefundedAmount?: unknown;
-          items: ReadonlyArray<unknown>;
-          pricingSnapshot: unknown;
-          refundLedger: unknown;
-        }> = [];
-
-        while (true) {
-          let page: { orderIds: Array<string>; nextCursor: string | null };
-          try {
-            page = z
-              .strictObject({
-                orderIds: z.array(idSchema).max(50),
-                nextCursor: z.string().min(1).max(1024).nullable(),
-              })
-              .parse(
-                await config.listAuthorizedOrders({
-                  ...staff,
-                  cursor,
-                  limit: 50,
-                  placedAtFrom: range.startInclusive,
-                  placedAtBefore: range.endExclusive,
-                }),
-              );
-          } catch {
-            throw new CmsError("Authorized product report discovery is unavailable.", "INTERNAL");
-          }
-          if (
-            new Set(page.orderIds).size !== page.orderIds.length ||
-            (page.nextCursor !== null &&
-              (page.orderIds.length === 0 ||
-                page.nextCursor === cursor ||
-                seenCursors.has(page.nextCursor)))
-          ) {
-            throw new CmsError("Authorized product report discovery is unavailable.", "INTERNAL");
-          }
-
-          for (const orderId of page.orderIds) {
-            if (seenOrderIds.has(orderId)) {
-              throw new CmsError("Authorized product report discovery is unavailable.", "INTERNAL");
-            }
-            seenOrderIds.add(orderId);
-            let result: Awaited<ReturnType<typeof readAuthorizedStoreOrderProductSalesForReport>>;
-            try {
-              result = await readAuthorizedStoreOrderProductSalesForReport({
-                orderId,
-                authorize: ({ transaction, orderId: authorizedOrderId }) =>
-                  config.authorize({ ...staff, transaction, orderId: authorizedOrderId }),
-              });
-            } catch (error) {
-              if (error instanceof CmsError && error.code === "NOT_FOUND") {
-                continue;
-              }
-              throw error;
-            }
-            const placedAt = Date.parse(result.placedAt);
-            if (
-              !Number.isFinite(placedAt) ||
-              placedAt < Date.parse(range.startInclusive) ||
-              placedAt >= Date.parse(range.endExclusive)
-            ) {
-              throw new CmsError("Authorized product report discovery is unavailable.", "INTERNAL");
-            }
-            orders.push({
-              ...result.summary,
-              placedAt: result.placedAt,
-              items: result.items,
-              pricingSnapshot: result.pricingSnapshot,
-              refundLedger: result.refundLedger,
-              ...(result.marketplaceRefundedAmount === undefined
-                ? null
-                : { marketplaceRefundedAmount: result.marketplaceRefundedAmount }),
-            });
-          }
-
-          if (page.nextCursor === null) {
-            break;
-          }
-          seenCursors.add(page.nextCursor);
-          cursor = page.nextCursor;
-        }
-
-        const report = buildProductSalesReport({
-          orders,
-          startDate: data.startDate,
-          endDate: data.endDate,
-          timeZone,
-        });
-        const storage = await getStorage();
-        const productSalesVariantSchema = z.object({
-          product: idSchema.optional(),
-          sku: z.string().trim().min(1).max(256).optional(),
-        });
-        const variantById = new Map<string, { productId?: string; sku: string | null }>();
-        const variantIds = [...new Set(report.items.map(({ variantId }) => variantId))];
-        try {
-          for (let offset = 0; offset < variantIds.length; offset += 100) {
-            const batch = variantIds.slice(offset, offset + 100);
-            const rows = await storage.getDocuments(productVariantCollection.name, batch);
-            for (const row of rows) {
-              const parsed = productSalesVariantSchema.safeParse(row.doc);
-              variantById.set(row.id, {
-                ...(parsed?.success && parsed.data.product
-                  ? { productId: parsed.data.product }
-                  : null),
-                sku: parsed?.success ? (parsed.data.sku ?? null) : null,
-              });
-            }
-          }
-        } catch {
-          throw new CmsError("Product report catalog lookup is unavailable.", "INTERNAL");
-        }
-        const productIds = [
-          ...new Set(
-            [...variantById.values()].flatMap(({ productId }) =>
-              productId === undefined ? [] : [productId],
-            ),
-          ),
-        ];
-        const productTitles = new Map<string, string>();
-        try {
-          for (let offset = 0; offset < productIds.length; offset += 100) {
-            const rows = await storage.getDocuments(
-              productCollection.name,
-              productIds.slice(offset, offset + 100),
-            );
-            for (const row of rows) {
-              const parsed = z
-                .object({ title: z.string().trim().min(1).max(500) })
-                .safeParse(row.doc);
-              if (parsed.success) {
-                productTitles.set(row.id, parsed.data.title);
-              }
-            }
-          }
-        } catch {
-          throw new CmsError("Product report catalog lookup is unavailable.", "INTERNAL");
-        }
-
-        const items = report.items.map((item) => {
-          const variant = variantById.get(item.variantId);
-          return {
-            ...item,
-            productId: variant?.productId ?? null,
-            productTitle:
-              (variant?.productId && productTitles.get(variant.productId)) || "Archived product",
-            sku: variant?.sku,
-          };
-        });
-        const normalizedSearch = data.search?.toLocaleLowerCase();
-        const filtered = normalizedSearch
-          ? items.filter(
-              (item) =>
-                item.productTitle.toLocaleLowerCase().includes(normalizedSearch) ||
-                item.sku?.toLocaleLowerCase().includes(normalizedSearch),
-            )
-          : items;
-        const sortBy = data.sortBy ?? "itemsSold";
-        const direction = data.direction ?? (["product", "sku"].includes(sortBy) ? "asc" : "desc");
-        const sorted = [...filtered].sort((left, right) => {
-          const primaryOrder =
-            sortBy === "product"
-              ? left.productTitle.localeCompare(right.productTitle)
-              : sortBy === "sku"
-                ? (left.sku ?? "").localeCompare(right.sku ?? "")
-                : left[sortBy] - right[sortBy];
-          const order =
-            primaryOrder ||
-            left.variantId.localeCompare(right.variantId) ||
-            left.currency.localeCompare(right.currency);
-          return direction === "asc" ? order : -order;
-        });
-        const offset = Number(data.cursor ?? "0");
-        if (!Number.isSafeInteger(offset)) {
-          throw new CmsError("The product report cursor is invalid.", "BAD_REQUEST");
-        }
-        const limit = data.limit ?? 20;
-        const pageItems = sorted.slice(offset, offset + limit);
-        return {
-          ...report,
-          items: pageItems,
-          nextCursor:
-            offset + pageItems.length < sorted.length ? String(offset + pageItems.length) : null,
-        };
+        return runProductSalesReport(config, input, context, "product");
+      },
+    }),
+    defineOp({
+      name: "tancommerceGetCategorySalesReport",
+      method: "GET",
+      access: "public",
+      description:
+        "Summarize saved product units and tax-exclusive net sales for host-authorized product categories by store-local placement date.",
+      input: categorySalesReportInputSchema,
+      async run(input, context) {
+        return runProductSalesReport(config, input, context, "category");
       },
     }),
   ] as const;
