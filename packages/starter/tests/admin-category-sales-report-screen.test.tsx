@@ -58,7 +58,17 @@ it("shows category totals, parent rollup behavior, category filter links, and so
           { currency: "EUR", itemsSold: 1, netSales: 3000, orders: 1 },
         ],
         items: [],
-        comparisonItems: [],
+        comparisonItems: [
+          {
+            categoryId: "category-home",
+            categoryName: "Home",
+            currency: "USD",
+            products: 1,
+            itemsSold: 1,
+            netSales: 3000,
+            orders: 1,
+          },
+        ],
         nextCursor: null,
       },
     },
@@ -124,7 +134,7 @@ it("shows category totals, parent rollup behavior, category filter links, and so
     screen.getByRole("table", { name: "Whole-store period comparison by currency" }),
   ).toBeTruthy();
   expect(screen.getByText(/2025-12-20 through 2025-12-20/)).toBeTruthy();
-  expect(screen.getByText("2 vs 1")).toBeTruthy();
+  expect(screen.getAllByText("2 vs 1").length).toBeGreaterThan(0);
   expect(screen.getByText("EUR")).toBeTruthy();
   expect(screen.getAllByText("0 vs 1").length).toBe(2);
   expect(screen.getByRole("alert").textContent).toContain(
@@ -139,6 +149,10 @@ it("shows category totals, parent rollup behavior, category filter links, and so
   expect(
     screen.getByRole("table", { name: "Selected category comparison by currency" }),
   ).toBeTruthy();
+  expect(
+    screen.getByRole("table", { name: "Category period comparison by currency" }),
+  ).toBeTruthy();
+  expect(screen.getAllByText("2 vs 1").length).toBeGreaterThan(0);
   const addCeramics = screen.getByRole("link", { name: "Add Ceramics to comparison" });
   const addUrl = new URL(addCeramics.getAttribute("href") ?? "", "https://store.example.test");
   expect(JSON.parse(addUrl.searchParams.get("compareIds") ?? "[]")).toEqual([
@@ -260,4 +274,91 @@ it("keeps current category data visible when the prior-period comparison fails",
   expect(screen.getByRole("alert").textContent).toContain(
     "previous-period comparison is unavailable",
   );
+});
+
+it("shows prior-period sales when a filtered category has no current-period row", async () => {
+  const { Route } = await import("../src/routes/admin.category-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({
+    startDate: "2026-12-20",
+    endDate: "2026-12-20",
+    compareTo: "previous_period",
+    categoryId: "category-home",
+  });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    periodComparison: {
+      compareTo: "previous_period",
+      startDate: "2026-12-19",
+      endDate: "2026-12-19",
+      reportUnavailable: false,
+      report: {
+        startDate: "2026-12-19",
+        endDate: "2026-12-19",
+        timeZone: "UTC",
+        dateBasis: "order_placement",
+        ordersIncluded: 1,
+        ordersMissingSalesSnapshot: 0,
+        ordersMissingRefundAllocation: 0,
+        complete: true,
+        totalsByCurrency: [{ currency: "USD", itemsSold: 1, netSales: 1500, orders: 1 }],
+        items: [],
+        comparisonItems: [
+          {
+            categoryId: "category-home",
+            categoryName: "Home",
+            currency: "USD",
+            products: 1,
+            itemsSold: 1,
+            netSales: 1500,
+            orders: 1,
+          },
+        ],
+        nextCursor: null,
+      },
+    },
+    report: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-20",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      ordersIncluded: 0,
+      ordersMissingSalesSnapshot: 0,
+      ordersMissingRefundAllocation: 0,
+      complete: true,
+      totalsByCurrency: [],
+      items: [],
+      comparisonItems: [],
+      nextCursor: null,
+    },
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Category sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  expect(
+    screen.getByRole("table", { name: "Category period comparison by currency" }),
+  ).toBeTruthy();
+  expect(screen.getAllByText("0 vs 1").length).toBeGreaterThan(0);
 });
