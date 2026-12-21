@@ -160,6 +160,7 @@ it("shows category totals, parent rollup behavior, category filter links, and so
   expect(screen.getByRole("alert").textContent).toContain(
     "Period comparison totals may be incomplete",
   );
+  expect(screen.getByText(/Percentage changes are hidden/)).toBeTruthy();
   expect(screen.getByRole("link", { name: "Ceramics" }).getAttribute("href")).toContain(
     "categoryId=category-ceramics",
   );
@@ -207,6 +208,97 @@ it("shows category totals, parent rollup behavior, category filter links, and so
   expect(JSON.parse(pickerPageUrl.searchParams.get("compareIds") ?? "[]")).toEqual([
     "category-home",
   ]);
+});
+
+it("shows summary trends only for complete comparisons and keeps sales separate by currency", async () => {
+  const { Route } = await import("../src/routes/admin.category-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({
+    startDate: "2026-12-20",
+    endDate: "2026-12-20",
+    compareTo: "previous_period",
+  });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    categoryPicker: null,
+    categoryPickerUnavailable: false,
+    periodComparison: {
+      compareTo: "previous_period",
+      startDate: "2026-12-19",
+      endDate: "2026-12-19",
+      reportUnavailable: false,
+      report: {
+        startDate: "2026-12-19",
+        endDate: "2026-12-19",
+        timeZone: "UTC",
+        dateBasis: "order_placement",
+        ordersIncluded: 2,
+        ordersMissingSalesSnapshot: 0,
+        ordersMissingRefundAllocation: 0,
+        complete: true,
+        totalsByCurrency: [
+          { currency: "USD", itemsSold: 4, netSales: 6000, orders: 2 },
+          { currency: "EUR", itemsSold: 0, netSales: 0, orders: 0 },
+        ],
+        items: [],
+        totalItems: 0,
+        comparisonItems: [],
+        nextCursor: null,
+      },
+    },
+    report: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-20",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      ordersIncluded: 4,
+      ordersMissingSalesSnapshot: 0,
+      ordersMissingRefundAllocation: 0,
+      complete: true,
+      totalsByCurrency: [
+        { currency: "USD", itemsSold: 5, netSales: 7500, orders: 3 },
+        { currency: "EUR", itemsSold: 1, netSales: 1200, orders: 1 },
+      ],
+      items: [],
+      totalItems: 0,
+      comparisonItems: [],
+      nextCursor: null,
+    },
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Category sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  const summary = screen.getByRole("region", { name: "Category sales summary" });
+  expect(summary.textContent).toContain("Items sold");
+  expect(summary.textContent).toContain("6");
+  expect(summary.textContent).toContain("4");
+  expect(summary.textContent).toContain("50%");
+  expect(summary.textContent).toContain("Net sales (EUR)");
+  expect(summary.textContent).toContain("Net sales (USD)");
+  expect(screen.getByText("New in current period")).toBeTruthy();
+  expect(screen.queryByText(/Percentage changes are hidden/)).toBeNull();
 });
 
 it("shows a safe unavailable state when the staff category report fails", async () => {

@@ -9,6 +9,7 @@ import { z } from "zod";
 import { AdminDataTable } from "../admin-data-table.tsx";
 import { loadCategorySalesReport } from "../category-sales-report-loader.ts";
 import type { CategorySalesReport } from "../category-sales-report-loader.ts";
+import { buildCategorySalesSummaryMetrics } from "../category-sales-report-metrics.ts";
 import { privateHeaders } from "../checkout-client.ts";
 import type { CategorySalesPeriodComparison } from "../category-sales-report-date-comparison.ts";
 import { buildCategorySalesPeriodRows } from "../category-sales-report-period-comparison.ts";
@@ -134,6 +135,20 @@ function buildPeriodComparisonRows(current: CategorySalesReport, previous: Categ
   });
 }
 
+function formatCategorySalesMetricValue(value: number, currency?: string) {
+  return currency
+    ? formatMoney({ amount: value, currency })
+    : new Intl.NumberFormat().format(value);
+}
+
+function formatCategorySalesMetricChange(ratio: number) {
+  return new Intl.NumberFormat(undefined, {
+    style: "percent",
+    signDisplay: "exceptZero",
+    maximumFractionDigits: 1,
+  }).format(ratio);
+}
+
 const load = createServerFn({ method: "GET" })
   .validator(searchSchema)
   .handler(async ({ data }) => {
@@ -208,6 +223,13 @@ function CategorySalesReportScreen() {
     hasPermission(session, "content.read");
   const report: CategorySalesReport | null = result.report;
   const periodComparison = result.periodComparison;
+  const summaryMetrics = report
+    ? buildCategorySalesSummaryMetrics(
+        report.totalsByCurrency,
+        periodComparison?.report?.totalsByCurrency,
+        Boolean(report.complete && periodComparison?.report?.complete),
+      )
+    : [];
   const periodComparisonRows =
     report && periodComparison?.report
       ? buildPeriodComparisonRows(report, periodComparison.report)
@@ -384,6 +406,50 @@ function CategorySalesReportScreen() {
               be allocated to categories safely.
             </p>
           ) : null}
+          <section aria-labelledby="category-sales-summary-heading">
+            <h2 id="category-sales-summary-heading">Category sales summary</h2>
+            <p>
+              Counts combine currencies. Net sales stay separate by currency. These summary values
+              use whole-store totals and do not change with category filters or table search.
+            </p>
+            <div className="cms-commerce-summary-grid">
+              {summaryMetrics.map((metric) => (
+                <article className="cms-commerce-summary-card" key={metric.id}>
+                  <h3>
+                    {metric.label}
+                    {metric.currency ? ` (${metric.currency})` : ""}
+                  </h3>
+                  <dl>
+                    <div>
+                      <dt>Current period</dt>
+                      <dd>{formatCategorySalesMetricValue(metric.current, metric.currency)}</dd>
+                    </div>
+                    {metric.comparison !== null ? (
+                      <div>
+                        <dt>Comparison period</dt>
+                        <dd>
+                          {formatCategorySalesMetricValue(metric.comparison, metric.currency)}
+                        </dd>
+                      </div>
+                    ) : null}
+                  </dl>
+                  {metric.change.status === "calculated" ? (
+                    <p>
+                      Change from comparison period{" "}
+                      <strong>{formatCategorySalesMetricChange(metric.change.ratio)}</strong>
+                    </p>
+                  ) : metric.change.status === "new" ? (
+                    <p>New in current period</p>
+                  ) : null}
+                </article>
+              ))}
+            </div>
+            {summaryMetrics.some((metric) => metric.change.status === "incomplete") ? (
+              <p role="status">
+                Percentage changes are hidden because one or both comparison periods are incomplete.
+              </p>
+            ) : null}
+          </section>
           {periodComparison ? (
             <section aria-labelledby="category-sales-period-comparison-heading">
               <h2 id="category-sales-period-comparison-heading">Period comparison</h2>
