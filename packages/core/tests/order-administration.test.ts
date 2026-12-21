@@ -1911,6 +1911,257 @@ it("reports host-authorized product sales with store date filtering and catalog 
   expect(JSON.stringify(result)).not.toContain("pi_private");
 });
 
+it("reports category sales with parent rollups and currency-separated totals", async () => {
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  await commitDocument("product", "teapot", { title: "Teapot", published: true }, { ctx: context });
+  await writeVariant("mug-blue");
+  await writeVariant("teapot-eur", { product: "teapot", currency: "EUR", priceCents: 1000 });
+  await commitDocument(
+    "product_category",
+    "category-home",
+    { name: "Home", slug: "home", published: true },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product_category",
+    "category-ceramics",
+    { name: "Ceramics", slug: "ceramics", parent: "category-home", published: true },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product",
+    "mug",
+    { title: "Mug", categories: ["category-ceramics"], published: true },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product",
+    "teapot",
+    { title: "Teapot", categories: ["category-ceramics"], published: true },
+    { ctx: context },
+  );
+  await order("category-sales-order", {
+    placedAt,
+    amount: 4500,
+    items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2500 }],
+    pricingSnapshot: {
+      currency: "USD",
+      adjustments: { discount: 500 },
+      coupon: {
+        discount: 500,
+        lineDiscounts: [{ variantId: "mug-blue", amount: 500 }],
+      },
+    },
+    refundLedger: { orderId: "category-sales-order", entries: [] },
+  });
+  await order("category-sales-eur-order", {
+    placedAt,
+    amount: 1800,
+    currency: "EUR",
+    items: [{ variantId: "teapot-eur", quantity: 2, unitAmount: 1000 }],
+    pricingSnapshot: {
+      currency: "EUR",
+      adjustments: { discount: 200 },
+      coupon: {
+        discount: 200,
+        lineDiscounts: [{ variantId: "teapot-eur", amount: 200 }],
+      },
+    },
+    refundLedger: { orderId: "category-sales-eur-order", entries: [] },
+  });
+
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["category-sales-order", "category-sales-eur-order"],
+    nextCursor: null,
+  }));
+  const operations = orderAdministrationOps({ authorize: async () => true, listAuthorizedOrders });
+  const operation = operations[10];
+  expect(operation?.name).toBe("tancommerceGetCategorySalesReport");
+  const result = await operation?.run(
+    { startDate: today, endDate: today, sortBy: "category", direction: "asc" },
+    staffContext(),
+  );
+
+  expect(result).toMatchObject({
+    startDate: today,
+    endDate: today,
+    timeZone: "UTC",
+    dateBasis: "order_placement",
+    complete: true,
+    totalsByCurrency: [
+      { currency: "EUR", itemsSold: 2, netSales: 1800, orders: 1 },
+      { currency: "USD", itemsSold: 2, netSales: 4500, orders: 1 },
+    ],
+    items: [
+      {
+        categoryId: "category-ceramics",
+        categoryName: "Ceramics",
+        currency: "EUR",
+        products: 1,
+        itemsSold: 2,
+        netSales: 1800,
+        orders: 1,
+      },
+      {
+        categoryId: "category-ceramics",
+        categoryName: "Ceramics",
+        currency: "USD",
+        products: 1,
+        itemsSold: 2,
+        netSales: 4500,
+        orders: 1,
+      },
+      {
+        categoryId: "category-home",
+        categoryName: "Home",
+        currency: "EUR",
+        products: 1,
+        itemsSold: 2,
+        netSales: 1800,
+        orders: 1,
+      },
+      {
+        categoryId: "category-home",
+        categoryName: "Home",
+        currency: "USD",
+        products: 1,
+        itemsSold: 2,
+        netSales: 4500,
+        orders: 1,
+      },
+    ],
+  });
+  expect(JSON.stringify(result)).not.toContain("category-sales-order");
+  const filtered = await operation?.run(
+    {
+      startDate: today,
+      endDate: today,
+      categoryId: "category-home",
+      search: "home",
+      sortBy: "category",
+      limit: 1,
+    },
+    staffContext(),
+  );
+  expect(filtered).toMatchObject({
+    items: [
+      {
+        categoryId: "category-home",
+        categoryName: "Home",
+        currency: "EUR",
+      },
+    ],
+    nextCursor: "1",
+  });
+  expect(listAuthorizedOrders).toHaveBeenCalledTimes(2);
+});
+
+it("fails closed when a sold variant is missing from the current catalog", async () => {
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  await order("category-missing-variant-order", {
+    placedAt,
+    items: [{ variantId: "deleted-variant", quantity: 1, unitAmount: 1000 }],
+    amount: 1000,
+    pricingSnapshot: { currency: "USD", adjustments: { discount: 0 } },
+    refundLedger: { orderId: "category-missing-variant-order", entries: [] },
+  });
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["category-missing-variant-order"],
+    nextCursor: null,
+  }));
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders,
+  })[10];
+
+  await expect(
+    operation?.run({ startDate: today, endDate: today }, staffContext()),
+  ).rejects.toThrow("category report catalog lookup is unavailable");
+  expect(listAuthorizedOrders).toHaveBeenCalledTimes(1);
+});
+
+it("fails closed when a product category parent graph contains a cycle", async () => {
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  await commitDocument(
+    "product",
+    "cycle-product",
+    { title: "Cycle product", published: true },
+    { ctx: context },
+  );
+  await writeVariant("cycle-variant", { product: "cycle-product" });
+  await commitDocument(
+    "product_category",
+    "cycle-a",
+    { name: "Cycle A", published: true },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product_category",
+    "cycle-b",
+    { name: "Cycle B", parent: "cycle-a", published: true },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product_category",
+    "cycle-a",
+    { name: "Cycle A", parent: "cycle-b", published: true },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product",
+    "cycle-product",
+    { title: "Cycle product", categories: ["cycle-a"], published: true },
+    { ctx: context },
+  );
+  await order("category-cycle-order", {
+    placedAt,
+    items: [{ variantId: "cycle-variant", quantity: 1, unitAmount: 1000 }],
+    amount: 1000,
+    pricingSnapshot: {
+      currency: "USD",
+      adjustments: { discount: 0 },
+    },
+    refundLedger: { orderId: "category-cycle-order", entries: [] },
+  });
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["category-cycle-order"],
+    nextCursor: null,
+  }));
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders,
+  })[10];
+
+  await expect(
+    operation?.run({ startDate: today, endDate: today }, staffContext()),
+  ).rejects.toThrow("category report catalog lookup is unavailable");
+  expect(listAuthorizedOrders).toHaveBeenCalledTimes(1);
+});
+
+it("denies category reports to an API-key scoped staff session before order discovery", async () => {
+  const listAuthorizedOrders = vi.fn(async () => ({ orderIds: [], nextCursor: null }));
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders,
+  })[10];
+  const apiKey = staffContext();
+  apiKey.session.scope = { apiKeyId: "api-key-1" };
+
+  await expect(
+    operation?.run(
+      {
+        startDate: new Date().toISOString().slice(0, 10),
+        endDate: new Date().toISOString().slice(0, 10),
+      },
+      apiKey,
+    ),
+  ).rejects.toThrow("access");
+  expect(listAuthorizedOrders).not.toHaveBeenCalled();
+});
+
 it("rejects product-report discovery failures and API-key order scopes", async () => {
   const today = new Date().toISOString().slice(0, 10);
   const duplicateOrders = orderAdministrationOps({

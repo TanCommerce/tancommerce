@@ -78,6 +78,16 @@ type SalesAccumulator = {
   orderIds: Set<string>;
 };
 
+type CategorySalesAccumulator = SalesAccumulator & {
+  productIds: Set<string>;
+};
+
+export type ProductSalesCategoryAssignment = {
+  productId: string;
+  /** Category IDs include the product's assigned categories and their ancestors. */
+  categoryIds: ReadonlyArray<string>;
+};
+
 function localDate(placedAt: string, timeZone: string) {
   const date = new Date(placedAt);
   if (!Number.isFinite(date.getTime())) {
@@ -240,6 +250,7 @@ export function buildProductSalesReport(input: {
   startDate: string;
   endDate: string;
   timeZone: string;
+  categoriesByVariant?: ReadonlyMap<string, ProductSalesCategoryAssignment>;
 }) {
   if (input.startDate > input.endDate) {
     throw new CmsError(
@@ -248,6 +259,7 @@ export function buildProductSalesReport(input: {
     );
   }
   const totals = new Map<string, SalesAccumulator>();
+  const categoryTotals = new Map<string, CategorySalesAccumulator>();
   let ordersIncluded = 0;
   let ordersMissingSalesSnapshot = 0;
   let ordersMissingRefundAllocation = 0;
@@ -368,6 +380,36 @@ export function buildProductSalesReport(input: {
       aggregate.netSales = addAmount(aggregate.netSales, Number(line.netSales));
       aggregate.orderIds.add(order.orderId);
       totals.set(key, aggregate);
+
+      const assignment = input.categoriesByVariant?.get(variantId);
+      if (assignment) {
+        const productId = idSchema.safeParse(assignment.productId);
+        if (!productId.success) {
+          throw new CmsError("Product category assignment is inconsistent.", "CONFLICT");
+        }
+        const categoryIds = new Set<string>();
+        for (const categoryId of assignment.categoryIds) {
+          const parsedCategoryId = idSchema.safeParse(categoryId);
+          if (!parsedCategoryId.success) {
+            throw new CmsError("Product category assignment is inconsistent.", "CONFLICT");
+          }
+          categoryIds.add(parsedCategoryId.data);
+        }
+        for (const categoryId of categoryIds) {
+          const categoryKey = `${categoryId}\u0000${order.currency}`;
+          const category = categoryTotals.get(categoryKey) ?? {
+            itemsSold: 0n,
+            netSales: 0n,
+            orderIds: new Set<string>(),
+            productIds: new Set<string>(),
+          };
+          category.itemsSold = addAmount(category.itemsSold, line.quantity);
+          category.netSales = addAmount(category.netSales, Number(line.netSales));
+          category.orderIds.add(order.orderId);
+          category.productIds.add(productId.data);
+          categoryTotals.set(categoryKey, category);
+        }
+      }
     }
   }
 
@@ -397,6 +439,23 @@ export function buildProductSalesReport(input: {
     total.netSales = addAmount(total.netSales, item.netSales);
     currencyTotals.set(item.currency, total);
   }
+  const categoryItems = [...categoryTotals.entries()]
+    .map(([key, value]) => {
+      const [categoryId, currency] = key.split("\u0000");
+      return {
+        categoryId,
+        currency,
+        products: value.productIds.size,
+        itemsSold: Number(value.itemsSold),
+        netSales: Number(value.netSales),
+        orders: value.orderIds.size,
+      };
+    })
+    .sort(
+      (left, right) =>
+        left.categoryId.localeCompare(right.categoryId) ||
+        left.currency.localeCompare(right.currency),
+    );
   return {
     startDate: input.startDate,
     endDate: input.endDate,
@@ -423,5 +482,6 @@ export function buildProductSalesReport(input: {
           }, new Set<string>()).size,
       })),
     items,
+    ...(input.categoriesByVariant ? { categoryItems } : null),
   };
 }

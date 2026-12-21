@@ -1,6 +1,73 @@
 import { expect, it } from "vite-plus/test";
 import { buildProductSalesReport } from "../src/product-sales-report.ts";
 
+it("groups category sales by currency, expands parent categories, and counts orders and products once", () => {
+  const report = buildProductSalesReport({
+    startDate: "2026-12-20",
+    endDate: "2026-12-20",
+    timeZone: "UTC",
+    categoriesByVariant: new Map([
+      ["mug-blue", { productId: "mug", categoryIds: ["ceramics", "home"] }],
+      ["mug-white", { productId: "mug", categoryIds: ["ceramics", "home"] }],
+      ["bowl", { productId: "bowl", categoryIds: ["ceramics"] }],
+    ]),
+    orders: [
+      {
+        orderId: "order-usd",
+        placedAt: "2026-12-20T10:00:00.000Z",
+        status: "processing",
+        paymentStatus: "paid",
+        currency: "USD",
+        refundedAmount: 0,
+        items: [
+          { variantId: "mug-blue", quantity: 2, unitAmount: 1000 },
+          { variantId: "mug-white", quantity: 1, unitAmount: 500 },
+        ],
+        pricingSnapshot: { currency: "USD" },
+        refundLedger: { orderId: "order-usd", entries: [] },
+      },
+      {
+        orderId: "order-eur",
+        placedAt: "2026-12-20T11:00:00.000Z",
+        status: "paid",
+        paymentStatus: "paid",
+        currency: "EUR",
+        refundedAmount: 0,
+        items: [{ variantId: "bowl", quantity: 3, unitAmount: 200 }],
+        pricingSnapshot: { currency: "EUR" },
+        refundLedger: { orderId: "order-eur", entries: [] },
+      },
+    ],
+  });
+
+  expect(report.categoryItems).toEqual([
+    {
+      categoryId: "ceramics",
+      currency: "EUR",
+      products: 1,
+      itemsSold: 3,
+      netSales: 600,
+      orders: 1,
+    },
+    {
+      categoryId: "ceramics",
+      currency: "USD",
+      products: 1,
+      itemsSold: 3,
+      netSales: 2500,
+      orders: 1,
+    },
+    {
+      categoryId: "home",
+      currency: "USD",
+      products: 1,
+      itemsSold: 3,
+      netSales: 2500,
+      orders: 1,
+    },
+  ]);
+});
+
 it("reports product units and net sales after saved coupon allocation", () => {
   const report = buildProductSalesReport({
     startDate: "2026-12-20",
