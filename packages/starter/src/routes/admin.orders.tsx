@@ -123,6 +123,25 @@ const orderStatusReport = z.object({
       netAfterRecordedRefunds: z.int().nonnegative(),
     }),
   ),
+  shippingSummary: z.object({
+    startDate: z.iso.date(),
+    endDate: z.iso.date(),
+    timeZone: z.string(),
+    dateBasis: z.literal("order_placement"),
+    refundsDateBasis: z.literal("original_order_placement"),
+    ordersIncluded: z.int().nonnegative(),
+    ordersMissingShippingSnapshot: z.int().nonnegative(),
+    ordersMissingRefundAllocation: z.int().nonnegative(),
+    complete: z.boolean(),
+    byCurrency: z.array(
+      z.object({
+        currency: z.string().regex(/^[A-Z]{3}$/),
+        shippingAmount: z.int().nonnegative(),
+        recordedShippingRefundAmount: z.int().nonnegative(),
+        netShippingAmount: z.int().nonnegative(),
+      }),
+    ),
+  }),
 });
 const fulfillmentResult = z.object({ status: z.enum(["fulfilled", "already_fulfilled"]) });
 const refundComponentSelection = z
@@ -1000,6 +1019,32 @@ function AdminOrders() {
                     </li>
                   ))}
                 </ul>
+                <h3>Shipping charges (pre-tax)</h3>
+                <ul aria-label="Shipping charges by currency">
+                  {result.report.shippingSummary.byCurrency.map((money) => (
+                    <li key={money.currency}>
+                      {money.currency}:{" "}
+                      {formatMoney({ amount: money.shippingAmount, currency: money.currency })}
+                      {" shipping charges, "}
+                      {formatMoney({
+                        amount: money.recordedShippingRefundAmount,
+                        currency: money.currency,
+                      })}
+                      {" recorded shipping refunds, "}
+                      {formatMoney({ amount: money.netShippingAmount, currency: money.currency })}
+                      {" net shipping charges"}
+                    </li>
+                  ))}
+                </ul>
+                {!result.report.shippingSummary.complete ? (
+                  <p role="status">
+                    Shipping totals are incomplete.{" "}
+                    {result.report.shippingSummary.ordersMissingShippingSnapshot} orders lack a
+                    saved shipping snapshot and{" "}
+                    {result.report.shippingSummary.ordersMissingRefundAllocation} orders lack a
+                    reliable shipping-refund allocation.
+                  </p>
+                ) : null}
               </div>
             ) : null}
           </section>
