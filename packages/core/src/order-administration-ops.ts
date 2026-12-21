@@ -109,6 +109,7 @@ const categorySalesReportInputSchema = z
     endDate: z.iso.date(),
     search: z.string().trim().min(1).max(100).optional(),
     categoryId: idSchema.optional(),
+    comparisonCategoryIds: z.array(idSchema).min(1).max(20).optional(),
     cursor: z
       .string()
       .regex(/^(0|[1-9]\d{0,14})$/)
@@ -120,7 +121,16 @@ const categorySalesReportInputSchema = z
   .refine(({ startDate, endDate }) => startDate <= endDate, {
     message: "The category sales report start date must be on or before its end date.",
     path: ["endDate"],
-  });
+  })
+  .refine(
+    ({ comparisonCategoryIds }) =>
+      !comparisonCategoryIds ||
+      new Set(comparisonCategoryIds).size === comparisonCategoryIds.length,
+    {
+      message: "Category comparison IDs must be unique.",
+      path: ["comparisonCategoryIds"],
+    },
+  );
 const couponSalesReportInputSchema = z
   .strictObject({
     startDate: z.iso.date(),
@@ -445,43 +455,47 @@ async function runProductSalesReport(
   if (kind === "category") {
     const categoryData = categorySalesReportInputSchema.parse(input);
     const normalizedSearch = data.search?.toLocaleLowerCase();
-    const categoryItems = (report.categoryItems ?? []).flatMap((item) => {
+    const allCategoryItems = (report.categoryItems ?? []).flatMap((item) => {
       const category = categoryById.get(item.categoryId);
       if (!category) {
         return [];
       }
-      const result = { ...item, categoryName: category.name };
-      if (categoryData.categoryId && item.categoryId !== categoryData.categoryId) {
-        return [];
-      }
-      if (normalizedSearch && !category.name.toLocaleLowerCase().includes(normalizedSearch)) {
-        return [];
-      }
-      return [result];
+      return [{ ...item, categoryName: category.name }];
     });
+    const comparisonIds = new Set(categoryData.comparisonCategoryIds ?? []);
     const sortBy = categoryData.sortBy ?? "itemsSold";
     const direction = data.direction ?? (sortBy === "category" ? "asc" : "desc");
-    const sorted = [...categoryItems].sort((left, right) => {
-      const primaryOrder = (() => {
-        switch (sortBy) {
-          case "category":
-            return left.categoryName.localeCompare(right.categoryName);
-          case "products":
-            return left.products - right.products;
-          case "itemsSold":
-            return left.itemsSold - right.itemsSold;
-          case "netSales":
-            return left.netSales - right.netSales;
-          case "orders":
-            return left.orders - right.orders;
-        }
-      })();
-      const order =
-        primaryOrder ||
-        left.categoryId.localeCompare(right.categoryId) ||
-        left.currency.localeCompare(right.currency);
-      return direction === "asc" ? order : -order;
-    });
+    const sortCategoryItems = (items: typeof allCategoryItems) =>
+      [...items].sort((left, right) => {
+        const primaryOrder = (() => {
+          switch (sortBy) {
+            case "category":
+              return left.categoryName.localeCompare(right.categoryName);
+            case "products":
+              return left.products - right.products;
+            case "itemsSold":
+              return left.itemsSold - right.itemsSold;
+            case "netSales":
+              return left.netSales - right.netSales;
+            case "orders":
+              return left.orders - right.orders;
+          }
+        })();
+        const order =
+          primaryOrder ||
+          left.categoryId.localeCompare(right.categoryId) ||
+          left.currency.localeCompare(right.currency);
+        return direction === "asc" ? order : -order;
+      });
+    const categoryItems = allCategoryItems.filter(
+      (item) =>
+        (!categoryData.categoryId || item.categoryId === categoryData.categoryId) &&
+        (!normalizedSearch || item.categoryName.toLocaleLowerCase().includes(normalizedSearch)),
+    );
+    const sorted = sortCategoryItems(categoryItems);
+    const comparisonItems = sortCategoryItems(
+      allCategoryItems.filter((item) => comparisonIds.has(item.categoryId)),
+    );
     const offset = Number(data.cursor ?? "0");
     if (!Number.isSafeInteger(offset)) {
       throw new CmsError("The category report cursor is invalid.", "BAD_REQUEST");
@@ -492,6 +506,7 @@ async function runProductSalesReport(
     return {
       ...summary,
       items: pageItems,
+      comparisonItems,
       nextCursor:
         offset + pageItems.length < sorted.length ? String(offset + pageItems.length) : null,
     };
