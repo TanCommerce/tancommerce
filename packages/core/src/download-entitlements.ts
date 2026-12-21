@@ -5,6 +5,7 @@ import { z } from "zod";
 import { cartId } from "./cart-store.ts";
 import {
   checkoutAttemptCollection,
+  downloadDeliveryEventCollection,
   downloadGrantCollection,
   orderCollection,
 } from "./collections/index.ts";
@@ -269,6 +270,35 @@ export async function consumeOwnedDownloadDelivery(
       unavailable();
     }
     const authorizedDownloads = grant.downloadCount + 1;
+    const eventId = `delivery-${row.id.slice("download-".length)}-${authorizedDownloads}`;
+    const existingEvent = await transaction.getDocument(
+      downloadDeliveryEventCollection.name,
+      eventId,
+    );
+    if (existingEvent) {
+      unavailable();
+    }
+    await commitDocument(
+      downloadDeliveryEventCollection.name,
+      eventId,
+      {
+        storeId,
+        grantId: row.id,
+        orderId: grant.order,
+        productId: grant.productId,
+        variantId: grant.variantId,
+        fileName: grant.fileName,
+        downloadNumber: authorizedDownloads,
+        authorizedAt: new Date().toISOString(),
+        published: false,
+      },
+      {
+        ctx: context,
+        actor: "tancommerce-download-authorization",
+        expectedRevision: 0,
+        expectedPendingVersion: 0,
+      },
+    );
     await commitDocument(
       downloadGrantCollection.name,
       row.id,

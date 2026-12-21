@@ -1871,6 +1871,41 @@ it("rejects non-staff sessions and hides foreign order existence", async () => {
   expect(await list.run({}, ctx)).toEqual({ items: [], nextCursor: null });
 });
 
+it("denies download reports to agents and scoped API sessions before reading events", async () => {
+  const operations = orderAdministrationOps(
+    {
+      authorize: async () => true,
+      listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+    },
+    "store-download-report",
+  );
+  type DownloadReportOperation = Extract<
+    (typeof operations)[number],
+    { name: "tancommerceGetDownloadReport" }
+  >;
+  const report = operations.find(
+    (operation): operation is DownloadReportOperation =>
+      operation.name === "tancommerceGetDownloadReport",
+  );
+  if (!report) {
+    throw new Error("The store-scoped download report operation was not registered.");
+  }
+  const ctx = staffContext();
+  const deniedContexts = [
+    { ...ctx, actor: "mcp" as const },
+    { ...ctx, request: undefined },
+    { ...ctx, session: { ...ctx.session, agent: "review-agent" } },
+    { ...ctx, session: { ...ctx.session, scope: { apiKeyId: "download-report-key" } } },
+    { ...ctx, session: { ...ctx.session, scope: { collections: ["product"] } } },
+  ];
+
+  for (const denied of deniedContexts) {
+    await expect(
+      report.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, denied),
+    ).rejects.toThrow("access");
+  }
+});
+
 it("fails closed on invalid host pages and sanitizes authorization failures", async () => {
   await order("order-hidden");
   const ctx = staffContext();

@@ -32,6 +32,12 @@ it("keeps demo hosting tools out of generated starter dependencies", () => {
     expect(existsSync(join(root, "template-checkout/src/private-download-files-input.tsx"))).toBe(
       true,
     );
+    expect(existsSync(join(root, "template-checkout/src/routes/admin.download-report.tsx"))).toBe(
+      true,
+    );
+    expect(
+      readFileSync(join(root, "template-checkout/src/staff-checkout.definition.ts"), "utf8"),
+    ).toContain('route("/download-report", "./admin.download-report.tsx")');
     expect(
       existsSync(join(root, "template-checkout/src/routes/api.private-download-files.ts")),
     ).toBe(true);
@@ -43,6 +49,7 @@ it("keeps demo hosting tools out of generated starter dependencies", () => {
     expect(checkoutReadme).toContain("upload private download files");
     expect(checkoutReadme).toContain("fail closed when it would expose a public URL");
     expect(checkoutReadme).toContain("only after that release is available and verified");
+    expect(checkoutReadme).toContain("Downloads report");
     expect(checkoutReadme).toContain(
       "quantities at or below the store-wide out-of-stock threshold are unavailable",
     );

@@ -20,9 +20,11 @@ it("registers staff recovery and exposes both private retry workflows to authori
   expect(JSON.stringify(routes)).toContain("admin.checkout-recovery.tsx");
   expect(JSON.stringify(routes)).toContain("admin.marketplace-recovery.tsx");
   expect(JSON.stringify(routes)).toContain("admin.tax-report.tsx");
+  expect(JSON.stringify(routes)).toContain("admin.download-report.tsx");
   expect(JSON.stringify(checkoutRoutes)).not.toContain("admin.marketplace-recovery.tsx");
   expect(JSON.stringify(staffCheckoutDefinition)).toContain("/marketplace-recovery");
   expect(JSON.stringify(staffCheckoutDefinition)).toContain("/tax-report");
+  expect(JSON.stringify(staffCheckoutDefinition)).toContain("/download-report");
   expect(JSON.stringify(routes)).toContain("seller.orders.tsx");
   expect(JSON.stringify(routes)).toContain("admin.payment-providers.tsx");
   expect(JSON.stringify(routes)).toContain("api.paystack.webhook.ts");

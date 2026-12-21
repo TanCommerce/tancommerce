@@ -3458,6 +3458,72 @@ export const downloadGrantCollection = defineCollection({
   ],
 });
 
+export const downloadDeliveryEventCollection = defineCollection({
+  name: "download_delivery_event",
+  label: "Download Delivery Events",
+  titleField: "fileName",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  fields: [
+    {
+      name: "storeId",
+      label: "Store ID",
+      type: "text",
+      required: true,
+      access: privateDownloadGrantFieldAccess,
+    },
+    {
+      name: "grantId",
+      label: "Download Grant ID",
+      type: "text",
+      required: true,
+      access: privateDownloadGrantFieldAccess,
+    },
+    {
+      name: "orderId",
+      label: "Order ID",
+      type: "text",
+      required: true,
+      access: privateDownloadGrantFieldAccess,
+    },
+    {
+      name: "productId",
+      label: "Product ID",
+      type: "text",
+      required: true,
+      access: privateDownloadGrantFieldAccess,
+    },
+    {
+      name: "variantId",
+      label: "Variant ID",
+      type: "text",
+      required: true,
+      access: privateDownloadGrantFieldAccess,
+    },
+    {
+      name: "fileName",
+      label: "File Name",
+      type: "text",
+      required: true,
+      access: privateDownloadGrantFieldAccess,
+    },
+    {
+      name: "downloadNumber",
+      label: "Download Number",
+      type: "number",
+      required: true,
+      access: privateDownloadGrantFieldAccess,
+    },
+    {
+      name: "authorizedAt",
+      label: "Authorized At",
+      type: "datetime",
+      required: true,
+      access: privateDownloadGrantFieldAccess,
+    },
+  ],
+});
+
 // Register each collection as its workflow ships. This alpha exposes the catalog.
 export const tancommerceCollections = [
   productCategoryCollection,
