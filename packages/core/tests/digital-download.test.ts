@@ -187,9 +187,40 @@ it("issues private grants for a zero-total order and authorizes only the owning 
       nextCursor: null,
     },
   });
+  const downloadCsv = await op("tancommerceExportDownloadReportCsv", {
+    token: staff,
+    input: { startDate: reportDate, endDate: reportDate },
+  });
+  expect(downloadCsv.status, await downloadCsv.clone().text()).toBe(200);
+  const downloadCsvBody = z
+    .object({
+      result: z.object({
+        status: z.literal("ready"),
+        fileName: z.string(),
+        rowCount: z.number(),
+        timeZone: z.string(),
+        csv: z.string(),
+      }),
+    })
+    .parse(await downloadCsv.json());
+  expect(downloadCsvBody.result).toMatchObject({
+    fileName: `tancommerce-downloads-${reportDate}-${reportDate}.csv`,
+    rowCount: 4,
+    timeZone: expect.any(String),
+  });
+  expect(downloadCsvBody.result.csv).toContain("download_authorization");
+  expect(downloadCsvBody.result.csv).toContain("Product manual.pdf");
+  expect(downloadCsvBody.result.csv).not.toContain("manual-v1");
   expect(
     (
       await op("tancommerceGetDownloadReport", {
+        input: { startDate: reportDate, endDate: reportDate },
+      })
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await op("tancommerceExportDownloadReportCsv", {
         input: { startDate: reportDate, endDate: reportDate },
       })
     ).status,

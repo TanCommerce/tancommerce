@@ -151,8 +151,10 @@ Staff with `content.read` can open **Downloads report** at `/admin/download-repo
 recorded private-file authorizations by the configured store time zone and lists paginated events.
 Repeated authorizations are counted separately. An event is committed after the host resolves the
 private asset and the grant use is consumed, but it cannot confirm that the browser received a
-complete response. The report has no historical backfill, customer or IP filters, chart, CSV export,
-or linked product and order details.
+complete response. Staff can export the complete selected date range to a CSV with explicit date and
+time-zone metadata. Exports are limited to 5,000 recorded events per request. Larger exports must be
+narrowed and do not use an asynchronous emailed export. The report has no historical backfill,
+customer or IP filters, chart, or linked product and order details.
 
 To configure the shared mail adapter for guest recovery and customer order notes, pass it during
 CMS initialization from a server-only module:

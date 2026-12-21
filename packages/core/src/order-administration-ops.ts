@@ -16,7 +16,7 @@ import {
 import { buildOrderTaxReport } from "./tax-report.ts";
 import { buildCouponSalesReport } from "./coupon-sales-report.ts";
 import { buildCustomerOrdersReport } from "./customer-orders-report.ts";
-import { buildDownloadReport } from "./download-report.ts";
+import { buildDownloadReport, buildDownloadReportCsvExport } from "./download-report.ts";
 import {
   buildProductSalesDailyTotals,
   buildProductSalesHourlyTotals,
@@ -97,6 +97,21 @@ const downloadReportInputSchema = z
     message: "The download report start date must be on or before its end date.",
     path: ["endDate"],
   });
+const downloadReportCsvInputSchema = z
+  .strictObject({ startDate: z.iso.date(), endDate: z.iso.date() })
+  .refine(({ startDate, endDate }) => startDate <= endDate, {
+    message: "The download report start date must be on or before its end date.",
+    path: ["endDate"],
+  });
+const downloadReportEventDataSchema = z.object({
+  storeId: idSchema,
+  orderId: idSchema,
+  productId: idSchema,
+  variantId: idSchema,
+  fileName: z.string().min(1).max(180),
+  downloadNumber: z.int().min(1).max(100_000),
+  authorizedAt: z.iso.datetime(),
+});
 const productSalesReportInputSchema = z
   .strictObject({
     startDate: z.iso.date(),
@@ -692,6 +707,100 @@ function requireStaffOrderNoteAccess(context: CmsOpContext) {
     throw new CmsError("Order note creation requires the CMS publish permission.", "FORBIDDEN");
   }
   return staff;
+}
+
+function requireStaffDownloadReportAccess(context: CmsOpContext) {
+  const staff = requireStaffOrderAccess(context);
+  if (!STAFF_ROLES.some((role) => role === staff.session.role)) {
+    throw new CmsError("Download reports require an authenticated CMS staff session.", "FORBIDDEN");
+  }
+  return staff;
+}
+
+async function readStoreDownloadReportEvents(storeId: string, startDate: string, endDate: string) {
+  const timeZone = await loadStoreTimeZone();
+  const range = storeCalendarDateRange({ startDate, endDate, timeZone });
+  if (!range) {
+    throw new CmsError("The download report date range is invalid.", "BAD_REQUEST");
+  }
+
+  let storage;
+  try {
+    storage = await getStorage();
+  } catch {
+    throw new CmsError("Download report data is unavailable.", "INTERNAL");
+  }
+  let storageCursor: string | undefined;
+  const seenCursors = new Set<string>();
+  const seenEvents = new Set<string>();
+  const events: Array<{
+    eventId: string;
+    orderId: string;
+    productId: string;
+    variantId: string;
+    fileName: string;
+    downloadNumber: number;
+    authorizedAt: string;
+  }> = [];
+  while (true) {
+    let page: Awaited<ReturnType<typeof storage.queryDocuments>>;
+    try {
+      page = await storage.queryDocuments({
+        collections: [downloadDeliveryEventCollection.name],
+        where: [
+          { field: "storeId", op: "eq", value: storeId, scalar: true },
+          { field: "authorizedAt", op: "gte", value: range.startInclusive, scalar: true },
+          { field: "authorizedAt", op: "lt", value: range.endExclusive, scalar: true },
+        ],
+        sort: { field: "authorizedAt", dir: "desc" },
+        limit: 100,
+        ...(storageCursor ? { cursor: storageCursor } : null),
+      });
+    } catch {
+      throw new CmsError("Download report data is unavailable.", "INTERNAL");
+    }
+    const parsedPage = z
+      .object({
+        items: z.array(z.object({ id: idSchema, doc: z.record(z.string(), z.unknown()) })),
+        nextCursor: z.string().min(1).max(1024).optional(),
+      })
+      .safeParse(page);
+    if (!parsedPage.success || parsedPage.data.items.length > 100) {
+      throw new CmsError("Download report data is unavailable.", "INTERNAL");
+    }
+    for (const row of parsedPage.data.items) {
+      if (seenEvents.has(row.id)) {
+        throw new CmsError("Download report discovery returned a duplicate event.", "INTERNAL");
+      }
+      seenEvents.add(row.id);
+      const event = downloadReportEventDataSchema.safeParse(row.doc);
+      if (!event.success || event.data.storeId !== storeId) {
+        throw new CmsError("Download report data is malformed.", "CONFLICT");
+      }
+      events.push({
+        eventId: row.id,
+        orderId: event.data.orderId,
+        productId: event.data.productId,
+        variantId: event.data.variantId,
+        fileName: event.data.fileName,
+        downloadNumber: event.data.downloadNumber,
+        authorizedAt: event.data.authorizedAt,
+      });
+    }
+    if (!parsedPage.data.nextCursor) {
+      break;
+    }
+    if (
+      parsedPage.data.items.length === 0 ||
+      parsedPage.data.nextCursor === storageCursor ||
+      seenCursors.has(parsedPage.data.nextCursor)
+    ) {
+      throw new CmsError("Download report discovery is unavailable.", "INTERNAL");
+    }
+    storageCursor = parsedPage.data.nextCursor;
+    seenCursors.add(storageCursor);
+  }
+  return { events, timeZone };
 }
 
 export function orderAdministrationOps(config: OrderAdministrationConfig, storeId?: string) {
@@ -1527,113 +1636,13 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
               "Summarize recorded private download authorizations by store-local date for staff.",
             input: downloadReportInputSchema,
             async run(input, context) {
-              const staff = requireStaffOrderAccess(context);
-              if (!STAFF_ROLES.some((role) => role === staff.session.role)) {
-                throw new CmsError(
-                  "Download reports require an authenticated CMS staff session.",
-                  "FORBIDDEN",
-                );
-              }
+              requireStaffDownloadReportAccess(context);
               const { startDate, endDate, cursor, limit } = downloadReportInputSchema.parse(input);
-              const timeZone = await loadStoreTimeZone();
-              const range = storeCalendarDateRange({ startDate, endDate, timeZone });
-              if (!range) {
-                throw new CmsError("The download report date range is invalid.", "BAD_REQUEST");
-              }
-
-              let storage;
-              try {
-                storage = await getStorage();
-              } catch {
-                throw new CmsError("Download report data is unavailable.", "INTERNAL");
-              }
-              let storageCursor: string | undefined;
-              const seenCursors = new Set<string>();
-              const seenEvents = new Set<string>();
-              const events: Array<{
-                eventId: string;
-                orderId: string;
-                productId: string;
-                variantId: string;
-                fileName: string;
-                downloadNumber: number;
-                authorizedAt: string;
-              }> = [];
-              while (true) {
-                let page: Awaited<ReturnType<typeof storage.queryDocuments>>;
-                try {
-                  page = await storage.queryDocuments({
-                    collections: [downloadDeliveryEventCollection.name],
-                    where: [
-                      { field: "storeId", op: "eq", value: storeId, scalar: true },
-                      {
-                        field: "authorizedAt",
-                        op: "gte",
-                        value: range.startInclusive,
-                        scalar: true,
-                      },
-                      {
-                        field: "authorizedAt",
-                        op: "lt",
-                        value: range.endExclusive,
-                        scalar: true,
-                      },
-                    ],
-                    sort: { field: "authorizedAt", dir: "desc" },
-                    limit: 100,
-                    ...(storageCursor ? { cursor: storageCursor } : null),
-                  });
-                } catch {
-                  throw new CmsError("Download report data is unavailable.", "INTERNAL");
-                }
-                const parsedPage = z
-                  .object({
-                    items: z.array(
-                      z.object({ id: idSchema, doc: z.record(z.string(), z.unknown()) }),
-                    ),
-                    nextCursor: z.string().min(1).max(1024).optional(),
-                  })
-                  .safeParse(page);
-                if (!parsedPage.success || parsedPage.data.items.length > 100) {
-                  throw new CmsError("Download report data is unavailable.", "INTERNAL");
-                }
-                for (const row of parsedPage.data.items) {
-                  if (seenEvents.has(row.id)) {
-                    throw new CmsError(
-                      "Download report discovery returned a duplicate event.",
-                      "INTERNAL",
-                    );
-                  }
-                  seenEvents.add(row.id);
-                  const event = z
-                    .object({
-                      storeId: idSchema,
-                      orderId: idSchema,
-                      productId: idSchema,
-                      variantId: idSchema,
-                      fileName: z.string().min(1).max(180),
-                      downloadNumber: z.int().min(1).max(100_000),
-                      authorizedAt: z.iso.datetime(),
-                    })
-                    .safeParse(row.doc);
-                  if (!event.success || event.data.storeId !== storeId) {
-                    throw new CmsError("Download report data is malformed.", "CONFLICT");
-                  }
-                  events.push({ eventId: row.id, ...event.data });
-                }
-                if (!parsedPage.data.nextCursor) {
-                  break;
-                }
-                if (
-                  parsedPage.data.items.length === 0 ||
-                  parsedPage.data.nextCursor === storageCursor ||
-                  seenCursors.has(parsedPage.data.nextCursor)
-                ) {
-                  throw new CmsError("Download report discovery is unavailable.", "INTERNAL");
-                }
-                storageCursor = parsedPage.data.nextCursor;
-                seenCursors.add(storageCursor);
-              }
+              const { events, timeZone } = await readStoreDownloadReportEvents(
+                storeId,
+                startDate,
+                endDate,
+              );
               return buildDownloadReport({
                 events,
                 startDate,
@@ -1642,6 +1651,30 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 cursor,
                 limit,
               });
+            },
+          }),
+          defineOp({
+            name: "tancommerceExportDownloadReportCsv",
+            method: "GET",
+            access: "public",
+            description:
+              "Export every matching private download authorization as bounded, staff-authorized CSV.",
+            input: downloadReportCsvInputSchema,
+            async run(input, context) {
+              requireStaffDownloadReportAccess(context);
+              const { startDate, endDate } = downloadReportCsvInputSchema.parse(input);
+              const { events, timeZone } = await readStoreDownloadReportEvents(
+                storeId,
+                startDate,
+                endDate,
+              );
+              const exported = buildDownloadReportCsvExport({
+                events,
+                startDate,
+                endDate,
+                timeZone,
+              });
+              return exported;
             },
           }),
         ]
