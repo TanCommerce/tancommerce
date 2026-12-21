@@ -87,6 +87,11 @@ it("registers shopper history only with the checkout-enabled cart surface", () =
 it("lists only the current shopper's orders with stable, private cursor pages", async () => {
   const firstOrderId = await createOrder(owner, "TC-OWNED-1");
   const secondOrderId = await createOrder(owner, "TC-OWNED-2");
+  const orderNumbers = new Map([
+    [firstOrderId, "TC-OWNED-1"],
+    [secondOrderId, "TC-OWNED-2"],
+  ]);
+  const expectedOrderIds = [firstOrderId, secondOrderId].sort();
   expect((await setItem(owner, "slate", 1)).status).toBe(200);
   await confirmShopper(owner);
   const foreignOrderId = await createOrder(otherShopper, "TC-FOREIGN");
@@ -148,8 +153,8 @@ it("lists only the current shopper's orders with stable, private cursor pages", 
   expect(first.items).toHaveLength(1);
   expect(first.items).toEqual([
     {
-      orderId: firstOrderId,
-      orderNumber: "TC-OWNED-1",
+      orderId: expectedOrderIds[0],
+      orderNumber: orderNumbers.get(expectedOrderIds[0] ?? ""),
       status: "processing",
       paymentStatus: "paid",
       fulfillmentStatus: "ready",
@@ -168,12 +173,16 @@ it("lists only the current shopper's orders with stable, private cursor pages", 
   const second = z
     .object({
       result: z.object({
-        items: z.array(z.object({ orderId: z.string() })),
+        items: z.array(z.object({ orderId: z.string(), orderNumber: z.string() })),
         nextCursor: z.string().nullable(),
       }),
     })
     .parse(await secondResponse.json()).result;
   expect(second.items).toHaveLength(1);
+  expect(second.items[0]).toEqual({
+    orderId: expectedOrderIds[1],
+    orderNumber: orderNumbers.get(expectedOrderIds[1] ?? ""),
+  });
   expect(second.nextCursor).toBeNull();
   expect(new Set([first.items[0]?.orderId, second.items[0]?.orderId])).toEqual(
     new Set([firstOrderId, secondOrderId]),
