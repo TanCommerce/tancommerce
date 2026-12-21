@@ -649,6 +649,31 @@ it("reports authorized order and payment states for inclusive store-local dates"
         netAfterRecordedRefunds: 8400,
       },
     ],
+    shippingSummary: {
+      startDate: "2026-03-08",
+      endDate: "2026-03-08",
+      timeZone: "America/New_York",
+      dateBasis: "order_placement",
+      refundsDateBasis: "original_order_placement",
+      ordersIncluded: 4,
+      ordersMissingShippingSnapshot: 4,
+      ordersMissingRefundAllocation: 2,
+      complete: false,
+      byCurrency: [
+        {
+          currency: "EUR",
+          shippingAmount: 0,
+          recordedShippingRefundAmount: 0,
+          netShippingAmount: 0,
+        },
+        {
+          currency: "USD",
+          shippingAmount: 0,
+          recordedShippingRefundAmount: 0,
+          netShippingAmount: 0,
+        },
+      ],
+    },
   });
   expect(JSON.stringify(result)).not.toContain("report-paid");
   expect(JSON.stringify(result)).not.toContain("example.test");

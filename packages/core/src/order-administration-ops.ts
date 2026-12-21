@@ -16,6 +16,8 @@ import { buildOrderTaxReport } from "./tax-report.ts";
 import { buildCouponSalesReport } from "./coupon-sales-report.ts";
 import { buildCustomerOrdersReport } from "./customer-orders-report.ts";
 import { buildProductSalesReport } from "./product-sales-report.ts";
+import { buildShippingRevenueReport } from "./shipping-revenue-report.ts";
+import type { ShippingRevenueReportOrder } from "./shipping-revenue-report.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
 import { storeCalendarDateRange } from "./sale-pricing.ts";
 import {
@@ -780,6 +782,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig) {
           string,
           { orderTotalAmount: bigint; recordedRefundAmount: bigint }
         >();
+        const shippingOrders: Array<ShippingRevenueReportOrder> = [];
         let orderCount = 0;
 
         while (true) {
@@ -839,6 +842,17 @@ export function orderAdministrationOps(config: OrderAdministrationConfig) {
               throw new CmsError("Authorized order report discovery is unavailable.", "INTERNAL");
             }
             const { status, paymentStatus } = result.summary;
+            shippingOrders.push({
+              orderId,
+              placedAt: result.placedAt,
+              status,
+              paymentStatus,
+              currency: result.summary.currency,
+              refundedAmount: result.summary.refundedAmount,
+              pricingSnapshot: result.pricingSnapshot,
+              refundLedger: result.refundLedger,
+              marketplaceRefundedAmount: result.marketplaceRefundedAmount,
+            });
             statusCounts.set(status, (statusCounts.get(status) ?? 0) + 1);
             paymentCounts.set(paymentStatus, (paymentCounts.get(paymentStatus) ?? 0) + 1);
             orderCount += 1;
@@ -901,6 +915,12 @@ export function orderAdministrationOps(config: OrderAdministrationConfig) {
                 netAfterRecordedRefunds: Number(netAfterRecordedRefunds),
               };
             }),
+          shippingSummary: buildShippingRevenueReport({
+            orders: shippingOrders,
+            startDate,
+            endDate,
+            timeZone,
+          }),
         };
       },
     }),

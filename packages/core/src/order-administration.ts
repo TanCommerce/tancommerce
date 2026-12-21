@@ -310,11 +310,18 @@ export async function readAuthorizedStoreOrderForReport(value: {
   orderId: string;
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
-  const { detail, placedAt } = await readAuthorizedStoreOrderRecord(value);
+  const { detail, placedAt, pricingSnapshot, refundLedger, marketplaceRefundedAmount } =
+    await readAuthorizedStoreOrderRecord(value);
   if (!placedAt) {
     throw new CmsError("Order placement time is unavailable for reporting.", "CONFLICT");
   }
-  return { summary: storeOrderSummary(detail), placedAt };
+  return {
+    summary: storeOrderSummary(detail),
+    placedAt,
+    pricingSnapshot,
+    refundLedger,
+    marketplaceRefundedAmount,
+  };
 }
 
 /** Read only the recorded shopper classification after the host authorizes the order row. */
