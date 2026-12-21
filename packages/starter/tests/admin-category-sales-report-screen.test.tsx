@@ -9,7 +9,7 @@ import {
   createRouter,
   RouterContextProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "./checkout-host-fixture.ts";
 
 afterEach(() => {
@@ -238,6 +238,89 @@ it("shows a safe unavailable state when the staff category report fails", async 
   );
 
   expect(screen.getByRole("alert").textContent).toContain("Category sales report is unavailable");
+});
+
+it("exports the active category filters and explains the CSV row cap", async () => {
+  const { Route } = await import("../src/routes/admin.category-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({
+    startDate: "2026-12-20",
+    endDate: "2026-12-21",
+    q: "Home",
+    categoryId: "category-home",
+    sortBy: "netSales",
+    direction: "asc",
+  });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    periodComparison: null,
+    categoryPicker: null,
+    categoryPickerUnavailable: false,
+    report: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-21",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      ordersIncluded: 1,
+      ordersMissingSalesSnapshot: 0,
+      ordersMissingRefundAllocation: 0,
+      complete: true,
+      totalsByCurrency: [{ currency: "USD", itemsSold: 1, netSales: 2500, orders: 1 }],
+      items: [],
+      comparisonItems: [],
+      nextCursor: null,
+    },
+  });
+  const fetchMock = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(
+      new Response(
+        JSON.stringify({ result: { status: "limit_exceeded", rowCount: 5001, rowLimit: 5000 } }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Category sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Download category sales CSV" }));
+  expect(await screen.findByText(/filtered report has 5001 rows/)).toBeTruthy();
+  expect(screen.getByText(/every matching category row across report pages/)).toBeTruthy();
+  const requestUrl = new URL(String(fetchMock.mock.calls[0]?.[0]));
+  expect(requestUrl.pathname).toBe("/api/cms/v1/ops/tancommerceExportCategorySalesReportCsv");
+  expect(JSON.parse(requestUrl.searchParams.get("input") ?? "{}") as unknown).toEqual({
+    startDate: "2026-12-20",
+    endDate: "2026-12-21",
+    search: "Home",
+    categoryId: "category-home",
+    sortBy: "netSales",
+    direction: "asc",
+  });
+  expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+    cache: "no-store",
+    credentials: "same-origin",
+  });
 });
 
 it("keeps current category data visible when the prior-period comparison fails", async () => {

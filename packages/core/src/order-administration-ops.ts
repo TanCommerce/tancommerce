@@ -17,6 +17,7 @@ import { buildCouponSalesReport } from "./coupon-sales-report.ts";
 import { buildCustomerOrdersReport } from "./customer-orders-report.ts";
 import { buildProductSalesReport } from "./product-sales-report.ts";
 import { buildProductSalesCsvExport } from "./product-sales-csv.ts";
+import { buildCategorySalesCsvExport } from "./category-sales-csv.ts";
 import { buildShippingRevenueReport } from "./shipping-revenue-report.ts";
 import type { ShippingRevenueReportOrder } from "./shipping-revenue-report.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
@@ -145,6 +146,19 @@ const categorySalesComparisonPickerInputSchema = z
       path: ["selectedCategoryIds"],
     },
   );
+const categorySalesCsvInputSchema = z
+  .strictObject({
+    startDate: z.iso.date(),
+    endDate: z.iso.date(),
+    search: z.string().trim().min(1).max(100).optional(),
+    categoryId: idSchema.optional(),
+    sortBy: z.enum(["category", "products", "itemsSold", "netSales", "orders"]).optional(),
+    direction: z.enum(["asc", "desc"]).optional(),
+  })
+  .refine(({ startDate, endDate }) => startDate <= endDate, {
+    message: "The category sales report start date must be on or before its end date.",
+    path: ["endDate"],
+  });
 const couponSalesReportInputSchema = z
   .strictObject({
     startDate: z.iso.date(),
@@ -515,14 +529,17 @@ async function runProductSalesReport(
       throw new CmsError("The category report cursor is invalid.", "BAD_REQUEST");
     }
     const limit = data.limit ?? 20;
-    const pageItems = sorted.slice(offset, offset + limit);
+    const pageItems = includeAllItems ? sorted : sorted.slice(offset, offset + limit);
     const { categoryItems: _categoryItems, ...summary } = report;
     return {
       ...summary,
       items: pageItems,
       comparisonItems,
-      nextCursor:
-        offset + pageItems.length < sorted.length ? String(offset + pageItems.length) : null,
+      nextCursor: includeAllItems
+        ? null
+        : offset + pageItems.length < sorted.length
+          ? String(offset + pageItems.length)
+          : null,
     };
   }
 
@@ -1367,6 +1384,34 @@ export function orderAdministrationOps(config: OrderAdministrationConfig) {
           ...(data.search ? { search: data.search } : null),
           sortBy,
           direction: data.direction ?? (["product", "sku"].includes(sortBy) ? "asc" : "desc"),
+        });
+      },
+    }),
+    defineOp({
+      name: "tancommerceExportCategorySalesReportCsv",
+      method: "GET",
+      access: "public",
+      description:
+        "Export a bounded, staff-authorized category sales report as deterministic CSV without order or customer identifiers.",
+      input: categorySalesCsvInputSchema,
+      async run(input, context) {
+        const data = categorySalesCsvInputSchema.parse(input);
+        const report = await runProductSalesReport(config, data, context, "category", true);
+        const categoryItems = report.items.filter(
+          (item): item is Extract<(typeof report.items)[number], { categoryId: string }> =>
+            "categoryId" in item,
+        );
+        if (categoryItems.length !== report.items.length) {
+          throw new CmsError("Category sales CSV rows are unavailable.", "INTERNAL");
+        }
+        const sortBy = data.sortBy ?? "itemsSold";
+        const direction = data.direction ?? (sortBy === "category" ? "asc" : "desc");
+        return buildCategorySalesCsvExport({
+          report: { ...report, items: categoryItems },
+          ...(data.search ? { search: data.search } : null),
+          ...(data.categoryId ? { categoryId: data.categoryId } : null),
+          sortBy,
+          direction,
         });
       },
     }),
