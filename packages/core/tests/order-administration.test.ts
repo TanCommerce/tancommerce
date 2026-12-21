@@ -15,6 +15,7 @@ type OrderOverrides = Partial<{
   placedAt: string;
   orderNumber: string;
   customerEmail: string;
+  shopperKind: unknown;
   amount: number;
   currency: string;
   refundLedger: unknown;
@@ -737,6 +738,147 @@ it("keeps legacy orders readable and excludes their unknown placement date from 
   await expect(
     report.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, staffContext()),
   ).rejects.toThrow("placement time is unavailable");
+});
+
+it("reports account and guest orders by store-local date without exposing customer identities", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-03-08T12:00:00.000Z"));
+  await commitDocument(
+    "store_settings",
+    "time-zone",
+    { key: "time_zone", valueJson: "America/New_York", published: false },
+    { ctx: context },
+  );
+  await order("customer-report-account", {
+    placedAt: "2026-03-08T05:00:00.000Z",
+    shopperKind: "account",
+  });
+  await order("customer-report-guest", {
+    placedAt: "2026-03-09T03:59:59.999Z",
+    status: "on-hold",
+    paymentStatus: "authorized",
+    shopperKind: "guest",
+  });
+  await order("customer-report-legacy", { placedAt: "2026-03-08T15:00:00.000Z" });
+  await order("customer-report-unknown", {
+    placedAt: "2026-03-08T16:00:00.000Z",
+    shopperKind: "unrecognized",
+  });
+  await order("customer-report-paid-excluded", { status: "paid", shopperKind: "account" });
+  await order("customer-report-cancelled-excluded", {
+    status: "cancelled",
+    paymentStatus: "failed",
+    shopperKind: "guest",
+  });
+  await order("customer-report-hidden", { shopperKind: "account" });
+
+  const authorize = vi.fn(
+    async ({ orderId }: { orderId: string }) => orderId !== "customer-report-hidden",
+  );
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: [
+      "customer-report-account",
+      "customer-report-guest",
+      "customer-report-legacy",
+      "customer-report-unknown",
+      "customer-report-paid-excluded",
+      "customer-report-cancelled-excluded",
+      "customer-report-hidden",
+    ],
+    nextCursor: null,
+  }));
+  const operation = orderAdministrationOps({ authorize, listAuthorizedOrders })[12];
+  expect(operation?.name).toBe("tancommerceGetCustomerOrdersReport");
+
+  const result = await operation?.run(
+    { startDate: "2026-03-08", endDate: "2026-03-08" },
+    staffContext(),
+  );
+  expect(listAuthorizedOrders).toHaveBeenCalledWith(
+    expect.objectContaining({
+      placedAtFrom: "2026-03-08T05:00:00.000Z",
+      placedAtBefore: "2026-03-09T04:00:00.000Z",
+      limit: 50,
+    }),
+  );
+  expect(result).toEqual({
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "America/New_York",
+    dateBasis: "order_placement",
+    eligibleOrderStatuses: ["on-hold", "processing", "fulfilled"],
+    ordersIncluded: 4,
+    byShopperKind: { accountOrders: 1, guestOrders: 1, unclassifiedOrders: 2 },
+    byDate: [
+      {
+        date: "2026-03-08",
+        accountOrders: 1,
+        guestOrders: 1,
+        unclassifiedOrders: 2,
+      },
+    ],
+    complete: false,
+  });
+  expect(authorize).toHaveBeenCalledTimes(7);
+  expect(JSON.stringify(result)).not.toContain("customer-report-");
+  expect(JSON.stringify(result)).not.toContain("example.test");
+  expect(JSON.stringify(result)).not.toContain("pi_private");
+  vi.useRealTimers();
+});
+
+it("rejects unauthorized and malformed customer order reports", async () => {
+  const operations = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: ["customer-report-duplicate"],
+      nextCursor: null,
+    }),
+  });
+  const operation = operations[12];
+  const denied = staffContext();
+  denied.session.permissions = [];
+  await expect(
+    operation?.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, denied),
+  ).rejects.toThrow("staff order access");
+
+  const duplicate = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: ["customer-report-duplicate", "customer-report-duplicate"],
+      nextCursor: null,
+    }),
+  })[12];
+  await expect(
+    duplicate?.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, staffContext()),
+  ).rejects.toThrow("customer order report discovery is unavailable");
+
+  let page = 0;
+  const repeatedCursor = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => {
+      page += 1;
+      return { orderIds: ["customer-report-repeat"], nextCursor: "same-page" };
+    },
+  })[12];
+  await expect(
+    repeatedCursor.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, staffContext()),
+  ).rejects.toThrow("customer order report discovery is unavailable");
+  expect(page).toBe(2);
+
+  await order("customer-report-out-of-range", {
+    placedAt: "2026-03-10T12:00:00.000Z",
+    shopperKind: "guest",
+  });
+  const outOfRange = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: ["customer-report-out-of-range"],
+      nextCursor: null,
+    }),
+  })[12];
+  await expect(
+    outOfRange.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, staffContext()),
+  ).rejects.toThrow("customer order report discovery is unavailable");
 });
 
 it("reports saved order tax by store-local placement date and host-authorized order scope", async () => {
