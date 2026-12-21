@@ -255,6 +255,42 @@ it("aggregates day totals into Monday-based week buckets and fills quiet weeks",
   expect(result.series[0]?.values).toEqual([3, 1]);
 });
 
+it("uses Sunday and Saturday week starts for bucket boundaries and quiet weeks", () => {
+  const current = {
+    startDate: "2026-12-30",
+    endDate: "2027-01-05",
+    dailyTotalsByCurrency: [
+      { date: "2026-12-30", currency: "USD", itemsSold: 2, netSales: 200, orders: 1 },
+      { date: "2027-01-02", currency: "USD", itemsSold: 3, netSales: 300, orders: 2 },
+      { date: "2027-01-05", currency: "EUR", itemsSold: 4, netSales: 400, orders: 1 },
+    ],
+  };
+
+  const sunday = buildCategorySalesChartSeries({
+    current: { ...current, weekStartsOn: 0 },
+    metric: "itemsSold",
+    interval: "week",
+  });
+  expect(sunday.dates).toEqual(["2026-12-27", "2027-01-03"]);
+  expect(sunday.series[0]?.values).toEqual([5, 4]);
+
+  const saturday = buildCategorySalesChartSeries({
+    current: { ...current, weekStartsOn: 6 },
+    metric: "orders",
+    interval: "week",
+  });
+  expect(saturday.dates).toEqual(["2026-12-26", "2027-01-02"]);
+  expect(saturday.series[0]?.values).toEqual([1, 3]);
+  expect(getCategorySalesChartBucketCount("2026-12-30", "2027-01-05", "week", 0)).toBe(2);
+  expect(getCategorySalesChartBucketCount("2026-12-30", "2027-01-05", "week", 6)).toBe(2);
+});
+
+it("rejects a week start outside the seven-day calendar", () => {
+  expect(() => getCategorySalesChartBucketCount("2026-12-30", "2027-01-05", "week", 7)).toThrow(
+    RangeError,
+  );
+});
+
 it("does not include daily totals outside the selected date range even when they share a bucket", () => {
   const result = buildCategorySalesChartSeries({
     current: {

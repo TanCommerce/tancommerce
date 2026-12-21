@@ -7,6 +7,7 @@ import { isAdditionalTaxClassSlug } from "../tax-class.ts";
 import { shippingZoneConfigurationSchema } from "../shipping-zone-schema.ts";
 import { storeWeightUnitSchema } from "../weight-unit.ts";
 import { saleDateSchema, storeTimeZoneSchema } from "../sale-pricing.ts";
+import { storeWeekStartsOnSchema } from "../store-calendar-schema.ts";
 import { storeShippingTaxClassValueSchema } from "../shipping-tax-class.ts";
 import { flatRateShippingClassSettingsSchema } from "../shipping-class-cost.ts";
 import { isSupportedShippingCostExpression } from "../shipping-cost-expression.ts";
@@ -1641,7 +1642,7 @@ export const storeSettingsCollection = defineCollection({
       name: "valueJson",
       label: "Value JSON",
       description:
-        "For weight_unit, use kg, g, lbs, or oz. For time_zone, use an IANA time zone such as America/New_York. For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no. For product_reviews_enabled, use yes or no or the private review policy JSON saved by TanCommerce. For stock_display, use the private policy saved by TanCommerce. For tax_calculation_based_on, use shipping, billing, or base. For shop_tax_address, enter JSON with country and optional region, postcode, and city. For prices_include_tax, use yes or no. For tax_display_shop and tax_display_cart, choose inclusive or exclusive. For tax_total_display, use single or itemized. For price_display_suffix, enter up to 256 characters of literal text. Dynamic price tokens are not supported by the starter.",
+        "For weight_unit, use kg, g, lbs, or oz. For time_zone, use an IANA time zone such as America/New_York. For week_start, use a digit from 0 (Sunday) to 6 (Saturday). For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no. For product_reviews_enabled, use yes or no or the private review policy JSON saved by TanCommerce. For stock_display, use the private policy saved by TanCommerce. For tax_calculation_based_on, use shipping, billing, or base. For shop_tax_address, enter JSON with country and optional region, postcode, and city. For prices_include_tax, use yes or no. For tax_display_shop and tax_display_cart, choose inclusive or exclusive. For tax_total_display, use single or itemized. For price_display_suffix, enter up to 256 characters of literal text. Dynamic price tokens are not supported by the starter.",
       type: "textarea",
       required: false,
       access: staffOnlyFieldAccess,
@@ -1654,6 +1655,14 @@ export const storeSettingsCollection = defineCollection({
         }
         if (doc.key === "time_zone" && !storeTimeZoneSchema.safeParse(value).success) {
           return "Enter a supported IANA time zone such as America/New_York.";
+        }
+        if (
+          doc.key === "week_start" &&
+          (typeof value !== "string" ||
+            !/^[0-6]$/.test(value) ||
+            !storeWeekStartsOnSchema.safeParse(Number(value)).success)
+        ) {
+          return "Choose a whole-number week start from Sunday (0) through Saturday (6).";
         }
         if (
           doc.key === "shipping_tax_class" &&

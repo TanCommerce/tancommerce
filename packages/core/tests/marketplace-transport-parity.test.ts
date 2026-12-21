@@ -131,6 +131,7 @@ const inputByName = {
   tancommerceGetStockAlertSettings: {},
   tancommerceGetStockHoldSettings: {},
   tancommerceGetStockReport: { filter: "all" },
+  tancommerceGetStoreCalendarSettings: {},
   tancommerceSaveStockAlertSettings: {
     enabled: false,
     lowStockThreshold: 2,
@@ -138,6 +139,7 @@ const inputByName = {
     expectedRevision: 0,
   },
   tancommerceSaveStockHoldSettings: { holdStockMinutes: 60, expectedRevision: 0 },
+  tancommerceSaveStoreCalendarSettings: { weekStartsOn: 1, expectedVersion: "0" },
   tancommerceRestockMarketplaceRefund: { orderId: "order-missing", requestId },
   tancommerceRequestMarketplaceRefundNotice: { orderId: "order-missing", requestId },
   tancommerceGetPaymentException: { orderId: checkoutId },

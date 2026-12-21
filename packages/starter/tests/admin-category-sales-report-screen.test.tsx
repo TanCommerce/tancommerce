@@ -21,6 +21,7 @@ afterEach(() => {
 it("offers one-day hourly chart intervals with distinct repeated-hour labels", () => {
   const emptySummary = {
     timeZone: "America/New_York",
+    weekStartsOn: 1 as const,
     dateBasis: "order_placement" as const,
     ordersIncluded: 0,
     ordersMissingSalesSnapshot: 0,
