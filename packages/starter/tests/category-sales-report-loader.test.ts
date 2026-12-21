@@ -12,6 +12,7 @@ const report = (items: Array<object>, comparisonItems: Array<object> = []) => ({
   complete: true,
   totalsByCurrency: [{ currency: "USD", itemsSold: 3, netSales: 4500, orders: 2 }],
   items,
+  totalItems: items.length,
   comparisonItems,
   nextCursor: null,
 });
@@ -70,17 +71,45 @@ describe("loadCategorySalesReport", () => {
       cursor: "20",
       sortBy: "netSales",
       direction: "asc",
-      limit: 20,
+      limit: 25,
     });
     expect(reportRequester).toHaveBeenNthCalledWith(2, request, {
       startDate: "2026-12-19",
       endDate: "2026-12-19",
       comparisonCategoryIds: ["category-home", "category-ceramics"],
       sortBy: "netSales",
-      limit: 20,
+      limit: 25,
     });
     expect(result.report).toEqual(currentReport);
     expect(result.periodComparison?.report).toEqual(previousReport);
+  });
+
+  it("converts a direct page number and page size into the category report offset", async () => {
+    const reportRequester = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ result: report([]) }), {
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    await loadCategorySalesReport(
+      new Request("https://store.example.test/admin/category-sales-report"),
+      {
+        startDate: "2026-12-20",
+        endDate: "2026-12-20",
+        page: 3,
+        limit: 50,
+        sortBy: "category",
+      },
+      reportRequester,
+    );
+
+    expect(reportRequester).toHaveBeenCalledWith(expect.any(Request), {
+      startDate: "2026-12-20",
+      endDate: "2026-12-20",
+      cursor: "100",
+      sortBy: "category",
+      limit: 50,
+    });
   });
 
   it("uses explicitly selected categories when loading the prior period", async () => {

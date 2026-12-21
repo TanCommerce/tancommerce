@@ -31,6 +31,7 @@ const categorySalesReportSchema = z.object({
     }),
   ),
   items: z.array(categorySalesReportItemSchema),
+  totalItems: z.int().nonnegative(),
   comparisonItems: z.array(categorySalesReportItemSchema),
   nextCursor: z.string().nullable(),
 });
@@ -58,7 +59,7 @@ type CategorySalesReportRequestInput = {
   cursor?: string;
   sortBy: SortBy;
   direction?: Direction;
-  limit: number;
+  limit?: number;
 };
 type CategorySalesReportRequester = (
   request: Request,
@@ -90,6 +91,8 @@ export async function loadCategorySalesReport(
     selectedCategoryIds?: ReadonlyArray<string>;
     categorySearch?: string;
     categoryPickerCursor?: string;
+    page?: number;
+    limit?: number;
     cursor?: string;
     sortBy: SortBy;
     direction?: Direction;
@@ -131,7 +134,14 @@ export async function loadCategorySalesReport(
         ...(options.includeCurrentFilters && input.categoryId
           ? { categoryId: input.categoryId }
           : null),
-        ...(options.includeCurrentFilters && input.cursor ? { cursor: input.cursor } : null),
+        ...(options.includeCurrentFilters && (input.page !== undefined || input.cursor)
+          ? {
+              cursor:
+                input.page === undefined
+                  ? input.cursor
+                  : String((input.page - 1) * (input.limit ?? 25)),
+            }
+          : null),
         ...(options.comparisonCategoryIds?.length
           ? { comparisonCategoryIds: [...options.comparisonCategoryIds] }
           : options.includeCurrentFilters
@@ -145,7 +155,7 @@ export async function loadCategorySalesReport(
         ...(options.includeCurrentFilters && input.direction
           ? { direction: input.direction }
           : null),
-        limit: 20,
+        limit: input.limit ?? 25,
       });
       if (!response.ok) {
         return { report: null, reportUnavailable: true };
