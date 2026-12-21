@@ -42,6 +42,23 @@ const categorySalesReportSchema = z.object({
     )
     .optional()
     .default([]),
+  hourlyTotalsBySlot: z
+    .array(
+      z.strictObject({
+        hour: z.string().regex(/^(?:[01]\d|2[0-3]):00$/),
+        utcOffset: z.string().regex(/^[+-]\d{2}:\d{2}(?::\d{2})?$/),
+        totalsByCurrency: z.array(
+          z.strictObject({
+            currency: z.string().regex(/^[A-Z]{3}$/),
+            itemsSold: z.int().nonnegative(),
+            netSales: z.int().nonnegative(),
+            orders: z.int().nonnegative(),
+          }),
+        ),
+      }),
+    )
+    .optional()
+    .default([]),
   items: z.array(categorySalesReportItemSchema),
   totalItems: z.int().nonnegative(),
   comparisonItems: z.array(categorySalesReportItemSchema),

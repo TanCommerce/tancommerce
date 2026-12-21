@@ -7,7 +7,18 @@ type DailyTotal = {
 };
 
 export type CategorySalesChartMetric = "itemsSold" | "netSales" | "orders";
-export type CategorySalesChartInterval = "day" | "week" | "month" | "quarter" | "year";
+export type CategorySalesChartInterval = "hour" | "day" | "week" | "month" | "quarter" | "year";
+
+type HourlySlot = {
+  hour: string;
+  utcOffset: string;
+  totalsByCurrency: ReadonlyArray<{
+    currency: string;
+    itemsSold: number;
+    netSales: number;
+    orders: number;
+  }>;
+};
 
 export type CategorySalesChartSeries = {
   id: string;
@@ -43,7 +54,7 @@ export function getCategorySalesChartIntervals(startDate: string, endDate: strin
     return [] as Array<CategorySalesChartInterval>;
   }
   if (days === 1) {
-    return ["day"] as Array<CategorySalesChartInterval>;
+    return ["day", "hour"] as Array<CategorySalesChartInterval>;
   }
   if (days < 7) {
     return ["day"] as Array<CategorySalesChartInterval>;
@@ -66,6 +77,8 @@ function intervalStart(date: string, interval: CategorySalesChartInterval) {
     return null;
   }
   switch (interval) {
+    case "hour":
+      return null;
     case "day":
       return parsed;
     case "week": {
@@ -85,6 +98,8 @@ function intervalStart(date: string, interval: CategorySalesChartInterval) {
 
 function nextInterval(start: Date, interval: CategorySalesChartInterval) {
   switch (interval) {
+    case "hour":
+      return new Date(start.getTime() + 60 * 60 * 1000);
     case "day":
       return new Date(start.getTime() + dayMilliseconds);
     case "week":
@@ -101,6 +116,8 @@ function nextInterval(start: Date, interval: CategorySalesChartInterval) {
 function intervalLabel(start: Date, interval: CategorySalesChartInterval) {
   const year = start.getUTCFullYear();
   switch (interval) {
+    case "hour":
+      return `${formatDate(start)} ${String(start.getUTCHours()).padStart(2, "0")}:00`;
     case "day":
     case "week":
       return formatDate(start);
@@ -114,6 +131,9 @@ function intervalLabel(start: Date, interval: CategorySalesChartInterval) {
 }
 
 function listIntervals(startDate: string, endDate: string, interval: CategorySalesChartInterval) {
+  if (interval === "hour") {
+    return [];
+  }
   const first = parseDate(startDate);
   const last = parseDate(endDate);
   if (!first || !last || first > last) {
@@ -133,6 +153,9 @@ export function getCategorySalesChartBucketCount(
   endDate: string,
   interval: CategorySalesChartInterval,
 ) {
+  if (interval === "hour") {
+    return dateCount(startDate, endDate) === 1 ? 25 : 0;
+  }
   const first = intervalStart(startDate, interval);
   const last = intervalStart(endDate, interval);
   if (!first || !last || first > last) {
@@ -196,18 +219,124 @@ function sumByInterval(
   return dates.map((date) => Number(totals.get(date) ?? 0n));
 }
 
+function sumHourly(
+  slots: ReadonlyArray<HourlySlot>,
+  metric: CategorySalesChartMetric,
+  currency?: string,
+) {
+  return slots.map((slot) => {
+    const total = slot.totalsByCurrency.reduce((sum, row) => {
+      if (currency !== undefined && row.currency !== currency) {
+        return sum;
+      }
+      return sum + BigInt(row[metric]);
+    }, 0n);
+    if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new RangeError("Category report chart totals exceed supported bounds.");
+    }
+    return Number(total);
+  });
+}
+
+function buildHourlyChartSeries(input: {
+  current: {
+    startDate: string;
+    endDate: string;
+    hourlyTotalsBySlot?: ReadonlyArray<HourlySlot>;
+  };
+  comparison?: {
+    startDate: string;
+    endDate: string;
+    hourlyTotalsBySlot?: ReadonlyArray<HourlySlot>;
+  };
+  metric: CategorySalesChartMetric;
+  currency?: string;
+}) {
+  if (dateCount(input.current.startDate, input.current.endDate) !== 1) {
+    return {
+      dates: [] as Array<string>,
+      labels: [] as Array<string>,
+      series: [] as Array<CategorySalesChartSeries>,
+    };
+  }
+  const currentSlots = input.current.hourlyTotalsBySlot ?? [];
+  const comparisonSlots = input.comparison?.hourlyTotalsBySlot ?? [];
+  const dates = currentSlots.map((slot) => `${slot.hour}|${slot.utcOffset}`);
+  const labels = currentSlots.map((slot) => `${slot.hour} UTC${slot.utcOffset}`);
+  if (input.metric !== "netSales") {
+    const series: Array<CategorySalesChartSeries> = [
+      {
+        id: "current",
+        label: "Current period",
+        period: "current",
+        values: sumHourly(currentSlots, input.metric),
+      },
+    ];
+    if (input.comparison) {
+      const comparisonValues = sumHourly(comparisonSlots, input.metric);
+      series.push({
+        id: "comparison",
+        label: "Comparison period",
+        period: "comparison",
+        values: currentSlots.map((_, index) => comparisonValues[index] ?? 0),
+      });
+    }
+    return { dates, labels, series };
+  }
+
+  const currencies = [
+    ...new Set([
+      ...currentSlots.flatMap((slot) => slot.totalsByCurrency.map((row) => row.currency)),
+      ...comparisonSlots.flatMap((slot) => slot.totalsByCurrency.map((row) => row.currency)),
+    ]),
+  ].sort();
+  const selectedCurrencies = input.currency
+    ? currencies.filter((value) => value === input.currency)
+    : currencies;
+  const series: Array<CategorySalesChartSeries> = [];
+  for (const currency of selectedCurrencies) {
+    series.push({
+      id: `current:${currency}`,
+      label: `Current period (${currency})`,
+      period: "current",
+      currency,
+      values: sumHourly(currentSlots, "netSales", currency),
+    });
+    if (input.comparison) {
+      const comparisonValues = sumHourly(comparisonSlots, "netSales", currency);
+      series.push({
+        id: `comparison:${currency}`,
+        label: `Comparison period (${currency})`,
+        period: "comparison",
+        currency,
+        values: currentSlots.map((_, index) => comparisonValues[index] ?? 0),
+      });
+    }
+  }
+  return { dates, labels, series };
+}
+
 export function buildCategorySalesChartSeries(input: {
-  current: { startDate: string; endDate: string; dailyTotalsByCurrency: ReadonlyArray<DailyTotal> };
+  current: {
+    startDate: string;
+    endDate: string;
+    dailyTotalsByCurrency: ReadonlyArray<DailyTotal>;
+    hourlyTotalsBySlot?: ReadonlyArray<HourlySlot>;
+  };
   comparison?: {
     startDate: string;
     endDate: string;
     dailyTotalsByCurrency: ReadonlyArray<DailyTotal>;
+    hourlyTotalsBySlot?: ReadonlyArray<HourlySlot>;
   };
   metric: CategorySalesChartMetric;
   interval?: CategorySalesChartInterval;
   currency?: string;
 }) {
   const interval = input.interval ?? "day";
+  if (interval === "hour") {
+    return buildHourlyChartSeries(input);
+  }
   const currentIntervals = listIntervals(input.current.startDate, input.current.endDate, interval);
   const comparisonIntervals = input.comparison
     ? listIntervals(input.comparison.startDate, input.comparison.endDate, interval)

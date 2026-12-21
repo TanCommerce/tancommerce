@@ -2407,6 +2407,14 @@ it("reports category sales with parent rollups and currency-separated totals", a
       { date: today, currency: "EUR", itemsSold: 2, netSales: 1800, orders: 1 },
       { date: today, currency: "USD", itemsSold: 2, netSales: 4500, orders: 1 },
     ],
+    hourlyTotalsBySlot: expect.arrayContaining([
+      expect.objectContaining({
+        totalsByCurrency: expect.arrayContaining([
+          { currency: "EUR", itemsSold: 2, netSales: 1800, orders: 1 },
+          { currency: "USD", itemsSold: 2, netSales: 4500, orders: 1 },
+        ]),
+      }),
+    ]),
     totalsByCurrency: [
       { currency: "EUR", itemsSold: 2, netSales: 1800, orders: 1 },
       { currency: "USD", itemsSold: 2, netSales: 4500, orders: 1 },

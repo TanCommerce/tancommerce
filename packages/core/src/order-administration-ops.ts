@@ -15,7 +15,11 @@ import {
 import { buildOrderTaxReport } from "./tax-report.ts";
 import { buildCouponSalesReport } from "./coupon-sales-report.ts";
 import { buildCustomerOrdersReport } from "./customer-orders-report.ts";
-import { buildProductSalesDailyTotals, buildProductSalesReport } from "./product-sales-report.ts";
+import {
+  buildProductSalesDailyTotals,
+  buildProductSalesHourlyTotals,
+  buildProductSalesReport,
+} from "./product-sales-report.ts";
 import { buildProductSalesCsvExport } from "./product-sales-csv.ts";
 import { buildCategorySalesCsvExport } from "./category-sales-csv.ts";
 import { buildShippingRevenueReport } from "./shipping-revenue-report.ts";
@@ -490,6 +494,10 @@ async function runProductSalesReport(
           endDate: data.endDate,
           timeZone,
         });
+    const hourlyTotalsBySlot =
+      includeAllItems || data.startDate !== data.endDate
+        ? []
+        : buildProductSalesHourlyTotals({ orders, date: data.startDate, timeZone });
     const normalizedSearch = data.search?.toLocaleLowerCase();
     const allCategoryItems = (report.categoryItems ?? []).flatMap((item) => {
       const category = categoryById.get(item.categoryId);
@@ -542,6 +550,7 @@ async function runProductSalesReport(
     return {
       ...summary,
       dailyTotalsByCurrency,
+      hourlyTotalsBySlot,
       items: pageItems,
       totalItems: sorted.length,
       comparisonItems,
