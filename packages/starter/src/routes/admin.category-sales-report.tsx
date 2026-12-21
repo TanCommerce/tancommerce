@@ -8,6 +8,8 @@ import { z } from "zod";
 import { AdminDataTable } from "../admin-data-table.tsx";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { privateHeaders } from "../checkout-client.ts";
+import { getCategorySalesComparisonDateRange } from "../category-sales-report-date-comparison.ts";
+import type { CategorySalesPeriodComparison } from "../category-sales-report-date-comparison.ts";
 import "../admin-commerce.css";
 
 const reportSortFields = ["category", "products", "itemsSold", "netSales", "orders"] as const;
@@ -34,6 +36,7 @@ const searchSchema = z
   .object({
     startDate: z.iso.date().optional(),
     endDate: z.iso.date().optional(),
+    compareTo: z.enum(["previous_period", "previous_year"]).optional(),
     q: z.string().trim().max(100).optional(),
     categoryId: z.string().min(1).max(256).optional(),
     compareIds: z.string().max(32_000).optional(),
@@ -87,11 +90,37 @@ type CategorySalesReport = z.infer<typeof categorySalesReportSchema>;
 type SortBy = (typeof reportSortFields)[number];
 type Direction = "asc" | "desc";
 
+function buildPeriodComparisonRows(current: CategorySalesReport, previous: CategorySalesReport) {
+  const currentByCurrency = new Map(
+    current.totalsByCurrency.map((total) => [total.currency, total]),
+  );
+  const previousByCurrency = new Map(
+    previous.totalsByCurrency.map((total) => [total.currency, total]),
+  );
+  const currencies = [
+    ...new Set([...currentByCurrency.keys(), ...previousByCurrency.keys()]),
+  ].sort();
+  return currencies.map((currency) => {
+    const currentTotal = currentByCurrency.get(currency);
+    const previousTotal = previousByCurrency.get(currency);
+    return {
+      currency,
+      currentItemsSold: currentTotal?.itemsSold ?? 0,
+      previousItemsSold: previousTotal?.itemsSold ?? 0,
+      currentNetSales: currentTotal?.netSales ?? 0,
+      previousNetSales: previousTotal?.netSales ?? 0,
+      currentOrders: currentTotal?.orders ?? 0,
+      previousOrders: previousTotal?.orders ?? 0,
+    };
+  });
+}
+
 async function loadCategorySalesReport(
   request: Request,
   input: {
     startDate?: string;
     endDate?: string;
+    compareTo?: CategorySalesPeriodComparison;
     q?: string;
     categoryId?: string;
     compareIds?: string;
@@ -101,36 +130,72 @@ async function loadCategorySalesReport(
   },
 ) {
   if (!input.startDate && !input.endDate) {
-    return { report: null, reportUnavailable: false };
+    return { report: null, reportUnavailable: false, periodComparison: null };
   }
   if (!input.startDate || !input.endDate) {
-    return { report: null, reportUnavailable: true };
+    return { report: null, reportUnavailable: true, periodComparison: null };
   }
-  try {
-    const response = await cmsCheckoutRequest(request, "tancommerceGetCategorySalesReport", {
-      startDate: input.startDate,
-      endDate: input.endDate,
-      ...(input.q ? { search: input.q } : null),
-      ...(input.categoryId ? { categoryId: input.categoryId } : null),
-      ...(input.compareIds
-        ? { comparisonCategoryIds: parseCategoryComparisonIds(input.compareIds) }
-        : null),
-      ...(input.cursor ? { cursor: input.cursor } : null),
-      sortBy: input.sortBy,
-      ...(input.direction ? { direction: input.direction } : null),
-      limit: 20,
-    });
-    if (!response.ok) {
+
+  const makeRequest = async (
+    dateRange: { startDate: string; endDate: string },
+    includeCurrentFilters = false,
+  ) => {
+    try {
+      const response = await cmsCheckoutRequest(request, "tancommerceGetCategorySalesReport", {
+        startDate: dateRange.startDate,
+        endDate: dateRange.endDate,
+        ...(includeCurrentFilters && input.q ? { search: input.q } : null),
+        ...(includeCurrentFilters && input.categoryId ? { categoryId: input.categoryId } : null),
+        ...(includeCurrentFilters && input.compareIds
+          ? { comparisonCategoryIds: parseCategoryComparisonIds(input.compareIds) }
+          : null),
+        ...(includeCurrentFilters && input.cursor ? { cursor: input.cursor } : null),
+        sortBy: input.sortBy,
+        ...(includeCurrentFilters && input.direction ? { direction: input.direction } : null),
+        limit: 20,
+      });
+      if (!response.ok) {
+        return { report: null, reportUnavailable: true };
+      }
+      const body: unknown = await response.json();
+      const parsed = z.object({ result: categorySalesReportSchema }).safeParse(body);
+      return parsed.success
+        ? { report: parsed.data.result, reportUnavailable: false }
+        : { report: null, reportUnavailable: true };
+    } catch {
       return { report: null, reportUnavailable: true };
     }
-    const body: unknown = await response.json();
-    const parsed = z.object({ result: categorySalesReportSchema }).safeParse(body);
-    return parsed.success
-      ? { report: parsed.data.result, reportUnavailable: false }
-      : { report: null, reportUnavailable: true };
-  } catch {
-    return { report: null, reportUnavailable: true };
+  };
+
+  const current = await makeRequest({ startDate: input.startDate, endDate: input.endDate }, true);
+  if (!input.compareTo) {
+    return { ...current, periodComparison: null };
   }
+  const previousRange = getCategorySalesComparisonDateRange(
+    { startDate: input.startDate, endDate: input.endDate },
+    input.compareTo,
+  );
+  if (!previousRange) {
+    return {
+      ...current,
+      periodComparison: {
+        compareTo: input.compareTo,
+        startDate: "",
+        endDate: "",
+        report: null,
+        reportUnavailable: true,
+      },
+    };
+  }
+  const previous = await makeRequest(previousRange);
+  return {
+    ...current,
+    periodComparison: {
+      compareTo: input.compareTo,
+      ...previousRange,
+      ...previous,
+    },
+  };
 }
 
 const load = createServerFn({ method: "GET" })
@@ -149,6 +214,7 @@ function reportHref(input: {
   categoryId?: string;
   cursor?: string;
   comparisonCategoryIds?: ReadonlyArray<string>;
+  compareTo?: CategorySalesPeriodComparison;
   sortBy: SortBy;
   direction: Direction;
 }) {
@@ -170,6 +236,9 @@ function reportHref(input: {
   }
   if (input.comparisonCategoryIds?.length) {
     params.set("compareIds", JSON.stringify(input.comparisonCategoryIds));
+  }
+  if (input.compareTo) {
+    params.set("compareTo", input.compareTo);
   }
   return `/admin/category-sales-report?${params}`;
 }
@@ -194,6 +263,11 @@ function CategorySalesReportScreen() {
     !session.scope?.collections &&
     hasPermission(session, "content.read");
   const report: CategorySalesReport | null = result.report;
+  const periodComparison = result.periodComparison;
+  const periodComparisonRows =
+    report && periodComparison?.report
+      ? buildPeriodComparisonRows(report, periodComparison.report)
+      : [];
   const query = search.q?.trim() || undefined;
   const comparisonCategoryIds = parseCategoryComparisonIds(search.compareIds);
   const sortBy = search.sortBy ?? "itemsSold";
@@ -222,6 +296,16 @@ function CategorySalesReportScreen() {
           required
           defaultValue={search.endDate}
         />
+        <label htmlFor="category-sales-compare-to">Compare with</label>
+        <select
+          id="category-sales-compare-to"
+          name="compareTo"
+          defaultValue={search.compareTo ?? ""}
+        >
+          <option value="">No comparison</option>
+          <option value="previous_period">Previous period</option>
+          <option value="previous_year">Previous year</option>
+        </select>
         <label htmlFor="category-sales-search">Search categories</label>
         <input id="category-sales-search" name="q" type="search" defaultValue={query} />
         {search.categoryId ? (
@@ -249,6 +333,56 @@ function CategorySalesReportScreen() {
               be allocated to categories safely.
             </p>
           ) : null}
+          {periodComparison ? (
+            <section aria-labelledby="category-sales-period-comparison-heading">
+              <h2 id="category-sales-period-comparison-heading">Period comparison</h2>
+              {periodComparison.reportUnavailable || !periodComparison.report ? (
+                <p role="alert">
+                  The{" "}
+                  {periodComparison.compareTo === "previous_year"
+                    ? "previous-year"
+                    : "previous-period"}{" "}
+                  comparison is unavailable. Current-period category sales remain available.
+                </p>
+              ) : (
+                <>
+                  <p>
+                    Comparing whole-store totals for {report.startDate} through {report.endDate}{" "}
+                    with {periodComparison.startDate} through {periodComparison.endDate}. Totals
+                    stay separate by currency. Category rows below show the selected period only.
+                  </p>
+                  {periodComparisonRows.length > 0 ? (
+                    <AdminDataTable
+                      caption="Whole-store period comparison by currency"
+                      rows={periodComparisonRows}
+                      getRowId={(row) => row.currency}
+                      columns={[
+                        { id: "currency", label: "Currency", render: (row) => row.currency },
+                        {
+                          id: "itemsSold",
+                          label: "Units sold, current vs comparison",
+                          render: (row) => `${row.currentItemsSold} vs ${row.previousItemsSold}`,
+                        },
+                        {
+                          id: "netSales",
+                          label: "Net sales, current vs comparison",
+                          render: (row) =>
+                            `${formatMoney({ amount: row.currentNetSales, currency: row.currency })} vs ${formatMoney({ amount: row.previousNetSales, currency: row.currency })}`,
+                        },
+                        {
+                          id: "orders",
+                          label: "Orders, current vs comparison",
+                          render: (row) => `${row.currentOrders} vs ${row.previousOrders}`,
+                        },
+                      ]}
+                    />
+                  ) : (
+                    <p role="status">Neither period has eligible product sales.</p>
+                  )}
+                </>
+              )}
+            </section>
+          ) : null}
           {search.categoryId ? (
             <p>
               Showing one selected category.{" "}
@@ -256,6 +390,7 @@ function CategorySalesReportScreen() {
                 href={reportHref({
                   startDate: report.startDate,
                   endDate: report.endDate,
+                  compareTo: search.compareTo,
                   q: query,
                   comparisonCategoryIds,
                   sortBy,
@@ -301,6 +436,7 @@ function CategorySalesReportScreen() {
                 href={reportHref({
                   startDate: report.startDate,
                   endDate: report.endDate,
+                  compareTo: search.compareTo,
                   q: query,
                   categoryId: search.categoryId,
                   cursor: search.cursor,
@@ -349,6 +485,7 @@ function CategorySalesReportScreen() {
                   href={reportHref({
                     startDate: report.startDate,
                     endDate: report.endDate,
+                    compareTo: search.compareTo,
                     q: query,
                     categoryId: search.categoryId,
                     comparisonCategoryIds,
@@ -376,6 +513,7 @@ function CategorySalesReportScreen() {
                       href={reportHref({
                         startDate: report.startDate,
                         endDate: report.endDate,
+                        compareTo: search.compareTo,
                         q: query,
                         categoryId: row.categoryId,
                         comparisonCategoryIds,
@@ -391,6 +529,7 @@ function CategorySalesReportScreen() {
                         href={reportHref({
                           startDate: report.startDate,
                           endDate: report.endDate,
+                          compareTo: search.compareTo,
                           q: query,
                           categoryId: search.categoryId,
                           cursor: search.cursor,
@@ -434,6 +573,7 @@ function CategorySalesReportScreen() {
                 endDate: report.endDate,
                 cursor: report.nextCursor,
                 sortBy,
+                ...(search.compareTo ? { compareTo: search.compareTo } : null),
                 ...(search.direction ? { direction: search.direction } : null),
                 ...(query ? { q: query } : null),
                 ...(search.categoryId ? { categoryId: search.categoryId } : null),

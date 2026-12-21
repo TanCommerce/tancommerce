@@ -30,6 +30,7 @@ it("shows category totals, parent rollup behavior, category filter links, and so
   vi.spyOn(Route, "useSearch").mockReturnValue({
     startDate: "2026-12-20",
     endDate: "2026-12-20",
+    compareTo: "previous_year",
     q: "Ceramics",
     categoryId: "category-ceramics",
     cursor: "7",
@@ -38,6 +39,26 @@ it("shows category totals, parent rollup behavior, category filter links, and so
   });
   vi.spyOn(Route, "useLoaderData").mockReturnValue({
     reportUnavailable: false,
+    periodComparison: {
+      compareTo: "previous_year",
+      startDate: "2025-12-20",
+      endDate: "2025-12-20",
+      reportUnavailable: false,
+      report: {
+        startDate: "2025-12-20",
+        endDate: "2025-12-20",
+        timeZone: "UTC",
+        dateBasis: "order_placement",
+        ordersIncluded: 1,
+        ordersMissingSalesSnapshot: 0,
+        ordersMissingRefundAllocation: 0,
+        complete: true,
+        totalsByCurrency: [{ currency: "USD", itemsSold: 1, netSales: 2000, orders: 1 }],
+        items: [],
+        comparisonItems: [],
+        nextCursor: null,
+      },
+    },
     report: {
       startDate: "2026-12-20",
       endDate: "2026-12-20",
@@ -92,7 +113,15 @@ it("shows category totals, parent rollup behavior, category filter links, and so
   );
 
   expect(screen.getByRole("heading", { name: "Category sales report" })).toBeTruthy();
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Compare with" }).value).toBe(
+    "previous_year",
+  );
   expect(screen.getByRole("table", { name: "Product category sales by currency" })).toBeTruthy();
+  expect(
+    screen.getByRole("table", { name: "Whole-store period comparison by currency" }),
+  ).toBeTruthy();
+  expect(screen.getByText(/2025-12-20 through 2025-12-20/)).toBeTruthy();
+  expect(screen.getByText("2 vs 1")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Ceramics" }).getAttribute("href")).toContain(
     "categoryId=category-ceramics",
   );
@@ -112,6 +141,7 @@ it("shows category totals, parent rollup behavior, category filter links, and so
   expect(addUrl.searchParams.get("categoryId")).toBe("category-ceramics");
   expect(addUrl.searchParams.get("cursor")).toBe("7");
   expect(addUrl.searchParams.get("sortBy")).toBe("netSales");
+  expect(addUrl.searchParams.get("compareTo")).toBe("previous_year");
   const clearUrl = new URL(
     screen.getByRole("link", { name: "Clear category comparison" }).getAttribute("href") ?? "",
     "https://store.example.test",
@@ -159,4 +189,67 @@ it("shows a safe unavailable state when the staff category report fails", async 
   );
 
   expect(screen.getByRole("alert").textContent).toContain("Category sales report is unavailable");
+});
+
+it("keeps current category data visible when the prior-period comparison fails", async () => {
+  const { Route } = await import("../src/routes/admin.category-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({
+    startDate: "2026-12-20",
+    endDate: "2026-12-20",
+    compareTo: "previous_period",
+  });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    periodComparison: {
+      compareTo: "previous_period",
+      startDate: "2026-12-19",
+      endDate: "2026-12-19",
+      reportUnavailable: true,
+      report: null,
+    },
+    report: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-20",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      ordersIncluded: 0,
+      ordersMissingSalesSnapshot: 0,
+      ordersMissingRefundAllocation: 0,
+      complete: true,
+      totalsByCurrency: [],
+      items: [],
+      comparisonItems: [],
+      nextCursor: null,
+    },
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Category sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  expect(screen.getByRole("table", { name: "Product category sales by currency" })).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toContain(
+    "previous-period comparison is unavailable",
+  );
 });
