@@ -30,6 +30,18 @@ const categorySalesReportSchema = z.object({
       orders: z.int().nonnegative(),
     }),
   ),
+  dailyTotalsByCurrency: z
+    .array(
+      z.object({
+        date: z.iso.date(),
+        currency: z.string().regex(/^[A-Z]{3}$/),
+        itemsSold: z.int().nonnegative(),
+        netSales: z.int().nonnegative(),
+        orders: z.int().nonnegative(),
+      }),
+    )
+    .optional()
+    .default([]),
   items: z.array(categorySalesReportItemSchema),
   totalItems: z.int().nonnegative(),
   comparisonItems: z.array(categorySalesReportItemSchema),

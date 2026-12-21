@@ -278,6 +278,11 @@ it("shows summary trends only for complete comparisons and keeps sales separate 
         totalsByCurrency: [
           { currency: "USD", itemsSold: 4, netSales: 6000, orders: 2 },
           { currency: "EUR", itemsSold: 0, netSales: 0, orders: 0 },
+          { currency: "CAD", itemsSold: 0, netSales: 0, orders: 0 },
+        ],
+        dailyTotalsByCurrency: [
+          { date: "2026-12-19", currency: "USD", itemsSold: 4, netSales: 6000, orders: 2 },
+          { date: "2026-12-19", currency: "CAD", itemsSold: 0, netSales: 0, orders: 0 },
         ],
         items: [],
         totalItems: 0,
@@ -297,6 +302,10 @@ it("shows summary trends only for complete comparisons and keeps sales separate 
       totalsByCurrency: [
         { currency: "USD", itemsSold: 5, netSales: 7500, orders: 3 },
         { currency: "EUR", itemsSold: 1, netSales: 1200, orders: 1 },
+      ],
+      dailyTotalsByCurrency: [
+        { date: "2026-12-20", currency: "USD", itemsSold: 5, netSales: 7500, orders: 3 },
+        { date: "2026-12-20", currency: "EUR", itemsSold: 1, netSales: 1200, orders: 1 },
       ],
       items: [],
       totalItems: 0,
@@ -331,6 +340,20 @@ it("shows summary trends only for complete comparisons and keeps sales separate 
   expect(summary.textContent).toContain("Net sales (USD)");
   expect(screen.getByText("New in current period")).toBeTruthy();
   expect(screen.queryByText(/Percentage changes are hidden/)).toBeNull();
+  const chart = screen.getByRole("region", { name: "Category sales trends" });
+  expect(chart.textContent).toContain("Daily whole-store totals");
+  expect(screen.getByRole("radio", { name: "Items sold" })).toHaveProperty("checked", true);
+  expect(screen.getByRole("img", { name: /Items sold by day/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: "Net sales" }));
+  expect(
+    screen.getByRole<HTMLSelectElement>("combobox", { name: "Net sales currency" }).value,
+  ).toBe("EUR");
+  expect(screen.getByRole("img", { name: /Net sales by day/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: "Bar" }));
+  expect(screen.getByRole("radio", { name: "Bar" })).toHaveProperty("checked", true);
+  expect(chart.querySelector("rect.cms-commerce-chart-bar--current")).toBeTruthy();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Comparison period" }));
+  expect(chart.querySelector("rect.cms-commerce-chart-bar--comparison")).toBeNull();
 });
 
 it("shows a safe unavailable state when the staff category report fails", async () => {

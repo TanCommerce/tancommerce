@@ -10,6 +10,7 @@ import { AdminDataTable } from "../admin-data-table.tsx";
 import { loadCategorySalesReport } from "../category-sales-report-loader.ts";
 import type { CategorySalesReport } from "../category-sales-report-loader.ts";
 import { buildCategorySalesSummaryMetrics } from "../category-sales-report-metrics.ts";
+import { CategorySalesReportChart } from "../category-sales-report-chart-view.tsx";
 import { privateHeaders } from "../checkout-client.ts";
 import type { CategorySalesPeriodComparison } from "../category-sales-report-date-comparison.ts";
 import { buildCategorySalesPeriodRows } from "../category-sales-report-period-comparison.ts";
@@ -450,6 +451,10 @@ function CategorySalesReportScreen() {
               </p>
             ) : null}
           </section>
+          <CategorySalesReportChart
+            current={report}
+            comparison={periodComparison?.report ?? undefined}
+          />
           {periodComparison ? (
             <section aria-labelledby="category-sales-period-comparison-heading">
               <h2 id="category-sales-period-comparison-heading">Period comparison</h2>
