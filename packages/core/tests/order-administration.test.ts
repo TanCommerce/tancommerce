@@ -2569,6 +2569,21 @@ it("reports host-authorized coupon usage by saved code and currency", async () =
     items: [{ couponCode: "SAVE10", currency: "EUR" }],
     nextCursor: "1",
   });
+
+  const comparison = await operation?.run(
+    { startDate: today, endDate: today, couponCodes: ["save10", "private"] },
+    staffContext(),
+  );
+  expect(comparison).toMatchObject({
+    totalsByCurrency: [
+      { currency: "EUR", discountedOrders: 1, amountDiscounted: 700 },
+      { currency: "USD", discountedOrders: 1, amountDiscounted: 500 },
+    ],
+    items: [
+      { couponCode: "SAVE10", currency: "EUR", orders: 1, amountDiscounted: 700 },
+      { couponCode: "SAVE10", currency: "USD", orders: 1, amountDiscounted: 500 },
+    ],
+  });
 });
 
 it("rejects unauthorized coupon reports and malformed host discovery", async () => {
@@ -2581,6 +2596,29 @@ it("rejects unauthorized coupon reports and malformed host discovery", async () 
     }),
   });
   const operation = operations[11];
+  await expect(
+    operation.run(
+      { startDate: today, endDate: today, couponCodes: ["SAVE10", "save10"] },
+      staffContext(),
+    ),
+  ).rejects.toThrow("Coupon comparison codes must be unique");
+  await expect(
+    operation.run(
+      { startDate: today, endDate: today, couponCode: "SAVE10", couponCodes: ["save10"] },
+      staffContext(),
+    ),
+  ).rejects.toThrow("Coupon comparison codes must be unique");
+  await expect(
+    operation.run(
+      {
+        startDate: today,
+        endDate: today,
+        couponCode: "SAVE10",
+        couponCodes: Array.from({ length: 100 }, (_, index) => `CODE-${index}`),
+      },
+      staffContext(),
+    ),
+  ).rejects.toThrow("Coupon comparison supports at most 100 codes");
   await expect(operation.run({ startDate: today, endDate: today }, staffContext())).rejects.toThrow(
     "coupon report discovery is unavailable",
   );

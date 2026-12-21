@@ -127,6 +127,7 @@ const couponSalesReportInputSchema = z
     endDate: z.iso.date(),
     search: z.string().trim().min(1).max(100).optional(),
     couponCode: z.string().trim().min(1).max(64).optional(),
+    couponCodes: z.array(z.string().trim().min(1).max(64)).min(1).max(100).optional(),
     cursor: z
       .string()
       .regex(/^(0|[1-9]\d{0,14})$/)
@@ -138,6 +139,26 @@ const couponSalesReportInputSchema = z
   .refine(({ startDate, endDate }) => startDate <= endDate, {
     message: "The coupon sales report start date must be on or before its end date.",
     path: ["endDate"],
+  })
+  .superRefine(({ couponCode, couponCodes }, context) => {
+    const selectedCodes = [...(couponCode ? [couponCode] : []), ...(couponCodes ?? [])];
+    if (selectedCodes.length > 100) {
+      context.addIssue({
+        code: "custom",
+        message: "Coupon comparison supports at most 100 codes.",
+        path: ["couponCodes"],
+      });
+    }
+    if (
+      new Set(selectedCodes.map((code) => code.toLocaleUpperCase("en-US"))).size !==
+      selectedCodes.length
+    ) {
+      context.addIssue({
+        code: "custom",
+        message: "Coupon comparison codes must be unique.",
+        path: ["couponCodes"],
+      });
+    }
   });
 
 async function runProductSalesReport(
@@ -1174,6 +1195,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig) {
           timeZone,
           ...(data.search ? { search: data.search } : null),
           ...(data.couponCode ? { couponCode: data.couponCode } : null),
+          ...(data.couponCodes ? { couponCodes: data.couponCodes } : null),
           ...(data.cursor ? { cursor: data.cursor } : null),
           limit: data.limit ?? 50,
           sortBy: data.sortBy ?? "amountDiscounted",
