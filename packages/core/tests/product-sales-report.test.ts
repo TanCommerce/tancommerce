@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import {
   buildProductSalesDailyTotals,
+  buildProductSalesHourlyTotals,
   buildProductSalesReport,
 } from "../src/product-sales-report.ts";
 
@@ -43,6 +44,144 @@ it("returns currency-separated daily totals using the store time zone", () => {
     { date: "2026-12-20", currency: "USD", itemsSold: 2, netSales: 4500, orders: 1 },
     { date: "2026-12-21", currency: "EUR", itemsSold: 1, netSales: 1300, orders: 1 },
   ]);
+});
+
+it("returns zero-filled hourly slots with currency-separated store-local totals", () => {
+  const hourlyTotals = buildProductSalesHourlyTotals({
+    date: "2026-12-20",
+    timeZone: "UTC",
+    orders: [
+      {
+        orderId: "hourly-usd",
+        placedAt: "2026-12-20T01:15:00.000Z",
+        status: "processing",
+        paymentStatus: "paid",
+        currency: "USD",
+        refundedAmount: 0,
+        items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 1250 }],
+        pricingSnapshot: { currency: "USD" },
+        refundLedger: { orderId: "hourly-usd", entries: [] },
+      },
+      {
+        orderId: "hourly-eur",
+        placedAt: "2026-12-20T01:45:00.000Z",
+        status: "paid",
+        paymentStatus: "paid",
+        currency: "EUR",
+        refundedAmount: 0,
+        items: [{ variantId: "teapot", quantity: 1, unitAmount: 900 }],
+        pricingSnapshot: { currency: "EUR" },
+        refundLedger: { orderId: "hourly-eur", entries: [] },
+      },
+      {
+        orderId: "hourly-failed",
+        placedAt: "2026-12-20T02:15:00.000Z",
+        status: "failed",
+        paymentStatus: "failed",
+        currency: "USD",
+        refundedAmount: 0,
+        items: [{ variantId: "mug-blue", quantity: 1, unitAmount: 5000 }],
+        pricingSnapshot: { currency: "USD" },
+        refundLedger: { orderId: "hourly-failed", entries: [] },
+      },
+    ],
+  });
+
+  expect(hourlyTotals).toHaveLength(24);
+  expect(hourlyTotals.find(({ hour }) => hour === "01:00")).toEqual({
+    hour: "01:00",
+    utcOffset: "+00:00",
+    totalsByCurrency: [
+      { currency: "EUR", itemsSold: 1, netSales: 900, orders: 1 },
+      { currency: "USD", itemsSold: 2, netSales: 2500, orders: 1 },
+    ],
+  });
+  expect(hourlyTotals.find(({ hour }) => hour === "02:00")).toEqual({
+    hour: "02:00",
+    utcOffset: "+00:00",
+    totalsByCurrency: [],
+  });
+});
+
+it("keeps skipped and repeated daylight-saving hours distinct in the store time zone", () => {
+  const springSlots = buildProductSalesHourlyTotals({
+    date: "2026-03-08",
+    timeZone: "America/New_York",
+    orders: [],
+  });
+  expect(springSlots).toHaveLength(23);
+  expect(springSlots.map(({ hour, utcOffset }) => `${hour} ${utcOffset}`)).not.toContain(
+    "02:00 -05:00",
+  );
+
+  const fallSlots = buildProductSalesHourlyTotals({
+    date: "2026-11-01",
+    timeZone: "America/New_York",
+    orders: [
+      {
+        orderId: "fall-first-hour",
+        placedAt: "2026-11-01T05:30:00.000Z",
+        status: "processing",
+        paymentStatus: "paid",
+        currency: "USD",
+        refundedAmount: 0,
+        items: [{ variantId: "mug-blue", quantity: 1, unitAmount: 1000 }],
+        pricingSnapshot: { currency: "USD" },
+        refundLedger: { orderId: "fall-first-hour", entries: [] },
+      },
+      {
+        orderId: "fall-second-hour",
+        placedAt: "2026-11-01T06:30:00.000Z",
+        status: "processing",
+        paymentStatus: "paid",
+        currency: "USD",
+        refundedAmount: 0,
+        items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 1000 }],
+        pricingSnapshot: { currency: "USD" },
+        refundLedger: { orderId: "fall-second-hour", entries: [] },
+      },
+    ],
+  });
+  expect(fallSlots).toHaveLength(25);
+  expect(
+    fallSlots
+      .filter(({ hour }) => hour === "01:00")
+      .map(({ utcOffset, totalsByCurrency }) => ({
+        utcOffset,
+        totalsByCurrency,
+      })),
+  ).toEqual([
+    {
+      utcOffset: "-04:00",
+      totalsByCurrency: [{ currency: "USD", itemsSold: 1, netSales: 1000, orders: 1 }],
+    },
+    {
+      utcOffset: "-05:00",
+      totalsByCurrency: [{ currency: "USD", itemsSold: 2, netSales: 2000, orders: 1 }],
+    },
+  ]);
+});
+
+it("fails closed when report discovery returns an order outside the requested local date", () => {
+  expect(() =>
+    buildProductSalesHourlyTotals({
+      date: "2026-12-20",
+      timeZone: "UTC",
+      orders: [
+        {
+          orderId: "out-of-range-order",
+          placedAt: "2026-12-21T00:00:00.000Z",
+          status: "paid",
+          paymentStatus: "paid",
+          currency: "USD",
+          refundedAmount: 0,
+          items: [{ variantId: "mug-blue", quantity: 1, unitAmount: 1000 }],
+          pricingSnapshot: { currency: "USD" },
+          refundLedger: { orderId: "out-of-range-order", entries: [] },
+        },
+      ],
+    }),
+  ).toThrow("Authorized product report discovery is unavailable.");
 });
 
 it("groups category sales by currency, expands parent categories, and counts orders and products once", () => {

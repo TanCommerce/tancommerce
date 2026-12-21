@@ -10,11 +10,60 @@ import {
   RouterContextProvider,
 } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { CategorySalesReportChart } from "../src/category-sales-report-chart-view.tsx";
 import "./checkout-host-fixture.ts";
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+it("offers one-day hourly chart intervals with distinct repeated-hour labels", () => {
+  const emptySummary = {
+    timeZone: "America/New_York",
+    dateBasis: "order_placement" as const,
+    ordersIncluded: 0,
+    ordersMissingSalesSnapshot: 0,
+    ordersMissingRefundAllocation: 0,
+    complete: true,
+    totalsByCurrency: [],
+    dailyTotalsByCurrency: [],
+    items: [],
+    totalItems: 0,
+    comparisonItems: [],
+    nextCursor: null,
+  };
+  render(
+    createElement(CategorySalesReportChart, {
+      current: {
+        ...emptySummary,
+        startDate: "2026-11-01",
+        endDate: "2026-11-01",
+        hourlyTotalsBySlot: [
+          {
+            hour: "01:00",
+            utcOffset: "-04:00",
+            totalsByCurrency: [{ currency: "USD", itemsSold: 1, netSales: 1000, orders: 1 }],
+          },
+          {
+            hour: "01:00",
+            utcOffset: "-05:00",
+            totalsByCurrency: [{ currency: "USD", itemsSold: 2, netSales: 2000, orders: 1 }],
+          },
+        ],
+      },
+    }),
+  );
+
+  expect(screen.getByRole("combobox", { name: "Chart interval" }).textContent).toContain("Hour");
+  fireEvent.change(screen.getByRole("combobox", { name: "Chart interval" }), {
+    target: { value: "hour" },
+  });
+  expect(screen.getByRole("img", { name: /Items sold by hour/ })).toBeTruthy();
+  expect(screen.getByText(/distinguish repeated daylight-saving hours/)).toBeTruthy();
+  fireEvent.click(screen.getByText("View chart data"));
+  expect(screen.getByRole("table").textContent).toContain("01:00 UTC-04:00");
+  expect(screen.getByRole("table").textContent).toContain("01:00 UTC-05:00");
 });
 
 it("shows category totals, parent rollup behavior, category filter links, and sorting in the CMS admin shell", async () => {

@@ -128,8 +128,77 @@ it("returns no chart dates for an invalid range", () => {
   expect(result).toEqual({ dates: [], labels: [], series: [] });
 });
 
+it("charts one-day hourly totals by store-local slot and aligns comparison positions", () => {
+  const current = {
+    startDate: "2026-11-01",
+    endDate: "2026-11-01",
+    dailyTotalsByCurrency: [],
+    hourlyTotalsBySlot: [
+      {
+        hour: "01:00",
+        utcOffset: "-04:00",
+        totalsByCurrency: [
+          { currency: "EUR", itemsSold: 1, netSales: 400, orders: 1 },
+          { currency: "USD", itemsSold: 1, netSales: 1000, orders: 1 },
+        ],
+      },
+      {
+        hour: "01:00",
+        utcOffset: "-05:00",
+        totalsByCurrency: [{ currency: "USD", itemsSold: 2, netSales: 2000, orders: 1 }],
+      },
+      { hour: "02:00", utcOffset: "-05:00", totalsByCurrency: [] },
+    ],
+  };
+  const comparison = {
+    startDate: "2025-11-01",
+    endDate: "2025-11-01",
+    dailyTotalsByCurrency: [],
+    hourlyTotalsBySlot: [
+      {
+        hour: "00:00",
+        utcOffset: "-04:00",
+        totalsByCurrency: [{ currency: "USD", itemsSold: 5, netSales: 5000, orders: 2 }],
+      },
+      {
+        hour: "01:00",
+        utcOffset: "-04:00",
+        totalsByCurrency: [{ currency: "USD", itemsSold: 6, netSales: 6000, orders: 3 }],
+      },
+    ],
+  };
+
+  const counts = buildCategorySalesChartSeries({
+    current,
+    comparison,
+    metric: "itemsSold",
+    interval: "hour",
+  });
+  expect(counts.labels).toEqual(["01:00 UTC-04:00", "01:00 UTC-05:00", "02:00 UTC-05:00"]);
+  expect(counts.series.map(({ values }) => values)).toEqual([
+    [2, 2, 0],
+    [5, 6, 0],
+  ]);
+
+  const sales = buildCategorySalesChartSeries({
+    current,
+    metric: "netSales",
+    interval: "hour",
+    currency: "USD",
+  });
+  expect(sales.series).toEqual([
+    {
+      id: "current:USD",
+      label: "Current period (USD)",
+      period: "current",
+      currency: "USD",
+      values: [1000, 2000, 0],
+    },
+  ]);
+});
+
 it("offers WooCommerce-documented calendar intervals according to the selected range length", () => {
-  expect(getCategorySalesChartIntervals("2026-12-20", "2026-12-20")).toEqual(["day"]);
+  expect(getCategorySalesChartIntervals("2026-12-20", "2026-12-20")).toEqual(["day", "hour"]);
   expect(getCategorySalesChartIntervals("2026-12-20", "2026-12-26")).toEqual(["day", "week"]);
   expect(getCategorySalesChartIntervals("2026-12-20", "2026-12-27")).toEqual(["day", "week"]);
   expect(getCategorySalesChartIntervals("2026-12-20", "2027-01-16")).toEqual([
@@ -163,6 +232,7 @@ it("offers WooCommerce-documented calendar intervals according to the selected r
   ]);
   expect(getCategorySalesChartBucketCount("2026-12-20", "2026-12-26", "week")).toBe(2);
   expect(getCategorySalesChartBucketCount("2026-01-01", "2027-12-31", "quarter")).toBe(8);
+  expect(getCategorySalesChartBucketCount("2026-12-20", "2026-12-20", "hour")).toBe(25);
 });
 
 it("aggregates day totals into Monday-based week buckets and fills quiet weeks", () => {

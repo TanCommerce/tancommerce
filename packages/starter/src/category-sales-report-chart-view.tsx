@@ -19,6 +19,7 @@ const chartMetrics: ReadonlyArray<{ id: CategorySalesChartMetric; label: string 
 
 const maxChartBuckets = 366;
 const intervalLabels: Record<CategorySalesChartInterval, string> = {
+  hour: "Hour",
   day: "Day",
   week: "Week",
   month: "Month",
@@ -48,14 +49,27 @@ export function CategorySalesReportChart({
   const [currency, setCurrency] = useState("");
   const currentDailyTotals = current.dailyTotalsByCurrency ?? [];
   const comparisonDailyTotals = comparison?.dailyTotalsByCurrency ?? [];
-  const currentCurrencies = [...new Set(currentDailyTotals.map((row) => row.currency))].sort();
+  const intervals = getCategorySalesChartIntervals(current.startDate, current.endDate);
+  const selectedInterval = intervals.includes(interval) ? interval : "day";
+  const currentHourlyTotals = current.hourlyTotalsBySlot ?? [];
+  const comparisonHourlyTotals = comparison?.hourlyTotalsBySlot ?? [];
+  const currentCurrencies = [
+    ...new Set(
+      selectedInterval === "hour"
+        ? currentHourlyTotals.flatMap((slot) => slot.totalsByCurrency.map((row) => row.currency))
+        : currentDailyTotals.map((row) => row.currency),
+    ),
+  ].sort();
   const currencies = [
-    ...new Set([...currentCurrencies, ...comparisonDailyTotals.map((row) => row.currency)]),
+    ...new Set([
+      ...currentCurrencies,
+      ...(selectedInterval === "hour"
+        ? comparisonHourlyTotals.flatMap((slot) => slot.totalsByCurrency.map((row) => row.currency))
+        : comparisonDailyTotals.map((row) => row.currency)),
+    ]),
   ].sort();
   const selectedCurrency =
     currency && currencies.includes(currency) ? currency : (currentCurrencies[0] ?? currencies[0]);
-  const intervals = getCategorySalesChartIntervals(current.startDate, current.endDate);
-  const selectedInterval = intervals.includes(interval) ? interval : "day";
   const tooManyBuckets =
     getCategorySalesChartBucketCount(current.startDate, current.endDate, selectedInterval) >
     maxChartBuckets;
@@ -102,6 +116,9 @@ export function CategorySalesReportChart({
         Whole-store totals use order placement dates in {current.timeZone}. Counts combine
         currencies. Net sales stay separate by currency. Weekly buckets start on Monday. The
         displayed chart uses the current and comparison periods by interval position.
+        {selectedInterval === "hour"
+          ? " Hour buckets use store-local time and include the UTC offset to distinguish repeated daylight-saving hours."
+          : ""}
       </p>
       <label className="cms-commerce-chart-interval">
         Chart interval
@@ -200,7 +217,7 @@ export function CategorySalesReportChart({
       ) : chartData === null ? (
         <p role="alert">Category sales chart data is unavailable or exceeds supported totals.</p>
       ) : chartData.dates.length === 0 ? (
-        <p role="status">No daily chart data is available for this date range.</p>
+        <p role="status">No chart data is available for this date range.</p>
       ) : (
         <>
           <figure className="cms-commerce-chart">
@@ -285,7 +302,7 @@ export function CategorySalesReportChart({
               <table>
                 <caption>
                   {intervalLabels[selectedInterval]} {metricLabel.toLocaleLowerCase()} values
-                  grouped by store-local order placement dates
+                  grouped by store-local order placement time
                 </caption>
                 <thead>
                   <tr>

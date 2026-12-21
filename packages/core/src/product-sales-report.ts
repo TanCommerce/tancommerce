@@ -1,6 +1,7 @@
 import { CmsError } from "@tanstack/cms-core";
 import { z } from "zod";
 import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
+import { storeCalendarDateRange } from "./sale-pricing.ts";
 
 const idSchema = z.string().trim().min(1).max(256);
 const amountSchema = z.int().nonnegative().safe();
@@ -70,6 +71,12 @@ export type ProductSalesDailyTotal = {
   itemsSold: number;
   netSales: number;
   orders: number;
+};
+
+export type ProductSalesHourlyBucket = {
+  hour: string;
+  utcOffset: string;
+  totalsByCurrency: Array<Omit<ProductSalesDailyTotal, "date">>;
 };
 
 type ProductSalesLine = {
@@ -535,4 +542,124 @@ export function buildProductSalesDailyTotals(input: {
     }
   }
   return dailyTotals;
+}
+
+function storeLocalHourPosition(timestamp: number, formatter: Intl.DateTimeFormat) {
+  const parts = formatter.formatToParts(timestamp);
+  const values = new Map(parts.map(({ type, value }) => [type, value]));
+  const year = values.get("year");
+  const month = values.get("month");
+  const day = values.get("day");
+  const hour = values.get("hour");
+  const minute = values.get("minute");
+  const second = values.get("second");
+  if (!year || !month || !day || !hour || !minute || !second) {
+    throw new CmsError("Order placement time is unavailable for reporting.", "CONFLICT");
+  }
+  const date = `${year}-${month}-${day}`;
+  const localMinuteAsUtc = Date.parse(`${date}T${hour}:${minute}:${second}Z`);
+  if (!Number.isFinite(localMinuteAsUtc)) {
+    throw new CmsError("Order placement time is unavailable for reporting.", "CONFLICT");
+  }
+  const offsetSeconds = (localMinuteAsUtc - Math.floor(timestamp / 1000) * 1000) / 1000;
+  if (!Number.isInteger(offsetSeconds)) {
+    throw new CmsError("The store time zone is unavailable for reporting.", "CONFLICT");
+  }
+  const sign = offsetSeconds < 0 ? "-" : "+";
+  const absoluteOffset = Math.abs(offsetSeconds);
+  const offsetHours = Math.floor(absoluteOffset / 3600);
+  const offsetMinutes = Math.floor((absoluteOffset % 3600) / 60);
+  const offsetRemainder = absoluteOffset % 60;
+  const utcOffset = `${sign}${String(offsetHours).padStart(2, "0")}:${String(offsetMinutes).padStart(2, "0")}${
+    offsetRemainder === 0 ? "" : `:${String(offsetRemainder).padStart(2, "0")}`
+  }`;
+  const hourLabel = `${hour}:00`;
+  return { date, hour: hourLabel, utcOffset, key: `${date}\u0000${hourLabel}\u0000${utcOffset}` };
+}
+
+/** Build store-local hourly totals for one date, preserving repeated DST hours by UTC offset. */
+export function buildProductSalesHourlyTotals(input: {
+  orders: ReadonlyArray<ProductSalesReportOrder>;
+  date: string;
+  timeZone: string;
+}): Array<ProductSalesHourlyBucket> {
+  const dayRange = storeCalendarDateRange({
+    startDate: input.date,
+    endDate: input.date,
+    timeZone: input.timeZone,
+  });
+  if (!dayRange) {
+    throw new CmsError("The product report store-local date is unavailable.", "BAD_REQUEST");
+  }
+  let formatter: Intl.DateTimeFormat;
+  try {
+    formatter = new Intl.DateTimeFormat("en-CA-u-ca-gregory-nu-latn", {
+      timeZone: input.timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    });
+  } catch {
+    throw new CmsError("The store time zone is unavailable for reporting.", "CONFLICT");
+  }
+
+  const start = Date.parse(dayRange.startInclusive);
+  const end = Date.parse(dayRange.endExclusive);
+  const slots = new Map<string, ReturnType<typeof storeLocalHourPosition>>();
+  // One-minute sampling preserves skipped and repeated local hours, including half-hour DST shifts.
+  for (let timestamp = start; timestamp < end; timestamp += 60_000) {
+    const position = storeLocalHourPosition(timestamp, formatter);
+    if (position.date === input.date && !slots.has(position.key)) {
+      slots.set(position.key, position);
+    }
+  }
+
+  const ordersBySlot = new Map<string, Array<ProductSalesReportOrder>>();
+  for (const order of input.orders) {
+    if (!reportableOrder(order)) {
+      continue;
+    }
+    const timestamp = Date.parse(order.placedAt);
+    if (!Number.isFinite(timestamp)) {
+      throw new CmsError("Order placement time is unavailable for reporting.", "CONFLICT");
+    }
+    const position = storeLocalHourPosition(timestamp, formatter);
+    if (position.date !== input.date) {
+      throw new CmsError("Authorized product report discovery is unavailable.", "INTERNAL");
+    }
+    if (!slots.has(position.key)) {
+      throw new CmsError("Authorized product report discovery is unavailable.", "INTERNAL");
+    }
+    const slotOrders = ordersBySlot.get(position.key) ?? [];
+    slotOrders.push(order);
+    ordersBySlot.set(position.key, slotOrders);
+  }
+
+  return [...slots.values()].map((slot) => {
+    const orders = ordersBySlot.get(slot.key) ?? [];
+    const report =
+      orders.length > 0
+        ? buildProductSalesReport({
+            orders,
+            startDate: input.date,
+            endDate: input.date,
+            timeZone: input.timeZone,
+          })
+        : null;
+    return {
+      hour: slot.hour,
+      utcOffset: slot.utcOffset,
+      totalsByCurrency:
+        report?.totalsByCurrency.map(({ currency, itemsSold, netSales, orders: orderCount }) => ({
+          currency,
+          itemsSold,
+          netSales,
+          orders: orderCount,
+        })) ?? [],
+    };
+  });
 }

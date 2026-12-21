@@ -12,6 +12,7 @@ const report = (items: Array<object>, comparisonItems: Array<object> = []) => ({
   complete: true,
   totalsByCurrency: [{ currency: "USD", itemsSold: 3, netSales: 4500, orders: 2 }],
   dailyTotalsByCurrency: [],
+  hourlyTotalsBySlot: [],
   items,
   totalItems: items.length,
   comparisonItems,
