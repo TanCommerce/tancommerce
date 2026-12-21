@@ -2182,3 +2182,99 @@ it("rejects product-report discovery failures and API-key order scopes", async (
   await expect(report.run({ startDate: today, endDate: today }, apiKey)).rejects.toThrow("access");
   expect(listAuthorizedOrders).not.toHaveBeenCalled();
 });
+
+it("reports host-authorized coupon usage by saved code and currency", async () => {
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  await order("coupon-sales-usd", {
+    placedAt,
+    pricingSnapshot: {
+      currency: "USD",
+      adjustments: { discount: 500 },
+      coupon: { code: "SAVE10", discount: 500 },
+    },
+  });
+  await order("coupon-sales-eur", {
+    placedAt,
+    currency: "EUR",
+    pricingSnapshot: {
+      currency: "EUR",
+      adjustments: { discount: 700 },
+      coupon: { code: "SAVE10", discount: 700 },
+    },
+  });
+  await order("coupon-sales-hidden", {
+    placedAt,
+    customerEmail: "hidden-customer@example.test",
+    pricingSnapshot: {
+      currency: "USD",
+      adjustments: { discount: 900 },
+      coupon: { code: "PRIVATE", discount: 900 },
+    },
+  });
+
+  const authorize = vi.fn(
+    async ({ orderId }: { orderId: string }) => orderId !== "coupon-sales-hidden",
+  );
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["coupon-sales-usd", "coupon-sales-eur", "coupon-sales-hidden"],
+    nextCursor: null,
+  }));
+  const operations = orderAdministrationOps({ authorize, listAuthorizedOrders });
+  const operation = operations[11];
+  expect(operation?.name).toBe("tancommerceGetCouponSalesReport");
+
+  const result = await operation?.run(
+    { startDate: today, endDate: today, sortBy: "couponCode", direction: "asc" },
+    staffContext(),
+  );
+  expect(listAuthorizedOrders).toHaveBeenCalledWith(
+    expect.objectContaining({ placedAtFrom: `${today}T00:00:00.000Z`, limit: 50 }),
+  );
+  expect(result).toMatchObject({
+    dateBasis: "order_placement",
+    complete: true,
+    totalsByCurrency: [
+      { currency: "EUR", discountedOrders: 1, amountDiscounted: 700 },
+      { currency: "USD", discountedOrders: 1, amountDiscounted: 500 },
+    ],
+    items: [
+      { couponCode: "SAVE10", currency: "EUR", orders: 1, amountDiscounted: 700 },
+      { couponCode: "SAVE10", currency: "USD", orders: 1, amountDiscounted: 500 },
+    ],
+  });
+  expect(authorize).toHaveBeenCalledTimes(3);
+  expect(JSON.stringify(result)).not.toContain("coupon-sales-usd");
+  expect(JSON.stringify(result)).not.toContain("hidden-customer@example.test");
+  expect(JSON.stringify(result)).not.toContain("pi_private");
+
+  const exact = await operation?.run(
+    { startDate: today, endDate: today, couponCode: "save10", limit: 1 },
+    staffContext(),
+  );
+  expect(exact).toMatchObject({
+    items: [{ couponCode: "SAVE10", currency: "EUR" }],
+    nextCursor: "1",
+  });
+});
+
+it("rejects unauthorized coupon reports and malformed host discovery", async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const operations = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: ["coupon-duplicate", "coupon-duplicate"],
+      nextCursor: null,
+    }),
+  });
+  const operation = operations[11];
+  await expect(operation.run({ startDate: today, endDate: today }, staffContext())).rejects.toThrow(
+    "coupon report discovery is unavailable",
+  );
+
+  const denied = staffContext();
+  denied.session.permissions = [];
+  await expect(operation.run({ startDate: today, endDate: today }, denied)).rejects.toThrow(
+    "staff order access",
+  );
+});

@@ -12,6 +12,7 @@ import {
   storeOrderSummary,
 } from "./order-administration.ts";
 import { buildOrderTaxReport } from "./tax-report.ts";
+import { buildCouponSalesReport } from "./coupon-sales-report.ts";
 import { buildProductSalesReport } from "./product-sales-report.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
 import { storeCalendarDateRange } from "./sale-pricing.ts";
@@ -101,6 +102,24 @@ const categorySalesReportInputSchema = z
   })
   .refine(({ startDate, endDate }) => startDate <= endDate, {
     message: "The category sales report start date must be on or before its end date.",
+    path: ["endDate"],
+  });
+const couponSalesReportInputSchema = z
+  .strictObject({
+    startDate: z.iso.date(),
+    endDate: z.iso.date(),
+    search: z.string().trim().min(1).max(100).optional(),
+    couponCode: z.string().trim().min(1).max(64).optional(),
+    cursor: z
+      .string()
+      .regex(/^(0|[1-9]\d{0,14})$/)
+      .optional(),
+    limit: z.int().min(1).max(100).optional(),
+    sortBy: z.enum(["couponCode", "orders", "amountDiscounted"]).optional(),
+    direction: z.enum(["asc", "desc"]).optional(),
+  })
+  .refine(({ startDate, endDate }) => startDate <= endDate, {
+    message: "The coupon sales report start date must be on or before its end date.",
     path: ["endDate"],
   });
 
@@ -1002,6 +1021,125 @@ export function orderAdministrationOps(config: OrderAdministrationConfig) {
       input: categorySalesReportInputSchema,
       async run(input, context) {
         return runProductSalesReport(config, input, context, "category");
+      },
+    }),
+    defineOp({
+      name: "tancommerceGetCouponSalesReport",
+      method: "GET",
+      access: "public",
+      description:
+        "Summarize saved coupon usage and accepted discounts for host-authorized orders by store-local placement date.",
+      input: couponSalesReportInputSchema,
+      async run(input, context) {
+        const staff = requireStaffOrderAccess(context);
+        const data = couponSalesReportInputSchema.parse(input);
+        const timeZone = await loadStoreTimeZone();
+        const range = storeCalendarDateRange({
+          startDate: data.startDate,
+          endDate: data.endDate,
+          timeZone,
+        });
+        if (!range) {
+          throw new CmsError("The coupon report date range is invalid.", "BAD_REQUEST");
+        }
+
+        let cursor: string | undefined;
+        const seenCursors = new Set<string>();
+        const seenOrderIds = new Set<string>();
+        const orders: Array<{
+          orderId: string;
+          placedAt: string;
+          status: string;
+          paymentStatus: string;
+          currency: string;
+          pricingSnapshot: unknown;
+        }> = [];
+
+        while (true) {
+          let page: { orderIds: Array<string>; nextCursor: string | null };
+          try {
+            page = z
+              .strictObject({
+                orderIds: z.array(idSchema).max(50),
+                nextCursor: z.string().min(1).max(1024).nullable(),
+              })
+              .parse(
+                await config.listAuthorizedOrders({
+                  ...staff,
+                  cursor,
+                  limit: 50,
+                  placedAtFrom: range.startInclusive,
+                  placedAtBefore: range.endExclusive,
+                }),
+              );
+          } catch {
+            throw new CmsError("Authorized coupon report discovery is unavailable.", "INTERNAL");
+          }
+          if (
+            new Set(page.orderIds).size !== page.orderIds.length ||
+            (page.nextCursor !== null &&
+              (page.orderIds.length === 0 ||
+                page.nextCursor === cursor ||
+                seenCursors.has(page.nextCursor)))
+          ) {
+            throw new CmsError("Authorized coupon report discovery is unavailable.", "INTERNAL");
+          }
+
+          for (const orderId of page.orderIds) {
+            if (seenOrderIds.has(orderId)) {
+              throw new CmsError("Authorized coupon report discovery is unavailable.", "INTERNAL");
+            }
+            seenOrderIds.add(orderId);
+            let result: Awaited<ReturnType<typeof readAuthorizedStoreOrderTaxForReport>>;
+            try {
+              result = await readAuthorizedStoreOrderTaxForReport({
+                orderId,
+                authorize: ({ transaction, orderId: authorizedOrderId }) =>
+                  config.authorize({ ...staff, transaction, orderId: authorizedOrderId }),
+              });
+            } catch (error) {
+              if (error instanceof CmsError && error.code === "NOT_FOUND") {
+                continue;
+              }
+              throw error;
+            }
+            const placedAt = Date.parse(result.placedAt);
+            if (
+              !Number.isFinite(placedAt) ||
+              placedAt < Date.parse(range.startInclusive) ||
+              placedAt >= Date.parse(range.endExclusive)
+            ) {
+              throw new CmsError("Authorized coupon report discovery is unavailable.", "INTERNAL");
+            }
+            orders.push({
+              orderId: result.summary.orderId,
+              placedAt: result.placedAt,
+              status: result.summary.status,
+              paymentStatus: result.summary.paymentStatus,
+              currency: result.summary.currency,
+              pricingSnapshot: result.pricingSnapshot,
+            });
+          }
+
+          if (page.nextCursor === null) {
+            break;
+          }
+          seenCursors.add(page.nextCursor);
+          cursor = page.nextCursor;
+        }
+
+        return buildCouponSalesReport({
+          orders,
+          startDate: data.startDate,
+          endDate: data.endDate,
+          timeZone,
+          ...(data.search ? { search: data.search } : null),
+          ...(data.couponCode ? { couponCode: data.couponCode } : null),
+          ...(data.cursor ? { cursor: data.cursor } : null),
+          limit: data.limit ?? 50,
+          sortBy: data.sortBy ?? "amountDiscounted",
+          direction: data.direction ?? "desc",
+        });
       },
     }),
   ] as const;
