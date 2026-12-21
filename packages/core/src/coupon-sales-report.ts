@@ -29,6 +29,7 @@ export type CouponSalesReportInput = {
   timeZone: string;
   search?: string;
   couponCode?: string;
+  couponCodes?: ReadonlyArray<string>;
   cursor?: string;
   limit?: number;
   sortBy?: "couponCode" | "orders" | "amountDiscounted";
@@ -153,7 +154,11 @@ export function buildCouponSalesReport(input: CouponSalesReportInput) {
   }
 
   const search = input.search?.trim().toLocaleLowerCase("en-US");
-  const exactCode = input.couponCode?.trim().toLocaleUpperCase("en-US");
+  const exactCodes = new Set(
+    [input.couponCode, ...(input.couponCodes ?? [])].flatMap((code) =>
+      code?.trim() ? [code.trim().toLocaleUpperCase("en-US")] : [],
+    ),
+  );
   const direction = input.direction === "asc" ? 1 : -1;
   const sortBy = input.sortBy ?? "amountDiscounted";
   const allItems = [...couponTotals.entries()]
@@ -181,7 +186,7 @@ export function buildCouponSalesReport(input: CouponSalesReportInput) {
   const filteredItems = allItems.filter(
     (item) =>
       (!search || item.couponCode.toLocaleLowerCase("en-US").includes(search)) &&
-      (!exactCode || item.couponCode.toLocaleUpperCase("en-US") === exactCode),
+      (exactCodes.size === 0 || exactCodes.has(item.couponCode.toLocaleUpperCase("en-US"))),
   );
   const offset = Number(input.cursor ?? 0);
   const limit = input.limit ?? 50;

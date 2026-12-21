@@ -11,18 +11,53 @@ import { privateHeaders } from "../checkout-client.ts";
 import "../admin-commerce.css";
 
 const reportSortFields = ["couponCode", "orders", "amountDiscounted"] as const;
-const searchSchema = z.object({
-  startDate: z.iso.date().optional(),
-  endDate: z.iso.date().optional(),
-  q: z.string().trim().max(100).optional(),
-  couponCode: z.string().trim().min(1).max(64).optional(),
-  cursor: z
-    .string()
-    .regex(/^(0|[1-9]\d{0,14})$/)
-    .optional(),
-  sortBy: z.enum(reportSortFields).optional(),
-  direction: z.enum(["asc", "desc"]).optional(),
-});
+const couponComparisonMaxCodes = 100;
+
+function parseComparisonCodes(value?: string) {
+  return (value ?? "")
+    .split(/\r?\n/)
+    .map((code) => code.trim())
+    .filter(Boolean);
+}
+
+const searchSchema = z
+  .object({
+    startDate: z.iso.date().optional(),
+    endDate: z.iso.date().optional(),
+    q: z.string().trim().max(100).optional(),
+    couponCode: z.string().trim().min(1).max(64).optional(),
+    compareCodes: z.string().max(6499).optional(),
+    cursor: z
+      .string()
+      .regex(/^(0|[1-9]\d{0,14})$/)
+      .optional(),
+    sortBy: z.enum(reportSortFields).optional(),
+    direction: z.enum(["asc", "desc"]).optional(),
+  })
+  .superRefine(({ compareCodes }, context) => {
+    const codes = parseComparisonCodes(compareCodes);
+    if (codes.length > couponComparisonMaxCodes) {
+      context.addIssue({
+        code: "custom",
+        message: `Compare up to ${couponComparisonMaxCodes} coupon codes.`,
+        path: ["compareCodes"],
+      });
+    }
+    if (new Set(codes.map((code) => code.toLocaleUpperCase("en-US"))).size !== codes.length) {
+      context.addIssue({
+        code: "custom",
+        message: "Each coupon code can appear only once in a comparison.",
+        path: ["compareCodes"],
+      });
+    }
+    if (codes.some((code) => code.length > 64)) {
+      context.addIssue({
+        code: "custom",
+        message: "Coupon codes can contain at most 64 characters.",
+        path: ["compareCodes"],
+      });
+    }
+  });
 const couponSalesReportSchema = z.object({
   startDate: z.iso.date(),
   endDate: z.iso.date(),
@@ -59,6 +94,7 @@ async function loadCouponSalesReport(
     endDate?: string;
     q?: string;
     couponCode?: string;
+    compareCodes?: string;
     cursor?: string;
     sortBy: SortBy;
     direction?: Direction;
@@ -71,11 +107,16 @@ async function loadCouponSalesReport(
     return { report: null, reportUnavailable: true };
   }
   try {
+    const compareCodes = parseComparisonCodes(input.compareCodes);
     const response = await cmsCheckoutRequest(request, "tancommerceGetCouponSalesReport", {
       startDate: input.startDate,
       endDate: input.endDate,
       ...(input.q ? { search: input.q } : null),
-      ...(input.couponCode ? { couponCode: input.couponCode } : null),
+      ...(compareCodes.length > 0
+        ? { couponCodes: compareCodes }
+        : input.couponCode
+          ? { couponCode: input.couponCode }
+          : null),
       ...(input.cursor ? { cursor: input.cursor } : null),
       sortBy: input.sortBy,
       ...(input.direction ? { direction: input.direction } : null),
@@ -108,6 +149,7 @@ function reportHref(input: {
   endDate?: string;
   q?: string;
   couponCode?: string;
+  compareCodes?: string;
   sortBy: SortBy;
   direction: Direction;
 }) {
@@ -123,6 +165,9 @@ function reportHref(input: {
   }
   if (input.couponCode) {
     params.set("couponCode", input.couponCode);
+  }
+  if (input.compareCodes) {
+    params.set("compareCodes", input.compareCodes);
   }
   return `/admin/coupon-sales-report?${params}`;
 }
@@ -148,6 +193,7 @@ function CouponSalesReportScreen() {
     hasPermission(session, "content.read");
   const report: CouponSalesReport | null = result.report;
   const query = search.q?.trim() || undefined;
+  const comparisonCodes = parseComparisonCodes(search.compareCodes);
   const sortBy = search.sortBy ?? "amountDiscounted";
   const direction = search.direction ?? (sortBy === "couponCode" ? "asc" : "desc");
   const content = (
@@ -176,7 +222,20 @@ function CouponSalesReportScreen() {
         />
         <label htmlFor="coupon-sales-search">Search coupon codes</label>
         <input id="coupon-sales-search" name="q" type="search" defaultValue={query} />
-        {search.couponCode ? (
+        <label htmlFor="coupon-sales-compare-codes">Compare coupon codes, one per line</label>
+        <textarea
+          id="coupon-sales-compare-codes"
+          name="compareCodes"
+          rows={3}
+          maxLength={6499}
+          defaultValue={search.compareCodes}
+          aria-describedby="coupon-sales-compare-help"
+        />
+        <p id="coupon-sales-compare-help">
+          Compare up to {couponComparisonMaxCodes} distinct codes. Whole-store totals remain
+          unchanged.
+        </p>
+        {search.couponCode && comparisonCodes.length === 0 ? (
           <input type="hidden" name="couponCode" value={search.couponCode} />
         ) : null}
         <button type="submit">Run coupon sales report</button>
@@ -196,7 +255,23 @@ function CouponSalesReportScreen() {
               {report.ordersMissingCouponSnapshot === 1 ? "" : "s"}.
             </p>
           ) : null}
-          {search.couponCode ? (
+          {comparisonCodes.length > 0 ? (
+            <p>
+              Comparing {comparisonCodes.length} selected coupon code
+              {comparisonCodes.length === 1 ? "" : "s"}.{" "}
+              <a
+                href={reportHref({
+                  startDate: report.startDate,
+                  endDate: report.endDate,
+                  q: query,
+                  sortBy,
+                  direction,
+                })}
+              >
+                Show all matching coupons
+              </a>
+            </p>
+          ) : search.couponCode ? (
             <p>
               Showing one coupon code.{" "}
               <a
@@ -247,6 +322,7 @@ function CouponSalesReportScreen() {
                     endDate: report.endDate,
                     q: query,
                     couponCode: search.couponCode,
+                    compareCodes: search.compareCodes,
                     sortBy: field,
                     direction: nextDirection,
                   })}
@@ -302,7 +378,11 @@ function CouponSalesReportScreen() {
                 sortBy,
                 direction,
                 ...(query ? { q: query } : null),
-                ...(search.couponCode ? { couponCode: search.couponCode } : null),
+                ...(comparisonCodes.length > 0
+                  ? { compareCodes: search.compareCodes ?? "" }
+                  : search.couponCode
+                    ? { couponCode: search.couponCode }
+                    : null),
               })}`}
             >
               Next page
@@ -310,8 +390,8 @@ function CouponSalesReportScreen() {
           ) : null}
           <p>
             Discount values are the original accepted coupon amounts saved with eligible orders.
-            Refund-date coupon reversals, coupon creation metadata, comparative charts, CSV export,
-            and historical analytics imports are not included. Older orders without a reconcilable
+            Refund-date coupon reversals, coupon creation metadata, comparative charts, and
+            historical analytics imports are not included. Older orders without a reconcilable
             pricing snapshot are counted as incomplete instead of being treated as zero.
           </p>
         </>

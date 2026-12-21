@@ -156,6 +156,44 @@ it("applies coupon search, exact selection, deterministic sorting, and paging", 
   ).toEqual([{ couponCode: "BETA", currency: "USD", orders: 1, amountDiscounted: 500 }]);
 });
 
+it("compares multiple selected coupon codes without changing whole-store totals", () => {
+  const report = buildCouponSalesReport({
+    startDate: "2026-12-21",
+    endDate: "2026-12-21",
+    timeZone: "UTC",
+    orders: [
+      couponSalesTestOrder("order-save-usd", "SAVE10", 500),
+      couponSalesTestOrder("order-welcome-usd", "WELCOME", 200),
+      {
+        ...couponSalesTestOrder("order-save-eur", "SAVE10", 1000),
+        currency: "EUR",
+        pricingSnapshot: {
+          currency: "EUR",
+          adjustments: { discount: 1000 },
+          coupon: { code: "SAVE10", discount: 1000 },
+        },
+      },
+      couponSalesTestOrder("order-unselected", "OTHER", 300),
+    ],
+    couponCodes: ["save10", "welcome"],
+    sortBy: "couponCode",
+    direction: "asc",
+  });
+
+  expect(report).toMatchObject({
+    totalsByCurrency: [
+      { currency: "EUR", discountedOrders: 1, amountDiscounted: 1000 },
+      { currency: "USD", discountedOrders: 3, amountDiscounted: 1000 },
+    ],
+    items: [
+      { couponCode: "SAVE10", currency: "EUR", orders: 1, amountDiscounted: 1000 },
+      { couponCode: "SAVE10", currency: "USD", orders: 1, amountDiscounted: 500 },
+      { couponCode: "WELCOME", currency: "USD", orders: 1, amountDiscounted: 200 },
+    ],
+  });
+  expect(report.items.some(({ couponCode }) => couponCode === "OTHER")).toBe(false);
+});
+
 it("uses store-local order dates and rejects inconsistent saved coupon totals", () => {
   const base = {
     orderId: "order-a",

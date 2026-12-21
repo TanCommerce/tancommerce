@@ -31,6 +31,7 @@ it("shows coupon totals, per-currency rows, filtering, and sorting in the CMS ad
     startDate: "2026-12-20",
     endDate: "2026-12-20",
     q: "SAVE",
+    compareCodes: "SAVE10\nWELCOME",
     sortBy: "amountDiscounted",
   });
   vi.spyOn(Route, "useLoaderData").mockReturnValue({
@@ -74,6 +75,15 @@ it("shows coupon totals, per-currency rows, filtering, and sorting in the CMS ad
   expect(screen.getByRole("link", { name: "Sort by Orders" }).getAttribute("href")).toContain(
     "sortBy=orders",
   );
+  const compareField = screen.getByLabelText("Compare coupon codes, one per line");
+  expect(compareField.tagName).toBe("TEXTAREA");
+  expect(compareField).toHaveProperty("value", "SAVE10\nWELCOME");
+  expect(screen.getByText(/Comparing 2 selected coupon codes/)).toBeTruthy();
+  const sortUrl = new URL(
+    screen.getByRole("link", { name: "Sort by Orders" }).getAttribute("href") ?? "",
+    "http://localhost",
+  );
+  expect(sortUrl.searchParams.get("compareCodes")).toBe("SAVE10\nWELCOME");
   expect(
     screen
       .getByRole("list", { name: "Coupon sales totals by currency" })
