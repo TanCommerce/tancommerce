@@ -844,7 +844,28 @@ function CategorySalesReportScreen() {
                 ),
               },
               { id: "currency", label: "Currency", render: (row) => row.currency },
-              { id: "products", label: "Products", render: (row) => row.products },
+              {
+                id: "products",
+                label: "Products",
+                render: (row) => (
+                  <a
+                    aria-label={`View category sales for ${row.categoryName} (${row.products} ${row.products === 1 ? "product" : "products"})`}
+                    href={reportHref({
+                      startDate: report.startDate,
+                      endDate: report.endDate,
+                      compareTo: search.compareTo,
+                      q: query,
+                      categoryId: row.categoryId,
+                      comparisonCategoryIds,
+                      pageSize: String(pageSize),
+                      sortBy,
+                      direction: search.direction ?? (sortBy === "category" ? "asc" : "desc"),
+                    })}
+                  >
+                    {row.products}
+                  </a>
+                ),
+              },
               { id: "itemsSold", label: "Units sold", render: (row) => row.itemsSold },
               {
                 id: "netSales",
