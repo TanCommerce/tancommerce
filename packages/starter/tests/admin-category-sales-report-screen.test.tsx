@@ -53,7 +53,10 @@ it("shows category totals, parent rollup behavior, category filter links, and so
         ordersMissingSalesSnapshot: 1,
         ordersMissingRefundAllocation: 0,
         complete: false,
-        totalsByCurrency: [{ currency: "USD", itemsSold: 1, netSales: 2000, orders: 1 }],
+        totalsByCurrency: [
+          { currency: "USD", itemsSold: 1, netSales: 2000, orders: 1 },
+          { currency: "EUR", itemsSold: 1, netSales: 3000, orders: 1 },
+        ],
         items: [],
         comparisonItems: [],
         nextCursor: null,
@@ -122,6 +125,8 @@ it("shows category totals, parent rollup behavior, category filter links, and so
   ).toBeTruthy();
   expect(screen.getByText(/2025-12-20 through 2025-12-20/)).toBeTruthy();
   expect(screen.getByText("2 vs 1")).toBeTruthy();
+  expect(screen.getByText("EUR")).toBeTruthy();
+  expect(screen.getAllByText("0 vs 1").length).toBe(2);
   expect(screen.getByRole("alert").textContent).toContain(
     "Period comparison totals may be incomplete",
   );
