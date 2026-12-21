@@ -6,10 +6,11 @@ import { getRequest } from "@tanstack/react-start/server";
 import { formatMoney } from "tancommerce/money";
 import { z } from "zod";
 import { AdminDataTable } from "../admin-data-table.tsx";
-import { cmsCheckoutRequest } from "../checkout-host.ts";
+import { loadCategorySalesReport } from "../category-sales-report-loader.ts";
+import type { CategorySalesReport } from "../category-sales-report-loader.ts";
 import { privateHeaders } from "../checkout-client.ts";
-import { getCategorySalesComparisonDateRange } from "../category-sales-report-date-comparison.ts";
 import type { CategorySalesPeriodComparison } from "../category-sales-report-date-comparison.ts";
+import { buildCategorySalesPeriodRows } from "../category-sales-report-period-comparison.ts";
 import "../admin-commerce.css";
 
 const reportSortFields = ["category", "products", "itemsSold", "netSales", "orders"] as const;
@@ -56,37 +57,6 @@ const searchSchema = z
       });
     }
   });
-const categorySalesReportItemSchema = z.object({
-  categoryId: z.string().min(1),
-  categoryName: z.string().min(1),
-  currency: z.string().regex(/^[A-Z]{3}$/),
-  products: z.int().nonnegative(),
-  itemsSold: z.int().nonnegative(),
-  netSales: z.int().nonnegative(),
-  orders: z.int().nonnegative(),
-});
-const categorySalesReportSchema = z.object({
-  startDate: z.iso.date(),
-  endDate: z.iso.date(),
-  timeZone: z.string().min(1),
-  dateBasis: z.literal("order_placement"),
-  ordersIncluded: z.int().nonnegative(),
-  ordersMissingSalesSnapshot: z.int().nonnegative(),
-  ordersMissingRefundAllocation: z.int().nonnegative(),
-  complete: z.boolean(),
-  totalsByCurrency: z.array(
-    z.object({
-      currency: z.string().regex(/^[A-Z]{3}$/),
-      itemsSold: z.int().nonnegative(),
-      netSales: z.int().nonnegative(),
-      orders: z.int().nonnegative(),
-    }),
-  ),
-  items: z.array(categorySalesReportItemSchema),
-  comparisonItems: z.array(categorySalesReportItemSchema),
-  nextCursor: z.string().nullable(),
-});
-type CategorySalesReport = z.infer<typeof categorySalesReportSchema>;
 type SortBy = (typeof reportSortFields)[number];
 type Direction = "asc" | "desc";
 
@@ -115,97 +85,16 @@ function buildPeriodComparisonRows(current: CategorySalesReport, previous: Categ
   });
 }
 
-async function loadCategorySalesReport(
-  request: Request,
-  input: {
-    startDate?: string;
-    endDate?: string;
-    compareTo?: CategorySalesPeriodComparison;
-    q?: string;
-    categoryId?: string;
-    compareIds?: string;
-    cursor?: string;
-    sortBy: SortBy;
-    direction?: Direction;
-  },
-) {
-  if (!input.startDate && !input.endDate) {
-    return { report: null, reportUnavailable: false, periodComparison: null };
-  }
-  if (!input.startDate || !input.endDate) {
-    return { report: null, reportUnavailable: true, periodComparison: null };
-  }
-
-  const makeRequest = async (
-    dateRange: { startDate: string; endDate: string },
-    includeCurrentFilters = false,
-  ) => {
-    try {
-      const response = await cmsCheckoutRequest(request, "tancommerceGetCategorySalesReport", {
-        startDate: dateRange.startDate,
-        endDate: dateRange.endDate,
-        ...(includeCurrentFilters && input.q ? { search: input.q } : null),
-        ...(includeCurrentFilters && input.categoryId ? { categoryId: input.categoryId } : null),
-        ...(includeCurrentFilters && input.compareIds
-          ? { comparisonCategoryIds: parseCategoryComparisonIds(input.compareIds) }
-          : null),
-        ...(includeCurrentFilters && input.cursor ? { cursor: input.cursor } : null),
-        sortBy: input.sortBy,
-        ...(includeCurrentFilters && input.direction ? { direction: input.direction } : null),
-        limit: 20,
-      });
-      if (!response.ok) {
-        return { report: null, reportUnavailable: true };
-      }
-      const body: unknown = await response.json();
-      const parsed = z.object({ result: categorySalesReportSchema }).safeParse(body);
-      return parsed.success
-        ? { report: parsed.data.result, reportUnavailable: false }
-        : { report: null, reportUnavailable: true };
-    } catch {
-      return { report: null, reportUnavailable: true };
-    }
-  };
-
-  const current = await makeRequest({ startDate: input.startDate, endDate: input.endDate }, true);
-  if (!input.compareTo) {
-    return { ...current, periodComparison: null };
-  }
-  const previousRange = getCategorySalesComparisonDateRange(
-    { startDate: input.startDate, endDate: input.endDate },
-    input.compareTo,
-  );
-  if (!previousRange) {
-    return {
-      ...current,
-      periodComparison: {
-        compareTo: input.compareTo,
-        startDate: "",
-        endDate: "",
-        report: null,
-        reportUnavailable: true,
-      },
-    };
-  }
-  const previous = await makeRequest(previousRange);
-  return {
-    ...current,
-    periodComparison: {
-      compareTo: input.compareTo,
-      ...previousRange,
-      ...previous,
-    },
-  };
-}
-
 const load = createServerFn({ method: "GET" })
   .validator(searchSchema)
-  .handler(async ({ data }) =>
-    loadCategorySalesReport(getRequest(), {
-      ...data,
-      sortBy: data.sortBy ?? "itemsSold",
-    }),
-  );
+  .handler(async ({ data }) => {
+    const { compareIds, ...reportInput } = data;
+    return loadCategorySalesReport(getRequest(), {
+      ...reportInput,
+      selectedCategoryIds: parseCategoryComparisonIds(compareIds),
+      sortBy: reportInput.sortBy ?? "itemsSold",
+    });
+  });
 
 function reportHref(input: {
   startDate?: string;
@@ -270,6 +159,19 @@ function CategorySalesReportScreen() {
       : [];
   const query = search.q?.trim() || undefined;
   const comparisonCategoryIds = parseCategoryComparisonIds(search.compareIds);
+  const periodComparisonCategoryIds =
+    comparisonCategoryIds.length > 0
+      ? comparisonCategoryIds
+      : search.categoryId
+        ? [search.categoryId]
+        : [];
+  const categoryPeriodComparisonRows =
+    report && periodComparison?.report
+      ? buildCategorySalesPeriodRows(
+          periodComparisonCategoryIds.length > 0 ? report.comparisonItems : report.items,
+          periodComparison.report.comparisonItems,
+        )
+      : [];
   const sortBy = search.sortBy ?? "itemsSold";
   const content = (
     <main className="cms-commerce-admin">
@@ -349,7 +251,8 @@ function CategorySalesReportScreen() {
                   <p>
                     Comparing whole-store totals for {report.startDate} through {report.endDate}{" "}
                     with {periodComparison.startDate} through {periodComparison.endDate}. Totals
-                    stay separate by currency. Category rows below show the selected period only.
+                    stay separate by currency. Category rows below compare the selected categories
+                    or categories on the current page.
                   </p>
                   {!periodComparison.report.complete ? (
                     <p role="alert">
@@ -393,6 +296,56 @@ function CategorySalesReportScreen() {
                     />
                   ) : (
                     <p role="status">Neither period has eligible product sales.</p>
+                  )}
+                  <h3>Category sales by currency</h3>
+                  <p>
+                    {periodComparisonCategoryIds.length > 0
+                      ? "Rows compare the selected categories across both periods."
+                      : "Rows compare categories on the current report page across both periods."}{" "}
+                    A category and currency missing from one period is shown as zero for that
+                    period. No currency conversion is applied.
+                  </p>
+                  {categoryPeriodComparisonRows.length > 0 ? (
+                    <AdminDataTable
+                      caption="Category period comparison by currency"
+                      rows={categoryPeriodComparisonRows}
+                      getRowId={(row) => row.categoryId + ":" + row.currency}
+                      columns={[
+                        { id: "category", label: "Category", render: (row) => row.categoryName },
+                        { id: "currency", label: "Currency", render: (row) => row.currency },
+                        {
+                          id: "products",
+                          label: "Products, current vs comparison",
+                          render: (row) =>
+                            String(row.currentProducts) + " vs " + row.previousProducts,
+                        },
+                        {
+                          id: "itemsSold",
+                          label: "Units sold, current vs comparison",
+                          render: (row) =>
+                            String(row.currentItemsSold) + " vs " + row.previousItemsSold,
+                        },
+                        {
+                          id: "netSales",
+                          label: "Net sales, current vs comparison",
+                          render: (row) =>
+                            formatMoney({ amount: row.currentNetSales, currency: row.currency }) +
+                            " vs " +
+                            formatMoney({ amount: row.previousNetSales, currency: row.currency }),
+                        },
+                        {
+                          id: "orders",
+                          label: "Orders, current vs comparison",
+                          render: (row) => String(row.currentOrders) + " vs " + row.previousOrders,
+                        },
+                      ]}
+                    />
+                  ) : (
+                    <p role="status">
+                      {periodComparisonCategoryIds.length > 0
+                        ? "No selected categories have eligible product sales in either period."
+                        : "No categories on the current report page have eligible product sales to compare."}
+                    </p>
                   )}
                 </>
               )}
