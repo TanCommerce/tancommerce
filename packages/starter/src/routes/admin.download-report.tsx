@@ -13,6 +13,7 @@ import "../admin-commerce.css";
 const searchSchema = z.object({
   startDate: z.iso.date().optional(),
   endDate: z.iso.date().optional(),
+  productSearch: z.string().trim().min(1).max(100).optional(),
   cursor: z
     .string()
     .regex(/^(0|[1-9]\d{0,14})$/)
@@ -22,6 +23,7 @@ const downloadReportItemSchema = z.object({
   eventId: z.string().min(1),
   orderId: z.string().min(1),
   productId: z.string().min(1),
+  productTitle: z.string().min(1).optional(),
   variantId: z.string().min(1),
   fileName: z.string().min(1),
   downloadNumber: z.int().positive(),
@@ -30,6 +32,7 @@ const downloadReportItemSchema = z.object({
 const downloadReportSchema = z.object({
   startDate: z.iso.date(),
   endDate: z.iso.date(),
+  productSearch: z.string().optional(),
   timeZone: z.string().min(1),
   dateBasis: z.literal("download_authorization"),
   downloadAuthorizations: z.int().nonnegative(),
@@ -66,6 +69,7 @@ async function loadDownloadReport(
   request: Request,
   startDate?: string,
   endDate?: string,
+  productSearch?: string,
   cursor?: string,
 ) {
   if (!startDate && !endDate) {
@@ -78,6 +82,7 @@ async function loadDownloadReport(
     const response = await cmsCheckoutRequest(request, "tancommerceGetDownloadReport", {
       startDate,
       endDate,
+      ...(productSearch ? { productSearch } : null),
       ...(cursor ? { cursor } : null),
       limit: 25,
     });
@@ -97,7 +102,7 @@ async function loadDownloadReport(
 const load = createServerFn({ method: "GET" })
   .validator(searchSchema)
   .handler(async ({ data }) =>
-    loadDownloadReport(getRequest(), data.startDate, data.endDate, data.cursor),
+    loadDownloadReport(getRequest(), data.startDate, data.endDate, data.productSearch, data.cursor),
   );
 
 export const Route = createFileRoute("/admin/download-report")({
@@ -116,8 +121,11 @@ function formatAuthorizedAt(value: string, timeZone: string) {
   }).format(new Date(value));
 }
 
-function pageHref(startDate: string, endDate: string, cursor?: string) {
+function pageHref(startDate: string, endDate: string, productSearch?: string, cursor?: string) {
   const params = new URLSearchParams({ startDate, endDate });
+  if (productSearch) {
+    params.set("productSearch", productSearch);
+  }
   if (cursor) {
     params.set("cursor", cursor);
   }
@@ -153,7 +161,11 @@ function DownloadReportScreen() {
       );
       url.searchParams.set(
         "input",
-        JSON.stringify({ startDate: report.startDate, endDate: report.endDate }),
+        JSON.stringify({
+          startDate: report.startDate,
+          endDate: report.endDate,
+          ...(report.productSearch ? { productSearch: report.productSearch } : null),
+        }),
       );
       const response = await fetch(url, {
         headers: { accept: "application/json" },
@@ -213,6 +225,14 @@ function DownloadReportScreen() {
           required
           defaultValue={search.endDate}
         />
+        <label htmlFor="download-report-product-search">Product title</label>
+        <input
+          id="download-report-product-search"
+          type="search"
+          name="productSearch"
+          maxLength={100}
+          defaultValue={search.productSearch}
+        />
         <button type="submit">Run downloads report</button>
       </form>
       {result.reportUnavailable ? (
@@ -257,6 +277,11 @@ function DownloadReportScreen() {
             getRowId={(row) => row.eventId}
             columns={[
               {
+                id: "product",
+                label: "Product",
+                render: (row) => row.productTitle ?? row.productId,
+              },
+              {
                 id: "authorizedAt",
                 label: "Date and time",
                 render: (row) => formatAuthorizedAt(row.authorizedAt, report.timeZone),
@@ -277,10 +302,28 @@ function DownloadReportScreen() {
           ) : null}
           <nav aria-label="Downloads report pages">
             {previousCursor !== undefined ? (
-              <a href={pageHref(report.startDate, report.endDate, previousCursor)}>Previous page</a>
+              <a
+                href={pageHref(
+                  report.startDate,
+                  report.endDate,
+                  report.productSearch,
+                  previousCursor,
+                )}
+              >
+                Previous page
+              </a>
             ) : null}
             {report.nextCursor ? (
-              <a href={pageHref(report.startDate, report.endDate, report.nextCursor)}>Next page</a>
+              <a
+                href={pageHref(
+                  report.startDate,
+                  report.endDate,
+                  report.productSearch,
+                  report.nextCursor,
+                )}
+              >
+                Next page
+              </a>
             ) : null}
           </nav>
           <p>

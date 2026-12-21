@@ -1,10 +1,16 @@
 import { expect, it } from "vite-plus/test";
 import { buildDownloadReportCsvExport } from "../src/download-report.ts";
 
-const event = (eventId: string, authorizedAt: string, fileName = "Guide.pdf") => ({
+const event = (
+  eventId: string,
+  authorizedAt: string,
+  fileName = "Guide.pdf",
+  productTitle?: string,
+) => ({
   eventId,
   orderId: `checkout-${eventId}`,
   productId: "product-guide",
+  ...(productTitle ? { productTitle } : null),
   variantId: "variant-guide",
   fileName,
   downloadNumber: 1,
@@ -33,14 +39,35 @@ it("exports the complete filtered date range with safe, deterministic store-loca
     throw new Error("Expected the bounded report to fit the CSV row limit.");
   }
   expect(exported.csv.split("\r\n")).toEqual([
-    "record_type,start_date,end_date,time_zone,date_basis,authorized_at_utc,store_date,product_id,variant_id,file_name,order_id,download_number",
-    "report,2026-03-08,2026-03-08,America/New_York,download_authorization,,,,,,,",
-    "download,2026-03-08,2026-03-08,America/New_York,download_authorization,2026-03-09T03:59:59.999Z,2026-03-08,product-guide,variant-guide,'=2+2,checkout-second,1",
-    'download,2026-03-08,2026-03-08,America/New_York,download_authorization,2026-03-08T07:00:00.000Z,2026-03-08,product-guide,variant-guide,"Guide, ""final"".pdf",checkout-first,1',
+    "record_type,start_date,end_date,time_zone,date_basis,product_search,authorized_at_utc,store_date,product_title,product_id,variant_id,file_name,order_id,download_number",
+    "report,2026-03-08,2026-03-08,America/New_York,download_authorization,,,,,,,,,",
+    "download,2026-03-08,2026-03-08,America/New_York,download_authorization,,2026-03-09T03:59:59.999Z,2026-03-08,,product-guide,variant-guide,'=2+2,checkout-second,1",
+    'download,2026-03-08,2026-03-08,America/New_York,download_authorization,,2026-03-08T07:00:00.000Z,2026-03-08,,product-guide,variant-guide,"Guide, ""final"".pdf",checkout-first,1',
     "",
   ]);
   expect(exported.csv).not.toContain("eventId");
   expect(exported.csv).not.toContain("assetId");
+});
+
+it("exports only matching product titles and records the applied search", () => {
+  const exported = buildDownloadReportCsvExport({
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "UTC",
+    productSearch: "  manual ",
+    events: [
+      event("matching", "2026-03-08T12:00:00.000Z", "Guide.pdf", "Owner Manual"),
+      event("other", "2026-03-08T13:00:00.000Z", "Other.pdf", "Product Guide"),
+    ],
+  });
+
+  expect(exported).toMatchObject({ status: "ready", rowCount: 1, productSearch: "manual" });
+  if (exported.status !== "ready") {
+    throw new Error("Expected the filtered report to fit the CSV row limit.");
+  }
+  expect(exported.csv).toContain("report,2026-03-08,2026-03-08,UTC,download_authorization,manual,");
+  expect(exported.csv).toContain("Owner Manual,product-guide");
+  expect(exported.csv).not.toContain("Other.pdf");
 });
 
 it("rejects malformed date ranges and duplicate event IDs", () => {
@@ -56,6 +83,9 @@ it("rejects malformed date ranges and duplicate event IDs", () => {
   );
   expect(() => buildDownloadReportCsvExport({ ...input, timeZone: "Invalid/Zone" })).toThrow(
     "date range is invalid",
+  );
+  expect(() => buildDownloadReportCsvExport({ ...input, productSearch: "  " })).toThrow(
+    "product search is invalid",
   );
   expect(() =>
     buildDownloadReportCsvExport({

@@ -50,11 +50,15 @@ it("keeps demo hosting tools out of generated starter dependencies", () => {
     expect(checkoutReadme).toContain("fail closed when it would expose a public URL");
     expect(checkoutReadme).toContain("only after that release is available and verified");
     expect(checkoutReadme).toContain("Downloads report");
+    expect(checkoutReadme).toContain("case-insensitive product-title substring");
     expect(checkoutReadme).toContain("up to 5,000 recorded events per request");
     expect(checkoutReadme).toContain("Asynchronous emailed exports");
     expect(
       readFileSync(join(root, "template-checkout/src/routes/admin.download-report.tsx"), "utf8"),
     ).toContain("Download report CSV");
+    expect(
+      readFileSync(join(root, "template-checkout/src/routes/admin.download-report.tsx"), "utf8"),
+    ).toContain('name="productSearch"');
     expect(checkoutReadme).toContain(
       "quantities at or below the store-wide out-of-stock threshold are unavailable",
     );

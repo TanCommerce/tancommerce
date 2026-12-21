@@ -130,6 +130,7 @@ it("exports the full date range and explains the synchronous CSV row cap", async
   vi.spyOn(Route, "useSearch").mockReturnValue({
     startDate: "2026-03-08",
     endDate: "2026-03-08",
+    productSearch: "manual",
     cursor: "25",
   });
   vi.spyOn(Route, "useLoaderData").mockReturnValue({
@@ -137,6 +138,7 @@ it("exports the full date range and explains the synchronous CSV row cap", async
     report: {
       startDate: "2026-03-08",
       endDate: "2026-03-08",
+      productSearch: "manual",
       timeZone: "America/New_York",
       dateBasis: "download_authorization",
       downloadAuthorizations: 30,
@@ -172,11 +174,13 @@ it("exports the full date range and explains the synchronous CSV row cap", async
 
   fireEvent.click(screen.getByRole("button", { name: "Download report CSV" }));
   expect(await screen.findByText(/date range contains 5001 matching events/)).toBeTruthy();
+  expect(screen.getByLabelText("Product title").getAttribute("value")).toBe("manual");
   const requestUrl = new URL(String(fetchMock.mock.calls[0]?.[0]));
   expect(requestUrl.pathname).toBe("/api/cms/v1/ops/tancommerceExportDownloadReportCsv");
   expect(JSON.parse(requestUrl.searchParams.get("input") ?? "{}") as unknown).toEqual({
     startDate: "2026-03-08",
     endDate: "2026-03-08",
+    productSearch: "manual",
   });
   expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
     cache: "no-store",

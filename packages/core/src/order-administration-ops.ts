@@ -87,6 +87,7 @@ const downloadReportInputSchema = z
   .strictObject({
     startDate: z.iso.date(),
     endDate: z.iso.date(),
+    productSearch: z.string().trim().min(1).max(100).optional(),
     cursor: z
       .string()
       .regex(/^(0|[1-9]\d{0,14})$/)
@@ -98,7 +99,11 @@ const downloadReportInputSchema = z
     path: ["endDate"],
   });
 const downloadReportCsvInputSchema = z
-  .strictObject({ startDate: z.iso.date(), endDate: z.iso.date() })
+  .strictObject({
+    startDate: z.iso.date(),
+    endDate: z.iso.date(),
+    productSearch: z.string().trim().min(1).max(100).optional(),
+  })
   .refine(({ startDate, endDate }) => startDate <= endDate, {
     message: "The download report start date must be on or before its end date.",
     path: ["endDate"],
@@ -717,7 +722,13 @@ function requireStaffDownloadReportAccess(context: CmsOpContext) {
   return staff;
 }
 
-async function readStoreDownloadReportEvents(storeId: string, startDate: string, endDate: string) {
+async function readStoreDownloadReportEvents(
+  storeId: string,
+  startDate: string,
+  endDate: string,
+  productSearch: string | undefined,
+  session: CmsOpContext["session"],
+) {
   const timeZone = await loadStoreTimeZone();
   const range = storeCalendarDateRange({ startDate, endDate, timeZone });
   if (!range) {
@@ -799,6 +810,53 @@ async function readStoreDownloadReportEvents(storeId: string, startDate: string,
     }
     storageCursor = parsedPage.data.nextCursor;
     seenCursors.add(storageCursor);
+  }
+  if (productSearch) {
+    const { assertCollectionAccess } = await import("@tanstack/cms-core/server");
+    assertCollectionAccess(session, productCollection.name, "read");
+    const productIds = [...new Set(events.map(({ productId }) => productId))];
+    const requestedProductIds = new Set(productIds);
+    const titles = new Map<string, string>();
+    const seenProductIds = new Set<string>();
+    try {
+      for (let offset = 0; offset < productIds.length; offset += 100) {
+        const rows = await storage.getDocuments(
+          productCollection.name,
+          productIds.slice(offset, offset + 100),
+        );
+        for (const row of rows) {
+          const product = z
+            .object({ id: idSchema, doc: z.record(z.string(), z.unknown()) })
+            .safeParse(row);
+          if (!product.success || !requestedProductIds.has(product.data.id)) {
+            throw new Error("Download report product discovery returned malformed data.");
+          }
+          if (seenProductIds.has(product.data.id)) {
+            throw new Error("Download report product discovery returned a duplicate product.");
+          }
+          seenProductIds.add(product.data.id);
+          const parsedTitle = z
+            .object({ title: z.string().trim().min(1).max(500) })
+            .safeParse(product.data.doc);
+          if (!parsedTitle.success) {
+            throw new Error("Download report product data is malformed.");
+          }
+          titles.set(product.data.id, parsedTitle.data.title);
+        }
+      }
+    } catch {
+      throw new CmsError("Download report product lookup is unavailable.", "INTERNAL");
+    }
+    const normalizedSearch = productSearch.toLowerCase();
+    return {
+      events: events.flatMap((event) => {
+        const productTitle = titles.get(event.productId);
+        return productTitle?.toLowerCase().includes(normalizedSearch)
+          ? [{ ...event, productTitle }]
+          : [];
+      }),
+      timeZone,
+    };
   }
   return { events, timeZone };
 }
@@ -1636,18 +1694,22 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
               "Summarize recorded private download authorizations by store-local date for staff.",
             input: downloadReportInputSchema,
             async run(input, context) {
-              requireStaffDownloadReportAccess(context);
-              const { startDate, endDate, cursor, limit } = downloadReportInputSchema.parse(input);
+              const staff = requireStaffDownloadReportAccess(context);
+              const { startDate, endDate, productSearch, cursor, limit } =
+                downloadReportInputSchema.parse(input);
               const { events, timeZone } = await readStoreDownloadReportEvents(
                 storeId,
                 startDate,
                 endDate,
+                productSearch,
+                staff.session,
               );
               return buildDownloadReport({
                 events,
                 startDate,
                 endDate,
                 timeZone,
+                productSearch,
                 cursor,
                 limit,
               });
@@ -1661,18 +1723,22 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
               "Export every matching private download authorization as bounded, staff-authorized CSV.",
             input: downloadReportCsvInputSchema,
             async run(input, context) {
-              requireStaffDownloadReportAccess(context);
-              const { startDate, endDate } = downloadReportCsvInputSchema.parse(input);
+              const staff = requireStaffDownloadReportAccess(context);
+              const { startDate, endDate, productSearch } =
+                downloadReportCsvInputSchema.parse(input);
               const { events, timeZone } = await readStoreDownloadReportEvents(
                 storeId,
                 startDate,
                 endDate,
+                productSearch,
+                staff.session,
               );
               const exported = buildDownloadReportCsvExport({
                 events,
                 startDate,
                 endDate,
                 timeZone,
+                productSearch,
               });
               return exported;
             },

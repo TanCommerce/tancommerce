@@ -9,6 +9,7 @@ export type DownloadReportEvent = {
   eventId: string;
   orderId: string;
   productId: string;
+  productTitle?: string;
   variantId: string;
   fileName: string;
   downloadNumber: number;
@@ -20,6 +21,7 @@ export type DownloadReportInput = {
   startDate: string;
   endDate: string;
   timeZone: string;
+  productSearch?: string;
   cursor?: string;
   limit?: number;
 };
@@ -28,6 +30,7 @@ const eventSchema = z.object({
   eventId: z.string().min(1).max(128),
   orderId: z.string().min(1).max(256),
   productId: z.string().min(1).max(256),
+  productTitle: z.string().trim().min(1).max(500).optional(),
   variantId: z.string().min(1).max(256),
   fileName: z.string().min(1).max(180),
   downloadNumber: z.int().min(1).max(100_000),
@@ -88,6 +91,11 @@ export function buildDownloadReport(input: DownloadReportInput) {
   ) {
     throw new CmsError("The download report date range is invalid.", "BAD_REQUEST");
   }
+  const productSearch = input.productSearch?.trim();
+  if (input.productSearch !== undefined && (!productSearch || productSearch.length > 100)) {
+    throw new CmsError("The download report product search is invalid.", "BAD_REQUEST");
+  }
+  const normalizedProductSearch = productSearch?.toLowerCase();
 
   const offset = offsetFromCursor(input.cursor);
   const limit = input.limit ?? 50;
@@ -112,6 +120,12 @@ export function buildDownloadReport(input: DownloadReportInput) {
     if (date < input.startDate || date > input.endDate) {
       continue;
     }
+    if (
+      normalizedProductSearch &&
+      !event.productTitle?.toLowerCase().includes(normalizedProductSearch)
+    ) {
+      continue;
+    }
     const count = (daily.get(date) ?? 0) + 1;
     if (!Number.isSafeInteger(count)) {
       throw new CmsError("Download report totals exceed supported bounds.", "CONFLICT");
@@ -130,6 +144,7 @@ export function buildDownloadReport(input: DownloadReportInput) {
     startDate: input.startDate,
     endDate: input.endDate,
     timeZone: input.timeZone,
+    ...(productSearch ? { productSearch } : null),
     dateBasis: "download_authorization" as const,
     downloadAuthorizations: matching.length,
     byDate: [...daily.entries()]
@@ -147,11 +162,13 @@ export type DownloadReportCsvExport =
       fileName: string;
       rowCount: number;
       timeZone: string;
+      productSearch?: string;
     }
   | {
       status: "limit_exceeded";
       rowCount: number;
       rowLimit: number;
+      productSearch?: string;
     };
 
 /** Serialize every matching event with injection-safe fields and an explicit synchronous row cap. */
@@ -160,6 +177,7 @@ export function buildDownloadReportCsvExport(input: {
   startDate: string;
   endDate: string;
   timeZone: string;
+  productSearch?: string;
 }): DownloadReportCsvExport {
   if (
     !z.iso.date().safeParse(input.startDate).success ||
@@ -173,6 +191,11 @@ export function buildDownloadReportCsvExport(input: {
   ) {
     throw new CmsError("The download report date range is invalid.", "BAD_REQUEST");
   }
+  const productSearch = input.productSearch?.trim();
+  if (input.productSearch !== undefined && (!productSearch || productSearch.length > 100)) {
+    throw new CmsError("The download report product search is invalid.", "BAD_REQUEST");
+  }
+  const normalizedProductSearch = productSearch?.toLowerCase();
 
   const eventIds = new Set<string>();
   const matching = input.events.flatMap((rawEvent) => {
@@ -185,7 +208,12 @@ export function buildDownloadReportCsvExport(input: {
     }
     eventIds.add(parsed.data.eventId);
     const date = localDate(parsed.data.authorizedAt, input.timeZone);
-    return date >= input.startDate && date <= input.endDate ? [{ event: parsed.data, date }] : [];
+    return date >= input.startDate &&
+      date <= input.endDate &&
+      (!normalizedProductSearch ||
+        parsed.data.productTitle?.toLowerCase().includes(normalizedProductSearch))
+      ? [{ event: parsed.data, date }]
+      : [];
   });
   matching.sort((left, right) => {
     const byTime = right.event.authorizedAt.localeCompare(left.event.authorizedAt);
@@ -196,6 +224,7 @@ export function buildDownloadReportCsvExport(input: {
       status: "limit_exceeded",
       rowCount: matching.length,
       rowLimit: DOWNLOAD_REPORT_CSV_MAX_ROWS,
+      ...(productSearch ? { productSearch } : null),
     };
   }
 
@@ -206,8 +235,10 @@ export function buildDownloadReportCsvExport(input: {
       "end_date",
       "time_zone",
       "date_basis",
+      "product_search",
       "authorized_at_utc",
       "store_date",
+      "product_title",
       "product_id",
       "variant_id",
       "file_name",
@@ -220,7 +251,8 @@ export function buildDownloadReportCsvExport(input: {
       input.endDate,
       input.timeZone,
       "download_authorization",
-      ...Array.from({ length: 7 }, () => null),
+      productSearch,
+      ...Array.from({ length: 8 }, () => null),
     ]),
     ...matching.map(({ event, date }) =>
       csvRow([
@@ -229,8 +261,10 @@ export function buildDownloadReportCsvExport(input: {
         input.endDate,
         input.timeZone,
         "download_authorization",
+        productSearch,
         event.authorizedAt,
         date,
+        event.productTitle,
         event.productId,
         event.variantId,
         event.fileName,
@@ -245,5 +279,6 @@ export function buildDownloadReportCsvExport(input: {
     fileName: `tancommerce-downloads-${input.startDate}-${input.endDate}.csv`,
     rowCount: matching.length,
     timeZone: input.timeZone,
+    ...(productSearch ? { productSearch } : null),
   };
 }
