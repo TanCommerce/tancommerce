@@ -528,12 +528,13 @@ async function runProductSalesReport(
     if (!Number.isSafeInteger(offset)) {
       throw new CmsError("The category report cursor is invalid.", "BAD_REQUEST");
     }
-    const limit = data.limit ?? 20;
+    const limit = data.limit ?? (kind === "category" ? 25 : 20);
     const pageItems = includeAllItems ? sorted : sorted.slice(offset, offset + limit);
     const { categoryItems: _categoryItems, ...summary } = report;
     return {
       ...summary,
       items: pageItems,
+      totalItems: sorted.length,
       comparisonItems,
       nextCursor: includeAllItems
         ? null

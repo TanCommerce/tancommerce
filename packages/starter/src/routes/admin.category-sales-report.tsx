@@ -62,6 +62,8 @@ const searchSchema = z
       .optional(),
     categorySearch: z.string().trim().min(1).max(100).optional(),
     categoryPickerCursor: z.string().min(1).max(1024).optional(),
+    page: z.coerce.number().int().min(1).max(100_000).optional(),
+    pageSize: z.enum(["10", "25", "50", "100"]).optional(),
     cursor: z
       .string()
       .regex(/^(0|[1-9]\d{0,14})$/)
@@ -135,9 +137,11 @@ function buildPeriodComparisonRows(current: CategorySalesReport, previous: Categ
 const load = createServerFn({ method: "GET" })
   .validator(searchSchema)
   .handler(async ({ data }) => {
-    const { compareIds, ...reportInput } = data;
+    const { compareIds, pageSize, ...reportInput } = data;
+    const limit = Number(pageSize ?? "25");
     return loadCategorySalesReport(getRequest(), {
       ...reportInput,
+      limit,
       selectedCategoryIds: parseCategoryComparisonIds(compareIds),
       sortBy: reportInput.sortBy ?? "itemsSold",
     });
@@ -149,6 +153,7 @@ function reportHref(input: {
   q?: string;
   categoryId?: string;
   cursor?: string;
+  pageSize: string;
   comparisonCategoryIds?: ReadonlyArray<string>;
   compareTo?: CategorySalesPeriodComparison;
   sortBy: SortBy;
@@ -170,6 +175,7 @@ function reportHref(input: {
   if (input.cursor) {
     params.set("cursor", input.cursor);
   }
+  params.set("pageSize", input.pageSize);
   if (input.comparisonCategoryIds?.length) {
     params.set("compareIds", JSON.stringify(input.comparisonCategoryIds));
   }
@@ -225,6 +231,12 @@ function CategorySalesReportScreen() {
         )
       : [];
   const sortBy = search.sortBy ?? "itemsSold";
+  const pageSize = Number(search.pageSize ?? "25");
+  const pageOffset = search.page ? (search.page - 1) * pageSize : Number(search.cursor ?? "0");
+  const currentPage = Math.floor(pageOffset / pageSize) + 1;
+  const totalItems = report?.totalItems ?? report?.items.length ?? 0;
+  const totalPages = Math.ceil(totalItems / pageSize);
+  const currentPageOutOfRange = totalPages > 0 && currentPage > totalPages;
 
   async function exportCategorySalesCsv() {
     if (!report) {
@@ -318,6 +330,22 @@ function CategorySalesReportScreen() {
         </select>
         <label htmlFor="category-sales-search">Search categories</label>
         <input id="category-sales-search" name="q" type="search" defaultValue={query} />
+        <label htmlFor="category-sales-page-size">Rows per page</label>
+        <select
+          id="category-sales-page-size"
+          name="pageSize"
+          defaultValue={search.pageSize ?? "25"}
+        >
+          <option value="10">10</option>
+          <option value="25">25</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
+        <input type="hidden" name="page" value={Math.min(currentPage, totalPages || 1)} />
+        {search.sortBy ? <input type="hidden" name="sortBy" value={search.sortBy} /> : null}
+        {search.direction ? (
+          <input type="hidden" name="direction" value={search.direction} />
+        ) : null}
         {search.categoryId ? (
           <input type="hidden" name="categoryId" value={search.categoryId} />
         ) : null}
@@ -482,6 +510,7 @@ function CategorySalesReportScreen() {
                   compareTo: search.compareTo,
                   q: query,
                   comparisonCategoryIds,
+                  pageSize: String(pageSize),
                   sortBy,
                   direction: search.direction ?? (sortBy === "category" ? "asc" : "desc"),
                 })}
@@ -507,6 +536,8 @@ function CategorySalesReportScreen() {
                 <input type="hidden" name="categoryId" value={search.categoryId} />
               ) : null}
               {search.cursor ? <input type="hidden" name="cursor" value={search.cursor} /> : null}
+              {search.page ? <input type="hidden" name="page" value={search.page} /> : null}
+              <input type="hidden" name="pageSize" value={pageSize} />
               {sortBy ? <input type="hidden" name="sortBy" value={sortBy} /> : null}
               {search.direction ? (
                 <input type="hidden" name="direction" value={search.direction} />
@@ -577,6 +608,8 @@ function CategorySalesReportScreen() {
                     ...(query ? { q: query } : null),
                     ...(search.categoryId ? { categoryId: search.categoryId } : null),
                     ...(search.cursor ? { cursor: search.cursor } : null),
+                    ...(search.page ? { page: String(search.page) } : null),
+                    pageSize: String(pageSize),
                     ...(search.sortBy ? { sortBy: search.sortBy } : null),
                     ...(search.direction ? { direction: search.direction } : null),
                     ...(comparisonCategoryIds.length
@@ -627,7 +660,8 @@ function CategorySalesReportScreen() {
                   compareTo: search.compareTo,
                   q: query,
                   categoryId: search.categoryId,
-                  cursor: search.cursor,
+                  cursor: String(pageOffset),
+                  pageSize: String(pageSize),
                   sortBy,
                   direction: search.direction ?? (sortBy === "category" ? "asc" : "desc"),
                 })}
@@ -677,6 +711,7 @@ function CategorySalesReportScreen() {
                     q: query,
                     categoryId: search.categoryId,
                     comparisonCategoryIds,
+                    pageSize: String(pageSize),
                     sortBy: field,
                     direction,
                   })}
@@ -705,6 +740,7 @@ function CategorySalesReportScreen() {
                         q: query,
                         categoryId: row.categoryId,
                         comparisonCategoryIds,
+                        pageSize: String(pageSize),
                         sortBy,
                         direction: search.direction ?? (sortBy === "category" ? "asc" : "desc"),
                       })}
@@ -720,7 +756,8 @@ function CategorySalesReportScreen() {
                           compareTo: search.compareTo,
                           q: query,
                           categoryId: search.categoryId,
-                          cursor: search.cursor,
+                          cursor: String(pageOffset),
+                          pageSize: String(pageSize),
                           sortBy,
                           direction: search.direction ?? (sortBy === "category" ? "asc" : "desc"),
                           comparisonCategoryIds: comparisonCategoryIds.includes(row.categoryId)
@@ -751,33 +788,112 @@ function CategorySalesReportScreen() {
               { id: "orders", label: "Orders", render: (row) => row.orders },
             ]}
           />
-          {report.items.length === 0 ? (
+          {report.items.length === 0 && totalItems === 0 ? (
             <p role="status">No product categories match this report and search.</p>
           ) : null}
-          {report.nextCursor ? (
-            <a
-              href={`/admin/category-sales-report?${new URLSearchParams({
-                startDate: report.startDate,
-                endDate: report.endDate,
-                cursor: report.nextCursor,
-                sortBy,
-                ...(search.compareTo ? { compareTo: search.compareTo } : null),
-                ...(search.direction ? { direction: search.direction } : null),
-                ...(query ? { q: query } : null),
-                ...(search.categoryId ? { categoryId: search.categoryId } : null),
-                ...(comparisonCategoryIds.length
-                  ? { compareIds: JSON.stringify(comparisonCategoryIds) }
-                  : null),
-              })}`}
-            >
-              Next page
-            </a>
+          {currentPageOutOfRange ? (
+            <p role="alert">
+              Page {currentPage} is beyond the {totalPages} available report pages. Choose a page
+              from 1 to {totalPages}.
+            </p>
+          ) : null}
+          {totalItems > 0 ? (
+            <>
+              <p role="status">
+                {currentPageOutOfRange
+                  ? `Page ${currentPage} of ${totalPages}. No rows shown. ${totalItems} matching rows.`
+                  : `Page ${currentPage} of ${totalPages}. Showing ${pageOffset + 1} to ${Math.min(pageOffset + report.items.length, totalItems)} of ${totalItems} rows.`}
+              </p>
+              <form method="get" action="/admin/category-sales-report">
+                <input type="hidden" name="startDate" value={report.startDate} />
+                <input type="hidden" name="endDate" value={report.endDate} />
+                {search.compareTo ? (
+                  <input type="hidden" name="compareTo" value={search.compareTo} />
+                ) : null}
+                {query ? <input type="hidden" name="q" value={query} /> : null}
+                {search.categoryId ? (
+                  <input type="hidden" name="categoryId" value={search.categoryId} />
+                ) : null}
+                {comparisonCategoryIds.length ? (
+                  <input
+                    type="hidden"
+                    name="compareIds"
+                    value={JSON.stringify(comparisonCategoryIds)}
+                  />
+                ) : null}
+                <input type="hidden" name="sortBy" value={sortBy} />
+                <input
+                  type="hidden"
+                  name="direction"
+                  value={search.direction ?? (sortBy === "category" ? "asc" : "desc")}
+                />
+                <input type="hidden" name="pageSize" value={pageSize} />
+                <label htmlFor="category-sales-page-number">Go to page</label>
+                <input
+                  id="category-sales-page-number"
+                  name="page"
+                  type="number"
+                  min={1}
+                  max={totalPages}
+                  defaultValue={Math.min(currentPage, totalPages)}
+                  required
+                />
+                <button type="submit">Go to page</button>
+              </form>
+              <nav aria-label="Category sales report pagination">
+                {currentPage > 1 ? (
+                  <a
+                    href={reportHref({
+                      startDate: report.startDate,
+                      endDate: report.endDate,
+                      compareTo: search.compareTo,
+                      q: query,
+                      categoryId: search.categoryId,
+                      cursor: String(
+                        currentPageOutOfRange
+                          ? Math.max(0, (totalPages - 1) * pageSize)
+                          : Math.max(0, pageOffset - pageSize),
+                      ),
+                      comparisonCategoryIds,
+                      pageSize: String(pageSize),
+                      sortBy,
+                      direction: search.direction ?? (sortBy === "category" ? "asc" : "desc"),
+                    })}
+                  >
+                    Previous page
+                  </a>
+                ) : (
+                  <span aria-disabled="true">Previous page</span>
+                )}
+                {report.nextCursor && !currentPageOutOfRange ? (
+                  <a
+                    href={reportHref({
+                      startDate: report.startDate,
+                      endDate: report.endDate,
+                      compareTo: search.compareTo,
+                      q: query,
+                      categoryId: search.categoryId,
+                      cursor: report.nextCursor,
+                      comparisonCategoryIds,
+                      pageSize: String(pageSize),
+                      sortBy,
+                      direction: search.direction ?? (sortBy === "category" ? "asc" : "desc"),
+                    })}
+                  >
+                    Next page
+                  </a>
+                ) : (
+                  <span aria-disabled="true">Next page</span>
+                )}
+              </nav>
+            </>
           ) : null}
           <p>
             This bounded report attributes refunded units and net amounts to original order
             placement dates when the saved refund ledger includes item allocations. It does not
-            provide date-paid filtering, refund-date adjustments, comparison charts, CSV exports, or
-            historical catalog snapshots for categories that have since been deleted or changed.
+            provide date-paid filtering, refund-date adjustments, comparison charts, background CSV
+            delivery, or historical catalog snapshots for categories that have since been deleted or
+            changed.
           </p>
         </>
       ) : (

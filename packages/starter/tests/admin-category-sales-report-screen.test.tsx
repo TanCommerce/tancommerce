@@ -58,6 +58,7 @@ it("shows category totals, parent rollup behavior, category filter links, and so
           { currency: "EUR", itemsSold: 1, netSales: 3000, orders: 1 },
         ],
         items: [],
+        totalItems: 0,
         comparisonItems: [
           {
             categoryId: "category-home",
@@ -100,6 +101,7 @@ it("shows category totals, parent rollup behavior, category filter links, and so
           orders: 1,
         },
       ],
+      totalItems: 1,
       comparisonItems: [
         {
           categoryId: "category-home",
@@ -274,6 +276,7 @@ it("exports the active category filters and explains the CSV row cap", async () 
       complete: true,
       totalsByCurrency: [{ currency: "USD", itemsSold: 1, netSales: 2500, orders: 1 }],
       items: [],
+      totalItems: 0,
       comparisonItems: [],
       nextCursor: null,
     },
@@ -323,6 +326,158 @@ it("exports the active category filters and explains the CSV row cap", async () 
   });
 });
 
+it("shows configurable category report pages and preserves filters in previous-page links", async () => {
+  const { Route } = await import("../src/routes/admin.category-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({
+    startDate: "2026-12-20",
+    endDate: "2026-12-21",
+    q: "Home",
+    page: 2,
+    pageSize: "50",
+    sortBy: "netSales",
+    direction: "asc",
+  });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    periodComparison: null,
+    categoryPicker: null,
+    categoryPickerUnavailable: false,
+    report: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-21",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      ordersIncluded: 60,
+      ordersMissingSalesSnapshot: 0,
+      ordersMissingRefundAllocation: 0,
+      complete: true,
+      totalsByCurrency: [{ currency: "USD", itemsSold: 60, netSales: 150_000, orders: 60 }],
+      items: Array.from({ length: 10 }, (_, index) => ({
+        categoryId: `category-${index + 50}`,
+        categoryName: `Category ${index + 50}`,
+        currency: "USD",
+        products: 1,
+        itemsSold: 1,
+        netSales: 2500,
+        orders: 1,
+      })),
+      totalItems: 60,
+      comparisonItems: [],
+      nextCursor: null,
+    },
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Category sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  expect(screen.getByLabelText<HTMLSelectElement>("Rows per page").value).toBe("50");
+  expect(screen.getByText(/Page 2 of 2\. Showing 51 to 60 of 60 rows/)).toBeTruthy();
+  const pageNumber = screen.getByLabelText<HTMLInputElement>("Go to page");
+  expect(pageNumber.value).toBe("2");
+  expect(pageNumber.max).toBe("2");
+  const previousUrl = new URL(
+    screen.getByRole<HTMLAnchorElement>("link", { name: "Previous page" }).href,
+  );
+  expect(previousUrl.searchParams.get("cursor")).toBe("0");
+  expect(previousUrl.searchParams.get("pageSize")).toBe("50");
+  expect(previousUrl.searchParams.get("q")).toBe("Home");
+  expect(screen.getByText("Next page").getAttribute("aria-disabled")).toBe("true");
+});
+
+it("explains an out-of-range category report page and links back to the last valid page", async () => {
+  const { Route } = await import("../src/routes/admin.category-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({
+    startDate: "2026-12-20",
+    endDate: "2026-12-21",
+    page: 3,
+    pageSize: "10",
+    sortBy: "category",
+    direction: "asc",
+  });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    periodComparison: null,
+    categoryPicker: null,
+    categoryPickerUnavailable: false,
+    report: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-21",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      ordersIncluded: 11,
+      ordersMissingSalesSnapshot: 0,
+      ordersMissingRefundAllocation: 0,
+      complete: true,
+      totalsByCurrency: [{ currency: "USD", itemsSold: 11, netSales: 27_500, orders: 11 }],
+      items: [],
+      totalItems: 11,
+      comparisonItems: [],
+      nextCursor: null,
+    },
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Category sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  expect(screen.getByRole("alert").textContent).toContain(
+    "Page 3 is beyond the 2 available report pages",
+  );
+  expect(screen.queryByText("No product categories match this report and search.")).toBeNull();
+  expect(screen.getByText(/No rows shown\. 11 matching rows/)).toBeTruthy();
+  expect(screen.getByLabelText<HTMLInputElement>("Go to page").max).toBe("2");
+  expect(
+    screen.getByRole("search").querySelector<HTMLInputElement>('input[name="page"]')?.value,
+  ).toBe("2");
+  const previousUrl = new URL(
+    screen.getByRole<HTMLAnchorElement>("link", { name: "Previous page" }).href,
+  );
+  expect(previousUrl.searchParams.get("cursor")).toBe("10");
+});
+
 it("keeps current category data visible when the prior-period comparison fails", async () => {
   const { Route } = await import("../src/routes/admin.category-sales-report.tsx");
   const session = normalizeSession({
@@ -358,6 +513,7 @@ it("keeps current category data visible when the prior-period comparison fails",
       complete: true,
       totalsByCurrency: [],
       items: [],
+      totalItems: 0,
       comparisonItems: [],
       nextCursor: null,
     },
@@ -420,6 +576,7 @@ it("shows prior-period sales when a filtered category has no current-period row"
         complete: true,
         totalsByCurrency: [{ currency: "USD", itemsSold: 1, netSales: 1500, orders: 1 }],
         items: [],
+        totalItems: 0,
         comparisonItems: [
           {
             categoryId: "category-home",
@@ -445,6 +602,7 @@ it("shows prior-period sales when a filtered category has no current-period row"
       complete: true,
       totalsByCurrency: [],
       items: [],
+      totalItems: 0,
       comparisonItems: [],
       nextCursor: null,
     },

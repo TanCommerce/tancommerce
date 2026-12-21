@@ -2402,6 +2402,7 @@ it("reports category sales with parent rollups and currency-separated totals", a
     timeZone: "UTC",
     dateBasis: "order_placement",
     complete: true,
+    totalItems: 4,
     totalsByCurrency: [
       { currency: "EUR", itemsSold: 2, netSales: 1800, orders: 1 },
       { currency: "USD", itemsSold: 2, netSales: 4500, orders: 1 },
@@ -2446,6 +2447,25 @@ it("reports category sales with parent rollups and currency-separated totals", a
     ],
   });
   expect(JSON.stringify(result)).not.toContain("category-sales-order");
+  const pageTwo = await operation?.run(
+    {
+      startDate: today,
+      endDate: today,
+      cursor: "2",
+      limit: 2,
+      sortBy: "category",
+      direction: "asc",
+    },
+    staffContext(),
+  );
+  expect(pageTwo).toMatchObject({
+    totalItems: 4,
+    items: [
+      { categoryId: "category-home", categoryName: "Home", currency: "EUR" },
+      { categoryId: "category-home", categoryName: "Home", currency: "USD" },
+    ],
+    nextCursor: null,
+  });
   const comparison = await operation?.run(
     {
       startDate: today,
@@ -2518,6 +2538,7 @@ it("reports category sales with parent rollups and currency-separated totals", a
     staffContext(),
   );
   expect(filtered).toMatchObject({
+    totalItems: 2,
     items: [
       {
         categoryId: "category-home",
@@ -2527,7 +2548,7 @@ it("reports category sales with parent rollups and currency-separated totals", a
     ],
     nextCursor: "1",
   });
-  expect(listAuthorizedOrders).toHaveBeenCalledTimes(4);
+  expect(listAuthorizedOrders).toHaveBeenCalledTimes(5);
 });
 
 it("searches staff-readable categories for comparison, including categories with no sales", async () => {
