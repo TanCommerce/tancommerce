@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { formatMoney } from "tancommerce/money";
+import { useState } from "react";
 import { z } from "zod";
 import { AdminDataTable } from "../admin-data-table.tsx";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
@@ -57,6 +58,32 @@ const productSalesReportSchema = z.object({
 type ProductSalesReport = z.infer<typeof productSalesReportSchema>;
 type SortBy = (typeof reportSortFields)[number];
 type Direction = "asc" | "desc";
+const productSalesCsvExportSchema = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("ready"),
+    csv: z.string(),
+    fileName: z.string().min(1),
+    rowCount: z.int().nonnegative(),
+    complete: z.boolean(),
+    ordersIncluded: z.int().nonnegative(),
+    ordersMissingSalesSnapshot: z.int().nonnegative(),
+    ordersMissingRefundAllocation: z.int().nonnegative(),
+  }),
+  z.object({
+    status: z.literal("limit_exceeded"),
+    rowCount: z.int().positive(),
+    rowLimit: z.int().positive(),
+  }),
+]);
+
+function downloadCsv(fileName: string, csv: string) {
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
 
 async function loadProductSalesReport(
   request: Request,
@@ -140,6 +167,8 @@ function ProductSalesReportScreen() {
   const result = Route.useLoaderData();
   const search = Route.useSearch();
   const { session } = Route.useRouteContext();
+  const [csvExportBusy, setCsvExportBusy] = useState(false);
+  const [csvExportMessage, setCsvExportMessage] = useState("");
   const canRead =
     (session.isAdmin || session.role === "editor") &&
     !session.agent &&
@@ -149,6 +178,60 @@ function ProductSalesReportScreen() {
   const report: ProductSalesReport | null = result.report;
   const query = search.q?.trim() || undefined;
   const sortBy = search.sortBy ?? "itemsSold";
+  const direction = search.direction ?? (sortBy === "product" || sortBy === "sku" ? "asc" : "desc");
+
+  async function exportProductSalesCsv() {
+    if (!report) {
+      return;
+    }
+    setCsvExportBusy(true);
+    setCsvExportMessage("Preparing product sales CSV.");
+    try {
+      const url = new URL(
+        "/api/cms/v1/ops/tancommerceExportProductSalesReportCsv",
+        window.location.origin,
+      );
+      url.searchParams.set(
+        "input",
+        JSON.stringify({
+          startDate: report.startDate,
+          endDate: report.endDate,
+          ...(query ? { search: query } : null),
+          sortBy,
+          direction,
+        }),
+      );
+      const response = await fetch(url, {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      const body: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error("Product sales CSV export failed.");
+      }
+      const parsed = z.object({ result: productSalesCsvExportSchema }).safeParse(body);
+      if (!parsed.success) {
+        throw new Error("Product sales CSV export response was invalid.");
+      }
+      const exported = parsed.data.result;
+      if (exported.status === "limit_exceeded") {
+        setCsvExportMessage(
+          `The filtered report has ${exported.rowCount} rows. Refine the search to export at most ${exported.rowLimit} rows.`,
+        );
+        return;
+      }
+      downloadCsv(exported.fileName, exported.csv);
+      setCsvExportMessage(
+        `Downloaded ${exported.rowCount} product row${exported.rowCount === 1 ? "" : "s"}${exported.complete ? "." : ". The exported report is marked incomplete."}`,
+      );
+    } catch {
+      setCsvExportMessage("Product sales CSV export is unavailable. Check staff access and retry.");
+    } finally {
+      setCsvExportBusy(false);
+    }
+  }
+
   const content = (
     <main className="cms-commerce-admin">
       <h1>Product sales report</h1>
@@ -194,6 +277,14 @@ function ProductSalesReportScreen() {
               be allocated to products safely.
             </p>
           ) : null}
+          <button
+            type="button"
+            onClick={() => void exportProductSalesCsv()}
+            disabled={csvExportBusy}
+          >
+            {csvExportBusy ? "Preparing CSV…" : "Download product sales CSV"}
+          </button>
+          {csvExportMessage ? <p role="status">{csvExportMessage}</p> : null}
           <h2>Sales totals by currency</h2>
           <p>Totals use the full date range and are not narrowed by the product search field.</p>
           {report.totalsByCurrency.length > 0 ? (
@@ -285,7 +376,8 @@ function ProductSalesReportScreen() {
           <p>
             This bounded report shows variant rows and attributes refunds to the original order
             placement date. It does not provide WooCommerce product-level rollups, category views,
-            refund-date adjustments, comparisons, CSV exports, or historical catalog snapshots.
+            refund-date adjustments, comparisons, or historical catalog snapshots. CSV exports are
+            capped at 5,000 matching variant rows and retain its date and completeness metadata.
           </p>
         </>
       ) : (

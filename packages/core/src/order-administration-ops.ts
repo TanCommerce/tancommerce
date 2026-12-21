@@ -16,6 +16,7 @@ import { buildOrderTaxReport } from "./tax-report.ts";
 import { buildCouponSalesReport } from "./coupon-sales-report.ts";
 import { buildCustomerOrdersReport } from "./customer-orders-report.ts";
 import { buildProductSalesReport } from "./product-sales-report.ts";
+import { buildProductSalesCsvExport } from "./product-sales-csv.ts";
 import { buildShippingRevenueReport } from "./shipping-revenue-report.ts";
 import type { ShippingRevenueReportOrder } from "./shipping-revenue-report.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
@@ -90,6 +91,18 @@ const productSalesReportInputSchema = z
     message: "The product sales report start date must be on or before its end date.",
     path: ["endDate"],
   });
+const productSalesCsvInputSchema = z
+  .strictObject({
+    startDate: z.iso.date(),
+    endDate: z.iso.date(),
+    search: z.string().trim().min(1).max(100).optional(),
+    sortBy: z.enum(["product", "sku", "itemsSold", "netSales", "orders"]).optional(),
+    direction: z.enum(["asc", "desc"]).optional(),
+  })
+  .refine(({ startDate, endDate }) => startDate <= endDate, {
+    message: "The product sales report start date must be on or before its end date.",
+    path: ["endDate"],
+  });
 const categorySalesReportInputSchema = z
   .strictObject({
     startDate: z.iso.date(),
@@ -132,6 +145,7 @@ async function runProductSalesReport(
   input: unknown,
   context: CmsOpContext,
   kind: "product" | "category",
+  includeAllItems = false,
 ) {
   const staff = requireStaffOrderAccess(context);
   const { assertCollectionAccess } = await import("@tanstack/cms-core/server");
@@ -509,12 +523,15 @@ async function runProductSalesReport(
     throw new CmsError("The product report cursor is invalid.", "BAD_REQUEST");
   }
   const limit = data.limit ?? 20;
-  const pageItems = sorted.slice(offset, offset + limit);
+  const pageItems = includeAllItems ? sorted : sorted.slice(offset, offset + limit);
   return {
     ...baseReport,
     items: pageItems,
-    nextCursor:
-      offset + pageItems.length < sorted.length ? String(offset + pageItems.length) : null,
+    nextCursor: includeAllItems
+      ? null
+      : offset + pageItems.length < sorted.length
+        ? String(offset + pageItems.length)
+        : null,
   };
 }
 const reportOrderStatuses = [
@@ -1274,6 +1291,32 @@ export function orderAdministrationOps(config: OrderAdministrationConfig) {
         }
 
         return buildCustomerOrdersReport({ orders, startDate, endDate, timeZone });
+      },
+    }),
+    defineOp({
+      name: "tancommerceExportProductSalesReportCsv",
+      method: "GET",
+      access: "public",
+      description:
+        "Export a bounded, staff-authorized product sales report as deterministic CSV without order or customer identifiers.",
+      input: productSalesCsvInputSchema,
+      async run(input, context) {
+        const data = productSalesCsvInputSchema.parse(input);
+        const report = await runProductSalesReport(config, data, context, "product", true);
+        const productItems = report.items.filter(
+          (item): item is Extract<(typeof report.items)[number], { variantId: string }> =>
+            "variantId" in item,
+        );
+        if (productItems.length !== report.items.length) {
+          throw new CmsError("Product sales CSV rows are unavailable.", "INTERNAL");
+        }
+        const sortBy = data.sortBy ?? "itemsSold";
+        return buildProductSalesCsvExport({
+          report: { ...report, items: productItems },
+          ...(data.search ? { search: data.search } : null),
+          sortBy,
+          direction: data.direction ?? (["product", "sku"].includes(sortBy) ? "asc" : "desc"),
+        });
       },
     }),
   ] as const;
