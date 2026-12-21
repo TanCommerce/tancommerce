@@ -1,3 +1,5 @@
+import { csvRow } from "./csv-utils.ts";
+
 export const PRODUCT_SALES_CSV_MAX_ROWS = 5000;
 
 type ProductSalesCsvReport = {
@@ -62,25 +64,6 @@ const headers = [
   "net_sales_minor_units",
   "orders",
 ];
-
-function csvField(value: string | number | boolean | null | undefined) {
-  if (value === null || value === undefined) {
-    return "";
-  }
-  if (typeof value !== "string") {
-    return String(value);
-  }
-  let firstVisibleCharacter = 0;
-  while (firstVisibleCharacter < value.length && value.charCodeAt(firstVisibleCharacter) <= 0x20) {
-    firstVisibleCharacter += 1;
-  }
-  const safeValue = "=+-@".includes(value[firstVisibleCharacter] ?? " ") ? `'${value}` : value;
-  return /[",\r\n]/.test(safeValue) ? `"${safeValue.replaceAll('"', '""')}"` : safeValue;
-}
-
-function csvRow(values: ReadonlyArray<string | number | boolean | null | undefined>) {
-  return values.map(csvField).join(",");
-}
 
 /** Serialize a bounded, deterministic product-sales report without order or shopper identifiers. */
 export function buildProductSalesCsvExport(input: {

@@ -2232,6 +2232,98 @@ it("denies product sales CSV export before host discovery when staff access is a
   expect(listAuthorizedOrders).not.toHaveBeenCalled();
 });
 
+it("exports all matching category rows across report pages without order identifiers", async () => {
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  const categoryIds = Array.from(
+    { length: 21 },
+    (_, index) => `csv-category-${index.toString().padStart(2, "0")}`,
+  );
+  for (const [index, categoryId] of categoryIds.entries()) {
+    await commitDocument(
+      "product_category",
+      categoryId,
+      {
+        name: `Category ${index.toString().padStart(2, "0")}`,
+        slug: categoryId,
+        published: false,
+      },
+      { ctx: context },
+    );
+  }
+  await commitDocument(
+    "product",
+    "csv-category-product",
+    { title: "CSV category product", categories: categoryIds, published: true },
+    { ctx: context },
+  );
+  await writeVariant("csv-category-variant", { product: "csv-category-product" });
+  await order("csv-category-private-order", {
+    placedAt,
+    amount: 2500,
+    items: [{ variantId: "csv-category-variant", quantity: 1, unitAmount: 2500 }],
+    pricingSnapshot: { currency: "USD" },
+    refundLedger: { orderId: "csv-category-private-order", entries: [] },
+  });
+  const authorize = vi.fn(async ({ orderId }: { orderId: string }) => {
+    return orderId === "csv-category-private-order";
+  });
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["csv-category-private-order"],
+    nextCursor: null,
+  }));
+  const operation = orderAdministrationOps({ authorize, listAuthorizedOrders }).find(
+    ({ name }) => name === "tancommerceExportCategorySalesReportCsv",
+  );
+  if (!operation || operation.name !== "tancommerceExportCategorySalesReportCsv") {
+    throw new Error("Category sales CSV export operation was not registered");
+  }
+
+  const result = await operation.run(
+    { startDate: today, endDate: today, search: "Category", sortBy: "category", direction: "asc" },
+    staffContext(),
+  );
+
+  expect(result).toMatchObject({
+    status: "ready",
+    fileName: `tancommerce-category-sales-${today}-${today}.csv`,
+    rowCount: 21,
+    complete: true,
+    ordersIncluded: 1,
+  });
+  if (!result || typeof result !== "object" || !("csv" in result)) {
+    throw new Error("Expected a category sales CSV response");
+  }
+  expect(result.csv).toContain(
+    `category,${today},${today},UTC,order_placement,true,1,0,0,Category,,category,asc`,
+  );
+  expect(result.csv).toContain("csv-category-20,Category 20,USD,1,1,2500,1");
+  expect(result.csv).not.toContain("csv-category-private-order");
+  expect(result.csv).not.toContain("csv-category-private-order@example.test");
+  expect(authorize).toHaveBeenCalledWith(
+    expect.objectContaining({ orderId: "csv-category-private-order" }),
+  );
+});
+
+it("denies category sales CSV export before host discovery when staff access is absent", async () => {
+  const listAuthorizedOrders = vi.fn(async () => ({ orderIds: [], nextCursor: null }));
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders,
+  }).find(({ name }) => name === "tancommerceExportCategorySalesReportCsv");
+  if (!operation || operation.name !== "tancommerceExportCategorySalesReportCsv") {
+    throw new Error("Category sales CSV export operation was not registered");
+  }
+
+  await expect(
+    operation.run(
+      { startDate: "2026-12-20", endDate: "2026-12-20" },
+      { ...staffContext(), actor: "mcp" },
+    ),
+  ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  expect(listAuthorizedOrders).not.toHaveBeenCalled();
+});
+
 it("reports category sales with parent rollups and currency-separated totals", async () => {
   const placedAt = new Date().toISOString();
   const today = placedAt.slice(0, 10);

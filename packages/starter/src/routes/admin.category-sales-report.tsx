@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { formatMoney } from "tancommerce/money";
+import { useState } from "react";
 import { z } from "zod";
 import { AdminDataTable } from "../admin-data-table.tsx";
 import { loadCategorySalesReport } from "../category-sales-report-loader.ts";
@@ -79,6 +80,32 @@ const searchSchema = z
   });
 type SortBy = (typeof reportSortFields)[number];
 type Direction = "asc" | "desc";
+const categorySalesCsvExportSchema = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("ready"),
+    csv: z.string(),
+    fileName: z.string().min(1),
+    rowCount: z.int().nonnegative(),
+    complete: z.boolean(),
+    ordersIncluded: z.int().nonnegative(),
+    ordersMissingSalesSnapshot: z.int().nonnegative(),
+    ordersMissingRefundAllocation: z.int().nonnegative(),
+  }),
+  z.object({
+    status: z.literal("limit_exceeded"),
+    rowCount: z.int().positive(),
+    rowLimit: z.int().positive(),
+  }),
+]);
+
+function downloadCsv(fileName: string, csv: string) {
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
 
 function buildPeriodComparisonRows(current: CategorySalesReport, previous: CategorySalesReport) {
   const currentByCurrency = new Map(
@@ -165,6 +192,8 @@ function CategorySalesReportScreen() {
   const result = Route.useLoaderData();
   const search = Route.useSearch();
   const { session } = Route.useRouteContext();
+  const [csvExportBusy, setCsvExportBusy] = useState(false);
+  const [csvExportMessage, setCsvExportMessage] = useState("");
   const canRead =
     (session.isAdmin || session.role === "editor") &&
     !session.agent &&
@@ -196,6 +225,62 @@ function CategorySalesReportScreen() {
         )
       : [];
   const sortBy = search.sortBy ?? "itemsSold";
+
+  async function exportCategorySalesCsv() {
+    if (!report) {
+      return;
+    }
+    setCsvExportBusy(true);
+    setCsvExportMessage("Preparing category sales CSV.");
+    try {
+      const url = new URL(
+        "/api/cms/v1/ops/tancommerceExportCategorySalesReportCsv",
+        window.location.origin,
+      );
+      url.searchParams.set(
+        "input",
+        JSON.stringify({
+          startDate: report.startDate,
+          endDate: report.endDate,
+          ...(query ? { search: query } : null),
+          ...(search.categoryId ? { categoryId: search.categoryId } : null),
+          sortBy,
+          direction: search.direction ?? (sortBy === "category" ? "asc" : "desc"),
+        }),
+      );
+      const response = await fetch(url, {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      const body: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error("Category sales CSV export failed.");
+      }
+      const parsed = z.object({ result: categorySalesCsvExportSchema }).safeParse(body);
+      if (!parsed.success) {
+        throw new Error("Category sales CSV export response was invalid.");
+      }
+      const exported = parsed.data.result;
+      if (exported.status === "limit_exceeded") {
+        setCsvExportMessage(
+          `The filtered report has ${exported.rowCount} rows. Refine the search to export at most ${exported.rowLimit} rows.`,
+        );
+        return;
+      }
+      downloadCsv(exported.fileName, exported.csv);
+      setCsvExportMessage(
+        `Downloaded ${exported.rowCount} category row${exported.rowCount === 1 ? "" : "s"}${exported.complete ? "." : ". The exported report is marked incomplete."}`,
+      );
+    } catch {
+      setCsvExportMessage(
+        "Category sales CSV export is unavailable. Check staff access and retry.",
+      );
+    } finally {
+      setCsvExportBusy(false);
+    }
+  }
+
   const content = (
     <main className="cms-commerce-admin">
       <h1>Category sales report</h1>
@@ -249,6 +334,19 @@ function CategorySalesReportScreen() {
             {report.ordersIncluded} eligible orders from {report.startDate} through {report.endDate}{" "}
             ({report.timeZone}). Dates use order placement time.
           </p>
+          <button
+            type="button"
+            onClick={() => void exportCategorySalesCsv()}
+            disabled={csvExportBusy}
+          >
+            {csvExportBusy ? "Preparing category sales CSV" : "Download category sales CSV"}
+          </button>
+          <p>
+            The CSV includes every matching category row across report pages and whole-store totals
+            by currency. Period-comparison rows are not included. Exports are capped at 5,000
+            category-and-currency rows.
+          </p>
+          {csvExportMessage ? <p role="status">{csvExportMessage}</p> : null}
           {!report.complete ? (
             <p role="alert">
               This report is incomplete. {report.ordersMissingSalesSnapshot} order
