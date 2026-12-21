@@ -1,5 +1,9 @@
 import { expect, it } from "vite-plus/test";
-import { buildCategorySalesChartSeries } from "../src/category-sales-report-chart.ts";
+import {
+  buildCategorySalesChartSeries,
+  getCategorySalesChartBucketCount,
+  getCategorySalesChartIntervals,
+} from "../src/category-sales-report-chart.ts";
 
 it("fills quiet days and combines currencies for count metrics", () => {
   const result = buildCategorySalesChartSeries({
@@ -16,6 +20,7 @@ it("fills quiet days and combines currencies for count metrics", () => {
   });
 
   expect(result.dates).toEqual(["2026-12-20", "2026-12-21", "2026-12-22"]);
+  expect(result.labels).toEqual(["2026-12-20", "2026-12-21", "2026-12-22"]);
   expect(result.series).toEqual([
     { id: "current", label: "Current period", period: "current", values: [5, 0, 1] },
   ]);
@@ -120,5 +125,148 @@ it("returns no chart dates for an invalid range", () => {
     metric: "orders",
   });
 
-  expect(result).toEqual({ dates: [], series: [] });
+  expect(result).toEqual({ dates: [], labels: [], series: [] });
+});
+
+it("offers WooCommerce-documented calendar intervals according to the selected range length", () => {
+  expect(getCategorySalesChartIntervals("2026-12-20", "2026-12-20")).toEqual(["day"]);
+  expect(getCategorySalesChartIntervals("2026-12-20", "2026-12-26")).toEqual(["day", "week"]);
+  expect(getCategorySalesChartIntervals("2026-12-20", "2026-12-27")).toEqual(["day", "week"]);
+  expect(getCategorySalesChartIntervals("2026-12-20", "2027-01-16")).toEqual([
+    "day",
+    "week",
+    "month",
+  ]);
+  expect(getCategorySalesChartIntervals("2026-12-20", "2027-01-17")).toEqual([
+    "day",
+    "week",
+    "month",
+  ]);
+  expect(getCategorySalesChartIntervals("2026-12-20", "2027-03-19")).toEqual([
+    "day",
+    "week",
+    "month",
+    "quarter",
+  ]);
+  expect(getCategorySalesChartIntervals("2026-12-20", "2027-12-19")).toEqual([
+    "day",
+    "week",
+    "month",
+    "quarter",
+  ]);
+  expect(getCategorySalesChartIntervals("2026-12-20", "2027-12-20")).toEqual([
+    "day",
+    "week",
+    "month",
+    "quarter",
+    "year",
+  ]);
+  expect(getCategorySalesChartBucketCount("2026-12-20", "2026-12-26", "week")).toBe(2);
+  expect(getCategorySalesChartBucketCount("2026-01-01", "2027-12-31", "quarter")).toBe(8);
+});
+
+it("aggregates day totals into Monday-based week buckets and fills quiet weeks", () => {
+  const result = buildCategorySalesChartSeries({
+    current: {
+      startDate: "2026-12-30",
+      endDate: "2027-01-05",
+      dailyTotalsByCurrency: [
+        { date: "2026-12-30", currency: "USD", itemsSold: 2, netSales: 200, orders: 1 },
+        { date: "2027-01-02", currency: "USD", itemsSold: 3, netSales: 300, orders: 2 },
+        { date: "2027-01-05", currency: "EUR", itemsSold: 4, netSales: 400, orders: 1 },
+      ],
+    },
+    metric: "orders",
+    interval: "week",
+  });
+
+  expect(result.dates).toEqual(["2026-12-28", "2027-01-04"]);
+  expect(result.labels).toEqual(["2026-12-28", "2027-01-04"]);
+  expect(result.series[0]?.values).toEqual([3, 1]);
+});
+
+it("does not include daily totals outside the selected date range even when they share a bucket", () => {
+  const result = buildCategorySalesChartSeries({
+    current: {
+      startDate: "2026-12-30",
+      endDate: "2027-01-05",
+      dailyTotalsByCurrency: [
+        { date: "2026-12-28", currency: "USD", itemsSold: 100, netSales: 100, orders: 100 },
+        { date: "2026-12-30", currency: "USD", itemsSold: 2, netSales: 200, orders: 1 },
+        { date: "2027-01-06", currency: "USD", itemsSold: 100, netSales: 100, orders: 100 },
+      ],
+    },
+    metric: "itemsSold",
+    interval: "week",
+  });
+
+  expect(result.series[0]?.values).toEqual([2, 0]);
+});
+
+it("aggregates month, quarter, and year intervals without combining unlike sales currencies", () => {
+  const dailyTotalsByCurrency = [
+    { date: "2026-12-31", currency: "USD", itemsSold: 1, netSales: 1200, orders: 1 },
+    { date: "2027-01-01", currency: "USD", itemsSold: 2, netSales: 2400, orders: 2 },
+    { date: "2027-04-01", currency: "EUR", itemsSold: 3, netSales: 3600, orders: 1 },
+  ];
+  const range = {
+    startDate: "2026-12-31",
+    endDate: "2027-04-01",
+    dailyTotalsByCurrency,
+  };
+
+  const months = buildCategorySalesChartSeries({
+    current: range,
+    metric: "netSales",
+    interval: "month",
+  });
+  expect(months.labels).toEqual(["2026-12", "2027-01", "2027-02", "2027-03", "2027-04"]);
+  expect(months.series.find((series) => series.id === "current:USD")?.values).toEqual([
+    1200, 2400, 0, 0, 0,
+  ]);
+  expect(months.series.find((series) => series.id === "current:EUR")?.values).toEqual([
+    0, 0, 0, 0, 3600,
+  ]);
+
+  const quarters = buildCategorySalesChartSeries({
+    current: range,
+    metric: "itemsSold",
+    interval: "quarter",
+  });
+  expect(quarters.labels).toEqual(["2026 Q4", "2027 Q1", "2027 Q2"]);
+  expect(quarters.series[0]?.values).toEqual([1, 2, 3]);
+
+  const years = buildCategorySalesChartSeries({
+    current: range,
+    metric: "orders",
+    interval: "year",
+  });
+  expect(years.labels).toEqual(["2026", "2027"]);
+  expect(years.series[0]?.values).toEqual([1, 3]);
+});
+
+it("aligns comparison values by interval position while retaining current-period labels", () => {
+  const result = buildCategorySalesChartSeries({
+    current: {
+      startDate: "2026-01-01",
+      endDate: "2026-02-28",
+      dailyTotalsByCurrency: [
+        { date: "2026-01-01", currency: "USD", itemsSold: 2, netSales: 100, orders: 1 },
+        { date: "2026-02-28", currency: "USD", itemsSold: 3, netSales: 200, orders: 1 },
+      ],
+    },
+    comparison: {
+      startDate: "2025-12-01",
+      endDate: "2026-01-31",
+      dailyTotalsByCurrency: [
+        { date: "2025-12-01", currency: "USD", itemsSold: 5, netSales: 500, orders: 2 },
+        { date: "2026-01-31", currency: "USD", itemsSold: 7, netSales: 700, orders: 3 },
+      ],
+    },
+    metric: "itemsSold",
+    interval: "month",
+  });
+
+  expect(result.labels).toEqual(["2026-01", "2026-02"]);
+  expect(result.series[1]?.values).toEqual([5, 7]);
 });

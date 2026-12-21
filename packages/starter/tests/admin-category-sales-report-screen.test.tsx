@@ -253,7 +253,7 @@ it("shows summary trends only for complete comparisons and keeps sales separate 
   });
   vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
   vi.spyOn(Route, "useSearch").mockReturnValue({
-    startDate: "2026-12-20",
+    startDate: "2026-12-01",
     endDate: "2026-12-20",
     compareTo: "previous_period",
   });
@@ -291,7 +291,7 @@ it("shows summary trends only for complete comparisons and keeps sales separate 
       },
     },
     report: {
-      startDate: "2026-12-20",
+      startDate: "2026-12-01",
       endDate: "2026-12-20",
       timeZone: "UTC",
       dateBasis: "order_placement",
@@ -341,14 +341,18 @@ it("shows summary trends only for complete comparisons and keeps sales separate 
   expect(screen.getByText("New in current period")).toBeTruthy();
   expect(screen.queryByText(/Percentage changes are hidden/)).toBeNull();
   const chart = screen.getByRole("region", { name: "Category sales trends" });
-  expect(chart.textContent).toContain("Daily whole-store totals");
+  expect(chart.textContent).toContain("Whole-store totals");
   expect(screen.getByRole("radio", { name: "Items sold" })).toHaveProperty("checked", true);
   expect(screen.getByRole("img", { name: /Items sold by day/ })).toBeTruthy();
+  fireEvent.change(screen.getByRole("combobox", { name: "Chart interval" }), {
+    target: { value: "week" },
+  });
+  expect(screen.getByRole("img", { name: /Items sold by week/ })).toBeTruthy();
   fireEvent.click(screen.getByRole("radio", { name: "Net sales" }));
   expect(
     screen.getByRole<HTMLSelectElement>("combobox", { name: "Net sales currency" }).value,
   ).toBe("EUR");
-  expect(screen.getByRole("img", { name: /Net sales by day/ })).toBeTruthy();
+  expect(screen.getByRole("img", { name: /Net sales by week/ })).toBeTruthy();
   fireEvent.click(screen.getByRole("radio", { name: "Bar" }));
   expect(screen.getByRole("radio", { name: "Bar" })).toHaveProperty("checked", true);
   expect(chart.querySelector("rect.cms-commerce-chart-bar--current")).toBeTruthy();
