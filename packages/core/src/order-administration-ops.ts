@@ -25,6 +25,7 @@ import { buildCategorySalesCsvExport } from "./category-sales-csv.ts";
 import { buildShippingRevenueReport } from "./shipping-revenue-report.ts";
 import type { ShippingRevenueReportOrder } from "./shipping-revenue-report.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
+import { loadStoreWeekStartsOn } from "./store-calendar.ts";
 import { storeCalendarDateRange } from "./sale-pricing.ts";
 import {
   productCategoryCollection,
@@ -222,6 +223,7 @@ async function runProductSalesReport(
       ? productSalesReportInputSchema.parse(input)
       : categorySalesReportInputSchema.parse(input);
   const timeZone = await loadStoreTimeZone();
+  const weekStartsOn = kind === "category" ? await loadStoreWeekStartsOn() : undefined;
   const range = storeCalendarDateRange({
     startDate: data.startDate,
     endDate: data.endDate,
@@ -549,6 +551,7 @@ async function runProductSalesReport(
     const { categoryItems: _categoryItems, ...summary } = report;
     return {
       ...summary,
+      ...(weekStartsOn !== undefined ? { weekStartsOn } : null),
       dailyTotalsByCurrency,
       hourlyTotalsBySlot,
       items: pageItems,

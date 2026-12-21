@@ -2327,6 +2327,12 @@ it("denies category sales CSV export before host discovery when staff access is 
 it("reports category sales with parent rollups and currency-separated totals", async () => {
   const placedAt = new Date().toISOString();
   const today = placedAt.slice(0, 10);
+  await commitDocument(
+    "store_settings",
+    "week-start",
+    { key: "week_start", valueJson: "0", published: false },
+    { ctx: context },
+  );
   await commitDocument("product", "teapot", { title: "Teapot", published: true }, { ctx: context });
   await writeVariant("mug-blue");
   await writeVariant("teapot-eur", { product: "teapot", currency: "EUR", priceCents: 1000 });
@@ -2400,6 +2406,7 @@ it("reports category sales with parent rollups and currency-separated totals", a
     startDate: today,
     endDate: today,
     timeZone: "UTC",
+    weekStartsOn: 0,
     dateBasis: "order_placement",
     complete: true,
     totalItems: 4,

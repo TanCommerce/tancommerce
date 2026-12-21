@@ -37,8 +37,11 @@ upstream CMS change.
   zone and include the UTC offset, so repeated daylight-saving hours are
   separate and skipped hours are absent. The response contains only aggregated
   currency totals and exposes no order or customer identifiers.
-- Weekly buckets start on Monday. The starter currently has no setting that
-  maps to WordPress's documented Week Starts On preference.
+- Staff can set the first day of a reporting week from Sunday through Saturday
+  in the private Store calendar screen. Weekly category-chart buckets use that
+  preference. Stores without a saved value default to Monday, matching the
+  WooCommerce default. The preference is TanCommerce-owned and is stored in
+  private `store_settings` data.
 - Calendar intervals sum daily totals from the authorized report result.
   Quiet buckets show zero, rows outside the selected dates are excluded, and
   the comparison period aligns by interval position.
@@ -64,7 +67,9 @@ upstream CMS change.
 | Staff selects a one-local-day range containing paid orders in multiple hours.                             | The selector offers Hour and Day. Hourly values use store-local order placement time, retain separate currency totals, and include zero values for quiet hours.                                         |
 | A store-local day starts or ends with a daylight-saving transition.                                       | The report returns only real local-hour slots. A repeated hour has separate UTC-offset labels, while a skipped hour has no bucket.                                                                      |
 | An hourly report contains a failed order or an order outside the selected store-local date.               | Failed orders do not contribute. An order outside the authorized date discovery range causes the report to fail closed.                                                                                 |
-| A selected period crosses a month, quarter, year, or Monday week boundary.                                | Each daily total is assigned to its calendar bucket. Empty buckets display zero, and interval labels identify the bucket start or period.                                                               |
+| A selected period crosses a month, quarter, year, or configured week boundary.                            | Each daily total is assigned to its calendar bucket. Empty buckets display zero, and interval labels identify the configured week start or calendar period.                                             |
+| Staff saves Sunday or Saturday as the store week start, then views a category chart across that boundary. | Core saves the private setting with a revision check, and the chart starts weekly buckets on the selected day.                                                                                          |
+| A shopper, unauthenticated request, stale staff form, or invalid week-start value attempts to change it.  | Core denies access or rejects the write, and no invalid or stale preference replaces the current value.                                                                                                 |
 | A range contains daily rows outside its selected start or end date that share an overlapping week bucket. | Those out-of-range rows do not contribute to the chart.                                                                                                                                                 |
 | Staff switches between Items sold, Net sales, and Orders.                                                 | The chart and data table change metric. Counts combine currencies, while net sales remains separate by currency.                                                                                        |
 | Staff switches between Line and Bar and hides the comparison period.                                      | The chart type changes and the comparison series is removed while current-period data remains visible.                                                                                                  |
@@ -90,10 +95,12 @@ upstream CMS change.
   presentation have not been compared against an executable WooCommerce 11.3.2
   instance. TanCommerce tests cover local dates and daylight-saving transitions,
   but those tests do not establish exact WooCommerce parity.
-- WooCommerce weekly reporting follows the WordPress Week Starts On setting.
-  TanCommerce currently uses Monday and has no mapped host or CMS preference.
-  Ownership and configuration need clarification before claiming configurable
-  weekly parity.
+- Weekly grouping now follows a TanCommerce per-store preference. The WooCommerce
+  setting is a WordPress General setting. TanCommerce does not read or mutate
+  WordPress or host settings, so cross-platform setting synchronization is not
+  part of this increment. The default and all seven week-start boundaries have
+  local contract evidence, but exact WooCommerce runtime matching remains
+  unverified.
 - The guide does not fully define exact interval boundaries for every date
   count. TanCommerce's inclusive-day interpretation has local tests but has not
   been compared against a running WooCommerce 11.3.2 instance.
@@ -107,3 +114,6 @@ upstream CMS change.
   charts that WooCommerce may display. This increment does not close M13, the
   reporting reference rows, or the M08 WooCommerce core parity gate. It makes
   no external-host, production-readiness, or release claim.
+
+The [week-start increment evidence](m13-category-report-week-start.md) records
+the configuration boundary, focused tests, and remaining comparison limits.

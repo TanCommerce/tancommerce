@@ -17,6 +17,17 @@ const categorySalesReportSchema = z.object({
   startDate: z.iso.date(),
   endDate: z.iso.date(),
   timeZone: z.string().min(1),
+  weekStartsOn: z
+    .union([
+      z.literal(0),
+      z.literal(1),
+      z.literal(2),
+      z.literal(3),
+      z.literal(4),
+      z.literal(5),
+      z.literal(6),
+    ])
+    .default(1),
   dateBasis: z.literal("order_placement"),
   ordersIncluded: z.int().nonnegative(),
   ordersMissingSalesSnapshot: z.int().nonnegative(),

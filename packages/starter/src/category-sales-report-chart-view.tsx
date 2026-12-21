@@ -18,6 +18,7 @@ const chartMetrics: ReadonlyArray<{ id: CategorySalesChartMetric; label: string 
 ];
 
 const maxChartBuckets = 366;
+const weekDays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const intervalLabels: Record<CategorySalesChartInterval, string> = {
   hour: "Hour",
   day: "Day",
@@ -71,8 +72,12 @@ export function CategorySalesReportChart({
   const selectedCurrency =
     currency && currencies.includes(currency) ? currency : (currentCurrencies[0] ?? currencies[0]);
   const tooManyBuckets =
-    getCategorySalesChartBucketCount(current.startDate, current.endDate, selectedInterval) >
-    maxChartBuckets;
+    getCategorySalesChartBucketCount(
+      current.startDate,
+      current.endDate,
+      selectedInterval,
+      current.weekStartsOn,
+    ) > maxChartBuckets;
   let chartData: ReturnType<typeof buildCategorySalesChartSeries> | null = null;
   if (!tooManyBuckets) {
     try {
@@ -114,8 +119,9 @@ export function CategorySalesReportChart({
       <h2 id="category-sales-chart-heading">Category sales trends</h2>
       <p>
         Whole-store totals use order placement dates in {current.timeZone}. Counts combine
-        currencies. Net sales stay separate by currency. Weekly buckets start on Monday. The
-        displayed chart uses the current and comparison periods by interval position.
+        currencies. Net sales stay separate by currency. Weekly buckets start on{" "}
+        {weekDays[current.weekStartsOn]}. The displayed chart uses the current and comparison
+        periods by interval position.
         {selectedInterval === "hour"
           ? " Hour buckets use store-local time and include the UTC offset to distinguish repeated daylight-saving hours."
           : ""}

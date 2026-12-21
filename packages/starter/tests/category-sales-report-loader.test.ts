@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { loadCategorySalesReport } from "../src/category-sales-report-loader.ts";
 
-const report = (items: Array<object>, comparisonItems: Array<object> = []) => ({
+const report = (items: Array<object>, comparisonItems: Array<object> = [], weekStartsOn = 1) => ({
   startDate: "2026-12-20",
   endDate: "2026-12-20",
   timeZone: "UTC",
+  weekStartsOn,
   dateBasis: "order_placement",
   ordersIncluded: items.length,
   ordersMissingSalesSnapshot: 0,
@@ -32,11 +33,15 @@ const item = (categoryId: string, currency: string) => ({
 describe("loadCategorySalesReport", () => {
   it("requests prior-period comparison data for the visible categories without current filters", async () => {
     const request = new Request("https://store.example.test/admin/category-sales-report");
-    const currentReport = report([
-      item("category-home", "USD"),
-      item("category-ceramics", "USD"),
-      item("category-home", "EUR"),
-    ]);
+    const currentReport = report(
+      [
+        item("category-home", "USD"),
+        item("category-ceramics", "USD"),
+        item("category-home", "EUR"),
+      ],
+      [],
+      0,
+    );
     const previousReport = report([], [item("category-home", "USD")]);
     const reportRequester = vi
       .fn()
