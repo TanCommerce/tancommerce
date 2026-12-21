@@ -1,0 +1,12 @@
+diff --git a/packages/api/src/ops.ts b/packages/api/src/ops.ts
+--- a/packages/api/src/ops.ts
++++ b/packages/api/src/ops.ts
+@@ -264,7 +264,7 @@ const listDocumentSummariesInput = z.object({
+     .optional(),
+   limit: z.coerce.number().int().min(1).max(500).default(50),
+   offset: z.coerce.number().int().min(0).default(0),
+-  columns: z.array(z.string()).max(20).optional(),
++  columns: z.array(z.string()).max(100).optional(),
+   /** `"me"` resolves to the current user; any other value filters by that user id. */
+   assignedTo: z.string().optional(),
+ })

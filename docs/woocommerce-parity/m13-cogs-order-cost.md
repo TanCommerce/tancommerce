@@ -13,7 +13,7 @@ Store staff can enter a private product cost, optionally set an explicit variati
 
 `tancommerce` owns the product and variation cost fields, minor-unit validation, supported simple-product CSV import/export, checkout-time snapshots, and order/refund calculations. The starter owns the order-detail presentation. TanStack CMS supplies native collection editing, role-aware field redaction, operation dispatch, and the configured storage transaction. The host owns authentication, tenant scoping, and production storage.
 
-There is no separate COGS extension package in this slice. No upstream TanStack CMS feature is required because COGS is commerce-specific.
+There is no separate COGS extension package in this slice. COGS semantics remain commerce-specific, while native TanStack CMS fields and access rules provide the editor and redaction. The new product cost field exposed a shared CMS content-list limit: the pinned CMS route requests every listable field, and the API rejected collections with more than 20 columns. TanStack CMS PR [#82](https://github.com/TanStack/cms/pull/82) raises the bounded limit to 100 and tests a 21-column collection. Until that upstream change is merged and pinned, this repository applies the same temporary patch while preparing the pinned CMS packages.
 
 ## Accepted behavior
 
@@ -38,6 +38,7 @@ There is no separate COGS extension package in this slice. No upstream TanStack 
 - Order display depends on M06 staff order administration and the starter Orders screen.
 - The current M13 reports remain order and sales summaries. This slice does not turn those reports into profit analytics.
 - Marketplace checkouts intentionally do not receive this single-store COGS snapshot. Seller COGS and marketplace profit allocation need a separate seller-accounting decision.
+- The CMS list-column compatibility patch is temporary. Remove it when the upstream PR is merged and the tested CMS pin includes the fix.
 
 ## Evidence state
 
