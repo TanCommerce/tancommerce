@@ -2145,6 +2145,85 @@ it("reports host-authorized product sales with store date filtering and catalog 
   expect(JSON.stringify(result)).not.toContain("pi_private");
 });
 
+it("exports a staff-authorized product sales CSV without order, customer, or provider identifiers", async () => {
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  await writeVariant("csv-widget-blue");
+  await order("csv-private-order", {
+    placedAt,
+    amount: 4500,
+    items: [{ variantId: "csv-widget-blue", quantity: 2, unitAmount: 2500 }],
+    pricingSnapshot: {
+      currency: "USD",
+      adjustments: { discount: 500 },
+      coupon: { discount: 500, lineDiscounts: [{ variantId: "csv-widget-blue", amount: 500 }] },
+    },
+    refundLedger: { orderId: "csv-private-order", entries: [] },
+  });
+  const authorize = vi.fn(
+    async ({ orderId }: { orderId: string }) => orderId === "csv-private-order",
+  );
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["csv-private-order"],
+    nextCursor: null,
+  }));
+  const operation = orderAdministrationOps({ authorize, listAuthorizedOrders }).find(
+    ({ name }) => name === "tancommerceExportProductSalesReportCsv",
+  );
+
+  if (!operation || operation.name !== "tancommerceExportProductSalesReportCsv") {
+    throw new Error("Product sales CSV export operation was not registered");
+  }
+  const result = await operation.run(
+    { startDate: today, endDate: today, search: "Mug", sortBy: "product", direction: "asc" },
+    staffContext(),
+  );
+
+  expect(result).toMatchObject({
+    status: "ready",
+    fileName: `tancommerce-product-sales-${today}-${today}.csv`,
+    rowCount: 1,
+    complete: true,
+    ordersIncluded: 1,
+  });
+  if (
+    !result ||
+    typeof result !== "object" ||
+    !("csv" in result) ||
+    typeof result.csv !== "string"
+  ) {
+    throw new Error("Expected a product sales CSV response");
+  }
+  const csv = result.csv;
+  expect(csv).toContain(
+    `product,${today},${today},UTC,order_placement,original_order_placement,true,1,0,0,Mug,product,asc`,
+  );
+  expect(csv).toContain("csv-widget-blue,mug,Mug,CSV-WIDGET-BLUE,USD,2,4500,1");
+  expect(csv).not.toContain("csv-private-order");
+  expect(csv).not.toContain("csv-private-order@example.test");
+  expect(csv).not.toContain("pi_private_csv-private-order");
+  expect(authorize).toHaveBeenCalledWith(expect.objectContaining({ orderId: "csv-private-order" }));
+});
+
+it("denies product sales CSV export before host discovery when staff access is absent", async () => {
+  const listAuthorizedOrders = vi.fn(async () => ({ orderIds: [], nextCursor: null }));
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders,
+  }).find(({ name }) => name === "tancommerceExportProductSalesReportCsv");
+
+  if (!operation || operation.name !== "tancommerceExportProductSalesReportCsv") {
+    throw new Error("Product sales CSV export operation was not registered");
+  }
+  await expect(
+    operation.run(
+      { startDate: "2026-12-20", endDate: "2026-12-20" },
+      { ...staffContext(), actor: "mcp" },
+    ),
+  ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  expect(listAuthorizedOrders).not.toHaveBeenCalled();
+});
+
 it("reports category sales with parent rollups and currency-separated totals", async () => {
   const placedAt = new Date().toISOString();
   const today = placedAt.slice(0, 10);

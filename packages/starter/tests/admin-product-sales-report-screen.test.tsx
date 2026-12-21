@@ -9,7 +9,7 @@ import {
   createRouter,
   RouterContextProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "./checkout-host-fixture.ts";
 
 afterEach(() => {
@@ -87,6 +87,84 @@ it("shows product sales rows, completeness, and sorting in the CMS admin shell",
     "sortBy=itemsSold",
   );
   expect(screen.getByText(/attributes refunds to the original order placement date/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Download product sales CSV" })).toBeTruthy();
+});
+
+it("exports the active report filters and explains the CSV row cap", async () => {
+  const { Route } = await import("../src/routes/admin.product-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({
+    startDate: "2026-12-20",
+    endDate: "2026-12-21",
+    q: "Widget",
+    sortBy: "netSales",
+    direction: "asc",
+  });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    report: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-21",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      refundAttribution: "original_order_placement",
+      ordersIncluded: 1,
+      ordersMissingSalesSnapshot: 0,
+      ordersMissingRefundAllocation: 0,
+      complete: true,
+      totalsByCurrency: [],
+      items: [],
+      nextCursor: null,
+    },
+  });
+  const fetchMock = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(
+      new Response(
+        JSON.stringify({ result: { status: "limit_exceeded", rowCount: 5001, rowLimit: 5000 } }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Product sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Download product sales CSV" }));
+  expect(await screen.findByText(/filtered report has 5001 rows/)).toBeTruthy();
+  const requestUrl = new URL(String(fetchMock.mock.calls[0]?.[0]));
+  expect(requestUrl.pathname).toBe("/api/cms/v1/ops/tancommerceExportProductSalesReportCsv");
+  expect(JSON.parse(requestUrl.searchParams.get("input") ?? "{}") as unknown).toEqual({
+    startDate: "2026-12-20",
+    endDate: "2026-12-21",
+    search: "Widget",
+    sortBy: "netSales",
+    direction: "asc",
+  });
+  expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+    cache: "no-store",
+    credentials: "same-origin",
+  });
 });
 
 it("shows a safe unavailable state when the staff product report fails", async () => {
