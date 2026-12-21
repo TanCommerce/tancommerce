@@ -1,0 +1,215 @@
+import { hasPermission } from "@tanstack/cms-core";
+import { AdminShell } from "@tanstack/cms-ui-react/primitives";
+import { createFileRoute } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
+import { z } from "zod";
+import { AdminDataTable } from "../admin-data-table.tsx";
+import { cmsCheckoutRequest } from "../checkout-host.ts";
+import { privateHeaders } from "../checkout-client.ts";
+import "../admin-commerce.css";
+
+const searchSchema = z.object({
+  startDate: z.iso.date().optional(),
+  endDate: z.iso.date().optional(),
+  cursor: z
+    .string()
+    .regex(/^(0|[1-9]\d{0,14})$/)
+    .optional(),
+});
+const downloadReportItemSchema = z.object({
+  eventId: z.string().min(1),
+  orderId: z.string().min(1),
+  productId: z.string().min(1),
+  variantId: z.string().min(1),
+  fileName: z.string().min(1),
+  downloadNumber: z.int().positive(),
+  authorizedAt: z.iso.datetime(),
+});
+const downloadReportSchema = z.object({
+  startDate: z.iso.date(),
+  endDate: z.iso.date(),
+  timeZone: z.string().min(1),
+  dateBasis: z.literal("download_authorization"),
+  downloadAuthorizations: z.int().nonnegative(),
+  byDate: z.array(z.object({ date: z.iso.date(), downloadAuthorizations: z.int().nonnegative() })),
+  items: z.array(downloadReportItemSchema),
+  nextCursor: z.string().nullable(),
+});
+type DownloadReport = z.infer<typeof downloadReportSchema>;
+
+async function loadDownloadReport(
+  request: Request,
+  startDate?: string,
+  endDate?: string,
+  cursor?: string,
+) {
+  if (!startDate && !endDate) {
+    return { report: null, reportUnavailable: false };
+  }
+  if (!startDate || !endDate) {
+    return { report: null, reportUnavailable: true };
+  }
+  try {
+    const response = await cmsCheckoutRequest(request, "tancommerceGetDownloadReport", {
+      startDate,
+      endDate,
+      ...(cursor ? { cursor } : null),
+      limit: 25,
+    });
+    if (!response.ok) {
+      return { report: null, reportUnavailable: true };
+    }
+    const body: unknown = await response.json();
+    const parsed = z.object({ result: downloadReportSchema }).safeParse(body);
+    return parsed.success
+      ? { report: parsed.data.result, reportUnavailable: false }
+      : { report: null, reportUnavailable: true };
+  } catch {
+    return { report: null, reportUnavailable: true };
+  }
+}
+
+const load = createServerFn({ method: "GET" })
+  .validator(searchSchema)
+  .handler(async ({ data }) =>
+    loadDownloadReport(getRequest(), data.startDate, data.endDate, data.cursor),
+  );
+
+export const Route = createFileRoute("/admin/download-report")({
+  validateSearch: searchSchema,
+  loader: ({ deps }) => load({ data: deps }),
+  headers: () => privateHeaders,
+  head: () => ({ meta: [{ title: "Downloads report · Admin" }] }),
+  component: DownloadReportScreen,
+});
+
+function formatAuthorizedAt(value: string, timeZone: string) {
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone,
+  }).format(new Date(value));
+}
+
+function pageHref(startDate: string, endDate: string, cursor?: string) {
+  const params = new URLSearchParams({ startDate, endDate });
+  if (cursor) {
+    params.set("cursor", cursor);
+  }
+  return `/admin/download-report?${params.toString()}`;
+}
+
+function DownloadReportScreen() {
+  const result = Route.useLoaderData();
+  const search = Route.useSearch();
+  const { session } = Route.useRouteContext();
+  const canRead =
+    (session.isAdmin || session.role === "editor") &&
+    !session.agent &&
+    !session.scope?.apiKeyId &&
+    !session.scope?.collections &&
+    hasPermission(session, "content.read");
+  const report: DownloadReport | null = result.report;
+  const offset = Number(search.cursor ?? "0");
+  const previousCursor = offset > 0 ? String(Math.max(0, offset - 25)) : undefined;
+  const content = (
+    <main className="cms-commerce-admin">
+      <h1>Downloads report</h1>
+      <p>
+        Recorded private-file download authorizations by store-local date. A row records TanCommerce
+        authorizing a private file after the host resolved its bytes. It cannot confirm that a
+        shopper received the complete response.
+      </p>
+      <form method="get" action="/admin/download-report">
+        <label htmlFor="download-report-start-date">From date</label>
+        <input
+          id="download-report-start-date"
+          type="date"
+          name="startDate"
+          required
+          defaultValue={search.startDate}
+        />
+        <label htmlFor="download-report-end-date">Through date</label>
+        <input
+          id="download-report-end-date"
+          type="date"
+          name="endDate"
+          required
+          defaultValue={search.endDate}
+        />
+        <button type="submit">Run downloads report</button>
+      </form>
+      {result.reportUnavailable ? (
+        <p role="alert">
+          Downloads report is unavailable for these dates. Check staff access and reload.
+        </p>
+      ) : report ? (
+        <>
+          <p>
+            {report.downloadAuthorizations} recorded download authorizations from {report.startDate}{" "}
+            to {report.endDate} ({report.timeZone}). Repeated authorizations count separately.
+          </p>
+          <h2>Download authorizations by date</h2>
+          <AdminDataTable
+            caption="Private download authorizations by store-local date"
+            rows={report.byDate}
+            getRowId={(row) => row.date}
+            columns={[
+              { id: "date", label: "Date", render: (row) => row.date },
+              {
+                id: "downloads",
+                label: "Download authorizations",
+                render: (row) => String(row.downloadAuthorizations),
+              },
+            ]}
+          />
+          {report.byDate.length === 0 ? (
+            <p role="status">No recorded download authorizations match these dates.</p>
+          ) : null}
+          <AdminDataTable
+            caption="Recorded private download authorizations"
+            rows={report.items}
+            getRowId={(row) => row.eventId}
+            columns={[
+              {
+                id: "authorizedAt",
+                label: "Date and time",
+                render: (row) => formatAuthorizedAt(row.authorizedAt, report.timeZone),
+              },
+              { id: "fileName", label: "File", render: (row) => row.fileName },
+              { id: "productId", label: "Product ID", render: (row) => row.productId },
+              { id: "variantId", label: "Variant ID", render: (row) => row.variantId },
+              { id: "orderId", label: "Order ID", render: (row) => row.orderId },
+              {
+                id: "downloadNumber",
+                label: "Download number",
+                render: (row) => String(row.downloadNumber),
+              },
+            ]}
+          />
+          {report.items.length === 0 ? (
+            <p role="status">No event rows appear on this page.</p>
+          ) : null}
+          <nav aria-label="Downloads report pages">
+            {previousCursor !== undefined ? (
+              <a href={pageHref(report.startDate, report.endDate, previousCursor)}>Previous page</a>
+            ) : null}
+            {report.nextCursor ? (
+              <a href={pageHref(report.startDate, report.endDate, report.nextCursor)}>Next page</a>
+            ) : null}
+          </nav>
+          <p>
+            TanCommerce does not currently reconstruct download history from before event tracking
+            was introduced. Customer, IP-address, product-title filters, downloadable-file links and
+            CSV export are not included.
+          </p>
+        </>
+      ) : (
+        <p role="status">Choose a date range to run the report.</p>
+      )}
+    </main>
+  );
+
+  return canRead ? <AdminShell>{content}</AdminShell> : content;
+}

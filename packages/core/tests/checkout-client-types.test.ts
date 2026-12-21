@@ -245,6 +245,7 @@ it("exposes compile-time checkout contracts through the CMS client registration"
     | "tancommerceSearchCategorySalesReportCategories"
     | "tancommerceGetCouponSalesReport"
     | "tancommerceGetCustomerOrdersReport"
+    | "tancommerceGetDownloadReport"
     | "tancommerceExportProductSalesReportCsv"
     | "tancommerceExportCategorySalesReportCsv"
   >();

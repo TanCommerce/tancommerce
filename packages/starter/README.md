@@ -147,6 +147,13 @@ refunds remain unsupported. The delivery route buffers complete files and does n
 or resumable transfers. A representative production host, a released core artifact, and a
 published starter have not been verified.
 
+Staff with `content.read` can open **Downloads report** at `/admin/download-report`. It groups
+recorded private-file authorizations by the configured store time zone and lists paginated events.
+Repeated authorizations are counted separately. An event is committed after the host resolves the
+private asset and the grant use is consumed, but it cannot confirm that the browser received a
+complete response. The report has no historical backfill, customer or IP filters, chart, CSV export,
+or linked product and order details.
+
 To configure the shared mail adapter for guest recovery and customer order notes, pass it during
 CMS initialization from a server-only module:
 

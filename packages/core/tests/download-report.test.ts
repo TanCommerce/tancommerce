@@ -1,0 +1,92 @@
+import { expect, it } from "vite-plus/test";
+import { buildDownloadReport } from "../src/download-report.ts";
+
+const event = (eventId: string, authorizedAt: string, downloadNumber = 1) => ({
+  eventId,
+  orderId: `checkout-${eventId}`,
+  productId: "product-manual",
+  variantId: "variant-manual",
+  fileName: "Guide.pdf",
+  downloadNumber,
+  authorizedAt,
+});
+
+it("counts each file authorization by store-local date and pages newest events first", () => {
+  const report = buildDownloadReport({
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "America/New_York",
+    cursor: "0",
+    limit: 2,
+    events: [
+      event("event-1", "2026-03-08T06:59:59.999Z", 1),
+      event("event-2", "2026-03-08T07:00:00.000Z", 2),
+      event("event-3", "2026-03-09T03:59:59.999Z", 3),
+    ],
+  });
+
+  expect(report).toEqual({
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "America/New_York",
+    dateBasis: "download_authorization",
+    downloadAuthorizations: 3,
+    byDate: [{ date: "2026-03-08", downloadAuthorizations: 3 }],
+    items: [
+      {
+        eventId: "event-3",
+        orderId: "checkout-event-3",
+        productId: "product-manual",
+        variantId: "variant-manual",
+        fileName: "Guide.pdf",
+        downloadNumber: 3,
+        authorizedAt: "2026-03-09T03:59:59.999Z",
+      },
+      {
+        eventId: "event-2",
+        orderId: "checkout-event-2",
+        productId: "product-manual",
+        variantId: "variant-manual",
+        fileName: "Guide.pdf",
+        downloadNumber: 2,
+        authorizedAt: "2026-03-08T07:00:00.000Z",
+      },
+    ],
+    nextCursor: "2",
+  });
+});
+
+it("rejects invalid date ranges, time zones, timestamps, and duplicate event identifiers", () => {
+  const valid = {
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "UTC",
+    events: [] as Array<ReturnType<typeof event>>,
+  };
+
+  expect(() => buildDownloadReport({ ...valid, startDate: "2026-03-09" })).toThrow(
+    "date range is invalid",
+  );
+  expect(() => buildDownloadReport({ ...valid, timeZone: "Invalid/Zone" })).toThrow(
+    "date range is invalid",
+  );
+  expect(() =>
+    buildDownloadReport({
+      ...valid,
+      events: [
+        event("duplicate", "2026-03-08T12:00:00.000Z"),
+        event("duplicate", "2026-03-08T13:00:00.000Z"),
+      ],
+    }),
+  ).toThrow("duplicate event");
+  expect(() =>
+    buildDownloadReport({ ...valid, events: [event("invalid-time", "not-a-date")] }),
+  ).toThrow("report data is malformed");
+  expect(() =>
+    buildDownloadReport({
+      ...valid,
+      cursor: "-1",
+      events: [event("event-1", "2026-03-08T12:00:00.000Z")],
+    }),
+  ).toThrow("cursor is invalid");
+});

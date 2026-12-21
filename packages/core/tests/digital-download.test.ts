@@ -9,6 +9,7 @@ import {
 } from "../src/download-entitlements.ts";
 import { digitalDownloadFilesSchema } from "../src/download-settings.ts";
 import {
+  downloadDeliveryEventCollection,
   downloadGrantCollection,
   productCollection,
   productVariantCollection,
@@ -18,6 +19,8 @@ import {
   op,
   owner,
   otherShopper,
+  staff,
+  viewer,
   context,
   confirm,
   getQuoteVersion,
@@ -88,6 +91,9 @@ it("issues private grants for a zero-total order and authorizes only the owning 
   const preparedTwo = await prepareOwnedDownloadDelivery("tancommerce", "shopper:first", grantId);
   expect(preparedOne.expectedDownloadCount).toBe(0);
   expect(preparedTwo.expectedDownloadCount).toBe(0);
+  expect(
+    (await listAs(context, { collection: downloadDeliveryEventCollection.name })).items,
+  ).toHaveLength(0);
   const simultaneous = await Promise.allSettled([
     consumeOwnedDownloadDelivery(
       "tancommerce",
@@ -104,6 +110,9 @@ it("issues private grants for a zero-total order and authorizes only the owning 
   ]);
   expect(simultaneous.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
   expect(simultaneous.filter(({ status }) => status === "rejected")).toHaveLength(1);
+  expect(
+    (await listAs(context, { collection: downloadDeliveryEventCollection.name })).items,
+  ).toHaveLength(1);
   const authorized = await authorizeOwnedDownload("tancommerce", "shopper:first", grantId);
   expect(authorized).toMatchObject({
     assetId: "manual-v1",
@@ -117,6 +126,82 @@ it("issues private grants for a zero-total order and authorizes only the owning 
   expect(await authorizeOwnedDownload("tancommerce", "shopper:first", grantId)).toMatchObject({
     authorizedDownloads: 4,
   });
+  const deliveryEvents = await listAs(context, {
+    collection: downloadDeliveryEventCollection.name,
+  });
+  expect(deliveryEvents.items).toHaveLength(4);
+  expect(deliveryEvents.items[0]?.doc.storeId).toBe("tancommerce");
+  expect(
+    (await listAs(publicContext(), { collection: downloadDeliveryEventCollection.name })).items,
+  ).toHaveLength(0);
+  await commitDocument(downloadDeliveryEventCollection.name, "delivery-other-store", {
+    storeId: "other-store",
+    grantId,
+    orderId,
+    productId: "other-product",
+    variantId: "other-variant",
+    fileName: "Other guide.pdf",
+    downloadNumber: 1,
+    authorizedAt: new Date().toISOString(),
+    published: false,
+  });
+  const reportDate = new Date().toISOString().slice(0, 10);
+  const firstReportPage = await op("tancommerceGetDownloadReport", {
+    token: staff,
+    input: { startDate: reportDate, endDate: reportDate, limit: 2 },
+  });
+  expect(firstReportPage.status, await firstReportPage.clone().text()).toBe(200);
+  const firstReportBody = await firstReportPage.json();
+  expect(firstReportBody).toMatchObject({
+    result: {
+      dateBasis: "download_authorization",
+      downloadAuthorizations: 4,
+      byDate: [{ date: reportDate, downloadAuthorizations: 4 }],
+      items: [
+        {
+          productId: "mug",
+          variantId: expect.any(String),
+          fileName: "Product manual.pdf",
+          downloadNumber: 4,
+        },
+        {
+          productId: "mug",
+          variantId: expect.any(String),
+          fileName: "Product manual.pdf",
+          downloadNumber: 3,
+        },
+      ],
+      nextCursor: "2",
+    },
+  });
+  expect(JSON.stringify(firstReportBody)).not.toContain("manual-v1");
+  const secondReportPage = await op("tancommerceGetDownloadReport", {
+    token: staff,
+    input: { startDate: reportDate, endDate: reportDate, cursor: "2", limit: 2 },
+  });
+  expect(secondReportPage.status, await secondReportPage.clone().text()).toBe(200);
+  expect(await secondReportPage.json()).toMatchObject({
+    result: {
+      downloadAuthorizations: 4,
+      items: [{ downloadNumber: 2 }, { downloadNumber: 1 }],
+      nextCursor: null,
+    },
+  });
+  expect(
+    (
+      await op("tancommerceGetDownloadReport", {
+        input: { startDate: reportDate, endDate: reportDate },
+      })
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await op("tancommerceGetDownloadReport", {
+        token: viewer,
+        input: { startDate: reportDate, endDate: reportDate },
+      })
+    ).status,
+  ).toBe(403);
   await expect(authorizeOwnedDownload("tancommerce", "shopper:first", grantId)).rejects.toThrow(
     "Download is unavailable.",
   );
@@ -164,6 +249,9 @@ it("issues private grants for a zero-total order and authorizes only the owning 
   await expect(authorizeOwnedDownload("tancommerce", "shopper:first", grantId)).rejects.toThrow(
     "Download is unavailable.",
   );
+  expect(
+    (await listAs(context, { collection: downloadDeliveryEventCollection.name })).items,
+  ).toHaveLength(5);
 }, 20_000);
 
 it("rejects unpaid orders, expired grants, and publicly readable download metadata", async () => {
@@ -172,6 +260,12 @@ it("rejects unpaid orders, expired grants, and publicly readable download metada
   expect(files).toMatchObject({ access: { read: expect.anything() } });
   expect(grantAsset).toMatchObject({ access: { read: [] } });
   expect(downloadGrantCollection.access).toMatchObject({ read: [], create: [], update: [] });
+  expect(downloadDeliveryEventCollection.access).toMatchObject({
+    read: [],
+    create: [],
+    update: [],
+    delete: [],
+  });
   expect(productCollection.fields.find(({ name }) => name === "downloadFiles")).toMatchObject({
     input: "privateDownloadFiles",
   });
@@ -224,6 +318,27 @@ it("rejects unpaid orders, expired grants, and publicly readable download metada
   });
   expect(listUnpaid.status).toBe(404);
 }, 20_000);
+
+it("fails closed when a recorded download event is malformed", async () => {
+  const reportDate = new Date().toISOString().slice(0, 10);
+  await commitDocument(downloadDeliveryEventCollection.name, "delivery-malformed", {
+    storeId: "tancommerce",
+    grantId: "download-malformed",
+    orderId: "checkout-malformed",
+    productId: "mug",
+    variantId: "sand",
+    fileName: "Guide.pdf",
+    downloadNumber: 100_001,
+    authorizedAt: new Date().toISOString(),
+    published: false,
+  });
+
+  const response = await op("tancommerceGetDownloadReport", {
+    token: staff,
+    input: { startDate: reportDate, endDate: reportDate },
+  });
+  expect(response.status, await response.clone().text()).toBe(409);
+});
 
 it("fails closed when marketplace checkout includes downloadable products", async () => {
   await commitDocument("product", "mug", {
