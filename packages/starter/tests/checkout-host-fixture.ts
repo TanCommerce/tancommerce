@@ -14,6 +14,10 @@ import type {
 } from "tancommerce";
 import { addToCart, cmsCheckoutRequest } from "../src/checkout-host.ts";
 import { authorizeStarterOfflinePayments, createStorefrontCms } from "../src/checkout-server.ts";
+import {
+  starterOrderAdministration,
+  starterPaymentExceptions,
+} from "../src/order-administration.server.ts";
 
 export const origin = "https://store.example.test";
 export const context = systemContext("inspect checkout through the starter CMS host");
@@ -174,12 +178,15 @@ beforeEach(async () => {
         session.user?.id === "granted" && providerId === "fixture-provider",
     },
     providerWebhooks: { paystack: providerWebhook },
+    orderAdministration: starterOrderAdministration,
+    paymentException: starterPaymentExceptions,
     auth: {
       getUser: ({ request }) => {
         const cookie = request?.headers.get("cookie");
         if (
           cookie !== "test-staff=admin" &&
           cookie !== "test-staff=editor" &&
+          cookie !== "test-staff=viewer" &&
           cookie !== "test-staff=granted"
         ) {
           return null;
@@ -193,7 +200,9 @@ beforeEach(async () => {
               ? "admin"
               : cookie === "test-staff=granted"
                 ? "recovery"
-                : "editor",
+                : cookie === "test-staff=viewer"
+                  ? "viewer"
+                  : "editor",
         };
       },
     },

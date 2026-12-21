@@ -76,6 +76,17 @@ orders cannot use this action. Multi-tenant hosts must pass an `orderAdministrat
 rechecks that tenant grant in the supplied transaction. The overview omits customer email and
 provider identifiers. Authorized detail includes the customer email and line items.
 
+Staff with `content.read` can open **Payment exceptions** at `/admin/payment-exceptions` to review
+paid orders whose inventory could not be fulfilled. The screen uses the existing private payment
+exception operations and CMS `AdminShell`; it shows only exceptions for orders returned by the
+host's authorized-order callback. Acknowledgement requires `content.publish`, records the staff
+actor, and does not resolve the exception. Recovery resolves it only after fulfillment succeeds.
+The single-store starter connects this list and per-order authorization to its order adapter.
+Multi-tenant hosts must pass a `paymentException` option whose list callback returns only IDs in the
+current tenant and whose authorization callback rechecks the order grant for reads, lists, and
+acknowledgements. Provider notifications are shown as recorded state; this screen does not prove
+delivery or funds movement.
+
 Staff with `content.publish` can request or reconcile a partial or full Stripe refund for an
 eligible single-store Stripe order. The starter forwards the host's `orderRefunds.authorize`
 callback and rechecks the order grant in the refund transaction. An uncertain Stripe request keeps
