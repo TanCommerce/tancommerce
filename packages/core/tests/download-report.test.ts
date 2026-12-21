@@ -1,14 +1,44 @@
 import { expect, it } from "vite-plus/test";
 import { buildDownloadReport } from "../src/download-report.ts";
 
-const event = (eventId: string, authorizedAt: string, downloadNumber = 1) => ({
+const event = (
+  eventId: string,
+  authorizedAt: string,
+  downloadNumber = 1,
+  productTitle?: string,
+) => ({
   eventId,
   orderId: `checkout-${eventId}`,
   productId: "product-manual",
+  ...(productTitle ? { productTitle } : null),
   variantId: "variant-manual",
   fileName: "Guide.pdf",
   downloadNumber,
   authorizedAt,
+});
+
+it("filters report totals and rows by case-insensitive product-title search", () => {
+  const report = buildDownloadReport({
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "UTC",
+    productSearch: "manual",
+    events: [
+      event("manual-one", "2026-03-08T12:00:00.000Z", 1, "Owner Manual"),
+      event("manual-two", "2026-03-08T13:00:00.000Z", 2, "Setup manual"),
+      event("other", "2026-03-08T14:00:00.000Z", 1, "Product guide"),
+    ],
+  });
+
+  expect(report).toMatchObject({
+    productSearch: "manual",
+    downloadAuthorizations: 2,
+    byDate: [{ date: "2026-03-08", downloadAuthorizations: 2 }],
+    items: [
+      { eventId: "manual-two", productTitle: "Setup manual" },
+      { eventId: "manual-one", productTitle: "Owner Manual" },
+    ],
+  });
 });
 
 it("counts each file authorization by store-local date and pages newest events first", () => {

@@ -1913,6 +1913,31 @@ it("denies download reports to agents and scoped API sessions before reading eve
       exportCsv.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, denied),
     ).rejects.toThrow("access");
   }
+
+  const orderOnlyCollectionScope = {
+    ...ctx,
+    session: { ...ctx.session, scope: { collections: ["order"] } },
+  };
+  await expect(
+    report.run(
+      {
+        startDate: "2026-03-08",
+        endDate: "2026-03-08",
+        productSearch: "Manual",
+      },
+      orderOnlyCollectionScope,
+    ),
+  ).rejects.toThrow();
+  await expect(
+    exportCsv.run(
+      {
+        startDate: "2026-03-08",
+        endDate: "2026-03-08",
+        productSearch: "Manual",
+      },
+      orderOnlyCollectionScope,
+    ),
+  ).rejects.toThrow();
 });
 
 it("fails closed on invalid host pages and sanitizes authorization failures", async () => {

@@ -153,8 +153,12 @@ Repeated authorizations are counted separately. An event is committed after the 
 private asset and the grant use is consumed, but it cannot confirm that the browser received a
 complete response. Staff can export the complete selected date range to a CSV with explicit date and
 time-zone metadata. Exports are limited to 5,000 recorded events per request. Larger exports must be
-narrowed and do not use an asynchronous emailed export. The report has no historical backfill,
-customer or IP filters, chart, or linked product and order details.
+narrowed and do not use an asynchronous emailed export. Staff can search by a case-insensitive
+product-title substring. This reads current titles for products referenced by the selected store's
+events and requires product collection read access. Renamed products use their current title, and
+deleted products do not match. The report has no historical backfill, customer, order-number, or IP
+filters, combined filter conditions, chart, product-title sorting, or linked product and order
+details.
 
 To configure the shared mail adapter for guest recovery and customer order notes, pass it during
 CMS initialization from a server-only module:

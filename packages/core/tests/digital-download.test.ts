@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { commitDocument, getAs, listAs, publicContext } from "@tanstack/cms-core/server";
+import {
+  commitDocument,
+  getAs,
+  getStorage,
+  listAs,
+  publicContext,
+} from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
@@ -175,6 +181,36 @@ it("issues private grants for a zero-total order and authorizes only the owning 
     },
   });
   expect(JSON.stringify(firstReportBody)).not.toContain("manual-v1");
+  const productFilteredReport = await op("tancommerceGetDownloadReport", {
+    token: staff,
+    input: { startDate: reportDate, endDate: reportDate, productSearch: "mUG", limit: 2 },
+  });
+  expect(productFilteredReport.status, await productFilteredReport.clone().text()).toBe(200);
+  const productFilteredBody = z
+    .object({
+      result: z.object({
+        productSearch: z.string(),
+        downloadAuthorizations: z.number(),
+        items: z.array(z.object({ productTitle: z.string(), productId: z.string() })),
+      }),
+    })
+    .parse(await productFilteredReport.json());
+  expect(productFilteredBody.result).toMatchObject({
+    productSearch: "mUG",
+    downloadAuthorizations: 4,
+  });
+  expect(productFilteredBody.result.items[0]).toMatchObject({
+    productTitle: "Mug",
+    productId: "mug",
+  });
+  const unmatchedProductReport = await op("tancommerceGetDownloadReport", {
+    token: staff,
+    input: { startDate: reportDate, endDate: reportDate, productSearch: "missing product" },
+  });
+  expect(unmatchedProductReport.status, await unmatchedProductReport.clone().text()).toBe(200);
+  expect(await unmatchedProductReport.json()).toMatchObject({
+    result: { productSearch: "missing product", downloadAuthorizations: 0, items: [] },
+  });
   const secondReportPage = await op("tancommerceGetDownloadReport", {
     token: staff,
     input: { startDate: reportDate, endDate: reportDate, cursor: "2", limit: 2 },
@@ -211,6 +247,51 @@ it("issues private grants for a zero-total order and authorizes only the owning 
   expect(downloadCsvBody.result.csv).toContain("download_authorization");
   expect(downloadCsvBody.result.csv).toContain("Product manual.pdf");
   expect(downloadCsvBody.result.csv).not.toContain("manual-v1");
+  const filteredDownloadCsv = await op("tancommerceExportDownloadReportCsv", {
+    token: staff,
+    input: { startDate: reportDate, endDate: reportDate, productSearch: "mug" },
+  });
+  expect(filteredDownloadCsv.status, await filteredDownloadCsv.clone().text()).toBe(200);
+  const filteredDownloadCsvBody = z
+    .object({
+      result: z.object({
+        status: z.literal("ready"),
+        rowCount: z.number(),
+        productSearch: z.string(),
+        csv: z.string(),
+      }),
+    })
+    .parse(await filteredDownloadCsv.json());
+  expect(filteredDownloadCsvBody.result).toMatchObject({ rowCount: 4, productSearch: "mug" });
+  expect(filteredDownloadCsvBody.result.csv).toContain("product_search");
+  expect(filteredDownloadCsvBody.result.csv).toContain("Mug,mug");
+  const storage = await getStorage();
+  const getDocuments = storage.getDocuments.bind(storage);
+  storage.getDocuments = async (collection, ids) => {
+    if (collection === productCollection.name) {
+      throw new Error("product storage unavailable");
+    }
+    return getDocuments(collection, ids);
+  };
+  try {
+    const failedFilteredReport = await op("tancommerceGetDownloadReport", {
+      token: staff,
+      input: { startDate: reportDate, endDate: reportDate, productSearch: "mug" },
+    });
+    expect(failedFilteredReport.status).toBe(500);
+    expect(await failedFilteredReport.text()).not.toContain("product storage unavailable");
+  } finally {
+    storage.getDocuments = getDocuments;
+  }
+  await storage.deleteDocument(productCollection.name, "mug");
+  const deletedProductReport = await op("tancommerceGetDownloadReport", {
+    token: staff,
+    input: { startDate: reportDate, endDate: reportDate, productSearch: "mug" },
+  });
+  expect(deletedProductReport.status, await deletedProductReport.clone().text()).toBe(200);
+  expect(await deletedProductReport.json()).toMatchObject({
+    result: { productSearch: "mug", downloadAuthorizations: 0, items: [] },
+  });
   expect(
     (
       await op("tancommerceGetDownloadReport", {
