@@ -44,6 +44,7 @@ const productCsvColumnNames = [
   "Commodity code (HS code)",
   "Country of origin",
   "Customs description",
+  "Cost of goods",
 ] as const;
 
 export const PRODUCT_CSV_MAX_BYTES = 1_048_576;

@@ -27,6 +27,7 @@ import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
 import { loadCheckoutShippingMethodsForZone } from "./shipping-methods.ts";
 import { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
+import { attachOrderCostSnapshot } from "./cogs.ts";
 import type { OfflinePaymentMethod } from "./types.ts";
 
 const methods = [
@@ -263,7 +264,7 @@ const checkoutRevision = z.int().positive().safe();
 
 function quoteItemsForOrder(value: unknown) {
   return z
-    .array(z.object({ variantId: z.string() }).passthrough())
+    .array(z.object({ variantId: z.string(), quantity: z.int().positive().safe() }).passthrough())
     .nonempty()
     .parse(value);
 }
@@ -422,9 +423,13 @@ export async function createOfflineOrder(
       offlineStoreKey: storeKey,
       amount,
       currency,
-      items: addBackorderedQuantities(
-        quoteItemsForOrder(rawQuote.items),
-        inventory.backorderedQuantities,
+      items: attachOrderCostSnapshot(
+        addBackorderedQuantities(
+          quoteItemsForOrder(rawQuote.items),
+          inventory.backorderedQuantities,
+        ),
+        reservation.orderCostSnapshot,
+        currency,
       ),
       pricingSnapshot: {
         currency,

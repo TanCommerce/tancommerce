@@ -16,6 +16,7 @@ export type ProductCsvImportRow = Readonly<{
   virtual: boolean;
   currency: (typeof catalogCurrencies)[number];
   regularPriceCents: number;
+  costCents?: number;
   salePriceEnabled: boolean;
   salePriceCents: string;
   saleStartsOn?: string;
@@ -62,6 +63,7 @@ const HEADER_ALIASES = new Map<string, string>([
   ["type", "Type"],
   ["published", "Published"],
   ["regular price", "Regular price"],
+  ["cost of goods", "Cost of goods"],
   ["sale price", "Sale price"],
   ["date sale price starts", "Date sale price starts"],
   ["date sale price ends", "Date sale price ends"],
@@ -107,6 +109,7 @@ const SUPPORTED_FIELDS = new Set([
   "Type",
   "Published",
   "Regular price",
+  "Cost of goods",
   "Sale price",
   "Date sale price starts",
   "Date sale price ends",
@@ -540,6 +543,8 @@ export function parseProductCsvImport(
     const name = get("Name").trim();
     const published = parsePublished(get("Published"));
     const regularPriceCents = parseMoney(get("Regular price"));
+    const costCell = get("Cost of goods").trim();
+    const costCents = costCell ? parseMoney(costCell) : undefined;
     const productType = parseType(get("Type"));
     if (!sku) {
       errors.push({
@@ -572,6 +577,13 @@ export function parseProductCsvImport(
         row: record.row,
         field: "Regular price",
         message: "Enter a non-negative price with at most two decimal places.",
+      });
+    }
+    if (costCell && costCents === undefined) {
+      errors.push({
+        row: record.row,
+        field: "Cost of goods",
+        message: "Enter a non-negative cost with at most two decimal places.",
       });
     }
     if (!productType) {
@@ -800,6 +812,7 @@ export function parseProductCsvImport(
         virtual: productType.virtual,
         currency: rowCurrency,
         regularPriceCents,
+        ...(costCents !== undefined ? { costCents } : null),
         salePriceEnabled: Boolean(saleCell),
         salePriceCents: salePrice === undefined ? "" : String(salePrice),
         ...(saleStartsOn ? { saleStartsOn } : null),

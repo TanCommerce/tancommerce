@@ -3,6 +3,7 @@ import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { hasCapturedOrderPayment } from "./order-payment-state.ts";
 import { issueDownloadGrants } from "./download-grants.ts";
+import { attachOrderCostSnapshot } from "./cogs.ts";
 import { recordPaidStockException } from "./payment-exception.ts";
 import { allocateStock } from "./checkout-settlement.ts";
 import {
@@ -254,11 +255,21 @@ export async function reconcileProviderCheckout(input: Input): Promise<"paid" | 
       orderNumber: checkoutId,
       amount: expected.amount.amount,
       currency: expected.amount.currency,
-      items: addBackorderedQuantities(
-        z
-          .object({ items: z.array(z.object({ variantId: z.string() }).passthrough()) })
-          .parse(row.doc.quote).items,
-        allocated?.backorderedQuantities ?? new Map(),
+      items: attachOrderCostSnapshot(
+        addBackorderedQuantities(
+          z
+            .object({
+              items: z.array(
+                z
+                  .object({ variantId: z.string(), quantity: z.int().positive().safe() })
+                  .passthrough(),
+              ),
+            })
+            .parse(row.doc.quote).items,
+          allocated?.backorderedQuantities ?? new Map(),
+        ),
+        state.orderCostSnapshot,
+        expected.amount.currency,
       ),
       ...(state.downloadSnapshot?.length ? { downloadSnapshot: state.downloadSnapshot } : null),
       pricingSnapshot: {

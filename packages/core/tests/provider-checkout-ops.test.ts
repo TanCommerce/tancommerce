@@ -95,6 +95,16 @@ async function bindMarketplaceAllocation(checkoutId: string, routing: "payment" 
 }
 
 it("starts and settles a provider payment using the server-selected account and verified price", async () => {
+  const product = await getAs(context, { collection: "product", id: "mug" });
+  if (!product) {
+    throw new Error("The fixture product is missing.");
+  }
+  await commitDocument(
+    "product",
+    "mug",
+    { ...product.doc, costCents: 450 },
+    { ctx: context, expectedRevision: z.int().positive().parse(product.doc._revision) },
+  );
   await setItem(owner, "sand", 1);
   const checkout = await confirmShopper(owner);
   const input = { checkoutId: checkout.id, customerEmail: "buyer@example.com" };
@@ -125,6 +135,7 @@ it("starts and settles a provider payment using the server-selected account and 
     amount: 2300,
     currency: "USD",
     paymentStatus: "paid",
+    items: [{ variantId: "sand", unitCostAmount: 450 }],
     providerPaymentIdentity: {
       provider: "fixture",
       account: "merchant",

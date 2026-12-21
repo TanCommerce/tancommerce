@@ -460,6 +460,8 @@ export function checkoutEvent(
 export function writeVariant(
   id: string,
   overrides: Partial<typeof variant> & {
+    costOverrideEnabled?: boolean;
+    costCents?: number;
     trackInventory?: boolean;
     backorders?: "inherit" | "no" | "notify" | "allow";
     stockStatus?: "in_stock" | "out_of_stock" | "on_backorder";

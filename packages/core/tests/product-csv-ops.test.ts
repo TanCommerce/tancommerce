@@ -42,6 +42,7 @@ it("exports representable simple products and reports skipped or omitted product
     image: "host-private-media-id",
     shippingClass: "parcel",
     soldIndividually: true,
+    costCents: 2500,
     published: true,
   });
   await commitDocument("product_variant", "csv-mug-variant", {
@@ -53,6 +54,8 @@ it("exports representable simple products and reports skipped or omitted product
     salePriceCents: "1999",
     saleStartsOn: "2026-12-01",
     saleEndsOn: "2026-12-31",
+    costOverrideEnabled: true,
+    costCents: 2650,
     inventory: 4,
     isActive: true,
     trackInventory: true,
@@ -98,6 +101,7 @@ it("exports representable simple products and reports skipped or omitted product
   expect(result.csv).toContain("Drinkware > Travel mugs");
   expect(result.csv).toContain("23.00");
   expect(result.csv).toContain("19.99");
+  expect(result.csv).toContain("26.50");
   expect(result.csv).not.toContain("host-private-media-id");
   expect(result.count).toBeGreaterThanOrEqual(1);
   expect(result.unsupported).toContainEqual(
@@ -128,8 +132,8 @@ it("requires staff content-read access for product CSV export", async () => {
 
 it("previews, imports, skips duplicate SKUs by default, and updates a matching simple product by SKU", async () => {
   const csv =
-    "ID,Type,SKU,Name,Published,Regular price,TanCommerce currency,Categories,Tags,Stock,In stock?,Backorders allowed?\n" +
-    "942,simple,IMPORT-1,Imported mug,1,24.50,USD,Cups,gift,5,1,notify\n";
+    "ID,Type,SKU,Name,Published,Regular price,Cost of goods,TanCommerce currency,Categories,Tags,Stock,In stock?,Backorders allowed?\n" +
+    "942,simple,IMPORT-1,Imported mug,1,24.50,5.25,USD,Cups,gift,5,1,notify\n";
   const preview = await op("tancommercePreviewProductsCsvImport", {
     token: staff,
     method: "POST",
@@ -161,11 +165,14 @@ it("previews, imports, skips duplicate SKUs by default, and updates a matching s
   expect(product?.doc).toMatchObject({
     productType: "simple",
     published: true,
+    costCents: 525,
     categories: [expect.any(String)],
   });
   expect(variant?.doc).toMatchObject({
     product: product?.id,
     priceCents: 2450,
+    costOverrideEnabled: false,
+    costCents: 0,
     currency: "USD",
     inventory: 5,
     trackInventory: true,
@@ -186,8 +193,8 @@ it("previews, imports, skips duplicate SKUs by default, and updates a matching s
   });
 
   const updateCsv =
-    "Type,SKU,Name,Published,Regular price,TanCommerce currency\n" +
-    "simple,IMPORT-1,Renamed mug,1,25.00,USD\n";
+    "Type,SKU,Name,Published,Regular price,Cost of goods,TanCommerce currency\n" +
+    "simple,IMPORT-1,Renamed mug,1,25.00,6.00,USD\n";
   const updated = await op("tancommerceImportProductsCsv", {
     token: staff,
     method: "POST",
@@ -205,6 +212,7 @@ it("previews, imports, skips duplicate SKUs by default, and updates a matching s
   ).items;
   expect(products.find((row) => row.id === product?.id)?.doc).toMatchObject({
     title: "Renamed mug",
+    costCents: 600,
   });
   expect(products.find((row) => row.id === product?.id)?.doc.categories).toEqual(
     product?.doc.categories,
@@ -212,6 +220,8 @@ it("previews, imports, skips duplicate SKUs by default, and updates a matching s
   expect(variants.find((row) => row.id === variant?.id)?.doc).toMatchObject({
     priceCents: 2500,
     sku: "IMPORT-1",
+    costOverrideEnabled: false,
+    costCents: 0,
   });
 });
 

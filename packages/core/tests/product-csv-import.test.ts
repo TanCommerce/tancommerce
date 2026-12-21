@@ -22,6 +22,23 @@ it("parses a supported simple product row and converts prices to integer minor u
   });
 });
 
+it("parses the optional WooCommerce cost-of-goods column into minor units", () => {
+  const parsed = parseProductCsvImport(
+    "Type,SKU,Name,Published,Regular price,Cost of goods,TanCommerce currency\n" +
+      "simple,MUG-COGS,Costed mug,1,24.50,8.75,USD",
+  );
+
+  expect(parsed.errors).toEqual([]);
+  expect(parsed.rows[0]?.costCents).toBe(875);
+  expect(parsed.rows[0]?.present).toContain("Cost of goods");
+  expect(
+    parseProductCsvImport(
+      "Type,SKU,Name,Published,Regular price,Cost of goods,TanCommerce currency\n" +
+        "simple,MUG-COGS,Costed mug,1,24.50,8.755,USD",
+    ).errors,
+  ).toContainEqual(expect.objectContaining({ field: "Cost of goods" }));
+});
+
 it("uses an explicit fallback currency for WooCommerce files without the TanCommerce column", () => {
   const parsed = parseProductCsvImport(
     `Type,SKU,Name,Published,Regular price\n"simple, virtual",REMOTE-1,"Video guide",-1,9.99`,

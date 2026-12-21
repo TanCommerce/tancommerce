@@ -52,6 +52,7 @@ it("uses the WooCommerce 11.3.2 product export columns and appends TanCommerce c
     "Commodity code (HS code)",
     "Country of origin",
     "Customs description",
+    "Cost of goods",
     "TanCommerce currency",
   ]);
   expect(productCsvHeaders("lbs")[19]).toBe("Weight (lbs)");
@@ -71,6 +72,7 @@ it("quotes text using CSV rules and formats one supported product row", () => {
         "Backorders allowed?": "0",
         "Sold individually?": "0",
         "Regular price": "23.00",
+        "Cost of goods": "8.50",
         "TanCommerce currency": "USD",
       },
     ],
@@ -79,6 +81,7 @@ it("quotes text using CSV rules and formats one supported product row", () => {
 
   expect(csv.split("\n")[0]).toContain("Weight (kg)");
   expect(csv).toContain('simple,MUG-01,,"Mug, ""North""",1');
+  expect(csv).toContain(",8.50,USD");
   expect(csv).toContain('"Stoneware\nBlue glaze"');
   expect(csv.endsWith("\n")).toBe(true);
 });

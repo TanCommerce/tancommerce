@@ -47,9 +47,11 @@ async function createOrder(token: string, orderNumber: string, backorderedQuanti
       providerPaymentIdentity: { account: `acct_private_${checkout.id}` },
       amount: quote.payableAmount,
       currency: quote.currency,
-      items: quote.items.map((item) =>
-        backorderedQuantity === undefined ? item : { ...item, backorderedQuantity },
-      ),
+      items: quote.items.map((item) => ({
+        ...item,
+        unitCostAmount: 999,
+        ...(backorderedQuantity === undefined ? null : { backorderedQuantity }),
+      })),
       status: "processing",
       paymentStatus: "paid",
       fulfillmentStatus: "ready",
@@ -128,6 +130,8 @@ it("lists only the current shopper's orders with stable, private cursor pages", 
   expect(JSON.stringify(first)).not.toContain("pi_private");
   expect(JSON.stringify(first)).not.toContain("provider_private");
   expect(JSON.stringify(first)).not.toContain("acct_private");
+  expect(JSON.stringify(first)).not.toContain("unitCostAmount");
+  expect(JSON.stringify(first)).not.toContain("999");
 
   const foreign = await op("tancommerceGetMyOrder", {
     token: owner,
