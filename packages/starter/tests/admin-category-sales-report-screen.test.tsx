@@ -50,9 +50,9 @@ it("shows category totals, parent rollup behavior, category filter links, and so
         timeZone: "UTC",
         dateBasis: "order_placement",
         ordersIncluded: 1,
-        ordersMissingSalesSnapshot: 0,
+        ordersMissingSalesSnapshot: 1,
         ordersMissingRefundAllocation: 0,
-        complete: true,
+        complete: false,
         totalsByCurrency: [{ currency: "USD", itemsSold: 1, netSales: 2000, orders: 1 }],
         items: [],
         comparisonItems: [],
@@ -122,6 +122,9 @@ it("shows category totals, parent rollup behavior, category filter links, and so
   ).toBeTruthy();
   expect(screen.getByText(/2025-12-20 through 2025-12-20/)).toBeTruthy();
   expect(screen.getByText("2 vs 1")).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toContain(
+    "Period comparison totals may be incomplete",
+  );
   expect(screen.getByRole("link", { name: "Ceramics" }).getAttribute("href")).toContain(
     "categoryId=category-ceramics",
   );

@@ -351,6 +351,21 @@ function CategorySalesReportScreen() {
                     with {periodComparison.startDate} through {periodComparison.endDate}. Totals
                     stay separate by currency. Category rows below show the selected period only.
                   </p>
+                  {!periodComparison.report.complete ? (
+                    <p role="alert">
+                      Period comparison totals may be incomplete.{" "}
+                      {periodComparison.report.ordersMissingSalesSnapshot} order
+                      {periodComparison.report.ordersMissingSalesSnapshot === 1
+                        ? " is"
+                        : "s are"}{" "}
+                      missing a complete saved product pricing breakdown, and{" "}
+                      {periodComparison.report.ordersMissingRefundAllocation} order
+                      {periodComparison.report.ordersMissingRefundAllocation === 1
+                        ? " has"
+                        : "s have"}{" "}
+                      refunds that cannot be allocated to categories safely.
+                    </p>
+                  ) : null}
                   {periodComparisonRows.length > 0 ? (
                     <AdminDataTable
                       caption="Whole-store period comparison by currency"
