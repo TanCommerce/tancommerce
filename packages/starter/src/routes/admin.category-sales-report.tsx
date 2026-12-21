@@ -21,16 +21,29 @@ const categoryComparisonIdsSchema = z
   .max(categoryComparisonLimit)
   .refine((ids) => new Set(ids).size === ids.length);
 
-function parseCategoryComparisonIds(value?: string) {
-  if (!value) {
+function parseCategoryComparisonIds(value?: string | ReadonlyArray<string>) {
+  if (value === undefined || value === "") {
     return [];
   }
-  try {
-    const result = categoryComparisonIdsSchema.safeParse(JSON.parse(value));
+  if (Array.isArray(value)) {
+    const result = categoryComparisonIdsSchema.safeParse(value);
     return result.success ? result.data : [];
-  } catch {
+  }
+  if (typeof value !== "string") {
     return [];
   }
+  if (value.trimStart().startsWith("[")) {
+    try {
+      const decoded: unknown = JSON.parse(value);
+      const result = categoryComparisonIdsSchema.safeParse(decoded);
+      return result.success ? result.data : [];
+    } catch {
+      return [];
+    }
+  }
+  // A single checkbox value is encoded as a scalar by the browser and router.
+  const single = categoryComparisonIdsSchema.safeParse([value]);
+  return single.success ? single.data : [];
 }
 
 const searchSchema = z
@@ -40,7 +53,14 @@ const searchSchema = z
     compareTo: z.enum(["previous_period", "previous_year"]).optional(),
     q: z.string().trim().max(100).optional(),
     categoryId: z.string().min(1).max(256).optional(),
-    compareIds: z.string().max(32_000).optional(),
+    compareIds: z
+      .union([
+        z.string().max(32_000),
+        z.array(z.string().trim().min(1).max(256)).min(1).max(categoryComparisonLimit),
+      ])
+      .optional(),
+    categorySearch: z.string().trim().min(1).max(100).optional(),
+    categoryPickerCursor: z.string().min(1).max(1024).optional(),
     cursor: z
       .string()
       .regex(/^(0|[1-9]\d{0,14})$/)
@@ -159,6 +179,9 @@ function CategorySalesReportScreen() {
       : [];
   const query = search.q?.trim() || undefined;
   const comparisonCategoryIds = parseCategoryComparisonIds(search.compareIds);
+  const categoryPicker = "categoryPicker" in result ? result.categoryPicker : null;
+  const categoryPickerUnavailable =
+    "categoryPickerUnavailable" in result && result.categoryPickerUnavailable;
   const periodComparisonCategoryIds =
     comparisonCategoryIds.length > 0
       ? comparisonCategoryIds
@@ -369,6 +392,105 @@ function CategorySalesReportScreen() {
               </a>
             </p>
           ) : null}
+          <section aria-labelledby="category-sales-comparison-picker-heading">
+            <h2 id="category-sales-comparison-picker-heading">Compare categories</h2>
+            <p>
+              Search the catalog and choose up to {categoryComparisonLimit} categories, including
+              categories with no sales in this date range.
+            </p>
+            <form method="get" action="/admin/category-sales-report">
+              <input type="hidden" name="startDate" value={report.startDate} />
+              <input type="hidden" name="endDate" value={report.endDate} />
+              {search.compareTo ? (
+                <input type="hidden" name="compareTo" value={search.compareTo} />
+              ) : null}
+              {query ? <input type="hidden" name="q" value={query} /> : null}
+              {search.categoryId ? (
+                <input type="hidden" name="categoryId" value={search.categoryId} />
+              ) : null}
+              {search.cursor ? <input type="hidden" name="cursor" value={search.cursor} /> : null}
+              {sortBy ? <input type="hidden" name="sortBy" value={sortBy} /> : null}
+              {search.direction ? (
+                <input type="hidden" name="direction" value={search.direction} />
+              ) : null}
+              <label htmlFor="category-sales-comparison-search">Category name</label>
+              <input
+                id="category-sales-comparison-search"
+                name="categorySearch"
+                type="search"
+                maxLength={100}
+                defaultValue={search.categorySearch ?? ""}
+              />
+              <button type="submit">Search categories</button>
+              {categoryPickerUnavailable ? (
+                <p role="alert">
+                  Category comparison options are unavailable. The current report remains available.
+                </p>
+              ) : null}
+              {categoryPicker ? (
+                <fieldset>
+                  <legend>Categories to compare</legend>
+                  {[
+                    ...categoryPicker.selected,
+                    ...categoryPicker.items.filter(
+                      ({ id }) => !categoryPicker.selected.some((selected) => selected.id === id),
+                    ),
+                  ].map(({ id, name }) => (
+                    <label key={id}>
+                      <input
+                        type="checkbox"
+                        name="compareIds"
+                        value={id}
+                        defaultChecked={comparisonCategoryIds.includes(id)}
+                        disabled={
+                          !comparisonCategoryIds.includes(id) &&
+                          comparisonCategoryIds.length >= categoryComparisonLimit
+                        }
+                      />
+                      {name}
+                    </label>
+                  ))}
+                  {categoryPicker.missingSelectedIds.map((id) => (
+                    <label key={id}>
+                      <input
+                        type="checkbox"
+                        name="compareIds"
+                        value={id}
+                        defaultChecked
+                        aria-label={`Unavailable category ${id}`}
+                      />
+                      Unavailable category ({id})
+                    </label>
+                  ))}
+                  {categoryPicker.items.length === 0 && search.categorySearch ? (
+                    <p role="status">No categories match this name.</p>
+                  ) : null}
+                  <button type="submit">Apply category comparison</button>
+                </fieldset>
+              ) : null}
+              {categoryPicker?.nextCursor ? (
+                <a
+                  href={`/admin/category-sales-report?${new URLSearchParams({
+                    startDate: report.startDate,
+                    endDate: report.endDate,
+                    categoryPickerCursor: categoryPicker.nextCursor,
+                    ...(search.categorySearch ? { categorySearch: search.categorySearch } : null),
+                    ...(search.compareTo ? { compareTo: search.compareTo } : null),
+                    ...(query ? { q: query } : null),
+                    ...(search.categoryId ? { categoryId: search.categoryId } : null),
+                    ...(search.cursor ? { cursor: search.cursor } : null),
+                    ...(search.sortBy ? { sortBy: search.sortBy } : null),
+                    ...(search.direction ? { direction: search.direction } : null),
+                    ...(comparisonCategoryIds.length
+                      ? { compareIds: JSON.stringify(comparisonCategoryIds) }
+                      : null),
+                  })}`}
+                >
+                  More matching categories
+                </a>
+              ) : null}
+            </form>
+          </section>
           {comparisonCategoryIds.length ? (
             <section aria-labelledby="category-sales-comparison-heading">
               <h2 id="category-sales-comparison-heading">Selected category comparison</h2>

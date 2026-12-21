@@ -183,6 +183,14 @@ function staffContext(): CmsOpContext {
   };
 }
 
+function staffEditContext(): CmsOpContext {
+  const context = staffContext();
+  return {
+    ...context,
+    access: accessContext({ session: context.session, mode: "edit" }),
+  };
+}
+
 it("registers staff order operations only when host authorization is configured", () => {
   const absent = operationNames(createCartOps("tancommerce", () => null, true));
   const configured = operationNames(
@@ -2428,6 +2436,100 @@ it("reports category sales with parent rollups and currency-separated totals", a
     nextCursor: "1",
   });
   expect(listAuthorizedOrders).toHaveBeenCalledTimes(4);
+});
+
+it("searches staff-readable categories for comparison, including categories with no sales", async () => {
+  await commitDocument(
+    "product_category",
+    "picker-category-home",
+    { name: "Home Decor", slug: "picker-home", published: false },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product_category",
+    "picker-category-ceramics",
+    { name: "Ceramics", slug: "picker-ceramics", published: false },
+    { ctx: context },
+  );
+  const listAuthorizedOrders = vi.fn(async () => ({ orderIds: [], nextCursor: null }));
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders,
+  }).find(({ name }) => name === "tancommerceSearchCategorySalesReportCategories");
+  if (!operation || operation.name !== "tancommerceSearchCategorySalesReportCategories") {
+    throw new Error("Category comparison picker operation was not registered");
+  }
+
+  const result = await operation.run(
+    { search: "HOME", selectedCategoryIds: ["picker-category-home", "picker-category-missing"] },
+    staffEditContext(),
+  );
+
+  expect(result).toEqual({
+    items: [{ id: "picker-category-home", name: "Home Decor" }],
+    selected: [{ id: "picker-category-home", name: "Home Decor" }],
+    missingSelectedIds: ["picker-category-missing"],
+    nextCursor: null,
+  });
+  expect(JSON.stringify(result)).not.toContain("picker-category-ceramics");
+  expect(listAuthorizedOrders).not.toHaveBeenCalled();
+});
+
+it("pages category comparison options and rejects unauthorized or duplicate selections", async () => {
+  for (let index = 0; index < 51; index += 1) {
+    await commitDocument(
+      "product_category",
+      `picker-page-${index.toString().padStart(2, "0")}`,
+      { name: `Picker Page ${index.toString().padStart(2, "0")}`, slug: `picker-page-${index}` },
+      { ctx: context },
+    );
+  }
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  }).find(({ name }) => name === "tancommerceSearchCategorySalesReportCategories");
+  if (!operation || operation.name !== "tancommerceSearchCategorySalesReportCategories") {
+    throw new Error("Category comparison picker operation was not registered");
+  }
+
+  const firstPage = await operation.run({ search: "Picker Page" }, staffEditContext());
+  const secondPage = await operation.run(
+    { search: "Picker Page", cursor: firstPage.nextCursor ?? undefined },
+    staffEditContext(),
+  );
+  expect(firstPage.items).toHaveLength(50);
+  expect(firstPage.nextCursor).toBeTruthy();
+  expect(firstPage.items).not.toContainEqual({ id: "picker-page-50", name: "Picker Page 50" });
+  expect(secondPage.items).toHaveLength(1);
+  expect(secondPage.items[0]).toEqual({ id: "picker-page-50", name: "Picker Page 50" });
+  expect(secondPage.nextCursor).toBeNull();
+  await expect(
+    operation.run(
+      { search: "Different search", cursor: firstPage.nextCursor ?? undefined },
+      staffEditContext(),
+    ),
+  ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  await expect(
+    operation.run(
+      { selectedCategoryIds: ["picker-page-00", "picker-page-00"] },
+      staffEditContext(),
+    ),
+  ).rejects.toThrow("Selected category IDs must be unique");
+  await expect(
+    operation.run(
+      { selectedCategoryIds: Array.from({ length: 21 }, (_, index) => `picker-page-${index}`) },
+      staffEditContext(),
+    ),
+  ).rejects.toThrow();
+  await expect(operation.run({}, { ...staffEditContext(), actor: "mcp" })).rejects.toMatchObject({
+    code: "FORBIDDEN",
+  });
+  await expect(
+    operation.run(
+      {},
+      { ...staffEditContext(), session: { ...staffEditContext().session, permissions: [] } },
+    ),
+  ).rejects.toMatchObject({ code: "FORBIDDEN" });
 });
 
 it("fails closed when a sold variant is missing from the current catalog", async () => {

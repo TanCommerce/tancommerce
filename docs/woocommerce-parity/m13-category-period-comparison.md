@@ -38,6 +38,6 @@ This is an incremental starter-screen slice. Core report contracts and host orde
 
 - This increment compares only whole-store totals by currency. Category period rows are covered in the separate [category row comparison evidence](m13-category-row-comparison.md).
 - The slice does not add WooCommerce's metric cards, percentage changes, time-series chart, interval selector, or chart-type selector.
-- CSV export, persistent column visibility, category picker, product-count links, and full pagination controls remain gaps in the broader category report.
+- CSV export, persistent column visibility, product-count links, and full pagination controls remain gaps in the broader category report. The category-name comparison picker is covered separately in [M13 category comparison picker evidence](m13-category-comparison-picker.md).
 - The comparison performs a second authorized report request. It has no separate capacity or latency target and does not establish production readiness.
 - A host integration and real published package have not been verified for this slice.

@@ -1,5 +1,5 @@
 import { CmsError, defineOp } from "@tanstack/cms-core";
-import { getStorage } from "@tanstack/cms-core/server";
+import { getAs, getStorage, listAs } from "@tanstack/cms-core/server";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import { z } from "zod";
 import type { OrderAdministrationConfig, OrderStatus } from "./types.ts";
@@ -129,6 +129,20 @@ const categorySalesReportInputSchema = z
     {
       message: "Category comparison IDs must be unique.",
       path: ["comparisonCategoryIds"],
+    },
+  );
+const categorySalesComparisonPickerInputSchema = z
+  .strictObject({
+    search: z.string().trim().min(1).max(100).optional(),
+    cursor: z.string().min(1).max(1024).optional(),
+    selectedCategoryIds: z.array(idSchema).max(20).optional(),
+  })
+  .refine(
+    ({ selectedCategoryIds }) =>
+      !selectedCategoryIds || new Set(selectedCategoryIds).size === selectedCategoryIds.length,
+    {
+      message: "Selected category IDs must be unique.",
+      path: ["selectedCategoryIds"],
     },
   );
 const couponSalesReportInputSchema = z
@@ -1354,6 +1368,69 @@ export function orderAdministrationOps(config: OrderAdministrationConfig) {
           sortBy,
           direction: data.direction ?? (["product", "sku"].includes(sortBy) ? "asc" : "desc"),
         });
+      },
+    }),
+    defineOp({
+      name: "tancommerceSearchCategorySalesReportCategories",
+      method: "GET",
+      access: "public",
+      description:
+        "Search staff-readable product categories for the category sales comparison picker.",
+      input: categorySalesComparisonPickerInputSchema,
+      async run(input, context) {
+        const staff = requireStaffOrderAccess(context);
+        const { assertCollectionAccess } = await import("@tanstack/cms-core/server");
+        assertCollectionAccess(staff.session, productCategoryCollection.name, "read");
+        const data = categorySalesComparisonPickerInputSchema.parse(input);
+        try {
+          const [page, selectedRows] = await Promise.all([
+            listAs(context.access, {
+              collection: productCategoryCollection.name,
+              ...(data.search ? { where: { name: { contains: data.search } } } : null),
+              sort: { field: "name", dir: "asc" },
+              limit: 50,
+              ...(data.cursor ? { cursor: data.cursor } : null),
+            }),
+            data.selectedCategoryIds?.length
+              ? Promise.all(
+                  data.selectedCategoryIds.map((id) =>
+                    getAs(context.access, {
+                      collection: productCategoryCollection.name,
+                      id,
+                      populate: false,
+                    }),
+                  ),
+                )
+              : Promise.resolve([]),
+          ]);
+          const categorySchema = z.object({ name: z.string().trim().min(1).max(500) });
+          const toOption = (row: { id: string; doc: unknown }) => {
+            const category = categorySchema.safeParse(row.doc);
+            if (!category.success) {
+              throw new Error("A product category is malformed.");
+            }
+            return { id: row.id, name: category.data.name };
+          };
+          const items = page.items.map(toOption);
+          const selected = selectedRows.flatMap((row) => (row ? [toOption(row)] : []));
+          const selectedIds = new Set(selected.map(({ id }) => id));
+          return {
+            items,
+            selected,
+            missingSelectedIds: (data.selectedCategoryIds ?? []).filter(
+              (id) => !selectedIds.has(id),
+            ),
+            nextCursor: page.nextCursor ?? null,
+          };
+        } catch (error) {
+          if (
+            error instanceof CmsError &&
+            (error.code === "BAD_REQUEST" || error.code === "FORBIDDEN")
+          ) {
+            throw error;
+          }
+          throw new CmsError("Category comparison options are unavailable.", "INTERNAL");
+        }
       },
     }),
   ] as const;

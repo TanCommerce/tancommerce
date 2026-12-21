@@ -35,6 +35,17 @@ const categorySalesReportSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 export type CategorySalesReport = z.infer<typeof categorySalesReportSchema>;
+const categorySalesPickerOptionSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+});
+const categorySalesPickerSchema = z.object({
+  items: z.array(categorySalesPickerOptionSchema),
+  selected: z.array(categorySalesPickerOptionSchema),
+  missingSelectedIds: z.array(z.string().min(1)),
+  nextCursor: z.string().nullable(),
+});
+export type CategorySalesPicker = z.infer<typeof categorySalesPickerSchema>;
 
 type SortBy = "category" | "products" | "itemsSold" | "netSales" | "orders";
 type Direction = "asc" | "desc";
@@ -53,9 +64,20 @@ type CategorySalesReportRequester = (
   request: Request,
   input: CategorySalesReportRequestInput,
 ) => Promise<Response>;
+type CategorySalesPickerRequestInput = {
+  search?: string;
+  cursor?: string;
+  selectedCategoryIds?: ReadonlyArray<string>;
+};
+type CategorySalesPickerRequester = (
+  request: Request,
+  input: CategorySalesPickerRequestInput,
+) => Promise<Response>;
 
 const requestCategorySalesReport: CategorySalesReportRequester = (request, input) =>
   cmsCheckoutRequest(request, "tancommerceGetCategorySalesReport", input);
+const requestCategorySalesPicker: CategorySalesPickerRequester = (request, input) =>
+  cmsCheckoutRequest(request, "tancommerceSearchCategorySalesReportCategories", input);
 
 export async function loadCategorySalesReport(
   request: Request,
@@ -66,17 +88,32 @@ export async function loadCategorySalesReport(
     q?: string;
     categoryId?: string;
     selectedCategoryIds?: ReadonlyArray<string>;
+    categorySearch?: string;
+    categoryPickerCursor?: string;
     cursor?: string;
     sortBy: SortBy;
     direction?: Direction;
   },
   reportRequester: CategorySalesReportRequester = requestCategorySalesReport,
+  categoryPickerRequester: CategorySalesPickerRequester = requestCategorySalesPicker,
 ) {
   if (!input.startDate && !input.endDate) {
-    return { report: null, reportUnavailable: false, periodComparison: null };
+    return {
+      report: null,
+      reportUnavailable: false,
+      categoryPicker: null,
+      categoryPickerUnavailable: false,
+      periodComparison: null,
+    };
   }
   if (!input.startDate || !input.endDate) {
-    return { report: null, reportUnavailable: true, periodComparison: null };
+    return {
+      report: null,
+      reportUnavailable: true,
+      categoryPicker: null,
+      categoryPickerUnavailable: false,
+      periodComparison: null,
+    };
   }
 
   const makeRequest = async (
@@ -123,12 +160,39 @@ export async function loadCategorySalesReport(
     }
   };
 
-  const current = await makeRequest(
+  const currentPromise = makeRequest(
     { startDate: input.startDate, endDate: input.endDate },
     { includeCurrentFilters: true },
   );
+  const categoryPickerRequested = Boolean(
+    input.categorySearch || input.selectedCategoryIds?.length,
+  );
+  const categoryPickerPromise = categoryPickerRequested
+    ? (async () => {
+        try {
+          const response = await categoryPickerRequester(request, {
+            ...(input.categorySearch ? { search: input.categorySearch } : null),
+            ...(input.categoryPickerCursor ? { cursor: input.categoryPickerCursor } : null),
+            ...(input.selectedCategoryIds?.length
+              ? { selectedCategoryIds: [...input.selectedCategoryIds] }
+              : null),
+          });
+          if (!response.ok) {
+            return { categoryPicker: null, categoryPickerUnavailable: true };
+          }
+          const body: unknown = await response.json();
+          const parsed = z.object({ result: categorySalesPickerSchema }).safeParse(body);
+          return parsed.success
+            ? { categoryPicker: parsed.data.result, categoryPickerUnavailable: false }
+            : { categoryPicker: null, categoryPickerUnavailable: true };
+        } catch {
+          return { categoryPicker: null, categoryPickerUnavailable: true };
+        }
+      })()
+    : Promise.resolve({ categoryPicker: null, categoryPickerUnavailable: false });
+  const [current, categoryPicker] = await Promise.all([currentPromise, categoryPickerPromise]);
   if (!input.compareTo) {
-    return { ...current, periodComparison: null };
+    return { ...current, ...categoryPicker, periodComparison: null };
   }
   const previousRange = getCategorySalesComparisonDateRange(
     { startDate: input.startDate, endDate: input.endDate },
@@ -137,6 +201,7 @@ export async function loadCategorySalesReport(
   if (!previousRange) {
     return {
       ...current,
+      ...categoryPicker,
       periodComparison: {
         compareTo: input.compareTo,
         startDate: "",
@@ -162,6 +227,7 @@ export async function loadCategorySalesReport(
   const previous = await makeRequest(previousRange, { comparisonCategoryIds });
   return {
     ...current,
+    ...categoryPicker,
     periodComparison: {
       compareTo: input.compareTo,
       ...previousRange,

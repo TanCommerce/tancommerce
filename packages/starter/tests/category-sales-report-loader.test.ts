@@ -109,6 +109,7 @@ describe("loadCategorySalesReport", () => {
         sortBy: "itemsSold",
       },
       reportRequester,
+      async () => new Response(null, { status: 503 }),
     );
 
     expect(reportRequester).toHaveBeenNthCalledWith(
@@ -120,6 +121,80 @@ describe("loadCategorySalesReport", () => {
         comparisonCategoryIds: ["category-home"],
       }),
     );
+  });
+
+  it("loads category-name matches and selected zero-sale categories independently of report rows", async () => {
+    const currentReport = report([]);
+    const reportRequester = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ result: currentReport }), {
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    const categoryPickerRequester = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          result: {
+            items: [{ id: "category-outdoor", name: "Outdoor" }],
+            selected: [{ id: "category-empty", name: "No Sales" }],
+            missingSelectedIds: [],
+            nextCursor: "50",
+          },
+        }),
+        { headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    const result = await loadCategorySalesReport(
+      new Request("https://store.example.test/admin/category-sales-report"),
+      {
+        startDate: "2026-12-20",
+        endDate: "2026-12-20",
+        categorySearch: "out",
+        categoryPickerCursor: "50",
+        selectedCategoryIds: ["category-empty"],
+        sortBy: "itemsSold",
+      },
+      reportRequester,
+      categoryPickerRequester,
+    );
+
+    expect(categoryPickerRequester).toHaveBeenCalledWith(expect.any(Request), {
+      search: "out",
+      cursor: "50",
+      selectedCategoryIds: ["category-empty"],
+    });
+    expect(result.categoryPicker).toEqual({
+      items: [{ id: "category-outdoor", name: "Outdoor" }],
+      selected: [{ id: "category-empty", name: "No Sales" }],
+      missingSelectedIds: [],
+      nextCursor: "50",
+    });
+    expect(result.categoryPickerUnavailable).toBe(false);
+  });
+
+  it("keeps the sales report available when category picker lookup fails", async () => {
+    const currentReport = report([]);
+    const reportRequester = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ result: currentReport }), {
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    const result = await loadCategorySalesReport(
+      new Request("https://store.example.test/admin/category-sales-report"),
+      {
+        startDate: "2026-12-20",
+        endDate: "2026-12-20",
+        categorySearch: "out",
+        sortBy: "itemsSold",
+      },
+      reportRequester,
+      async () => new Response(null, { status: 503 }),
+    );
+
+    expect(result.report).toEqual(currentReport);
+    expect(result.categoryPicker).toBeNull();
+    expect(result.categoryPickerUnavailable).toBe(true);
   });
 
   it("compares a filtered category even when the current period has no row for it", async () => {
