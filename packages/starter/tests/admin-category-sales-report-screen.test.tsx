@@ -100,8 +100,17 @@ it("shows category totals, parent rollup behavior, category filter links, and so
           netSales: 4500,
           orders: 1,
         },
+        {
+          categoryId: "category-home",
+          categoryName: "Home",
+          currency: "USD",
+          products: 2,
+          itemsSold: 2,
+          netSales: 4500,
+          orders: 1,
+        },
       ],
-      totalItems: 1,
+      totalItems: 2,
       comparisonItems: [
         {
           categoryId: "category-home",
@@ -164,6 +173,29 @@ it("shows category totals, parent rollup behavior, category filter links, and so
   expect(screen.getByRole("link", { name: "Ceramics" }).getAttribute("href")).toContain(
     "categoryId=category-ceramics",
   );
+  const productCountLink = screen.getByRole("link", {
+    name: "View category sales for Ceramics (1 product)",
+  });
+  const productCountUrl = new URL(
+    productCountLink.getAttribute("href") ?? "",
+    "https://store.example.test",
+  );
+  expect(productCountUrl.pathname).toBe("/admin/category-sales-report");
+  expect(productCountUrl.searchParams.get("categoryId")).toBe("category-ceramics");
+  expect(productCountUrl.searchParams.get("startDate")).toBe("2026-12-20");
+  expect(productCountUrl.searchParams.get("endDate")).toBe("2026-12-20");
+  expect(productCountUrl.searchParams.get("q")).toBe("Ceramics");
+  expect(productCountUrl.searchParams.get("compareTo")).toBe("previous_year");
+  expect(JSON.parse(productCountUrl.searchParams.get("compareIds") ?? "[]")).toEqual([
+    "category-home",
+  ]);
+  expect(productCountUrl.searchParams.get("sortBy")).toBe("netSales");
+  expect(productCountUrl.searchParams.get("direction")).toBe("desc");
+  expect(productCountUrl.searchParams.get("pageSize")).toBe("25");
+  const pluralProductCountLink = screen.getByRole("link", {
+    name: "View category sales for Home (2 products)",
+  });
+  expect(pluralProductCountLink.getAttribute("href")).toContain("categoryId=category-home");
   expect(screen.getByRole("link", { name: "Sort by Products" }).getAttribute("href")).toContain(
     "sortBy=products",
   );
