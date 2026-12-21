@@ -66,6 +66,32 @@ export const starterOrderAdministration = {
   },
 } satisfies StarterOrderAdministration;
 
+export const starterPaymentExceptions = {
+  async listAuthorizedOrders({ session, request, cursor, limit }) {
+    if (
+      !canReadOrders(session) ||
+      session.agent ||
+      session.scope?.apiKeyId ||
+      (session.scope?.collections && !session.scope.collections.includes("order"))
+    ) {
+      return { orderIds: [], nextCursor: null };
+    }
+    return starterOrderAdministration.listAuthorizedOrders({ session, request, cursor, limit });
+  },
+  async authorize({ session, request, transaction, orderId, action }) {
+    if (
+      !canReadOrders(session) ||
+      session.agent ||
+      session.scope?.apiKeyId ||
+      (session.scope?.collections && !session.scope.collections.includes("order")) ||
+      (action === "acknowledge" && !hasPermission(session, "content.publish"))
+    ) {
+      return false;
+    }
+    return starterOrderAdministration.authorize({ session, request, transaction, orderId });
+  },
+} satisfies NonNullable<TanCommerceOptions["paymentException"]>;
+
 export const starterOrderRefunds = {
   async authorize({ session, request, transaction, orderId }) {
     if (

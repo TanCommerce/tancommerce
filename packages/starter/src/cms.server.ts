@@ -1,7 +1,11 @@
 import { createMockAuthConfig } from "@tanstack/cms-core";
 import { closeStore } from "@tanstack/cms-core/server";
 import { authorizeStarterOfflinePayments, createStorefrontCms } from "./checkout-server.ts";
-import { starterOrderAdministration, starterOrderRefunds } from "./order-administration.server.ts";
+import {
+  starterOrderAdministration,
+  starterOrderRefunds,
+  starterPaymentExceptions,
+} from "./order-administration.server.ts";
 
 const dev = import.meta.env?.DEV ?? false;
 
@@ -14,6 +18,7 @@ export const cms = createStorefrontCms({
   offlinePayments: { authorize: authorizeStarterOfflinePayments },
   orderAdministration: starterOrderAdministration,
   orderRefunds: starterOrderRefunds,
+  paymentException: starterPaymentExceptions,
 });
 
 // Nitro and Start can bundle separate CMS copies. Close the instance used by
