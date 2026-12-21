@@ -63,12 +63,18 @@ const orderDetail = orderSummary.extend({
     .enum(["manual_offline", "stripe", "marketplace", "unsupported"])
     .default("unsupported"),
   customerEmail: z.email().optional(),
+  costTotal: z.int().nonnegative().nullable().default(null),
+  refundedCostTotal: z.int().nonnegative().nullable().default(null),
   items: z.array(
     z.object({
       variantId: z.string(),
       quantity: z.int().positive(),
       backorderedQuantity: z.int().positive().optional(),
       unitAmount: z.int().nonnegative(),
+      unitCostAmount: z.int().nonnegative().nullable().optional(),
+      refundedQuantity: z.int().nonnegative().default(0),
+      costAmount: z.int().nonnegative().nullable().default(null),
+      refundedCostAmount: z.int().nonnegative().nullable().default(null),
     }),
   ),
   refundComponents: z
@@ -1061,6 +1067,25 @@ function AdminOrders() {
                 Total{" "}
                 {formatMoney({ amount: result.detail.amount, currency: result.detail.currency })}
               </p>
+              <p>
+                Cost of goods after recorded item refunds{" "}
+                {typeof result.detail.costTotal !== "number"
+                  ? "Not recorded or incomplete"
+                  : formatMoney({
+                      amount: result.detail.costTotal,
+                      currency: result.detail.currency,
+                    })}
+              </p>
+              {typeof result.detail.refundedCostTotal === "number" &&
+                result.detail.refundedCostTotal > 0 && (
+                  <p>
+                    Refunded item cost{" "}
+                    {formatMoney({
+                      amount: result.detail.refundedCostTotal,
+                      currency: result.detail.currency,
+                    })}
+                  </p>
+                )}
               {result.detail.refundedAmount > 0 && (
                 <p>
                   Confirmed refunds{" "}
@@ -1077,6 +1102,13 @@ function AdminOrders() {
                     {formatMoney({ amount: item.unitAmount, currency: result.detail.currency })}
                     {item.backorderedQuantity
                       ? ` · ${item.backorderedQuantity} on backorder`
+                      : null}
+                    {typeof item.costAmount !== "number"
+                      ? " · Cost not recorded"
+                      : ` · Cost ${formatMoney({ amount: item.costAmount, currency: result.detail.currency })}`}
+                    {item.refundedQuantity > 0 ? ` · ${item.refundedQuantity} refunded` : null}
+                    {typeof item.refundedCostAmount === "number" && item.refundedCostAmount > 0
+                      ? ` · Refunded cost ${formatMoney({ amount: item.refundedCostAmount, currency: result.detail.currency })}`
                       : null}
                   </li>
                 ))}

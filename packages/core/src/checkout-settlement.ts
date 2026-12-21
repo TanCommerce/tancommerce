@@ -20,6 +20,7 @@ import {
 import type { StripeCheckoutNotice } from "./stripe-webhook.ts";
 import { assertStripeIdentity } from "./payment-provider/stripe-identity.ts";
 import { issueDownloadGrants } from "./download-grants.ts";
+import { attachOrderCostSnapshot } from "./cogs.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
 import { readStripeMarketplaceRouting } from "./marketplace-onboarding.ts";
 import { recordPaidStockException, resolvePaidStockException } from "./payment-exception.ts";
@@ -220,13 +221,21 @@ export async function settleStripeCheckout(
           stripePaymentIntentId: evidence.intentId,
           amount,
           currency: quote.currency,
-          items: addBackorderedQuantities(
-            z
-              .object({
-                items: z.array(z.object({ variantId: z.string() }).passthrough()),
-              })
-              .parse(attempt.doc.quote).items,
-            allocated?.backorderedQuantities ?? new Map(),
+          items: attachOrderCostSnapshot(
+            addBackorderedQuantities(
+              z
+                .object({
+                  items: z.array(
+                    z
+                      .object({ variantId: z.string(), quantity: z.int().positive().safe() })
+                      .passthrough(),
+                  ),
+                })
+                .parse(attempt.doc.quote).items,
+              allocated?.backorderedQuantities ?? new Map(),
+            ),
+            reservation.orderCostSnapshot,
+            quote.currency,
           ),
           ...(reservation.downloadSnapshot?.length
             ? { downloadSnapshot: reservation.downloadSnapshot }

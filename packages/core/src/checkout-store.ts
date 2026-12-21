@@ -20,6 +20,11 @@ import { loadStoreStockHoldSettings } from "./stock-hold-settings.ts";
 import { canRepresentStockHoldExpiry } from "./stock-hold-schema.ts";
 import { checkoutDownloadSnapshotSchema } from "./download-settings.ts";
 import { issueDownloadGrants } from "./download-grants.ts";
+import {
+  attachOrderCostSnapshot,
+  buildOrderCostSnapshot,
+  orderCostSnapshotSchema,
+} from "./cogs.ts";
 
 const context = systemContext("reserve stock for a verified TanCommerce shopper");
 const minute = 60_000;
@@ -74,6 +79,10 @@ const reservationSchema = z.object({
     (value) =>
       value === undefined || value === null || emptyJsonObject(value) ? undefined : value,
     z.array(checkoutDownloadSnapshotSchema).max(100).optional(),
+  ),
+  orderCostSnapshot: z.preprocess(
+    (value) => (emptyJsonObject(value) ? undefined : value),
+    orderCostSnapshotSchema.optional(),
   ),
   quote: z.object({
     version: z.hash("sha256"),
@@ -376,7 +385,7 @@ export async function confirmCheckout(
     const productIds = variants.flatMap(({ doc }) =>
       typeof doc.product === "string" ? [doc.product] : [],
     );
-    await tx.getDocuments(productCollection.name, productIds);
+    const products = await tx.getDocuments(productCollection.name, productIds);
     const extensions = [...(pricing.validationExtensions ?? [])].sort((a, b) =>
       a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
     );
@@ -386,6 +395,14 @@ export async function confirmCheckout(
     await pricing.marketplace?.lockForCheckout(tx);
     const { quote, inventory, backorders, marketplaceAllocation, downloadSnapshot } =
       await priceCheckoutCart(name, owner, cart, { ...pricing, transaction: tx });
+    const orderCostSnapshot = marketplaceAllocation
+      ? undefined
+      : buildOrderCostSnapshot({
+          currency: quote.currency,
+          items: quote.items,
+          variants,
+          products,
+        });
     if (quote.version !== quoteVersion) {
       throw new CmsError("Your cart or its prices changed. Review the current quote.", "CONFLICT", {
         reason: "QUOTE_CHANGED",
@@ -493,6 +510,7 @@ export async function confirmCheckout(
       variantIds,
       quote,
       stockReservations,
+      ...(orderCostSnapshot ? { orderCostSnapshot } : null),
       ...(downloadSnapshot.length > 0 ? { downloadSnapshot } : null),
       ...(noPaymentRequired
         ? {
@@ -570,9 +588,13 @@ export async function confirmCheckout(
           orderNumber: id,
           amount: 0,
           currency: quote.currency,
-          items: addBackorderedQuantities(
-            quote.items,
-            new Map(stockReservations.map((item) => [item.variantId, item.backorderedQuantity])),
+          items: attachOrderCostSnapshot(
+            addBackorderedQuantities(
+              quote.items,
+              new Map(stockReservations.map((item) => [item.variantId, item.backorderedQuantity])),
+            ),
+            orderCostSnapshot,
+            quote.currency,
           ),
           ...(downloadSnapshot.length > 0 ? { downloadSnapshot } : null),
           pricingSnapshot: {

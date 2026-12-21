@@ -7,6 +7,7 @@ import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
 import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
 import { readOrderRefundComponentOptions } from "./order-refund-components.ts";
+import { summarizeOrderCosts } from "./cogs.ts";
 
 const revisionSchema = z.int().positive().safe();
 const orderAdministrationContext = systemContext("complete an authorized single-store order");
@@ -60,6 +61,7 @@ const orderLineSchema = z
     quantity: z.int().positive().safe(),
     backorderedQuantity: z.int().positive().safe().optional(),
     unitAmount: z.int().nonnegative().safe(),
+    unitCostAmount: z.int().nonnegative().safe().nullable().optional(),
   })
   .refine(
     (item) => item.backorderedQuantity === undefined || item.backorderedQuantity <= item.quantity,
@@ -80,7 +82,15 @@ export type StoreOrderSummary = {
 export type StoreOrderDetail = StoreOrderSummary & {
   refundMethod: z.infer<typeof refundMethodSchema>;
   customerEmail?: string;
-  items: Array<z.infer<typeof orderLineSchema>>;
+  costTotal: number | null;
+  refundedCostTotal: number | null;
+  items: Array<
+    z.infer<typeof orderLineSchema> & {
+      refundedQuantity: number;
+      costAmount: number | null;
+      refundedCostAmount: number | null;
+    }
+  >;
   refundComponents?: {
     required: boolean;
     items: Array<{
@@ -165,11 +175,24 @@ function readOrderFields(
       refundedAmount: z.int().nonnegative().safe().default(0),
       currency: z.string().regex(/^[A-Z]{3}$/),
       items: z.array(orderLineSchema).max(500),
+      refundLedger: z.unknown().optional(),
     })
     .safeParse(value);
   if (!parsed.success) {
     throw new CmsError("Order data is unavailable.", "CONFLICT");
   }
+  let costSummary: ReturnType<typeof summarizeOrderCosts> | undefined;
+  try {
+    costSummary = summarizeOrderCosts({
+      orderId,
+      items: parsed.data.items,
+      refundLedger: parsed.data.refundLedger,
+    });
+  } catch {
+    // Cost reporting is optional for legacy and corrupted historical records.
+    costSummary = undefined;
+  }
+  const costsByVariant = new Map(costSummary?.items.map((item) => [item.variantId, item]));
   return {
     orderId,
     orderNumber: parsed.data.orderNumber,
@@ -181,6 +204,8 @@ function readOrderFields(
     currency: parsed.data.currency,
     itemCount: parsed.data.items.length,
     refundMethod,
+    costTotal: costSummary?.costTotal ?? null,
+    refundedCostTotal: costSummary?.refundedCostTotal ?? null,
     ...(parsed.data.customerEmail ? { customerEmail: parsed.data.customerEmail } : null),
     ...(refundComponents ? { refundComponents } : null),
     items: parsed.data.items.map((item) => ({
@@ -190,6 +215,10 @@ function readOrderFields(
         ? { backorderedQuantity: item.backorderedQuantity }
         : null),
       unitAmount: item.unitAmount,
+      ...(item.unitCostAmount !== undefined ? { unitCostAmount: item.unitCostAmount } : null),
+      refundedQuantity: costsByVariant.get(item.variantId)?.refundedQuantity ?? 0,
+      costAmount: costsByVariant.get(item.variantId)?.costAmount ?? null,
+      refundedCostAmount: costsByVariant.get(item.variantId)?.refundedCostAmount ?? null,
     })),
   };
 }

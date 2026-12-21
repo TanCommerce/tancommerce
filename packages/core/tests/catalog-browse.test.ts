@@ -16,7 +16,11 @@ import {
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
 import { browseCatalog, readCatalogProduct } from "../src/catalog.ts";
-import { productCollection, reviewCollection } from "../src/collections/index.ts";
+import {
+  productCollection,
+  productVariantCollection,
+  reviewCollection,
+} from "../src/collections/index.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 
 let dataDir: string | undefined;
@@ -140,14 +144,36 @@ it("uses private CMS menu order for default catalog sorting and validates staff 
     collection: "product",
     populate: false,
   });
+  const publicVariants = await listAs(publicContext(), {
+    collection: "product_variant",
+    populate: false,
+  });
   expect(publicProducts.items.every(({ doc }) => !("menuOrder" in doc))).toBe(true);
+  expect(publicProducts.items.every(({ doc }) => !("costCents" in doc))).toBe(true);
+  expect(publicVariants.items.every(({ doc }) => !("costCents" in doc))).toBe(true);
+  expect(publicVariants.items.every(({ doc }) => !("costOverrideEnabled" in doc))).toBe(true);
   expect((await browseCatalog({ page: 1, pageSize: 10 })).items[0]).not.toHaveProperty("menuOrder");
+  expect((await browseCatalog({ page: 1, pageSize: 10 })).items[0]).not.toHaveProperty("costCents");
 
   const field = productCollection.fields.find((entry) => entry.name === "menuOrder");
   expect(field).toMatchObject({
     defaultValue: 0,
     access: { read: expect.anything() },
   });
+  expect(productCollection.fields.find((entry) => entry.name === "costCents")).toMatchObject({
+    defaultValue: 0,
+    access: { read: ["admin", "editor"] },
+  });
+  expect(productVariantCollection.fields.find((entry) => entry.name === "costCents")).toMatchObject(
+    {
+      defaultValue: 0,
+      showWhen: { field: "costOverrideEnabled", equals: true },
+      access: { read: ["admin", "editor"] },
+    },
+  );
+  expect(
+    productVariantCollection.fields.find((entry) => entry.name === "costOverrideEnabled"),
+  ).toMatchObject({ defaultValue: false, access: { read: ["admin", "editor"] } });
   const staff = accessContext({
     mode: "edit",
     session: {
@@ -170,6 +196,14 @@ it("uses private CMS menu order for default catalog sorting and validates staff 
       collection: "product",
       id: "first",
       doc: { menuOrder: 1.5 },
+      publish: true,
+    }),
+  ).rejects.toThrow("Invalid product document");
+  await expect(
+    saveAs(staff, {
+      collection: "product",
+      id: "first",
+      doc: { costCents: 1.5 },
       publish: true,
     }),
   ).rejects.toThrow("Invalid product document");

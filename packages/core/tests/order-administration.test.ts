@@ -25,6 +25,7 @@ type OrderOverrides = Partial<{
     quantity: number;
     backorderedQuantity?: number;
     unitAmount: number;
+    unitCostAmount?: number | null;
   }>;
   status:
     | "pending"
@@ -1737,12 +1738,78 @@ it("reads an order detail only after rechecking host authorization in its storag
     currency: "USD",
     itemCount: 1,
     refundMethod: "unsupported",
-    items: [{ variantId: "mug-blue", quantity: 2, backorderedQuantity: 1, unitAmount: 2300 }],
+    costTotal: null,
+    refundedCostTotal: null,
+    items: [
+      {
+        variantId: "mug-blue",
+        quantity: 2,
+        backorderedQuantity: 1,
+        unitAmount: 2300,
+        refundedQuantity: 0,
+        costAmount: null,
+        refundedCostAmount: null,
+      },
+    ],
   });
   expect(JSON.stringify(result)).not.toContain("pi_private");
   expect(JSON.stringify(result)).not.toContain("provider_private");
   expect(JSON.stringify(result)).not.toContain("acct_private");
   expect(authorize).toHaveBeenCalledOnce();
+});
+
+it("shows staff the saved order cost after a confirmed item refund", async () => {
+  await order("order-cogs", {
+    items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300, unitCostAmount: 500 }],
+    refundedAmount: 900,
+    refundLedger: {
+      orderId: "order-cogs",
+      entries: [
+        {
+          requestId: "00000000-0000-4000-8000-000000000021",
+          digest: "a".repeat(64),
+          actor: "staff-1",
+          amount: 900,
+          currency: "USD",
+          method: "manual",
+          components: {
+            items: [
+              {
+                variantId: "mug-blue",
+                quantity: 1,
+                amount: 900,
+                taxAmount: 0,
+                taxes: [],
+              },
+            ],
+            fees: [],
+          },
+          externalReference: "refund-cogs-21",
+          status: "recorded",
+          createdAt: 1,
+        },
+      ],
+    },
+  });
+  const [, getOrder] = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  });
+
+  const result = await getOrder.run({ orderId: "order-cogs" }, staffContext());
+
+  expect(result).toMatchObject({
+    costTotal: 500,
+    refundedCostTotal: 500,
+    items: [
+      {
+        unitCostAmount: 500,
+        refundedQuantity: 1,
+        costAmount: 500,
+        refundedCostAmount: 500,
+      },
+    ],
+  });
 });
 
 it("rejects non-staff sessions and hides foreign order existence", async () => {

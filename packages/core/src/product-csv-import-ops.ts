@@ -375,6 +375,9 @@ function mergeExistingProduct(
   if (present.has("Position") && row.menuOrder !== undefined) {
     doc.menuOrder = row.menuOrder;
   }
+  if (present.has("Cost of goods")) {
+    doc.costCents = row.costCents ?? 0;
+  }
   if (present.has("Sold individually?") && row.soldIndividually !== undefined) {
     doc.soldIndividually = row.soldIndividually;
   }
@@ -412,6 +415,10 @@ function mergeExistingVariant(
   const present = new Set(row.present);
   if (present.has("Type")) {
     doc.virtual = row.virtual;
+  }
+  if (present.has("Cost of goods")) {
+    doc.costOverrideEnabled = false;
+    doc.costCents = 0;
   }
   doc.priceCents = row.regularPriceCents;
   doc.currency = row.currency;
@@ -475,6 +482,7 @@ function newProduct(
     ...(classId ? { shippingClass: classId } : null),
     weight: row.weight ?? "",
     menuOrder: row.menuOrder ?? 0,
+    costCents: row.costCents ?? 0,
   };
 }
 
@@ -487,6 +495,8 @@ function newVariant(row: ProductCsvImportRow, productId: string): ProductDocumen
     downloadLimit: 0,
     downloadExpiryDays: 0,
     priceCents: row.regularPriceCents,
+    costOverrideEnabled: false,
+    costCents: 0,
     salePriceEnabled: row.salePriceEnabled,
     salePriceCents: row.salePriceCents,
     ...(row.saleStartsOn ? { saleStartsOn: row.saleStartsOn } : null),

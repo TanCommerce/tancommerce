@@ -296,6 +296,14 @@ it("creates one unpaid bank-transfer order from the confirmed server quote", asy
 
 it("creates an offline order with an explicit managed-stock backorder quantity", async () => {
   offlineStaffAuthorization.mockResolvedValue(true);
+  const product = await getAs(systemContext("set an offline checkout product cost"), {
+    collection: "product",
+    id: "offline-product",
+  });
+  if (!product) {
+    throw new Error("The offline fixture product is missing.");
+  }
+  await commitDocument("product", "offline-product", { ...product.doc, costCents: 600 });
   await saveSettings("bank_transfer", {
     enabled: true,
     title: "Bank transfer",
@@ -322,7 +330,16 @@ it("creates an offline order with an explicit managed-stock backorder quantity",
       id: checkout.id,
     }),
   ).toMatchObject({
-    doc: { items: [{ variantId: "offline-variant", quantity: 2, backorderedQuantity: 2 }] },
+    doc: {
+      items: [
+        {
+          variantId: "offline-variant",
+          quantity: 2,
+          backorderedQuantity: 2,
+          unitCostAmount: 600,
+        },
+      ],
+    },
   });
   expect(
     (

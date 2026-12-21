@@ -58,6 +58,15 @@ function validateQuantity(value: unknown) {
   }
 }
 
+function validateProductCost(value: unknown, optional = false) {
+  if (optional && (value === undefined || value === null || value === "")) {
+    return;
+  }
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    return "Enter a non-negative whole-number product cost in minor units.";
+  }
+}
+
 type SalePriceDocument = {
   priceCents?: unknown;
   salePriceEnabled?: unknown;
@@ -191,6 +200,18 @@ export const productCollection = defineCollection({
     { name: "slug", label: "Slug", type: "slug", from: "title" },
     { name: "description", label: "Description", type: "textarea" },
     { name: "image", label: "Product image", type: "image" },
+    {
+      name: "costCents",
+      label: "Default cost of goods (minor units)",
+      description:
+        "Staff-only default cost in each variant's price currency. Variants inherit this value unless they have an override.",
+      type: "number",
+      defaultValue: 0,
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        return validateProductCost(value);
+      },
+    },
     {
       name: "reviewsEnabled",
       label: "Enable reviews",
@@ -617,6 +638,27 @@ export const productVariantCollection = defineCollection({
         ) {
           return "Sale price must be lower than the regular price.";
         }
+      },
+    },
+    {
+      name: "costOverrideEnabled",
+      label: "Use a variation cost override",
+      description: "When off, this variation inherits the product's default cost.",
+      type: "boolean",
+      defaultValue: false,
+      access: staffOnlyFieldAccess,
+    },
+    {
+      name: "costCents",
+      label: "Cost of goods override (minor units)",
+      description:
+        "Staff-only unit cost in this variant's price currency. Zero is an explicit override when enabled.",
+      type: "number",
+      defaultValue: 0,
+      showWhen: { field: "costOverrideEnabled", equals: true },
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        return validateProductCost(value);
       },
     },
     {
@@ -1797,6 +1839,12 @@ export const checkoutAttemptCollection = defineCollection({
     {
       name: "downloadSnapshot",
       label: "Private Download Snapshot",
+      type: "json",
+      access: { read: [], write: [] },
+    },
+    {
+      name: "orderCostSnapshot",
+      label: "Private Order Cost Snapshot",
       type: "json",
       access: { read: [], write: [] },
     },

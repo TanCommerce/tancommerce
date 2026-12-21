@@ -109,8 +109,21 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
       refundedAmount: 0,
       currency: "USD",
       itemCount: 1,
+      costTotal: 500,
+      refundedCostTotal: 500,
       refundMethod: "stripe",
-      items: [{ variantId: "mug-blue", quantity: 2, backorderedQuantity: 1, unitAmount: 2300 }],
+      items: [
+        {
+          variantId: "mug-blue",
+          quantity: 2,
+          backorderedQuantity: 1,
+          unitAmount: 2300,
+          unitCostAmount: 500,
+          refundedQuantity: 1,
+          costAmount: 500,
+          refundedCostAmount: 500,
+        },
+      ],
     },
     detailUnavailable: false,
     notes: {
@@ -186,6 +199,10 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
   expect(html).toContain("TC-100");
   expect(html).toContain("buyer@example.test");
   expect(html).toContain("mug-blue: 2 × $23.00");
+  expect(html).toContain("Cost of goods after recorded item refunds $5.00");
+  expect(html).toContain("Refunded cost $5.00");
+  expect(html).toContain("Refunded item cost $5.00");
+  expect(html).toContain("Cost $5.00");
   expect(html).toContain("1 on backorder");
   expect(html).toContain('aria-label="Filter orders"');
   expect(html).toContain('aria-label="Order status report"');

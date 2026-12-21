@@ -31,6 +31,7 @@ const productSchema = z
     image: z.unknown().optional(),
     reviewsEnabled: z.boolean().default(true),
     soldIndividually: z.boolean().default(false),
+    costCents: z.number().int().nonnegative().default(0),
     virtual: z.boolean().default(false),
     downloadFiles: z.array(z.object({ assetId: z.string(), name: z.string() })).default([]),
     downloadLimit: z.number().int().nonnegative().default(0),
@@ -56,6 +57,8 @@ const variantSchema = z.object({
   currency: z.enum(catalogCurrencies),
   salePriceEnabled: z.boolean().default(false),
   salePriceCents: z.string().default(""),
+  costOverrideEnabled: z.boolean().default(false),
+  costCents: z.number().int().nonnegative().default(0),
   saleStartsOn: z.string().optional(),
   saleEndsOn: z.string().optional(),
   inventory: z.number().int().nonnegative().default(0),
@@ -215,6 +218,7 @@ function productRow(input: {
     variantDoc.salePriceEnabled && /^(?:0|[1-9]\d*)$/.test(variantDoc.salePriceCents)
       ? Number(variantDoc.salePriceCents)
       : undefined;
+  const costCents = variantDoc.costOverrideEnabled ? variantDoc.costCents : doc.costCents;
   if (
     variantDoc.salePriceEnabled &&
     (salePrice === undefined ||
@@ -297,6 +301,7 @@ function productRow(input: {
       "External URL": "",
       "Button text": "",
       Position: String(doc.menuOrder),
+      "Cost of goods": formatProductCsvPrice(costCents),
       "TanCommerce currency": variantDoc.currency,
       ...(effectiveWeight ? { [`Weight (${weightUnit})`]: effectiveWeight } : null),
     },

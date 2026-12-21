@@ -42,6 +42,16 @@ function startWithEmail(input: { checkoutId: string; customerEmail: string }) {
 }
 
 it("completes a zero-total checkout without contacting Stripe and returns the same order on retry", async () => {
+  const product = await getAs(context, { collection: "product", id: "mug" });
+  if (!product) {
+    throw new Error("The fixture product is missing.");
+  }
+  await commitDocument(
+    "product",
+    "mug",
+    { ...product.doc, costCents: 300 },
+    { ctx: context, expectedRevision: z.int().positive().parse(product.doc._revision) },
+  );
   setAdjustments({ shipping: 0, discount: 2300, tax: 0 });
   await setItem(owner, "sand", 1);
   const quoteVersion = await getQuoteVersion(owner);
@@ -79,6 +89,7 @@ it("completes a zero-total checkout without contacting Stripe and returns the sa
       status: "processing",
       paymentStatus: "no_payment_required",
       fulfillmentStatus: "ready",
+      items: [{ variantId: "sand", unitCostAmount: 300 }],
       customerEmail: "buyer@example.test",
     },
   });
@@ -99,6 +110,66 @@ it("completes a zero-total checkout without contacting Stripe and returns the sa
     3,
   );
   expect((await checkoutStatus(otherShopper, checkoutId)).status).toBe(404);
+}, 20_000);
+
+it("persists the private checkout-time variant cost even if the catalog cost changes before payment", async () => {
+  const product = await getAs(context, { collection: "product", id: "mug" });
+  if (!product) {
+    throw new Error("The fixture product is missing.");
+  }
+  await commitDocument(
+    "product",
+    "mug",
+    { ...product.doc, costCents: 300 },
+    { ctx: context, expectedRevision: z.int().positive().parse(product.doc._revision) },
+  );
+  expect((await getAs(context, { collection: "product", id: "mug" }))?.doc.costCents).toBe(300);
+  await writeVariant("sand", { costOverrideEnabled: true, costCents: 700 });
+  await setItem(owner, "sand", 1);
+  await setItem(owner, "slate", 1);
+  const checkout = await confirmShopper(owner);
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  expect(attempt?.doc.orderCostSnapshot).toMatchObject({
+    version: 1,
+    currency: "USD",
+    items: [
+      { variantId: "sand", quantity: 1, unitCostAmount: 700 },
+      { variantId: "slate", quantity: 1, unitCostAmount: 300 },
+    ],
+  });
+
+  await writeVariant("sand", { costOverrideEnabled: true, costCents: 950 });
+  const changedProduct = await getAs(context, { collection: "product", id: "mug" });
+  if (!changedProduct) {
+    throw new Error("The fixture product is missing.");
+  }
+  await commitDocument(
+    "product",
+    "mug",
+    { ...changedProduct.doc, costCents: 900 },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(changedProduct.doc._revision),
+    },
+  );
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  const [session] = stripe.created.values();
+  stripe.capture(session);
+  expect((await webhook(checkoutEvent("evt_cogssnapshot", session))).status).toBe(204);
+
+  const savedOrder = await getAs(context, { collection: "order", id: checkout.id });
+  expect(savedOrder?.doc.items).toMatchObject([
+    { variantId: "sand", quantity: 1, unitCostAmount: 700 },
+    { variantId: "slate", quantity: 1, unitCostAmount: 300 },
+  ]);
+  const shopperOrder = await op("tancommerceGetMyOrder", {
+    token: owner,
+    input: { orderId: checkout.id },
+  });
+  expect(shopperOrder.status).toBe(200);
+  expect(JSON.stringify(await shopperOrder.json())).not.toContain("unitCostAmount");
 }, 20_000);
 
 it("completes a zero-total managed-stock backorder without inventing inventory", async () => {

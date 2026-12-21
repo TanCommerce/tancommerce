@@ -25,6 +25,8 @@ try {
   run("git", ["apply", "--unidiff-zero", join(import.meta.dirname, "cms-ui-session.patch")]);
   // Remove after TanStack/cms#81 is merged and the CMS pin includes its fix.
   run("git", ["apply", join(import.meta.dirname, "cms-content-theme.patch")]);
+  // Remove after TanStack/cms#82 is merged and the CMS pin includes its fix.
+  run("git", ["apply", join(import.meta.dirname, "cms-list-summary-columns.patch")]);
   run("pnpm", [
     "--filter",
     "@tanstack/cms-ui-react...",
