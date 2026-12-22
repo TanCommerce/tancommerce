@@ -131,6 +131,8 @@ it("exports the full date range and explains the synchronous CSV row cap", async
     startDate: "2026-03-08",
     endDate: "2026-03-08",
     productSearch: "manual",
+    sortBy: "productTitle",
+    direction: "asc",
     cursor: "25",
   });
   vi.spyOn(Route, "useLoaderData").mockReturnValue({
@@ -139,6 +141,8 @@ it("exports the full date range and explains the synchronous CSV row cap", async
       startDate: "2026-03-08",
       endDate: "2026-03-08",
       productSearch: "manual",
+      sortBy: "productTitle",
+      direction: "asc",
       timeZone: "America/New_York",
       dateBasis: "download_authorization",
       downloadAuthorizations: 30,
@@ -147,14 +151,20 @@ it("exports the full date range and explains the synchronous CSV row cap", async
       nextCursor: null,
     },
   });
-  const fetchMock = vi
-    .spyOn(globalThis, "fetch")
-    .mockResolvedValue(
-      new Response(
-        JSON.stringify({ result: { status: "limit_exceeded", rowCount: 5001, rowLimit: 5000 } }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      ),
-    );
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        result: {
+          status: "limit_exceeded",
+          rowCount: 5001,
+          rowLimit: 5000,
+          sortBy: "productTitle",
+          direction: "asc",
+        },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    ),
+  );
   const Screen = Route.options.component;
   if (!Screen) {
     throw new Error("Downloads report route has no component");
@@ -175,12 +185,16 @@ it("exports the full date range and explains the synchronous CSV row cap", async
   fireEvent.click(screen.getByRole("button", { name: "Download report CSV" }));
   expect(await screen.findByText(/date range contains 5001 matching events/)).toBeTruthy();
   expect(screen.getByLabelText("Product title").getAttribute("value")).toBe("manual");
+  expect(screen.getByLabelText<HTMLSelectElement>("Sort by").value).toBe("productTitle");
+  expect(screen.getByLabelText<HTMLSelectElement>("Sort direction").value).toBe("asc");
   const requestUrl = new URL(String(fetchMock.mock.calls[0]?.[0]));
   expect(requestUrl.pathname).toBe("/api/cms/v1/ops/tancommerceExportDownloadReportCsv");
   expect(JSON.parse(requestUrl.searchParams.get("input") ?? "{}") as unknown).toEqual({
     startDate: "2026-03-08",
     endDate: "2026-03-08",
     productSearch: "manual",
+    sortBy: "productTitle",
+    direction: "asc",
   });
   expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
     cache: "no-store",

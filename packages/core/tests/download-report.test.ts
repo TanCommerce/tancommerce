@@ -41,6 +41,54 @@ it("filters report totals and rows by case-insensitive product-title search", ()
   });
 });
 
+it("sorts product-title rows in both directions with stable pagination", () => {
+  const events = [
+    { ...event("alpha", "2026-03-08T12:00:00.000Z", 1, "Alpha guide"), productId: "alpha" },
+    { ...event("mug-late", "2026-03-08T14:00:00.000Z", 2, "Mug"), productId: "mug" },
+    { ...event("zulu", "2026-03-08T13:00:00.000Z", 1, "Zulu"), productId: "zulu" },
+    { ...event("mug-early", "2026-03-08T12:00:00.000Z", 1, "Mug"), productId: "mug" },
+    { ...event("deleted", "2026-03-08T15:00:00.000Z"), productId: "deleted" },
+  ];
+  const firstPage = buildDownloadReport({
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "UTC",
+    events,
+    sortBy: "productTitle",
+    direction: "asc",
+    limit: 3,
+  });
+  const secondPage = buildDownloadReport({
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "UTC",
+    events,
+    sortBy: "productTitle",
+    direction: "asc",
+    cursor: firstPage.nextCursor ?? undefined,
+    limit: 3,
+  });
+  const descending = buildDownloadReport({
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "UTC",
+    events,
+    sortBy: "productTitle",
+    direction: "desc",
+  });
+
+  expect(firstPage).toMatchObject({ sortBy: "productTitle", direction: "asc", nextCursor: "3" });
+  expect(firstPage.items.map(({ eventId }) => eventId)).toEqual(["alpha", "mug-late", "mug-early"]);
+  expect(secondPage.items.map(({ eventId }) => eventId)).toEqual(["zulu", "deleted"]);
+  expect(descending.items.map(({ eventId }) => eventId)).toEqual([
+    "zulu",
+    "mug-late",
+    "mug-early",
+    "alpha",
+    "deleted",
+  ]);
+});
+
 it("counts each file authorization by store-local date and pages newest events first", () => {
   const report = buildDownloadReport({
     startDate: "2026-03-08",
@@ -59,6 +107,8 @@ it("counts each file authorization by store-local date and pages newest events f
     startDate: "2026-03-08",
     endDate: "2026-03-08",
     timeZone: "America/New_York",
+    sortBy: "date",
+    direction: "desc",
     dateBasis: "download_authorization",
     downloadAuthorizations: 3,
     byDate: [{ date: "2026-03-08", downloadAuthorizations: 3 }],

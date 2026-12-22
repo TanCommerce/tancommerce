@@ -14,6 +14,8 @@ const searchSchema = z.object({
   startDate: z.iso.date().optional(),
   endDate: z.iso.date().optional(),
   productSearch: z.string().trim().min(1).max(100).optional(),
+  sortBy: z.enum(["date", "productTitle"]).optional(),
+  direction: z.enum(["asc", "desc"]).optional(),
   cursor: z
     .string()
     .regex(/^(0|[1-9]\d{0,14})$/)
@@ -33,6 +35,8 @@ const downloadReportSchema = z.object({
   startDate: z.iso.date(),
   endDate: z.iso.date(),
   productSearch: z.string().optional(),
+  sortBy: z.enum(["date", "productTitle"]),
+  direction: z.enum(["asc", "desc"]),
   timeZone: z.string().min(1),
   dateBasis: z.literal("download_authorization"),
   downloadAuthorizations: z.int().nonnegative(),
@@ -48,11 +52,15 @@ const downloadReportCsvExportSchema = z.discriminatedUnion("status", [
     fileName: z.string().min(1),
     rowCount: z.int().nonnegative(),
     timeZone: z.string().min(1),
+    sortBy: z.enum(["date", "productTitle"]),
+    direction: z.enum(["asc", "desc"]),
   }),
   z.object({
     status: z.literal("limit_exceeded"),
     rowCount: z.int().positive(),
     rowLimit: z.int().positive(),
+    sortBy: z.enum(["date", "productTitle"]),
+    direction: z.enum(["asc", "desc"]),
   }),
 ]);
 
@@ -70,6 +78,8 @@ async function loadDownloadReport(
   startDate?: string,
   endDate?: string,
   productSearch?: string,
+  sortBy?: "date" | "productTitle",
+  direction?: "asc" | "desc",
   cursor?: string,
 ) {
   if (!startDate && !endDate) {
@@ -83,6 +93,8 @@ async function loadDownloadReport(
       startDate,
       endDate,
       ...(productSearch ? { productSearch } : null),
+      ...(sortBy ? { sortBy } : null),
+      ...(direction ? { direction } : null),
       ...(cursor ? { cursor } : null),
       limit: 25,
     });
@@ -102,7 +114,15 @@ async function loadDownloadReport(
 const load = createServerFn({ method: "GET" })
   .validator(searchSchema)
   .handler(async ({ data }) =>
-    loadDownloadReport(getRequest(), data.startDate, data.endDate, data.productSearch, data.cursor),
+    loadDownloadReport(
+      getRequest(),
+      data.startDate,
+      data.endDate,
+      data.productSearch,
+      data.sortBy,
+      data.direction,
+      data.cursor,
+    ),
   );
 
 export const Route = createFileRoute("/admin/download-report")({
@@ -121,10 +141,23 @@ function formatAuthorizedAt(value: string, timeZone: string) {
   }).format(new Date(value));
 }
 
-function pageHref(startDate: string, endDate: string, productSearch?: string, cursor?: string) {
+function pageHref(
+  startDate: string,
+  endDate: string,
+  productSearch?: string,
+  sortBy?: "date" | "productTitle",
+  direction?: "asc" | "desc",
+  cursor?: string,
+) {
   const params = new URLSearchParams({ startDate, endDate });
   if (productSearch) {
     params.set("productSearch", productSearch);
+  }
+  if (sortBy) {
+    params.set("sortBy", sortBy);
+  }
+  if (direction) {
+    params.set("direction", direction);
   }
   if (cursor) {
     params.set("cursor", cursor);
@@ -165,6 +198,8 @@ function DownloadReportScreen() {
           startDate: report.startDate,
           endDate: report.endDate,
           ...(report.productSearch ? { productSearch: report.productSearch } : null),
+          sortBy: report.sortBy,
+          direction: report.direction,
         }),
       );
       const response = await fetch(url, {
@@ -233,6 +268,20 @@ function DownloadReportScreen() {
           maxLength={100}
           defaultValue={search.productSearch}
         />
+        <label htmlFor="download-report-sort-by">Sort by</label>
+        <select id="download-report-sort-by" name="sortBy" defaultValue={search.sortBy ?? "date"}>
+          <option value="date">Date</option>
+          <option value="productTitle">Product title</option>
+        </select>
+        <label htmlFor="download-report-sort-direction">Sort direction</label>
+        <select
+          id="download-report-sort-direction"
+          name="direction"
+          defaultValue={search.direction ?? "desc"}
+        >
+          <option value="asc">Ascending</option>
+          <option value="desc">Descending</option>
+        </select>
         <button type="submit">Run downloads report</button>
       </form>
       {result.reportUnavailable ? (
@@ -307,6 +356,8 @@ function DownloadReportScreen() {
                   report.startDate,
                   report.endDate,
                   report.productSearch,
+                  report.sortBy,
+                  report.direction,
                   previousCursor,
                 )}
               >
@@ -319,6 +370,8 @@ function DownloadReportScreen() {
                   report.startDate,
                   report.endDate,
                   report.productSearch,
+                  report.sortBy,
+                  report.direction,
                   report.nextCursor,
                 )}
               >
@@ -328,9 +381,9 @@ function DownloadReportScreen() {
           </nav>
           <p>
             TanCommerce does not currently reconstruct download history from before event tracking
-            was introduced. Customer and IP-address filters, product-title sorting,
-            downloadable-file links and asynchronous CSV delivery are not included. CSV export is
-            limited to 5,000 matching events per request.
+            was introduced. Customer and IP-address filters, downloadable-file links and
+            asynchronous CSV delivery are not included. CSV export is limited to 5,000 matching
+            events per request.
           </p>
         </>
       ) : (

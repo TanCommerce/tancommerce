@@ -88,6 +88,8 @@ const downloadReportInputSchema = z
     startDate: z.iso.date(),
     endDate: z.iso.date(),
     productSearch: z.string().trim().min(1).max(100).optional(),
+    sortBy: z.enum(["date", "productTitle"]).optional(),
+    direction: z.enum(["asc", "desc"]).optional(),
     cursor: z
       .string()
       .regex(/^(0|[1-9]\d{0,14})$/)
@@ -103,6 +105,8 @@ const downloadReportCsvInputSchema = z
     startDate: z.iso.date(),
     endDate: z.iso.date(),
     productSearch: z.string().trim().min(1).max(100).optional(),
+    sortBy: z.enum(["date", "productTitle"]).optional(),
+    direction: z.enum(["asc", "desc"]).optional(),
   })
   .refine(({ startDate, endDate }) => startDate <= endDate, {
     message: "The download report start date must be on or before its end date.",
@@ -727,6 +731,7 @@ async function readStoreDownloadReportEvents(
   startDate: string,
   endDate: string,
   productSearch: string | undefined,
+  sortBy: "date" | "productTitle",
   session: CmsOpContext["session"],
 ) {
   const timeZone = await loadStoreTimeZone();
@@ -811,7 +816,7 @@ async function readStoreDownloadReportEvents(
     storageCursor = parsedPage.data.nextCursor;
     seenCursors.add(storageCursor);
   }
-  if (productSearch) {
+  if (productSearch || sortBy === "productTitle") {
     const { assertCollectionAccess } = await import("@tanstack/cms-core/server");
     assertCollectionAccess(session, productCollection.name, "read");
     const productIds = [...new Set(events.map(({ productId }) => productId))];
@@ -847,14 +852,19 @@ async function readStoreDownloadReportEvents(
     } catch {
       throw new CmsError("Download report product lookup is unavailable.", "INTERNAL");
     }
-    const normalizedSearch = productSearch.toLowerCase();
+    const normalizedSearch = productSearch?.toLowerCase();
+    const titledEvents = events.flatMap((event) => {
+      const productTitle = titles.get(event.productId);
+      if (!productTitle) {
+        return productSearch ? [] : [event];
+      }
+      if (normalizedSearch && !productTitle.toLowerCase().includes(normalizedSearch)) {
+        return [];
+      }
+      return [{ ...event, productTitle }];
+    });
     return {
-      events: events.flatMap((event) => {
-        const productTitle = titles.get(event.productId);
-        return productTitle?.toLowerCase().includes(normalizedSearch)
-          ? [{ ...event, productTitle }]
-          : [];
-      }),
+      events: titledEvents,
       timeZone,
     };
   }
@@ -1695,13 +1705,16 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
             input: downloadReportInputSchema,
             async run(input, context) {
               const staff = requireStaffDownloadReportAccess(context);
-              const { startDate, endDate, productSearch, cursor, limit } =
+              const { startDate, endDate, productSearch, sortBy, direction, cursor, limit } =
                 downloadReportInputSchema.parse(input);
+              const resolvedSortBy = sortBy ?? "date";
+              const resolvedDirection = direction ?? "desc";
               const { events, timeZone } = await readStoreDownloadReportEvents(
                 storeId,
                 startDate,
                 endDate,
                 productSearch,
+                resolvedSortBy,
                 staff.session,
               );
               return buildDownloadReport({
@@ -1710,6 +1723,8 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 endDate,
                 timeZone,
                 productSearch,
+                sortBy: resolvedSortBy,
+                direction: resolvedDirection,
                 cursor,
                 limit,
               });
@@ -1724,13 +1739,16 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
             input: downloadReportCsvInputSchema,
             async run(input, context) {
               const staff = requireStaffDownloadReportAccess(context);
-              const { startDate, endDate, productSearch } =
+              const { startDate, endDate, productSearch, sortBy, direction } =
                 downloadReportCsvInputSchema.parse(input);
+              const resolvedSortBy = sortBy ?? "date";
+              const resolvedDirection = direction ?? "desc";
               const { events, timeZone } = await readStoreDownloadReportEvents(
                 storeId,
                 startDate,
                 endDate,
                 productSearch,
+                resolvedSortBy,
                 staff.session,
               );
               const exported = buildDownloadReportCsvExport({
@@ -1739,6 +1757,8 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 endDate,
                 timeZone,
                 productSearch,
+                sortBy: resolvedSortBy,
+                direction: resolvedDirection,
               });
               return exported;
             },
