@@ -4,6 +4,20 @@
 @source "./components";
 @source "./main.tsx";
 
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-destructive: var(--destructive);
+  --color-ring: var(--ring);
+}
+
 :root {
   --primary: #c7420a;
   --primary-foreground: #fff;
@@ -11,8 +25,12 @@
   --foreground: #211e1b;
   --popover: #fcfaf7;
   --popover-foreground: #211e1b;
+  --secondary: #f2ede7;
+  --secondary-foreground: #211e1b;
   --border: #e4d9d0;
+  --input: #e4d9d0;
   --muted: #f2ede7;
+  --destructive: #b42318;
   --ring: #c7420a;
 }
 .lightbox-content {

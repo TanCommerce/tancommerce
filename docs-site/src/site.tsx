@@ -35,10 +35,13 @@ export function Site() {
               }
             </p>
             <div className="actions">
-              <Button className="button" render={<a href="#documentation" />}>
-                {" "}
-                {"Read the documentation "}
-                <span aria-hidden="true">{"→"}</span>{" "}
+              <Button
+                size="lg"
+                className="h-11 px-5 text-primary-foreground no-underline shadow-sm"
+                render={<a href="#documentation" />}
+              >
+                {"Read the documentation"}
+                <span aria-hidden="true">{"→"}</span>
               </Button>
               <a className="text-link" href="#starter">
                 {"Explore the starter "}
@@ -47,7 +50,7 @@ export function Site() {
             </div>
             <p className="status">
               <span></span>
-              {" Early development · Catalog alpha available"}
+              {" Prerelease · Catalog and Stripe checkout example available"}
             </p>
           </div>
           <figure className="hero-image">
@@ -72,7 +75,7 @@ export function Site() {
               <b>{"01"}</b>
               <div>
                 <strong>{"Getting started"}</strong>
-                <p>{"Install the catalog alpha."}</p>
+                <p>{"Install the current prerelease."}</p>
               </div>
               <span>{"↗"}</span>
             </a>
@@ -92,7 +95,7 @@ export function Site() {
               <b>{"03"}</b>
               <div>
                 <strong>{"Checkout"}</strong>
-                <p>{"Explore the workspace build."}</p>
+                <p>{"Run the single-merchant example."}</p>
               </div>
               <span>{"↗"}</span>
             </a>
@@ -375,40 +378,36 @@ export function Site() {
             <aside>
               <span className="eyebrow">{"DOCUMENTATION"}</span>
               <h2>{"Start building."}</h2>
-              <p>{"A practical guide to the catalog alpha and the work in progress."}</p>
+              <p>{"Guides for installing the catalog and running a checkout example."}</p>
               <nav aria-label="Documentation">
                 <a href="#getting-started">{"Getting started"}</a>
                 <a href="#catalog">{"Read the catalog"}</a>
-                <a href="#checkout">{"Checkout in the workspace"}</a>
+                <a href="#checkout">{"Checkout example"}</a>
                 <a href="#run-starter">{"Run the starter"}</a>
               </nav>
             </aside>
             <div className="articles">
               <article id="getting-started">
                 <span className="number">{"01 / GETTING STARTED"}</span>
-                <h3>{"Install the catalog alpha"}</h3>
+                <h3>{"Install the current prerelease"}</h3>
                 <p>
-                  {"\n                The published "}
-                  <code>{"tancommerce@0.1.0-alpha.0"}</code>
+                  {"\n                Use the npm "}
+                  <code>{"alpha"}</code>
                   {
-                    " package provides the catalog.\n                It uses a pinned pre-release TanStack CMS revision, built locally by the included\n                preparation script. You need Node 22.18+, Git and pnpm.\n              "
+                    " dist-tag for the current published prerelease. The npm latest tag is managed separately and can point to a different version. The package preparation script builds its pinned TanStack CMS revision locally. You need Node.js 22.18 or newer, Git, npm and pnpm.\n              "
                   }
                 </p>
                 <pre>
                   <code>
                     {
-                      'build_dir=$(mktemp -d)\nnpm pack tancommerce@0.1.0-alpha.0 --pack-destination "$build_dir"\ntar -xzf "$build_dir/tancommerce-0.1.0-alpha.0.tgz" -C "$build_dir"\nnode "$build_dir/package/scripts/prepare-cms.mjs"\npnpm add @tanstack/cms-core@file:.tanstack-cms/core tancommerce@0.1.0-alpha.0'
+                      'build_dir=$(mktemp -d)\n(cd "$build_dir" && npm pack tancommerce@alpha)\ntar -xzf "$build_dir"/tancommerce-*.tgz -C "$build_dir"\nnode "$build_dir/package/scripts/prepare-cms.mjs"\npnpm add @tanstack/cms-core@file:.tanstack-cms/core "$build_dir"/tancommerce-*.tgz'
                     }
                   </code>
                 </pre>
                 <p>
-                  {"\n                Use the same local CMS builds for other "}
-                  <code>{"@tanstack/cms-*"}</code>
                   {
-                    " dependencies\n                and pnpm overrides so they share one runtime. The pinned CMS revision is\n                "
+                    "\n                Installing the same archive used for preparation keeps the core package and CMS revision aligned. Use the local CMS build for other @tanstack/cms-* dependencies and pnpm overrides so the app shares one runtime.\n              "
                   }
-                  <code>{"41e86d5baadbfb75f15354a5ce45a790b9bb54e6"}</code>
-                  {".\n              "}
                 </p>
                 <h4>{"Register the plugin"}</h4>
                 <pre>
@@ -440,7 +439,7 @@ export function Site() {
                   }
                   <code>{"readCatalog()"}</code>
                   {
-                    " in a server loader. The result contains published\n                products with published, active variants, including SKU, price in minor units and\n                availability. The alpha supports USD, EUR and GBP.\n              "
+                    " in a server loader. The result contains published\n                products with published, active variants, including SKU, price in minor units and\n                availability. TanCommerce 0.1.0-alpha.15 supports USD, EUR, GBP, NGN, GHS, KES and ZAR. The alpha dist-tag can advance, so check the selected package version when updating this list.\n              "
                   }
                 </p>
                 <pre>
@@ -457,16 +456,23 @@ export function Site() {
                 </p>
               </article>
               <article id="checkout">
-                <span className="number">{"03 / WORK IN PROGRESS"}</span>
-                <h3>{"Checkout in the workspace"}</h3>
+                <span className="number">{"03 / CHECKOUT EXAMPLE"}</span>
+                <h3>{"Run a checkout example"}</h3>
                 <p>
                   {
-                    "\n                The current workspace includes a private cart, server-priced quotes, stock holds,\n                Stripe-hosted checkout, webhook handling and recovery. These features are under\n                development and are not part of the published catalog alpha.\n              "
+                    "\n                The published creator can scaffold a single-merchant, platform-owned Stripe example. The generated project pins its own TanCommerce and TanStack CMS versions; review its package.json and README for the exact setup before relying on any capability.\n              "
                   }
                 </p>
+                <pre>
+                  <code>
+                    {
+                      "pnpm dlx @tancommerce/create@alpha my-store --checkout\ncd my-store\nnode scripts/prepare-cms.mjs\npnpm install\ncp .env.example .env\n# Configure local Stripe test credentials and the webhook endpoint, then run:\npnpm run dev"
+                    }
+                  </code>
+                </pre>
                 <p>
                   {
-                    "\n                The current checkout is single-tenant and supports platform-owned sales. Marketplace\n                and multi-tenant isolation, seller allocation, transfers and refunds require further\n                implementation and verification. The host supplies shopper identity, staff\n                authentication, transactional PostgreSQL storage, Stripe credentials and webhook\n                configuration.\n              "
+                    "\n                This is an alpha integration example for local evaluation. It does not configure marketplace seller onboarding, transfers or payouts. The host supplies shopper identity, staff authentication, storage, route placement, Stripe credentials and webhook configuration. Verify provider behavior in the intended host before production use.\n              "
                   }
                 </p>
                 <div className="note">
@@ -519,12 +525,12 @@ export function Site() {
               }
             </p>
             <Button
-              className="button"
+              size="lg"
+              className="h-11 px-5 text-primary-foreground no-underline shadow-sm"
               render={<a href="https://github.com/TanCommerce/tancommerce" />}
             >
-              {" "}
-              {"Visit the repository "}
-              <span aria-hidden="true">{"↗"}</span>{" "}
+              {"Visit the repository"}
+              <span aria-hidden="true">{"↗"}</span>
             </Button>
           </div>
           <div className="contribute-aside">
