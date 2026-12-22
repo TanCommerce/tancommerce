@@ -54,6 +54,8 @@ const headers = [
   "orders_missing_refund_allocation",
   "search_filter",
   "product_id_filter",
+  "category_ids_filter",
+  "category_match",
   "sort_by",
   "direction",
   "variant_id",
@@ -71,6 +73,8 @@ export function buildProductSalesCsvExport(input: {
   report: ProductSalesCsvReport;
   search?: string;
   productId?: string;
+  categoryIds?: ReadonlyArray<string>;
+  categoryMatch?: "all" | "any";
   sortBy: "product" | "sku" | "itemsSold" | "netSales" | "orders";
   direction: "asc" | "desc";
 }): ProductSalesCsvExport {
@@ -97,9 +101,11 @@ export function buildProductSalesCsvExport(input: {
       input.report.ordersMissingRefundAllocation,
       input.search,
       input.productId,
+      input.categoryIds ? JSON.stringify(input.categoryIds) : undefined,
+      input.categoryIds?.length ? (input.categoryMatch ?? "all") : undefined,
       input.sortBy,
       input.direction,
-      ...Array.from({ length: headers.length - 14 }, () => null),
+      ...Array.from({ length: headers.length - 16 }, () => null),
     ]),
     ...input.report.items.map((item) =>
       csvRow([
@@ -115,6 +121,8 @@ export function buildProductSalesCsvExport(input: {
         input.report.ordersMissingRefundAllocation,
         input.search,
         input.productId,
+        input.categoryIds ? JSON.stringify(input.categoryIds) : undefined,
+        input.categoryIds?.length ? (input.categoryMatch ?? "all") : undefined,
         input.sortBy,
         input.direction,
         item.variantId,

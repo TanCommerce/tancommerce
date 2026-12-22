@@ -140,6 +140,8 @@ const productSalesReportInputSchema = z
     productId: idSchema.optional(),
     search: z.string().trim().min(1).max(100).optional(),
     groupBy: z.enum(["variant", "product"]).optional(),
+    categoryIds: z.array(idSchema).min(1).max(20).optional(),
+    categoryMatch: z.enum(["all", "any"]).optional(),
     comparisonProductIds: z.array(idSchema).min(1).max(20).optional(),
     cursor: z
       .string()
@@ -172,6 +174,10 @@ const productSalesReportInputSchema = z
       path: ["comparisonProductIds"],
     },
   )
+  .refine(({ categoryIds }) => !categoryIds || new Set(categoryIds).size === categoryIds.length, {
+    message: "Product category filter IDs must be unique.",
+    path: ["categoryIds"],
+  })
   .refine(({ startDate, endDate }) => startDate <= endDate, {
     message: "The product sales report start date must be on or before its end date.",
     path: ["endDate"],
@@ -182,12 +188,18 @@ const productSalesCsvInputSchema = z
     endDate: z.iso.date(),
     productId: idSchema.optional(),
     search: z.string().trim().min(1).max(100).optional(),
+    categoryIds: z.array(idSchema).min(1).max(20).optional(),
+    categoryMatch: z.enum(["all", "any"]).optional(),
     sortBy: z.enum(["product", "sku", "itemsSold", "netSales", "orders"]).optional(),
     direction: z.enum(["asc", "desc"]).optional(),
   })
   .refine(({ startDate, endDate }) => startDate <= endDate, {
     message: "The product sales report start date must be on or before its end date.",
     path: ["endDate"],
+  })
+  .refine(({ categoryIds }) => !categoryIds || new Set(categoryIds).size === categoryIds.length, {
+    message: "Product category filter IDs must be unique.",
+    path: ["categoryIds"],
   });
 const categorySalesReportInputSchema = z
   .strictObject({
@@ -350,16 +362,20 @@ async function runProductSalesReport(
   includeAllItems = false,
 ) {
   const staff = requireStaffOrderAccess(context);
-  const { assertCollectionAccess } = await import("@tanstack/cms-core/server");
-  assertCollectionAccess(staff.session, productCollection.name, "read");
-  assertCollectionAccess(staff.session, productVariantCollection.name, "read");
-  if (kind === "category" || !includeAllItems) {
-    assertCollectionAccess(staff.session, productCategoryCollection.name, "read");
-  }
   const data =
     kind === "product"
       ? productSalesReportInputSchema.parse(input)
       : categorySalesReportInputSchema.parse(input);
+  const { assertCollectionAccess } = await import("@tanstack/cms-core/server");
+  assertCollectionAccess(staff.session, productCollection.name, "read");
+  assertCollectionAccess(staff.session, productVariantCollection.name, "read");
+  if (
+    kind === "category" ||
+    !includeAllItems ||
+    (kind === "product" && "categoryIds" in data && data.categoryIds !== undefined)
+  ) {
+    assertCollectionAccess(staff.session, productCategoryCollection.name, "read");
+  }
   const timeZone = await loadStoreTimeZone();
   const weekStartsOn = kind === "category" ? await loadStoreWeekStartsOn() : undefined;
   const range = storeCalendarDateRange({
@@ -520,7 +536,10 @@ async function runProductSalesReport(
       backorders: "no" | "notify" | "allow" | undefined;
     }
   >();
-  const includeProductCategories = kind === "category" || !includeAllItems;
+  const includeProductCategories =
+    kind === "category" ||
+    !includeAllItems ||
+    (kind === "product" && "categoryIds" in data && Boolean(data.categoryIds?.length));
   const productSalesProductTitleSchema = z.object({
     title: z.string().trim().min(1).max(500),
   });
@@ -795,16 +814,31 @@ async function runProductSalesReport(
     ...(!includeAllItems ? { categories: categoriesForProduct(item.productId) } : null),
   }));
   const comparisonProductIds = new Set(productData.comparisonProductIds ?? []);
+  const categoryFilterIds = productData.categoryIds ?? [];
+  const categoryFilterMatch = productData.categoryMatch ?? "all";
+  const matchesCategoryFilter = (productId: string | null | undefined) => {
+    if (categoryFilterIds.length === 0) {
+      return true;
+    }
+    const assignedCategoryIds = new Set(
+      productId ? (productDetails.get(productId)?.categoryIds ?? []) : [],
+    );
+    return categoryFilterMatch === "all"
+      ? categoryFilterIds.every((categoryId) => assignedCategoryIds.has(categoryId))
+      : categoryFilterIds.some((categoryId) => assignedCategoryIds.has(categoryId));
+  };
   const filtered =
     groupBy === "product"
       ? productItems.filter(
           (item) =>
             (!productData.productId || item.productId === productData.productId) &&
+            matchesCategoryFilter(item.productId) &&
             (!normalizedSearch || item.productTitle.toLocaleLowerCase().includes(normalizedSearch)),
         )
       : items.filter(
           (item) =>
             (!productData.productId || item.productId === productData.productId) &&
+            matchesCategoryFilter(item.productId) &&
             (!normalizedSearch ||
               item.productTitle.toLocaleLowerCase().includes(normalizedSearch) ||
               item.sku?.toLocaleLowerCase().includes(normalizedSearch)),
@@ -842,7 +876,12 @@ async function runProductSalesReport(
     return direction === "asc" ? order : -order;
   });
   const comparisonItems = productItems
-    .filter((item) => item.productId !== null && comparisonProductIds.has(item.productId))
+    .filter(
+      (item) =>
+        item.productId !== null &&
+        comparisonProductIds.has(item.productId) &&
+        matchesCategoryFilter(item.productId),
+    )
     .sort((left, right) => {
       const primaryOrder = (() => {
         switch (sortBy) {
@@ -1898,6 +1937,8 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           report: { ...report, items: productItems },
           ...(data.search ? { search: data.search } : null),
           ...(data.productId ? { productId: data.productId } : null),
+          ...(data.categoryIds ? { categoryIds: data.categoryIds } : null),
+          ...(data.categoryMatch ? { categoryMatch: data.categoryMatch } : null),
           sortBy,
           direction: data.direction ?? (["product", "sku"].includes(sortBy) ? "asc" : "desc"),
         });

@@ -25,6 +25,12 @@ const productComparisonIdsSchema = z
   .min(1)
   .max(productComparisonLimit)
   .refine((ids) => new Set(ids).size === ids.length);
+const productCategoryFilterLimit = 20;
+const productCategoryFilterIdsSchema = z
+  .array(z.string().trim().min(1).max(256))
+  .min(1)
+  .max(productCategoryFilterLimit)
+  .refine((ids) => new Set(ids).size === ids.length);
 function parseProductComparisonIds(value?: string | ReadonlyArray<string>) {
   if (value === undefined || value === "") {
     return [];
@@ -48,6 +54,29 @@ function parseProductComparisonIds(value?: string | ReadonlyArray<string>) {
   const single = productComparisonIdsSchema.safeParse([value]);
   return single.success ? single.data : [];
 }
+function parseProductCategoryFilterIds(value?: string | ReadonlyArray<string>) {
+  if (value === undefined || value === "") {
+    return [];
+  }
+  if (Array.isArray(value)) {
+    const result = productCategoryFilterIdsSchema.safeParse(value);
+    return result.success ? result.data : [];
+  }
+  if (typeof value !== "string") {
+    return [];
+  }
+  if (value.trimStart().startsWith("[")) {
+    try {
+      const decoded: unknown = JSON.parse(value);
+      const result = productCategoryFilterIdsSchema.safeParse(decoded);
+      return result.success ? result.data : [];
+    } catch {
+      return [];
+    }
+  }
+  const single = productCategoryFilterIdsSchema.safeParse([value]);
+  return single.success ? single.data : [];
+}
 const searchSchema = z
   .object({
     startDate: z.iso.date().optional(),
@@ -55,6 +84,15 @@ const searchSchema = z
     productId: z.string().min(1).max(256).optional(),
     q: z.string().trim().max(100).optional(),
     groupBy: z.enum(["variant", "product"]).optional(),
+    categoryIds: z
+      .union([
+        z.string().max(32_000),
+        z.array(z.string().trim().min(1).max(256)).min(1).max(productCategoryFilterLimit),
+      ])
+      .optional(),
+    categoryMatch: z.enum(["all", "any"]).optional(),
+    categorySearch: z.string().trim().min(1).max(100).optional(),
+    categoryPickerCursor: z.string().min(1).max(1024).optional(),
     compareIds: z
       .union([
         z.string().max(32_000),
@@ -70,12 +108,19 @@ const searchSchema = z
     sortBy: z.enum(reportSortFields).optional(),
     direction: z.enum(["asc", "desc"]).optional(),
   })
-  .superRefine(({ compareIds }, context) => {
+  .superRefine(({ compareIds, categoryIds }, context) => {
     if (compareIds && parseProductComparisonIds(compareIds).length === 0) {
       context.addIssue({
         code: "custom",
         message: `Choose up to ${productComparisonLimit} distinct products for comparison.`,
         path: ["compareIds"],
+      });
+    }
+    if (categoryIds && parseProductCategoryFilterIds(categoryIds).length === 0) {
+      context.addIssue({
+        code: "custom",
+        message: `Choose up to ${productCategoryFilterLimit} distinct product categories.`,
+        path: ["categoryIds"],
       });
     }
   });
@@ -151,6 +196,17 @@ const productSalesPickerSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 type ProductSalesPicker = z.infer<typeof productSalesPickerSchema>;
+const productCategoryPickerOptionSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+});
+const productCategoryPickerSchema = z.object({
+  items: z.array(productCategoryPickerOptionSchema),
+  selected: z.array(productCategoryPickerOptionSchema),
+  missingSelectedIds: z.array(z.string().min(1)),
+  nextCursor: z.string().nullable(),
+});
+type ProductCategoryPicker = z.infer<typeof productCategoryPickerSchema>;
 const productSalesCsvExportSchema = z.discriminatedUnion("status", [
   z.object({
     status: z.literal("ready"),
@@ -192,6 +248,10 @@ async function loadProductSalesReport(
     selectedProductIds?: ReadonlyArray<string>;
     productSearch?: string;
     productPickerCursor?: string;
+    selectedCategoryIds?: ReadonlyArray<string>;
+    categoryMatch?: "all" | "any";
+    categorySearch?: string;
+    categoryPickerCursor?: string;
   },
 ) {
   if (!input.startDate && !input.endDate) {
@@ -200,6 +260,8 @@ async function loadProductSalesReport(
       reportUnavailable: false,
       productPicker: null,
       productPickerUnavailable: false,
+      categoryPicker: null,
+      categoryPickerUnavailable: false,
     };
   }
   if (!input.startDate || !input.endDate) {
@@ -208,6 +270,8 @@ async function loadProductSalesReport(
       reportUnavailable: true,
       productPicker: null,
       productPickerUnavailable: false,
+      categoryPicker: null,
+      categoryPickerUnavailable: false,
     };
   }
   const reportPromise = (async () => {
@@ -217,6 +281,12 @@ async function loadProductSalesReport(
         endDate: input.endDate,
         ...(input.productId ? { productId: input.productId } : null),
         ...(input.q ? { search: input.q } : null),
+        ...(input.selectedCategoryIds?.length
+          ? {
+              categoryIds: [...input.selectedCategoryIds],
+              categoryMatch: input.categoryMatch ?? "all",
+            }
+          : null),
         ...(input.groupBy === "product" && input.selectedProductIds?.length
           ? { comparisonProductIds: [...input.selectedProductIds] }
           : null),
@@ -266,8 +336,42 @@ async function loadProductSalesReport(
         }
       })()
     : Promise.resolve({ productPicker: null, productPickerUnavailable: false });
-  const [report, productPicker] = await Promise.all([reportPromise, pickerPromise]);
-  return { ...report, ...productPicker };
+  const categoryPickerRequested = Boolean(
+    input.categorySearch || input.selectedCategoryIds?.length,
+  );
+  const categoryPickerPromise = categoryPickerRequested
+    ? (async () => {
+        try {
+          const response = await cmsCheckoutRequest(
+            request,
+            "tancommerceSearchCategorySalesReportCategories",
+            {
+              ...(input.categorySearch ? { search: input.categorySearch } : null),
+              ...(input.categoryPickerCursor ? { cursor: input.categoryPickerCursor } : null),
+              ...(input.selectedCategoryIds?.length
+                ? { selectedCategoryIds: [...input.selectedCategoryIds] }
+                : null),
+            },
+          );
+          if (!response.ok) {
+            return { categoryPicker: null, categoryPickerUnavailable: true };
+          }
+          const body: unknown = await response.json();
+          const parsed = z.object({ result: productCategoryPickerSchema }).safeParse(body);
+          return parsed.success
+            ? { categoryPicker: parsed.data.result, categoryPickerUnavailable: false }
+            : { categoryPicker: null, categoryPickerUnavailable: true };
+        } catch {
+          return { categoryPicker: null, categoryPickerUnavailable: true };
+        }
+      })()
+    : Promise.resolve({ categoryPicker: null, categoryPickerUnavailable: false });
+  const [report, productPicker, categoryPicker] = await Promise.all([
+    reportPromise,
+    pickerPromise,
+    categoryPickerPromise,
+  ]);
+  return { ...report, ...productPicker, ...categoryPicker };
 }
 
 const load = createServerFn({ method: "GET" })
@@ -278,6 +382,7 @@ const load = createServerFn({ method: "GET" })
       groupBy: data.groupBy ?? "variant",
       sortBy: data.sortBy ?? "itemsSold",
       selectedProductIds: parseProductComparisonIds(data.compareIds),
+      selectedCategoryIds: parseProductCategoryFilterIds(data.categoryIds),
     }),
   );
 
@@ -288,6 +393,8 @@ function reportHref(input: {
   q?: string;
   groupBy: "variant" | "product";
   comparisonProductIds?: ReadonlyArray<string>;
+  categoryIds?: ReadonlyArray<string>;
+  categoryMatch?: "all" | "any";
   sortBy: SortBy;
   direction: Direction;
 }) {
@@ -309,6 +416,10 @@ function reportHref(input: {
   }
   if (input.comparisonProductIds?.length) {
     params.set("compareIds", JSON.stringify(input.comparisonProductIds));
+  }
+  if (input.categoryIds?.length) {
+    params.set("categoryIds", JSON.stringify(input.categoryIds));
+    params.set("categoryMatch", input.categoryMatch ?? "all");
   }
   return `${adminPath("/product-sales-report")}?${params}`;
 }
@@ -348,12 +459,16 @@ function renderProductCategories(
 function productSalesDetailHref(
   productId: string,
   report: Pick<ProductSalesReport, "startDate" | "endDate">,
+  categoryIds: ReadonlyArray<string> = [],
+  categoryMatch: "all" | "any" = "all",
 ) {
   return reportHref({
     startDate: report.startDate,
     endDate: report.endDate,
     productId,
     groupBy: "variant",
+    categoryIds,
+    categoryMatch,
     sortBy: "itemsSold",
     direction: "desc",
   });
@@ -363,10 +478,12 @@ function renderProductSalesTitle(
   productId: string | null,
   productTitle: string,
   report: Pick<ProductSalesReport, "startDate" | "endDate">,
+  categoryIds: ReadonlyArray<string> = [],
+  categoryMatch: "all" | "any" = "all",
 ) {
   return productId ? (
     <a
-      href={productSalesDetailHref(productId, report)}
+      href={productSalesDetailHref(productId, report, categoryIds, categoryMatch)}
       aria-label={`View sales details for ${productTitle}`}
     >
       {productTitle}
@@ -408,8 +525,12 @@ function ProductSalesReportScreen() {
   const productReport = report?.groupBy === "product" ? report : null;
   const query = search.q?.trim() || undefined;
   const comparisonProductIds = parseProductComparisonIds(search.compareIds);
+  const categoryFilterIds = parseProductCategoryFilterIds(search.categoryIds);
+  const categoryMatch = search.categoryMatch ?? "all";
   const productPicker: ProductSalesPicker | null = result.productPicker;
   const productPickerUnavailable = result.productPickerUnavailable;
+  const categoryPicker: ProductCategoryPicker | null = result.categoryPicker;
+  const categoryPickerUnavailable = result.categoryPickerUnavailable;
   const firstProductSelectionRowIds = new Set<string>();
   const visibleProductIds = new Set<string>();
   const seenProductIds = new Set<string>();
@@ -432,6 +553,9 @@ function ProductSalesReportScreen() {
   const direction =
     search.direction ??
     (sortBy === "product" || (groupBy === "variant" && sortBy === "sku") ? "asc" : "desc");
+  const currentReportHref = (
+    input: Omit<Parameters<typeof reportHref>[0], "categoryIds" | "categoryMatch">,
+  ) => reportHref({ ...input, categoryIds: categoryFilterIds, categoryMatch });
 
   async function exportProductSalesCsv() {
     if (!report) {
@@ -451,6 +575,7 @@ function ProductSalesReportScreen() {
           endDate: report.endDate,
           ...(search.productId ? { productId: search.productId } : null),
           ...(query ? { search: query } : null),
+          ...(categoryFilterIds.length ? { categoryIds: categoryFilterIds, categoryMatch } : null),
           sortBy,
           direction,
         }),
@@ -517,6 +642,12 @@ function ProductSalesReportScreen() {
         {comparisonProductIds.length ? (
           <input type="hidden" name="compareIds" value={JSON.stringify(comparisonProductIds)} />
         ) : null}
+        {categoryFilterIds.length ? (
+          <>
+            <input type="hidden" name="categoryIds" value={JSON.stringify(categoryFilterIds)} />
+            <input type="hidden" name="categoryMatch" value={categoryMatch} />
+          </>
+        ) : null}
         <label htmlFor="product-sales-search">
           {groupBy === "variant" ? "Search product title or SKU" : "Search product title"}
         </label>
@@ -542,7 +673,7 @@ function ProductSalesReportScreen() {
           ) : null}
           <nav aria-label="Product sales report rows">
             <a
-              href={reportHref({
+              href={currentReportHref({
                 startDate: report.startDate,
                 endDate: report.endDate,
                 productId: search.productId,
@@ -557,7 +688,7 @@ function ProductSalesReportScreen() {
               Product totals
             </a>
             <a
-              href={reportHref({
+              href={currentReportHref({
                 startDate: report.startDate,
                 endDate: report.endDate,
                 productId: search.productId,
@@ -572,6 +703,143 @@ function ProductSalesReportScreen() {
               Variant details
             </a>
           </nav>
+          <section aria-labelledby="product-sales-category-filter-heading">
+            <h2 id="product-sales-category-filter-heading">Filter by product category</h2>
+            <p>
+              Category filters use categories directly assigned to products. They narrow report rows
+              and selected-product comparison rows. Currency totals above continue to cover the full
+              date range.
+            </p>
+            <form
+              method="get"
+              action={adminPath("/product-sales-report")}
+              aria-label="Filter product sales by categories"
+            >
+              <input type="hidden" name="startDate" value={report.startDate} />
+              <input type="hidden" name="endDate" value={report.endDate} />
+              <input type="hidden" name="groupBy" value={groupBy} />
+              <input type="hidden" name="sortBy" value={sortBy} />
+              <input type="hidden" name="direction" value={direction} />
+              {search.productId ? (
+                <input type="hidden" name="productId" value={search.productId} />
+              ) : null}
+              {query ? <input type="hidden" name="q" value={query} /> : null}
+              {comparisonProductIds.length ? (
+                <input
+                  type="hidden"
+                  name="compareIds"
+                  value={JSON.stringify(comparisonProductIds)}
+                />
+              ) : null}
+              <label htmlFor="product-sales-category-search">Category name</label>
+              <input
+                id="product-sales-category-search"
+                name="categorySearch"
+                type="search"
+                maxLength={100}
+                defaultValue={search.categorySearch ?? ""}
+              />
+              <label htmlFor="product-sales-category-match">Match selected categories</label>
+              <select
+                id="product-sales-category-match"
+                name="categoryMatch"
+                defaultValue={categoryMatch}
+              >
+                <option value="all">All selected categories</option>
+                <option value="any">Any selected category</option>
+              </select>
+              <button type="submit">Search categories</button>
+              {categoryPickerUnavailable ? (
+                <p role="alert">
+                  Category filter options are unavailable. The current report remains available.
+                </p>
+              ) : null}
+              {categoryPicker ? (
+                <fieldset>
+                  <legend>Categories to include</legend>
+                  {[
+                    ...categoryPicker.selected,
+                    ...categoryPicker.items.filter(
+                      ({ id }) => !categoryPicker.selected.some((selected) => selected.id === id),
+                    ),
+                  ].map(({ id, name }) => (
+                    <label key={id}>
+                      <input
+                        type="checkbox"
+                        name="categoryIds"
+                        value={id}
+                        defaultChecked={categoryFilterIds.includes(id)}
+                        disabled={
+                          !categoryFilterIds.includes(id) &&
+                          categoryFilterIds.length >= productCategoryFilterLimit
+                        }
+                      />
+                      {name}
+                    </label>
+                  ))}
+                  {categoryPicker.missingSelectedIds.map((id) => (
+                    <label key={id}>
+                      <input
+                        type="checkbox"
+                        name="categoryIds"
+                        value={id}
+                        defaultChecked
+                        aria-label={`Unavailable category ${id}`}
+                      />
+                      Unavailable category ({id})
+                    </label>
+                  ))}
+                  {categoryPicker.items.length === 0 && search.categorySearch ? (
+                    <p role="status">No categories match this name.</p>
+                  ) : null}
+                  <button type="submit">Apply category filters</button>
+                </fieldset>
+              ) : null}
+              {categoryPicker?.nextCursor ? (
+                <a
+                  href={`${adminPath("/product-sales-report")}?${new URLSearchParams({
+                    startDate: report.startDate,
+                    endDate: report.endDate,
+                    groupBy,
+                    categoryPickerCursor: categoryPicker.nextCursor,
+                    ...(search.categorySearch ? { categorySearch: search.categorySearch } : null),
+                    ...(search.productId ? { productId: search.productId } : null),
+                    ...(query ? { q: query } : null),
+                    sortBy,
+                    direction,
+                    ...(comparisonProductIds.length
+                      ? { compareIds: JSON.stringify(comparisonProductIds) }
+                      : null),
+                    ...(categoryFilterIds.length
+                      ? { categoryIds: JSON.stringify(categoryFilterIds), categoryMatch }
+                      : null),
+                  })}`}
+                >
+                  More matching categories
+                </a>
+              ) : null}
+            </form>
+            {categoryFilterIds.length ? (
+              <p role="status">
+                Filtering to {categoryFilterIds.length} selected categor
+                {categoryFilterIds.length === 1 ? "y" : "ies"} using {categoryMatch} matching.{" "}
+                <a
+                  href={reportHref({
+                    startDate: report.startDate,
+                    endDate: report.endDate,
+                    productId: search.productId,
+                    q: query,
+                    groupBy,
+                    comparisonProductIds,
+                    sortBy,
+                    direction,
+                  })}
+                >
+                  Clear category filters
+                </a>
+              </p>
+            ) : null}
+          </section>
           {groupBy === "variant" ? (
             <>
               <button
@@ -591,7 +859,7 @@ function ProductSalesReportScreen() {
               <h2 id="product-sales-comparison-picker-heading">Compare products</h2>
               <p>
                 Choose up to {productComparisonLimit} products. Sales remain separated by currency.
-                Products without sales in this date range remain selected and are identified below.
+                Products with no matching sales remain selected and are identified below.
               </p>
               <form method="get" action={adminPath("/product-sales-report")}>
                 <input type="hidden" name="startDate" value={report.startDate} />
@@ -603,6 +871,16 @@ function ProductSalesReportScreen() {
                   <input type="hidden" name="productId" value={search.productId} />
                 ) : null}
                 {query ? <input type="hidden" name="q" value={query} /> : null}
+                {categoryFilterIds.length ? (
+                  <>
+                    <input
+                      type="hidden"
+                      name="categoryIds"
+                      value={JSON.stringify(categoryFilterIds)}
+                    />
+                    <input type="hidden" name="categoryMatch" value={categoryMatch} />
+                  </>
+                ) : null}
                 <label htmlFor="product-sales-comparison-search">Product name</label>
                 <input
                   id="product-sales-comparison-search"
@@ -675,6 +953,9 @@ function ProductSalesReportScreen() {
                     ...(comparisonProductIds.length
                       ? { compareIds: JSON.stringify(comparisonProductIds) }
                       : null),
+                    ...(categoryFilterIds.length
+                      ? { categoryIds: JSON.stringify(categoryFilterIds), categoryMatch }
+                      : null),
                   })}`}
                 >
                   More matching products
@@ -688,7 +969,7 @@ function ProductSalesReportScreen() {
               <p>
                 Comparing {comparisonProductIds.length} selected product
                 {comparisonProductIds.length === 1 ? "" : "s"}. Currency totals stay in separate
-                rows. Products without sales in this date range have no sales row.
+                rows. Products without matching sales have no comparison row.
               </p>
               {productPicker?.missingSelectedIds.length ? (
                 <p role="status">
@@ -705,7 +986,13 @@ function ProductSalesReportScreen() {
                       id: "product",
                       label: "Product",
                       render: (row) =>
-                        renderProductSalesTitle(row.productId, row.productTitle, productReport),
+                        renderProductSalesTitle(
+                          row.productId,
+                          row.productTitle,
+                          productReport,
+                          categoryFilterIds,
+                          categoryMatch,
+                        ),
                     },
                     { id: "currency", label: "Currency", render: (row) => row.currency },
                     { id: "itemsSold", label: "Units sold", render: (row) => row.itemsSold },
@@ -728,7 +1015,10 @@ function ProductSalesReportScreen() {
               )}
               {productPicker && productPicker.missingSelectedIds.length === 0 ? (
                 <p>
-                  Selected products with no sales:{" "}
+                  Selected products with no{" "}
+                  {categoryFilterIds.length
+                    ? " matching sales under the active category filter: "
+                    : " sales in this date range: "}
                   {productPicker.selected
                     .filter(
                       ({ id }) =>
@@ -750,7 +1040,7 @@ function ProductSalesReportScreen() {
             <p role="status">
               Product rows are filtered to product ID {search.productId}.{" "}
               <a
-                href={reportHref({
+                href={currentReportHref({
                   startDate: report.startDate,
                   endDate: report.endDate,
                   comparisonProductIds,
@@ -802,7 +1092,7 @@ function ProductSalesReportScreen() {
               return (
                 <a
                   key={field}
-                  href={reportHref({
+                  href={currentReportHref({
                     startDate: report.startDate,
                     endDate: report.endDate,
                     productId: search.productId,
@@ -835,6 +1125,16 @@ function ProductSalesReportScreen() {
                 <input type="hidden" name="productId" value={search.productId} />
               ) : null}
               {query ? <input type="hidden" name="q" value={query} /> : null}
+              {categoryFilterIds.length ? (
+                <>
+                  <input
+                    type="hidden"
+                    name="categoryIds"
+                    value={JSON.stringify(categoryFilterIds)}
+                  />
+                  <input type="hidden" name="categoryMatch" value={categoryMatch} />
+                </>
+              ) : null}
               {search.productSearch ? (
                 <input type="hidden" name="productSearch" value={search.productSearch} />
               ) : null}
@@ -883,7 +1183,13 @@ function ProductSalesReportScreen() {
                     id: "product",
                     label: "Product",
                     render: (row) =>
-                      renderProductSalesTitle(row.productId, row.productTitle, report),
+                      renderProductSalesTitle(
+                        row.productId,
+                        row.productTitle,
+                        report,
+                        categoryFilterIds,
+                        categoryMatch,
+                      ),
                   },
                   {
                     id: "categories",
@@ -919,7 +1225,13 @@ function ProductSalesReportScreen() {
                   render: (row) => (
                     <>
                       <span>
-                        {renderProductSalesTitle(row.productId, row.productTitle, report)}
+                        {renderProductSalesTitle(
+                          row.productId,
+                          row.productTitle,
+                          report,
+                          categoryFilterIds,
+                          categoryMatch,
+                        )}
                       </span>
                       <span>{row.sku ?? "No current SKU"}</span>
                     </>

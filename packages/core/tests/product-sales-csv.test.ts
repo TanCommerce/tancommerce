@@ -58,12 +58,30 @@ it("exports deterministic CRLF CSV with report scope, completeness, and escaped 
   expect(result.csv).toBe(repeated.csv);
   expect(result.csv.startsWith("record_type,start_date,end_date,time_zone")).toBe(true);
   expect(result.csv).toContain(
-    'product,2026-12-20,2026-12-21,Africa/Lagos,order_placement,original_order_placement,false,3,1,1,widget,product-1,netSales,desc,variant-1,product-1,"Widget, ""blue""\nsecond line",WIDGET-1,USD,2,4500,2',
+    'product,2026-12-20,2026-12-21,Africa/Lagos,order_placement,original_order_placement,false,3,1,1,widget,product-1,,,netSales,desc,variant-1,product-1,"Widget, ""blue""\nsecond line",WIDGET-1,USD,2,4500,2',
   );
   expect(result.csv.endsWith("\r\n")).toBe(true);
   expect(result.csv.match(/\r\n/g)).toHaveLength(3);
   expect(result.csv).not.toContain("order-1");
   expect(result.csv).not.toContain("shopper@example.test");
+});
+
+it("records category filter IDs and match mode in export metadata and rows", () => {
+  const result = buildProductSalesCsvExport({
+    report,
+    categoryIds: ["category-a", "category-b"],
+    categoryMatch: "any",
+    sortBy: "itemsSold",
+    direction: "desc",
+  });
+
+  expect(result.status).toBe("ready");
+  if (result.status !== "ready") {
+    throw new Error("Expected CSV export to be ready");
+  }
+  expect(result.csv).toContain(
+    'false,3,1,1,,,"[""category-a"",""category-b""]",any,itemsSold,desc,variant-1',
+  );
 });
 
 it("neutralizes spreadsheet formulas in report text and identifiers", () => {
@@ -108,8 +126,8 @@ it("keeps report metadata when there are no matching product rows", () => {
   }
   expect(result.csv.split("\r\n")).toHaveLength(3);
   const metadataFields = result.csv.split("\r\n")[1]?.split(",");
-  expect(metadataFields).toHaveLength(22);
-  expect(metadataFields?.slice(0, 14)).toEqual([
+  expect(metadataFields).toHaveLength(24);
+  expect(metadataFields?.slice(0, 16)).toEqual([
     "report",
     "2026-12-20",
     "2026-12-21",
@@ -120,6 +138,8 @@ it("keeps report metadata when there are no matching product rows", () => {
     "3",
     "1",
     "1",
+    "",
+    "",
     "",
     "",
     "itemsSold",
