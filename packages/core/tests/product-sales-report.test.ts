@@ -550,3 +550,92 @@ it("marks a missing taxed product breakdown incomplete instead of including tax 
     items: [],
   });
 });
+
+it("rolls variant sales up to parent products with distinct orders and currency-separated totals", () => {
+  const report = buildProductSalesReport({
+    startDate: "2026-12-20",
+    endDate: "2026-12-20",
+    timeZone: "UTC",
+    productByVariant: new Map([
+      ["mug-blue", "mug"],
+      ["mug-white", "mug"],
+      ["orphan-variant", null],
+    ]),
+    orders: [
+      {
+        orderId: "mug-order-one",
+        placedAt: "2026-12-20T10:00:00.000Z",
+        status: "processing",
+        paymentStatus: "paid",
+        currency: "USD",
+        refundedAmount: 0,
+        items: [
+          { variantId: "mug-blue", quantity: 2, unitAmount: 1000 },
+          { variantId: "mug-white", quantity: 1, unitAmount: 500 },
+        ],
+        pricingSnapshot: { currency: "USD" },
+        refundLedger: { orderId: "mug-order-one", entries: [] },
+      },
+      {
+        orderId: "mug-order-two",
+        placedAt: "2026-12-20T11:00:00.000Z",
+        status: "paid",
+        paymentStatus: "paid",
+        currency: "USD",
+        refundedAmount: 0,
+        items: [{ variantId: "mug-blue", quantity: 1, unitAmount: 1000 }],
+        pricingSnapshot: { currency: "USD" },
+        refundLedger: { orderId: "mug-order-two", entries: [] },
+      },
+      {
+        orderId: "orphan-order",
+        placedAt: "2026-12-20T12:00:00.000Z",
+        status: "processing",
+        paymentStatus: "paid",
+        currency: "EUR",
+        refundedAmount: 0,
+        items: [{ variantId: "orphan-variant", quantity: 2, unitAmount: 300 }],
+        pricingSnapshot: { currency: "EUR" },
+        refundLedger: { orderId: "orphan-order", entries: [] },
+      },
+      {
+        orderId: "mug-order-eur",
+        placedAt: "2026-12-20T13:00:00.000Z",
+        status: "processing",
+        paymentStatus: "paid",
+        currency: "EUR",
+        refundedAmount: 0,
+        items: [{ variantId: "mug-blue", quantity: 1, unitAmount: 700 }],
+        pricingSnapshot: { currency: "EUR" },
+        refundLedger: { orderId: "mug-order-eur", entries: [] },
+      },
+    ],
+  });
+
+  expect(report.productItems).toEqual([
+    {
+      productId: null,
+      currency: "EUR",
+      variationsSold: 1,
+      itemsSold: 2,
+      netSales: 600,
+      orders: 1,
+    },
+    {
+      productId: "mug",
+      currency: "EUR",
+      variationsSold: 1,
+      itemsSold: 1,
+      netSales: 700,
+      orders: 1,
+    },
+    {
+      productId: "mug",
+      currency: "USD",
+      variationsSold: 2,
+      itemsSold: 4,
+      netSales: 3500,
+      orders: 2,
+    },
+  ]);
+});

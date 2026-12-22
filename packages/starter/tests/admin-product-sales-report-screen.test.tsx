@@ -42,10 +42,12 @@ it("shows product sales rows, completeness, and sorting in the CMS admin shell",
       timeZone: "UTC",
       dateBasis: "order_placement",
       refundAttribution: "original_order_placement",
+      groupBy: "variant",
       ordersIncluded: 2,
       ordersMissingSalesSnapshot: 1,
       ordersMissingRefundAllocation: 0,
       complete: false,
+      totalItems: 1,
       totalsByCurrency: [{ currency: "USD", itemsSold: 2, netSales: 4500, orders: 1 }],
       items: [
         {
@@ -99,8 +101,85 @@ it("shows product sales rows, completeness, and sorting in the CMS admin shell",
   expect(screen.getByRole("link", { name: "Sort by Units sold" }).getAttribute("href")).toContain(
     "productId=widget",
   );
-  expect(screen.getByText(/attributes refunds to the original order placement date/)).toBeTruthy();
+  expect(screen.getByText(/Refunds still use the original order placement date/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Download product sales CSV" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Product totals" }).getAttribute("href")).toContain(
+    "groupBy=product",
+  );
+});
+
+it("shows parent-product sales with distinct order and sold-variation counts", async () => {
+  const { Route } = await import("../src/routes/admin.product-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({
+    startDate: "2026-12-20",
+    endDate: "2026-12-20",
+    groupBy: "product",
+    sortBy: "itemsSold",
+  });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    report: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-20",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      refundAttribution: "original_order_placement",
+      groupBy: "product",
+      ordersIncluded: 2,
+      ordersMissingSalesSnapshot: 0,
+      ordersMissingRefundAllocation: 0,
+      complete: true,
+      totalItems: 1,
+      totalsByCurrency: [{ currency: "USD", itemsSold: 4, netSales: 3500, orders: 2 }],
+      items: [
+        {
+          productId: "mug",
+          productTitle: "Mug",
+          currency: "USD",
+          variationsSold: 2,
+          itemsSold: 4,
+          netSales: 3500,
+          orders: 2,
+        },
+      ],
+      nextCursor: null,
+    },
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Product sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  expect(screen.getByRole("table", { name: "Product sales by currency" })).toBeTruthy();
+  expect(screen.getByRole("cell", { name: "Mug" })).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: "Sort by Variations sold" }).getAttribute("href"),
+  ).toContain("sortBy=variationsSold");
+  expect(screen.getByRole("status").textContent).toContain(
+    "CSV export is available from the variant details view",
+  );
+  expect(screen.queryByRole("button", { name: "Download product sales CSV" })).toBeNull();
 });
 
 it("exports the active report filters and explains the CSV row cap", async () => {
@@ -129,10 +208,12 @@ it("exports the active report filters and explains the CSV row cap", async () =>
       timeZone: "UTC",
       dateBasis: "order_placement",
       refundAttribution: "original_order_placement",
+      groupBy: "variant",
       ordersIncluded: 1,
       ordersMissingSalesSnapshot: 0,
       ordersMissingRefundAllocation: 0,
       complete: true,
+      totalItems: 0,
       totalsByCurrency: [],
       items: [],
       nextCursor: null,

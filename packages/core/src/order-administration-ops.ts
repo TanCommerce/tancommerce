@@ -139,14 +139,26 @@ const productSalesReportInputSchema = z
     endDate: z.iso.date(),
     productId: idSchema.optional(),
     search: z.string().trim().min(1).max(100).optional(),
+    groupBy: z.enum(["variant", "product"]).optional(),
     cursor: z
       .string()
       .regex(/^(0|[1-9]\d{0,14})$/)
       .optional(),
     limit: z.int().min(1).max(100).optional(),
-    sortBy: z.enum(["product", "sku", "itemsSold", "netSales", "orders"]).optional(),
+    sortBy: z
+      .enum(["product", "sku", "itemsSold", "netSales", "orders", "variationsSold"])
+      .optional(),
     direction: z.enum(["asc", "desc"]).optional(),
   })
+  .refine(
+    ({ groupBy, sortBy }) =>
+      !(groupBy === "product" && sortBy === "sku") &&
+      !(groupBy !== "product" && sortBy === "variationsSold"),
+    {
+      message: "The selected product report sort field is not available for this row type.",
+      path: ["sortBy"],
+    },
+  )
   .refine(({ startDate, endDate }) => startDate <= endDate, {
     message: "The product sales report start date must be on or before its end date.",
     path: ["endDate"],
@@ -540,7 +552,18 @@ async function runProductSalesReport(
           timeZone,
           categoriesByVariant,
         })
-      : baseReport;
+      : buildProductSalesReport({
+          orders,
+          startDate: data.startDate,
+          endDate: data.endDate,
+          timeZone,
+          productByVariant: new Map(
+            variantIds.map((variantId) => [
+              variantId,
+              variantById.get(variantId)?.productId ?? null,
+            ]),
+          ),
+        });
   if (kind === "category") {
     const categoryData = categorySalesReportInputSchema.parse(input);
     const dailyTotalsByCurrency = includeAllItems
@@ -631,14 +654,28 @@ async function runProductSalesReport(
     };
   });
   const productData = productSalesReportInputSchema.parse(input);
+  const groupBy = productData.groupBy ?? "variant";
   const normalizedSearch = productData.search?.toLocaleLowerCase();
-  const filtered = items.filter(
-    (item) =>
-      (!productData.productId || item.productId === productData.productId) &&
-      (!normalizedSearch ||
-        item.productTitle.toLocaleLowerCase().includes(normalizedSearch) ||
-        item.sku?.toLocaleLowerCase().includes(normalizedSearch)),
-  );
+  const productItems = (report.productItems ?? []).map((item) => ({
+    ...item,
+    productTitle: item.productId
+      ? (productDetails.get(item.productId)?.title ?? "Archived product")
+      : "Unlinked variants",
+  }));
+  const filtered =
+    groupBy === "product"
+      ? productItems.filter(
+          (item) =>
+            (!productData.productId || item.productId === productData.productId) &&
+            (!normalizedSearch || item.productTitle.toLocaleLowerCase().includes(normalizedSearch)),
+        )
+      : items.filter(
+          (item) =>
+            (!productData.productId || item.productId === productData.productId) &&
+            (!normalizedSearch ||
+              item.productTitle.toLocaleLowerCase().includes(normalizedSearch) ||
+              item.sku?.toLocaleLowerCase().includes(normalizedSearch)),
+        );
   const sortBy = productData.sortBy ?? "itemsSold";
   const direction = data.direction ?? (["product", "sku"].includes(sortBy) ? "asc" : "desc");
   const sorted = [...filtered].sort((left, right) => {
@@ -647,18 +684,27 @@ async function runProductSalesReport(
         case "product":
           return left.productTitle.localeCompare(right.productTitle);
         case "sku":
-          return (left.sku ?? "").localeCompare(right.sku ?? "");
+          return ("sku" in left ? (left.sku ?? "") : "").localeCompare(
+            "sku" in right ? (right.sku ?? "") : "",
+          );
         case "itemsSold":
           return left.itemsSold - right.itemsSold;
         case "netSales":
           return left.netSales - right.netSales;
         case "orders":
           return left.orders - right.orders;
+        case "variationsSold":
+          return (
+            ("variationsSold" in left ? left.variationsSold : 0) -
+            ("variationsSold" in right ? right.variationsSold : 0)
+          );
       }
     })();
     const order =
       primaryOrder ||
-      left.variantId.localeCompare(right.variantId) ||
+      ("variantId" in left ? left.variantId : (left.productId ?? "")).localeCompare(
+        "variantId" in right ? right.variantId : (right.productId ?? ""),
+      ) ||
       left.currency.localeCompare(right.currency);
     return direction === "asc" ? order : -order;
   });
@@ -668,9 +714,12 @@ async function runProductSalesReport(
   }
   const limit = data.limit ?? 20;
   const pageItems = includeAllItems ? sorted : sorted.slice(offset, offset + limit);
+  const { productItems: _productItems, ...summary } = report;
   return {
-    ...baseReport,
+    ...summary,
+    groupBy,
     items: pageItems,
+    totalItems: sorted.length,
     nextCursor: includeAllItems
       ? null
       : offset + pageItems.length < sorted.length
