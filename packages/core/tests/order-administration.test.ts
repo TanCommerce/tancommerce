@@ -1938,6 +1938,26 @@ it("denies download reports to agents and scoped API sessions before reading eve
       orderOnlyCollectionScope,
     ),
   ).rejects.toThrow();
+  await expect(
+    report.run(
+      {
+        startDate: "2026-03-08",
+        endDate: "2026-03-08",
+        sortBy: "productTitle",
+      },
+      orderOnlyCollectionScope,
+    ),
+  ).rejects.toThrow();
+  await expect(
+    exportCsv.run(
+      {
+        startDate: "2026-03-08",
+        endDate: "2026-03-08",
+        sortBy: "productTitle",
+      },
+      orderOnlyCollectionScope,
+    ),
+  ).rejects.toThrow();
 });
 
 it("fails closed on invalid host pages and sanitizes authorization failures", async () => {

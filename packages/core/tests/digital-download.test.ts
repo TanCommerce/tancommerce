@@ -203,6 +203,24 @@ it("issues private grants for a zero-total order and authorizes only the owning 
     productTitle: "Mug",
     productId: "mug",
   });
+  const productTitleSortedReport = await op("tancommerceGetDownloadReport", {
+    token: staff,
+    input: {
+      startDate: reportDate,
+      endDate: reportDate,
+      sortBy: "productTitle",
+      direction: "asc",
+      limit: 2,
+    },
+  });
+  expect(productTitleSortedReport.status, await productTitleSortedReport.clone().text()).toBe(200);
+  expect(await productTitleSortedReport.json()).toMatchObject({
+    result: {
+      sortBy: "productTitle",
+      direction: "asc",
+      items: [{ productTitle: "Mug", productId: "mug" }, { productTitle: "Mug" }],
+    },
+  });
   const unmatchedProductReport = await op("tancommerceGetDownloadReport", {
     token: staff,
     input: { startDate: reportDate, endDate: reportDate, productSearch: "missing product" },

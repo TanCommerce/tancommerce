@@ -5,6 +5,9 @@ import { storeCalendarDateRange } from "./sale-pricing.ts";
 
 export const DOWNLOAD_REPORT_CSV_MAX_ROWS = 5000;
 
+export type DownloadReportSortBy = "date" | "productTitle";
+export type DownloadReportSortDirection = "asc" | "desc";
+
 export type DownloadReportEvent = {
   eventId: string;
   orderId: string;
@@ -22,6 +25,8 @@ export type DownloadReportInput = {
   endDate: string;
   timeZone: string;
   productSearch?: string;
+  sortBy?: DownloadReportSortBy;
+  direction?: DownloadReportSortDirection;
   cursor?: string;
   limit?: number;
 };
@@ -77,6 +82,41 @@ function offsetFromCursor(cursor: string | undefined) {
   return offset;
 }
 
+function compareText(left: string, right: string) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function compareDownloadReportEvents(
+  left: DownloadReportEvent,
+  right: DownloadReportEvent,
+  sortBy: DownloadReportSortBy,
+  direction: DownloadReportSortDirection,
+) {
+  if (sortBy === "productTitle") {
+    if (Boolean(left.productTitle) !== Boolean(right.productTitle)) {
+      return left.productTitle ? -1 : 1;
+    }
+    if (left.productTitle && right.productTitle) {
+      const byTitle = compareText(
+        left.productTitle.toLowerCase(),
+        right.productTitle.toLowerCase(),
+      );
+      if (byTitle) {
+        return direction === "asc" ? byTitle : -byTitle;
+      }
+    }
+    const byProductId = compareText(left.productId, right.productId);
+    if (byProductId) {
+      return byProductId;
+    }
+  }
+  const byTime = compareText(left.authorizedAt, right.authorizedAt);
+  if (byTime) {
+    return sortBy === "date" && direction === "asc" ? byTime : -byTime;
+  }
+  return compareText(left.eventId, right.eventId);
+}
+
 /** Build a staff report from recorded download authorization events without exposing host assets. */
 export function buildDownloadReport(input: DownloadReportInput) {
   if (
@@ -96,6 +136,11 @@ export function buildDownloadReport(input: DownloadReportInput) {
     throw new CmsError("The download report product search is invalid.", "BAD_REQUEST");
   }
   const normalizedProductSearch = productSearch?.toLowerCase();
+  const sortBy = input.sortBy ?? "date";
+  const direction = input.direction ?? "desc";
+  if (!["date", "productTitle"].includes(sortBy) || !["asc", "desc"].includes(direction)) {
+    throw new CmsError("The download report sort is invalid.", "BAD_REQUEST");
+  }
 
   const offset = offsetFromCursor(input.cursor);
   const limit = input.limit ?? 50;
@@ -134,10 +179,7 @@ export function buildDownloadReport(input: DownloadReportInput) {
     matching.push(event);
   }
 
-  matching.sort((left, right) => {
-    const byTime = right.authorizedAt.localeCompare(left.authorizedAt);
-    return byTime || left.eventId.localeCompare(right.eventId);
-  });
+  matching.sort((left, right) => compareDownloadReportEvents(left, right, sortBy, direction));
   const items = matching.slice(offset, offset + limit);
   const nextCursor = offset + items.length < matching.length ? String(offset + items.length) : null;
   return {
@@ -145,6 +187,8 @@ export function buildDownloadReport(input: DownloadReportInput) {
     endDate: input.endDate,
     timeZone: input.timeZone,
     ...(productSearch ? { productSearch } : null),
+    sortBy,
+    direction,
     dateBasis: "download_authorization" as const,
     downloadAuthorizations: matching.length,
     byDate: [...daily.entries()]
@@ -163,12 +207,16 @@ export type DownloadReportCsvExport =
       rowCount: number;
       timeZone: string;
       productSearch?: string;
+      sortBy: DownloadReportSortBy;
+      direction: DownloadReportSortDirection;
     }
   | {
       status: "limit_exceeded";
       rowCount: number;
       rowLimit: number;
       productSearch?: string;
+      sortBy: DownloadReportSortBy;
+      direction: DownloadReportSortDirection;
     };
 
 /** Serialize every matching event with injection-safe fields and an explicit synchronous row cap. */
@@ -178,6 +226,8 @@ export function buildDownloadReportCsvExport(input: {
   endDate: string;
   timeZone: string;
   productSearch?: string;
+  sortBy?: DownloadReportSortBy;
+  direction?: DownloadReportSortDirection;
 }): DownloadReportCsvExport {
   if (
     !z.iso.date().safeParse(input.startDate).success ||
@@ -196,6 +246,12 @@ export function buildDownloadReportCsvExport(input: {
     throw new CmsError("The download report product search is invalid.", "BAD_REQUEST");
   }
   const normalizedProductSearch = productSearch?.toLowerCase();
+  const sortBy = input.sortBy ?? "date";
+  const direction = input.direction ?? "desc";
+  if (!["date", "productTitle"].includes(sortBy) || !["asc", "desc"].includes(direction)) {
+    throw new CmsError("The download report sort is invalid.", "BAD_REQUEST");
+  }
+  const sortByValue = sortBy === "productTitle" ? "product_title" : "date";
 
   const eventIds = new Set<string>();
   const matching = input.events.flatMap((rawEvent) => {
@@ -215,16 +271,17 @@ export function buildDownloadReportCsvExport(input: {
       ? [{ event: parsed.data, date }]
       : [];
   });
-  matching.sort((left, right) => {
-    const byTime = right.event.authorizedAt.localeCompare(left.event.authorizedAt);
-    return byTime || left.event.eventId.localeCompare(right.event.eventId);
-  });
+  matching.sort((left, right) =>
+    compareDownloadReportEvents(left.event, right.event, sortBy, direction),
+  );
   if (matching.length > DOWNLOAD_REPORT_CSV_MAX_ROWS) {
     return {
       status: "limit_exceeded",
       rowCount: matching.length,
       rowLimit: DOWNLOAD_REPORT_CSV_MAX_ROWS,
       ...(productSearch ? { productSearch } : null),
+      sortBy,
+      direction,
     };
   }
 
@@ -236,6 +293,8 @@ export function buildDownloadReportCsvExport(input: {
       "time_zone",
       "date_basis",
       "product_search",
+      "sort_by",
+      "sort_direction",
       "authorized_at_utc",
       "store_date",
       "product_title",
@@ -252,6 +311,8 @@ export function buildDownloadReportCsvExport(input: {
       input.timeZone,
       "download_authorization",
       productSearch,
+      sortByValue,
+      direction,
       ...Array.from({ length: 8 }, () => null),
     ]),
     ...matching.map(({ event, date }) =>
@@ -262,6 +323,8 @@ export function buildDownloadReportCsvExport(input: {
         input.timeZone,
         "download_authorization",
         productSearch,
+        sortByValue,
+        direction,
         event.authorizedAt,
         date,
         event.productTitle,
@@ -280,5 +343,7 @@ export function buildDownloadReportCsvExport(input: {
     rowCount: matching.length,
     timeZone: input.timeZone,
     ...(productSearch ? { productSearch } : null),
+    sortBy,
+    direction,
   };
 }
