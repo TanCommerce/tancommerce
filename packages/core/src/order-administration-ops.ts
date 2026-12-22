@@ -271,6 +271,50 @@ const couponSalesReportInputSchema = z
     }
   });
 
+const productSalesStockStatusSchema = z.enum(["in_stock", "out_of_stock", "on_backorder"]);
+const productSalesBackordersSchema = z.enum(["inherit", "no", "notify", "allow"]);
+const productSalesVariantInventorySchema = z.object({
+  trackInventory: z.boolean(),
+  inventory: z.int().nonnegative().safe(),
+  backorders: productSalesBackordersSchema.default("inherit"),
+  stockStatus: productSalesStockStatusSchema.default("in_stock"),
+});
+
+function productSalesCurrentStock(
+  inventory: z.infer<typeof productSalesVariantInventorySchema> | null,
+  productBackorders: "no" | "notify" | "allow" | undefined,
+) {
+  if (!inventory) {
+    return {
+      stockState: "unavailable" as const,
+      stockQuantity: null,
+      stockStatus: null,
+    };
+  }
+  if (!inventory.trackInventory) {
+    return {
+      stockState: "untracked" as const,
+      stockQuantity: null,
+      stockStatus: inventory.stockStatus,
+    };
+  }
+  const effectiveBackorders =
+    inventory.backorders === "inherit" ? productBackorders : inventory.backorders;
+  const stockStatus =
+    inventory.inventory > 0
+      ? "in_stock"
+      : effectiveBackorders === undefined
+        ? null
+        : effectiveBackorders === "no"
+          ? "out_of_stock"
+          : "on_backorder";
+  return {
+    stockState: stockStatus ? ("tracked" as const) : ("unavailable" as const),
+    stockQuantity: inventory.inventory,
+    stockStatus,
+  };
+}
+
 async function runProductSalesReport(
   config: OrderAdministrationConfig,
   input: unknown,
@@ -402,7 +446,14 @@ async function runProductSalesReport(
     product: idSchema.optional(),
     sku: z.string().trim().min(1).max(256).optional(),
   });
-  const variantById = new Map<string, { productId?: string; sku: string | null }>();
+  const variantById = new Map<
+    string,
+    {
+      productId?: string;
+      sku: string | null;
+      inventory: z.infer<typeof productSalesVariantInventorySchema> | null;
+    }
+  >();
   const variantIds = [...new Set(baseReport.items.map(({ variantId }) => variantId))];
   try {
     for (let offset = 0; offset < variantIds.length; offset += 100) {
@@ -410,9 +461,11 @@ async function runProductSalesReport(
       const rows = await storage.getDocuments(productVariantCollection.name, batch);
       for (const row of rows) {
         const parsed = productSalesVariantSchema.safeParse(row.doc);
+        const inventory = productSalesVariantInventorySchema.safeParse(row.doc);
         variantById.set(row.id, {
           ...(parsed?.success && parsed.data.product ? { productId: parsed.data.product } : null),
           sku: parsed?.success ? (parsed.data.sku ?? null) : null,
+          inventory: inventory.success ? inventory.data : null,
         });
       }
     }
@@ -432,10 +485,20 @@ async function runProductSalesReport(
   if (kind === "category" && [...variantById.values()].some(({ productId }) => !productId)) {
     throw new CmsError("Product category report catalog lookup is unavailable.", "INTERNAL");
   }
-  const productDetails = new Map<string, { title: string; categoryIds: Array<string> }>();
+  const productDetails = new Map<
+    string,
+    {
+      title: string;
+      categoryIds: Array<string>;
+      backorders: "no" | "notify" | "allow" | undefined;
+    }
+  >();
   const includeProductCategories = kind === "category" || !includeAllItems;
   const productSalesProductTitleSchema = z.object({
     title: z.string().trim().min(1).max(500),
+  });
+  const productSalesProductBackordersSchema = z.object({
+    backorders: z.enum(["no", "notify", "allow"]).default("no"),
   });
   const productSalesCategoriesSchema = z.object({
     categories: z.array(idSchema).optional(),
@@ -449,6 +512,7 @@ async function runProductSalesReport(
       for (const row of rows) {
         const parsedTitle = productSalesProductTitleSchema.safeParse(row.doc);
         if (parsedTitle.success) {
+          const parsedBackorders = productSalesProductBackordersSchema.safeParse(row.doc);
           let categoryIds: Array<string> = [];
           if (includeProductCategories) {
             const parsedCategories = productSalesCategoriesSchema.safeParse(row.doc);
@@ -460,6 +524,7 @@ async function runProductSalesReport(
           productDetails.set(row.id, {
             title: parsedTitle.data.title,
             categoryIds,
+            backorders: parsedBackorders.success ? parsedBackorders.data.backorders : undefined,
           });
         } else if (kind === "category") {
           throw new Error("A product required for category reporting is malformed.");
@@ -678,12 +743,17 @@ async function runProductSalesReport(
   const items = baseReport.items.map((item) => {
     const variant = variantById.get(item.variantId);
     const productId = variant?.productId ?? null;
+    const stock = productSalesCurrentStock(
+      variant?.inventory ?? null,
+      productId ? productDetails.get(productId)?.backorders : undefined,
+    );
     return {
       ...item,
       productId,
       productTitle:
         (variant?.productId && productDetails.get(variant.productId)?.title) || "Archived product",
       sku: variant?.sku,
+      ...stock,
       ...(!includeAllItems ? { categories: categoriesForProduct(productId) } : null),
     };
   });

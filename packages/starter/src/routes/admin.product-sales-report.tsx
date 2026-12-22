@@ -61,6 +61,9 @@ const productSalesVariantReportSchema = productSalesReportBaseSchema.extend({
       productId: z.string().min(1).nullable(),
       productTitle: z.string().min(1),
       sku: z.string().min(1).nullable(),
+      stockState: z.enum(["tracked", "untracked", "unavailable"]),
+      stockQuantity: z.int().nonnegative().safe().nullable(),
+      stockStatus: z.enum(["in_stock", "out_of_stock", "on_backorder"]).nullable(),
       categories: z.array(
         z.object({ categoryId: z.string().min(1), categoryName: z.string().min(1) }),
       ),
@@ -580,6 +583,28 @@ function ProductSalesReportScreen() {
                   id: "categories",
                   label: "Categories",
                   render: (row) => renderProductCategories(row.categories, report),
+                },
+                {
+                  id: "stockStatus",
+                  label: "Status",
+                  render: (row) =>
+                    row.stockState === "unavailable" || row.stockStatus === null
+                      ? "Unavailable"
+                      : row.stockStatus === "in_stock"
+                        ? "In stock"
+                        : row.stockStatus === "out_of_stock"
+                          ? "Out of stock"
+                          : "On backorder",
+                },
+                {
+                  id: "stockQuantity",
+                  label: "Stock",
+                  render: (row) =>
+                    row.stockState === "tracked"
+                      ? (row.stockQuantity ?? "Unavailable")
+                      : row.stockState === "untracked"
+                        ? "Not tracked"
+                        : "Unavailable",
                 },
                 { id: "currency", label: "Currency", render: (row) => row.currency },
                 { id: "itemsSold", label: "Units sold", render: (row) => row.itemsSold },

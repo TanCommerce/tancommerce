@@ -2554,6 +2554,149 @@ it("returns parent-product rollups with order counts deduplicated across variant
   ).rejects.toThrow("The selected product report sort field is not available for this row type.");
 });
 
+it("reports current tracked and untracked stock states beside variant sales", async () => {
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  await commitDocument(
+    "product",
+    "stock-product",
+    { title: "Stock product", backorders: "notify", published: true },
+    { ctx: context },
+  );
+  await writeVariant("stock-positive", {
+    product: "stock-product",
+    trackInventory: true,
+    inventory: 4,
+    backorders: "inherit",
+  });
+  await writeVariant("stock-empty", {
+    product: "stock-product",
+    trackInventory: true,
+    inventory: 0,
+    backorders: "no",
+  });
+  await writeVariant("stock-backorder", {
+    product: "stock-product",
+    trackInventory: true,
+    inventory: 0,
+    backorders: "inherit",
+  });
+  await writeVariant("stock-untracked", {
+    product: "stock-product",
+    trackInventory: false,
+    inventory: 8,
+    stockStatus: "out_of_stock",
+  });
+  await order("product-sales-stock-order", {
+    placedAt,
+    amount: 400,
+    items: [
+      { variantId: "stock-positive", quantity: 1, unitAmount: 100 },
+      { variantId: "stock-empty", quantity: 1, unitAmount: 100 },
+      { variantId: "stock-backorder", quantity: 1, unitAmount: 100 },
+      { variantId: "stock-untracked", quantity: 1, unitAmount: 100 },
+    ],
+    pricingSnapshot: { currency: "USD" },
+  });
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: ["product-sales-stock-order"],
+      nextCursor: null,
+    }),
+  }).find(({ name }) => name === "tancommerceGetProductSalesReport");
+  if (!operation || operation.name !== "tancommerceGetProductSalesReport") {
+    throw new Error("Product sales report operation was not registered");
+  }
+
+  const result = await operation.run({ startDate: today, endDate: today }, staffContext());
+
+  expect(result.items).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        variantId: "stock-positive",
+        stockState: "tracked",
+        stockQuantity: 4,
+        stockStatus: "in_stock",
+      }),
+      expect.objectContaining({
+        variantId: "stock-empty",
+        stockState: "tracked",
+        stockQuantity: 0,
+        stockStatus: "out_of_stock",
+      }),
+      expect.objectContaining({
+        variantId: "stock-backorder",
+        stockState: "tracked",
+        stockQuantity: 0,
+        stockStatus: "on_backorder",
+      }),
+      expect.objectContaining({
+        variantId: "stock-untracked",
+        stockState: "untracked",
+        stockQuantity: null,
+        stockStatus: "out_of_stock",
+      }),
+    ]),
+  );
+});
+
+it("keeps variant sales visible when current stock fields are malformed", async () => {
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  await commitDocument(
+    "product",
+    "malformed-stock-product",
+    { title: "Mug", published: true },
+    {
+      ctx: context,
+    },
+  );
+  await writeVariant("malformed-stock-variant", {
+    product: "malformed-stock-product",
+    trackInventory: true,
+    inventory: 3,
+  });
+  await order("malformed-stock-order", {
+    placedAt,
+    amount: 1000,
+    items: [{ variantId: "malformed-stock-variant", quantity: 1, unitAmount: 1000 }],
+    pricingSnapshot: { currency: "USD" },
+  });
+  const storage = await getStorage();
+  const originalReadDocuments = storage.getDocuments.bind(storage);
+  const readDocuments = vi.spyOn(storage, "getDocuments");
+  readDocuments.mockImplementation(async (...input) => {
+    const rows = await originalReadDocuments(...input);
+    if (input[0] !== "product_variant") {
+      return rows;
+    }
+    return rows.map((row) =>
+      row.id === "malformed-stock-variant" ? { ...row, doc: { ...row.doc, inventory: -1 } } : row,
+    );
+  });
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: ["malformed-stock-order"], nextCursor: null }),
+  }).find(({ name }) => name === "tancommerceGetProductSalesReport");
+  if (!operation || operation.name !== "tancommerceGetProductSalesReport") {
+    throw new Error("Product sales report operation was not registered");
+  }
+
+  const result = await operation.run({ startDate: today, endDate: today }, staffContext());
+
+  expect(result.items).toEqual([
+    expect.objectContaining({
+      variantId: "malformed-stock-variant",
+      itemsSold: 1,
+      netSales: 1000,
+      stockState: "unavailable",
+      stockQuantity: null,
+      stockStatus: null,
+    }),
+  ]);
+});
+
 it("fails closed when a product sales report category relation cannot be resolved", async () => {
   const placedAt = new Date().toISOString();
   const today = placedAt.slice(0, 10);
