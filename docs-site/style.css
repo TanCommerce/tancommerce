@@ -12,7 +12,7 @@
 body {
   margin: 0;
 }
-a {
+a:not([data-slot="button"]) {
   color: inherit;
 }
 .wrap {
@@ -103,19 +103,6 @@ a {
   align-items: center;
   gap: 1.6rem;
   margin-top: 2rem;
-}
-.button {
-  display: inline-block;
-  padding: 1rem 1.25rem;
-  background: #cd470a;
-  border-radius: 6px;
-  color: white;
-  text-decoration: none;
-  font-weight: 700;
-  font-size: 0.92rem;
-}
-.button:hover {
-  background: #a63706;
 }
 .text-link {
   font-weight: 700;
