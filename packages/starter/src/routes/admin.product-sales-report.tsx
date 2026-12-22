@@ -410,6 +410,23 @@ function ProductSalesReportScreen() {
   const comparisonProductIds = parseProductComparisonIds(search.compareIds);
   const productPicker: ProductSalesPicker | null = result.productPicker;
   const productPickerUnavailable = result.productPickerUnavailable;
+  const firstProductSelectionRowIds = new Set<string>();
+  const visibleProductIds = new Set<string>();
+  const seenProductIds = new Set<string>();
+  if (productReport) {
+    for (const item of productReport.items) {
+      if (item.productId) {
+        visibleProductIds.add(item.productId);
+        if (!seenProductIds.has(item.productId)) {
+          firstProductSelectionRowIds.add(`${item.productId}:${item.currency}`);
+          seenProductIds.add(item.productId);
+        }
+      }
+    }
+  }
+  const comparisonProductIdsOutsidePage = comparisonProductIds.filter(
+    (productId) => !visibleProductIds.has(productId),
+  );
   const groupBy = search.groupBy ?? "variant";
   const sortBy = search.sortBy ?? "itemsSold";
   const direction =
@@ -803,36 +820,93 @@ function ProductSalesReportScreen() {
             })}
           </nav>
           {report.groupBy === "product" ? (
-            <AdminDataTable
-              caption="Product sales by currency"
-              rows={report.items}
-              getRowId={(row) => `${row.productId ?? "unlinked"}:${row.currency}`}
-              columns={[
-                {
-                  id: "product",
-                  label: "Product",
-                  render: (row) => renderProductSalesTitle(row.productId, row.productTitle, report),
-                },
-                {
-                  id: "categories",
-                  label: "Categories",
-                  render: (row) => renderProductCategories(row.categories, report),
-                },
-                { id: "currency", label: "Currency", render: (row) => row.currency },
-                { id: "itemsSold", label: "Units sold", render: (row) => row.itemsSold },
-                {
-                  id: "netSales",
-                  label: "Net sales",
-                  render: (row) => formatMoney({ amount: row.netSales, currency: row.currency }),
-                },
-                { id: "orders", label: "Orders", render: (row) => row.orders },
-                {
-                  id: "variationsSold",
-                  label: "Variations sold",
-                  render: (row) => row.variationsSold,
-                },
-              ]}
-            />
+            <form
+              method="get"
+              action={adminPath("/product-sales-report")}
+              aria-label="Select product report rows for comparison"
+            >
+              <input type="hidden" name="startDate" value={report.startDate} />
+              <input type="hidden" name="endDate" value={report.endDate} />
+              <input type="hidden" name="groupBy" value="product" />
+              <input type="hidden" name="sortBy" value={sortBy} />
+              <input type="hidden" name="direction" value={direction} />
+              {search.cursor ? <input type="hidden" name="cursor" value={search.cursor} /> : null}
+              {search.productId ? (
+                <input type="hidden" name="productId" value={search.productId} />
+              ) : null}
+              {query ? <input type="hidden" name="q" value={query} /> : null}
+              {search.productSearch ? (
+                <input type="hidden" name="productSearch" value={search.productSearch} />
+              ) : null}
+              {search.productPickerCursor ? (
+                <input
+                  type="hidden"
+                  name="productPickerCursor"
+                  value={search.productPickerCursor}
+                />
+              ) : null}
+              {comparisonProductIdsOutsidePage.map((productId) => (
+                <input key={productId} type="hidden" name="compareIds" value={productId} />
+              ))}
+              <p>Select up to {productComparisonLimit} products from these rows.</p>
+              <AdminDataTable
+                caption="Product sales by currency"
+                rows={report.items}
+                getRowId={(row) => `${row.productId ?? "unlinked"}:${row.currency}`}
+                columns={[
+                  {
+                    id: "compare",
+                    label: "Compare",
+                    render: (row) => {
+                      if (
+                        !row.productId ||
+                        !firstProductSelectionRowIds.has(`${row.productId}:${row.currency}`)
+                      ) {
+                        return null;
+                      }
+                      const selected = comparisonProductIds.includes(row.productId);
+                      return (
+                        <input
+                          type="checkbox"
+                          name="compareIds"
+                          value={row.productId}
+                          defaultChecked={selected}
+                          disabled={
+                            !selected && comparisonProductIds.length >= productComparisonLimit
+                          }
+                          aria-label={`Select ${row.productTitle} for comparison`}
+                        />
+                      );
+                    },
+                  },
+                  {
+                    id: "product",
+                    label: "Product",
+                    render: (row) =>
+                      renderProductSalesTitle(row.productId, row.productTitle, report),
+                  },
+                  {
+                    id: "categories",
+                    label: "Categories",
+                    render: (row) => renderProductCategories(row.categories, report),
+                  },
+                  { id: "currency", label: "Currency", render: (row) => row.currency },
+                  { id: "itemsSold", label: "Units sold", render: (row) => row.itemsSold },
+                  {
+                    id: "netSales",
+                    label: "Net sales",
+                    render: (row) => formatMoney({ amount: row.netSales, currency: row.currency }),
+                  },
+                  { id: "orders", label: "Orders", render: (row) => row.orders },
+                  {
+                    id: "variationsSold",
+                    label: "Variations sold",
+                    render: (row) => row.variationsSold,
+                  },
+                ]}
+              />
+              <button type="submit">Compare selected products</button>
+            </form>
           ) : (
             <AdminDataTable
               caption="Product variant sales by currency"

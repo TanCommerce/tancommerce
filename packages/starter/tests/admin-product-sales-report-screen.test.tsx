@@ -9,7 +9,7 @@ import {
   createRouter,
   RouterContextProvider,
 } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import "./checkout-host-fixture.ts";
 
 afterEach(() => {
@@ -291,9 +291,11 @@ it("shows selected product comparisons, currency rows, and selected products wit
     startDate: "2026-12-20",
     endDate: "2026-12-20",
     groupBy: "product",
-    compareIds: ["mug", "no-sales"],
+    compareIds: ["mug", "no-sales", "off-page"],
     productSearch: "Mug",
     sortBy: "itemsSold",
+    direction: "asc",
+    cursor: "50",
   });
   vi.spyOn(Route, "useLoaderData").mockReturnValue({
     reportUnavailable: false,
@@ -303,6 +305,7 @@ it("shows selected product comparisons, currency rows, and selected products wit
       selected: [
         { id: "mug", name: "Mug" },
         { id: "no-sales", name: "Mug With No Sales" },
+        { id: "off-page", name: "Off-page Product" },
       ],
       missingSelectedIds: [],
       nextCursor: null,
@@ -318,7 +321,7 @@ it("shows selected product comparisons, currency rows, and selected products wit
       ordersMissingSalesSnapshot: 0,
       ordersMissingRefundAllocation: 0,
       complete: true,
-      totalItems: 1,
+      totalItems: 53,
       totalsByCurrency: [
         { currency: "EUR", itemsSold: 1, netSales: 1000, orders: 1 },
         { currency: "USD", itemsSold: 2, netSales: 2000, orders: 1 },
@@ -332,6 +335,26 @@ it("shows selected product comparisons, currency rows, and selected products wit
           variationsSold: 1,
           itemsSold: 2,
           netSales: 2000,
+          orders: 1,
+        },
+        {
+          productId: "mug",
+          productTitle: "Mug",
+          categories: [],
+          currency: "EUR",
+          variationsSold: 1,
+          itemsSold: 1,
+          netSales: 1000,
+          orders: 1,
+        },
+        {
+          productId: "kettle",
+          productTitle: "Kettle",
+          categories: [],
+          currency: "USD",
+          variationsSold: 1,
+          itemsSold: 1,
+          netSales: 500,
           orders: 1,
         },
       ],
@@ -354,6 +377,16 @@ it("shows selected product comparisons, currency rows, and selected products wit
           variationsSold: 1,
           itemsSold: 2,
           netSales: 2000,
+          orders: 1,
+        },
+        {
+          productId: "off-page",
+          productTitle: "Off-page Product",
+          categories: [],
+          currency: "USD",
+          variationsSold: 1,
+          itemsSold: 1,
+          netSales: 500,
           orders: 1,
         },
       ],
@@ -379,10 +412,11 @@ it("shows selected product comparisons, currency rows, and selected products wit
   );
 
   expect(screen.getByRole("heading", { name: "Compare products" })).toBeTruthy();
+  const productSalesTable = screen.getByRole("table", { name: "Product sales by currency" });
   expect(screen.getByRole("table", { name: "Selected product sales by currency" })).toBeTruthy();
   expect(screen.getByText("Mug With No Sales")).toBeTruthy();
-  expect(screen.getByText("EUR")).toBeTruthy();
-  expect(screen.getAllByText("USD")).toHaveLength(2);
+  expect(within(productSalesTable).getAllByText("EUR")).toHaveLength(1);
+  expect(within(productSalesTable).getAllByText("USD")).toHaveLength(2);
   expect(screen.getByRole("button", { name: "Apply product comparison" })).toBeTruthy();
   const mugCheckbox = screen.getByRole<HTMLInputElement>("checkbox", { name: "Mug" });
   expect(mugCheckbox.checked).toBe(true);
@@ -390,6 +424,35 @@ it("shows selected product comparisons, currency rows, and selected products wit
     name: "Product name",
   });
   expect(comparisonSearch.value).toBe("Mug");
+  const mugRowCheckboxes = within(productSalesTable).getAllByRole<HTMLInputElement>("checkbox", {
+    name: "Select Mug for comparison",
+  });
+  expect(mugRowCheckboxes).toHaveLength(1);
+  const kettleCheckbox = within(productSalesTable).getByRole<HTMLInputElement>("checkbox", {
+    name: "Select Kettle for comparison",
+  });
+  expect(kettleCheckbox.checked).toBe(false);
+  const tableSelectionForm = screen.getByRole<HTMLFormElement>("form", {
+    name: "Select product report rows for comparison",
+  });
+  const tableSelectionData = new FormData(tableSelectionForm);
+  expect(tableSelectionData.get("startDate")).toBe("2026-12-20");
+  expect(tableSelectionData.get("endDate")).toBe("2026-12-20");
+  expect(tableSelectionData.get("groupBy")).toBe("product");
+  expect(tableSelectionData.get("sortBy")).toBe("itemsSold");
+  expect(tableSelectionData.get("direction")).toBe("asc");
+  expect(tableSelectionData.get("cursor")).toBe("50");
+  expect(tableSelectionData.get("productSearch")).toBe("Mug");
+  expect(tableSelectionData.getAll("compareIds")).toEqual(["no-sales", "off-page", "mug"]);
+  fireEvent.click(mugRowCheckboxes[0]);
+  expect(mugRowCheckboxes[0]?.checked).toBe(false);
+  fireEvent.click(kettleCheckbox);
+  expect(kettleCheckbox.checked).toBe(true);
+  expect(new FormData(tableSelectionForm).getAll("compareIds")).toEqual([
+    "no-sales",
+    "off-page",
+    "kettle",
+  ]);
 });
 
 it("exports the active report filters and explains the CSV row cap", async () => {
