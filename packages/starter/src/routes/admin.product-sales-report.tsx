@@ -236,6 +236,37 @@ function renderProductCategories(
   ));
 }
 
+function productSalesDetailHref(
+  productId: string,
+  report: Pick<ProductSalesReport, "startDate" | "endDate">,
+) {
+  return reportHref({
+    startDate: report.startDate,
+    endDate: report.endDate,
+    productId,
+    groupBy: "variant",
+    sortBy: "itemsSold",
+    direction: "desc",
+  });
+}
+
+function renderProductSalesTitle(
+  productId: string | null,
+  productTitle: string,
+  report: Pick<ProductSalesReport, "startDate" | "endDate">,
+) {
+  return productId ? (
+    <a
+      href={productSalesDetailHref(productId, report)}
+      aria-label={`View sales details for ${productTitle}`}
+    >
+      {productTitle}
+    </a>
+  ) : (
+    productTitle
+  );
+}
+
 export const Route = createFileRoute("/admin/product-sales-report")({
   validateSearch: searchSchema,
   loaderDeps: ({ search }) => search,
@@ -502,7 +533,11 @@ function ProductSalesReportScreen() {
               rows={report.items}
               getRowId={(row) => `${row.productId ?? "unlinked"}:${row.currency}`}
               columns={[
-                { id: "product", label: "Product", render: (row) => row.productTitle },
+                {
+                  id: "product",
+                  label: "Product",
+                  render: (row) => renderProductSalesTitle(row.productId, row.productTitle, report),
+                },
                 {
                   id: "categories",
                   label: "Categories",
@@ -534,7 +569,9 @@ function ProductSalesReportScreen() {
                   label: "Product",
                   render: (row) => (
                     <>
-                      <span>{row.productTitle}</span>
+                      <span>
+                        {renderProductSalesTitle(row.productId, row.productTitle, report)}
+                      </span>
                       <span>{row.sku ?? "No current SKU"}</span>
                     </>
                   ),

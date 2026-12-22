@@ -107,6 +107,15 @@ it("shows product sales rows, completeness, and sorting in the CMS admin shell",
       ),
     ),
   ).toEqual(["category/drinkware?season=holiday", "category-drinkware-2"]);
+  const widgetDetailsLink = screen.getByRole("link", { name: "View sales details for Widget" });
+  const widgetDetailsUrl = new URL(
+    widgetDetailsLink.getAttribute("href") ?? "",
+    "https://cms.example.test",
+  );
+  expect(widgetDetailsUrl.searchParams.get("startDate")).toBe("2026-12-20");
+  expect(widgetDetailsUrl.searchParams.get("endDate")).toBe("2026-12-20");
+  expect(widgetDetailsUrl.searchParams.get("productId")).toBe("widget");
+  expect(widgetDetailsUrl.searchParams.get("groupBy")).toBeNull();
   expect(screen.getByRole("alert").textContent).toContain("1 order is missing");
   expect(screen.getByRole("link", { name: "Sort by Units sold" }).getAttribute("href")).toContain(
     "sortBy=itemsSold",
@@ -173,6 +182,16 @@ it("shows parent-product sales with distinct order and sold-variation counts", a
           orders: 2,
         },
         {
+          productId: "mug/2?region=uk",
+          productTitle: "Mug",
+          categories: [],
+          currency: "EUR",
+          variationsSold: 1,
+          itemsSold: 1,
+          netSales: 1000,
+          orders: 1,
+        },
+        {
           productId: null,
           productTitle: "Unlinked variants",
           categories: [],
@@ -205,11 +224,29 @@ it("shows parent-product sales with distinct order and sold-variation counts", a
   );
 
   expect(screen.getByRole("table", { name: "Product sales by currency" })).toBeTruthy();
-  expect(screen.getByRole("cell", { name: "Mug" })).toBeTruthy();
-  expect(screen.getByText("No current category")).toBeTruthy();
+  expect(screen.getAllByText("No current category")).toHaveLength(2);
   expect(screen.getByRole("link", { name: "Mugs" }).getAttribute("href")).toContain(
     "categoryId=category-mugs",
   );
+  const productLinks = screen.getAllByRole("link", { name: "View sales details for Mug" });
+  expect(productLinks).toHaveLength(2);
+  expect(
+    productLinks.map((link) =>
+      new URL(link.getAttribute("href") ?? "", "https://cms.example.test").searchParams.get(
+        "productId",
+      ),
+    ),
+  ).toEqual(["mug", "mug/2?region=uk"]);
+  expect(
+    productLinks.map((link) =>
+      new URL(link.getAttribute("href") ?? "", "https://cms.example.test").searchParams.get(
+        "startDate",
+      ),
+    ),
+  ).toEqual(["2026-12-20", "2026-12-20"]);
+  expect(
+    screen.queryByRole("link", { name: "View sales details for Unlinked variants" }),
+  ).toBeNull();
   expect(
     screen.getByRole("link", { name: "Sort by Variations sold" }).getAttribute("href"),
   ).toContain("sortBy=variationsSold");
