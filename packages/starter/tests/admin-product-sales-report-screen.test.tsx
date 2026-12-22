@@ -455,6 +455,134 @@ it("shows selected product comparisons, currency rows, and selected products wit
   ]);
 });
 
+it("keeps category filters explicit and preserves them across report navigation", async () => {
+  const { Route } = await import("../src/routes/admin.product-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({
+    startDate: "2026-12-20",
+    endDate: "2026-12-20",
+    groupBy: "product",
+    categoryIds: JSON.stringify(["category-a"]),
+    categoryMatch: "any",
+    categorySearch: "category",
+    sortBy: "itemsSold",
+  });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    productPicker: {
+      items: [],
+      selected: [],
+      missingSelectedIds: [],
+      nextCursor: "product-page-2",
+    },
+    productPickerUnavailable: false,
+    categoryPicker: {
+      items: [{ id: "category-b", name: "Category B" }],
+      selected: [{ id: "category-a", name: "Category A" }],
+      missingSelectedIds: [],
+      nextCursor: null,
+    },
+    categoryPickerUnavailable: false,
+    report: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-20",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      refundAttribution: "original_order_placement",
+      groupBy: "product",
+      ordersIncluded: 2,
+      ordersMissingSalesSnapshot: 0,
+      ordersMissingRefundAllocation: 0,
+      complete: true,
+      totalItems: 1,
+      totalsByCurrency: [{ currency: "USD", itemsSold: 2, netSales: 2000, orders: 2 }],
+      items: [
+        {
+          productId: "category-product-a",
+          productTitle: "Category Product A",
+          categories: [{ categoryId: "category-a", categoryName: "Category A" }],
+          currency: "USD",
+          variationsSold: 1,
+          itemsSold: 2,
+          netSales: 2000,
+          orders: 2,
+        },
+      ],
+      comparisonItems: [],
+      nextCursor: null,
+    },
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Product sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  const categoryFilterForm = screen.getByRole<HTMLFormElement>("form", {
+    name: "Filter product sales by categories",
+  });
+  const categoryA = within(categoryFilterForm).getByRole<HTMLInputElement>("checkbox", {
+    name: "Category A",
+  });
+  const categoryB = within(categoryFilterForm).getByRole<HTMLInputElement>("checkbox", {
+    name: "Category B",
+  });
+  expect(categoryA.checked).toBe(true);
+  expect(categoryB.checked).toBe(false);
+  expect(
+    within(categoryFilterForm).getByRole<HTMLSelectElement>("combobox", {
+      name: "Match selected categories",
+    }).value,
+  ).toBe("any");
+  expect(new FormData(categoryFilterForm).getAll("categoryIds")).toEqual(["category-a"]);
+  fireEvent.click(categoryB);
+  expect(new FormData(categoryFilterForm).getAll("categoryIds")).toEqual([
+    "category-a",
+    "category-b",
+  ]);
+
+  const variantDetailsUrl = new URL(
+    screen.getByRole("link", { name: "Variant details" }).getAttribute("href") ?? "",
+    "https://cms.example.test",
+  );
+  expect(variantDetailsUrl.searchParams.get("categoryIds")).toBe(JSON.stringify(["category-a"]));
+  expect(variantDetailsUrl.searchParams.get("categoryMatch")).toBe("any");
+  const nextProductPickerUrl = new URL(
+    screen.getByRole("link", { name: "More matching products" }).getAttribute("href") ?? "",
+    "https://cms.example.test",
+  );
+  expect(nextProductPickerUrl.searchParams.get("categoryIds")).toBe(JSON.stringify(["category-a"]));
+  const clearCategoryUrl = new URL(
+    screen.getByRole("link", { name: "Clear category filters" }).getAttribute("href") ?? "",
+    "https://cms.example.test",
+  );
+  expect(clearCategoryUrl.searchParams.has("categoryIds")).toBe(false);
+  expect(
+    new FormData(
+      screen.getByRole("form", { name: "Select product report rows for comparison" }),
+    ).get("categoryIds"),
+  ).toBe(JSON.stringify(["category-a"]));
+});
+
 it("exports the active report filters and explains the CSV row cap", async () => {
   const { Route } = await import("../src/routes/admin.product-sales-report.tsx");
   const session = normalizeSession({
