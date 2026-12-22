@@ -77,6 +77,28 @@ function localDate(value: string, timeZone: string) {
   return `${year}-${month}-${day}`;
 }
 
+function localHour(value: string, timeZone: string) {
+  const instant = new Date(value);
+  if (!Number.isFinite(instant.getTime())) {
+    throw new CmsError("Download authorization time is unavailable for reporting.", "CONFLICT");
+  }
+  let parts: Array<Intl.DateTimeFormatPart>;
+  try {
+    parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      hour: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(instant);
+  } catch {
+    throw new CmsError("The store time zone is unavailable for reporting.", "CONFLICT");
+  }
+  const hour = Number(parts.find(({ type }) => type === "hour")?.value);
+  if (!Number.isSafeInteger(hour) || hour < 0 || hour > 23) {
+    throw new CmsError("Download authorization time is unavailable for reporting.", "CONFLICT");
+  }
+  return hour;
+}
+
 function offsetFromCursor(cursor: string | undefined) {
   if (cursor === undefined) {
     return 0;
@@ -215,6 +237,7 @@ export function buildDownloadReport(input: DownloadReportInput) {
 
   const eventIds = new Set<string>();
   const daily = new Map<string, number>();
+  const hourly = new Map<number, number>();
   const matching: Array<DownloadReportEvent> = [];
   for (const rawEvent of input.events) {
     const parsed = eventSchema.safeParse(rawEvent);
@@ -246,6 +269,14 @@ export function buildDownloadReport(input: DownloadReportInput) {
       throw new CmsError("Download report totals exceed supported bounds.", "CONFLICT");
     }
     daily.set(date, count);
+    if (input.startDate === input.endDate) {
+      const hour = localHour(event.authorizedAt, input.timeZone);
+      const hourCount = (hourly.get(hour) ?? 0) + 1;
+      if (!Number.isSafeInteger(hourCount)) {
+        throw new CmsError("Download report totals exceed supported bounds.", "CONFLICT");
+      }
+      hourly.set(hour, hourCount);
+    }
     matching.push(event);
   }
 
@@ -268,6 +299,13 @@ export function buildDownloadReport(input: DownloadReportInput) {
     byDate: [...daily.entries()]
       .sort(([left], [right]) => left.localeCompare(right))
       .map(([date, downloadAuthorizations]) => ({ date, downloadAuthorizations })),
+    ...(input.startDate === input.endDate
+      ? {
+          byHour: [...hourly.entries()]
+            .sort(([left], [right]) => left - right)
+            .map(([hour, downloadAuthorizations]) => ({ hour, downloadAuthorizations })),
+        }
+      : null),
     items: items.map(
       ({ orderNumber: _orderNumber, customerEmail: _customerEmail, ...item }) => item,
     ),

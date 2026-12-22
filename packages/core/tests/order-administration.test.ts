@@ -2045,6 +2045,7 @@ it("does not pre-filter order IDs before applying any matching to download repor
   ).resolves.toMatchObject({
     filterMatch: "any",
     downloadAuthorizations: 3,
+    byHour: [{ hour: 12, downloadAuthorizations: 3 }],
     items: [
       { eventId: "download-report-any-both-match" },
       { eventId: "download-report-any-order-match" },

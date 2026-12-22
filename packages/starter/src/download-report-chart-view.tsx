@@ -8,19 +8,24 @@ import type {
   DownloadReportChartInterval,
   DownloadReportChartSeries,
 } from "./download-report-chart.ts";
-import type { DownloadReportDailyTotal } from "./download-report-chart.ts";
+import type {
+  DownloadReportDailyTotal,
+  DownloadReportHourlyTotal,
+} from "./download-report-chart.ts";
 
 export function DownloadReportChart({
   startDate,
   endDate,
   timeZone,
   byDate,
+  byHour,
   interval,
 }: {
   startDate: string;
   endDate: string;
   timeZone: string;
   byDate: ReadonlyArray<DownloadReportDailyTotal>;
+  byHour?: ReadonlyArray<DownloadReportHourlyTotal>;
   interval?: DownloadReportChartInterval;
 }) {
   const [selectedInterval, setSelectedInterval] = useState<DownloadReportChartInterval>(
@@ -44,6 +49,7 @@ export function DownloadReportChart({
       startDate,
       endDate,
       byDate,
+      byHour,
       interval: activeInterval,
     });
   } catch {
@@ -129,13 +135,17 @@ export function DownloadReportChart({
                 }
                 const x =
                   chart.dates.length > 1 ? 36 + (index / (chart.dates.length - 1)) * 750 : 411;
+                const label =
+                  activeInterval === "hour"
+                    ? date
+                    : new Intl.DateTimeFormat(undefined, {
+                        month: "short",
+                        day: "numeric",
+                        timeZone: "UTC",
+                      }).format(new Date(`${date}T00:00:00.000Z`));
                 return (
                   <text className="cms-commerce-chart-date" key={date} x={x} y="205">
-                    {new Intl.DateTimeFormat(undefined, {
-                      month: "short",
-                      day: "numeric",
-                      timeZone: "UTC",
-                    }).format(new Date(`${date}T00:00:00.000Z`))}
+                    {label}
                   </text>
                 );
               })}
@@ -148,7 +158,13 @@ export function DownloadReportChart({
                 <caption>Download authorizations by store-local {activeInterval}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">{activeInterval === "day" ? "Date" : "Period starting"}</th>
+                    <th scope="col">
+                      {activeInterval === "hour"
+                        ? "Store-local hour"
+                        : activeInterval === "day"
+                          ? "Date"
+                          : "Period starting"}
+                    </th>
                     <th scope="col">Download authorizations</th>
                   </tr>
                 </thead>
