@@ -2242,6 +2242,83 @@ it("reports host-authorized product sales with store date filtering and catalog 
   expect(JSON.stringify(result)).not.toContain("pi_private");
 });
 
+it("filters product sales rows and CSV by exact product ID when titles collide", async () => {
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  await commitDocument(
+    "product",
+    "same-title-product-a",
+    { title: "Twin Product", published: true },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product",
+    "same-title-product-b",
+    { title: "Twin Product", published: true },
+    { ctx: context },
+  );
+  await writeVariant("same-title-variant-a", { product: "same-title-product-a" });
+  await writeVariant("same-title-variant-b", { product: "same-title-product-b" });
+  await order("same-title-order-a", {
+    placedAt,
+    amount: 1000,
+    items: [{ variantId: "same-title-variant-a", quantity: 1, unitAmount: 1000 }],
+    pricingSnapshot: { currency: "USD" },
+  });
+  await order("same-title-order-b", {
+    placedAt,
+    amount: 2000,
+    items: [{ variantId: "same-title-variant-b", quantity: 1, unitAmount: 2000 }],
+    pricingSnapshot: { currency: "USD" },
+  });
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["same-title-order-a", "same-title-order-b"],
+    nextCursor: null,
+  }));
+  const operations = orderAdministrationOps({ authorize: async () => true, listAuthorizedOrders });
+  const reportOperation = operations.find(
+    ({ name }) => name === "tancommerceGetProductSalesReport",
+  );
+  const csvOperation = operations.find(
+    ({ name }) => name === "tancommerceExportProductSalesReportCsv",
+  );
+  if (
+    !reportOperation ||
+    reportOperation.name !== "tancommerceGetProductSalesReport" ||
+    !csvOperation ||
+    csvOperation.name !== "tancommerceExportProductSalesReportCsv"
+  ) {
+    throw new Error("Product sales report operations were not registered");
+  }
+
+  const report = await reportOperation.run(
+    { startDate: today, endDate: today, productId: "same-title-product-a" },
+    staffContext(),
+  );
+  expect(report.items).toEqual([
+    expect.objectContaining({
+      productId: "same-title-product-a",
+      productTitle: "Twin Product",
+      variantId: "same-title-variant-a",
+    }),
+  ]);
+
+  const csv = await csvOperation.run(
+    { startDate: today, endDate: today, productId: "same-title-product-a" },
+    staffContext(),
+  );
+  if (!csv || typeof csv !== "object" || !("csv" in csv)) {
+    throw new Error("Expected a product sales CSV response");
+  }
+  expect(csv.csv).toContain("same-title-variant-a");
+  expect(csv.csv).not.toContain("same-title-variant-b");
+  expect(csv.csv).toContain(
+    `report,${today},${today},UTC,order_placement,original_order_placement,true,2,0,0,,same-title-product-a,itemsSold,desc`,
+  );
+  expect(csv.csv).not.toContain("same-title-order-a");
+  expect(csv.csv).not.toContain("same-title-order-b");
+});
+
 it("exports a staff-authorized product sales CSV without order, customer, or provider identifiers", async () => {
   const placedAt = new Date().toISOString();
   const today = placedAt.slice(0, 10);
@@ -2293,7 +2370,7 @@ it("exports a staff-authorized product sales CSV without order, customer, or pro
   }
   const csv = result.csv;
   expect(csv).toContain(
-    `product,${today},${today},UTC,order_placement,original_order_placement,true,1,0,0,Mug,product,asc`,
+    `product,${today},${today},UTC,order_placement,original_order_placement,true,1,0,0,Mug,,product,asc`,
   );
   expect(csv).toContain("csv-widget-blue,mug,Mug,CSV-WIDGET-BLUE,USD,2,4500,1");
   expect(csv).not.toContain("csv-private-order");

@@ -32,6 +32,7 @@ it("exports deterministic CRLF CSV with report scope, completeness, and escaped 
   const input = {
     report,
     search: "widget",
+    productId: "product-1",
     sortBy: "netSales" as const,
     direction: "desc" as const,
   };
@@ -57,7 +58,7 @@ it("exports deterministic CRLF CSV with report scope, completeness, and escaped 
   expect(result.csv).toBe(repeated.csv);
   expect(result.csv.startsWith("record_type,start_date,end_date,time_zone")).toBe(true);
   expect(result.csv).toContain(
-    'product,2026-12-20,2026-12-21,Africa/Lagos,order_placement,original_order_placement,false,3,1,1,widget,netSales,desc,variant-1,product-1,"Widget, ""blue""\nsecond line",WIDGET-1,USD,2,4500,2',
+    'product,2026-12-20,2026-12-21,Africa/Lagos,order_placement,original_order_placement,false,3,1,1,widget,product-1,netSales,desc,variant-1,product-1,"Widget, ""blue""\nsecond line",WIDGET-1,USD,2,4500,2',
   );
   expect(result.csv.endsWith("\r\n")).toBe(true);
   expect(result.csv.match(/\r\n/g)).toHaveLength(3);
@@ -107,8 +108,8 @@ it("keeps report metadata when there are no matching product rows", () => {
   }
   expect(result.csv.split("\r\n")).toHaveLength(3);
   const metadataFields = result.csv.split("\r\n")[1]?.split(",");
-  expect(metadataFields).toHaveLength(21);
-  expect(metadataFields?.slice(0, 13)).toEqual([
+  expect(metadataFields).toHaveLength(22);
+  expect(metadataFields?.slice(0, 14)).toEqual([
     "report",
     "2026-12-20",
     "2026-12-21",
@@ -119,6 +120,7 @@ it("keeps report metadata when there are no matching product rows", () => {
     "3",
     "1",
     "1",
+    "",
     "",
     "itemsSold",
     "desc",

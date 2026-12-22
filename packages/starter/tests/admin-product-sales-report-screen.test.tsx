@@ -30,6 +30,7 @@ it("shows product sales rows, completeness, and sorting in the CMS admin shell",
   vi.spyOn(Route, "useSearch").mockReturnValue({
     startDate: "2026-12-20",
     endDate: "2026-12-20",
+    productId: "widget",
     q: "Widget",
     sortBy: "netSales",
   });
@@ -86,6 +87,18 @@ it("shows product sales rows, completeness, and sorting in the CMS admin shell",
   expect(screen.getByRole("link", { name: "Sort by Units sold" }).getAttribute("href")).toContain(
     "sortBy=itemsSold",
   );
+  expect(screen.getByRole("status").textContent).toContain(
+    "Product rows are filtered to product ID widget",
+  );
+  expect(
+    screen.getByText(/not narrowed by the exact product filter or product search/),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: "Clear exact product filter" }).getAttribute("href"),
+  ).not.toContain("productId=widget");
+  expect(screen.getByRole("link", { name: "Sort by Units sold" }).getAttribute("href")).toContain(
+    "productId=widget",
+  );
   expect(screen.getByText(/attributes refunds to the original order placement date/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Download product sales CSV" })).toBeTruthy();
 });
@@ -103,6 +116,7 @@ it("exports the active report filters and explains the CSV row cap", async () =>
   vi.spyOn(Route, "useSearch").mockReturnValue({
     startDate: "2026-12-20",
     endDate: "2026-12-21",
+    productId: "widget",
     q: "Widget",
     sortBy: "netSales",
     direction: "asc",
@@ -157,6 +171,7 @@ it("exports the active report filters and explains the CSV row cap", async () =>
   expect(JSON.parse(requestUrl.searchParams.get("input") ?? "{}") as unknown).toEqual({
     startDate: "2026-12-20",
     endDate: "2026-12-21",
+    productId: "widget",
     search: "Widget",
     sortBy: "netSales",
     direction: "asc",

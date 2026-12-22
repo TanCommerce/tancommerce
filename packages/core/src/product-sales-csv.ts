@@ -53,6 +53,7 @@ const headers = [
   "orders_missing_sales_snapshot",
   "orders_missing_refund_allocation",
   "search_filter",
+  "product_id_filter",
   "sort_by",
   "direction",
   "variant_id",
@@ -69,6 +70,7 @@ const headers = [
 export function buildProductSalesCsvExport(input: {
   report: ProductSalesCsvReport;
   search?: string;
+  productId?: string;
   sortBy: "product" | "sku" | "itemsSold" | "netSales" | "orders";
   direction: "asc" | "desc";
 }): ProductSalesCsvExport {
@@ -94,9 +96,10 @@ export function buildProductSalesCsvExport(input: {
       input.report.ordersMissingSalesSnapshot,
       input.report.ordersMissingRefundAllocation,
       input.search,
+      input.productId,
       input.sortBy,
       input.direction,
-      ...Array.from({ length: headers.length - 13 }, () => null),
+      ...Array.from({ length: headers.length - 14 }, () => null),
     ]),
     ...input.report.items.map((item) =>
       csvRow([
@@ -111,6 +114,7 @@ export function buildProductSalesCsvExport(input: {
         input.report.ordersMissingSalesSnapshot,
         input.report.ordersMissingRefundAllocation,
         input.search,
+        input.productId,
         input.sortBy,
         input.direction,
         item.variantId,

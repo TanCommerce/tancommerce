@@ -125,6 +125,7 @@ const productSalesReportInputSchema = z
   .strictObject({
     startDate: z.iso.date(),
     endDate: z.iso.date(),
+    productId: idSchema.optional(),
     search: z.string().trim().min(1).max(100).optional(),
     cursor: z
       .string()
@@ -142,6 +143,7 @@ const productSalesCsvInputSchema = z
   .strictObject({
     startDate: z.iso.date(),
     endDate: z.iso.date(),
+    productId: idSchema.optional(),
     search: z.string().trim().min(1).max(100).optional(),
     sortBy: z.enum(["product", "sku", "itemsSold", "netSales", "orders"]).optional(),
     direction: z.enum(["asc", "desc"]).optional(),
@@ -616,15 +618,15 @@ async function runProductSalesReport(
       sku: variant?.sku,
     };
   });
-  const normalizedSearch = data.search?.toLocaleLowerCase();
-  const filtered = normalizedSearch
-    ? items.filter(
-        (item) =>
-          item.productTitle.toLocaleLowerCase().includes(normalizedSearch) ||
-          item.sku?.toLocaleLowerCase().includes(normalizedSearch),
-      )
-    : items;
   const productData = productSalesReportInputSchema.parse(input);
+  const normalizedSearch = productData.search?.toLocaleLowerCase();
+  const filtered = items.filter(
+    (item) =>
+      (!productData.productId || item.productId === productData.productId) &&
+      (!normalizedSearch ||
+        item.productTitle.toLocaleLowerCase().includes(normalizedSearch) ||
+        item.sku?.toLocaleLowerCase().includes(normalizedSearch)),
+  );
   const sortBy = productData.sortBy ?? "itemsSold";
   const direction = data.direction ?? (["product", "sku"].includes(sortBy) ? "asc" : "desc");
   const sorted = [...filtered].sort((left, right) => {
@@ -1598,6 +1600,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
         return buildProductSalesCsvExport({
           report: { ...report, items: productItems },
           ...(data.search ? { search: data.search } : null),
+          ...(data.productId ? { productId: data.productId } : null),
           sortBy,
           direction: data.direction ?? (["product", "sku"].includes(sortBy) ? "asc" : "desc"),
         });

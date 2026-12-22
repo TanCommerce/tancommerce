@@ -1,4 +1,4 @@
-import { hasPermission } from "@tanstack/cms-core";
+import { adminPath, hasPermission } from "@tanstack/cms-core";
 import { AdminShell } from "@tanstack/cms-ui-react/primitives";
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
@@ -15,6 +15,7 @@ const reportSortFields = ["product", "sku", "itemsSold", "netSales", "orders"] a
 const searchSchema = z.object({
   startDate: z.iso.date().optional(),
   endDate: z.iso.date().optional(),
+  productId: z.string().min(1).max(256).optional(),
   q: z.string().trim().max(100).optional(),
   cursor: z
     .string()
@@ -90,6 +91,7 @@ async function loadProductSalesReport(
   input: {
     startDate?: string;
     endDate?: string;
+    productId?: string;
     q?: string;
     cursor?: string;
     sortBy: SortBy;
@@ -106,6 +108,7 @@ async function loadProductSalesReport(
     const response = await cmsCheckoutRequest(request, "tancommerceGetProductSalesReport", {
       startDate: input.startDate,
       endDate: input.endDate,
+      ...(input.productId ? { productId: input.productId } : null),
       ...(input.q ? { search: input.q } : null),
       ...(input.cursor ? { cursor: input.cursor } : null),
       sortBy: input.sortBy,
@@ -137,6 +140,7 @@ const load = createServerFn({ method: "GET" })
 function reportHref(input: {
   startDate?: string;
   endDate?: string;
+  productId?: string;
   q?: string;
   sortBy: SortBy;
   direction: Direction;
@@ -148,10 +152,13 @@ function reportHref(input: {
   if (input.endDate) {
     params.set("endDate", input.endDate);
   }
+  if (input.productId) {
+    params.set("productId", input.productId);
+  }
   if (input.q) {
     params.set("q", input.q);
   }
-  return `/admin/product-sales-report?${params}`;
+  return `${adminPath("/product-sales-report")}?${params}`;
 }
 
 export const Route = createFileRoute("/admin/product-sales-report")({
@@ -196,6 +203,7 @@ function ProductSalesReportScreen() {
         JSON.stringify({
           startDate: report.startDate,
           endDate: report.endDate,
+          ...(search.productId ? { productId: search.productId } : null),
           ...(query ? { search: query } : null),
           sortBy,
           direction,
@@ -239,7 +247,7 @@ function ProductSalesReportScreen() {
         Paid product units and tax-exclusive net sales from saved orders, grouped by product variant
         and currency using the store-local order placement date.
       </p>
-      <form method="get" action="/admin/product-sales-report" role="search">
+      <form method="get" action={adminPath("/product-sales-report")} role="search">
         <label htmlFor="product-sales-start-date">From date</label>
         <input
           id="product-sales-start-date"
@@ -256,6 +264,9 @@ function ProductSalesReportScreen() {
           required
           defaultValue={search.endDate}
         />
+        {search.productId ? (
+          <input type="hidden" name="productId" value={search.productId} />
+        ) : null}
         <label htmlFor="product-sales-search">Search product title or SKU</label>
         <input id="product-sales-search" name="q" type="search" defaultValue={query} />
         <button type="submit">Run product sales report</button>
@@ -286,7 +297,26 @@ function ProductSalesReportScreen() {
           </button>
           {csvExportMessage ? <p role="status">{csvExportMessage}</p> : null}
           <h2>Sales totals by currency</h2>
-          <p>Totals use the full date range and are not narrowed by the product search field.</p>
+          <p>
+            Sales totals cover the full date range and are not narrowed by the exact product filter
+            or product search.
+          </p>
+          {search.productId ? (
+            <p role="status">
+              Product rows are filtered to product ID {search.productId}.{" "}
+              <a
+                href={reportHref({
+                  startDate: report.startDate,
+                  endDate: report.endDate,
+                  q: query,
+                  sortBy,
+                  direction,
+                })}
+              >
+                Clear exact product filter
+              </a>
+            </p>
+          ) : null}
           {report.totalsByCurrency.length > 0 ? (
             <ul aria-label="Product sales totals by currency">
               {report.totalsByCurrency.map(({ currency, itemsSold, netSales, orders }) => (
@@ -320,6 +350,7 @@ function ProductSalesReportScreen() {
                   href={reportHref({
                     startDate: report.startDate,
                     endDate: report.endDate,
+                    productId: search.productId,
                     q: query,
                     sortBy: field,
                     direction,
@@ -357,16 +388,17 @@ function ProductSalesReportScreen() {
             ]}
           />
           {report.items.length === 0 ? (
-            <p role="status">No product variants match this report and search.</p>
+            <p role="status">No product variants match this report and its active filters.</p>
           ) : null}
           {report.nextCursor ? (
             <a
-              href={`/admin/product-sales-report?${new URLSearchParams({
+              href={`${adminPath("/product-sales-report")}?${new URLSearchParams({
                 startDate: report.startDate,
                 endDate: report.endDate,
                 cursor: report.nextCursor,
                 sortBy,
                 ...(search.direction ? { direction: search.direction } : null),
+                ...(search.productId ? { productId: search.productId } : null),
                 ...(query ? { q: query } : null),
               })}`}
             >
