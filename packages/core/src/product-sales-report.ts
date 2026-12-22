@@ -87,6 +87,15 @@ type ProductSalesLine = {
   orders: number;
 };
 
+type ProductSalesProductLine = {
+  productId: string | null;
+  currency: string;
+  variationsSold: number;
+  itemsSold: number;
+  netSales: number;
+  orders: number;
+};
+
 type SalesAccumulator = {
   itemsSold: bigint;
   netSales: bigint;
@@ -95,6 +104,10 @@ type SalesAccumulator = {
 
 type CategorySalesAccumulator = SalesAccumulator & {
   productIds: Set<string>;
+};
+
+type ProductSalesProductAccumulator = SalesAccumulator & {
+  variantIds: Set<string>;
 };
 
 export type ProductSalesCategoryAssignment = {
@@ -266,6 +279,7 @@ export function buildProductSalesReport(input: {
   endDate: string;
   timeZone: string;
   categoriesByVariant?: ReadonlyMap<string, ProductSalesCategoryAssignment>;
+  productByVariant?: ReadonlyMap<string, string | null>;
 }) {
   if (input.startDate > input.endDate) {
     throw new CmsError(
@@ -275,6 +289,7 @@ export function buildProductSalesReport(input: {
   }
   const totals = new Map<string, SalesAccumulator>();
   const categoryTotals = new Map<string, CategorySalesAccumulator>();
+  const productTotals = new Map<string, ProductSalesProductAccumulator>();
   let ordersIncluded = 0;
   let ordersMissingSalesSnapshot = 0;
   let ordersMissingRefundAllocation = 0;
@@ -396,6 +411,25 @@ export function buildProductSalesReport(input: {
       aggregate.orderIds.add(order.orderId);
       totals.set(key, aggregate);
 
+      if (input.productByVariant) {
+        const productId = input.productByVariant.get(variantId) ?? null;
+        if (productId !== null && !idSchema.safeParse(productId).success) {
+          throw new CmsError("Product sales catalog assignment is inconsistent.", "CONFLICT");
+        }
+        const productKey = `${productId ?? ""}\u0000${order.currency}`;
+        const product = productTotals.get(productKey) ?? {
+          itemsSold: 0n,
+          netSales: 0n,
+          orderIds: new Set<string>(),
+          variantIds: new Set<string>(),
+        };
+        product.itemsSold = addAmount(product.itemsSold, line.quantity);
+        product.netSales = addAmount(product.netSales, Number(line.netSales));
+        product.orderIds.add(order.orderId);
+        product.variantIds.add(variantId);
+        productTotals.set(productKey, product);
+      }
+
       const assignment = input.categoriesByVariant?.get(variantId);
       if (assignment) {
         const productId = idSchema.safeParse(assignment.productId);
@@ -471,6 +505,23 @@ export function buildProductSalesReport(input: {
         left.categoryId.localeCompare(right.categoryId) ||
         left.currency.localeCompare(right.currency),
     );
+  const productItems: Array<ProductSalesProductLine> = [...productTotals.entries()]
+    .map(([key, value]) => {
+      const [productId, currency] = key.split("\u0000");
+      return {
+        productId: productId || null,
+        currency,
+        variationsSold: value.variantIds.size,
+        itemsSold: Number(value.itemsSold),
+        netSales: Number(value.netSales),
+        orders: value.orderIds.size,
+      };
+    })
+    .sort(
+      (left, right) =>
+        (left.productId ?? "").localeCompare(right.productId ?? "") ||
+        left.currency.localeCompare(right.currency),
+    );
   return {
     startDate: input.startDate,
     endDate: input.endDate,
@@ -498,6 +549,7 @@ export function buildProductSalesReport(input: {
       })),
     items,
     ...(input.categoriesByVariant ? { categoryItems } : null),
+    ...(input.productByVariant ? { productItems } : null),
   };
 }
 

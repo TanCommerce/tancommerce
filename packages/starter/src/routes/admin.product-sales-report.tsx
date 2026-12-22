@@ -11,12 +11,20 @@ import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { privateHeaders } from "../checkout-client.ts";
 import "../admin-commerce.css";
 
-const reportSortFields = ["product", "sku", "itemsSold", "netSales", "orders"] as const;
+const reportSortFields = [
+  "product",
+  "sku",
+  "itemsSold",
+  "netSales",
+  "orders",
+  "variationsSold",
+] as const;
 const searchSchema = z.object({
   startDate: z.iso.date().optional(),
   endDate: z.iso.date().optional(),
   productId: z.string().min(1).max(256).optional(),
   q: z.string().trim().max(100).optional(),
+  groupBy: z.enum(["variant", "product"]).optional(),
   cursor: z
     .string()
     .regex(/^(0|[1-9]\d{0,14})$/)
@@ -24,7 +32,7 @@ const searchSchema = z.object({
   sortBy: z.enum(reportSortFields).optional(),
   direction: z.enum(["asc", "desc"]).optional(),
 });
-const productSalesReportSchema = z.object({
+const productSalesReportBaseSchema = z.object({
   startDate: z.iso.date(),
   endDate: z.iso.date(),
   timeZone: z.string().min(1),
@@ -42,6 +50,11 @@ const productSalesReportSchema = z.object({
       orders: z.int().nonnegative(),
     }),
   ),
+  totalItems: z.int().nonnegative(),
+  nextCursor: z.string().nullable(),
+});
+const productSalesVariantReportSchema = productSalesReportBaseSchema.extend({
+  groupBy: z.literal("variant"),
   items: z.array(
     z.object({
       variantId: z.string().min(1),
@@ -54,8 +67,25 @@ const productSalesReportSchema = z.object({
       orders: z.int().nonnegative(),
     }),
   ),
-  nextCursor: z.string().nullable(),
 });
+const productSalesProductReportSchema = productSalesReportBaseSchema.extend({
+  groupBy: z.literal("product"),
+  items: z.array(
+    z.object({
+      productId: z.string().min(1).nullable(),
+      productTitle: z.string().min(1),
+      currency: z.string().regex(/^[A-Z]{3}$/),
+      variationsSold: z.int().nonnegative(),
+      itemsSold: z.int().nonnegative(),
+      netSales: z.int().nonnegative(),
+      orders: z.int().nonnegative(),
+    }),
+  ),
+});
+const productSalesReportSchema = z.discriminatedUnion("groupBy", [
+  productSalesVariantReportSchema,
+  productSalesProductReportSchema,
+]);
 type ProductSalesReport = z.infer<typeof productSalesReportSchema>;
 type SortBy = (typeof reportSortFields)[number];
 type Direction = "asc" | "desc";
@@ -93,6 +123,7 @@ async function loadProductSalesReport(
     endDate?: string;
     productId?: string;
     q?: string;
+    groupBy: "variant" | "product";
     cursor?: string;
     sortBy: SortBy;
     direction?: Direction;
@@ -110,6 +141,7 @@ async function loadProductSalesReport(
       endDate: input.endDate,
       ...(input.productId ? { productId: input.productId } : null),
       ...(input.q ? { search: input.q } : null),
+      groupBy: input.groupBy,
       ...(input.cursor ? { cursor: input.cursor } : null),
       sortBy: input.sortBy,
       ...(input.direction ? { direction: input.direction } : null),
@@ -133,6 +165,7 @@ const load = createServerFn({ method: "GET" })
   .handler(async ({ data }) =>
     loadProductSalesReport(getRequest(), {
       ...data,
+      groupBy: data.groupBy ?? "variant",
       sortBy: data.sortBy ?? "itemsSold",
     }),
   );
@@ -142,6 +175,7 @@ function reportHref(input: {
   endDate?: string;
   productId?: string;
   q?: string;
+  groupBy: "variant" | "product";
   sortBy: SortBy;
   direction: Direction;
 }) {
@@ -158,13 +192,23 @@ function reportHref(input: {
   if (input.q) {
     params.set("q", input.q);
   }
+  if (input.groupBy !== "variant") {
+    params.set("groupBy", input.groupBy);
+  }
   return `${adminPath("/product-sales-report")}?${params}`;
 }
 
 export const Route = createFileRoute("/admin/product-sales-report")({
   validateSearch: searchSchema,
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => load({ data: { ...deps, sortBy: deps.sortBy ?? "itemsSold" } }),
+  loader: ({ deps }) =>
+    load({
+      data: {
+        ...deps,
+        groupBy: deps.groupBy ?? "variant",
+        sortBy: deps.sortBy ?? "itemsSold",
+      },
+    }),
   headers: () => privateHeaders,
   head: () => ({ meta: [{ title: "Product sales report · Admin" }] }),
   component: ProductSalesReportScreen,
@@ -184,8 +228,11 @@ function ProductSalesReportScreen() {
     hasPermission(session, "content.read");
   const report: ProductSalesReport | null = result.report;
   const query = search.q?.trim() || undefined;
+  const groupBy = search.groupBy ?? "variant";
   const sortBy = search.sortBy ?? "itemsSold";
-  const direction = search.direction ?? (sortBy === "product" || sortBy === "sku" ? "asc" : "desc");
+  const direction =
+    search.direction ??
+    (sortBy === "product" || (groupBy === "variant" && sortBy === "sku") ? "asc" : "desc");
 
   async function exportProductSalesCsv() {
     if (!report) {
@@ -244,8 +291,8 @@ function ProductSalesReportScreen() {
     <main className="cms-commerce-admin">
       <h1>Product sales report</h1>
       <p>
-        Paid product units and tax-exclusive net sales from saved orders, grouped by product variant
-        and currency using the store-local order placement date.
+        Paid product units and tax-exclusive net sales from saved orders, grouped by {groupBy} and
+        currency using the store-local order placement date.
       </p>
       <form method="get" action={adminPath("/product-sales-report")} role="search">
         <label htmlFor="product-sales-start-date">From date</label>
@@ -267,7 +314,10 @@ function ProductSalesReportScreen() {
         {search.productId ? (
           <input type="hidden" name="productId" value={search.productId} />
         ) : null}
-        <label htmlFor="product-sales-search">Search product title or SKU</label>
+        <input type="hidden" name="groupBy" value={groupBy} />
+        <label htmlFor="product-sales-search">
+          {groupBy === "variant" ? "Search product title or SKU" : "Search product title"}
+        </label>
         <input id="product-sales-search" name="q" type="search" defaultValue={query} />
         <button type="submit">Run product sales report</button>
       </form>
@@ -288,14 +338,50 @@ function ProductSalesReportScreen() {
               be allocated to products safely.
             </p>
           ) : null}
-          <button
-            type="button"
-            onClick={() => void exportProductSalesCsv()}
-            disabled={csvExportBusy}
-          >
-            {csvExportBusy ? "Preparing CSV…" : "Download product sales CSV"}
-          </button>
-          {csvExportMessage ? <p role="status">{csvExportMessage}</p> : null}
+          <nav aria-label="Product sales report rows">
+            <a
+              href={reportHref({
+                startDate: report.startDate,
+                endDate: report.endDate,
+                productId: search.productId,
+                q: query,
+                groupBy: "product",
+                sortBy: sortBy === "sku" || sortBy === "variationsSold" ? "itemsSold" : sortBy,
+                direction,
+              })}
+              aria-current={groupBy === "product" ? "page" : undefined}
+            >
+              Product totals
+            </a>
+            <a
+              href={reportHref({
+                startDate: report.startDate,
+                endDate: report.endDate,
+                productId: search.productId,
+                q: query,
+                groupBy: "variant",
+                sortBy: sortBy === "variationsSold" ? "itemsSold" : sortBy,
+                direction,
+              })}
+              aria-current={groupBy === "variant" ? "page" : undefined}
+            >
+              Variant details
+            </a>
+          </nav>
+          {groupBy === "variant" ? (
+            <>
+              <button
+                type="button"
+                onClick={() => void exportProductSalesCsv()}
+                disabled={csvExportBusy}
+              >
+                {csvExportBusy ? "Preparing CSV…" : "Download product sales CSV"}
+              </button>
+              {csvExportMessage ? <p role="status">{csvExportMessage}</p> : null}
+            </>
+          ) : (
+            <p role="status">CSV export is available from the variant details view.</p>
+          )}
           <h2>Sales totals by currency</h2>
           <p>
             Sales totals cover the full date range and are not narrowed by the exact product filter
@@ -309,6 +395,7 @@ function ProductSalesReportScreen() {
                   startDate: report.startDate,
                   endDate: report.endDate,
                   q: query,
+                  groupBy,
                   sortBy,
                   direction,
                 })}
@@ -331,9 +418,16 @@ function ProductSalesReportScreen() {
           )}
           <nav aria-label="Product sales report sorting">
             {reportSortFields.map((field) => {
-              const defaultDirection = ["product", "sku"].includes(field) ? "asc" : "desc";
+              if (groupBy === "product" ? field === "sku" : field === "variationsSold") {
+                return null;
+              }
+              const defaultDirection =
+                field === "product" || (field === "sku" && groupBy === "variant") ? "asc" : "desc";
               const currentDirection =
-                search.direction ?? (["product", "sku"].includes(sortBy) ? "asc" : "desc");
+                search.direction ??
+                (sortBy === "product" || (sortBy === "sku" && groupBy === "variant")
+                  ? "asc"
+                  : "desc");
               const direction =
                 field === sortBy ? (currentDirection === "asc" ? "desc" : "asc") : defaultDirection;
               const labels: Record<SortBy, string> = {
@@ -342,6 +436,7 @@ function ProductSalesReportScreen() {
                 itemsSold: "Units sold",
                 netSales: "Net sales",
                 orders: "Orders",
+                variationsSold: "Variations sold",
               };
               const label = labels[field];
               return (
@@ -352,6 +447,7 @@ function ProductSalesReportScreen() {
                     endDate: report.endDate,
                     productId: search.productId,
                     q: query,
+                    groupBy,
                     sortBy: field,
                     direction,
                   })}
@@ -362,33 +458,60 @@ function ProductSalesReportScreen() {
               );
             })}
           </nav>
-          <AdminDataTable
-            caption="Product variant sales by currency"
-            rows={report.items}
-            getRowId={(row) => `${row.variantId}:${row.currency}`}
-            columns={[
-              {
-                id: "product",
-                label: "Product",
-                render: (row) => (
-                  <>
-                    <span>{row.productTitle}</span>
-                    <span>{row.sku ?? "No current SKU"}</span>
-                  </>
-                ),
-              },
-              { id: "currency", label: "Currency", render: (row) => row.currency },
-              { id: "itemsSold", label: "Units sold", render: (row) => row.itemsSold },
-              {
-                id: "netSales",
-                label: "Net sales",
-                render: (row) => formatMoney({ amount: row.netSales, currency: row.currency }),
-              },
-              { id: "orders", label: "Orders", render: (row) => row.orders },
-            ]}
-          />
+          {report.groupBy === "product" ? (
+            <AdminDataTable
+              caption="Product sales by currency"
+              rows={report.items}
+              getRowId={(row) => `${row.productId ?? "unlinked"}:${row.currency}`}
+              columns={[
+                { id: "product", label: "Product", render: (row) => row.productTitle },
+                { id: "currency", label: "Currency", render: (row) => row.currency },
+                { id: "itemsSold", label: "Units sold", render: (row) => row.itemsSold },
+                {
+                  id: "netSales",
+                  label: "Net sales",
+                  render: (row) => formatMoney({ amount: row.netSales, currency: row.currency }),
+                },
+                { id: "orders", label: "Orders", render: (row) => row.orders },
+                {
+                  id: "variationsSold",
+                  label: "Variations sold",
+                  render: (row) => row.variationsSold,
+                },
+              ]}
+            />
+          ) : (
+            <AdminDataTable
+              caption="Product variant sales by currency"
+              rows={report.items}
+              getRowId={(row) => `${row.variantId}:${row.currency}`}
+              columns={[
+                {
+                  id: "product",
+                  label: "Product",
+                  render: (row) => (
+                    <>
+                      <span>{row.productTitle}</span>
+                      <span>{row.sku ?? "No current SKU"}</span>
+                    </>
+                  ),
+                },
+                { id: "currency", label: "Currency", render: (row) => row.currency },
+                { id: "itemsSold", label: "Units sold", render: (row) => row.itemsSold },
+                {
+                  id: "netSales",
+                  label: "Net sales",
+                  render: (row) => formatMoney({ amount: row.netSales, currency: row.currency }),
+                },
+                { id: "orders", label: "Orders", render: (row) => row.orders },
+              ]}
+            />
+          )}
           {report.items.length === 0 ? (
-            <p role="status">No product variants match this report and its active filters.</p>
+            <p role="status">
+              No {groupBy === "product" ? "products" : "product variants"} match this report and its
+              active filters.
+            </p>
           ) : null}
           {report.nextCursor ? (
             <a
@@ -396,6 +519,7 @@ function ProductSalesReportScreen() {
                 startDate: report.startDate,
                 endDate: report.endDate,
                 cursor: report.nextCursor,
+                ...(groupBy !== "variant" ? { groupBy } : null),
                 sortBy,
                 ...(search.direction ? { direction: search.direction } : null),
                 ...(search.productId ? { productId: search.productId } : null),
@@ -406,10 +530,13 @@ function ProductSalesReportScreen() {
             </a>
           ) : null}
           <p>
-            This bounded report shows variant rows and attributes refunds to the original order
-            placement date. It does not provide WooCommerce product-level rollups, category views,
-            refund-date adjustments, comparisons, or historical catalog snapshots. CSV exports are
-            capped at 5,000 matching variant rows and retain its date and completeness metadata.
+            Product totals group sales by the current product relation and currency. Orders are
+            counted once per product, and variations sold counts distinct variants with sales in
+            this period. Variants without a current product relation appear together as unlinked
+            variants. Variant rows remain available for SKU detail. Refunds still use the original
+            order placement date, and CSV export remains limited to variant rows with a 5,000-row
+            cap. Category views, refund-date adjustments, comparisons, stock columns, and historical
+            catalog snapshots remain outside this increment.
           </p>
         </>
       ) : (

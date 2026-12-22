@@ -181,6 +181,17 @@ original order date, so host or runtime limits can make it unavailable for large
 is not the WooCommerce Revenue report and does not establish WooCommerce refund-date or revenue
 parity.
 
+Staff with **content.read** can open the **Product sales report** at
+**/admin/product-sales-report**. The report retains variant details, including SKU search and the
+existing CSV export, and now offers parent-product totals with units sold, net sales, distinct orders,
+and distinct sold variations. Product totals use the current variant-to-product relation and keep
+currencies separate. Orders containing multiple variants of one product count once for that product.
+Unlinked variants are grouped under an explicit label, while missing product records retain a visible
+archived-product row. The CSV remains variant-level. Product totals do not yet include WooCommerce's
+category links, stock columns, product comparison, historical catalog labels, or refund-date
+attribution. See the [parent-product rollup parity evidence](../../docs/woocommerce-parity/m13-product-sales-parent-rollup.md)
+for the versioned comparison, tests, and remaining gaps.
+
 To configure the shared mail adapter for guest recovery and customer order notes, pass it during
 CMS initialization from a server-only module:
 

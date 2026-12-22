@@ -2481,6 +2481,66 @@ it("reports host-authorized product sales with store date filtering and catalog 
   expect(JSON.stringify(result)).not.toContain("pi_private");
 });
 
+it("returns parent-product rollups with order counts deduplicated across variants", async () => {
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  await writeVariant("mug-blue", { product: "mug" });
+  await writeVariant("mug-white", { product: "mug" });
+  await order("mug-parent-order-one", {
+    placedAt,
+    amount: 2500,
+    items: [
+      { variantId: "mug-blue", quantity: 2, unitAmount: 1000 },
+      { variantId: "mug-white", quantity: 1, unitAmount: 500 },
+    ],
+    pricingSnapshot: { currency: "USD" },
+  });
+  await order("mug-parent-order-two", {
+    placedAt,
+    amount: 1000,
+    items: [{ variantId: "mug-blue", quantity: 1, unitAmount: 1000 }],
+    pricingSnapshot: { currency: "USD" },
+  });
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: ["mug-parent-order-one", "mug-parent-order-two"],
+      nextCursor: null,
+    }),
+  }).find(({ name }) => name === "tancommerceGetProductSalesReport");
+  if (!operation || operation.name !== "tancommerceGetProductSalesReport") {
+    throw new Error("Product sales report operation was not registered");
+  }
+
+  const result = await operation.run(
+    { startDate: today, endDate: today, groupBy: "product" },
+    staffContext(),
+  );
+
+  expect(result).toMatchObject({
+    groupBy: "product",
+    totalItems: 1,
+    items: [
+      {
+        productId: "mug",
+        productTitle: "Mug",
+        currency: "USD",
+        variationsSold: 2,
+        itemsSold: 4,
+        netSales: 3500,
+        orders: 2,
+      },
+    ],
+  });
+  expect(JSON.stringify(result)).not.toContain("mug-parent-order");
+  await expect(
+    operation.run(
+      { startDate: today, endDate: today, groupBy: "product", sortBy: "sku" },
+      staffContext(),
+    ),
+  ).rejects.toThrow("The selected product report sort field is not available for this row type.");
+});
+
 it("filters product sales rows and CSV by exact product ID when titles collide", async () => {
   const placedAt = new Date().toISOString();
   const today = placedAt.slice(0, 10);
