@@ -19,6 +19,30 @@ const reportSortFields = [
   "orders",
   "variationsSold",
 ] as const;
+const productSalesDatePresetSchema = z.enum([
+  "today",
+  "yesterday",
+  "week_to_date",
+  "last_week",
+  "month_to_date",
+  "last_month",
+  "quarter_to_date",
+  "last_quarter",
+  "year_to_date",
+  "last_year",
+]);
+const productSalesDatePresetOptions = [
+  ["today", "Today"],
+  ["yesterday", "Yesterday"],
+  ["week_to_date", "Week to date"],
+  ["last_week", "Last week"],
+  ["month_to_date", "Month to date"],
+  ["last_month", "Last month"],
+  ["quarter_to_date", "Quarter to date"],
+  ["last_quarter", "Last quarter"],
+  ["year_to_date", "Year to date"],
+  ["last_year", "Last year"],
+] as const;
 const productComparisonLimit = 20;
 const productComparisonIdsSchema = z
   .array(z.string().trim().min(1).max(256))
@@ -81,6 +105,7 @@ const searchSchema = z
   .object({
     startDate: z.iso.date().optional(),
     endDate: z.iso.date().optional(),
+    datePreset: z.union([z.literal(""), productSalesDatePresetSchema]).optional(),
     productId: z.string().min(1).max(256).optional(),
     q: z.string().trim().max(100).optional(),
     groupBy: z.enum(["variant", "product"]).optional(),
@@ -239,6 +264,7 @@ async function loadProductSalesReport(
   input: {
     startDate?: string;
     endDate?: string;
+    datePreset?: "" | z.infer<typeof productSalesDatePresetSchema>;
     productId?: string;
     q?: string;
     groupBy: "variant" | "product";
@@ -254,17 +280,23 @@ async function loadProductSalesReport(
     categoryPickerCursor?: string;
   },
 ) {
-  if (!input.startDate && !input.endDate) {
+  const datePreset =
+    input.datePreset !== undefined
+      ? input.datePreset || undefined
+      : !input.startDate && !input.endDate
+        ? "month_to_date"
+        : undefined;
+  if (!datePreset && !input.startDate && !input.endDate) {
     return {
       report: null,
-      reportUnavailable: false,
+      reportUnavailable: input.datePreset === "",
       productPicker: null,
       productPickerUnavailable: false,
       categoryPicker: null,
       categoryPickerUnavailable: false,
     };
   }
-  if (!input.startDate || !input.endDate) {
+  if (!datePreset && (!input.startDate || !input.endDate)) {
     return {
       report: null,
       reportUnavailable: true,
@@ -277,8 +309,7 @@ async function loadProductSalesReport(
   const reportPromise = (async () => {
     try {
       const response = await cmsCheckoutRequest(request, "tancommerceGetProductSalesReport", {
-        startDate: input.startDate,
-        endDate: input.endDate,
+        ...(datePreset ? { datePreset } : { startDate: input.startDate, endDate: input.endDate }),
         ...(input.productId ? { productId: input.productId } : null),
         ...(input.q ? { search: input.q } : null),
         ...(input.selectedCategoryIds?.length
@@ -619,13 +650,34 @@ function ProductSalesReportScreen() {
         currency using the store-local order placement date.
       </p>
       <form method="get" action={adminPath("/product-sales-report")} role="search">
+        <label htmlFor="product-sales-date-preset">Date range</label>
+        <select
+          id="product-sales-date-preset"
+          name="datePreset"
+          defaultValue={
+            search.datePreset ?? (!search.startDate && !search.endDate ? "month_to_date" : "")
+          }
+        >
+          <option value="">Custom range</option>
+          {productSalesDatePresetOptions.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <p>
+          Presets use the store time zone. Week to date and last week use the store&apos;s
+          configured first day of the week. Select Custom range to apply the dates below.
+        </p>
         <label htmlFor="product-sales-start-date">From date</label>
         <input
           id="product-sales-start-date"
           type="date"
           name="startDate"
           required
-          defaultValue={search.startDate}
+          defaultValue={
+            search.datePreset ? report?.startDate : (search.startDate ?? report?.startDate)
+          }
         />
         <label htmlFor="product-sales-end-date">Through date</label>
         <input
@@ -633,7 +685,7 @@ function ProductSalesReportScreen() {
           type="date"
           name="endDate"
           required
-          defaultValue={search.endDate}
+          defaultValue={search.datePreset ? report?.endDate : (search.endDate ?? report?.endDate)}
         />
         {search.productId ? (
           <input type="hidden" name="productId" value={search.productId} />
