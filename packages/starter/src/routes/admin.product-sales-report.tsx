@@ -647,8 +647,8 @@ function ProductSalesReportScreen() {
             order placement date, and CSV export remains limited to variant rows with a 5,000-row
             cap. Categories show current direct product assignments. Each category links to the
             existing category sales report with the same date range. Refund-date adjustments,
-            comparisons, stock columns, and historical catalog snapshots remain outside this
-            increment.
+            product-level stock aggregation, comparisons, and historical catalog snapshots remain
+            outside this report.
           </p>
         </>
       ) : (
