@@ -55,6 +55,10 @@ it("shows product sales rows, completeness, and sorting in the CMS admin shell",
           productId: "widget",
           productTitle: "Widget",
           sku: "WIDGET-BLUE",
+          categories: [
+            { categoryId: "category/drinkware?season=holiday", categoryName: "Drinkware" },
+            { categoryId: "category-drinkware-2", categoryName: "Drinkware" },
+          ],
           currency: "USD",
           itemsSold: 2,
           netSales: 4500,
@@ -85,6 +89,24 @@ it("shows product sales rows, completeness, and sorting in the CMS admin shell",
   expect(screen.getByRole("heading", { name: "Product sales report" })).toBeTruthy();
   expect(screen.getByRole("table", { name: "Product variant sales by currency" })).toBeTruthy();
   expect(screen.getByText("WIDGET-BLUE")).toBeTruthy();
+  const categoryLinks = screen.getAllByRole("link", { name: "Drinkware" });
+  expect(categoryLinks).toHaveLength(2);
+  for (const categoryLink of categoryLinks) {
+    expect(categoryLink.getAttribute("href")).toContain("/admin/category-sales-report?");
+    const categoryUrl = new URL(
+      categoryLink.getAttribute("href") ?? "",
+      "https://cms.example.test",
+    );
+    expect(categoryUrl.searchParams.get("startDate")).toBe("2026-12-20");
+    expect(categoryUrl.searchParams.get("endDate")).toBe("2026-12-20");
+  }
+  expect(
+    categoryLinks.map((categoryLink) =>
+      new URL(categoryLink.getAttribute("href") ?? "", "https://cms.example.test").searchParams.get(
+        "categoryId",
+      ),
+    ),
+  ).toEqual(["category/drinkware?season=holiday", "category-drinkware-2"]);
   expect(screen.getByRole("alert").textContent).toContain("1 order is missing");
   expect(screen.getByRole("link", { name: "Sort by Units sold" }).getAttribute("href")).toContain(
     "sortBy=itemsSold",
@@ -143,11 +165,22 @@ it("shows parent-product sales with distinct order and sold-variation counts", a
         {
           productId: "mug",
           productTitle: "Mug",
+          categories: [{ categoryId: "category-mugs", categoryName: "Mugs" }],
           currency: "USD",
           variationsSold: 2,
           itemsSold: 4,
           netSales: 3500,
           orders: 2,
+        },
+        {
+          productId: null,
+          productTitle: "Unlinked variants",
+          categories: [],
+          currency: "USD",
+          variationsSold: 1,
+          itemsSold: 1,
+          netSales: 500,
+          orders: 1,
         },
       ],
       nextCursor: null,
@@ -173,6 +206,10 @@ it("shows parent-product sales with distinct order and sold-variation counts", a
 
   expect(screen.getByRole("table", { name: "Product sales by currency" })).toBeTruthy();
   expect(screen.getByRole("cell", { name: "Mug" })).toBeTruthy();
+  expect(screen.getByText("No current category")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Mugs" }).getAttribute("href")).toContain(
+    "categoryId=category-mugs",
+  );
   expect(
     screen.getByRole("link", { name: "Sort by Variations sold" }).getAttribute("href"),
   ).toContain("sortBy=variationsSold");

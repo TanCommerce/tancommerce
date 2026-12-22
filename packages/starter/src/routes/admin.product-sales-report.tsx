@@ -61,6 +61,9 @@ const productSalesVariantReportSchema = productSalesReportBaseSchema.extend({
       productId: z.string().min(1).nullable(),
       productTitle: z.string().min(1),
       sku: z.string().min(1).nullable(),
+      categories: z.array(
+        z.object({ categoryId: z.string().min(1), categoryName: z.string().min(1) }),
+      ),
       currency: z.string().regex(/^[A-Z]{3}$/),
       itemsSold: z.int().nonnegative(),
       netSales: z.int().nonnegative(),
@@ -74,6 +77,9 @@ const productSalesProductReportSchema = productSalesReportBaseSchema.extend({
     z.object({
       productId: z.string().min(1).nullable(),
       productTitle: z.string().min(1),
+      categories: z.array(
+        z.object({ categoryId: z.string().min(1), categoryName: z.string().min(1) }),
+      ),
       currency: z.string().regex(/^[A-Z]{3}$/),
       variationsSold: z.int().nonnegative(),
       itemsSold: z.int().nonnegative(),
@@ -196,6 +202,38 @@ function reportHref(input: {
     params.set("groupBy", input.groupBy);
   }
   return `${adminPath("/product-sales-report")}?${params}`;
+}
+
+function categorySalesHref(input: { startDate: string; endDate: string; categoryId: string }) {
+  const params = new URLSearchParams({
+    startDate: input.startDate,
+    endDate: input.endDate,
+    categoryId: input.categoryId,
+  });
+  return `${adminPath("/category-sales-report")}?${params}`;
+}
+
+function renderProductCategories(
+  categories: ReadonlyArray<{ categoryId: string; categoryName: string }>,
+  report: Pick<ProductSalesReport, "startDate" | "endDate">,
+) {
+  if (categories.length === 0) {
+    return "No current category";
+  }
+  return categories.map((category, index) => (
+    <span key={category.categoryId}>
+      {index > 0 ? ", " : null}
+      <a
+        href={categorySalesHref({
+          startDate: report.startDate,
+          endDate: report.endDate,
+          categoryId: category.categoryId,
+        })}
+      >
+        {category.categoryName}
+      </a>
+    </span>
+  ));
 }
 
 export const Route = createFileRoute("/admin/product-sales-report")({
@@ -465,6 +503,11 @@ function ProductSalesReportScreen() {
               getRowId={(row) => `${row.productId ?? "unlinked"}:${row.currency}`}
               columns={[
                 { id: "product", label: "Product", render: (row) => row.productTitle },
+                {
+                  id: "categories",
+                  label: "Categories",
+                  render: (row) => renderProductCategories(row.categories, report),
+                },
                 { id: "currency", label: "Currency", render: (row) => row.currency },
                 { id: "itemsSold", label: "Units sold", render: (row) => row.itemsSold },
                 {
@@ -495,6 +538,11 @@ function ProductSalesReportScreen() {
                       <span>{row.sku ?? "No current SKU"}</span>
                     </>
                   ),
+                },
+                {
+                  id: "categories",
+                  label: "Categories",
+                  render: (row) => renderProductCategories(row.categories, report),
                 },
                 { id: "currency", label: "Currency", render: (row) => row.currency },
                 { id: "itemsSold", label: "Units sold", render: (row) => row.itemsSold },
@@ -535,8 +583,10 @@ function ProductSalesReportScreen() {
             this period. Variants without a current product relation appear together as unlinked
             variants. Variant rows remain available for SKU detail. Refunds still use the original
             order placement date, and CSV export remains limited to variant rows with a 5,000-row
-            cap. Category views, refund-date adjustments, comparisons, stock columns, and historical
-            catalog snapshots remain outside this increment.
+            cap. Categories show current direct product assignments. Each category links to the
+            existing category sales report with the same date range. Refund-date adjustments,
+            comparisons, stock columns, and historical catalog snapshots remain outside this
+            increment.
           </p>
         </>
       ) : (
