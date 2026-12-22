@@ -154,14 +154,17 @@ private asset and the grant use is consumed, but it cannot confirm that the brow
 complete response. Staff can export the complete selected date range to a CSV with explicit date and
 time-zone metadata. Exports are limited to 5,000 recorded events per request. Larger exports must be
 narrowed and do not use an asynchronous emailed export. Staff can search by a case-insensitive
-product-title substring. This reads current titles for products referenced by the selected store's
-events and requires product collection read access. Renamed products use their current title, and
-deleted products do not match. Product IDs link to the product sales report with an exact ID filter,
-so products with duplicate titles remain distinct. Order IDs link to the existing order details
-route. Both links preserve the selected report dates and use the CMS admin base path. Private file
-names remain plain text because access to file bytes requires the existing order grant. The report
-has no historical backfill, customer, order-number, or IP filters, combined filter conditions, or
-asynchronous emailed export. Reports can sort by date or current product title in either direction.
+product-title substring and filter by an exact internal order ID. When both filters are set, an
+event must satisfy both. The order ID is TanCommerce's internal ID and is not guaranteed to match a
+WooCommerce displayed order number. Product-title search reads current titles for products
+referenced by the selected store's events and requires product collection read access. Renamed
+products use their current title, and deleted products do not match. Product IDs link to the product
+sales report with an exact ID filter, so products with duplicate titles remain distinct. Order IDs
+link to the existing order details route. Both links preserve the selected report dates and use the
+CMS admin base path. Private file names remain plain text because access to file bytes requires the
+existing order grant. The report has no historical backfill, customer or IP filters, WooCommerce
+display-number equivalence, configurable All/Any conditions, or asynchronous emailed export.
+Reports can sort by date or current product title in either direction.
 Product-title ordering uses normalized application string comparison, so database locale collation
 can differ. The report includes a daily download-authorization chart and its date-total table. Quiet
 dates show zero in the chart. The chart displays up to 366 dates at once. Longer report ranges retain

@@ -449,6 +449,79 @@ it("rejects unpaid orders, expired grants, and publicly readable download metada
   expect(listUnpaid.status).toBe(404);
 }, 20_000);
 
+it("filters download reports and CSV by exact order ID within the current store", async () => {
+  const now = new Date();
+  const startDate = new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10);
+  const endDate = new Date(now.getTime() + 86_400_000).toISOString().slice(0, 10);
+  const authorizedAt = now.toISOString();
+  const selectedOrderId = "report-order-selected";
+  for (const [id, storeId, orderId] of [
+    ["report-selected-one", "tancommerce", selectedOrderId],
+    ["report-selected-two", "tancommerce", selectedOrderId],
+    ["report-other-order", "tancommerce", "report-order-other"],
+    ["report-other-store", "other-store", selectedOrderId],
+  ]) {
+    await commitDocument(downloadDeliveryEventCollection.name, id, {
+      storeId,
+      grantId: `download-${id}`,
+      orderId,
+      productId: "report-product",
+      variantId: "report-variant",
+      fileName: `${id}.pdf`,
+      downloadNumber: 1,
+      authorizedAt,
+      published: false,
+    });
+  }
+
+  const reportResponse = await op("tancommerceGetDownloadReport", {
+    token: staff,
+    input: { startDate, endDate, orderId: selectedOrderId },
+  });
+  expect(reportResponse.status, await reportResponse.clone().text()).toBe(200);
+  const report = z
+    .object({
+      result: z.object({
+        orderId: z.string(),
+        downloadAuthorizations: z.number(),
+        byDate: z.array(z.object({ downloadAuthorizations: z.number() })),
+        items: z.array(z.object({ orderId: z.string(), fileName: z.string() })),
+      }),
+    })
+    .parse(await reportResponse.json()).result;
+  expect(report).toMatchObject({
+    orderId: selectedOrderId,
+    downloadAuthorizations: 2,
+    byDate: [{ downloadAuthorizations: 2 }],
+    items: [
+      { orderId: selectedOrderId, fileName: "report-selected-one.pdf" },
+      { orderId: selectedOrderId, fileName: "report-selected-two.pdf" },
+    ],
+  });
+
+  const csvResponse = await op("tancommerceExportDownloadReportCsv", {
+    token: staff,
+    input: { startDate, endDate, orderId: selectedOrderId },
+  });
+  expect(csvResponse.status, await csvResponse.clone().text()).toBe(200);
+  const csv = z
+    .object({
+      result: z.object({ status: z.literal("ready"), rowCount: z.number(), csv: z.string() }),
+    })
+    .parse(await csvResponse.json()).result;
+  expect(csv).toMatchObject({ rowCount: 2 });
+  expect(csv.csv).toContain("order_id_filter");
+  expect(csv.csv).toContain(`download_authorization,,${selectedOrderId},date,desc`);
+  expect(csv.csv).not.toContain("report-order-other");
+  expect(csv.csv).not.toContain("report-other-store");
+
+  const invalidOrderId = await op("tancommerceGetDownloadReport", {
+    token: staff,
+    input: { startDate, endDate, orderId: "   " },
+  });
+  expect(invalidOrderId.status).toBe(400);
+});
+
 it("fails closed when a recorded download event is malformed", async () => {
   const reportDate = new Date().toISOString().slice(0, 10);
   await commitDocument(downloadDeliveryEventCollection.name, "delivery-malformed", {

@@ -41,6 +41,38 @@ it("filters report totals and rows by case-insensitive product-title search", ()
   });
 });
 
+it("filters report totals, daily buckets, and rows by exact order ID", () => {
+  const report = buildDownloadReport({
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "UTC",
+    orderId: "order-selected",
+    productSearch: "manual",
+    events: [
+      {
+        ...event("selected-one", "2026-03-08T12:00:00.000Z", 1, "Owner Manual"),
+        orderId: "order-selected",
+      },
+      {
+        ...event("selected-two", "2026-03-08T13:00:00.000Z", 2, "Setup manual"),
+        orderId: "order-selected",
+      },
+      {
+        ...event("other-order", "2026-03-08T14:00:00.000Z", 1, "Owner Manual"),
+        orderId: "order-other",
+      },
+    ],
+  });
+
+  expect(report).toMatchObject({
+    orderId: "order-selected",
+    productSearch: "manual",
+    downloadAuthorizations: 2,
+    byDate: [{ date: "2026-03-08", downloadAuthorizations: 2 }],
+    items: [{ orderId: "order-selected" }, { orderId: "order-selected" }],
+  });
+});
+
 it("sorts product-title rows in both directions with stable pagination", () => {
   const events = [
     { ...event("alpha", "2026-03-08T12:00:00.000Z", 1, "Alpha guide"), productId: "alpha" },
@@ -149,6 +181,9 @@ it("rejects invalid date ranges, time zones, timestamps, and duplicate event ide
   );
   expect(() => buildDownloadReport({ ...valid, timeZone: "Invalid/Zone" })).toThrow(
     "date range is invalid",
+  );
+  expect(() => buildDownloadReport({ ...valid, orderId: "  order-id  " })).toThrow(
+    "order ID is invalid",
   );
   expect(() =>
     buildDownloadReport({

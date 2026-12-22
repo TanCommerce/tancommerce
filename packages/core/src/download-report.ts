@@ -24,6 +24,7 @@ export type DownloadReportInput = {
   startDate: string;
   endDate: string;
   timeZone: string;
+  orderId?: string;
   productSearch?: string;
   sortBy?: DownloadReportSortBy;
   direction?: DownloadReportSortDirection;
@@ -136,6 +137,12 @@ export function buildDownloadReport(input: DownloadReportInput) {
     throw new CmsError("The download report product search is invalid.", "BAD_REQUEST");
   }
   const normalizedProductSearch = productSearch?.toLowerCase();
+  if (
+    input.orderId !== undefined &&
+    (!input.orderId.trim() || input.orderId !== input.orderId.trim() || input.orderId.length > 256)
+  ) {
+    throw new CmsError("The download report order ID is invalid.", "BAD_REQUEST");
+  }
   const sortBy = input.sortBy ?? "date";
   const direction = input.direction ?? "desc";
   if (!["date", "productTitle"].includes(sortBy) || !["asc", "desc"].includes(direction)) {
@@ -165,6 +172,9 @@ export function buildDownloadReport(input: DownloadReportInput) {
     if (date < input.startDate || date > input.endDate) {
       continue;
     }
+    if (input.orderId !== undefined && event.orderId !== input.orderId) {
+      continue;
+    }
     if (
       normalizedProductSearch &&
       !event.productTitle?.toLowerCase().includes(normalizedProductSearch)
@@ -186,6 +196,7 @@ export function buildDownloadReport(input: DownloadReportInput) {
     startDate: input.startDate,
     endDate: input.endDate,
     timeZone: input.timeZone,
+    ...(input.orderId ? { orderId: input.orderId } : null),
     ...(productSearch ? { productSearch } : null),
     sortBy,
     direction,
@@ -206,6 +217,7 @@ export type DownloadReportCsvExport =
       fileName: string;
       rowCount: number;
       timeZone: string;
+      orderId?: string;
       productSearch?: string;
       sortBy: DownloadReportSortBy;
       direction: DownloadReportSortDirection;
@@ -214,6 +226,7 @@ export type DownloadReportCsvExport =
       status: "limit_exceeded";
       rowCount: number;
       rowLimit: number;
+      orderId?: string;
       productSearch?: string;
       sortBy: DownloadReportSortBy;
       direction: DownloadReportSortDirection;
@@ -225,6 +238,7 @@ export function buildDownloadReportCsvExport(input: {
   startDate: string;
   endDate: string;
   timeZone: string;
+  orderId?: string;
   productSearch?: string;
   sortBy?: DownloadReportSortBy;
   direction?: DownloadReportSortDirection;
@@ -246,6 +260,12 @@ export function buildDownloadReportCsvExport(input: {
     throw new CmsError("The download report product search is invalid.", "BAD_REQUEST");
   }
   const normalizedProductSearch = productSearch?.toLowerCase();
+  if (
+    input.orderId !== undefined &&
+    (!input.orderId.trim() || input.orderId !== input.orderId.trim() || input.orderId.length > 256)
+  ) {
+    throw new CmsError("The download report order ID is invalid.", "BAD_REQUEST");
+  }
   const sortBy = input.sortBy ?? "date";
   const direction = input.direction ?? "desc";
   if (!["date", "productTitle"].includes(sortBy) || !["asc", "desc"].includes(direction)) {
@@ -266,6 +286,7 @@ export function buildDownloadReportCsvExport(input: {
     const date = localDate(parsed.data.authorizedAt, input.timeZone);
     return date >= input.startDate &&
       date <= input.endDate &&
+      (input.orderId === undefined || parsed.data.orderId === input.orderId) &&
       (!normalizedProductSearch ||
         parsed.data.productTitle?.toLowerCase().includes(normalizedProductSearch))
       ? [{ event: parsed.data, date }]
@@ -279,6 +300,7 @@ export function buildDownloadReportCsvExport(input: {
       status: "limit_exceeded",
       rowCount: matching.length,
       rowLimit: DOWNLOAD_REPORT_CSV_MAX_ROWS,
+      ...(input.orderId ? { orderId: input.orderId } : null),
       ...(productSearch ? { productSearch } : null),
       sortBy,
       direction,
@@ -293,6 +315,7 @@ export function buildDownloadReportCsvExport(input: {
       "time_zone",
       "date_basis",
       "product_search",
+      "order_id_filter",
       "sort_by",
       "sort_direction",
       "authorized_at_utc",
@@ -311,6 +334,7 @@ export function buildDownloadReportCsvExport(input: {
       input.timeZone,
       "download_authorization",
       productSearch,
+      input.orderId,
       sortByValue,
       direction,
       ...Array.from({ length: 8 }, () => null),
@@ -323,6 +347,7 @@ export function buildDownloadReportCsvExport(input: {
         input.timeZone,
         "download_authorization",
         productSearch,
+        input.orderId,
         sortByValue,
         direction,
         event.authorizedAt,
@@ -342,6 +367,7 @@ export function buildDownloadReportCsvExport(input: {
     fileName: `tancommerce-downloads-${input.startDate}-${input.endDate}.csv`,
     rowCount: matching.length,
     timeZone: input.timeZone,
+    ...(input.orderId ? { orderId: input.orderId } : null),
     ...(productSearch ? { productSearch } : null),
     sortBy,
     direction,
