@@ -16,6 +16,7 @@ const searchSchema = z.object({
   endDate: z.iso.date().optional(),
   orderId: z.string().trim().min(1).max(256).optional(),
   orderNumber: z.string().trim().min(1).max(256).optional(),
+  customerEmailSearch: z.string().trim().min(1).max(254).optional(),
   productSearch: z.string().trim().min(1).max(100).optional(),
   filterMatch: z.enum(["all", "any"]).optional(),
   sortBy: z.enum(["date", "productTitle"]).optional(),
@@ -40,6 +41,7 @@ const downloadReportSchema = z.object({
   endDate: z.iso.date(),
   orderId: z.string().min(1).max(256).optional(),
   orderNumber: z.string().min(1).max(256).optional(),
+  customerEmailSearch: z.string().min(1).max(254).optional(),
   productSearch: z.string().optional(),
   filterMatch: z.enum(["all", "any"]),
   sortBy: z.enum(["date", "productTitle"]),
@@ -61,6 +63,7 @@ const downloadReportCsvExportSchema = z.discriminatedUnion("status", [
     timeZone: z.string().min(1),
     orderId: z.string().min(1).max(256).optional(),
     orderNumber: z.string().min(1).max(256).optional(),
+    customerEmailSearch: z.string().min(1).max(254).optional(),
     filterMatch: z.enum(["all", "any"]),
     sortBy: z.enum(["date", "productTitle"]),
     direction: z.enum(["asc", "desc"]),
@@ -71,6 +74,7 @@ const downloadReportCsvExportSchema = z.discriminatedUnion("status", [
     rowLimit: z.int().positive(),
     orderId: z.string().min(1).max(256).optional(),
     orderNumber: z.string().min(1).max(256).optional(),
+    customerEmailSearch: z.string().min(1).max(254).optional(),
     filterMatch: z.enum(["all", "any"]),
     sortBy: z.enum(["date", "productTitle"]),
     direction: z.enum(["asc", "desc"]),
@@ -92,6 +96,7 @@ async function loadDownloadReport(
   endDate?: string,
   orderId?: string,
   orderNumber?: string,
+  customerEmailSearch?: string,
   productSearch?: string,
   filterMatch?: "all" | "any",
   sortBy?: "date" | "productTitle",
@@ -110,6 +115,7 @@ async function loadDownloadReport(
       endDate,
       ...(orderId ? { orderId } : null),
       ...(orderNumber ? { orderNumber } : null),
+      ...(customerEmailSearch ? { customerEmailSearch } : null),
       ...(productSearch ? { productSearch } : null),
       ...(filterMatch ? { filterMatch } : null),
       ...(sortBy ? { sortBy } : null),
@@ -139,6 +145,7 @@ const load = createServerFn({ method: "GET" })
       data.endDate,
       data.orderId,
       data.orderNumber,
+      data.customerEmailSearch,
       data.productSearch,
       data.filterMatch,
       data.sortBy,
@@ -173,6 +180,7 @@ function pageHref(
   cursor?: string,
   filterMatch?: "all" | "any",
   orderNumber?: string,
+  customerEmailSearch?: string,
 ) {
   const params = new URLSearchParams({ startDate, endDate });
   if (orderId) {
@@ -183,6 +191,9 @@ function pageHref(
   }
   if (orderNumber) {
     params.set("orderNumber", orderNumber);
+  }
+  if (customerEmailSearch) {
+    params.set("customerEmailSearch", customerEmailSearch);
   }
   if (filterMatch && filterMatch !== "all") {
     params.set("filterMatch", filterMatch);
@@ -251,6 +262,9 @@ function DownloadReportScreen() {
           endDate: report.endDate,
           ...(report.orderId ? { orderId: report.orderId } : null),
           ...(report.orderNumber ? { orderNumber: report.orderNumber } : null),
+          ...(report.customerEmailSearch
+            ? { customerEmailSearch: report.customerEmailSearch }
+            : null),
           ...(report.productSearch ? { productSearch: report.productSearch } : null),
           filterMatch: report.filterMatch,
           sortBy: report.sortBy,
@@ -339,6 +353,15 @@ function DownloadReportScreen() {
           maxLength={256}
           defaultValue={search.orderNumber}
         />
+        <label htmlFor="download-report-customer-email">Customer email contains</label>
+        <input
+          id="download-report-customer-email"
+          type="search"
+          name="customerEmailSearch"
+          maxLength={254}
+          autoComplete="off"
+          defaultValue={search.customerEmailSearch}
+        />
         <label htmlFor="download-report-filter-match">Match filters</label>
         <select
           id="download-report-filter-match"
@@ -377,11 +400,17 @@ function DownloadReportScreen() {
             {report.downloadAuthorizations} recorded download authorizations from {report.startDate}{" "}
             to {report.endDate} ({report.timeZone}). Repeated authorizations count separately.
           </p>
-          {report.orderId || report.orderNumber || report.productSearch ? (
+          {report.orderId ||
+          report.orderNumber ||
+          report.customerEmailSearch ||
+          report.productSearch ? (
             <p role="status">
               Active filters
               {report.orderId ? ` · Order ID ${report.orderId}` : ""}
               {report.orderNumber ? ` · Order number ${report.orderNumber}` : ""}
+              {report.customerEmailSearch
+                ? ` · Customer email contains ${report.customerEmailSearch}`
+                : ""}
               {report.productSearch ? ` · Product title ${report.productSearch}` : ""}. Filters use
               {report.filterMatch === "any" ? " OR " : " AND "} matching.{" "}
               <a
@@ -480,6 +509,7 @@ function DownloadReportScreen() {
                   previousCursor,
                   report.filterMatch,
                   report.orderNumber,
+                  report.customerEmailSearch,
                 )}
               >
                 Previous page
@@ -497,6 +527,7 @@ function DownloadReportScreen() {
                   report.nextCursor,
                   report.filterMatch,
                   report.orderNumber,
+                  report.customerEmailSearch,
                 )}
               >
                 Next page
@@ -505,9 +536,11 @@ function DownloadReportScreen() {
           </nav>
           <p>
             TanCommerce does not currently reconstruct download history from before event tracking
-            was introduced. Order numbers use exact case-insensitive matching. Customer and
-            IP-address filters, downloadable-file links and asynchronous CSV delivery are not
-            included. CSV export is limited to 5,000 matching events per request.
+            was introduced. Order numbers use exact case-insensitive matching. Customer email search
+            uses a case-insensitive substring of the current stored order email. The full
+            WooCommerce customer selector and IP-address filter, downloadable-file links and
+            asynchronous CSV delivery are not included. CSV export is limited to 5,000 matching
+            events per request.
           </p>
         </>
       ) : (

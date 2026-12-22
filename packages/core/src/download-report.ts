@@ -13,6 +13,7 @@ export type DownloadReportEvent = {
   eventId: string;
   orderId: string;
   orderNumber?: string;
+  customerEmail?: string;
   productId: string;
   productTitle?: string;
   variantId: string;
@@ -28,6 +29,7 @@ export type DownloadReportInput = {
   timeZone: string;
   orderId?: string;
   orderNumber?: string;
+  customerEmailSearch?: string;
   productSearch?: string;
   filterMatch?: DownloadReportFilterMatch;
   sortBy?: DownloadReportSortBy;
@@ -40,6 +42,7 @@ const eventSchema = z.object({
   eventId: z.string().min(1).max(128),
   orderId: z.string().min(1).max(256),
   orderNumber: z.string().trim().min(1).max(256).optional(),
+  customerEmail: z.email().max(254).optional(),
   productId: z.string().min(1).max(256),
   productTitle: z.string().trim().min(1).max(500).optional(),
   variantId: z.string().min(1).max(256),
@@ -128,6 +131,7 @@ function matchesDownloadReportFilters(
   input: {
     orderId?: string;
     normalizedOrderNumber?: string;
+    normalizedCustomerEmailSearch?: string;
     normalizedProductSearch?: string;
     filterMatch: DownloadReportFilterMatch;
   },
@@ -138,6 +142,11 @@ function matchesDownloadReportFilters(
   }
   if (input.normalizedOrderNumber) {
     matches.push(event.orderNumber?.toLowerCase() === input.normalizedOrderNumber);
+  }
+  if (input.normalizedCustomerEmailSearch) {
+    matches.push(
+      Boolean(event.customerEmail?.toLowerCase().includes(input.normalizedCustomerEmailSearch)),
+    );
   }
   if (input.normalizedProductSearch) {
     matches.push(
@@ -174,6 +183,14 @@ export function buildDownloadReport(input: DownloadReportInput) {
     throw new CmsError("The download report order number is invalid.", "BAD_REQUEST");
   }
   const normalizedOrderNumber = orderNumber?.toLowerCase();
+  const customerEmailSearch = input.customerEmailSearch?.trim();
+  if (
+    input.customerEmailSearch !== undefined &&
+    (!customerEmailSearch || customerEmailSearch.length > 254)
+  ) {
+    throw new CmsError("The download report customer email search is invalid.", "BAD_REQUEST");
+  }
+  const normalizedCustomerEmailSearch = customerEmailSearch?.toLowerCase();
   if (
     input.orderId !== undefined &&
     (!input.orderId.trim() || input.orderId !== input.orderId.trim() || input.orderId.length > 256)
@@ -217,6 +234,7 @@ export function buildDownloadReport(input: DownloadReportInput) {
       !matchesDownloadReportFilters(event, {
         orderId: input.orderId,
         normalizedOrderNumber,
+        normalizedCustomerEmailSearch,
         normalizedProductSearch,
         filterMatch,
       })
@@ -240,6 +258,7 @@ export function buildDownloadReport(input: DownloadReportInput) {
     timeZone: input.timeZone,
     ...(input.orderId ? { orderId: input.orderId } : null),
     ...(orderNumber ? { orderNumber } : null),
+    ...(customerEmailSearch ? { customerEmailSearch } : null),
     ...(productSearch ? { productSearch } : null),
     filterMatch,
     sortBy,
@@ -249,7 +268,9 @@ export function buildDownloadReport(input: DownloadReportInput) {
     byDate: [...daily.entries()]
       .sort(([left], [right]) => left.localeCompare(right))
       .map(([date, downloadAuthorizations]) => ({ date, downloadAuthorizations })),
-    items: items.map(({ orderNumber: _orderNumber, ...item }) => item),
+    items: items.map(
+      ({ orderNumber: _orderNumber, customerEmail: _customerEmail, ...item }) => item,
+    ),
     nextCursor,
   };
 }
@@ -263,6 +284,7 @@ export type DownloadReportCsvExport =
       timeZone: string;
       orderId?: string;
       orderNumber?: string;
+      customerEmailSearch?: string;
       productSearch?: string;
       filterMatch: DownloadReportFilterMatch;
       sortBy: DownloadReportSortBy;
@@ -274,6 +296,7 @@ export type DownloadReportCsvExport =
       rowLimit: number;
       orderId?: string;
       orderNumber?: string;
+      customerEmailSearch?: string;
       productSearch?: string;
       filterMatch: DownloadReportFilterMatch;
       sortBy: DownloadReportSortBy;
@@ -288,6 +311,7 @@ export function buildDownloadReportCsvExport(input: {
   timeZone: string;
   orderId?: string;
   orderNumber?: string;
+  customerEmailSearch?: string;
   productSearch?: string;
   filterMatch?: DownloadReportFilterMatch;
   sortBy?: DownloadReportSortBy;
@@ -315,6 +339,14 @@ export function buildDownloadReportCsvExport(input: {
     throw new CmsError("The download report order number is invalid.", "BAD_REQUEST");
   }
   const normalizedOrderNumber = orderNumber?.toLowerCase();
+  const customerEmailSearch = input.customerEmailSearch?.trim();
+  if (
+    input.customerEmailSearch !== undefined &&
+    (!customerEmailSearch || customerEmailSearch.length > 254)
+  ) {
+    throw new CmsError("The download report customer email search is invalid.", "BAD_REQUEST");
+  }
+  const normalizedCustomerEmailSearch = customerEmailSearch?.toLowerCase();
   if (
     input.orderId !== undefined &&
     (!input.orderId.trim() || input.orderId !== input.orderId.trim() || input.orderId.length > 256)
@@ -348,6 +380,7 @@ export function buildDownloadReportCsvExport(input: {
       matchesDownloadReportFilters(parsed.data, {
         orderId: input.orderId,
         normalizedOrderNumber,
+        normalizedCustomerEmailSearch,
         normalizedProductSearch,
         filterMatch,
       })
@@ -364,6 +397,7 @@ export function buildDownloadReportCsvExport(input: {
       rowLimit: DOWNLOAD_REPORT_CSV_MAX_ROWS,
       ...(input.orderId ? { orderId: input.orderId } : null),
       ...(orderNumber ? { orderNumber } : null),
+      ...(customerEmailSearch ? { customerEmailSearch } : null),
       ...(productSearch ? { productSearch } : null),
       filterMatch,
       sortBy,
@@ -392,6 +426,7 @@ export function buildDownloadReportCsvExport(input: {
       "order_id",
       "download_number",
       "order_number_filter",
+      "customer_email_filter",
     ]),
     csvRow([
       "report",
@@ -406,6 +441,7 @@ export function buildDownloadReportCsvExport(input: {
       direction,
       ...Array.from({ length: 8 }, () => null),
       orderNumber,
+      customerEmailSearch,
     ]),
     ...matching.map(({ event, date }) =>
       csvRow([
@@ -428,6 +464,7 @@ export function buildDownloadReportCsvExport(input: {
         event.orderId,
         event.downloadNumber,
         orderNumber,
+        customerEmailSearch,
       ]),
     ),
   ];
@@ -439,6 +476,7 @@ export function buildDownloadReportCsvExport(input: {
     timeZone: input.timeZone,
     ...(input.orderId ? { orderId: input.orderId } : null),
     ...(orderNumber ? { orderNumber } : null),
+    ...(customerEmailSearch ? { customerEmailSearch } : null),
     ...(productSearch ? { productSearch } : null),
     filterMatch,
     sortBy,

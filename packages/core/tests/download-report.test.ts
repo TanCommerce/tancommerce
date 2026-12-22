@@ -149,6 +149,27 @@ it("matches exact display order numbers together with internal ID and product fi
   ]);
 });
 
+it("matches customer email searches case-insensitively without returning the matched email", () => {
+  const report = buildDownloadReport({
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "UTC",
+    customerEmailSearch: "  BUYER+  ",
+    events: [
+      { ...event("match", "2026-03-08T12:00:00.000Z"), customerEmail: "Buyer+one@example.test" },
+      { ...event("other", "2026-03-08T13:00:00.000Z"), customerEmail: "other@example.test" },
+      event("missing", "2026-03-08T14:00:00.000Z"),
+    ],
+  });
+
+  expect(report).toMatchObject({
+    customerEmailSearch: "BUYER+",
+    downloadAuthorizations: 1,
+    items: [{ eventId: "match" }],
+  });
+  expect(report.items[0]).not.toHaveProperty("customerEmail");
+});
+
 it("leaves single-filter and unfiltered results unchanged by the matching mode", () => {
   const events = [
     event("match", "2026-03-08T12:00:00.000Z", 1, "Owner Manual"),
@@ -288,6 +309,12 @@ it("rejects invalid date ranges, time zones, timestamps, and duplicate event ide
   );
   expect(() => buildDownloadReport({ ...valid, orderNumber: "   " })).toThrow(
     "order number is invalid",
+  );
+  expect(() => buildDownloadReport({ ...valid, customerEmailSearch: "   " })).toThrow(
+    "customer email search is invalid",
+  );
+  expect(() => buildDownloadReport({ ...valid, customerEmailSearch: "x".repeat(255) })).toThrow(
+    "customer email search is invalid",
   );
   expect(() =>
     buildDownloadReport({

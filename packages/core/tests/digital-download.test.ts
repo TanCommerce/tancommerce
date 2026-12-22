@@ -460,6 +460,8 @@ it("filters download reports and CSV by exact order ID within the current store"
     ["report-selected-one", "tancommerce", selectedOrderId],
     ["report-selected-two", "tancommerce", selectedOrderId],
     ["report-other-order", "tancommerce", "report-order-other"],
+    ["report-empty-customer-email", "tancommerce", "report-order-empty-customer-email"],
+    ["report-missing-order", "tancommerce", "report-order-missing"],
     ["report-other-store", "other-store", selectedOrderId],
   ]) {
     await commitDocument(downloadDeliveryEventCollection.name, id, {
@@ -474,12 +476,14 @@ it("filters download reports and CSV by exact order ID within the current store"
       published: false,
     });
   }
-  for (const [orderId, orderNumber] of [
-    [selectedOrderId, "TC-SELECTED"],
-    ["report-order-other", "TC-OTHER"],
+  for (const [orderId, orderNumber, customerEmail] of [
+    [selectedOrderId, "TC-SELECTED", "Buyer+first@example.test"],
+    ["report-order-other", "TC-OTHER", "Other@example.test"],
+    ["report-order-empty-customer-email", "TC-EMPTY-EMAIL", ""],
   ]) {
     await commitDocument(orderCollection.name, orderId, {
       orderNumber,
+      customerEmail,
       checkoutAttemptId: `attempt-${orderId}`,
       amount: 0,
       currency: "USD",
@@ -563,6 +567,68 @@ it("filters download reports and CSV by exact order ID within the current store"
   expect(numberFilteredCsv.csv).toContain("TC-SELECTED");
   expect(numberFilteredCsv.csv).not.toContain("TC-OTHER");
 
+  const customerFilteredResponse = await op("tancommerceGetDownloadReport", {
+    token: staff,
+    input: { startDate, endDate, customerEmailSearch: "  BUYER+  " },
+  });
+  expect(customerFilteredResponse.status, await customerFilteredResponse.clone().text()).toBe(200);
+  const customerFilteredBody = await customerFilteredResponse.text();
+  expect(customerFilteredBody).toContain('"customerEmailSearch":"BUYER+"');
+  expect(customerFilteredBody).toContain('"downloadAuthorizations":2');
+  expect(customerFilteredBody).not.toContain("Buyer+first@example.test");
+  expect(customerFilteredBody).not.toContain("Other@example.test");
+  expect(customerFilteredBody).toContain("report-selected-one.pdf");
+  expect(customerFilteredBody).not.toContain("report-other-order.pdf");
+  expect(customerFilteredBody).not.toContain("report-empty-customer-email.pdf");
+  expect(customerFilteredBody).not.toContain("report-missing-order.pdf");
+
+  const customerFilteredCsvResponse = await op("tancommerceExportDownloadReportCsv", {
+    token: staff,
+    input: { startDate, endDate, customerEmailSearch: "BUYER+" },
+  });
+  expect(customerFilteredCsvResponse.status, await customerFilteredCsvResponse.clone().text()).toBe(
+    200,
+  );
+  const customerFilteredCsv = z
+    .object({
+      result: z.object({ status: z.literal("ready"), rowCount: z.number(), csv: z.string() }),
+    })
+    .parse(await customerFilteredCsvResponse.json()).result;
+  expect(customerFilteredCsv.rowCount).toBe(2);
+  expect(customerFilteredCsv.csv).toContain("customer_email_filter");
+  expect(customerFilteredCsv.csv).toContain("BUYER+");
+  expect(customerFilteredCsv.csv).not.toContain("Buyer+first@example.test");
+  expect(customerFilteredCsv.csv).not.toContain("Other.pdf");
+
+  const allCustomerFilters = await op("tancommerceGetDownloadReport", {
+    token: staff,
+    input: {
+      startDate,
+      endDate,
+      orderId: selectedOrderId,
+      customerEmailSearch: "other",
+      filterMatch: "all",
+    },
+  });
+  expect(allCustomerFilters.status, await allCustomerFilters.clone().text()).toBe(200);
+  expect(await allCustomerFilters.json()).toMatchObject({
+    result: { downloadAuthorizations: 0, items: [] },
+  });
+  const anyCustomerFilters = await op("tancommerceGetDownloadReport", {
+    token: staff,
+    input: {
+      startDate,
+      endDate,
+      orderId: selectedOrderId,
+      customerEmailSearch: "other",
+      filterMatch: "any",
+    },
+  });
+  expect(anyCustomerFilters.status, await anyCustomerFilters.clone().text()).toBe(200);
+  expect(await anyCustomerFilters.json()).toMatchObject({
+    result: { downloadAuthorizations: 3, filterMatch: "any" },
+  });
+
   const allOrderFilters = await op("tancommerceGetDownloadReport", {
     token: staff,
     input: {
@@ -603,7 +669,7 @@ it("filters download reports and CSV by exact order ID within the current store"
   try {
     const failedOrderLookup = await op("tancommerceGetDownloadReport", {
       token: staff,
-      input: { startDate, endDate, orderNumber: "TC-SELECTED" },
+      input: { startDate, endDate, customerEmailSearch: "buyer" },
     });
     expect(failedOrderLookup.status).toBe(500);
     expect(await failedOrderLookup.text()).not.toContain("order storage unavailable");
@@ -613,16 +679,16 @@ it("filters download reports and CSV by exact order ID within the current store"
   storage.getDocuments = async (collection, ids) => {
     const rows = await getDocuments(collection, ids);
     return collection === orderCollection.name
-      ? rows.map((row) => ({ ...row, doc: { ...row.doc, orderNumber: 7 } }))
+      ? rows.map((row) => ({ ...row, doc: { ...row.doc, customerEmail: 7 } }))
       : rows;
   };
   try {
-    const malformedOrderLookup = await op("tancommerceGetDownloadReport", {
+    const malformedCustomerLookup = await op("tancommerceGetDownloadReport", {
       token: staff,
-      input: { startDate, endDate, orderNumber: "TC-SELECTED" },
+      input: { startDate, endDate, customerEmailSearch: "buyer" },
     });
-    expect(malformedOrderLookup.status).toBe(500);
-    expect(await malformedOrderLookup.text()).not.toContain("orderNumber");
+    expect(malformedCustomerLookup.status).toBe(500);
+    expect(await malformedCustomerLookup.text()).not.toContain("customerEmail");
   } finally {
     storage.getDocuments = getDocuments;
   }
@@ -637,6 +703,11 @@ it("filters download reports and CSV by exact order ID within the current store"
     input: { startDate, endDate, orderNumber: "   " },
   });
   expect(invalidOrderNumber.status).toBe(400);
+  const invalidCustomerSearch = await op("tancommerceGetDownloadReport", {
+    token: staff,
+    input: { startDate, endDate, customerEmailSearch: "   " },
+  });
+  expect(invalidCustomerSearch.status).toBe(400);
 });
 
 it("fails closed when a recorded download event is malformed", async () => {

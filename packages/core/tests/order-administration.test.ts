@@ -1913,6 +1913,26 @@ it("denies download reports to agents and scoped API sessions before reading eve
     await expect(
       exportCsv.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, denied),
     ).rejects.toThrow("access");
+    await expect(
+      report.run(
+        {
+          startDate: "2026-03-08",
+          endDate: "2026-03-08",
+          customerEmailSearch: "private@example.test",
+        },
+        denied,
+      ),
+    ).rejects.toThrow("access");
+    await expect(
+      exportCsv.run(
+        {
+          startDate: "2026-03-08",
+          endDate: "2026-03-08",
+          customerEmailSearch: "private@example.test",
+        },
+        denied,
+      ),
+    ).rejects.toThrow("access");
   }
 
   const orderOnlyCollectionScope = {

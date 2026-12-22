@@ -90,6 +90,7 @@ const downloadReportInputSchema = z
     endDate: z.iso.date(),
     orderId: idSchema.optional(),
     orderNumber: z.string().trim().min(1).max(256).optional(),
+    customerEmailSearch: z.string().trim().min(1).max(254).optional(),
     productSearch: z.string().trim().min(1).max(100).optional(),
     filterMatch: z.enum(["all", "any"]).optional(),
     sortBy: z.enum(["date", "productTitle"]).optional(),
@@ -110,6 +111,7 @@ const downloadReportCsvInputSchema = z
     endDate: z.iso.date(),
     orderId: idSchema.optional(),
     orderNumber: z.string().trim().min(1).max(256).optional(),
+    customerEmailSearch: z.string().trim().min(1).max(254).optional(),
     productSearch: z.string().trim().min(1).max(100).optional(),
     filterMatch: z.enum(["all", "any"]).optional(),
     sortBy: z.enum(["date", "productTitle"]).optional(),
@@ -741,6 +743,7 @@ async function readStoreDownloadReportEvents(
   endDate: string,
   orderId: string | undefined,
   orderNumber: string | undefined,
+  customerEmailSearch: string | undefined,
   productSearch: string | undefined,
   filterMatch: "all" | "any",
   sortBy: "date" | "productTitle",
@@ -779,7 +782,8 @@ async function readStoreDownloadReportEvents(
           { field: "storeId", op: "eq", value: storeId, scalar: true },
           { field: "authorizedAt", op: "gte", value: range.startInclusive, scalar: true },
           { field: "authorizedAt", op: "lt", value: range.endExclusive, scalar: true },
-          ...(orderId && (filterMatch === "all" || (!productSearch && !orderNumber))
+          ...(orderId &&
+          (filterMatch === "all" || (!productSearch && !orderNumber && !customerEmailSearch))
             ? [{ field: "orderId", op: "eq" as const, value: orderId, scalar: true }]
             : []),
         ],
@@ -832,10 +836,11 @@ async function readStoreDownloadReportEvents(
     seenCursors.add(storageCursor);
   }
   let reportEvents = events;
-  if (orderNumber) {
+  if (orderNumber || customerEmailSearch) {
     const orderIds = [...new Set(reportEvents.map(({ orderId: id }) => id))];
     const requestedOrderIds = new Set(orderIds);
     const orderNumbers = new Map<string, string>();
+    const customerEmails = new Map<string, string>();
     const seenOrderIds = new Set<string>();
     try {
       for (let offset = 0; offset < orderIds.length; offset += 100) {
@@ -854,13 +859,31 @@ async function readStoreDownloadReportEvents(
             throw new Error("Download report order discovery returned a duplicate order.");
           }
           seenOrderIds.add(order.data.id);
-          const parsedOrderNumber = z
-            .object({ orderNumber: z.string().trim().min(1).max(256) })
-            .safeParse(order.data.doc);
-          if (!parsedOrderNumber.success) {
-            throw new Error("Download report order data is malformed.");
+          if (orderNumber) {
+            const parsedOrderNumber = z
+              .object({ orderNumber: z.string().trim().min(1).max(256) })
+              .safeParse(order.data.doc);
+            if (!parsedOrderNumber.success) {
+              throw new Error("Download report order data is malformed.");
+            }
+            orderNumbers.set(order.data.id, parsedOrderNumber.data.orderNumber);
           }
-          orderNumbers.set(order.data.id, parsedOrderNumber.data.orderNumber);
+          if (customerEmailSearch) {
+            const parsedCustomerEmail = z
+              .object({
+                customerEmail: z.preprocess(
+                  (email) => (email === "" ? undefined : email),
+                  z.email().max(254).nullable().optional(),
+                ),
+              })
+              .safeParse(order.data.doc);
+            if (!parsedCustomerEmail.success) {
+              throw new Error("Download report order data is malformed.");
+            }
+            if (parsedCustomerEmail.data.customerEmail) {
+              customerEmails.set(order.data.id, parsedCustomerEmail.data.customerEmail);
+            }
+          }
         }
       }
     } catch {
@@ -868,7 +891,12 @@ async function readStoreDownloadReportEvents(
     }
     reportEvents = reportEvents.map((event) => {
       const number = orderNumbers.get(event.orderId);
-      return number ? { ...event, orderNumber: number } : event;
+      const customerEmail = customerEmails.get(event.orderId);
+      return {
+        ...event,
+        ...(number ? { orderNumber: number } : null),
+        ...(customerEmail ? { customerEmail } : null),
+      };
     });
   }
   if (productSearch || sortBy === "productTitle") {
@@ -1771,6 +1799,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 endDate,
                 orderId,
                 orderNumber,
+                customerEmailSearch,
                 productSearch,
                 filterMatch,
                 sortBy,
@@ -1787,6 +1816,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 endDate,
                 orderId,
                 orderNumber,
+                customerEmailSearch,
                 productSearch,
                 resolvedFilterMatch,
                 resolvedSortBy,
@@ -1799,6 +1829,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 timeZone,
                 orderId,
                 orderNumber,
+                customerEmailSearch,
                 productSearch,
                 filterMatch: resolvedFilterMatch,
                 sortBy: resolvedSortBy,
@@ -1822,6 +1853,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 endDate,
                 orderId,
                 orderNumber,
+                customerEmailSearch,
                 productSearch,
                 filterMatch,
                 sortBy,
@@ -1836,6 +1868,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 endDate,
                 orderId,
                 orderNumber,
+                customerEmailSearch,
                 productSearch,
                 resolvedFilterMatch,
                 resolvedSortBy,
@@ -1848,6 +1881,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 timeZone,
                 orderId,
                 orderNumber,
+                customerEmailSearch,
                 productSearch,
                 filterMatch: resolvedFilterMatch,
                 sortBy: resolvedSortBy,
