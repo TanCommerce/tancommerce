@@ -32,6 +32,7 @@ it("shows date totals and private download authorization rows in the CMS admin s
     endDate: "2026-03-09",
     orderId: "checkout-order-1",
     productSearch: "manual",
+    filterMatch: "any",
   });
   vi.spyOn(Route, "useLoaderData").mockReturnValue({
     reportUnavailable: false,
@@ -40,6 +41,7 @@ it("shows date totals and private download authorization rows in the CMS admin s
       endDate: "2026-03-09",
       orderId: "checkout-order-1",
       productSearch: "manual",
+      filterMatch: "any",
       timeZone: "America/New_York",
       dateBasis: "download_authorization",
       downloadAuthorizations: 2,
@@ -78,7 +80,8 @@ it("shows date totals and private download authorization rows in the CMS admin s
   expect(screen.getByRole("heading", { name: "Downloads report" })).toBeTruthy();
   expect(screen.getByLabelText("Order ID").getAttribute("value")).toBe("checkout-order-1");
   expect(screen.getByLabelText("Product title").getAttribute("value")).toBe("manual");
-  expect(screen.getByText(/Filters use AND matching/)).toBeTruthy();
+  expect(screen.getByLabelText<HTMLSelectElement>("Match filters").value).toBe("any");
+  expect(screen.getByText(/Filters use OR matching/)).toBeTruthy();
   expect(
     screen.getByRole("table", { name: "Private download authorizations by store-local date" }),
   ).toBeTruthy();
@@ -122,6 +125,7 @@ it("shows date totals and private download authorization rows in the CMS admin s
   );
   expect(nextPageUrl.searchParams.get("orderId")).toBe("checkout-order-1");
   expect(nextPageUrl.searchParams.get("productSearch")).toBe("manual");
+  expect(nextPageUrl.searchParams.get("filterMatch")).toBe("any");
   const clearFiltersUrl = new URL(
     screen.getByRole("link", { name: "Clear filters" }).getAttribute("href") ?? "",
     "https://store.test",
@@ -130,6 +134,7 @@ it("shows date totals and private download authorization rows in the CMS admin s
   expect(clearFiltersUrl.searchParams.get("endDate")).toBe("2026-03-09");
   expect(clearFiltersUrl.searchParams.has("orderId")).toBe(false);
   expect(clearFiltersUrl.searchParams.has("productSearch")).toBe(false);
+  expect(clearFiltersUrl.searchParams.has("filterMatch")).toBe(false);
   expect(
     screen.getByText(/cannot confirm that a shopper received the complete response/),
   ).toBeTruthy();
@@ -196,6 +201,7 @@ it("exports the full date range and explains the synchronous CSV row cap", async
     endDate: "2026-03-08",
     orderId: "checkout-order-1",
     productSearch: "manual",
+    filterMatch: "any",
     sortBy: "productTitle",
     direction: "asc",
     cursor: "25",
@@ -207,6 +213,7 @@ it("exports the full date range and explains the synchronous CSV row cap", async
       endDate: "2026-03-08",
       orderId: "checkout-order-1",
       productSearch: "manual",
+      filterMatch: "any",
       sortBy: "productTitle",
       direction: "asc",
       timeZone: "America/New_York",
@@ -225,6 +232,7 @@ it("exports the full date range and explains the synchronous CSV row cap", async
           rowCount: 5001,
           rowLimit: 5000,
           orderId: "checkout-order-1",
+          filterMatch: "any",
           sortBy: "productTitle",
           direction: "asc",
         },
@@ -252,6 +260,7 @@ it("exports the full date range and explains the synchronous CSV row cap", async
   fireEvent.click(screen.getByRole("button", { name: "Download report CSV" }));
   expect(await screen.findByText(/date range contains 5001 matching events/)).toBeTruthy();
   expect(screen.getByLabelText("Product title").getAttribute("value")).toBe("manual");
+  expect(screen.getByLabelText<HTMLSelectElement>("Match filters").value).toBe("any");
   expect(screen.getByLabelText<HTMLSelectElement>("Sort by").value).toBe("productTitle");
   expect(screen.getByLabelText<HTMLSelectElement>("Sort direction").value).toBe("asc");
   const requestUrl = new URL(String(fetchMock.mock.calls[0]?.[0]));
@@ -261,6 +270,7 @@ it("exports the full date range and explains the synchronous CSV row cap", async
     endDate: "2026-03-08",
     orderId: "checkout-order-1",
     productSearch: "manual",
+    filterMatch: "any",
     sortBy: "productTitle",
     direction: "asc",
   });

@@ -7,6 +7,7 @@ export const DOWNLOAD_REPORT_CSV_MAX_ROWS = 5000;
 
 export type DownloadReportSortBy = "date" | "productTitle";
 export type DownloadReportSortDirection = "asc" | "desc";
+export type DownloadReportFilterMatch = "all" | "any";
 
 export type DownloadReportEvent = {
   eventId: string;
@@ -26,6 +27,7 @@ export type DownloadReportInput = {
   timeZone: string;
   orderId?: string;
   productSearch?: string;
+  filterMatch?: DownloadReportFilterMatch;
   sortBy?: DownloadReportSortBy;
   direction?: DownloadReportSortDirection;
   cursor?: string;
@@ -118,6 +120,29 @@ function compareDownloadReportEvents(
   return compareText(left.eventId, right.eventId);
 }
 
+function matchesDownloadReportFilters(
+  event: DownloadReportEvent,
+  input: {
+    orderId?: string;
+    normalizedProductSearch?: string;
+    filterMatch: DownloadReportFilterMatch;
+  },
+) {
+  const matches: Array<boolean> = [];
+  if (input.orderId !== undefined) {
+    matches.push(event.orderId === input.orderId);
+  }
+  if (input.normalizedProductSearch) {
+    matches.push(
+      Boolean(event.productTitle?.toLowerCase().includes(input.normalizedProductSearch)),
+    );
+  }
+  if (matches.length === 0) {
+    return true;
+  }
+  return input.filterMatch === "any" ? matches.some(Boolean) : matches.every(Boolean);
+}
+
 /** Build a staff report from recorded download authorization events without exposing host assets. */
 export function buildDownloadReport(input: DownloadReportInput) {
   if (
@@ -142,6 +167,10 @@ export function buildDownloadReport(input: DownloadReportInput) {
     (!input.orderId.trim() || input.orderId !== input.orderId.trim() || input.orderId.length > 256)
   ) {
     throw new CmsError("The download report order ID is invalid.", "BAD_REQUEST");
+  }
+  const filterMatch = input.filterMatch ?? "all";
+  if (filterMatch !== "all" && filterMatch !== "any") {
+    throw new CmsError("The download report filter matching mode is invalid.", "BAD_REQUEST");
   }
   const sortBy = input.sortBy ?? "date";
   const direction = input.direction ?? "desc";
@@ -172,12 +201,12 @@ export function buildDownloadReport(input: DownloadReportInput) {
     if (date < input.startDate || date > input.endDate) {
       continue;
     }
-    if (input.orderId !== undefined && event.orderId !== input.orderId) {
-      continue;
-    }
     if (
-      normalizedProductSearch &&
-      !event.productTitle?.toLowerCase().includes(normalizedProductSearch)
+      !matchesDownloadReportFilters(event, {
+        orderId: input.orderId,
+        normalizedProductSearch,
+        filterMatch,
+      })
     ) {
       continue;
     }
@@ -198,6 +227,7 @@ export function buildDownloadReport(input: DownloadReportInput) {
     timeZone: input.timeZone,
     ...(input.orderId ? { orderId: input.orderId } : null),
     ...(productSearch ? { productSearch } : null),
+    filterMatch,
     sortBy,
     direction,
     dateBasis: "download_authorization" as const,
@@ -219,6 +249,7 @@ export type DownloadReportCsvExport =
       timeZone: string;
       orderId?: string;
       productSearch?: string;
+      filterMatch: DownloadReportFilterMatch;
       sortBy: DownloadReportSortBy;
       direction: DownloadReportSortDirection;
     }
@@ -228,6 +259,7 @@ export type DownloadReportCsvExport =
       rowLimit: number;
       orderId?: string;
       productSearch?: string;
+      filterMatch: DownloadReportFilterMatch;
       sortBy: DownloadReportSortBy;
       direction: DownloadReportSortDirection;
     };
@@ -240,6 +272,7 @@ export function buildDownloadReportCsvExport(input: {
   timeZone: string;
   orderId?: string;
   productSearch?: string;
+  filterMatch?: DownloadReportFilterMatch;
   sortBy?: DownloadReportSortBy;
   direction?: DownloadReportSortDirection;
 }): DownloadReportCsvExport {
@@ -266,6 +299,10 @@ export function buildDownloadReportCsvExport(input: {
   ) {
     throw new CmsError("The download report order ID is invalid.", "BAD_REQUEST");
   }
+  const filterMatch = input.filterMatch ?? "all";
+  if (filterMatch !== "all" && filterMatch !== "any") {
+    throw new CmsError("The download report filter matching mode is invalid.", "BAD_REQUEST");
+  }
   const sortBy = input.sortBy ?? "date";
   const direction = input.direction ?? "desc";
   if (!["date", "productTitle"].includes(sortBy) || !["asc", "desc"].includes(direction)) {
@@ -286,9 +323,11 @@ export function buildDownloadReportCsvExport(input: {
     const date = localDate(parsed.data.authorizedAt, input.timeZone);
     return date >= input.startDate &&
       date <= input.endDate &&
-      (input.orderId === undefined || parsed.data.orderId === input.orderId) &&
-      (!normalizedProductSearch ||
-        parsed.data.productTitle?.toLowerCase().includes(normalizedProductSearch))
+      matchesDownloadReportFilters(parsed.data, {
+        orderId: input.orderId,
+        normalizedProductSearch,
+        filterMatch,
+      })
       ? [{ event: parsed.data, date }]
       : [];
   });
@@ -302,6 +341,7 @@ export function buildDownloadReportCsvExport(input: {
       rowLimit: DOWNLOAD_REPORT_CSV_MAX_ROWS,
       ...(input.orderId ? { orderId: input.orderId } : null),
       ...(productSearch ? { productSearch } : null),
+      filterMatch,
       sortBy,
       direction,
     };
@@ -316,6 +356,7 @@ export function buildDownloadReportCsvExport(input: {
       "date_basis",
       "product_search",
       "order_id_filter",
+      "filter_match",
       "sort_by",
       "sort_direction",
       "authorized_at_utc",
@@ -335,6 +376,7 @@ export function buildDownloadReportCsvExport(input: {
       "download_authorization",
       productSearch,
       input.orderId,
+      filterMatch,
       sortByValue,
       direction,
       ...Array.from({ length: 8 }, () => null),
@@ -348,6 +390,7 @@ export function buildDownloadReportCsvExport(input: {
         "download_authorization",
         productSearch,
         input.orderId,
+        filterMatch,
         sortByValue,
         direction,
         event.authorizedAt,
@@ -369,6 +412,7 @@ export function buildDownloadReportCsvExport(input: {
     timeZone: input.timeZone,
     ...(input.orderId ? { orderId: input.orderId } : null),
     ...(productSearch ? { productSearch } : null),
+    filterMatch,
     sortBy,
     direction,
   };
