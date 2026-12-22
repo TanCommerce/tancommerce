@@ -39,10 +39,10 @@ it("exports the complete filtered date range with safe, deterministic store-loca
     throw new Error("Expected the bounded report to fit the CSV row limit.");
   }
   expect(exported.csv.split("\r\n")).toEqual([
-    "record_type,start_date,end_date,time_zone,date_basis,product_search,order_id_filter,sort_by,sort_direction,authorized_at_utc,store_date,product_title,product_id,variant_id,file_name,order_id,download_number",
-    "report,2026-03-08,2026-03-08,America/New_York,download_authorization,,,date,desc,,,,,,,,",
-    "download,2026-03-08,2026-03-08,America/New_York,download_authorization,,,date,desc,2026-03-09T03:59:59.999Z,2026-03-08,,product-guide,variant-guide,'=2+2,checkout-second,1",
-    'download,2026-03-08,2026-03-08,America/New_York,download_authorization,,,date,desc,2026-03-08T07:00:00.000Z,2026-03-08,,product-guide,variant-guide,"Guide, ""final"".pdf",checkout-first,1',
+    "record_type,start_date,end_date,time_zone,date_basis,product_search,order_id_filter,filter_match,sort_by,sort_direction,authorized_at_utc,store_date,product_title,product_id,variant_id,file_name,order_id,download_number",
+    "report,2026-03-08,2026-03-08,America/New_York,download_authorization,,,all,date,desc,,,,,,,,",
+    "download,2026-03-08,2026-03-08,America/New_York,download_authorization,,,all,date,desc,2026-03-09T03:59:59.999Z,2026-03-08,,product-guide,variant-guide,'=2+2,checkout-second,1",
+    'download,2026-03-08,2026-03-08,America/New_York,download_authorization,,,all,date,desc,2026-03-08T07:00:00.000Z,2026-03-08,,product-guide,variant-guide,"Guide, ""final"".pdf",checkout-first,1',
     "",
   ]);
   expect(exported.csv).not.toContain("eventId");
@@ -103,16 +103,55 @@ it("exports only the exact order and product-title intersection with filter meta
     throw new Error("Expected the filtered report to fit the CSV row limit.");
   }
   expect(exported.csv).toContain(
-    "record_type,start_date,end_date,time_zone,date_basis,product_search,order_id_filter,sort_by,sort_direction",
+    "record_type,start_date,end_date,time_zone,date_basis,product_search,order_id_filter,filter_match,sort_by,sort_direction",
   );
   expect(exported.csv).toContain(
-    "report,2026-03-08,2026-03-08,UTC,download_authorization,manual,checkout-selected,date,desc",
+    "report,2026-03-08,2026-03-08,UTC,download_authorization,manual,checkout-selected,all,date,desc",
   );
   expect(exported.csv).toContain(
     "Owner Manual,product-guide,variant-guide,Guide.pdf,checkout-selected,1",
   );
   expect(exported.csv).not.toContain("Other.pdf");
   expect(exported.csv).not.toContain("Setup.pdf");
+});
+
+it("exports the union of order and product filters when any matching is selected", () => {
+  const exported = buildDownloadReportCsvExport({
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "UTC",
+    orderId: "checkout-selected",
+    productSearch: "manual",
+    filterMatch: "any",
+    events: [
+      {
+        ...event("both", "2026-03-08T12:00:00.000Z", "Both.pdf", "Owner Manual"),
+        orderId: "checkout-selected",
+      },
+      {
+        ...event("order-only", "2026-03-08T13:00:00.000Z", "Order.pdf", "Product Guide"),
+        orderId: "checkout-selected",
+      },
+      {
+        ...event("product-only", "2026-03-08T14:00:00.000Z", "Product.pdf", "Setup Manual"),
+        orderId: "checkout-other",
+      },
+      {
+        ...event("neither", "2026-03-08T15:00:00.000Z", "Neither.pdf", "Product Guide"),
+        orderId: "checkout-other",
+      },
+    ],
+  });
+
+  expect(exported).toMatchObject({ status: "ready", rowCount: 3, filterMatch: "any" });
+  if (exported.status !== "ready") {
+    throw new Error("Expected the filtered report to fit the CSV row limit.");
+  }
+  expect(exported.csv).toContain("checkout-selected,any,date,desc");
+  expect(exported.csv).toContain("Both.pdf");
+  expect(exported.csv).toContain("Order.pdf");
+  expect(exported.csv).toContain("Product.pdf");
+  expect(exported.csv).not.toContain("Neither.pdf");
 });
 
 it("exports product-title sorting in the selected direction and records sort metadata", () => {
@@ -186,6 +225,7 @@ it("returns an explicit no-partial-file outcome when the report exceeds the row 
     status: "limit_exceeded",
     rowCount: 5001,
     rowLimit: 5000,
+    filterMatch: "all",
     sortBy: "date",
     direction: "desc",
   });

@@ -73,6 +73,55 @@ it("filters report totals, daily buckets, and rows by exact order ID", () => {
   });
 });
 
+it("matches any or all of the active order and product filters", () => {
+  const events = [
+    { ...event("both", "2026-03-08T12:00:00.000Z", 1, "Owner Manual"), orderId: "selected" },
+    { ...event("order-only", "2026-03-08T13:00:00.000Z", 1, "Product Guide"), orderId: "selected" },
+    { ...event("product-only", "2026-03-08T14:00:00.000Z", 1, "Setup Manual"), orderId: "other" },
+    { ...event("neither", "2026-03-08T15:00:00.000Z", 1, "Product Guide"), orderId: "other" },
+  ];
+  const input = {
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "UTC",
+    orderId: "selected",
+    productSearch: "manual",
+    events,
+  };
+
+  const all = buildDownloadReport(input);
+  const any = buildDownloadReport({ ...input, filterMatch: "any" });
+
+  expect(all.items.map(({ eventId }) => eventId)).toEqual(["both"]);
+  expect(any).toMatchObject({ filterMatch: "any", downloadAuthorizations: 3 });
+  expect(any.items.map(({ eventId }) => eventId)).toEqual(["product-only", "order-only", "both"]);
+  expect(any.byDate).toEqual([{ date: "2026-03-08", downloadAuthorizations: 3 }]);
+});
+
+it("leaves single-filter and unfiltered results unchanged by the matching mode", () => {
+  const events = [
+    event("match", "2026-03-08T12:00:00.000Z", 1, "Owner Manual"),
+    event("other", "2026-03-08T13:00:00.000Z", 1, "Product Guide"),
+  ];
+  const input = {
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "UTC",
+    events,
+  };
+
+  expect(
+    buildDownloadReport({ ...input, productSearch: "manual" }).items.map(({ eventId }) => eventId),
+  ).toEqual(
+    buildDownloadReport({ ...input, productSearch: "manual", filterMatch: "any" }).items.map(
+      ({ eventId }) => eventId,
+    ),
+  );
+  expect(buildDownloadReport(input).items.map(({ eventId }) => eventId)).toEqual(
+    buildDownloadReport({ ...input, filterMatch: "any" }).items.map(({ eventId }) => eventId),
+  );
+});
+
 it("sorts product-title rows in both directions with stable pagination", () => {
   const events = [
     { ...event("alpha", "2026-03-08T12:00:00.000Z", 1, "Alpha guide"), productId: "alpha" },
@@ -141,6 +190,7 @@ it("counts each file authorization by store-local date and pages newest events f
     timeZone: "America/New_York",
     sortBy: "date",
     direction: "desc",
+    filterMatch: "all",
     dateBasis: "download_authorization",
     downloadAuthorizations: 3,
     byDate: [{ date: "2026-03-08", downloadAuthorizations: 3 }],

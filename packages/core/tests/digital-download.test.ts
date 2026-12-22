@@ -511,7 +511,9 @@ it("filters download reports and CSV by exact order ID within the current store"
     .parse(await csvResponse.json()).result;
   expect(csv).toMatchObject({ rowCount: 2 });
   expect(csv.csv).toContain("order_id_filter");
-  expect(csv.csv).toContain(`download_authorization,,${selectedOrderId},date,desc`);
+  expect(csv.csv).toContain(
+    `report,${startDate},${endDate},UTC,download_authorization,,${selectedOrderId},all,date,desc`,
+  );
   expect(csv.csv).not.toContain("report-order-other");
   expect(csv.csv).not.toContain("report-other-store");
 

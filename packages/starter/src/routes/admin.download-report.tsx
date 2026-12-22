@@ -16,6 +16,7 @@ const searchSchema = z.object({
   endDate: z.iso.date().optional(),
   orderId: z.string().trim().min(1).max(256).optional(),
   productSearch: z.string().trim().min(1).max(100).optional(),
+  filterMatch: z.enum(["all", "any"]).optional(),
   sortBy: z.enum(["date", "productTitle"]).optional(),
   direction: z.enum(["asc", "desc"]).optional(),
   cursor: z
@@ -38,6 +39,7 @@ const downloadReportSchema = z.object({
   endDate: z.iso.date(),
   orderId: z.string().min(1).max(256).optional(),
   productSearch: z.string().optional(),
+  filterMatch: z.enum(["all", "any"]),
   sortBy: z.enum(["date", "productTitle"]),
   direction: z.enum(["asc", "desc"]),
   timeZone: z.string().min(1),
@@ -56,6 +58,7 @@ const downloadReportCsvExportSchema = z.discriminatedUnion("status", [
     rowCount: z.int().nonnegative(),
     timeZone: z.string().min(1),
     orderId: z.string().min(1).max(256).optional(),
+    filterMatch: z.enum(["all", "any"]),
     sortBy: z.enum(["date", "productTitle"]),
     direction: z.enum(["asc", "desc"]),
   }),
@@ -64,6 +67,7 @@ const downloadReportCsvExportSchema = z.discriminatedUnion("status", [
     rowCount: z.int().positive(),
     rowLimit: z.int().positive(),
     orderId: z.string().min(1).max(256).optional(),
+    filterMatch: z.enum(["all", "any"]),
     sortBy: z.enum(["date", "productTitle"]),
     direction: z.enum(["asc", "desc"]),
   }),
@@ -84,6 +88,7 @@ async function loadDownloadReport(
   endDate?: string,
   orderId?: string,
   productSearch?: string,
+  filterMatch?: "all" | "any",
   sortBy?: "date" | "productTitle",
   direction?: "asc" | "desc",
   cursor?: string,
@@ -100,6 +105,7 @@ async function loadDownloadReport(
       endDate,
       ...(orderId ? { orderId } : null),
       ...(productSearch ? { productSearch } : null),
+      ...(filterMatch ? { filterMatch } : null),
       ...(sortBy ? { sortBy } : null),
       ...(direction ? { direction } : null),
       ...(cursor ? { cursor } : null),
@@ -127,6 +133,7 @@ const load = createServerFn({ method: "GET" })
       data.endDate,
       data.orderId,
       data.productSearch,
+      data.filterMatch,
       data.sortBy,
       data.direction,
       data.cursor,
@@ -157,6 +164,7 @@ function pageHref(
   sortBy?: "date" | "productTitle",
   direction?: "asc" | "desc",
   cursor?: string,
+  filterMatch?: "all" | "any",
 ) {
   const params = new URLSearchParams({ startDate, endDate });
   if (orderId) {
@@ -164,6 +172,9 @@ function pageHref(
   }
   if (productSearch) {
     params.set("productSearch", productSearch);
+  }
+  if (filterMatch && filterMatch !== "all") {
+    params.set("filterMatch", filterMatch);
   }
   if (sortBy) {
     params.set("sortBy", sortBy);
@@ -229,6 +240,7 @@ function DownloadReportScreen() {
           endDate: report.endDate,
           ...(report.orderId ? { orderId: report.orderId } : null),
           ...(report.productSearch ? { productSearch: report.productSearch } : null),
+          filterMatch: report.filterMatch,
           sortBy: report.sortBy,
           direction: report.direction,
         }),
@@ -307,7 +319,16 @@ function DownloadReportScreen() {
           maxLength={256}
           defaultValue={search.orderId}
         />
-        <p>When both filters are set, an event must match both.</p>
+        <label htmlFor="download-report-filter-match">Match filters</label>
+        <select
+          id="download-report-filter-match"
+          name="filterMatch"
+          defaultValue={search.filterMatch ?? "all"}
+        >
+          <option value="all">All conditions</option>
+          <option value="any">Any condition</option>
+        </select>
+        <p>When both filters are set, choose whether an event must match all or any condition.</p>
         <label htmlFor="download-report-sort-by">Sort by</label>
         <select id="download-report-sort-by" name="sortBy" defaultValue={search.sortBy ?? "date"}>
           <option value="date">Date</option>
@@ -339,7 +360,7 @@ function DownloadReportScreen() {
               Active filters
               {report.orderId ? ` · Order ID ${report.orderId}` : ""}
               {report.productSearch ? ` · Product title ${report.productSearch}` : ""}. Filters use
-              AND matching.{" "}
+              {report.filterMatch === "any" ? " OR " : " AND "} matching.{" "}
               <a
                 href={pageHref(
                   report.startDate,
@@ -348,6 +369,7 @@ function DownloadReportScreen() {
                   undefined,
                   report.sortBy,
                   report.direction,
+                  undefined,
                 )}
               >
                 Clear filters
@@ -433,6 +455,7 @@ function DownloadReportScreen() {
                   report.sortBy,
                   report.direction,
                   previousCursor,
+                  report.filterMatch,
                 )}
               >
                 Previous page
@@ -448,6 +471,7 @@ function DownloadReportScreen() {
                   report.sortBy,
                   report.direction,
                   report.nextCursor,
+                  report.filterMatch,
                 )}
               >
                 Next page

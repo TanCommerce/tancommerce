@@ -3,6 +3,7 @@ import { accessContext, getAs, listAs } from "@tanstack/cms-core/server";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import { expect, it, vi } from "vite-plus/test";
 import { createCartOps } from "../src/cart.ts";
+import { downloadDeliveryEventCollection } from "../src/collections/index.ts";
 import { orderAdministrationOps } from "../src/order-administration-ops.ts";
 import { orderRefundOps } from "../src/order-refund-ops.ts";
 import { context, writeVariant } from "./checkout-fixture.ts";
@@ -1958,6 +1959,78 @@ it("denies download reports to agents and scoped API sessions before reading eve
       orderOnlyCollectionScope,
     ),
   ).rejects.toThrow();
+});
+
+it("does not pre-filter order IDs before applying any matching to download reports", async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const storeId = "download-report-any-store";
+  const productTitles = [
+    ["download-report-any-manual", "Owner Manual"],
+    ["download-report-any-other", "Product Guide"],
+  ] as const;
+  for (const [id, title] of productTitles) {
+    await commitDocument(
+      "product",
+      id,
+      { title, categories: [], published: true },
+      { ctx: context },
+    );
+  }
+  const records = [
+    ["order-match", "order-any-selected", "download-report-any-other"],
+    ["product-match", "order-any-other", "download-report-any-manual"],
+    ["both-match", "order-any-selected", "download-report-any-manual"],
+    ["neither-match", "order-any-other", "download-report-any-other"],
+  ] as const;
+  for (const [id, orderId, productId] of records) {
+    await commitDocument(
+      downloadDeliveryEventCollection.name,
+      `download-report-any-${id}`,
+      {
+        storeId,
+        grantId: `grant-${id}`,
+        orderId,
+        productId,
+        variantId: `variant-${id}`,
+        fileName: `${id}.pdf`,
+        downloadNumber: 1,
+        authorizedAt: `${today}T12:00:00.000Z`,
+        published: false,
+      },
+      { ctx: context },
+    );
+  }
+  const report = orderAdministrationOps(
+    {
+      authorize: async () => true,
+      listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+    },
+    storeId,
+  ).find(({ name }) => name === "tancommerceGetDownloadReport");
+  if (!report || report.name !== "tancommerceGetDownloadReport") {
+    throw new Error("The store-scoped downloads report operation was not registered.");
+  }
+
+  await expect(
+    report.run(
+      {
+        startDate: today,
+        endDate: today,
+        orderId: "order-any-selected",
+        productSearch: "manual",
+        filterMatch: "any",
+      },
+      staffContext(),
+    ),
+  ).resolves.toMatchObject({
+    filterMatch: "any",
+    downloadAuthorizations: 3,
+    items: [
+      { eventId: "download-report-any-both-match" },
+      { eventId: "download-report-any-order-match" },
+      { eventId: "download-report-any-product-match" },
+    ],
+  });
 });
 
 it("fails closed on invalid host pages and sanitizes authorization failures", async () => {
