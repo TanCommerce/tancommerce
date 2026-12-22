@@ -119,6 +119,32 @@ describe("loadCategorySalesReport", () => {
     });
   });
 
+  it("uses a linked product-report preset for the category comparison window", async () => {
+    const reportRequester = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ result: report([]) }), {
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    await loadCategorySalesReport(
+      new Request("https://store.example.test/admin/category-sales-report"),
+      {
+        startDate: "2026-12-01",
+        endDate: "2026-12-22",
+        datePreset: "month_to_date",
+        compareTo: "previous_period",
+        sortBy: "itemsSold",
+      },
+      reportRequester,
+    );
+
+    expect(reportRequester).toHaveBeenNthCalledWith(
+      2,
+      expect.any(Request),
+      expect.objectContaining({ startDate: "2026-11-01", endDate: "2026-11-22" }),
+    );
+  });
+
   it("uses explicitly selected categories when loading the prior period", async () => {
     const currentReport = report([], [item("category-home", "USD")]);
     const previousReport = report([], [item("category-home", "USD")]);

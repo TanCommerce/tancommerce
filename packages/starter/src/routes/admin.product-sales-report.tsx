@@ -9,6 +9,12 @@ import { z } from "zod";
 import { AdminDataTable } from "../admin-data-table.tsx";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { privateHeaders } from "../checkout-client.ts";
+import { getSalesReportComparisonDateRange } from "../sales-report-date-comparison.ts";
+import type {
+  SalesReportDatePreset,
+  SalesReportPeriodComparison,
+} from "../sales-report-date-comparison.ts";
+import { buildSalesReportSummaryMetrics } from "../sales-report-summary-metrics.ts";
 import "../admin-commerce.css";
 
 const reportSortFields = [
@@ -106,6 +112,7 @@ const searchSchema = z
     startDate: z.iso.date().optional(),
     endDate: z.iso.date().optional(),
     datePreset: z.union([z.literal(""), productSalesDatePresetSchema]).optional(),
+    compareTo: z.enum(["previous_period", "previous_year"]).optional(),
     productId: z.string().min(1).max(256).optional(),
     q: z.string().trim().max(100).optional(),
     groupBy: z.enum(["variant", "product"]).optional(),
@@ -259,12 +266,36 @@ function downloadCsv(fileName: string, csv: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-async function loadProductSalesReport(
+type ProductSalesReportRequestInput = {
+  startDate?: string;
+  endDate?: string;
+  datePreset?: z.infer<typeof productSalesDatePresetSchema>;
+  productId?: string;
+  search?: string;
+  categoryIds?: ReadonlyArray<string>;
+  categoryMatch?: "all" | "any";
+  comparisonProductIds?: ReadonlyArray<string>;
+  cursor?: string;
+  groupBy: "variant" | "product";
+  sortBy: SortBy;
+  direction?: Direction;
+  limit?: number;
+};
+type ProductSalesReportRequester = (
+  request: Request,
+  input: ProductSalesReportRequestInput,
+) => Promise<Response>;
+
+const requestProductSalesReport: ProductSalesReportRequester = (request, input) =>
+  cmsCheckoutRequest(request, "tancommerceGetProductSalesReport", input);
+
+export async function loadProductSalesReport(
   request: Request,
   input: {
     startDate?: string;
     endDate?: string;
     datePreset?: "" | z.infer<typeof productSalesDatePresetSchema>;
+    compareTo?: SalesReportPeriodComparison;
     productId?: string;
     q?: string;
     groupBy: "variant" | "product";
@@ -279,6 +310,7 @@ async function loadProductSalesReport(
     categorySearch?: string;
     categoryPickerCursor?: string;
   },
+  reportRequester: ProductSalesReportRequester = requestProductSalesReport,
 ) {
   const datePreset =
     input.datePreset !== undefined
@@ -294,6 +326,15 @@ async function loadProductSalesReport(
       productPickerUnavailable: false,
       categoryPicker: null,
       categoryPickerUnavailable: false,
+      periodComparison: input.compareTo
+        ? {
+            compareTo: input.compareTo,
+            startDate: "",
+            endDate: "",
+            report: null,
+            reportUnavailable: true,
+          }
+        : null,
     };
   }
   if (!datePreset && (!input.startDate || !input.endDate)) {
@@ -304,11 +345,20 @@ async function loadProductSalesReport(
       productPickerUnavailable: false,
       categoryPicker: null,
       categoryPickerUnavailable: false,
+      periodComparison: input.compareTo
+        ? {
+            compareTo: input.compareTo,
+            startDate: "",
+            endDate: "",
+            report: null,
+            reportUnavailable: true,
+          }
+        : null,
     };
   }
   const reportPromise = (async () => {
     try {
-      const response = await cmsCheckoutRequest(request, "tancommerceGetProductSalesReport", {
+      const response = await reportRequester(request, {
         ...(datePreset ? { datePreset } : { startDate: input.startDate, endDate: input.endDate }),
         ...(input.productId ? { productId: input.productId } : null),
         ...(input.q ? { search: input.q } : null),
@@ -402,7 +452,72 @@ async function loadProductSalesReport(
     pickerPromise,
     categoryPickerPromise,
   ]);
-  return { ...report, ...productPicker, ...categoryPicker };
+  if (!input.compareTo) {
+    return { ...report, ...productPicker, ...categoryPicker, periodComparison: null };
+  }
+  if (!report.report) {
+    return {
+      ...report,
+      ...productPicker,
+      ...categoryPicker,
+      periodComparison: {
+        compareTo: input.compareTo,
+        startDate: "",
+        endDate: "",
+        report: null,
+        reportUnavailable: true,
+      },
+    };
+  }
+
+  const previousRange = getSalesReportComparisonDateRange(
+    { startDate: report.report.startDate, endDate: report.report.endDate },
+    input.compareTo,
+    datePreset || undefined,
+  );
+  if (!previousRange) {
+    return {
+      ...report,
+      ...productPicker,
+      ...categoryPicker,
+      periodComparison: {
+        compareTo: input.compareTo,
+        startDate: "",
+        endDate: "",
+        report: null,
+        reportUnavailable: true,
+      },
+    };
+  }
+
+  let previous: { report: ProductSalesReport | null; reportUnavailable: boolean };
+  try {
+    const response = await reportRequester(request, {
+      ...previousRange,
+      groupBy: "variant",
+      sortBy: "itemsSold",
+      direction: "desc",
+      limit: 20,
+    });
+    const body: unknown = response.ok ? await response.json() : null;
+    const parsed = z.object({ result: productSalesReportSchema }).safeParse(body);
+    previous = parsed.success
+      ? { report: parsed.data.result, reportUnavailable: false }
+      : { report: null, reportUnavailable: true };
+  } catch {
+    previous = { report: null, reportUnavailable: true };
+  }
+
+  return {
+    ...report,
+    ...productPicker,
+    ...categoryPicker,
+    periodComparison: {
+      compareTo: input.compareTo,
+      ...previousRange,
+      ...previous,
+    },
+  };
 }
 
 const load = createServerFn({ method: "GET" })
@@ -420,6 +535,8 @@ const load = createServerFn({ method: "GET" })
 function reportHref(input: {
   startDate?: string;
   endDate?: string;
+  datePreset?: "" | z.infer<typeof productSalesDatePresetSchema>;
+  compareTo?: SalesReportPeriodComparison;
   productId?: string;
   q?: string;
   groupBy: "variant" | "product";
@@ -435,6 +552,12 @@ function reportHref(input: {
   }
   if (input.endDate) {
     params.set("endDate", input.endDate);
+  }
+  if (input.datePreset) {
+    params.set("datePreset", input.datePreset);
+  }
+  if (input.compareTo) {
+    params.set("compareTo", input.compareTo);
   }
   if (input.productId) {
     params.set("productId", input.productId);
@@ -455,18 +578,32 @@ function reportHref(input: {
   return `${adminPath("/product-sales-report")}?${params}`;
 }
 
-function categorySalesHref(input: { startDate: string; endDate: string; categoryId: string }) {
+function categorySalesHref(input: {
+  startDate: string;
+  endDate: string;
+  categoryId: string;
+  datePreset?: SalesReportDatePreset;
+  compareTo?: SalesReportPeriodComparison;
+}) {
   const params = new URLSearchParams({
     startDate: input.startDate,
     endDate: input.endDate,
     categoryId: input.categoryId,
   });
+  if (input.datePreset) {
+    params.set("datePreset", input.datePreset);
+  }
+  if (input.compareTo) {
+    params.set("compareTo", input.compareTo);
+  }
   return `${adminPath("/category-sales-report")}?${params}`;
 }
 
 function renderProductCategories(
   categories: ReadonlyArray<{ categoryId: string; categoryName: string }>,
   report: Pick<ProductSalesReport, "startDate" | "endDate">,
+  datePreset?: SalesReportDatePreset,
+  compareTo?: SalesReportPeriodComparison,
 ) {
   if (categories.length === 0) {
     return "No current category";
@@ -479,6 +616,8 @@ function renderProductCategories(
           startDate: report.startDate,
           endDate: report.endDate,
           categoryId: category.categoryId,
+          datePreset,
+          compareTo,
         })}
       >
         {category.categoryName}
@@ -492,10 +631,14 @@ function productSalesDetailHref(
   report: Pick<ProductSalesReport, "startDate" | "endDate">,
   categoryIds: ReadonlyArray<string> = [],
   categoryMatch: "all" | "any" = "all",
+  datePreset?: "" | z.infer<typeof productSalesDatePresetSchema>,
+  compareTo?: SalesReportPeriodComparison,
 ) {
   return reportHref({
     startDate: report.startDate,
     endDate: report.endDate,
+    datePreset,
+    compareTo,
     productId,
     groupBy: "variant",
     categoryIds,
@@ -511,10 +654,19 @@ function renderProductSalesTitle(
   report: Pick<ProductSalesReport, "startDate" | "endDate">,
   categoryIds: ReadonlyArray<string> = [],
   categoryMatch: "all" | "any" = "all",
+  datePreset?: "" | z.infer<typeof productSalesDatePresetSchema>,
+  compareTo?: SalesReportPeriodComparison,
 ) {
   return productId ? (
     <a
-      href={productSalesDetailHref(productId, report, categoryIds, categoryMatch)}
+      href={productSalesDetailHref(
+        productId,
+        report,
+        categoryIds,
+        categoryMatch,
+        datePreset,
+        compareTo,
+      )}
       aria-label={`View sales details for ${productTitle}`}
     >
       {productTitle}
@@ -522,6 +674,20 @@ function renderProductSalesTitle(
   ) : (
     productTitle
   );
+}
+
+function formatProductSalesMetricValue(value: number, currency?: string) {
+  return currency
+    ? formatMoney({ amount: value, currency })
+    : new Intl.NumberFormat().format(value);
+}
+
+function formatProductSalesMetricChange(ratio: number) {
+  return new Intl.NumberFormat(undefined, {
+    style: "percent",
+    signDisplay: "exceptZero",
+    maximumFractionDigits: 1,
+  }).format(ratio);
 }
 
 export const Route = createFileRoute("/admin/product-sales-report")({
@@ -553,6 +719,14 @@ function ProductSalesReportScreen() {
     !session.scope?.collections &&
     hasPermission(session, "content.read");
   const report: ProductSalesReport | null = result.report;
+  const periodComparison = "periodComparison" in result ? result.periodComparison : null;
+  const summaryMetrics = report
+    ? buildSalesReportSummaryMetrics(
+        report.totalsByCurrency,
+        periodComparison?.report?.totalsByCurrency,
+        Boolean(report.complete && periodComparison?.report?.complete),
+      )
+    : [];
   const productReport = report?.groupBy === "product" ? report : null;
   const query = search.q?.trim() || undefined;
   const comparisonProductIds = parseProductComparisonIds(search.compareIds);
@@ -585,8 +759,18 @@ function ProductSalesReportScreen() {
     search.direction ??
     (sortBy === "product" || (groupBy === "variant" && sortBy === "sku") ? "asc" : "desc");
   const currentReportHref = (
-    input: Omit<Parameters<typeof reportHref>[0], "categoryIds" | "categoryMatch">,
-  ) => reportHref({ ...input, categoryIds: categoryFilterIds, categoryMatch });
+    input: Omit<
+      Parameters<typeof reportHref>[0],
+      "categoryIds" | "categoryMatch" | "datePreset" | "compareTo"
+    >,
+  ) =>
+    reportHref({
+      ...input,
+      datePreset: search.datePreset,
+      compareTo: search.compareTo,
+      categoryIds: categoryFilterIds,
+      categoryMatch,
+    });
 
   async function exportProductSalesCsv() {
     if (!report) {
@@ -687,6 +871,16 @@ function ProductSalesReportScreen() {
           required
           defaultValue={search.datePreset ? report?.endDate : (search.endDate ?? report?.endDate)}
         />
+        <label htmlFor="product-sales-compare-to">Compare with</label>
+        <select
+          id="product-sales-compare-to"
+          name="compareTo"
+          defaultValue={search.compareTo ?? ""}
+        >
+          <option value="">No comparison</option>
+          <option value="previous_period">Previous period</option>
+          <option value="previous_year">Previous year</option>
+        </select>
         {search.productId ? (
           <input type="hidden" name="productId" value={search.productId} />
         ) : null}
@@ -769,6 +963,12 @@ function ProductSalesReportScreen() {
             >
               <input type="hidden" name="startDate" value={report.startDate} />
               <input type="hidden" name="endDate" value={report.endDate} />
+              {search.datePreset ? (
+                <input type="hidden" name="datePreset" value={search.datePreset} />
+              ) : null}
+              {search.compareTo ? (
+                <input type="hidden" name="compareTo" value={search.compareTo} />
+              ) : null}
               <input type="hidden" name="groupBy" value={groupBy} />
               <input type="hidden" name="sortBy" value={sortBy} />
               <input type="hidden" name="direction" value={direction} />
@@ -852,6 +1052,8 @@ function ProductSalesReportScreen() {
                   href={`${adminPath("/product-sales-report")}?${new URLSearchParams({
                     startDate: report.startDate,
                     endDate: report.endDate,
+                    ...(search.datePreset ? { datePreset: search.datePreset } : null),
+                    ...(search.compareTo ? { compareTo: search.compareTo } : null),
                     groupBy,
                     categoryPickerCursor: categoryPicker.nextCursor,
                     ...(search.categorySearch ? { categorySearch: search.categorySearch } : null),
@@ -879,6 +1081,8 @@ function ProductSalesReportScreen() {
                   href={reportHref({
                     startDate: report.startDate,
                     endDate: report.endDate,
+                    datePreset: search.datePreset,
+                    compareTo: search.compareTo,
                     productId: search.productId,
                     q: query,
                     groupBy,
@@ -916,6 +1120,12 @@ function ProductSalesReportScreen() {
               <form method="get" action={adminPath("/product-sales-report")}>
                 <input type="hidden" name="startDate" value={report.startDate} />
                 <input type="hidden" name="endDate" value={report.endDate} />
+                {search.datePreset ? (
+                  <input type="hidden" name="datePreset" value={search.datePreset} />
+                ) : null}
+                {search.compareTo ? (
+                  <input type="hidden" name="compareTo" value={search.compareTo} />
+                ) : null}
                 <input type="hidden" name="groupBy" value="product" />
                 <input type="hidden" name="sortBy" value={sortBy} />
                 <input type="hidden" name="direction" value={direction} />
@@ -995,6 +1205,8 @@ function ProductSalesReportScreen() {
                   href={`${adminPath("/product-sales-report")}?${new URLSearchParams({
                     startDate: report.startDate,
                     endDate: report.endDate,
+                    ...(search.datePreset ? { datePreset: search.datePreset } : null),
+                    ...(search.compareTo ? { compareTo: search.compareTo } : null),
                     groupBy: "product",
                     productPickerCursor: productPicker.nextCursor,
                     ...(search.productSearch ? { productSearch: search.productSearch } : null),
@@ -1044,6 +1256,8 @@ function ProductSalesReportScreen() {
                           productReport,
                           categoryFilterIds,
                           categoryMatch,
+                          search.datePreset,
+                          search.compareTo,
                         ),
                     },
                     { id: "currency", label: "Currency", render: (row) => row.currency },
@@ -1118,6 +1332,83 @@ function ProductSalesReportScreen() {
           ) : (
             <p role="status">No eligible product sales were found for these dates.</p>
           )}
+          {periodComparison ? (
+            <section aria-labelledby="product-sales-period-comparison-heading">
+              <h2 id="product-sales-period-comparison-heading">Period comparison</h2>
+              {periodComparison.reportUnavailable || !periodComparison.report ? (
+                <p role="alert">
+                  The{" "}
+                  {periodComparison.compareTo === "previous_year"
+                    ? "previous-year"
+                    : "previous-period"}{" "}
+                  comparison is unavailable. Current-period product sales remain available.
+                </p>
+              ) : (
+                <>
+                  <p>
+                    Comparing whole-store totals for {report.startDate} through {report.endDate}{" "}
+                    with {periodComparison.startDate} through {periodComparison.endDate}. Counts
+                    combine currencies; net sales remain separate by currency. Filters and search do
+                    not change these summary totals.
+                  </p>
+                  {!periodComparison.report.complete ? (
+                    <p role="alert">
+                      Comparison totals may be incomplete.{" "}
+                      {periodComparison.report.ordersMissingSalesSnapshot} order
+                      {periodComparison.report.ordersMissingSalesSnapshot === 1
+                        ? " is"
+                        : "s are"}{" "}
+                      missing a complete saved product pricing breakdown, and{" "}
+                      {periodComparison.report.ordersMissingRefundAllocation} order
+                      {periodComparison.report.ordersMissingRefundAllocation === 1
+                        ? " has"
+                        : "s have"}{" "}
+                      refunds that cannot be allocated to products safely.
+                    </p>
+                  ) : null}
+                  <div className="cms-commerce-summary-grid">
+                    {summaryMetrics.map((metric) => (
+                      <article className="cms-commerce-summary-card" key={metric.id}>
+                        <h3>
+                          {metric.label}
+                          {metric.currency ? ` (${metric.currency})` : ""}
+                        </h3>
+                        <dl>
+                          <div>
+                            <dt>Current period</dt>
+                            <dd>
+                              {formatProductSalesMetricValue(metric.current, metric.currency)}
+                            </dd>
+                          </div>
+                          {metric.comparison !== null ? (
+                            <div>
+                              <dt>Comparison period</dt>
+                              <dd>
+                                {formatProductSalesMetricValue(metric.comparison, metric.currency)}
+                              </dd>
+                            </div>
+                          ) : null}
+                        </dl>
+                        {metric.change.status === "calculated" ? (
+                          <p>
+                            Change from comparison period{" "}
+                            <strong>{formatProductSalesMetricChange(metric.change.ratio)}</strong>
+                          </p>
+                        ) : metric.change.status === "new" ? (
+                          <p>New in current period</p>
+                        ) : null}
+                      </article>
+                    ))}
+                  </div>
+                  {summaryMetrics.some((metric) => metric.change.status === "incomplete") ? (
+                    <p role="status">
+                      Percentage changes are hidden because one or both periods are incomplete.
+                    </p>
+                  ) : null}
+                </>
+              )}
+            </section>
+          ) : null}
           <nav aria-label="Product sales report sorting">
             {reportSortFields.map((field) => {
               if (groupBy === "product" ? field === "sku" : field === "variationsSold") {
@@ -1169,6 +1460,12 @@ function ProductSalesReportScreen() {
             >
               <input type="hidden" name="startDate" value={report.startDate} />
               <input type="hidden" name="endDate" value={report.endDate} />
+              {search.datePreset ? (
+                <input type="hidden" name="datePreset" value={search.datePreset} />
+              ) : null}
+              {search.compareTo ? (
+                <input type="hidden" name="compareTo" value={search.compareTo} />
+              ) : null}
               <input type="hidden" name="groupBy" value="product" />
               <input type="hidden" name="sortBy" value={sortBy} />
               <input type="hidden" name="direction" value={direction} />
@@ -1241,12 +1538,20 @@ function ProductSalesReportScreen() {
                         report,
                         categoryFilterIds,
                         categoryMatch,
+                        search.datePreset,
+                        search.compareTo,
                       ),
                   },
                   {
                     id: "categories",
                     label: "Categories",
-                    render: (row) => renderProductCategories(row.categories, report),
+                    render: (row) =>
+                      renderProductCategories(
+                        row.categories,
+                        report,
+                        search.datePreset || undefined,
+                        search.compareTo,
+                      ),
                   },
                   { id: "currency", label: "Currency", render: (row) => row.currency },
                   { id: "itemsSold", label: "Units sold", render: (row) => row.itemsSold },
@@ -1283,6 +1588,8 @@ function ProductSalesReportScreen() {
                           report,
                           categoryFilterIds,
                           categoryMatch,
+                          search.datePreset,
+                          search.compareTo,
                         )}
                       </span>
                       <span>{row.sku ?? "No current SKU"}</span>
@@ -1292,7 +1599,13 @@ function ProductSalesReportScreen() {
                 {
                   id: "categories",
                   label: "Categories",
-                  render: (row) => renderProductCategories(row.categories, report),
+                  render: (row) =>
+                    renderProductCategories(
+                      row.categories,
+                      report,
+                      search.datePreset || undefined,
+                      search.compareTo,
+                    ),
                 },
                 {
                   id: "stockStatus",
@@ -1338,6 +1651,8 @@ function ProductSalesReportScreen() {
               href={`${adminPath("/product-sales-report")}?${new URLSearchParams({
                 startDate: report.startDate,
                 endDate: report.endDate,
+                ...(search.datePreset ? { datePreset: search.datePreset } : null),
+                ...(search.compareTo ? { compareTo: search.compareTo } : null),
                 cursor: report.nextCursor,
                 ...(groupBy !== "variant" ? { groupBy } : null),
                 sortBy,
