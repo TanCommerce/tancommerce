@@ -282,7 +282,7 @@ async function runProductSalesReport(
   const { assertCollectionAccess } = await import("@tanstack/cms-core/server");
   assertCollectionAccess(staff.session, productCollection.name, "read");
   assertCollectionAccess(staff.session, productVariantCollection.name, "read");
-  if (kind === "category") {
+  if (kind === "category" || !includeAllItems) {
     assertCollectionAccess(staff.session, productCategoryCollection.name, "read");
   }
   const data =
@@ -433,6 +433,7 @@ async function runProductSalesReport(
     throw new CmsError("Product category report catalog lookup is unavailable.", "INTERNAL");
   }
   const productDetails = new Map<string, { title: string; categoryIds: Array<string> }>();
+  const includeProductCategories = kind === "category" || !includeAllItems;
   const productSalesProductTitleSchema = z.object({
     title: z.string().trim().min(1).max(500),
   });
@@ -449,7 +450,7 @@ async function runProductSalesReport(
         const parsedTitle = productSalesProductTitleSchema.safeParse(row.doc);
         if (parsedTitle.success) {
           let categoryIds: Array<string> = [];
-          if (kind === "category") {
+          if (includeProductCategories) {
             const parsedCategories = productSalesCategoriesSchema.safeParse(row.doc);
             if (!parsedCategories.success) {
               throw new Error("A product category assignment is malformed.");
@@ -472,7 +473,7 @@ async function runProductSalesReport(
     throw new CmsError(
       kind === "category"
         ? "Product category report catalog lookup is unavailable."
-        : "Product report catalog lookup is unavailable.",
+        : "Product sales report catalog lookup is unavailable.",
       "INTERNAL",
     );
   }
@@ -541,7 +542,38 @@ async function runProductSalesReport(
     } catch {
       throw new CmsError("Product category report catalog lookup is unavailable.", "INTERNAL");
     }
+  } else if (!includeAllItems) {
+    const directCategoryIds = [
+      ...new Set([...productDetails.values()].flatMap(({ categoryIds }) => categoryIds)),
+    ];
+    try {
+      for (let offset = 0; offset < directCategoryIds.length; offset += 100) {
+        const batch = directCategoryIds.slice(offset, offset + 100);
+        const rows = await storage.getDocuments(productCategoryCollection.name, batch);
+        if (rows.length !== batch.length) {
+          throw new Error("A referenced product category is unavailable.");
+        }
+        const categorySchema = z.object({ name: z.string().trim().min(1).max(500) });
+        for (const row of rows) {
+          const parsed = categorySchema.safeParse(row.doc);
+          if (!parsed.success) {
+            throw new Error("A product category is malformed.");
+          }
+          categoryById.set(row.id, { name: parsed.data.name });
+        }
+      }
+    } catch {
+      throw new CmsError("Product sales report category lookup is unavailable.", "INTERNAL");
+    }
   }
+
+  const categoriesForProduct = (productId: string | null | undefined) =>
+    productId
+      ? (productDetails.get(productId)?.categoryIds ?? []).flatMap((categoryId) => {
+          const category = categoryById.get(categoryId);
+          return category ? [{ categoryId, categoryName: category.name }] : [];
+        })
+      : [];
 
   const report =
     kind === "category"
@@ -645,12 +677,14 @@ async function runProductSalesReport(
 
   const items = baseReport.items.map((item) => {
     const variant = variantById.get(item.variantId);
+    const productId = variant?.productId ?? null;
     return {
       ...item,
-      productId: variant?.productId ?? null,
+      productId,
       productTitle:
         (variant?.productId && productDetails.get(variant.productId)?.title) || "Archived product",
       sku: variant?.sku,
+      ...(!includeAllItems ? { categories: categoriesForProduct(productId) } : null),
     };
   });
   const productData = productSalesReportInputSchema.parse(input);
@@ -661,6 +695,7 @@ async function runProductSalesReport(
     productTitle: item.productId
       ? (productDetails.get(item.productId)?.title ?? "Archived product")
       : "Unlinked variants",
+    ...(!includeAllItems ? { categories: categoriesForProduct(item.productId) } : null),
   }));
   const filtered =
     groupBy === "product"

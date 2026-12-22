@@ -45,7 +45,7 @@ This increment adds a parent-product summary to TanCommerce's existing variant r
 
 ## Known limitations and parity exclusions
 
-- The official Products Report includes SKU and category context, stock status and stock quantity, category links, product drill-down, and product comparison. Product rows added here do not yet provide those features. Search in product mode is title-based. The variant view remains the place for SKU filtering and export.
+- The official Products Report includes SKU and category context, stock status and stock quantity, category links, product drill-down, and product comparison. Current category names and links are now covered by the separate [M13 product sales category links evidence](./m13-product-sales-category-links.md). Product drill-down, stock status and quantity, and product comparison remain gaps. Search in product mode is title-based. The variant view remains the place for SKU filtering and export.
 - Product identity and labels use the current variant-to-product relation and current product title. Historical names, SKU snapshots, and deleted catalog details are not reconstructed.
 - Unlinked variants share one visible row per currency. TanCommerce does not infer a parent for them.
 - Order totals and refund adjustments use the existing original-order-placement cohort. This does not match WooCommerce's current refund-date reporting semantics.

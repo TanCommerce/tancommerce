@@ -1,4 +1,4 @@
-import { commitDocument, publicContext } from "@tanstack/cms-core/server";
+import { commitDocument, getStorage, publicContext } from "@tanstack/cms-core/server";
 import { accessContext, getAs, listAs } from "@tanstack/cms-core/server";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import { expect, it, vi } from "vite-plus/test";
@@ -2484,6 +2484,18 @@ it("reports host-authorized product sales with store date filtering and catalog 
 it("returns parent-product rollups with order counts deduplicated across variants", async () => {
   const placedAt = new Date().toISOString();
   const today = placedAt.slice(0, 10);
+  await commitDocument(
+    "product_category",
+    "mug-category",
+    { name: "Drinkware", slug: "drinkware", published: false },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product",
+    "mug",
+    { title: "Mug", categories: ["mug-category"], published: true },
+    { ctx: context },
+  );
   await writeVariant("mug-blue", { product: "mug" });
   await writeVariant("mug-white", { product: "mug" });
   await order("mug-parent-order-one", {
@@ -2524,6 +2536,7 @@ it("returns parent-product rollups with order counts deduplicated across variant
       {
         productId: "mug",
         productTitle: "Mug",
+        categories: [{ categoryId: "mug-category", categoryName: "Drinkware" }],
         currency: "USD",
         variationsSold: 2,
         itemsSold: 4,
@@ -2539,6 +2552,44 @@ it("returns parent-product rollups with order counts deduplicated across variant
       staffContext(),
     ),
   ).rejects.toThrow("The selected product report sort field is not available for this row type.");
+});
+
+it("fails closed when a product sales report category relation cannot be resolved", async () => {
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  await commitDocument(
+    "product_category",
+    "deleted-category",
+    { name: "Deleted Category", slug: "deleted-category", published: false },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product",
+    "missing-category-product",
+    { title: "Missing Category Product", categories: ["deleted-category"], published: true },
+    { ctx: context },
+  );
+  await writeVariant("missing-category-variant", { product: "missing-category-product" });
+  await order("missing-category-order", {
+    placedAt,
+    items: [{ variantId: "missing-category-variant", quantity: 1, unitAmount: 1000 }],
+    pricingSnapshot: { currency: "USD" },
+  });
+  await (await getStorage()).deleteDocument("product_category", "deleted-category");
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: ["missing-category-order"],
+      nextCursor: null,
+    }),
+  }).find(({ name }) => name === "tancommerceGetProductSalesReport");
+  if (!operation || operation.name !== "tancommerceGetProductSalesReport") {
+    throw new Error("Product sales report operation was not registered");
+  }
+
+  await expect(operation.run({ startDate: today, endDate: today }, staffContext())).rejects.toThrow(
+    "Product sales report category lookup is unavailable.",
+  );
 });
 
 it("filters product sales rows and CSV by exact product ID when titles collide", async () => {
