@@ -39,10 +39,10 @@ it("exports the complete filtered date range with safe, deterministic store-loca
     throw new Error("Expected the bounded report to fit the CSV row limit.");
   }
   expect(exported.csv.split("\r\n")).toEqual([
-    "record_type,start_date,end_date,time_zone,date_basis,product_search,order_id_filter,filter_match,sort_by,sort_direction,authorized_at_utc,store_date,product_title,product_id,variant_id,file_name,order_id,download_number",
-    "report,2026-03-08,2026-03-08,America/New_York,download_authorization,,,all,date,desc,,,,,,,,",
-    "download,2026-03-08,2026-03-08,America/New_York,download_authorization,,,all,date,desc,2026-03-09T03:59:59.999Z,2026-03-08,,product-guide,variant-guide,'=2+2,checkout-second,1",
-    'download,2026-03-08,2026-03-08,America/New_York,download_authorization,,,all,date,desc,2026-03-08T07:00:00.000Z,2026-03-08,,product-guide,variant-guide,"Guide, ""final"".pdf",checkout-first,1',
+    "record_type,start_date,end_date,time_zone,date_basis,product_search,order_id_filter,filter_match,sort_by,sort_direction,authorized_at_utc,store_date,product_title,product_id,variant_id,file_name,order_id,download_number,order_number_filter",
+    "report,2026-03-08,2026-03-08,America/New_York,download_authorization,,,all,date,desc,,,,,,,,,",
+    "download,2026-03-08,2026-03-08,America/New_York,download_authorization,,,all,date,desc,2026-03-09T03:59:59.999Z,2026-03-08,,product-guide,variant-guide,'=2+2,checkout-second,1,",
+    'download,2026-03-08,2026-03-08,America/New_York,download_authorization,,,all,date,desc,2026-03-08T07:00:00.000Z,2026-03-08,,product-guide,variant-guide,"Guide, ""final"".pdf",checkout-first,1,',
     "",
   ]);
   expect(exported.csv).not.toContain("eventId");
@@ -154,6 +154,49 @@ it("exports the union of order and product filters when any matching is selected
   expect(exported.csv).not.toContain("Neither.pdf");
 });
 
+it("exports exact display order-number filters and applies them in all or any mode", () => {
+  const exported = buildDownloadReportCsvExport({
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "UTC",
+    orderId: "checkout-selected",
+    orderNumber: " tc-100 ",
+    filterMatch: "any",
+    events: [
+      {
+        ...event("matching-id", "2026-03-08T12:00:00.000Z", "Id.pdf"),
+        orderId: "checkout-selected",
+        orderNumber: "TC-200",
+      },
+      {
+        ...event("matching-number", "2026-03-08T13:00:00.000Z", "Number.pdf"),
+        orderId: "checkout-other",
+        orderNumber: "TC-100",
+      },
+      {
+        ...event("neither", "2026-03-08T14:00:00.000Z", "Neither.pdf"),
+        orderId: "checkout-other",
+        orderNumber: "TC-300",
+      },
+    ],
+  });
+
+  expect(exported).toMatchObject({
+    status: "ready",
+    rowCount: 2,
+    orderId: "checkout-selected",
+    orderNumber: "tc-100",
+    filterMatch: "any",
+  });
+  if (exported.status !== "ready") {
+    throw new Error("Expected the filtered report to fit the CSV row limit.");
+  }
+  expect(exported.csv).toContain("order_number_filter");
+  expect(exported.csv).toContain("checkout-selected,1,tc-100");
+  expect(exported.csv).toContain("checkout-other,1,tc-100");
+  expect(exported.csv).not.toContain("Neither.pdf");
+});
+
 it("exports product-title sorting in the selected direction and records sort metadata", () => {
   const exported = buildDownloadReportCsvExport({
     startDate: "2026-03-08",
@@ -197,6 +240,9 @@ it("rejects malformed date ranges and duplicate event IDs", () => {
   );
   expect(() => buildDownloadReportCsvExport({ ...input, orderId: "   " })).toThrow(
     "order ID is invalid",
+  );
+  expect(() => buildDownloadReportCsvExport({ ...input, orderNumber: "   " })).toThrow(
+    "order number is invalid",
   );
   expect(() =>
     buildDownloadReportCsvExport({

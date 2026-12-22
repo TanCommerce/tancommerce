@@ -98,6 +98,57 @@ it("matches any or all of the active order and product filters", () => {
   expect(any.byDate).toEqual([{ date: "2026-03-08", downloadAuthorizations: 3 }]);
 });
 
+it("matches exact display order numbers together with internal ID and product filters", () => {
+  const events = [
+    {
+      ...event("all", "2026-03-08T12:00:00.000Z", 1, "Owner Manual"),
+      orderId: "internal-one",
+      orderNumber: "TC-100",
+    },
+    {
+      ...event("id-only", "2026-03-08T13:00:00.000Z", 1, "Product Guide"),
+      orderId: "internal-one",
+      orderNumber: "TC-200",
+    },
+    {
+      ...event("number-only", "2026-03-08T14:00:00.000Z", 1, "Product Guide"),
+      orderId: "internal-two",
+      orderNumber: "TC-100",
+    },
+    {
+      ...event("product-only", "2026-03-08T15:00:00.000Z", 1, "Setup Manual"),
+      orderId: "internal-two",
+      orderNumber: "TC-200",
+    },
+    {
+      ...event("neither", "2026-03-08T16:00:00.000Z", 1, "Product Guide"),
+      orderId: "internal-three",
+      orderNumber: "TC-300",
+    },
+  ];
+  const input = {
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "UTC",
+    orderId: "internal-one",
+    orderNumber: " tc-100 ",
+    productSearch: "manual",
+    events,
+  };
+
+  const all = buildDownloadReport(input);
+  const any = buildDownloadReport({ ...input, filterMatch: "any" });
+
+  expect(all).toMatchObject({ orderNumber: "tc-100", downloadAuthorizations: 1 });
+  expect(all.items.map(({ eventId }) => eventId)).toEqual(["all"]);
+  expect(any.items.map(({ eventId }) => eventId)).toEqual([
+    "product-only",
+    "number-only",
+    "id-only",
+    "all",
+  ]);
+});
+
 it("leaves single-filter and unfiltered results unchanged by the matching mode", () => {
   const events = [
     event("match", "2026-03-08T12:00:00.000Z", 1, "Owner Manual"),
@@ -234,6 +285,9 @@ it("rejects invalid date ranges, time zones, timestamps, and duplicate event ide
   );
   expect(() => buildDownloadReport({ ...valid, orderId: "  order-id  " })).toThrow(
     "order ID is invalid",
+  );
+  expect(() => buildDownloadReport({ ...valid, orderNumber: "   " })).toThrow(
+    "order number is invalid",
   );
   expect(() =>
     buildDownloadReport({

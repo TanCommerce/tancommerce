@@ -34,6 +34,7 @@ import {
   productCollection,
   productVariantCollection,
   downloadDeliveryEventCollection,
+  orderCollection,
 } from "./collections/index.ts";
 import {
   addAuthorizedStoreCustomerOrderNote,
@@ -88,6 +89,7 @@ const downloadReportInputSchema = z
     startDate: z.iso.date(),
     endDate: z.iso.date(),
     orderId: idSchema.optional(),
+    orderNumber: z.string().trim().min(1).max(256).optional(),
     productSearch: z.string().trim().min(1).max(100).optional(),
     filterMatch: z.enum(["all", "any"]).optional(),
     sortBy: z.enum(["date", "productTitle"]).optional(),
@@ -107,6 +109,7 @@ const downloadReportCsvInputSchema = z
     startDate: z.iso.date(),
     endDate: z.iso.date(),
     orderId: idSchema.optional(),
+    orderNumber: z.string().trim().min(1).max(256).optional(),
     productSearch: z.string().trim().min(1).max(100).optional(),
     filterMatch: z.enum(["all", "any"]).optional(),
     sortBy: z.enum(["date", "productTitle"]).optional(),
@@ -737,6 +740,7 @@ async function readStoreDownloadReportEvents(
   startDate: string,
   endDate: string,
   orderId: string | undefined,
+  orderNumber: string | undefined,
   productSearch: string | undefined,
   filterMatch: "all" | "any",
   sortBy: "date" | "productTitle",
@@ -775,7 +779,7 @@ async function readStoreDownloadReportEvents(
           { field: "storeId", op: "eq", value: storeId, scalar: true },
           { field: "authorizedAt", op: "gte", value: range.startInclusive, scalar: true },
           { field: "authorizedAt", op: "lt", value: range.endExclusive, scalar: true },
-          ...(orderId && (filterMatch === "all" || !productSearch)
+          ...(orderId && (filterMatch === "all" || (!productSearch && !orderNumber))
             ? [{ field: "orderId", op: "eq" as const, value: orderId, scalar: true }]
             : []),
         ],
@@ -827,10 +831,50 @@ async function readStoreDownloadReportEvents(
     storageCursor = parsedPage.data.nextCursor;
     seenCursors.add(storageCursor);
   }
+  let reportEvents = events;
+  if (orderNumber) {
+    const orderIds = [...new Set(reportEvents.map(({ orderId: id }) => id))];
+    const requestedOrderIds = new Set(orderIds);
+    const orderNumbers = new Map<string, string>();
+    const seenOrderIds = new Set<string>();
+    try {
+      for (let offset = 0; offset < orderIds.length; offset += 100) {
+        const rows = await storage.getDocuments(
+          orderCollection.name,
+          orderIds.slice(offset, offset + 100),
+        );
+        for (const row of rows) {
+          const order = z
+            .object({ id: idSchema, doc: z.record(z.string(), z.unknown()) })
+            .safeParse(row);
+          if (!order.success || !requestedOrderIds.has(order.data.id)) {
+            throw new Error("Download report order discovery returned malformed data.");
+          }
+          if (seenOrderIds.has(order.data.id)) {
+            throw new Error("Download report order discovery returned a duplicate order.");
+          }
+          seenOrderIds.add(order.data.id);
+          const parsedOrderNumber = z
+            .object({ orderNumber: z.string().trim().min(1).max(256) })
+            .safeParse(order.data.doc);
+          if (!parsedOrderNumber.success) {
+            throw new Error("Download report order data is malformed.");
+          }
+          orderNumbers.set(order.data.id, parsedOrderNumber.data.orderNumber);
+        }
+      }
+    } catch {
+      throw new CmsError("Download report order lookup is unavailable.", "INTERNAL");
+    }
+    reportEvents = reportEvents.map((event) => {
+      const number = orderNumbers.get(event.orderId);
+      return number ? { ...event, orderNumber: number } : event;
+    });
+  }
   if (productSearch || sortBy === "productTitle") {
     const { assertCollectionAccess } = await import("@tanstack/cms-core/server");
     assertCollectionAccess(session, productCollection.name, "read");
-    const productIds = [...new Set(events.map(({ productId }) => productId))];
+    const productIds = [...new Set(reportEvents.map(({ productId }) => productId))];
     const requestedProductIds = new Set(productIds);
     const titles = new Map<string, string>();
     const seenProductIds = new Set<string>();
@@ -865,7 +909,7 @@ async function readStoreDownloadReportEvents(
     }
     const normalizedSearch = productSearch?.toLowerCase();
     const applyProductSearchDuringDiscovery = filterMatch === "all" || !orderId;
-    const titledEvents = events.flatMap((event) => {
+    const titledEvents = reportEvents.flatMap((event) => {
       const productTitle = titles.get(event.productId);
       if (!productTitle) {
         return normalizedSearch && applyProductSearchDuringDiscovery ? [] : [event];
@@ -884,7 +928,7 @@ async function readStoreDownloadReportEvents(
       timeZone,
     };
   }
-  return { events, timeZone };
+  return { events: reportEvents, timeZone };
 }
 
 export function orderAdministrationOps(config: OrderAdministrationConfig, storeId?: string) {
@@ -1726,6 +1770,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 startDate,
                 endDate,
                 orderId,
+                orderNumber,
                 productSearch,
                 filterMatch,
                 sortBy,
@@ -1741,6 +1786,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 startDate,
                 endDate,
                 orderId,
+                orderNumber,
                 productSearch,
                 resolvedFilterMatch,
                 resolvedSortBy,
@@ -1752,6 +1798,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 endDate,
                 timeZone,
                 orderId,
+                orderNumber,
                 productSearch,
                 filterMatch: resolvedFilterMatch,
                 sortBy: resolvedSortBy,
@@ -1770,8 +1817,16 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
             input: downloadReportCsvInputSchema,
             async run(input, context) {
               const staff = requireStaffDownloadReportAccess(context);
-              const { startDate, endDate, orderId, productSearch, filterMatch, sortBy, direction } =
-                downloadReportCsvInputSchema.parse(input);
+              const {
+                startDate,
+                endDate,
+                orderId,
+                orderNumber,
+                productSearch,
+                filterMatch,
+                sortBy,
+                direction,
+              } = downloadReportCsvInputSchema.parse(input);
               const resolvedFilterMatch = filterMatch ?? "all";
               const resolvedSortBy = sortBy ?? "date";
               const resolvedDirection = direction ?? "desc";
@@ -1780,6 +1835,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 startDate,
                 endDate,
                 orderId,
+                orderNumber,
                 productSearch,
                 resolvedFilterMatch,
                 resolvedSortBy,
@@ -1791,6 +1847,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 endDate,
                 timeZone,
                 orderId,
+                orderNumber,
                 productSearch,
                 filterMatch: resolvedFilterMatch,
                 sortBy: resolvedSortBy,

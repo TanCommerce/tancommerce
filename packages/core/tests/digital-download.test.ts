@@ -17,6 +17,7 @@ import { digitalDownloadFilesSchema } from "../src/download-settings.ts";
 import {
   downloadDeliveryEventCollection,
   downloadGrantCollection,
+  orderCollection,
   productCollection,
   productVariantCollection,
 } from "../src/collections/index.ts";
@@ -473,6 +474,22 @@ it("filters download reports and CSV by exact order ID within the current store"
       published: false,
     });
   }
+  for (const [orderId, orderNumber] of [
+    [selectedOrderId, "TC-SELECTED"],
+    ["report-order-other", "TC-OTHER"],
+  ]) {
+    await commitDocument(orderCollection.name, orderId, {
+      orderNumber,
+      checkoutAttemptId: `attempt-${orderId}`,
+      amount: 0,
+      currency: "USD",
+      items: [],
+      fulfillmentStatus: "ready",
+      status: "paid",
+      paymentStatus: "paid",
+      published: false,
+    });
+  }
 
   const reportResponse = await op("tancommerceGetDownloadReport", {
     token: staff,
@@ -517,11 +534,109 @@ it("filters download reports and CSV by exact order ID within the current store"
   expect(csv.csv).not.toContain("report-order-other");
   expect(csv.csv).not.toContain("report-other-store");
 
+  const numberFilteredResponse = await op("tancommerceGetDownloadReport", {
+    token: staff,
+    input: { startDate, endDate, orderNumber: " tc-selected " },
+  });
+  expect(numberFilteredResponse.status, await numberFilteredResponse.clone().text()).toBe(200);
+  expect(await numberFilteredResponse.json()).toMatchObject({
+    result: {
+      orderNumber: "tc-selected",
+      downloadAuthorizations: 2,
+      items: [{ orderId: selectedOrderId }, { orderId: selectedOrderId }],
+    },
+  });
+  const numberFilteredCsvResponse = await op("tancommerceExportDownloadReportCsv", {
+    token: staff,
+    input: { startDate, endDate, orderNumber: "TC-SELECTED" },
+  });
+  expect(numberFilteredCsvResponse.status, await numberFilteredCsvResponse.clone().text()).toBe(
+    200,
+  );
+  const numberFilteredCsv = z
+    .object({
+      result: z.object({ status: z.literal("ready"), rowCount: z.number(), csv: z.string() }),
+    })
+    .parse(await numberFilteredCsvResponse.json()).result;
+  expect(numberFilteredCsv.rowCount).toBe(2);
+  expect(numberFilteredCsv.csv).toContain("order_number_filter");
+  expect(numberFilteredCsv.csv).toContain("TC-SELECTED");
+  expect(numberFilteredCsv.csv).not.toContain("TC-OTHER");
+
+  const allOrderFilters = await op("tancommerceGetDownloadReport", {
+    token: staff,
+    input: {
+      startDate,
+      endDate,
+      orderId: selectedOrderId,
+      orderNumber: "TC-OTHER",
+      filterMatch: "all",
+    },
+  });
+  expect(allOrderFilters.status, await allOrderFilters.clone().text()).toBe(200);
+  expect(await allOrderFilters.json()).toMatchObject({
+    result: { downloadAuthorizations: 0, items: [] },
+  });
+  const anyOrderFilters = await op("tancommerceGetDownloadReport", {
+    token: staff,
+    input: {
+      startDate,
+      endDate,
+      orderId: selectedOrderId,
+      orderNumber: "TC-OTHER",
+      filterMatch: "any",
+    },
+  });
+  expect(anyOrderFilters.status, await anyOrderFilters.clone().text()).toBe(200);
+  expect(await anyOrderFilters.json()).toMatchObject({
+    result: { downloadAuthorizations: 3, filterMatch: "any" },
+  });
+
+  const storage = await getStorage();
+  const getDocuments = storage.getDocuments.bind(storage);
+  storage.getDocuments = async (collection, ids) => {
+    if (collection === orderCollection.name) {
+      throw new Error("order storage unavailable");
+    }
+    return getDocuments(collection, ids);
+  };
+  try {
+    const failedOrderLookup = await op("tancommerceGetDownloadReport", {
+      token: staff,
+      input: { startDate, endDate, orderNumber: "TC-SELECTED" },
+    });
+    expect(failedOrderLookup.status).toBe(500);
+    expect(await failedOrderLookup.text()).not.toContain("order storage unavailable");
+  } finally {
+    storage.getDocuments = getDocuments;
+  }
+  storage.getDocuments = async (collection, ids) => {
+    const rows = await getDocuments(collection, ids);
+    return collection === orderCollection.name
+      ? rows.map((row) => ({ ...row, doc: { ...row.doc, orderNumber: 7 } }))
+      : rows;
+  };
+  try {
+    const malformedOrderLookup = await op("tancommerceGetDownloadReport", {
+      token: staff,
+      input: { startDate, endDate, orderNumber: "TC-SELECTED" },
+    });
+    expect(malformedOrderLookup.status).toBe(500);
+    expect(await malformedOrderLookup.text()).not.toContain("orderNumber");
+  } finally {
+    storage.getDocuments = getDocuments;
+  }
+
   const invalidOrderId = await op("tancommerceGetDownloadReport", {
     token: staff,
     input: { startDate, endDate, orderId: "   " },
   });
   expect(invalidOrderId.status).toBe(400);
+  const invalidOrderNumber = await op("tancommerceGetDownloadReport", {
+    token: staff,
+    input: { startDate, endDate, orderNumber: "   " },
+  });
+  expect(invalidOrderNumber.status).toBe(400);
 });
 
 it("fails closed when a recorded download event is malformed", async () => {

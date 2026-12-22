@@ -15,6 +15,7 @@ const searchSchema = z.object({
   startDate: z.iso.date().optional(),
   endDate: z.iso.date().optional(),
   orderId: z.string().trim().min(1).max(256).optional(),
+  orderNumber: z.string().trim().min(1).max(256).optional(),
   productSearch: z.string().trim().min(1).max(100).optional(),
   filterMatch: z.enum(["all", "any"]).optional(),
   sortBy: z.enum(["date", "productTitle"]).optional(),
@@ -38,6 +39,7 @@ const downloadReportSchema = z.object({
   startDate: z.iso.date(),
   endDate: z.iso.date(),
   orderId: z.string().min(1).max(256).optional(),
+  orderNumber: z.string().min(1).max(256).optional(),
   productSearch: z.string().optional(),
   filterMatch: z.enum(["all", "any"]),
   sortBy: z.enum(["date", "productTitle"]),
@@ -58,6 +60,7 @@ const downloadReportCsvExportSchema = z.discriminatedUnion("status", [
     rowCount: z.int().nonnegative(),
     timeZone: z.string().min(1),
     orderId: z.string().min(1).max(256).optional(),
+    orderNumber: z.string().min(1).max(256).optional(),
     filterMatch: z.enum(["all", "any"]),
     sortBy: z.enum(["date", "productTitle"]),
     direction: z.enum(["asc", "desc"]),
@@ -67,6 +70,7 @@ const downloadReportCsvExportSchema = z.discriminatedUnion("status", [
     rowCount: z.int().positive(),
     rowLimit: z.int().positive(),
     orderId: z.string().min(1).max(256).optional(),
+    orderNumber: z.string().min(1).max(256).optional(),
     filterMatch: z.enum(["all", "any"]),
     sortBy: z.enum(["date", "productTitle"]),
     direction: z.enum(["asc", "desc"]),
@@ -87,6 +91,7 @@ async function loadDownloadReport(
   startDate?: string,
   endDate?: string,
   orderId?: string,
+  orderNumber?: string,
   productSearch?: string,
   filterMatch?: "all" | "any",
   sortBy?: "date" | "productTitle",
@@ -104,6 +109,7 @@ async function loadDownloadReport(
       startDate,
       endDate,
       ...(orderId ? { orderId } : null),
+      ...(orderNumber ? { orderNumber } : null),
       ...(productSearch ? { productSearch } : null),
       ...(filterMatch ? { filterMatch } : null),
       ...(sortBy ? { sortBy } : null),
@@ -132,6 +138,7 @@ const load = createServerFn({ method: "GET" })
       data.startDate,
       data.endDate,
       data.orderId,
+      data.orderNumber,
       data.productSearch,
       data.filterMatch,
       data.sortBy,
@@ -165,6 +172,7 @@ function pageHref(
   direction?: "asc" | "desc",
   cursor?: string,
   filterMatch?: "all" | "any",
+  orderNumber?: string,
 ) {
   const params = new URLSearchParams({ startDate, endDate });
   if (orderId) {
@@ -172,6 +180,9 @@ function pageHref(
   }
   if (productSearch) {
     params.set("productSearch", productSearch);
+  }
+  if (orderNumber) {
+    params.set("orderNumber", orderNumber);
   }
   if (filterMatch && filterMatch !== "all") {
     params.set("filterMatch", filterMatch);
@@ -239,6 +250,7 @@ function DownloadReportScreen() {
           startDate: report.startDate,
           endDate: report.endDate,
           ...(report.orderId ? { orderId: report.orderId } : null),
+          ...(report.orderNumber ? { orderNumber: report.orderNumber } : null),
           ...(report.productSearch ? { productSearch: report.productSearch } : null),
           filterMatch: report.filterMatch,
           sortBy: report.sortBy,
@@ -319,6 +331,14 @@ function DownloadReportScreen() {
           maxLength={256}
           defaultValue={search.orderId}
         />
+        <label htmlFor="download-report-order-number">Order number</label>
+        <input
+          id="download-report-order-number"
+          type="search"
+          name="orderNumber"
+          maxLength={256}
+          defaultValue={search.orderNumber}
+        />
         <label htmlFor="download-report-filter-match">Match filters</label>
         <select
           id="download-report-filter-match"
@@ -328,7 +348,9 @@ function DownloadReportScreen() {
           <option value="all">All conditions</option>
           <option value="any">Any condition</option>
         </select>
-        <p>When both filters are set, choose whether an event must match all or any condition.</p>
+        <p>
+          When multiple filters are set, choose whether an event must match all or any condition.
+        </p>
         <label htmlFor="download-report-sort-by">Sort by</label>
         <select id="download-report-sort-by" name="sortBy" defaultValue={search.sortBy ?? "date"}>
           <option value="date">Date</option>
@@ -355,10 +377,11 @@ function DownloadReportScreen() {
             {report.downloadAuthorizations} recorded download authorizations from {report.startDate}{" "}
             to {report.endDate} ({report.timeZone}). Repeated authorizations count separately.
           </p>
-          {report.orderId || report.productSearch ? (
+          {report.orderId || report.orderNumber || report.productSearch ? (
             <p role="status">
               Active filters
               {report.orderId ? ` · Order ID ${report.orderId}` : ""}
+              {report.orderNumber ? ` · Order number ${report.orderNumber}` : ""}
               {report.productSearch ? ` · Product title ${report.productSearch}` : ""}. Filters use
               {report.filterMatch === "any" ? " OR " : " AND "} matching.{" "}
               <a
@@ -456,6 +479,7 @@ function DownloadReportScreen() {
                   report.direction,
                   previousCursor,
                   report.filterMatch,
+                  report.orderNumber,
                 )}
               >
                 Previous page
@@ -472,6 +496,7 @@ function DownloadReportScreen() {
                   report.direction,
                   report.nextCursor,
                   report.filterMatch,
+                  report.orderNumber,
                 )}
               >
                 Next page
@@ -480,9 +505,9 @@ function DownloadReportScreen() {
           </nav>
           <p>
             TanCommerce does not currently reconstruct download history from before event tracking
-            was introduced. Customer and IP-address filters, downloadable-file links and
-            asynchronous CSV delivery are not included. CSV export is limited to 5,000 matching
-            events per request.
+            was introduced. Order numbers use exact case-insensitive matching. Customer and
+            IP-address filters, downloadable-file links and asynchronous CSV delivery are not
+            included. CSV export is limited to 5,000 matching events per request.
           </p>
         </>
       ) : (

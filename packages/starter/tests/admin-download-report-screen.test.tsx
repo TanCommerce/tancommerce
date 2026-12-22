@@ -31,6 +31,7 @@ it("shows date totals and private download authorization rows in the CMS admin s
     startDate: "2026-03-07",
     endDate: "2026-03-09",
     orderId: "checkout-order-1",
+    orderNumber: "TC-100",
     productSearch: "manual",
     filterMatch: "any",
   });
@@ -40,6 +41,7 @@ it("shows date totals and private download authorization rows in the CMS admin s
       startDate: "2026-03-07",
       endDate: "2026-03-09",
       orderId: "checkout-order-1",
+      orderNumber: "TC-100",
       productSearch: "manual",
       filterMatch: "any",
       timeZone: "America/New_York",
@@ -79,8 +81,10 @@ it("shows date totals and private download authorization rows in the CMS admin s
 
   expect(screen.getByRole("heading", { name: "Downloads report" })).toBeTruthy();
   expect(screen.getByLabelText("Order ID").getAttribute("value")).toBe("checkout-order-1");
+  expect(screen.getByLabelText("Order number").getAttribute("value")).toBe("TC-100");
   expect(screen.getByLabelText("Product title").getAttribute("value")).toBe("manual");
   expect(screen.getByLabelText<HTMLSelectElement>("Match filters").value).toBe("any");
+  expect(screen.getByText(/Order number TC-100/)).toBeTruthy();
   expect(screen.getByText(/Filters use OR matching/)).toBeTruthy();
   expect(
     screen.getByRole("table", { name: "Private download authorizations by store-local date" }),
@@ -124,6 +128,7 @@ it("shows date totals and private download authorization rows in the CMS admin s
     "https://store.test",
   );
   expect(nextPageUrl.searchParams.get("orderId")).toBe("checkout-order-1");
+  expect(nextPageUrl.searchParams.get("orderNumber")).toBe("TC-100");
   expect(nextPageUrl.searchParams.get("productSearch")).toBe("manual");
   expect(nextPageUrl.searchParams.get("filterMatch")).toBe("any");
   const clearFiltersUrl = new URL(
@@ -133,6 +138,7 @@ it("shows date totals and private download authorization rows in the CMS admin s
   expect(clearFiltersUrl.searchParams.get("startDate")).toBe("2026-03-07");
   expect(clearFiltersUrl.searchParams.get("endDate")).toBe("2026-03-09");
   expect(clearFiltersUrl.searchParams.has("orderId")).toBe(false);
+  expect(clearFiltersUrl.searchParams.has("orderNumber")).toBe(false);
   expect(clearFiltersUrl.searchParams.has("productSearch")).toBe(false);
   expect(clearFiltersUrl.searchParams.has("filterMatch")).toBe(false);
   expect(
@@ -200,6 +206,7 @@ it("exports the full date range and explains the synchronous CSV row cap", async
     startDate: "2026-03-08",
     endDate: "2026-03-08",
     orderId: "checkout-order-1",
+    orderNumber: "TC-100",
     productSearch: "manual",
     filterMatch: "any",
     sortBy: "productTitle",
@@ -212,6 +219,7 @@ it("exports the full date range and explains the synchronous CSV row cap", async
       startDate: "2026-03-08",
       endDate: "2026-03-08",
       orderId: "checkout-order-1",
+      orderNumber: "TC-100",
       productSearch: "manual",
       filterMatch: "any",
       sortBy: "productTitle",
@@ -232,6 +240,7 @@ it("exports the full date range and explains the synchronous CSV row cap", async
           rowCount: 5001,
           rowLimit: 5000,
           orderId: "checkout-order-1",
+          orderNumber: "TC-100",
           filterMatch: "any",
           sortBy: "productTitle",
           direction: "asc",
@@ -269,6 +278,7 @@ it("exports the full date range and explains the synchronous CSV row cap", async
     startDate: "2026-03-08",
     endDate: "2026-03-08",
     orderId: "checkout-order-1",
+    orderNumber: "TC-100",
     productSearch: "manual",
     filterMatch: "any",
     sortBy: "productTitle",
