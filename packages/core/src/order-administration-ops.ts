@@ -32,6 +32,10 @@ import { loadStoreTimeZone } from "./store-time-zone.ts";
 import { loadStoreWeekStartsOn } from "./store-calendar.ts";
 import { storeCalendarDateRange } from "./sale-pricing.ts";
 import {
+  productSalesDatePresetSchema,
+  resolveProductSalesDatePreset,
+} from "./store-date-presets.ts";
+import {
   productCategoryCollection,
   productCollection,
   productVariantCollection,
@@ -135,8 +139,9 @@ const downloadReportEventDataSchema = z.object({
 });
 const productSalesReportInputSchema = z
   .strictObject({
-    startDate: z.iso.date(),
-    endDate: z.iso.date(),
+    startDate: z.iso.date().optional(),
+    endDate: z.iso.date().optional(),
+    datePreset: productSalesDatePresetSchema.optional(),
     productId: idSchema.optional(),
     search: z.string().trim().min(1).max(100).optional(),
     groupBy: z.enum(["variant", "product"]).optional(),
@@ -178,10 +183,21 @@ const productSalesReportInputSchema = z
     message: "Product category filter IDs must be unique.",
     path: ["categoryIds"],
   })
-  .refine(({ startDate, endDate }) => startDate <= endDate, {
-    message: "The product sales report start date must be on or before its end date.",
-    path: ["endDate"],
-  });
+  .refine(
+    ({ datePreset, startDate, endDate }) => Boolean(datePreset) || Boolean(startDate && endDate),
+    {
+      message: "Choose a product sales date preset or provide both custom dates.",
+      path: ["endDate"],
+    },
+  )
+  .refine(
+    ({ datePreset, startDate, endDate }) =>
+      Boolean(datePreset) || !startDate || !endDate || startDate <= endDate,
+    {
+      message: "The product sales report start date must be on or before its end date.",
+      path: ["endDate"],
+    },
+  );
 const productSalesCsvInputSchema = z
   .strictObject({
     startDate: z.iso.date(),
@@ -377,10 +393,26 @@ async function runProductSalesReport(
     assertCollectionAccess(staff.session, productCategoryCollection.name, "read");
   }
   const timeZone = await loadStoreTimeZone();
-  const weekStartsOn = kind === "category" ? await loadStoreWeekStartsOn() : undefined;
+  const datePreset = "datePreset" in data ? data.datePreset : undefined;
+  const needsWeekStart =
+    kind === "category" || datePreset === "week_to_date" || datePreset === "last_week";
+  const weekStartsOn = needsWeekStart ? await loadStoreWeekStartsOn() : undefined;
+  const reportDates = datePreset
+    ? resolveProductSalesDatePreset({
+        preset: datePreset,
+        timeZone,
+        ...(weekStartsOn !== undefined ? { weekStartsOn } : null),
+      })
+    : data.startDate && data.endDate
+      ? { startDate: data.startDate, endDate: data.endDate }
+      : null;
+  if (!reportDates) {
+    throw new CmsError("The product sales report date range is invalid.", "BAD_REQUEST");
+  }
+  const { startDate, endDate } = reportDates;
   const range = storeCalendarDateRange({
-    startDate: data.startDate,
-    endDate: data.endDate,
+    startDate,
+    endDate,
     timeZone,
   });
   if (!range) {
@@ -480,8 +512,8 @@ async function runProductSalesReport(
 
   const baseReport = buildProductSalesReport({
     orders,
-    startDate: data.startDate,
-    endDate: data.endDate,
+    startDate,
+    endDate,
     timeZone,
   });
   const storage = await getStorage();
@@ -690,15 +722,15 @@ async function runProductSalesReport(
     kind === "category"
       ? buildProductSalesReport({
           orders,
-          startDate: data.startDate,
-          endDate: data.endDate,
+          startDate,
+          endDate,
           timeZone,
           categoriesByVariant,
         })
       : buildProductSalesReport({
           orders,
-          startDate: data.startDate,
-          endDate: data.endDate,
+          startDate,
+          endDate,
           timeZone,
           productByVariant: new Map(
             variantIds.map((variantId) => [
@@ -713,14 +745,14 @@ async function runProductSalesReport(
       ? []
       : buildProductSalesDailyTotals({
           orders,
-          startDate: data.startDate,
-          endDate: data.endDate,
+          startDate,
+          endDate,
           timeZone,
         });
     const hourlyTotalsBySlot =
-      includeAllItems || data.startDate !== data.endDate
+      includeAllItems || startDate !== endDate
         ? []
-        : buildProductSalesHourlyTotals({ orders, date: data.startDate, timeZone });
+        : buildProductSalesHourlyTotals({ orders, date: startDate, timeZone });
     const normalizedSearch = data.search?.toLocaleLowerCase();
     const allCategoryItems = (report.categoryItems ?? []).flatMap((item) => {
       const category = categoryById.get(item.categoryId);

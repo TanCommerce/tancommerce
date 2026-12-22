@@ -160,6 +160,68 @@ it("shows product sales rows, completeness, and sorting in the CMS admin shell",
   );
 });
 
+it("defaults the report date range to month to date and exposes the WooCommerce presets", async () => {
+  const { Route } = await import("../src/routes/admin.product-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({});
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    report: {
+      startDate: "2026-12-01",
+      endDate: "2026-12-22",
+      timeZone: "America/New_York",
+      dateBasis: "order_placement",
+      refundAttribution: "original_order_placement",
+      groupBy: "variant",
+      ordersIncluded: 0,
+      ordersMissingSalesSnapshot: 0,
+      ordersMissingRefundAllocation: 0,
+      complete: true,
+      totalItems: 0,
+      totalsByCurrency: [],
+      items: [],
+      nextCursor: null,
+    },
+    productPicker: null,
+    productPickerUnavailable: false,
+    categoryPicker: null,
+    categoryPickerUnavailable: false,
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Product sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  const datePreset = screen.getByLabelText<HTMLSelectElement>("Date range");
+  expect(datePreset.value).toBe("month_to_date");
+  expect(within(datePreset).getAllByRole("option")).toHaveLength(11);
+  expect(screen.getByLabelText<HTMLInputElement>("From date").value).toBe("2026-12-01");
+  expect(screen.getByLabelText<HTMLInputElement>("Through date").value).toBe("2026-12-22");
+  expect(
+    screen.getByText(/Week to date and last week use the store's configured first day/),
+  ).toBeTruthy();
+});
+
 it("shows parent-product sales with distinct order and sold-variation counts", async () => {
   const { Route } = await import("../src/routes/admin.product-sales-report.tsx");
   const session = normalizeSession({

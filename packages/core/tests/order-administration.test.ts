@@ -6,6 +6,10 @@ import { createCartOps } from "../src/cart.ts";
 import { downloadDeliveryEventCollection } from "../src/collections/index.ts";
 import { orderAdministrationOps } from "../src/order-administration-ops.ts";
 import { orderRefundOps } from "../src/order-refund-ops.ts";
+import {
+  STORE_WEEK_START_SETTING_ID,
+  STORE_WEEK_START_SETTING_KEY,
+} from "../src/store-calendar-schema.ts";
 import { context, writeVariant } from "./checkout-fixture.ts";
 
 type OrderOverrides = Partial<{
@@ -49,6 +53,49 @@ type OrderOverrides = Partial<{
   fulfillmentStatus: "ready" | "exception";
   pricingSnapshot: unknown;
 }>;
+
+it("resolves product report presets with the store time zone and week-start setting", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2026-03-09T12:00:00.000Z"));
+    await commitDocument(
+      "store_settings",
+      "time-zone",
+      { key: "time_zone", valueJson: "America/New_York", published: false },
+      { ctx: context },
+    );
+    await commitDocument(
+      "store_settings",
+      STORE_WEEK_START_SETTING_ID,
+      { key: STORE_WEEK_START_SETTING_KEY, valueJson: "1", published: false },
+      { ctx: context },
+    );
+    const listAuthorizedOrders = vi.fn(async () => ({ orderIds: [], nextCursor: null }));
+    const operation = orderAdministrationOps({
+      authorize: async () => true,
+      listAuthorizedOrders,
+    }).find(({ name }) => name === "tancommerceGetProductSalesReport");
+    if (!operation || operation.name !== "tancommerceGetProductSalesReport") {
+      throw new Error("Product sales report operation was not registered");
+    }
+
+    const report = await operation.run({ datePreset: "last_week" }, staffContext());
+
+    expect(report).toMatchObject({
+      startDate: "2026-03-02",
+      endDate: "2026-03-08",
+      timeZone: "America/New_York",
+    });
+    expect(listAuthorizedOrders).toHaveBeenCalledWith(
+      expect.objectContaining({
+        placedAtFrom: "2026-03-02T05:00:00.000Z",
+        placedAtBefore: "2026-03-09T04:00:00.000Z",
+      }),
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 const operationNames = (ops: ReturnType<typeof createCartOps>) => ops.map(({ name }) => name);
 
