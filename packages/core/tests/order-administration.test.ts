@@ -2554,6 +2554,267 @@ it("returns parent-product rollups with order counts deduplicated across variant
   ).rejects.toThrow("The selected product report sort field is not available for this row type.");
 });
 
+it("compares selected product totals by currency independently of the visible product filter", async () => {
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  await commitDocument(
+    "product",
+    "comparison-product-a",
+    { title: "Comparison Product A", published: true },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product",
+    "comparison-product-b",
+    { title: "Comparison Product B", published: true },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product",
+    "comparison-product-no-sales",
+    { title: "Comparison Product With No Sales", published: true },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product",
+    "comparison-product-unselected",
+    { title: "Unselected Product", published: true },
+    { ctx: context },
+  );
+  await writeVariant("comparison-variant-a-usd", { product: "comparison-product-a" });
+  await writeVariant("comparison-variant-a-eur", {
+    product: "comparison-product-a",
+    currency: "EUR",
+    priceCents: 900,
+  });
+  await writeVariant("comparison-variant-b-usd", { product: "comparison-product-b" });
+  await writeVariant("comparison-variant-unselected-usd", {
+    product: "comparison-product-unselected",
+  });
+  await order("comparison-product-order-a-usd", {
+    placedAt,
+    amount: 2000,
+    items: [{ variantId: "comparison-variant-a-usd", quantity: 2, unitAmount: 1000 }],
+    pricingSnapshot: { currency: "USD" },
+  });
+  await order("comparison-product-order-a-eur", {
+    placedAt,
+    amount: 900,
+    currency: "EUR",
+    items: [{ variantId: "comparison-variant-a-eur", quantity: 1, unitAmount: 900 }],
+    pricingSnapshot: { currency: "EUR" },
+  });
+  await order("comparison-product-order-b-usd", {
+    placedAt,
+    amount: 3000,
+    items: [{ variantId: "comparison-variant-b-usd", quantity: 3, unitAmount: 1000 }],
+    pricingSnapshot: { currency: "USD" },
+  });
+  await order("comparison-product-order-unselected", {
+    placedAt,
+    amount: 4000,
+    items: [{ variantId: "comparison-variant-unselected-usd", quantity: 4, unitAmount: 1000 }],
+    pricingSnapshot: { currency: "USD" },
+  });
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: [
+        "comparison-product-order-a-usd",
+        "comparison-product-order-a-eur",
+        "comparison-product-order-b-usd",
+        "comparison-product-order-unselected",
+      ],
+      nextCursor: null,
+    }),
+  }).find(({ name }) => name === "tancommerceGetProductSalesReport");
+  if (!operation || operation.name !== "tancommerceGetProductSalesReport") {
+    throw new Error("Product sales report operation was not registered");
+  }
+
+  const result = await operation.run(
+    {
+      startDate: today,
+      endDate: today,
+      groupBy: "product",
+      search: "no matching sold title",
+      comparisonProductIds: [
+        "comparison-product-a",
+        "comparison-product-b",
+        "comparison-product-no-sales",
+      ],
+    },
+    staffContext(),
+  );
+
+  expect(result).toMatchObject({
+    groupBy: "product",
+    items: [],
+    comparisonItems: [
+      {
+        productId: "comparison-product-b",
+        productTitle: "Comparison Product B",
+        currency: "USD",
+        itemsSold: 3,
+        netSales: 3000,
+        orders: 1,
+      },
+      {
+        productId: "comparison-product-a",
+        productTitle: "Comparison Product A",
+        currency: "USD",
+        itemsSold: 2,
+        netSales: 2000,
+        orders: 1,
+      },
+      {
+        productId: "comparison-product-a",
+        productTitle: "Comparison Product A",
+        currency: "EUR",
+        itemsSold: 1,
+        netSales: 900,
+        orders: 1,
+      },
+    ],
+  });
+  expect(JSON.stringify(result)).not.toContain("comparison-product-order");
+  expect(result.comparisonItems).not.toContainEqual(
+    expect.objectContaining({ productId: "comparison-product-unselected" }),
+  );
+  await expect(
+    operation.run(
+      {
+        startDate: today,
+        endDate: today,
+        groupBy: "product",
+        comparisonProductIds: ["comparison-product-a", "comparison-product-a"],
+      },
+      staffContext(),
+    ),
+  ).rejects.toThrow("Product comparison IDs must be unique");
+  await expect(
+    operation.run(
+      {
+        startDate: today,
+        endDate: today,
+        comparisonProductIds: ["comparison-product-a"],
+      },
+      staffContext(),
+    ),
+  ).rejects.toThrow("Product comparisons are available only for product totals.");
+  await expect(
+    operation.run(
+      {
+        startDate: today,
+        endDate: today,
+        groupBy: "product",
+        comparisonProductIds: Array.from({ length: 21 }, (_, index) => `comparison-${index}`),
+      },
+      staffContext(),
+    ),
+  ).rejects.toThrow();
+});
+
+it("searches staff-readable products for comparison, including products with no sales", async () => {
+  await commitDocument(
+    "product",
+    "picker-product-home",
+    { title: "Home Mug", published: false },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product",
+    "picker-product-ceramics",
+    { title: "Ceramics Bowl", published: false },
+    { ctx: context },
+  );
+  const listAuthorizedOrders = vi.fn(async () => ({ orderIds: [], nextCursor: null }));
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders,
+  }).find(({ name }) => name === "tancommerceSearchProductSalesReportProducts");
+  if (!operation || operation.name !== "tancommerceSearchProductSalesReportProducts") {
+    throw new Error("Product comparison picker operation was not registered");
+  }
+
+  const result = await operation.run(
+    { search: "HOME", selectedProductIds: ["picker-product-home", "picker-product-missing"] },
+    staffEditContext(),
+  );
+
+  expect(result).toEqual({
+    items: [{ id: "picker-product-home", name: "Home Mug" }],
+    selected: [{ id: "picker-product-home", name: "Home Mug" }],
+    missingSelectedIds: ["picker-product-missing"],
+    nextCursor: null,
+  });
+  expect(JSON.stringify(result)).not.toContain("picker-product-ceramics");
+  expect(listAuthorizedOrders).not.toHaveBeenCalled();
+});
+
+it("pages product comparison options and rejects unauthorized or duplicate selections", async () => {
+  for (let index = 0; index < 51; index += 1) {
+    await commitDocument(
+      "product",
+      `picker-product-page-${index.toString().padStart(2, "0")}`,
+      { title: `Picker Product Page ${index.toString().padStart(2, "0")}`, published: false },
+      { ctx: context },
+    );
+  }
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  }).find(({ name }) => name === "tancommerceSearchProductSalesReportProducts");
+  if (!operation || operation.name !== "tancommerceSearchProductSalesReportProducts") {
+    throw new Error("Product comparison picker operation was not registered");
+  }
+
+  const firstPage = await operation.run({ search: "Picker Product Page" }, staffEditContext());
+  const secondPage = await operation.run(
+    { search: "Picker Product Page", cursor: firstPage.nextCursor ?? undefined },
+    staffEditContext(),
+  );
+  expect(firstPage.items).toHaveLength(50);
+  expect(firstPage.nextCursor).toBeTruthy();
+  expect(firstPage.items).not.toContainEqual({
+    id: "picker-product-page-50",
+    name: "Picker Product Page 50",
+  });
+  expect(secondPage.items).toHaveLength(1);
+  expect(secondPage.items[0]).toEqual({
+    id: "picker-product-page-50",
+    name: "Picker Product Page 50",
+  });
+  expect(secondPage.nextCursor).toBeNull();
+  await expect(
+    operation.run(
+      { search: "Different search", cursor: firstPage.nextCursor ?? undefined },
+      staffEditContext(),
+    ),
+  ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  await expect(
+    operation.run(
+      { selectedProductIds: ["picker-product-page-00", "picker-product-page-00"] },
+      staffEditContext(),
+    ),
+  ).rejects.toThrow("Selected product IDs must be unique");
+  await expect(
+    operation.run(
+      { selectedProductIds: Array.from({ length: 21 }, (_, index) => `picker-product-${index}`) },
+      staffEditContext(),
+    ),
+  ).rejects.toThrow();
+  await expect(operation.run({}, { ...staffEditContext(), actor: "mcp" })).rejects.toMatchObject({
+    code: "FORBIDDEN",
+  });
+  await expect(
+    operation.run(
+      {},
+      { ...staffEditContext(), session: { ...staffEditContext().session, permissions: [] } },
+    ),
+  ).rejects.toMatchObject({ code: "FORBIDDEN" });
+});
+
 it("reports current tracked and untracked stock states beside variant sales", async () => {
   const placedAt = new Date().toISOString();
   const today = placedAt.slice(0, 10);

@@ -19,19 +19,66 @@ const reportSortFields = [
   "orders",
   "variationsSold",
 ] as const;
-const searchSchema = z.object({
-  startDate: z.iso.date().optional(),
-  endDate: z.iso.date().optional(),
-  productId: z.string().min(1).max(256).optional(),
-  q: z.string().trim().max(100).optional(),
-  groupBy: z.enum(["variant", "product"]).optional(),
-  cursor: z
-    .string()
-    .regex(/^(0|[1-9]\d{0,14})$/)
-    .optional(),
-  sortBy: z.enum(reportSortFields).optional(),
-  direction: z.enum(["asc", "desc"]).optional(),
-});
+const productComparisonLimit = 20;
+const productComparisonIdsSchema = z
+  .array(z.string().trim().min(1).max(256))
+  .min(1)
+  .max(productComparisonLimit)
+  .refine((ids) => new Set(ids).size === ids.length);
+function parseProductComparisonIds(value?: string | ReadonlyArray<string>) {
+  if (value === undefined || value === "") {
+    return [];
+  }
+  if (Array.isArray(value)) {
+    const result = productComparisonIdsSchema.safeParse(value);
+    return result.success ? result.data : [];
+  }
+  if (typeof value !== "string") {
+    return [];
+  }
+  if (value.trimStart().startsWith("[")) {
+    try {
+      const decoded: unknown = JSON.parse(value);
+      const result = productComparisonIdsSchema.safeParse(decoded);
+      return result.success ? result.data : [];
+    } catch {
+      return [];
+    }
+  }
+  const single = productComparisonIdsSchema.safeParse([value]);
+  return single.success ? single.data : [];
+}
+const searchSchema = z
+  .object({
+    startDate: z.iso.date().optional(),
+    endDate: z.iso.date().optional(),
+    productId: z.string().min(1).max(256).optional(),
+    q: z.string().trim().max(100).optional(),
+    groupBy: z.enum(["variant", "product"]).optional(),
+    compareIds: z
+      .union([
+        z.string().max(32_000),
+        z.array(z.string().trim().min(1).max(256)).min(1).max(productComparisonLimit),
+      ])
+      .optional(),
+    productSearch: z.string().trim().min(1).max(100).optional(),
+    productPickerCursor: z.string().min(1).max(1024).optional(),
+    cursor: z
+      .string()
+      .regex(/^(0|[1-9]\d{0,14})$/)
+      .optional(),
+    sortBy: z.enum(reportSortFields).optional(),
+    direction: z.enum(["asc", "desc"]).optional(),
+  })
+  .superRefine(({ compareIds }, context) => {
+    if (compareIds && parseProductComparisonIds(compareIds).length === 0) {
+      context.addIssue({
+        code: "custom",
+        message: `Choose up to ${productComparisonLimit} distinct products for comparison.`,
+        path: ["compareIds"],
+      });
+    }
+  });
 const productSalesReportBaseSchema = z.object({
   startDate: z.iso.date(),
   endDate: z.iso.date(),
@@ -74,22 +121,20 @@ const productSalesVariantReportSchema = productSalesReportBaseSchema.extend({
     }),
   ),
 });
+const productSalesProductRowSchema = z.object({
+  productId: z.string().min(1).nullable(),
+  productTitle: z.string().min(1),
+  categories: z.array(z.object({ categoryId: z.string().min(1), categoryName: z.string().min(1) })),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  variationsSold: z.int().nonnegative(),
+  itemsSold: z.int().nonnegative(),
+  netSales: z.int().nonnegative(),
+  orders: z.int().nonnegative(),
+});
 const productSalesProductReportSchema = productSalesReportBaseSchema.extend({
   groupBy: z.literal("product"),
-  items: z.array(
-    z.object({
-      productId: z.string().min(1).nullable(),
-      productTitle: z.string().min(1),
-      categories: z.array(
-        z.object({ categoryId: z.string().min(1), categoryName: z.string().min(1) }),
-      ),
-      currency: z.string().regex(/^[A-Z]{3}$/),
-      variationsSold: z.int().nonnegative(),
-      itemsSold: z.int().nonnegative(),
-      netSales: z.int().nonnegative(),
-      orders: z.int().nonnegative(),
-    }),
-  ),
+  items: z.array(productSalesProductRowSchema),
+  comparisonItems: z.array(productSalesProductRowSchema),
 });
 const productSalesReportSchema = z.discriminatedUnion("groupBy", [
   productSalesVariantReportSchema,
@@ -98,6 +143,14 @@ const productSalesReportSchema = z.discriminatedUnion("groupBy", [
 type ProductSalesReport = z.infer<typeof productSalesReportSchema>;
 type SortBy = (typeof reportSortFields)[number];
 type Direction = "asc" | "desc";
+const productSalesPickerOptionSchema = z.object({ id: z.string().min(1), name: z.string().min(1) });
+const productSalesPickerSchema = z.object({
+  items: z.array(productSalesPickerOptionSchema),
+  selected: z.array(productSalesPickerOptionSchema),
+  missingSelectedIds: z.array(z.string().min(1)),
+  nextCursor: z.string().nullable(),
+});
+type ProductSalesPicker = z.infer<typeof productSalesPickerSchema>;
 const productSalesCsvExportSchema = z.discriminatedUnion("status", [
   z.object({
     status: z.literal("ready"),
@@ -136,37 +189,85 @@ async function loadProductSalesReport(
     cursor?: string;
     sortBy: SortBy;
     direction?: Direction;
+    selectedProductIds?: ReadonlyArray<string>;
+    productSearch?: string;
+    productPickerCursor?: string;
   },
 ) {
   if (!input.startDate && !input.endDate) {
-    return { report: null, reportUnavailable: false };
+    return {
+      report: null,
+      reportUnavailable: false,
+      productPicker: null,
+      productPickerUnavailable: false,
+    };
   }
   if (!input.startDate || !input.endDate) {
-    return { report: null, reportUnavailable: true };
+    return {
+      report: null,
+      reportUnavailable: true,
+      productPicker: null,
+      productPickerUnavailable: false,
+    };
   }
-  try {
-    const response = await cmsCheckoutRequest(request, "tancommerceGetProductSalesReport", {
-      startDate: input.startDate,
-      endDate: input.endDate,
-      ...(input.productId ? { productId: input.productId } : null),
-      ...(input.q ? { search: input.q } : null),
-      groupBy: input.groupBy,
-      ...(input.cursor ? { cursor: input.cursor } : null),
-      sortBy: input.sortBy,
-      ...(input.direction ? { direction: input.direction } : null),
-      limit: 20,
-    });
-    if (!response.ok) {
+  const reportPromise = (async () => {
+    try {
+      const response = await cmsCheckoutRequest(request, "tancommerceGetProductSalesReport", {
+        startDate: input.startDate,
+        endDate: input.endDate,
+        ...(input.productId ? { productId: input.productId } : null),
+        ...(input.q ? { search: input.q } : null),
+        ...(input.groupBy === "product" && input.selectedProductIds?.length
+          ? { comparisonProductIds: [...input.selectedProductIds] }
+          : null),
+        groupBy: input.groupBy,
+        ...(input.cursor ? { cursor: input.cursor } : null),
+        sortBy: input.sortBy,
+        ...(input.direction ? { direction: input.direction } : null),
+        limit: 20,
+      });
+      if (!response.ok) {
+        return { report: null, reportUnavailable: true };
+      }
+      const body: unknown = await response.json();
+      const parsed = z.object({ result: productSalesReportSchema }).safeParse(body);
+      return parsed.success
+        ? { report: parsed.data.result, reportUnavailable: false }
+        : { report: null, reportUnavailable: true };
+    } catch {
       return { report: null, reportUnavailable: true };
     }
-    const body: unknown = await response.json();
-    const parsed = z.object({ result: productSalesReportSchema }).safeParse(body);
-    return parsed.success
-      ? { report: parsed.data.result, reportUnavailable: false }
-      : { report: null, reportUnavailable: true };
-  } catch {
-    return { report: null, reportUnavailable: true };
-  }
+  })();
+  const pickerRequested = Boolean(input.productSearch || input.selectedProductIds?.length);
+  const pickerPromise = pickerRequested
+    ? (async () => {
+        try {
+          const response = await cmsCheckoutRequest(
+            request,
+            "tancommerceSearchProductSalesReportProducts",
+            {
+              ...(input.productSearch ? { search: input.productSearch } : null),
+              ...(input.productPickerCursor ? { cursor: input.productPickerCursor } : null),
+              ...(input.selectedProductIds?.length
+                ? { selectedProductIds: [...input.selectedProductIds] }
+                : null),
+            },
+          );
+          if (!response.ok) {
+            return { productPicker: null, productPickerUnavailable: true };
+          }
+          const body: unknown = await response.json();
+          const parsed = z.object({ result: productSalesPickerSchema }).safeParse(body);
+          return parsed.success
+            ? { productPicker: parsed.data.result, productPickerUnavailable: false }
+            : { productPicker: null, productPickerUnavailable: true };
+        } catch {
+          return { productPicker: null, productPickerUnavailable: true };
+        }
+      })()
+    : Promise.resolve({ productPicker: null, productPickerUnavailable: false });
+  const [report, productPicker] = await Promise.all([reportPromise, pickerPromise]);
+  return { ...report, ...productPicker };
 }
 
 const load = createServerFn({ method: "GET" })
@@ -176,6 +277,7 @@ const load = createServerFn({ method: "GET" })
       ...data,
       groupBy: data.groupBy ?? "variant",
       sortBy: data.sortBy ?? "itemsSold",
+      selectedProductIds: parseProductComparisonIds(data.compareIds),
     }),
   );
 
@@ -185,6 +287,7 @@ function reportHref(input: {
   productId?: string;
   q?: string;
   groupBy: "variant" | "product";
+  comparisonProductIds?: ReadonlyArray<string>;
   sortBy: SortBy;
   direction: Direction;
 }) {
@@ -203,6 +306,9 @@ function reportHref(input: {
   }
   if (input.groupBy !== "variant") {
     params.set("groupBy", input.groupBy);
+  }
+  if (input.comparisonProductIds?.length) {
+    params.set("compareIds", JSON.stringify(input.comparisonProductIds));
   }
   return `${adminPath("/product-sales-report")}?${params}`;
 }
@@ -299,7 +405,11 @@ function ProductSalesReportScreen() {
     !session.scope?.collections &&
     hasPermission(session, "content.read");
   const report: ProductSalesReport | null = result.report;
+  const productReport = report?.groupBy === "product" ? report : null;
   const query = search.q?.trim() || undefined;
+  const comparisonProductIds = parseProductComparisonIds(search.compareIds);
+  const productPicker: ProductSalesPicker | null = result.productPicker;
+  const productPickerUnavailable = result.productPickerUnavailable;
   const groupBy = search.groupBy ?? "variant";
   const sortBy = search.sortBy ?? "itemsSold";
   const direction =
@@ -387,6 +497,9 @@ function ProductSalesReportScreen() {
           <input type="hidden" name="productId" value={search.productId} />
         ) : null}
         <input type="hidden" name="groupBy" value={groupBy} />
+        {comparisonProductIds.length ? (
+          <input type="hidden" name="compareIds" value={JSON.stringify(comparisonProductIds)} />
+        ) : null}
         <label htmlFor="product-sales-search">
           {groupBy === "variant" ? "Search product title or SKU" : "Search product title"}
         </label>
@@ -418,6 +531,7 @@ function ProductSalesReportScreen() {
                 productId: search.productId,
                 q: query,
                 groupBy: "product",
+                comparisonProductIds,
                 sortBy: sortBy === "sku" || sortBy === "variationsSold" ? "itemsSold" : sortBy,
                 direction,
               })}
@@ -432,6 +546,7 @@ function ProductSalesReportScreen() {
                 productId: search.productId,
                 q: query,
                 groupBy: "variant",
+                comparisonProductIds,
                 sortBy: sortBy === "variationsSold" ? "itemsSold" : sortBy,
                 direction,
               })}
@@ -454,6 +569,161 @@ function ProductSalesReportScreen() {
           ) : (
             <p role="status">CSV export is available from the variant details view.</p>
           )}
+          {groupBy === "product" ? (
+            <section aria-labelledby="product-sales-comparison-picker-heading">
+              <h2 id="product-sales-comparison-picker-heading">Compare products</h2>
+              <p>
+                Choose up to {productComparisonLimit} products. Sales remain separated by currency.
+                Products without sales in this date range remain selected and are identified below.
+              </p>
+              <form method="get" action={adminPath("/product-sales-report")}>
+                <input type="hidden" name="startDate" value={report.startDate} />
+                <input type="hidden" name="endDate" value={report.endDate} />
+                <input type="hidden" name="groupBy" value="product" />
+                <input type="hidden" name="sortBy" value={sortBy} />
+                <input type="hidden" name="direction" value={direction} />
+                {search.productId ? (
+                  <input type="hidden" name="productId" value={search.productId} />
+                ) : null}
+                {query ? <input type="hidden" name="q" value={query} /> : null}
+                <label htmlFor="product-sales-comparison-search">Product name</label>
+                <input
+                  id="product-sales-comparison-search"
+                  name="productSearch"
+                  type="search"
+                  maxLength={100}
+                  defaultValue={search.productSearch ?? ""}
+                />
+                <button type="submit">Search products</button>
+                {productPickerUnavailable ? (
+                  <p role="alert">
+                    Product comparison options are unavailable. The current sales report remains
+                    available.
+                  </p>
+                ) : null}
+                {productPicker ? (
+                  <fieldset>
+                    <legend>Products to compare</legend>
+                    {[
+                      ...productPicker.selected,
+                      ...productPicker.items.filter(
+                        ({ id }) => !productPicker.selected.some((selected) => selected.id === id),
+                      ),
+                    ].map(({ id, name }) => (
+                      <label key={id}>
+                        <input
+                          type="checkbox"
+                          name="compareIds"
+                          value={id}
+                          defaultChecked={comparisonProductIds.includes(id)}
+                          disabled={
+                            !comparisonProductIds.includes(id) &&
+                            comparisonProductIds.length >= productComparisonLimit
+                          }
+                        />
+                        {name}
+                      </label>
+                    ))}
+                    {productPicker.missingSelectedIds.map((id) => (
+                      <label key={id}>
+                        <input
+                          type="checkbox"
+                          name="compareIds"
+                          value={id}
+                          defaultChecked
+                          aria-label={`Unavailable product ${id}`}
+                        />
+                        Unavailable product ({id})
+                      </label>
+                    ))}
+                    {productPicker.items.length === 0 && search.productSearch ? (
+                      <p role="status">No products match this name.</p>
+                    ) : null}
+                    <button type="submit">Apply product comparison</button>
+                  </fieldset>
+                ) : null}
+              </form>
+              {productPicker?.nextCursor ? (
+                <a
+                  href={`${adminPath("/product-sales-report")}?${new URLSearchParams({
+                    startDate: report.startDate,
+                    endDate: report.endDate,
+                    groupBy: "product",
+                    productPickerCursor: productPicker.nextCursor,
+                    ...(search.productSearch ? { productSearch: search.productSearch } : null),
+                    ...(search.productId ? { productId: search.productId } : null),
+                    ...(query ? { q: query } : null),
+                    sortBy,
+                    direction,
+                    ...(comparisonProductIds.length
+                      ? { compareIds: JSON.stringify(comparisonProductIds) }
+                      : null),
+                  })}`}
+                >
+                  More matching products
+                </a>
+              ) : null}
+            </section>
+          ) : null}
+          {productReport && comparisonProductIds.length > 0 ? (
+            <section aria-labelledby="product-sales-comparison-heading">
+              <h2 id="product-sales-comparison-heading">Selected product comparison</h2>
+              <p>
+                Comparing {comparisonProductIds.length} selected product
+                {comparisonProductIds.length === 1 ? "" : "s"}. Currency totals stay in separate
+                rows. Products without sales in this date range have no sales row.
+              </p>
+              {productPicker?.missingSelectedIds.length ? (
+                <p role="status">
+                  Unavailable selected product IDs: {productPicker.missingSelectedIds.join(", ")}.
+                </p>
+              ) : null}
+              {productReport.comparisonItems.length > 0 ? (
+                <AdminDataTable
+                  caption="Selected product sales by currency"
+                  rows={productReport.comparisonItems}
+                  getRowId={(row) => `${row.productId ?? "unlinked"}:${row.currency}`}
+                  columns={[
+                    {
+                      id: "product",
+                      label: "Product",
+                      render: (row) =>
+                        renderProductSalesTitle(row.productId, row.productTitle, productReport),
+                    },
+                    { id: "currency", label: "Currency", render: (row) => row.currency },
+                    { id: "itemsSold", label: "Units sold", render: (row) => row.itemsSold },
+                    {
+                      id: "netSales",
+                      label: "Net sales",
+                      render: (row) =>
+                        formatMoney({ amount: row.netSales, currency: row.currency }),
+                    },
+                    { id: "orders", label: "Orders", render: (row) => row.orders },
+                    {
+                      id: "variationsSold",
+                      label: "Variations sold",
+                      render: (row) => row.variationsSold,
+                    },
+                  ]}
+                />
+              ) : (
+                <p role="status">No selected products had sales in this date range.</p>
+              )}
+              {productPicker && productPicker.missingSelectedIds.length === 0 ? (
+                <p>
+                  Selected products with no sales:{" "}
+                  {productPicker.selected
+                    .filter(
+                      ({ id }) =>
+                        !productReport.comparisonItems.some((item) => item.productId === id),
+                    )
+                    .map(({ name }) => name)
+                    .join(", ") || "none"}
+                  .
+                </p>
+              ) : null}
+            </section>
+          ) : null}
           <h2>Sales totals by currency</h2>
           <p>
             Sales totals cover the full date range and are not narrowed by the exact product filter
@@ -466,6 +736,7 @@ function ProductSalesReportScreen() {
                 href={reportHref({
                   startDate: report.startDate,
                   endDate: report.endDate,
+                  comparisonProductIds,
                   q: query,
                   groupBy,
                   sortBy,
@@ -520,6 +791,7 @@ function ProductSalesReportScreen() {
                     productId: search.productId,
                     q: query,
                     groupBy,
+                    comparisonProductIds,
                     sortBy: field,
                     direction,
                   })}
@@ -634,6 +906,9 @@ function ProductSalesReportScreen() {
                 ...(search.direction ? { direction: search.direction } : null),
                 ...(search.productId ? { productId: search.productId } : null),
                 ...(query ? { q: query } : null),
+                ...(comparisonProductIds.length
+                  ? { compareIds: JSON.stringify(comparisonProductIds) }
+                  : null),
               })}`}
             >
               Next page
@@ -647,8 +922,9 @@ function ProductSalesReportScreen() {
             order placement date, and CSV export remains limited to variant rows with a 5,000-row
             cap. Categories show current direct product assignments. Each category links to the
             existing category sales report with the same date range. Refund-date adjustments,
-            product-level stock aggregation, comparisons, and historical catalog snapshots remain
-            outside this report.
+            product-level stock aggregation, period charts, table-row selection, and historical
+            catalog snapshots remain outside this report. Product comparisons use a separate catalog
+            search picker.
           </p>
         </>
       ) : (

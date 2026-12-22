@@ -91,6 +91,10 @@ function verifyTypedCalls(client: CmsClient) {
     search: "home",
     selectedCategoryIds: ["home"],
   });
+  const comparisonProducts = client.call("tancommerceSearchProductSalesReportProducts", {
+    search: "mug",
+    selectedProductIds: ["mug"],
+  });
   const categorySalesCsv = client.call("tancommerceExportCategorySalesReportCsv", {
     startDate: "2026-12-20",
     endDate: "2026-12-21",
@@ -133,6 +137,7 @@ function verifyTypedCalls(client: CmsClient) {
   expectTypeOf(addOrderNote).resolves.toHaveProperty("status");
   expectTypeOf(customerOrderNotes).resolves.toHaveProperty("items");
   expectTypeOf(comparisonCategories).resolves.toHaveProperty("missingSelectedIds");
+  expectTypeOf(comparisonProducts).resolves.toHaveProperty("missingSelectedIds");
   expectTypeOf(categorySalesCsv).resolves.toHaveProperty("status");
   expectTypeOf(addCustomerOrderNote).resolves.toHaveProperty("status");
   // @ts-expect-error Checkout confirmation does not accept a shopper-supplied total.
@@ -244,6 +249,7 @@ it("exposes compile-time checkout contracts through the CMS client registration"
     | "tancommerceGetProductSalesReport"
     | "tancommerceGetCategorySalesReport"
     | "tancommerceSearchCategorySalesReportCategories"
+    | "tancommerceSearchProductSalesReportProducts"
     | "tancommerceGetCouponSalesReport"
     | "tancommerceGetCustomerOrdersReport"
     | "tancommerceGetDownloadReport"

@@ -140,6 +140,7 @@ const productSalesReportInputSchema = z
     productId: idSchema.optional(),
     search: z.string().trim().min(1).max(100).optional(),
     groupBy: z.enum(["variant", "product"]).optional(),
+    comparisonProductIds: z.array(idSchema).min(1).max(20).optional(),
     cursor: z
       .string()
       .regex(/^(0|[1-9]\d{0,14})$/)
@@ -157,6 +158,18 @@ const productSalesReportInputSchema = z
     {
       message: "The selected product report sort field is not available for this row type.",
       path: ["sortBy"],
+    },
+  )
+  .refine(({ groupBy, comparisonProductIds }) => !comparisonProductIds || groupBy === "product", {
+    message: "Product comparisons are available only for product totals.",
+    path: ["comparisonProductIds"],
+  })
+  .refine(
+    ({ comparisonProductIds }) =>
+      !comparisonProductIds || new Set(comparisonProductIds).size === comparisonProductIds.length,
+    {
+      message: "Product comparison IDs must be unique.",
+      path: ["comparisonProductIds"],
     },
   )
   .refine(({ startDate, endDate }) => startDate <= endDate, {
@@ -216,6 +229,20 @@ const categorySalesComparisonPickerInputSchema = z
     {
       message: "Selected category IDs must be unique.",
       path: ["selectedCategoryIds"],
+    },
+  );
+const productSalesComparisonPickerInputSchema = z
+  .strictObject({
+    search: z.string().trim().min(1).max(100).optional(),
+    cursor: z.string().min(1).max(1024).optional(),
+    selectedProductIds: z.array(idSchema).max(20).optional(),
+  })
+  .refine(
+    ({ selectedProductIds }) =>
+      !selectedProductIds || new Set(selectedProductIds).size === selectedProductIds.length,
+    {
+      message: "Selected product IDs must be unique.",
+      path: ["selectedProductIds"],
     },
   );
 const categorySalesCsvInputSchema = z
@@ -767,6 +794,7 @@ async function runProductSalesReport(
       : "Unlinked variants",
     ...(!includeAllItems ? { categories: categoriesForProduct(item.productId) } : null),
   }));
+  const comparisonProductIds = new Set(productData.comparisonProductIds ?? []);
   const filtered =
     groupBy === "product"
       ? productItems.filter(
@@ -813,6 +841,31 @@ async function runProductSalesReport(
       left.currency.localeCompare(right.currency);
     return direction === "asc" ? order : -order;
   });
+  const comparisonItems = productItems
+    .filter((item) => item.productId !== null && comparisonProductIds.has(item.productId))
+    .sort((left, right) => {
+      const primaryOrder = (() => {
+        switch (sortBy) {
+          case "product":
+            return left.productTitle.localeCompare(right.productTitle);
+          case "sku":
+            return 0;
+          case "itemsSold":
+            return left.itemsSold - right.itemsSold;
+          case "netSales":
+            return left.netSales - right.netSales;
+          case "orders":
+            return left.orders - right.orders;
+          case "variationsSold":
+            return left.variationsSold - right.variationsSold;
+        }
+      })();
+      const order =
+        primaryOrder ||
+        (left.productId ?? "").localeCompare(right.productId ?? "") ||
+        left.currency.localeCompare(right.currency);
+      return direction === "asc" ? order : -order;
+    });
   const offset = Number(data.cursor ?? "0");
   if (!Number.isSafeInteger(offset)) {
     throw new CmsError("The product report cursor is invalid.", "BAD_REQUEST");
@@ -824,6 +877,7 @@ async function runProductSalesReport(
     ...summary,
     groupBy,
     items: pageItems,
+    ...(groupBy === "product" ? { comparisonItems } : null),
     totalItems: sorted.length,
     nextCursor: includeAllItems
       ? null
@@ -1937,6 +1991,68 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
             throw error;
           }
           throw new CmsError("Category comparison options are unavailable.", "INTERNAL");
+        }
+      },
+    }),
+    defineOp({
+      name: "tancommerceSearchProductSalesReportProducts",
+      method: "GET",
+      access: "public",
+      description: "Search staff-readable products for the product sales comparison picker.",
+      input: productSalesComparisonPickerInputSchema,
+      async run(input, context) {
+        const staff = requireStaffOrderAccess(context);
+        const { assertCollectionAccess } = await import("@tanstack/cms-core/server");
+        assertCollectionAccess(staff.session, productCollection.name, "read");
+        const data = productSalesComparisonPickerInputSchema.parse(input);
+        try {
+          const [page, selectedRows] = await Promise.all([
+            listAs(context.access, {
+              collection: productCollection.name,
+              ...(data.search ? { where: { title: { contains: data.search } } } : null),
+              sort: { field: "title", dir: "asc" },
+              limit: 50,
+              ...(data.cursor ? { cursor: data.cursor } : null),
+            }),
+            data.selectedProductIds?.length
+              ? Promise.all(
+                  data.selectedProductIds.map((id) =>
+                    getAs(context.access, {
+                      collection: productCollection.name,
+                      id,
+                      populate: false,
+                    }),
+                  ),
+                )
+              : Promise.resolve([]),
+          ]);
+          const productSchema = z.object({ title: z.string().trim().min(1).max(500) });
+          const toOption = (row: { id: string; doc: unknown }) => {
+            const product = productSchema.safeParse(row.doc);
+            if (!product.success) {
+              throw new Error("A product is malformed.");
+            }
+            return { id: row.id, name: product.data.title };
+          };
+          const items = page.items.map(toOption);
+          const selected = selectedRows.flatMap((row) => (row ? [toOption(row)] : []));
+          const selectedIds = new Set(selected.map(({ id }) => id));
+          return {
+            items,
+            selected,
+            missingSelectedIds: (data.selectedProductIds ?? []).filter(
+              (id) => !selectedIds.has(id),
+            ),
+            nextCursor: page.nextCursor ?? null,
+          };
+        } catch (error) {
+          if (
+            error instanceof CmsError &&
+            (error.code === "BAD_REQUEST" || error.code === "FORBIDDEN")
+          ) {
+            throw error;
+          }
+          throw new CmsError("Product comparison options are unavailable.", "INTERNAL");
         }
       },
     }),
