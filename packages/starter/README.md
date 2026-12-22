@@ -170,6 +170,17 @@ can differ. The report includes a daily download-authorization chart and its dat
 dates show zero in the chart. The chart displays up to 366 dates at once. Longer report ranges retain
 the date table and show a message to narrow the range before charting.
 
+Staff with **content.read** can open **Refund activity report** at
+**/admin/refund-activity-report**. It groups recorded single-store refund ledger entries by the
+configured store time zone and keeps currencies separate. The report uses each ledger entry's
+creation timestamp. For Stripe, that timestamp can precede the provider's successful refund
+observation, so the report cannot establish the actual confirmation or settlement date. Pending,
+unknown, and failed provider outcomes are shown as excluded counts. Marketplace refund allocations
+are excluded. The operation scans host-authorized order ledgers to find refunds entered after the
+original order date, so host or runtime limits can make it unavailable for large histories. This
+is not the WooCommerce Revenue report and does not establish WooCommerce refund-date or revenue
+parity.
+
 To configure the shared mail adapter for guest recovery and customer order notes, pass it during
 CMS initialization from a server-only module:
 

@@ -21,6 +21,7 @@ type OrderOverrides = Partial<{
   currency: string;
   refundLedger: unknown;
   refundedAmount: number;
+  marketplaceRefundedAmount: number;
   items: Array<{
     variantId: string;
     quantity: number;
@@ -914,6 +915,150 @@ it("rejects unauthorized and malformed customer order reports", async () => {
   await expect(
     outOfRange.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, staffContext()),
   ).rejects.toThrow("customer order report discovery is unavailable");
+});
+
+it("reports late single-store refund activity by ledger event date and separates provider outcomes", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-01-02T12:00:00.000Z"));
+  await commitDocument(
+    "store_settings",
+    "time-zone",
+    { key: "time_zone", valueJson: "America/Los_Angeles", published: false },
+    { ctx: context },
+  );
+  await order("refund-report-old-order", {
+    placedAt: "2022-05-12T10:00:00.000Z",
+    status: "partially_refunded",
+    paymentStatus: "partially_refunded",
+    refundedAmount: 2500,
+    refundLedger: {
+      orderId: "refund-report-old-order",
+      entries: [
+        {
+          requestId: "00000000-0000-4000-8000-000000000011",
+          digest: "a".repeat(64),
+          actor: "staff-1",
+          amount: 2500,
+          currency: "USD",
+          method: "manual",
+          externalReference: "bank-ref-11",
+          status: "recorded",
+          createdAt: Date.parse("2026-01-02T07:30:00.000Z"),
+        },
+        {
+          requestId: "00000000-0000-4000-8000-000000000012",
+          digest: "b".repeat(64),
+          actor: "staff-1",
+          amount: 150,
+          currency: "USD",
+          method: "stripe",
+          providerStatus: "pending",
+          status: "provider_pending",
+          createdAt: Date.parse("2026-01-02T07:45:00.000Z"),
+        },
+      ],
+    },
+  });
+  await order("refund-report-provider-unknown", {
+    refundLedger: {
+      orderId: "refund-report-provider-unknown",
+      entries: [
+        {
+          requestId: "00000000-0000-4000-8000-000000000013",
+          digest: "c".repeat(64),
+          actor: "staff-1",
+          amount: 300,
+          currency: "USD",
+          method: "stripe",
+          providerStatus: "requires_action",
+          status: "provider_unknown",
+          createdAt: Date.parse("2026-01-02T07:50:00.000Z"),
+        },
+      ],
+    },
+  });
+  await order("refund-report-marketplace", {
+    paymentStatus: "refunded",
+    marketplaceRefundedAmount: 4600,
+  });
+
+  const authorize = vi.fn(async () => true);
+  const discoveryInputs: Array<{ placedAtFrom?: string; placedAtBefore?: string; limit?: number }> =
+    [];
+  const listAuthorizedOrders = vi.fn(
+    async (input: { placedAtFrom?: string; placedAtBefore?: string; limit?: number }) => {
+      discoveryInputs.push(input);
+      return {
+        orderIds: [
+          "refund-report-old-order",
+          "refund-report-provider-unknown",
+          "refund-report-marketplace",
+        ],
+        nextCursor: null,
+      };
+    },
+  );
+  const operation = orderAdministrationOps({ authorize, listAuthorizedOrders }).find(
+    ({ name }) => name === "tancommerceGetRefundActivityReport",
+  );
+  if (!operation || operation.name !== "tancommerceGetRefundActivityReport") {
+    throw new Error("The refund activity report operation was not registered.");
+  }
+
+  const result = await operation.run(
+    { startDate: "2026-01-01", endDate: "2026-01-01" },
+    staffContext(),
+  );
+  expect(listAuthorizedOrders).toHaveBeenCalledWith(expect.objectContaining({ limit: 50 }));
+  expect(discoveryInputs[0]).not.toHaveProperty("placedAtFrom");
+  expect(discoveryInputs[0]).not.toHaveProperty("placedAtBefore");
+  expect(result).toMatchObject({
+    scope: "single_store_refund_ledger",
+    ordersScanned: 3,
+    marketplaceOrdersExcluded: 1,
+    startDate: "2026-01-01",
+    endDate: "2026-01-01",
+    timeZone: "America/Los_Angeles",
+    dateBasis: "refund_entry_created_at",
+    recordedRefundCount: 1,
+    providerOutcomesExcludedByStatus: {
+      provider_pending: 1,
+      provider_unknown: 1,
+      provider_failed: 0,
+    },
+    totalsByCurrency: [{ currency: "USD", amount: 2500, refunds: 1 }],
+    byDate: [{ date: "2026-01-01", currency: "USD", amount: 2500, refunds: 1 }],
+  });
+  expect(authorize).toHaveBeenCalledTimes(3);
+  expect(JSON.stringify(result)).not.toContain("refund-report-");
+  vi.useRealTimers();
+});
+
+it("fails closed for denied staff and inconsistent refund activity data", async () => {
+  await order("refund-report-inconsistent", {
+    refundedAmount: 1,
+    refundLedger: { orderId: "refund-report-inconsistent", entries: [] },
+  });
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["refund-report-inconsistent"],
+    nextCursor: null,
+  }));
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders,
+  }).find(({ name }) => name === "tancommerceGetRefundActivityReport");
+  if (!operation || operation.name !== "tancommerceGetRefundActivityReport") {
+    throw new Error("The refund activity report operation was not registered.");
+  }
+
+  const denied = staffContext();
+  denied.session.permissions = [];
+  await expect(
+    operation.run({ startDate: "2026-01-01", endDate: "2026-01-02" }, denied),
+  ).rejects.toThrow("staff order access");
+  await expect(
+    operation.run({ startDate: "2026-01-01", endDate: "2026-01-02" }, staffContext()),
+  ).rejects.toThrow("stored refund total is inconsistent");
 });
 
 it("reports saved order tax by store-local placement date and host-authorized order scope", async () => {

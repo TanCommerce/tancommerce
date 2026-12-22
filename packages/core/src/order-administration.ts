@@ -324,6 +324,19 @@ export async function readAuthorizedStoreOrderForReport(value: {
   };
 }
 
+/** Read only the authorized order summary and stored refund events for refund activity reporting. */
+export async function readAuthorizedStoreOrderRefundActivity(value: {
+  orderId: string;
+  authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
+}) {
+  const { detail, refundLedger } = await readAuthorizedStoreOrderRecord(value);
+  return {
+    summary: storeOrderSummary(detail),
+    refundLedger,
+    isMarketplace: detail.refundMethod === "marketplace",
+  };
+}
+
 /** Read only the recorded shopper classification after the host authorizes the order row. */
 export async function readAuthorizedStoreOrderCustomerReport(value: {
   orderId: string;
