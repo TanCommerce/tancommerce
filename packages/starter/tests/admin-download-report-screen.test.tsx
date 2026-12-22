@@ -90,6 +90,25 @@ it("shows date totals and private download authorization rows in the CMS admin s
     screen.getByRole("table", { name: "Recorded private download authorizations" }),
   ).toBeTruthy();
   expect(screen.getByText("Guide.pdf")).toBeTruthy();
+  const productSalesLink = screen.getByRole("link", { name: "manual-product" });
+  const productSalesUrl = new URL(
+    productSalesLink.getAttribute("href") ?? "",
+    "https://store.test",
+  );
+  expect(productSalesUrl.pathname).toBe("/admin/product-sales-report");
+  expect(productSalesUrl.searchParams.get("productId")).toBe("manual-product");
+  expect(productSalesUrl.searchParams.get("startDate")).toBe("2026-03-07");
+  expect(productSalesUrl.searchParams.get("endDate")).toBe("2026-03-09");
+  const orderDetailsLink = screen.getByRole("link", { name: "checkout-order-1" });
+  const orderDetailsUrl = new URL(
+    orderDetailsLink.getAttribute("href") ?? "",
+    "https://store.test",
+  );
+  expect(orderDetailsUrl.pathname).toBe("/admin/orders");
+  expect(orderDetailsUrl.searchParams.get("orderId")).toBe("checkout-order-1");
+  expect(orderDetailsUrl.searchParams.get("reportStartDate")).toBe("2026-03-07");
+  expect(orderDetailsUrl.searchParams.get("reportEndDate")).toBe("2026-03-09");
+  expect(screen.queryByRole("link", { name: "Guide.pdf" })).toBeNull();
   expect(screen.getByRole("link", { name: "Next page" })).toBeTruthy();
   expect(
     screen.getByText(/cannot confirm that a shopper received the complete response/),

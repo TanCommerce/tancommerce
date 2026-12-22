@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { hasPermission } from "@tanstack/cms-core";
+import { adminPath, hasPermission } from "@tanstack/cms-core";
 import { AdminShell } from "@tanstack/cms-ui-react/primitives";
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
@@ -163,7 +163,25 @@ function pageHref(
   if (cursor) {
     params.set("cursor", cursor);
   }
-  return `/admin/download-report?${params.toString()}`;
+  return `${adminPath("/download-report")}?${params.toString()}`;
+}
+
+function productSalesReportHref(report: DownloadReport, productId: string) {
+  const params = new URLSearchParams({
+    startDate: report.startDate,
+    endDate: report.endDate,
+    productId,
+  });
+  return `${adminPath("/product-sales-report")}?${params.toString()}`;
+}
+
+function orderDetailHref(report: DownloadReport, orderId: string) {
+  const params = new URLSearchParams({
+    orderId,
+    reportStartDate: report.startDate,
+    reportEndDate: report.endDate,
+  });
+  return `${adminPath("/orders")}?${params.toString()}`;
 }
 
 function DownloadReportScreen() {
@@ -244,7 +262,7 @@ function DownloadReportScreen() {
         authorizing a private file after the host resolved its bytes. It cannot confirm that a
         shopper received the complete response.
       </p>
-      <form method="get" action="/admin/download-report">
+      <form method="get" action={adminPath("/download-report")}>
         <label htmlFor="download-report-start-date">From date</label>
         <input
           id="download-report-start-date"
@@ -334,7 +352,11 @@ function DownloadReportScreen() {
               {
                 id: "product",
                 label: "Product",
-                render: (row) => row.productTitle ?? row.productId,
+                render: (row) => (
+                  <a href={productSalesReportHref(report, row.productId)}>
+                    {row.productTitle ?? row.productId}
+                  </a>
+                ),
               },
               {
                 id: "authorizedAt",
@@ -344,7 +366,11 @@ function DownloadReportScreen() {
               { id: "fileName", label: "File", render: (row) => row.fileName },
               { id: "productId", label: "Product ID", render: (row) => row.productId },
               { id: "variantId", label: "Variant ID", render: (row) => row.variantId },
-              { id: "orderId", label: "Order ID", render: (row) => row.orderId },
+              {
+                id: "orderId",
+                label: "Order ID",
+                render: (row) => <a href={orderDetailHref(report, row.orderId)}>{row.orderId}</a>,
+              },
               {
                 id: "downloadNumber",
                 label: "Download number",

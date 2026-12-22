@@ -156,13 +156,16 @@ time-zone metadata. Exports are limited to 5,000 recorded events per request. La
 narrowed and do not use an asynchronous emailed export. Staff can search by a case-insensitive
 product-title substring. This reads current titles for products referenced by the selected store's
 events and requires product collection read access. Renamed products use their current title, and
-deleted products do not match. The report has no historical backfill, customer, order-number, or IP
-filters, combined filter conditions, downloadable-file links, or linked product and order details.
-Reports can sort by date or current product title in either direction. Product-title
-ordering uses normalized application string comparison, so database locale collation can differ.
-The report includes a daily download-authorization chart and its date-total table. Quiet dates show
-zero in the chart. The chart displays up to 366 dates at once. Longer report ranges retain the date
-table and show a message to narrow the range before charting.
+deleted products do not match. Product IDs link to the product sales report with an exact ID filter,
+so products with duplicate titles remain distinct. Order IDs link to the existing order details
+route. Both links preserve the selected report dates and use the CMS admin base path. Private file
+names remain plain text because access to file bytes requires the existing order grant. The report
+has no historical backfill, customer, order-number, or IP filters, combined filter conditions, or
+asynchronous emailed export. Reports can sort by date or current product title in either direction.
+Product-title ordering uses normalized application string comparison, so database locale collation
+can differ. The report includes a daily download-authorization chart and its date-total table. Quiet
+dates show zero in the chart. The chart displays up to 366 dates at once. Longer report ranges retain
+the date table and show a message to narrow the range before charting.
 
 To configure the shared mail adapter for guest recovery and customer order notes, pass it during
 CMS initialization from a server-only module:
