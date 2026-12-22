@@ -87,6 +87,7 @@ const downloadReportInputSchema = z
   .strictObject({
     startDate: z.iso.date(),
     endDate: z.iso.date(),
+    orderId: idSchema.optional(),
     productSearch: z.string().trim().min(1).max(100).optional(),
     sortBy: z.enum(["date", "productTitle"]).optional(),
     direction: z.enum(["asc", "desc"]).optional(),
@@ -104,6 +105,7 @@ const downloadReportCsvInputSchema = z
   .strictObject({
     startDate: z.iso.date(),
     endDate: z.iso.date(),
+    orderId: idSchema.optional(),
     productSearch: z.string().trim().min(1).max(100).optional(),
     sortBy: z.enum(["date", "productTitle"]).optional(),
     direction: z.enum(["asc", "desc"]).optional(),
@@ -732,6 +734,7 @@ async function readStoreDownloadReportEvents(
   storeId: string,
   startDate: string,
   endDate: string,
+  orderId: string | undefined,
   productSearch: string | undefined,
   sortBy: "date" | "productTitle",
   session: CmsOpContext["session"],
@@ -769,6 +772,9 @@ async function readStoreDownloadReportEvents(
           { field: "storeId", op: "eq", value: storeId, scalar: true },
           { field: "authorizedAt", op: "gte", value: range.startInclusive, scalar: true },
           { field: "authorizedAt", op: "lt", value: range.endExclusive, scalar: true },
+          ...(orderId
+            ? [{ field: "orderId", op: "eq" as const, value: orderId, scalar: true }]
+            : []),
         ],
         sort: { field: "authorizedAt", dir: "desc" },
         limit: 100,
@@ -1708,14 +1714,23 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
             input: downloadReportInputSchema,
             async run(input, context) {
               const staff = requireStaffDownloadReportAccess(context);
-              const { startDate, endDate, productSearch, sortBy, direction, cursor, limit } =
-                downloadReportInputSchema.parse(input);
+              const {
+                startDate,
+                endDate,
+                orderId,
+                productSearch,
+                sortBy,
+                direction,
+                cursor,
+                limit,
+              } = downloadReportInputSchema.parse(input);
               const resolvedSortBy = sortBy ?? "date";
               const resolvedDirection = direction ?? "desc";
               const { events, timeZone } = await readStoreDownloadReportEvents(
                 storeId,
                 startDate,
                 endDate,
+                orderId,
                 productSearch,
                 resolvedSortBy,
                 staff.session,
@@ -1725,6 +1740,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 startDate,
                 endDate,
                 timeZone,
+                orderId,
                 productSearch,
                 sortBy: resolvedSortBy,
                 direction: resolvedDirection,
@@ -1742,7 +1758,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
             input: downloadReportCsvInputSchema,
             async run(input, context) {
               const staff = requireStaffDownloadReportAccess(context);
-              const { startDate, endDate, productSearch, sortBy, direction } =
+              const { startDate, endDate, orderId, productSearch, sortBy, direction } =
                 downloadReportCsvInputSchema.parse(input);
               const resolvedSortBy = sortBy ?? "date";
               const resolvedDirection = direction ?? "desc";
@@ -1750,6 +1766,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 storeId,
                 startDate,
                 endDate,
+                orderId,
                 productSearch,
                 resolvedSortBy,
                 staff.session,
@@ -1759,6 +1776,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 startDate,
                 endDate,
                 timeZone,
+                orderId,
                 productSearch,
                 sortBy: resolvedSortBy,
                 direction: resolvedDirection,

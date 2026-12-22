@@ -14,6 +14,7 @@ import "../admin-commerce.css";
 const searchSchema = z.object({
   startDate: z.iso.date().optional(),
   endDate: z.iso.date().optional(),
+  orderId: z.string().trim().min(1).max(256).optional(),
   productSearch: z.string().trim().min(1).max(100).optional(),
   sortBy: z.enum(["date", "productTitle"]).optional(),
   direction: z.enum(["asc", "desc"]).optional(),
@@ -35,6 +36,7 @@ const downloadReportItemSchema = z.object({
 const downloadReportSchema = z.object({
   startDate: z.iso.date(),
   endDate: z.iso.date(),
+  orderId: z.string().min(1).max(256).optional(),
   productSearch: z.string().optional(),
   sortBy: z.enum(["date", "productTitle"]),
   direction: z.enum(["asc", "desc"]),
@@ -53,6 +55,7 @@ const downloadReportCsvExportSchema = z.discriminatedUnion("status", [
     fileName: z.string().min(1),
     rowCount: z.int().nonnegative(),
     timeZone: z.string().min(1),
+    orderId: z.string().min(1).max(256).optional(),
     sortBy: z.enum(["date", "productTitle"]),
     direction: z.enum(["asc", "desc"]),
   }),
@@ -60,6 +63,7 @@ const downloadReportCsvExportSchema = z.discriminatedUnion("status", [
     status: z.literal("limit_exceeded"),
     rowCount: z.int().positive(),
     rowLimit: z.int().positive(),
+    orderId: z.string().min(1).max(256).optional(),
     sortBy: z.enum(["date", "productTitle"]),
     direction: z.enum(["asc", "desc"]),
   }),
@@ -78,6 +82,7 @@ async function loadDownloadReport(
   request: Request,
   startDate?: string,
   endDate?: string,
+  orderId?: string,
   productSearch?: string,
   sortBy?: "date" | "productTitle",
   direction?: "asc" | "desc",
@@ -93,6 +98,7 @@ async function loadDownloadReport(
     const response = await cmsCheckoutRequest(request, "tancommerceGetDownloadReport", {
       startDate,
       endDate,
+      ...(orderId ? { orderId } : null),
       ...(productSearch ? { productSearch } : null),
       ...(sortBy ? { sortBy } : null),
       ...(direction ? { direction } : null),
@@ -119,6 +125,7 @@ const load = createServerFn({ method: "GET" })
       getRequest(),
       data.startDate,
       data.endDate,
+      data.orderId,
       data.productSearch,
       data.sortBy,
       data.direction,
@@ -145,12 +152,16 @@ function formatAuthorizedAt(value: string, timeZone: string) {
 function pageHref(
   startDate: string,
   endDate: string,
+  orderId?: string,
   productSearch?: string,
   sortBy?: "date" | "productTitle",
   direction?: "asc" | "desc",
   cursor?: string,
 ) {
   const params = new URLSearchParams({ startDate, endDate });
+  if (orderId) {
+    params.set("orderId", orderId);
+  }
   if (productSearch) {
     params.set("productSearch", productSearch);
   }
@@ -216,6 +227,7 @@ function DownloadReportScreen() {
         JSON.stringify({
           startDate: report.startDate,
           endDate: report.endDate,
+          ...(report.orderId ? { orderId: report.orderId } : null),
           ...(report.productSearch ? { productSearch: report.productSearch } : null),
           sortBy: report.sortBy,
           direction: report.direction,
@@ -287,6 +299,15 @@ function DownloadReportScreen() {
           maxLength={100}
           defaultValue={search.productSearch}
         />
+        <label htmlFor="download-report-order-id">Order ID</label>
+        <input
+          id="download-report-order-id"
+          type="search"
+          name="orderId"
+          maxLength={256}
+          defaultValue={search.orderId}
+        />
+        <p>When both filters are set, an event must match both.</p>
         <label htmlFor="download-report-sort-by">Sort by</label>
         <select id="download-report-sort-by" name="sortBy" defaultValue={search.sortBy ?? "date"}>
           <option value="date">Date</option>
@@ -313,6 +334,26 @@ function DownloadReportScreen() {
             {report.downloadAuthorizations} recorded download authorizations from {report.startDate}{" "}
             to {report.endDate} ({report.timeZone}). Repeated authorizations count separately.
           </p>
+          {report.orderId || report.productSearch ? (
+            <p role="status">
+              Active filters
+              {report.orderId ? ` · Order ID ${report.orderId}` : ""}
+              {report.productSearch ? ` · Product title ${report.productSearch}` : ""}. Filters use
+              AND matching.{" "}
+              <a
+                href={pageHref(
+                  report.startDate,
+                  report.endDate,
+                  undefined,
+                  undefined,
+                  report.sortBy,
+                  report.direction,
+                )}
+              >
+                Clear filters
+              </a>
+            </p>
+          ) : null}
           <button
             type="button"
             disabled={csvExportBusy}
@@ -387,6 +428,7 @@ function DownloadReportScreen() {
                 href={pageHref(
                   report.startDate,
                   report.endDate,
+                  report.orderId,
                   report.productSearch,
                   report.sortBy,
                   report.direction,
@@ -401,6 +443,7 @@ function DownloadReportScreen() {
                 href={pageHref(
                   report.startDate,
                   report.endDate,
+                  report.orderId,
                   report.productSearch,
                   report.sortBy,
                   report.direction,

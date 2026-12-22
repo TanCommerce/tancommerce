@@ -30,12 +30,16 @@ it("shows date totals and private download authorization rows in the CMS admin s
   vi.spyOn(Route, "useSearch").mockReturnValue({
     startDate: "2026-03-07",
     endDate: "2026-03-09",
+    orderId: "checkout-order-1",
+    productSearch: "manual",
   });
   vi.spyOn(Route, "useLoaderData").mockReturnValue({
     reportUnavailable: false,
     report: {
       startDate: "2026-03-07",
       endDate: "2026-03-09",
+      orderId: "checkout-order-1",
+      productSearch: "manual",
       timeZone: "America/New_York",
       dateBasis: "download_authorization",
       downloadAuthorizations: 2,
@@ -72,6 +76,9 @@ it("shows date totals and private download authorization rows in the CMS admin s
   );
 
   expect(screen.getByRole("heading", { name: "Downloads report" })).toBeTruthy();
+  expect(screen.getByLabelText("Order ID").getAttribute("value")).toBe("checkout-order-1");
+  expect(screen.getByLabelText("Product title").getAttribute("value")).toBe("manual");
+  expect(screen.getByText(/Filters use AND matching/)).toBeTruthy();
   expect(
     screen.getByRole("table", { name: "Private download authorizations by store-local date" }),
   ).toBeTruthy();
@@ -109,7 +116,20 @@ it("shows date totals and private download authorization rows in the CMS admin s
   expect(orderDetailsUrl.searchParams.get("reportStartDate")).toBe("2026-03-07");
   expect(orderDetailsUrl.searchParams.get("reportEndDate")).toBe("2026-03-09");
   expect(screen.queryByRole("link", { name: "Guide.pdf" })).toBeNull();
-  expect(screen.getByRole("link", { name: "Next page" })).toBeTruthy();
+  const nextPageUrl = new URL(
+    screen.getByRole("link", { name: "Next page" }).getAttribute("href") ?? "",
+    "https://store.test",
+  );
+  expect(nextPageUrl.searchParams.get("orderId")).toBe("checkout-order-1");
+  expect(nextPageUrl.searchParams.get("productSearch")).toBe("manual");
+  const clearFiltersUrl = new URL(
+    screen.getByRole("link", { name: "Clear filters" }).getAttribute("href") ?? "",
+    "https://store.test",
+  );
+  expect(clearFiltersUrl.searchParams.get("startDate")).toBe("2026-03-07");
+  expect(clearFiltersUrl.searchParams.get("endDate")).toBe("2026-03-09");
+  expect(clearFiltersUrl.searchParams.has("orderId")).toBe(false);
+  expect(clearFiltersUrl.searchParams.has("productSearch")).toBe(false);
   expect(
     screen.getByText(/cannot confirm that a shopper received the complete response/),
   ).toBeTruthy();
@@ -174,6 +194,7 @@ it("exports the full date range and explains the synchronous CSV row cap", async
   vi.spyOn(Route, "useSearch").mockReturnValue({
     startDate: "2026-03-08",
     endDate: "2026-03-08",
+    orderId: "checkout-order-1",
     productSearch: "manual",
     sortBy: "productTitle",
     direction: "asc",
@@ -184,6 +205,7 @@ it("exports the full date range and explains the synchronous CSV row cap", async
     report: {
       startDate: "2026-03-08",
       endDate: "2026-03-08",
+      orderId: "checkout-order-1",
       productSearch: "manual",
       sortBy: "productTitle",
       direction: "asc",
@@ -202,6 +224,7 @@ it("exports the full date range and explains the synchronous CSV row cap", async
           status: "limit_exceeded",
           rowCount: 5001,
           rowLimit: 5000,
+          orderId: "checkout-order-1",
           sortBy: "productTitle",
           direction: "asc",
         },
@@ -236,6 +259,7 @@ it("exports the full date range and explains the synchronous CSV row cap", async
   expect(JSON.parse(requestUrl.searchParams.get("input") ?? "{}") as unknown).toEqual({
     startDate: "2026-03-08",
     endDate: "2026-03-08",
+    orderId: "checkout-order-1",
     productSearch: "manual",
     sortBy: "productTitle",
     direction: "asc",
