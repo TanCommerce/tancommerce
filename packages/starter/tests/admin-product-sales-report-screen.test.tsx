@@ -248,6 +248,7 @@ it("warns on incomplete comparison data and preserves comparison state in report
       startDate: "2026-12-01",
       endDate: "2026-12-22",
       timeZone: "UTC",
+      weekStartsOn: 1,
       dateBasis: "order_placement",
       refundAttribution: "original_order_placement",
       groupBy: "variant",
@@ -257,6 +258,9 @@ it("warns on incomplete comparison data and preserves comparison state in report
       complete: true,
       totalItems: 1,
       totalsByCurrency: [{ currency: "USD", itemsSold: 4, netSales: 6000, orders: 2 }],
+      dailyTotalsByCurrency: [
+        { date: "2026-12-22", currency: "USD", itemsSold: 4, netSales: 6000, orders: 2 },
+      ],
       items: [
         {
           variantId: "mug-blue",
@@ -284,6 +288,7 @@ it("warns on incomplete comparison data and preserves comparison state in report
         startDate: "2026-11-01",
         endDate: "2026-11-22",
         timeZone: "UTC",
+        weekStartsOn: 1,
         dateBasis: "order_placement",
         refundAttribution: "original_order_placement",
         groupBy: "variant",
@@ -293,6 +298,9 @@ it("warns on incomplete comparison data and preserves comparison state in report
         complete: false,
         totalItems: 0,
         totalsByCurrency: [{ currency: "USD", itemsSold: 2, netSales: 4000, orders: 1 }],
+        dailyTotalsByCurrency: [
+          { date: "2026-11-22", currency: "USD", itemsSold: 2, netSales: 4000, orders: 1 },
+        ],
         items: [],
         nextCursor: null,
       },
@@ -322,6 +330,10 @@ it("warns on incomplete comparison data and preserves comparison state in report
 
   expect(screen.getByLabelText<HTMLSelectElement>("Compare with").value).toBe("previous_period");
   expect(screen.getByRole("heading", { name: "Period comparison" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Product sales trends" })).toBeTruthy();
+  const chartSeries = screen.getByRole("list", { name: "Chart series" });
+  expect(within(chartSeries).getByText("Current period")).toBeTruthy();
+  expect(within(chartSeries).getByText("Comparison period")).toBeTruthy();
   expect(screen.getByText(/2026-11-01 through 2026-11-22/)).toBeTruthy();
   expect(screen.getByText(/Comparison totals may be incomplete/)).toBeTruthy();
   expect(screen.getByText(/Percentage changes are hidden/)).toBeTruthy();

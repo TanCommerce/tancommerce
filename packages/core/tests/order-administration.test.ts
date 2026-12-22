@@ -2506,10 +2506,14 @@ it("reports host-authorized product sales with store date filtering and catalog 
     startDate: today,
     endDate: today,
     timeZone: "UTC",
+    weekStartsOn: 1,
     dateBasis: "order_placement",
     refundAttribution: "original_order_placement",
     complete: true,
     totalsByCurrency: [{ currency: "USD", itemsSold: 2, netSales: 4500, orders: 1 }],
+    dailyTotalsByCurrency: [
+      { date: today, currency: "USD", itemsSold: 2, netSales: 4500, orders: 1 },
+    ],
     items: [
       {
         variantId: "mug-blue",
@@ -2522,6 +2526,19 @@ it("reports host-authorized product sales with store date filtering and catalog 
       },
     ],
   });
+  const hourlyTotalsBySlot = (
+    result as {
+      hourlyTotalsBySlot: Array<{
+        totalsByCurrency: Array<{ currency: string; itemsSold: number; netSales: number }>;
+      }>;
+    }
+  ).hourlyTotalsBySlot;
+  expect(hourlyTotalsBySlot).toHaveLength(24);
+  expect(
+    hourlyTotalsBySlot
+      .flatMap((slot) => slot.totalsByCurrency)
+      .filter(({ currency }) => currency === "USD"),
+  ).toEqual([{ currency: "USD", itemsSold: 2, netSales: 4500, orders: 1 }]);
   expect(authorize).toHaveBeenCalledTimes(2);
   expect(JSON.stringify(result)).not.toContain("product-sales-order");
   expect(JSON.stringify(result)).not.toContain("example.test");
@@ -2682,6 +2699,9 @@ it("filters product and variant sales by all or any directly assigned categories
     totalItems: 1,
     items: [{ productId: "category-filter-product-both", itemsSold: 1, netSales: 1000 }],
     comparisonItems: [{ productId: "category-filter-product-both", itemsSold: 1, netSales: 1000 }],
+    dailyTotalsByCurrency: [
+      { date: today, currency: "USD", itemsSold: 1, netSales: 1000, orders: 1 },
+    ],
   });
 
   const anyCategory = await operation.run(
@@ -2694,6 +2714,9 @@ it("filters product and variant sales by all or any directly assigned categories
     },
     staffContext(),
   );
+  expect(anyCategory.dailyTotalsByCurrency).toEqual([
+    { date: today, currency: "USD", itemsSold: 3, netSales: 3000, orders: 3 },
+  ]);
   expect(anyCategory.totalItems).toBe(3);
   expect(
     anyCategory.items

@@ -8,6 +8,8 @@ type DailyTotal = {
 
 export type CategorySalesChartMetric = "itemsSold" | "netSales" | "orders";
 export type CategorySalesChartInterval = "hour" | "day" | "week" | "month" | "quarter" | "year";
+export type SalesReportChartMetric = CategorySalesChartMetric;
+export type SalesReportChartInterval = CategorySalesChartInterval;
 
 type HourlySlot = {
   hour: string;
@@ -18,6 +20,15 @@ type HourlySlot = {
     netSales: number;
     orders: number;
   }>;
+};
+
+export type SalesReportChartData = {
+  startDate: string;
+  endDate: string;
+  timeZone: string;
+  weekStartsOn?: number;
+  dailyTotalsByCurrency?: ReadonlyArray<DailyTotal>;
+  hourlyTotalsBySlot?: ReadonlyArray<HourlySlot>;
 };
 
 export type CategorySalesChartSeries = {
@@ -464,3 +475,7 @@ export function buildCategorySalesChartSeries(input: {
   }
   return { dates, labels, series };
 }
+
+export const getSalesReportChartIntervals = getCategorySalesChartIntervals;
+export const getSalesReportChartBucketCount = getCategorySalesChartBucketCount;
+export const buildSalesReportChartSeries = buildCategorySalesChartSeries;
