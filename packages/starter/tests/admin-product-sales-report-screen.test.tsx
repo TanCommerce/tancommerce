@@ -277,6 +277,121 @@ it("shows parent-product sales with distinct order and sold-variation counts", a
   expect(screen.queryByRole("button", { name: "Download product sales CSV" })).toBeNull();
 });
 
+it("shows selected product comparisons, currency rows, and selected products without sales", async () => {
+  const { Route } = await import("../src/routes/admin.product-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({
+    startDate: "2026-12-20",
+    endDate: "2026-12-20",
+    groupBy: "product",
+    compareIds: ["mug", "no-sales"],
+    productSearch: "Mug",
+    sortBy: "itemsSold",
+  });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    productPickerUnavailable: false,
+    productPicker: {
+      items: [{ id: "mug", name: "Mug" }],
+      selected: [
+        { id: "mug", name: "Mug" },
+        { id: "no-sales", name: "Mug With No Sales" },
+      ],
+      missingSelectedIds: [],
+      nextCursor: null,
+    },
+    report: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-20",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      refundAttribution: "original_order_placement",
+      groupBy: "product",
+      ordersIncluded: 2,
+      ordersMissingSalesSnapshot: 0,
+      ordersMissingRefundAllocation: 0,
+      complete: true,
+      totalItems: 1,
+      totalsByCurrency: [
+        { currency: "EUR", itemsSold: 1, netSales: 1000, orders: 1 },
+        { currency: "USD", itemsSold: 2, netSales: 2000, orders: 1 },
+      ],
+      items: [
+        {
+          productId: "mug",
+          productTitle: "Mug",
+          categories: [],
+          currency: "USD",
+          variationsSold: 1,
+          itemsSold: 2,
+          netSales: 2000,
+          orders: 1,
+        },
+      ],
+      comparisonItems: [
+        {
+          productId: "mug",
+          productTitle: "Mug",
+          categories: [],
+          currency: "EUR",
+          variationsSold: 1,
+          itemsSold: 1,
+          netSales: 1000,
+          orders: 1,
+        },
+        {
+          productId: "mug",
+          productTitle: "Mug",
+          categories: [],
+          currency: "USD",
+          variationsSold: 1,
+          itemsSold: 2,
+          netSales: 2000,
+          orders: 1,
+        },
+      ],
+      nextCursor: null,
+    },
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Product sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  expect(screen.getByRole("heading", { name: "Compare products" })).toBeTruthy();
+  expect(screen.getByRole("table", { name: "Selected product sales by currency" })).toBeTruthy();
+  expect(screen.getByText("Mug With No Sales")).toBeTruthy();
+  expect(screen.getByText("EUR")).toBeTruthy();
+  expect(screen.getAllByText("USD")).toHaveLength(2);
+  expect(screen.getByRole("button", { name: "Apply product comparison" })).toBeTruthy();
+  const mugCheckbox = screen.getByRole<HTMLInputElement>("checkbox", { name: "Mug" });
+  expect(mugCheckbox.checked).toBe(true);
+  const comparisonSearch = screen.getByRole<HTMLInputElement>("searchbox", {
+    name: "Product name",
+  });
+  expect(comparisonSearch.value).toBe("Mug");
+});
+
 it("exports the active report filters and explains the CSV row cap", async () => {
   const { Route } = await import("../src/routes/admin.product-sales-report.tsx");
   const session = normalizeSession({
