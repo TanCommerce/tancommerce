@@ -10,12 +10,14 @@ import {
   readAuthorizedStoreOrderCustomerReport,
   readAuthorizedStoreOrderForReport,
   readAuthorizedStoreOrderProductSalesForReport,
+  readAuthorizedStoreOrderRefundActivity,
   readAuthorizedStoreOrderTaxForReport,
   storeOrderSummary,
 } from "./order-administration.ts";
 import { buildOrderTaxReport } from "./tax-report.ts";
 import { buildCouponSalesReport } from "./coupon-sales-report.ts";
 import { buildCustomerOrdersReport } from "./customer-orders-report.ts";
+import { createRefundActivityReportAccumulator } from "./refund-report.ts";
 import { buildDownloadReport, buildDownloadReportCsvExport } from "./download-report.ts";
 import {
   buildProductSalesDailyTotals,
@@ -42,6 +44,7 @@ import {
   listAuthorizedStoreCustomerOrderNotes,
   listAuthorizedStoreOrderNotes,
 } from "./order-notes.ts";
+import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
 
 const idSchema = z
   .string()
@@ -1892,5 +1895,139 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           }),
         ]
       : []),
+    defineOp({
+      name: "tancommerceGetRefundActivityReport",
+      method: "GET",
+      access: "public",
+      description:
+        "Summarize recorded single-store refund ledger entries by their store-local creation date for authorized staff.",
+      input: orderReportInputSchema,
+      async run(input, context) {
+        const staff = requireStaffOrderAccess(context);
+        const { startDate, endDate } = orderReportInputSchema.parse(input);
+        const timeZone = await loadStoreTimeZone();
+        if (!storeCalendarDateRange({ startDate, endDate, timeZone })) {
+          throw new CmsError("The refund activity report date range is invalid.", "BAD_REQUEST");
+        }
+
+        let cursor: string | undefined;
+        const seenCursors = new Set<string>();
+        const seenOrderIds = new Set<string>();
+        const refundReport = createRefundActivityReportAccumulator({
+          startDate,
+          endDate,
+          timeZone,
+        });
+        let ordersScanned = 0;
+        let marketplaceOrdersExcluded = 0;
+
+        while (true) {
+          let page: { orderIds: Array<string>; nextCursor: string | null };
+          try {
+            page = z
+              .strictObject({
+                orderIds: z.array(idSchema).max(50),
+                nextCursor: z.string().min(1).max(1024).nullable(),
+              })
+              .parse(
+                await config.listAuthorizedOrders({
+                  ...staff,
+                  cursor,
+                  limit: 50,
+                }),
+              );
+          } catch {
+            throw new CmsError("Authorized refund report discovery is unavailable.", "INTERNAL");
+          }
+          if (
+            new Set(page.orderIds).size !== page.orderIds.length ||
+            (page.nextCursor !== null &&
+              (page.orderIds.length === 0 ||
+                page.nextCursor === cursor ||
+                seenCursors.has(page.nextCursor)))
+          ) {
+            throw new CmsError("Authorized refund report discovery is unavailable.", "INTERNAL");
+          }
+
+          for (const orderId of page.orderIds) {
+            if (seenOrderIds.has(orderId)) {
+              throw new CmsError("Authorized refund report discovery is unavailable.", "INTERNAL");
+            }
+            seenOrderIds.add(orderId);
+            let result: Awaited<ReturnType<typeof readAuthorizedStoreOrderRefundActivity>>;
+            try {
+              result = await readAuthorizedStoreOrderRefundActivity({
+                orderId,
+                authorize: ({ transaction, orderId: authorizedOrderId }) =>
+                  config.authorize({ ...staff, transaction, orderId: authorizedOrderId }),
+              });
+            } catch (error) {
+              if (error instanceof CmsError && error.code === "NOT_FOUND") {
+                continue;
+              }
+              throw error;
+            }
+            ordersScanned += 1;
+            if (!Number.isSafeInteger(ordersScanned)) {
+              throw new CmsError("Refund report totals exceed supported bounds.", "CONFLICT");
+            }
+            if (result.isMarketplace) {
+              marketplaceOrdersExcluded += 1;
+              if (!Number.isSafeInteger(marketplaceOrdersExcluded)) {
+                throw new CmsError("Refund report totals exceed supported bounds.", "CONFLICT");
+              }
+              continue;
+            }
+
+            const emptyLedger =
+              result.refundLedger === undefined ||
+              result.refundLedger === null ||
+              z.strictObject({}).safeParse(result.refundLedger).success;
+            const parsedLedger = orderRefundLedgerSchema.safeParse(
+              emptyLedger ? { orderId, entries: [] } : result.refundLedger,
+            );
+            if (!parsedLedger.success || parsedLedger.data.orderId !== orderId) {
+              throw new CmsError("The stored refund ledger is inconsistent.", "CONFLICT");
+            }
+            let recordedAmount = 0n;
+            for (const entry of parsedLedger.data.entries) {
+              if (entry.currency !== result.summary.currency) {
+                throw new CmsError("The stored refund currency is inconsistent.", "CONFLICT");
+              }
+              if (entry.status === "recorded") {
+                recordedAmount += BigInt(entry.amount);
+              }
+              refundReport.addRefund({
+                orderId,
+                requestId: entry.requestId,
+                createdAt: entry.createdAt,
+                status: entry.status,
+                amount: entry.amount,
+                currency: entry.currency,
+              });
+            }
+            if (
+              recordedAmount !== BigInt(result.summary.refundedAmount) ||
+              recordedAmount > BigInt(Number.MAX_SAFE_INTEGER)
+            ) {
+              throw new CmsError("The stored refund total is inconsistent.", "CONFLICT");
+            }
+          }
+
+          if (page.nextCursor === null) {
+            break;
+          }
+          seenCursors.add(page.nextCursor);
+          cursor = page.nextCursor;
+        }
+
+        return {
+          scope: "single_store_refund_ledger" as const,
+          ordersScanned,
+          marketplaceOrdersExcluded,
+          ...refundReport.finish(),
+        };
+      },
+    }),
   ] as const;
 }
