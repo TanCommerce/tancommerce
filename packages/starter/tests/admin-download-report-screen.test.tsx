@@ -94,12 +94,12 @@ it("shows date totals and private download authorization rows in the CMS admin s
     screen.getByRole("table", { name: "Private download authorizations by store-local date" }),
   ).toBeTruthy();
   const chartImage = screen.getByRole("img", {
-    name: "Daily download authorizations from 2026-03-07 through 2026-03-09 in America/New_York",
+    name: "Download authorizations by day from 2026-03-07 through 2026-03-09 in America/New_York",
   });
   expect(chartImage.querySelectorAll("rect")).toHaveLength(3);
   fireEvent.click(screen.getByText("View chart data"));
   const chartDataTable = screen.getByRole("table", {
-    name: "Download authorizations by store-local date",
+    name: "Download authorizations by store-local day",
   });
   expect(within(chartDataTable).getByRole("row", { name: "2026-03-07 0" })).toBeTruthy();
   expect(within(chartDataTable).getByRole("row", { name: "2026-03-08 2" })).toBeTruthy();
@@ -149,6 +149,36 @@ it("shows date totals and private download authorization rows in the CMS admin s
   expect(clearFiltersUrl.searchParams.has("filterMatch")).toBe(false);
   expect(
     screen.getByText(/cannot confirm that a shopper received the complete response/),
+  ).toBeTruthy();
+});
+
+it("lets staff change chart intervals for eligible report ranges", async () => {
+  const { DownloadReportChart } = await import("../src/download-report-chart-view.tsx");
+  render(
+    createElement(DownloadReportChart, {
+      startDate: "2026-03-02",
+      endDate: "2026-03-22",
+      timeZone: "America/New_York",
+      byDate: [
+        { date: "2026-03-02", downloadAuthorizations: 2 },
+        { date: "2026-03-20", downloadAuthorizations: 3 },
+      ],
+    }),
+  );
+
+  const selector = screen.getByRole<HTMLSelectElement>("combobox", { name: "Chart interval" });
+  expect([...selector.options].map((option) => option.value)).toEqual(["day", "week"]);
+  fireEvent.change(selector, { target: { value: "week" } });
+  expect(
+    screen
+      .getByRole("img", {
+        name: "Download authorizations by week from 2026-03-02 through 2026-03-22 in America/New_York",
+      })
+      .querySelectorAll("rect"),
+  ).toHaveLength(3);
+  fireEvent.click(screen.getByText("View chart data"));
+  expect(
+    screen.getByRole("table", { name: "Download authorizations by store-local week" }),
   ).toBeTruthy();
 });
 

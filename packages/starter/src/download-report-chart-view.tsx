@@ -1,8 +1,13 @@
+import { useState } from "react";
 import {
+  availableDownloadReportChartIntervals,
   buildDownloadReportChartSeries,
   DOWNLOAD_REPORT_CHART_MAX_DAYS,
 } from "./download-report-chart.ts";
-import type { DownloadReportChartSeries } from "./download-report-chart.ts";
+import type {
+  DownloadReportChartInterval,
+  DownloadReportChartSeries,
+} from "./download-report-chart.ts";
 import type { DownloadReportDailyTotal } from "./download-report-chart.ts";
 
 export function DownloadReportChart({
@@ -10,19 +15,41 @@ export function DownloadReportChart({
   endDate,
   timeZone,
   byDate,
+  interval,
 }: {
   startDate: string;
   endDate: string;
   timeZone: string;
   byDate: ReadonlyArray<DownloadReportDailyTotal>;
+  interval?: DownloadReportChartInterval;
 }) {
-  let chart: DownloadReportChartSeries;
+  const [selectedInterval, setSelectedInterval] = useState<DownloadReportChartInterval>(
+    interval ?? "day",
+  );
+  let availableIntervals: Array<DownloadReportChartInterval>;
   try {
-    chart = buildDownloadReportChartSeries({ startDate, endDate, byDate });
+    availableIntervals = availableDownloadReportChartIntervals({ startDate, endDate });
   } catch {
     return (
       <section aria-labelledby="download-report-chart-heading">
-        <h2 id="download-report-chart-heading">Daily download authorizations</h2>
+        <h2 id="download-report-chart-heading">Download authorizations</h2>
+        <p role="alert">Download report chart data is unavailable.</p>
+      </section>
+    );
+  }
+  const activeInterval = availableIntervals.includes(selectedInterval) ? selectedInterval : "day";
+  let chart: DownloadReportChartSeries;
+  try {
+    chart = buildDownloadReportChartSeries({
+      startDate,
+      endDate,
+      byDate,
+      interval: activeInterval,
+    });
+  } catch {
+    return (
+      <section aria-labelledby="download-report-chart-heading">
+        <h2 id="download-report-chart-heading">Download authorizations</h2>
         <p role="alert">Download report chart data is unavailable.</p>
       </section>
     );
@@ -30,10 +57,34 @@ export function DownloadReportChart({
 
   return (
     <section aria-labelledby="download-report-chart-heading">
-      <h2 id="download-report-chart-heading">Daily download authorizations</h2>
+      <h2 id="download-report-chart-heading">Download authorizations</h2>
       <p>
         Repeated file authorizations count separately. Dates use the store time zone {timeZone}.
       </p>
+      {availableIntervals.length > 1 ? (
+        <label>
+          Chart interval
+          <select
+            aria-label="Chart interval"
+            value={activeInterval}
+            onChange={(event) => {
+              const nextInterval = availableIntervals.find(
+                (value) => value === event.currentTarget.value,
+              );
+              if (nextInterval) {
+                setSelectedInterval(nextInterval);
+              }
+            }}
+          >
+            {availableIntervals.map((value) => (
+              <option key={value} value={value}>
+                {value[0]?.toUpperCase()}
+                {value.slice(1)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       {chart.status === "limit_exceeded" ? (
         <p role="status">
           The chart supports up to {DOWNLOAD_REPORT_CHART_MAX_DAYS} daily dates. Narrow the date
@@ -42,9 +93,9 @@ export function DownloadReportChart({
       ) : (
         <>
           <figure className="cms-commerce-chart">
-            <figcaption>Download authorizations by date</figcaption>
+            <figcaption>Download authorizations by {activeInterval}</figcaption>
             <svg
-              aria-label={`Daily download authorizations from ${startDate} through ${endDate} in ${timeZone}`}
+              aria-label={`Download authorizations by ${activeInterval} from ${startDate} through ${endDate} in ${timeZone}`}
               className="cms-commerce-chart-svg"
               role="img"
               viewBox="0 0 800 220"
@@ -94,10 +145,10 @@ export function DownloadReportChart({
             <summary>View chart data</summary>
             <div className="cms-commerce-chart-data">
               <table>
-                <caption>Download authorizations by store-local date</caption>
+                <caption>Download authorizations by store-local {activeInterval}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Date</th>
+                    <th scope="col">{activeInterval === "day" ? "Date" : "Period starting"}</th>
                     <th scope="col">Download authorizations</th>
                   </tr>
                 </thead>
