@@ -55,6 +55,9 @@ it("shows product sales rows, completeness, and sorting in the CMS admin shell",
           productId: "widget",
           productTitle: "Widget",
           sku: "WIDGET-BLUE",
+          stockState: "tracked",
+          stockQuantity: 4,
+          stockStatus: "in_stock",
           categories: [
             { categoryId: "category/drinkware?season=holiday", categoryName: "Drinkware" },
             { categoryId: "category-drinkware-2", categoryName: "Drinkware" },
@@ -62,6 +65,20 @@ it("shows product sales rows, completeness, and sorting in the CMS admin shell",
           currency: "USD",
           itemsSold: 2,
           netSales: 4500,
+          orders: 1,
+        },
+        {
+          variantId: "untracked-red",
+          productId: "untracked-product",
+          productTitle: "Untracked product",
+          sku: null,
+          stockState: "untracked",
+          stockQuantity: null,
+          stockStatus: "on_backorder",
+          categories: [],
+          currency: "USD",
+          itemsSold: 1,
+          netSales: 900,
           orders: 1,
         },
       ],
@@ -89,6 +106,10 @@ it("shows product sales rows, completeness, and sorting in the CMS admin shell",
   expect(screen.getByRole("heading", { name: "Product sales report" })).toBeTruthy();
   expect(screen.getByRole("table", { name: "Product variant sales by currency" })).toBeTruthy();
   expect(screen.getByText("WIDGET-BLUE")).toBeTruthy();
+  expect(screen.getByText("In stock")).toBeTruthy();
+  expect(screen.getByText("On backorder")).toBeTruthy();
+  expect(screen.getByText("4")).toBeTruthy();
+  expect(screen.getByText("Not tracked")).toBeTruthy();
   const categoryLinks = screen.getAllByRole("link", { name: "Drinkware" });
   expect(categoryLinks).toHaveLength(2);
   for (const categoryLink of categoryLinks) {
