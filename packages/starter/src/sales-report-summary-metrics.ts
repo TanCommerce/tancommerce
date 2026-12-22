@@ -5,19 +5,19 @@ type CurrencyTotal = {
   orders: number;
 };
 
-type CategorySalesMetricChange =
+export type SalesReportMetricChange =
   | { status: "not_compared" }
   | { status: "incomplete" }
   | { status: "new" }
   | { status: "calculated"; ratio: number };
 
-export type CategorySalesSummaryMetric = {
+export type SalesReportSummaryMetric = {
   id: string;
   label: string;
   currency?: string;
   current: number;
   comparison: number | null;
-  change: CategorySalesMetricChange;
+  change: SalesReportMetricChange;
 };
 
 function sum(totals: ReadonlyArray<CurrencyTotal>, field: "itemsSold" | "orders") {
@@ -28,7 +28,7 @@ function getChange(
   current: number,
   comparison: number,
   comparable: boolean,
-): CategorySalesMetricChange {
+): SalesReportMetricChange {
   if (!comparable) {
     return { status: "incomplete" } as const;
   }
@@ -38,12 +38,12 @@ function getChange(
   return { status: "calculated", ratio: (current - comparison) / comparison };
 }
 
-export function buildCategorySalesSummaryMetrics(
+export function buildSalesReportSummaryMetrics(
   currentTotals: ReadonlyArray<CurrencyTotal>,
   comparisonTotals?: ReadonlyArray<CurrencyTotal>,
   comparisonComplete = false,
-): Array<CategorySalesSummaryMetric> {
-  const metrics: Array<CategorySalesSummaryMetric> = [];
+): Array<SalesReportSummaryMetric> {
+  const metrics: Array<SalesReportSummaryMetric> = [];
   const addCountMetric = (id: "itemsSold" | "orders", label: string) => {
     const current = sum(currentTotals, id);
     const comparison = comparisonTotals ? sum(comparisonTotals, id) : null;
@@ -89,3 +89,6 @@ export function buildCategorySalesSummaryMetrics(
   addCountMetric("orders", "Orders");
   return metrics;
 }
+
+export type CategorySalesSummaryMetric = SalesReportSummaryMetric;
+export const buildCategorySalesSummaryMetrics = buildSalesReportSummaryMetrics;

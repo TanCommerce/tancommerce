@@ -9,10 +9,10 @@ import { z } from "zod";
 import { AdminDataTable } from "../admin-data-table.tsx";
 import { loadCategorySalesReport } from "../category-sales-report-loader.ts";
 import type { CategorySalesReport } from "../category-sales-report-loader.ts";
-import { buildCategorySalesSummaryMetrics } from "../category-sales-report-metrics.ts";
+import { buildCategorySalesSummaryMetrics } from "../sales-report-summary-metrics.ts";
 import { CategorySalesReportChart } from "../category-sales-report-chart-view.tsx";
 import { privateHeaders } from "../checkout-client.ts";
-import type { CategorySalesPeriodComparison } from "../category-sales-report-date-comparison.ts";
+import type { CategorySalesPeriodComparison } from "../sales-report-date-comparison.ts";
 import { buildCategorySalesPeriodRows } from "../category-sales-report-period-comparison.ts";
 import "../admin-commerce.css";
 
@@ -53,6 +53,20 @@ const searchSchema = z
   .object({
     startDate: z.iso.date().optional(),
     endDate: z.iso.date().optional(),
+    datePreset: z
+      .enum([
+        "today",
+        "yesterday",
+        "week_to_date",
+        "last_week",
+        "month_to_date",
+        "last_month",
+        "quarter_to_date",
+        "last_quarter",
+        "year_to_date",
+        "last_year",
+      ])
+      .optional(),
     compareTo: z.enum(["previous_period", "previous_year"]).optional(),
     q: z.string().trim().max(100).optional(),
     categoryId: z.string().min(1).max(256).optional(),
@@ -163,9 +177,10 @@ const load = createServerFn({ method: "GET" })
     });
   });
 
-function reportHref(input: {
+function buildReportHref(input: {
   startDate?: string;
   endDate?: string;
+  datePreset?: string;
   q?: string;
   categoryId?: string;
   cursor?: string;
@@ -181,6 +196,9 @@ function reportHref(input: {
   }
   if (input.endDate) {
     params.set("endDate", input.endDate);
+  }
+  if (input.datePreset) {
+    params.set("datePreset", input.datePreset);
   }
   if (input.q) {
     params.set("q", input.q);
@@ -260,6 +278,8 @@ function CategorySalesReportScreen() {
   const totalItems = report?.totalItems ?? report?.items.length ?? 0;
   const totalPages = Math.ceil(totalItems / pageSize);
   const currentPageOutOfRange = totalPages > 0 && currentPage > totalPages;
+  const reportHref = (input: Omit<Parameters<typeof buildReportHref>[0], "datePreset">) =>
+    buildReportHref({ ...input, datePreset: search.datePreset });
 
   async function exportCategorySalesCsv() {
     if (!report) {
@@ -599,6 +619,9 @@ function CategorySalesReportScreen() {
             <form method="get" action="/admin/category-sales-report">
               <input type="hidden" name="startDate" value={report.startDate} />
               <input type="hidden" name="endDate" value={report.endDate} />
+              {search.datePreset ? (
+                <input type="hidden" name="datePreset" value={search.datePreset} />
+              ) : null}
               {search.compareTo ? (
                 <input type="hidden" name="compareTo" value={search.compareTo} />
               ) : null}
@@ -675,6 +698,7 @@ function CategorySalesReportScreen() {
                     endDate: report.endDate,
                     categoryPickerCursor: categoryPicker.nextCursor,
                     ...(search.categorySearch ? { categorySearch: search.categorySearch } : null),
+                    ...(search.datePreset ? { datePreset: search.datePreset } : null),
                     ...(search.compareTo ? { compareTo: search.compareTo } : null),
                     ...(query ? { q: query } : null),
                     ...(search.categoryId ? { categoryId: search.categoryId } : null),
@@ -899,6 +923,9 @@ function CategorySalesReportScreen() {
               <form method="get" action="/admin/category-sales-report">
                 <input type="hidden" name="startDate" value={report.startDate} />
                 <input type="hidden" name="endDate" value={report.endDate} />
+                {search.datePreset ? (
+                  <input type="hidden" name="datePreset" value={search.datePreset} />
+                ) : null}
                 {search.compareTo ? (
                   <input type="hidden" name="compareTo" value={search.compareTo} />
                 ) : null}

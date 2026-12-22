@@ -30,6 +30,8 @@ it("shows product sales rows, completeness, and sorting in the CMS admin shell",
   vi.spyOn(Route, "useSearch").mockReturnValue({
     startDate: "2026-12-20",
     endDate: "2026-12-20",
+    datePreset: "month_to_date",
+    compareTo: "previous_year",
     productId: "widget",
     q: "Widget",
     sortBy: "netSales",
@@ -120,6 +122,8 @@ it("shows product sales rows, completeness, and sorting in the CMS admin shell",
     );
     expect(categoryUrl.searchParams.get("startDate")).toBe("2026-12-20");
     expect(categoryUrl.searchParams.get("endDate")).toBe("2026-12-20");
+    expect(categoryUrl.searchParams.get("datePreset")).toBe("month_to_date");
+    expect(categoryUrl.searchParams.get("compareTo")).toBe("previous_year");
   }
   expect(
     categoryLinks.map((categoryLink) =>
@@ -136,6 +140,8 @@ it("shows product sales rows, completeness, and sorting in the CMS admin shell",
   expect(widgetDetailsUrl.searchParams.get("startDate")).toBe("2026-12-20");
   expect(widgetDetailsUrl.searchParams.get("endDate")).toBe("2026-12-20");
   expect(widgetDetailsUrl.searchParams.get("productId")).toBe("widget");
+  expect(widgetDetailsUrl.searchParams.get("datePreset")).toBe("month_to_date");
+  expect(widgetDetailsUrl.searchParams.get("compareTo")).toBe("previous_year");
   expect(widgetDetailsUrl.searchParams.get("groupBy")).toBeNull();
   expect(screen.getByRole("alert").textContent).toContain("1 order is missing");
   expect(screen.getByRole("link", { name: "Sort by Units sold" }).getAttribute("href")).toContain(
@@ -220,6 +226,109 @@ it("defaults the report date range to month to date and exposes the WooCommerce 
   expect(
     screen.getByText(/Week to date and last week use the store's configured first day/),
   ).toBeTruthy();
+});
+
+it("warns on incomplete comparison data and preserves comparison state in report links", async () => {
+  const { Route } = await import("../src/routes/admin.product-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({
+    datePreset: "month_to_date",
+    compareTo: "previous_period",
+  });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    report: {
+      startDate: "2026-12-01",
+      endDate: "2026-12-22",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      refundAttribution: "original_order_placement",
+      groupBy: "variant",
+      ordersIncluded: 2,
+      ordersMissingSalesSnapshot: 0,
+      ordersMissingRefundAllocation: 0,
+      complete: true,
+      totalItems: 1,
+      totalsByCurrency: [{ currency: "USD", itemsSold: 4, netSales: 6000, orders: 2 }],
+      items: [
+        {
+          variantId: "mug-blue",
+          productId: "mug",
+          productTitle: "Mug",
+          sku: "MUG-BLUE",
+          stockState: "tracked",
+          stockQuantity: 3,
+          stockStatus: "in_stock",
+          categories: [],
+          currency: "USD",
+          itemsSold: 4,
+          netSales: 6000,
+          orders: 2,
+        },
+      ],
+      nextCursor: null,
+    },
+    periodComparison: {
+      compareTo: "previous_period",
+      startDate: "2026-11-01",
+      endDate: "2026-11-22",
+      reportUnavailable: false,
+      report: {
+        startDate: "2026-11-01",
+        endDate: "2026-11-22",
+        timeZone: "UTC",
+        dateBasis: "order_placement",
+        refundAttribution: "original_order_placement",
+        groupBy: "variant",
+        ordersIncluded: 1,
+        ordersMissingSalesSnapshot: 1,
+        ordersMissingRefundAllocation: 0,
+        complete: false,
+        totalItems: 0,
+        totalsByCurrency: [{ currency: "USD", itemsSold: 2, netSales: 4000, orders: 1 }],
+        items: [],
+        nextCursor: null,
+      },
+    },
+    productPicker: null,
+    productPickerUnavailable: false,
+    categoryPicker: null,
+    categoryPickerUnavailable: false,
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Product sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  expect(screen.getByLabelText<HTMLSelectElement>("Compare with").value).toBe("previous_period");
+  expect(screen.getByRole("heading", { name: "Period comparison" })).toBeTruthy();
+  expect(screen.getByText(/2026-11-01 through 2026-11-22/)).toBeTruthy();
+  expect(screen.getByText(/Comparison totals may be incomplete/)).toBeTruthy();
+  expect(screen.getByText(/Percentage changes are hidden/)).toBeTruthy();
+  const productLink = screen.getByRole("link", { name: "View sales details for Mug" });
+  const productUrl = new URL(productLink.getAttribute("href") ?? "", "https://store.example.test");
+  expect(productUrl.searchParams.get("datePreset")).toBe("month_to_date");
+  expect(productUrl.searchParams.get("compareTo")).toBe("previous_period");
 });
 
 it("shows parent-product sales with distinct order and sold-variation counts", async () => {

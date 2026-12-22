@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { buildCategorySalesSummaryMetrics } from "../src/category-sales-report-metrics.ts";
+import { buildCategorySalesSummaryMetrics } from "../src/sales-report-summary-metrics.ts";
 
 const total = (
   currency: string,

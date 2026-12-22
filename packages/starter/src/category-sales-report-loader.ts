@@ -1,6 +1,9 @@
 import { cmsCheckoutRequest } from "./checkout-host.ts";
-import { getCategorySalesComparisonDateRange } from "./category-sales-report-date-comparison.ts";
-import type { CategorySalesPeriodComparison } from "./category-sales-report-date-comparison.ts";
+import { getCategorySalesComparisonDateRange } from "./sales-report-date-comparison.ts";
+import type {
+  CategorySalesPeriodComparison,
+  SalesReportDatePreset,
+} from "./sales-report-date-comparison.ts";
 import { getCategorySalesPeriodComparisonIds } from "./category-sales-report-period-comparison.ts";
 import { z } from "zod";
 
@@ -126,6 +129,7 @@ export async function loadCategorySalesReport(
     startDate?: string;
     endDate?: string;
     compareTo?: CategorySalesPeriodComparison;
+    datePreset?: SalesReportDatePreset;
     q?: string;
     categoryId?: string;
     selectedCategoryIds?: ReadonlyArray<string>;
@@ -247,6 +251,7 @@ export async function loadCategorySalesReport(
   const previousRange = getCategorySalesComparisonDateRange(
     { startDate: input.startDate, endDate: input.endDate },
     input.compareTo,
+    input.datePreset,
   );
   if (!previousRange) {
     return {
