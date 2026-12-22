@@ -50,6 +50,11 @@ const downloadReportSchema = z.object({
   dateBasis: z.literal("download_authorization"),
   downloadAuthorizations: z.int().nonnegative(),
   byDate: z.array(z.object({ date: z.iso.date(), downloadAuthorizations: z.int().nonnegative() })),
+  byHour: z
+    .array(
+      z.object({ hour: z.int().min(0).max(23), downloadAuthorizations: z.int().nonnegative() }),
+    )
+    .optional(),
   items: z.array(downloadReportItemSchema),
   nextCursor: z.string().nullable(),
 });
@@ -442,6 +447,7 @@ function DownloadReportScreen() {
             endDate={report.endDate}
             timeZone={report.timeZone}
             byDate={report.byDate}
+            byHour={report.byHour}
           />
           <AdminDataTable
             caption="Private download authorizations by store-local date"

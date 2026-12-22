@@ -29,6 +29,9 @@ it("offers chart intervals based on WooCommerce's documented date-range bands", 
     availableDownloadReportChartIntervals({ startDate: "2026-03-01", endDate: "2026-03-06" }),
   ).toEqual(["day"]);
   expect(
+    availableDownloadReportChartIntervals({ startDate: "2026-03-01", endDate: "2026-03-01" }),
+  ).toEqual(["day", "hour"]);
+  expect(
     availableDownloadReportChartIntervals({ startDate: "2026-03-01", endDate: "2026-03-14" }),
   ).toEqual(["day", "week"]);
   expect(
@@ -40,6 +43,27 @@ it("offers chart intervals based on WooCommerce's documented date-range bands", 
   expect(
     availableDownloadReportChartIntervals({ startDate: "2026-01-01", endDate: "2026-12-31" }),
   ).toEqual(["day", "week", "month", "quarter", "year"]);
+});
+
+it("groups one store-local day into 24 hourly buckets and fills quiet hours", () => {
+  const chart = buildDownloadReportChartSeries({
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    interval: "hour",
+    byDate: [{ date: "2026-03-08", downloadAuthorizations: 3 }],
+    byHour: [
+      { hour: 1, downloadAuthorizations: 2 },
+      { hour: 3, downloadAuthorizations: 1 },
+    ],
+  });
+
+  expect(chart).toMatchObject({ status: "ready", interval: "hour", maximum: 2 });
+  if (chart.status === "ready") {
+    expect(chart.dates).toEqual(
+      Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, "0")}:00`),
+    );
+    expect(chart.values).toEqual([0, 2, 0, 1, ...Array.from({ length: 20 }, () => 0)]);
+  }
 });
 
 it("groups daily totals into Monday-start weeks and fills empty weeks", () => {
@@ -156,4 +180,30 @@ it("rejects malformed range or report dates and unsafe totals", () => {
       byDate: [],
     }),
   ).toThrow("interval is unavailable");
+  expect(() =>
+    buildDownloadReportChartSeries({
+      startDate: "2026-03-01",
+      endDate: "2026-03-02",
+      byDate: [],
+      byHour: [],
+      interval: "hour",
+    }),
+  ).toThrow("interval is unavailable");
+  expect(() =>
+    buildDownloadReportChartSeries({
+      startDate: "2026-03-01",
+      endDate: "2026-03-01",
+      byDate: [],
+      interval: "hour",
+    }),
+  ).toThrow("hourly chart data is unavailable");
+  expect(() =>
+    buildDownloadReportChartSeries({
+      startDate: "2026-03-01",
+      endDate: "2026-03-01",
+      byDate: [],
+      byHour: [{ hour: 24, downloadAuthorizations: 1 }],
+      interval: "hour",
+    }),
+  ).toThrow("chart total is invalid");
 });

@@ -1,9 +1,14 @@
 export const DOWNLOAD_REPORT_CHART_MAX_DAYS = 366;
 
-export type DownloadReportChartInterval = "day" | "week" | "month" | "quarter" | "year";
+export type DownloadReportChartInterval = "hour" | "day" | "week" | "month" | "quarter" | "year";
 
 export type DownloadReportDailyTotal = {
   date: string;
+  downloadAuthorizations: number;
+};
+
+export type DownloadReportHourlyTotal = {
+  hour: number;
   downloadAuthorizations: number;
 };
 
@@ -50,6 +55,9 @@ export function availableDownloadReportChartIntervals(input: {
   if (dayCount > DOWNLOAD_REPORT_CHART_MAX_DAYS) {
     return [];
   }
+  if (dayCount === 1) {
+    return ["day", "hour"];
+  }
   if (dayCount >= 90) {
     return dayCount >= 365
       ? ["day", "week", "month", "quarter", "year"]
@@ -89,6 +97,7 @@ export function buildDownloadReportChartSeries(input: {
   startDate: string;
   endDate: string;
   byDate: ReadonlyArray<DownloadReportDailyTotal>;
+  byHour?: ReadonlyArray<DownloadReportHourlyTotal>;
   interval?: DownloadReportChartInterval;
 }): DownloadReportChartSeries {
   const { start, dayCount } = dayCountForRange(input.startDate, input.endDate);
@@ -102,6 +111,38 @@ export function buildDownloadReportChartSeries(input: {
   const interval = input.interval ?? "day";
   if (!availableDownloadReportChartIntervals(input).includes(interval)) {
     throw new RangeError("The download report chart interval is unavailable for this date range.");
+  }
+
+  if (interval === "hour") {
+    if (input.byHour === undefined) {
+      throw new RangeError("The download report hourly chart data is unavailable.");
+    }
+    const hourlyCounts = new Map<number, number>();
+    for (const row of input.byHour) {
+      if (
+        !Number.isSafeInteger(row.hour) ||
+        row.hour < 0 ||
+        row.hour > 23 ||
+        !Number.isSafeInteger(row.downloadAuthorizations) ||
+        row.downloadAuthorizations < 0
+      ) {
+        throw new RangeError("The download report chart total is invalid.");
+      }
+      const total = (hourlyCounts.get(row.hour) ?? 0) + row.downloadAuthorizations;
+      if (!Number.isSafeInteger(total)) {
+        throw new RangeError("The download report chart total exceeds supported bounds.");
+      }
+      hourlyCounts.set(row.hour, total);
+    }
+    const dates = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, "0")}:00`);
+    const values = dates.map((date) => hourlyCounts.get(Number(date.slice(0, 2))) ?? 0);
+    return {
+      status: "ready",
+      interval,
+      dates,
+      values,
+      maximum: Math.max(1, ...values),
+    };
   }
 
   const dailyCounts = new Map<string, number>();

@@ -96,6 +96,36 @@ it("matches any or all of the active order and product filters", () => {
   expect(any).toMatchObject({ filterMatch: "any", downloadAuthorizations: 3 });
   expect(any.items.map(({ eventId }) => eventId)).toEqual(["product-only", "order-only", "both"]);
   expect(any.byDate).toEqual([{ date: "2026-03-08", downloadAuthorizations: 3 }]);
+  expect(any.byHour).toEqual([
+    { hour: 12, downloadAuthorizations: 1 },
+    { hour: 13, downloadAuthorizations: 1 },
+    { hour: 14, downloadAuthorizations: 1 },
+  ]);
+});
+
+it("does not include hourly totals for a multi-day range", () => {
+  const report = buildDownloadReport({
+    startDate: "2026-03-08",
+    endDate: "2026-03-09",
+    timeZone: "UTC",
+    events: [event("event-1", "2026-03-08T12:00:00.000Z")],
+  });
+
+  expect(report).not.toHaveProperty("byHour");
+});
+
+it("combines repeated fall-back wall-clock hours in the store-local hourly total", () => {
+  const report = buildDownloadReport({
+    startDate: "2026-11-01",
+    endDate: "2026-11-01",
+    timeZone: "America/New_York",
+    events: [
+      event("before-fall-back", "2026-11-01T05:30:00.000Z"),
+      event("after-fall-back", "2026-11-01T06:30:00.000Z"),
+    ],
+  });
+
+  expect(report.byHour).toEqual([{ hour: 1, downloadAuthorizations: 2 }]);
 });
 
 it("matches exact display order numbers together with internal ID and product filters", () => {
@@ -266,6 +296,11 @@ it("counts each file authorization by store-local date and pages newest events f
     dateBasis: "download_authorization",
     downloadAuthorizations: 3,
     byDate: [{ date: "2026-03-08", downloadAuthorizations: 3 }],
+    byHour: [
+      { hour: 1, downloadAuthorizations: 1 },
+      { hour: 3, downloadAuthorizations: 1 },
+      { hour: 23, downloadAuthorizations: 1 },
+    ],
     items: [
       {
         eventId: "event-3",
