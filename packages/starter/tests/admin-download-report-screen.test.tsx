@@ -2,7 +2,7 @@
 import { createElement } from "react";
 import { CmsAuthProvider } from "@tanstack/cms-ui-react";
 import { normalizeSession } from "@tanstack/cms-core";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -28,14 +28,14 @@ it("shows date totals and private download authorization rows in the CMS admin s
   });
   vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
   vi.spyOn(Route, "useSearch").mockReturnValue({
-    startDate: "2026-03-08",
-    endDate: "2026-03-08",
+    startDate: "2026-03-07",
+    endDate: "2026-03-09",
   });
   vi.spyOn(Route, "useLoaderData").mockReturnValue({
     reportUnavailable: false,
     report: {
-      startDate: "2026-03-08",
-      endDate: "2026-03-08",
+      startDate: "2026-03-07",
+      endDate: "2026-03-09",
       timeZone: "America/New_York",
       dateBasis: "download_authorization",
       downloadAuthorizations: 2,
@@ -75,6 +75,17 @@ it("shows date totals and private download authorization rows in the CMS admin s
   expect(
     screen.getByRole("table", { name: "Private download authorizations by store-local date" }),
   ).toBeTruthy();
+  const chartImage = screen.getByRole("img", {
+    name: "Daily download authorizations from 2026-03-07 through 2026-03-09 in America/New_York",
+  });
+  expect(chartImage.querySelectorAll("rect")).toHaveLength(3);
+  fireEvent.click(screen.getByText("View chart data"));
+  const chartDataTable = screen.getByRole("table", {
+    name: "Download authorizations by store-local date",
+  });
+  expect(within(chartDataTable).getByRole("row", { name: "2026-03-07 0" })).toBeTruthy();
+  expect(within(chartDataTable).getByRole("row", { name: "2026-03-08 2" })).toBeTruthy();
+  expect(within(chartDataTable).getByRole("row", { name: "2026-03-09 0" })).toBeTruthy();
   expect(
     screen.getByRole("table", { name: "Recorded private download authorizations" }),
   ).toBeTruthy();
@@ -83,6 +94,20 @@ it("shows date totals and private download authorization rows in the CMS admin s
   expect(
     screen.getByText(/cannot confirm that a shopper received the complete response/),
   ).toBeTruthy();
+});
+
+it("shows an explicit message when the selected report range exceeds chart coverage", async () => {
+  const { DownloadReportChart } = await import("../src/download-report-chart-view.tsx");
+  render(
+    createElement(DownloadReportChart, {
+      startDate: "2025-01-01",
+      endDate: "2026-01-02",
+      timeZone: "UTC",
+      byDate: [],
+    }),
+  );
+
+  expect(screen.getByRole("status").textContent).toContain("supports up to 366 daily dates");
 });
 
 it("shows an unavailable state when the staff report request fails", async () => {

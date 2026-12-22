@@ -8,6 +8,7 @@ import { z } from "zod";
 import { AdminDataTable } from "../admin-data-table.tsx";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { privateHeaders } from "../checkout-client.ts";
+import { DownloadReportChart } from "../download-report-chart-view.tsx";
 import "../admin-commerce.css";
 
 const searchSchema = z.object({
@@ -303,7 +304,12 @@ function DownloadReportScreen() {
             {csvExportBusy ? "Preparing CSV…" : "Download report CSV"}
           </button>
           {csvExportMessage ? <p role="status">{csvExportMessage}</p> : null}
-          <h2>Download authorizations by date</h2>
+          <DownloadReportChart
+            startDate={report.startDate}
+            endDate={report.endDate}
+            timeZone={report.timeZone}
+            byDate={report.byDate}
+          />
           <AdminDataTable
             caption="Private download authorizations by store-local date"
             rows={report.byDate}
