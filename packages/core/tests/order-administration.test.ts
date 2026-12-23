@@ -2809,6 +2809,183 @@ it("returns parent-product rollups with order counts deduplicated across variant
   ).rejects.toThrow("The selected product report sort field is not available for this row type.");
 });
 
+it("reports current product stock from every active variant, including unsold variants", async () => {
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  await commitDocument(
+    "product",
+    "stock-rollup-product",
+    { title: "Stock rollup", productType: "variable", published: true },
+    { ctx: context },
+  );
+  await writeVariant("stock-rollup-sold", {
+    product: "stock-rollup-product",
+    trackInventory: true,
+    inventory: 4,
+  });
+  await writeVariant("stock-rollup-unsold", {
+    product: "stock-rollup-product",
+    trackInventory: true,
+    inventory: 6,
+  });
+  await writeVariant("stock-rollup-inactive", {
+    product: "stock-rollup-product",
+    trackInventory: true,
+    inventory: 90,
+    isActive: false,
+  });
+  await commitDocument(
+    "product",
+    "stock-mixed-product",
+    { title: "Mixed stock", productType: "variable", published: true },
+    { ctx: context },
+  );
+  await writeVariant("stock-mixed-sold", {
+    product: "stock-mixed-product",
+    trackInventory: true,
+    inventory: 3,
+  });
+  await writeVariant("stock-mixed-untracked", {
+    product: "stock-mixed-product",
+    trackInventory: false,
+    stockStatus: "out_of_stock",
+    isActive: true,
+  });
+  await commitDocument(
+    "product",
+    "stock-untracked-product",
+    { title: "Untracked stock", productType: "simple", published: true },
+    { ctx: context },
+  );
+  await writeVariant("stock-untracked-only", {
+    product: "stock-untracked-product",
+    trackInventory: false,
+    stockStatus: "on_backorder",
+  });
+  await commitDocument(
+    "product",
+    "stock-no-active-product",
+    { title: "No active stock", productType: "simple", published: true },
+    { ctx: context },
+  );
+  await writeVariant("stock-no-active", {
+    product: "stock-no-active-product",
+    trackInventory: true,
+    inventory: 8,
+    isActive: false,
+  });
+  await order("stock-rollup-order", {
+    placedAt,
+    amount: 1000,
+    items: [{ variantId: "stock-rollup-sold", quantity: 1, unitAmount: 1000 }],
+    pricingSnapshot: { currency: "USD" },
+  });
+  await order("stock-mixed-order", {
+    placedAt,
+    amount: 1000,
+    items: [{ variantId: "stock-mixed-sold", quantity: 1, unitAmount: 1000 }],
+    pricingSnapshot: { currency: "USD" },
+  });
+  await order("stock-untracked-order", {
+    placedAt,
+    amount: 1000,
+    items: [{ variantId: "stock-untracked-only", quantity: 1, unitAmount: 1000 }],
+    pricingSnapshot: { currency: "USD" },
+  });
+  await order("stock-no-active-order", {
+    placedAt,
+    amount: 1000,
+    items: [{ variantId: "stock-no-active", quantity: 1, unitAmount: 1000 }],
+    pricingSnapshot: { currency: "USD" },
+  });
+
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: [
+        "stock-rollup-order",
+        "stock-mixed-order",
+        "stock-untracked-order",
+        "stock-no-active-order",
+      ],
+      nextCursor: null,
+    }),
+  }).find(({ name }) => name === "tancommerceGetProductSalesReport");
+  if (!operation || operation.name !== "tancommerceGetProductSalesReport") {
+    throw new Error("Product sales report operation was not registered");
+  }
+
+  const result = await operation.run(
+    { startDate: today, endDate: today, groupBy: "product" },
+    staffContext(),
+  );
+  if (!("groupBy" in result) || result.groupBy !== "product") {
+    throw new Error("Product sales report returned the wrong row grouping");
+  }
+  const items = result.items;
+  expect(items.find(({ productId }) => productId === "stock-rollup-product")).toMatchObject({
+    stockState: "tracked",
+    stockQuantity: 10,
+    stockStatus: "in_stock",
+  });
+  expect(items.find(({ productId }) => productId === "stock-mixed-product")).toMatchObject({
+    stockState: "mixed",
+    stockQuantity: null,
+    stockStatus: "in_stock",
+  });
+  expect(items.find(({ productId }) => productId === "stock-untracked-product")).toMatchObject({
+    stockState: "untracked",
+    stockQuantity: null,
+    stockStatus: "on_backorder",
+  });
+  expect(items.find(({ productId }) => productId === "stock-no-active-product")).toMatchObject({
+    stockState: "unavailable",
+    stockQuantity: null,
+    stockStatus: null,
+  });
+});
+
+it("fails closed when current product inventory cannot be read", async () => {
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  await commitDocument(
+    "product",
+    "stock-read-failure-product",
+    { title: "Stock read failure", productType: "simple", published: true },
+    { ctx: context },
+  );
+  await writeVariant("stock-read-failure-variant", {
+    product: "stock-read-failure-product",
+    trackInventory: true,
+    inventory: 4,
+  });
+  await order("stock-read-failure-order", {
+    placedAt,
+    amount: 1000,
+    items: [{ variantId: "stock-read-failure-variant", quantity: 1, unitAmount: 1000 }],
+    pricingSnapshot: { currency: "USD" },
+  });
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: ["stock-read-failure-order"],
+      nextCursor: null,
+    }),
+  }).find(({ name }) => name === "tancommerceGetProductSalesReport");
+  if (!operation || operation.name !== "tancommerceGetProductSalesReport") {
+    throw new Error("Product sales report operation was not registered");
+  }
+  const storage = await getStorage();
+  const query = vi.spyOn(storage, "queryDocuments").mockRejectedValueOnce(new Error("offline"));
+  try {
+    await expect(
+      operation.run({ startDate: today, endDate: today, groupBy: "product" }, staffContext()),
+    ).rejects.toThrow("Product sales report stock lookup is unavailable.");
+  } finally {
+    query.mockRestore();
+  }
+});
+
 it("filters product and variant sales by all or any directly assigned categories", async () => {
   const placedAt = new Date().toISOString();
   const today = placedAt.slice(0, 10);

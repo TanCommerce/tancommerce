@@ -310,6 +310,9 @@ const productSalesProductRowSchema = z.object({
   productId: z.string().min(1).nullable(),
   productTitle: z.string().min(1),
   categories: z.array(z.object({ categoryId: z.string().min(1), categoryName: z.string().min(1) })),
+  stockState: z.enum(["tracked", "untracked", "mixed", "unavailable"]).optional(),
+  stockQuantity: z.int().nonnegative().safe().nullable().optional(),
+  stockStatus: z.enum(["in_stock", "out_of_stock", "on_backorder"]).nullable().optional(),
   currency: z.string().regex(/^[A-Z]{3}$/),
   variationsSold: z.int().nonnegative(),
   itemsSold: z.int().nonnegative(),
@@ -328,6 +331,37 @@ const productSalesReportSchema = z.discriminatedUnion("groupBy", [
 type ProductSalesReport = z.infer<typeof productSalesReportSchema>;
 type SortBy = (typeof reportSortFields)[number];
 type Direction = "asc" | "desc";
+
+function productStockStatusLabel(
+  stockStatus: "in_stock" | "out_of_stock" | "on_backorder" | null | undefined,
+) {
+  if (stockStatus === "in_stock") {
+    return "In stock";
+  }
+  if (stockStatus === "out_of_stock") {
+    return "Out of stock";
+  }
+  if (stockStatus === "on_backorder") {
+    return "On backorder";
+  }
+  return "Unavailable";
+}
+
+function productStockQuantityLabel(
+  stockState: "tracked" | "untracked" | "mixed" | "unavailable" | undefined,
+  stockQuantity: number | null | undefined,
+) {
+  if (stockState === "tracked") {
+    return stockQuantity ?? "Unavailable";
+  }
+  if (stockState === "untracked") {
+    return "Not tracked";
+  }
+  if (stockState === "mixed") {
+    return "Mixed tracking";
+  }
+  return "Unavailable";
+}
 const productSalesPickerOptionSchema = z.object({ id: z.string().min(1), name: z.string().min(1) });
 const productSalesPickerSchema = z.object({
   items: z.array(productSalesPickerOptionSchema),
@@ -1913,6 +1947,13 @@ function ProductSalesReportScreen() {
                 <input key={productId} type="hidden" name="compareIds" value={productId} />
               ))}
               <p>Select up to {productComparisonLimit} products from these rows.</p>
+              <p>
+                Stock columns show current inventory for active variants, independent of the sales
+                date range. Quantity is summed only when every active variant tracks stock; mixed
+                tracking has no combined quantity. Product status is in stock when any active
+                variant is in stock, on backorder when none are in stock but one allows backorders,
+                and out of stock when all active variants are out of stock.
+              </p>
               <AdminDataTable
                 caption="Product sales by currency"
                 rows={report.items}
@@ -1976,6 +2017,16 @@ function ProductSalesReportScreen() {
                     render: (row) => formatMoney({ amount: row.netSales, currency: row.currency }),
                   },
                   { id: "orders", label: "Orders", render: (row) => row.orders },
+                  {
+                    id: "stockStatus",
+                    label: "Current stock status",
+                    render: (row) => productStockStatusLabel(row.stockStatus),
+                  },
+                  {
+                    id: "stockQuantity",
+                    label: "Current stock quantity",
+                    render: (row) => productStockQuantityLabel(row.stockState, row.stockQuantity),
+                  },
                   {
                     id: "variationsSold",
                     label: "Variations sold",
