@@ -27,6 +27,7 @@ type RefundFixture = {
   object: "refund";
   charge: string;
   payment_intent: string;
+  created: number;
   amount: number;
   currency: string;
   status: string;
@@ -204,6 +205,7 @@ function mockStripe(options: {
           object: "refund" as const,
           charge: identity.chargeId,
           payment_intent: identity.paymentIntentId,
+          created: 1_797_360_000,
           amount: Number(body.get("amount")),
           currency: "usd",
           status: options.refundStatus ?? "succeeded",
@@ -273,6 +275,7 @@ it("records a Stripe partial refund and replays it without submitting twice", as
             amount,
             externalReference: "re_refund123",
             status: "recorded",
+            refundedAt: 1_797_360_000_000,
           },
         ],
       },
@@ -393,6 +396,7 @@ it("reserves and reuses the same selected components when Stripe refund outcome 
     object: "refund",
     charge: identity.chargeId,
     payment_intent: identity.paymentIntentId,
+    created: 1_797_360_000,
     amount: 2300,
     currency: "usd",
     status: "succeeded",
@@ -454,6 +458,7 @@ it("reserves an uncertain Stripe request and reconciles it by readback without a
     object: "refund",
     charge: identity.chargeId,
     payment_intent: identity.paymentIntentId,
+    created: 1_797_360_000,
     amount,
     currency: "usd",
     status: "succeeded",

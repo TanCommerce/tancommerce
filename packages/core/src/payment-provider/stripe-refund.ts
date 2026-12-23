@@ -13,7 +13,12 @@ type Input = {
   requestKey: string;
 };
 type Status = "pending" | "requires_action" | "succeeded" | "failed" | "canceled";
-type Observation = { status: "observed"; refundId: string; providerStatus: Status };
+type Observation = {
+  status: "observed";
+  refundId: string;
+  providerStatus: Status;
+  providerCreatedAt: number;
+};
 function status(value: string | null): value is Status {
   return (
     value === "pending" ||
@@ -86,11 +91,19 @@ function observation(refund: Stripe.Refund, input: Input): Observation | null {
     refund.amount !== input.amount ||
     refund.currency !== input.currency.toLowerCase() ||
     refund.metadata?.tancommerceRefundRequest !== input.requestKey ||
+    !Number.isSafeInteger(refund.created) ||
+    refund.created <= 0 ||
+    !Number.isSafeInteger(refund.created * 1000) ||
     !status(refund.status)
   ) {
     return null;
   }
-  return { status: "observed", refundId: refund.id, providerStatus: refund.status };
+  return {
+    status: "observed",
+    refundId: refund.id,
+    providerStatus: refund.status,
+    providerCreatedAt: refund.created * 1000,
+  };
 }
 
 /** Internal one-shot boundary. Caller must authorize and durably claim the exact refund and

@@ -354,7 +354,8 @@ export async function readAuthorizedStoreOrderTaxForReport(value: {
   orderId: string;
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
-  const { detail, placedAt, pricingSnapshot } = await readAuthorizedStoreOrderRecord(value);
+  const { detail, placedAt, pricingSnapshot, refundLedger, marketplaceRefundedAmount } =
+    await readAuthorizedStoreOrderRecord(value);
   if (!placedAt) {
     throw new CmsError("Order placement time is unavailable for reporting.", "CONFLICT");
   }
@@ -362,6 +363,9 @@ export async function readAuthorizedStoreOrderTaxForReport(value: {
     summary: storeOrderSummary(detail),
     placedAt,
     pricingSnapshot,
+    refundLedger,
+    isMarketplace: detail.refundMethod === "marketplace",
+    marketplaceRefundedAmount,
   };
 }
 

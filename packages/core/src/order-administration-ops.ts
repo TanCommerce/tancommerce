@@ -18,6 +18,7 @@ import {
   storeOrderSummary,
 } from "./order-administration.ts";
 import { buildOrderTaxReport } from "./tax-report.ts";
+import type { OrderTaxReportFact } from "./tax-report.ts";
 import { buildCouponSalesReport } from "./coupon-sales-report.ts";
 import { buildCustomerOrdersReport } from "./customer-orders-report.ts";
 import { createRefundActivityReportAccumulator } from "./refund-report.ts";
@@ -3042,7 +3043,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
       method: "GET",
       access: "public",
       description:
-        "Summarize original saved order taxes by store-local placement date and rate for host-authorized orders.",
+        "Summarize saved order tax and recorded refund-tax adjustments by store-local event date and rate for host-authorized orders.",
       input: orderReportInputSchema,
       async run(input, context) {
         const staff = requireStaffOrderAccess(context);
@@ -3056,12 +3057,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
         let cursor: string | undefined;
         const seenCursors = new Set<string>();
         const seenOrderIds = new Set<string>();
-        const orders: Array<{
-          placedAt: string;
-          currency: string;
-          status: string;
-          pricingSnapshot: unknown;
-        }> = [];
+        const orders: Array<OrderTaxReportFact> = [];
         while (true) {
           let page: { orderIds: Array<string>; nextCursor: string | null };
           try {
@@ -3075,8 +3071,6 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                   ...staff,
                   cursor,
                   limit: 50,
-                  placedAtFrom: range.startInclusive,
-                  placedAtBefore: range.endExclusive,
                 }),
               );
           } catch {
@@ -3111,18 +3105,19 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
               throw error;
             }
             const placedAt = Date.parse(result.placedAt);
-            if (
-              !Number.isFinite(placedAt) ||
-              placedAt < Date.parse(range.startInclusive) ||
-              placedAt >= Date.parse(range.endExclusive)
-            ) {
+            if (!Number.isFinite(placedAt)) {
               throw new CmsError("Authorized tax report discovery is unavailable.", "INTERNAL");
             }
             orders.push({
+              orderId: result.summary.orderId,
               placedAt: result.placedAt,
               currency: result.summary.currency,
               status: result.summary.status,
+              refundedAmount: result.summary.refundedAmount,
               pricingSnapshot: result.pricingSnapshot,
+              refundLedger: result.refundLedger,
+              isMarketplace: result.isMarketplace,
+              marketplaceRefundedAmount: result.marketplaceRefundedAmount,
             });
           }
 

@@ -2,6 +2,7 @@ import { commitDocument, getStorage, publicContext } from "@tanstack/cms-core/se
 import { accessContext, getAs, listAs } from "@tanstack/cms-core/server";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import { afterEach, expect, it, vi } from "vite-plus/test";
+import { z } from "zod";
 import { createCartOps } from "../src/cart.ts";
 import { downloadDeliveryEventCollection } from "../src/collections/index.ts";
 import { productSalesReportCsvExportJobCollection } from "../src/collections/index.ts";
@@ -16,6 +17,10 @@ import {
   STORE_WEEK_START_SETTING_KEY,
 } from "../src/store-calendar-schema.ts";
 import { context, writeVariant } from "./checkout-fixture.ts";
+
+const refundLedgerTestSchema = z.object({
+  entries: z.array(z.object({ refundedAt: z.number().optional() })),
+});
 
 type OrderOverrides = Partial<{
   checkoutAttemptId: string;
@@ -1117,7 +1122,7 @@ it("fails closed for denied staff and inconsistent refund activity data", async 
   ).rejects.toThrow("stored refund total is inconsistent");
 });
 
-it("reports saved order tax by store-local placement date and host-authorized order scope", async () => {
+it("reports saved order and refund tax by store-local date and host-authorized order scope", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-03-08T12:00:00.000Z"));
   await commitDocument(
@@ -1184,19 +1189,25 @@ it("reports saved order tax by store-local placement date and host-authorized or
   );
   expect(listAuthorizedOrders).toHaveBeenCalledWith(
     expect.objectContaining({
-      placedAtFrom: "2026-03-08T05:00:00.000Z",
-      placedAtBefore: "2026-03-09T04:00:00.000Z",
       limit: 50,
     }),
+  );
+  expect(listAuthorizedOrders).not.toHaveBeenCalledWith(
+    expect.objectContaining({ placedAtFrom: expect.anything() }),
   );
   expect(result).toEqual({
     startDate: "2026-03-08",
     endDate: "2026-03-08",
     timeZone: "America/New_York",
-    dateBasis: "order_placement",
-    refundsIncluded: false,
+    dateBasis: "order_placement_and_refund_recorded_at",
+    refundsIncluded: true,
     ordersIncluded: 2,
     ordersMissingTaxBreakdown: 0,
+    refundsIncludedCount: 0,
+    refundsMissingRecordedAt: 0,
+    refundsMissingTaxAllocation: 0,
+    unconfirmedRefunds: 0,
+    marketplaceOrdersWithRefunds: 0,
     complete: true,
     totalsByCurrency: [{ currency: "USD", taxAmount: 415 }],
     byDateAndRate: [
@@ -1209,6 +1220,91 @@ it("reports saved order tax by store-local placement date and host-authorized or
   expect(JSON.stringify(result)).not.toContain("tax-report-paid");
   expect(authorize).toHaveBeenCalledTimes(4);
   vi.useRealTimers();
+});
+
+it("finds an older host-authorized order to report its refund tax on the recorded date", async () => {
+  await commitDocument(
+    "store_settings",
+    "time-zone",
+    { key: "time_zone", valueJson: "UTC", published: false },
+    { ctx: context },
+  );
+  const refundDate = Date.parse("2026-04-10T12:00:00.000Z");
+  await order("tax-report-old-refund", {
+    placedAt: "2020-01-01T12:00:00.000Z",
+    status: "refunded",
+    paymentStatus: "refunded",
+    refundedAmount: 4600,
+    pricingSnapshot: {
+      adjustments: {
+        taxBreakdown: {
+          lines: [{ taxes: [{ rateId: "standard", amount: 100 }] }],
+          shipping: { taxes: [] },
+          taxAmount: 100,
+        },
+      },
+    },
+    refundLedger: {
+      orderId: "tax-report-old-refund",
+      entries: [
+        {
+          requestId: "11111111-1111-4111-8111-111111111111",
+          digest: "a".repeat(64),
+          actor: "staff-1",
+          amount: 4600,
+          currency: "USD",
+          method: "manual",
+          components: {
+            items: [
+              {
+                variantId: "mug-blue",
+                quantity: 2,
+                amount: 4600,
+                taxAmount: 100,
+                taxes: [{ rateId: "standard", amount: 100 }],
+              },
+            ],
+            fees: [],
+          },
+          externalReference: "manual-refund-1",
+          status: "recorded",
+          createdAt: refundDate,
+          refundedAt: refundDate,
+        },
+      ],
+    },
+  });
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["tax-report-old-refund"],
+    nextCursor: null,
+  }));
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders,
+  }).find(({ name }) => name === "tancommerceGetOrderTaxReport");
+  if (!operation || operation.name !== "tancommerceGetOrderTaxReport") {
+    throw new Error("The order tax report operation was not registered.");
+  }
+
+  const result = await operation.run(
+    { startDate: "2026-04-10", endDate: "2026-04-10" },
+    staffContext(),
+  );
+
+  expect(listAuthorizedOrders).toHaveBeenCalledWith(expect.objectContaining({ limit: 50 }));
+  expect(listAuthorizedOrders).not.toHaveBeenCalledWith(
+    expect.objectContaining({ placedAtFrom: expect.anything() }),
+  );
+  expect(listAuthorizedOrders).not.toHaveBeenCalledWith(
+    expect.objectContaining({ placedAtBefore: expect.anything() }),
+  );
+  expect(result).toMatchObject({
+    ordersIncluded: 0,
+    refundsIncludedCount: 1,
+    complete: true,
+    totalsByCurrency: [{ currency: "USD", taxAmount: -100 }],
+    byDateAndRate: [{ date: "2026-04-10", currency: "USD", rateId: "standard", taxAmount: -100 }],
+  });
 });
 
 it("marks missing tax snapshots incomplete and rejects malformed or overflowing tax data", async () => {
@@ -1286,7 +1382,7 @@ it("marks missing tax snapshots incomplete and rejects malformed or overflowing 
   );
 });
 
-it("rejects duplicate host discovery and orders outside the requested tax-report interval", async () => {
+it("rejects duplicate discovery and discovers older orders for refund-date reporting", async () => {
   const today = new Date().toISOString().slice(0, 10);
   const duplicate = orderAdministrationOps({
     authorize: async () => true,
@@ -1316,7 +1412,12 @@ it("rejects duplicate host discovery and orders outside the requested tax-report
   })[8];
   await expect(
     outsideRange.run({ startDate: today, endDate: today }, staffContext()),
-  ).rejects.toThrow("tax report discovery is unavailable");
+  ).resolves.toMatchObject({
+    ordersIncluded: 0,
+    refundsIncludedCount: 0,
+    totalsByCurrency: [],
+    complete: true,
+  });
 });
 
 it("includes reportable order states and keeps currencies separate", async () => {
@@ -1431,7 +1532,8 @@ it("records an authorized manual external refund once and updates the order paym
   });
   expect(JSON.stringify(result)).not.toContain("bank-receipt-17");
   expect(JSON.stringify(result)).not.toContain("Customer return");
-  expect(await getAs(context, { collection: "order", id: "manual-refund" })).toMatchObject({
+  const firstRefund = await getAs(context, { collection: "order", id: "manual-refund" });
+  expect(firstRefund).toMatchObject({
     doc: {
       refundedAmount: 1200,
       paymentStatus: "partially_refunded",
@@ -1444,11 +1546,14 @@ it("records an authorized manual external refund once and updates the order paym
             externalReference: input.externalReference,
             reason: input.reason,
             status: "recorded",
+            refundedAt: expect.any(Number),
           },
         ],
       },
     },
   });
+  const firstRefundedAt = refundLedgerTestSchema.parse(firstRefund?.doc.refundLedger).entries[0]
+    ?.refundedAt;
 
   await expect(record.run(input, staff)).resolves.toMatchObject({
     status: "recorded",
@@ -1463,6 +1568,10 @@ it("records an authorized manual external refund once and updates the order paym
   expect(await getAs(context, { collection: "order", id: "manual-refund" })).toMatchObject({
     doc: { refundedAmount: 1200, refundLedger: { entries: [{ amount: 1200 }] } },
   });
+  const retriedRefund = await getAs(context, { collection: "order", id: "manual-refund" });
+  const retriedRefundedAt = refundLedgerTestSchema.parse(retriedRefund?.doc.refundLedger).entries[0]
+    ?.refundedAt;
+  expect(retriedRefundedAt).toBe(firstRefundedAt);
 });
 
 it("records an itemized manual refund with its saved zero-rate tax row", async () => {
