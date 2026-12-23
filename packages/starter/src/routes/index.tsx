@@ -32,7 +32,8 @@ const loadCatalog = createServerFn({ method: "GET" })
   .validator(catalogSearchSchema)
   .handler(async ({ data }) => {
     const api = await import("tancommerce/catalog");
-    const view = await readCatalogView(api, data);
+    const pageSize = await api.loadStoreCatalogPageSize();
+    const view = await readCatalogView(api, data, pageSize);
     const presentation = await loadCatalogTaxPricePresentation(getRequest(), view.catalog);
     const presented = new Map<string, (typeof presentation.products)[number]>();
     for (const product of presentation.products) {

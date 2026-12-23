@@ -11,6 +11,7 @@ import { stockAlertSettingsOps, stockAlertEventHandlers } from "../stock-alert.t
 import { stockReportOps } from "../stock-report.ts";
 import { stockHoldSettingsOps } from "../stock-hold.ts";
 import { taxSettingsOps } from "../tax-settings-ops.ts";
+import { storeCatalogPageSizeOps } from "../catalog-page-size-ops.ts";
 import { storeCalendarOps } from "../store-calendar-ops.ts";
 import { productReviewRequestEventHandlers } from "../review-request.ts";
 import { productStockNotificationEventHandlers } from "../stock-notification.ts";
@@ -77,6 +78,7 @@ export function createTancommerceRuntime(
             ...stockDisplaySettingsOps(),
           ]
         : []),
+      ...(cart || reviewSettings ? storeCatalogPageSizeOps() : []),
       ...(cart
         ? [
             ...storeCalendarOps(),

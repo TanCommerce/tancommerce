@@ -99,6 +99,7 @@ export async function readCatalogView(
     page,
     order,
   }: { q: string; category: string; tag?: string; page?: number; order?: CatalogOrder },
+  pageSize = 12,
 ) {
   const tagsAvailable = Boolean(api.readCatalogTags);
   const [categories, tags] = await Promise.all([
@@ -120,7 +121,7 @@ export async function readCatalogView(
     try {
       const { items: products, ...pagination } = await api.browseCatalog({
         page: page ?? 1,
-        pageSize: 12,
+        pageSize,
         order: order ?? "menu-order",
         search: q,
         ...(category ? { categoryId: category } : null),
@@ -139,7 +140,7 @@ export async function readCatalogView(
       if (order === undefined && isUnsupportedCatalogOrderValue(error)) {
         const { items: products, ...pagination } = await api.browseCatalog({
           page: page ?? 1,
-          pageSize: 12,
+          pageSize,
           order: "title-asc",
           search: q,
           ...(category ? { categoryId: category } : null),
