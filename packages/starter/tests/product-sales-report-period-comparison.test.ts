@@ -25,6 +25,41 @@ const response = (result: unknown, status = 200) =>
   });
 
 describe("loadProductSalesReport period comparisons", () => {
+  it("passes the selected page size and page offset to the report request", async () => {
+    const request = new Request("https://store.example.test/admin/product-sales-report");
+    const current = makeReport("2026-12-20", "2026-12-20");
+    const previous = makeReport("2026-12-19", "2026-12-19");
+    const reportRequester = vi
+      .fn()
+      .mockResolvedValueOnce(response(current))
+      .mockResolvedValueOnce(response(previous));
+
+    await loadProductSalesReport(
+      request,
+      {
+        startDate: "2026-12-20",
+        endDate: "2026-12-20",
+        compareTo: "previous_period",
+        groupBy: "variant",
+        sortBy: "itemsSold",
+        cursor: "100",
+        limit: 50,
+      },
+      reportRequester,
+    );
+
+    expect(reportRequester).toHaveBeenNthCalledWith(
+      1,
+      request,
+      expect.objectContaining({ cursor: "100", limit: 50 }),
+    );
+    expect(reportRequester).toHaveBeenNthCalledWith(
+      2,
+      request,
+      expect.objectContaining({ limit: 50 }),
+    );
+  });
+
   it("requires per-product chart totals for selected product comparisons", async () => {
     const request = new Request("https://store.example.test/admin/product-sales-report");
     const current = {
@@ -156,7 +191,7 @@ describe("loadProductSalesReport period comparisons", () => {
       productId: "mug",
       groupBy: "variant",
       sortBy: "itemsSold",
-      limit: 20,
+      limit: 25,
     });
     expect(reportRequester).toHaveBeenNthCalledWith(2, request, {
       startDate: "2026-11-01",
@@ -165,7 +200,7 @@ describe("loadProductSalesReport period comparisons", () => {
       groupBy: "variant",
       sortBy: "itemsSold",
       direction: "desc",
-      limit: 20,
+      limit: 25,
     });
     expect(result.report).toEqual(current);
     expect(result.periodComparison).toEqual({

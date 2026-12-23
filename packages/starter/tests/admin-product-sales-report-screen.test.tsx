@@ -147,9 +147,7 @@ it("shows product sales rows, completeness, and sorting in the CMS admin shell",
   expect(screen.getByRole("link", { name: "Sort by Units sold" }).getAttribute("href")).toContain(
     "sortBy=itemsSold",
   );
-  expect(screen.getByRole("status").textContent).toContain(
-    "Product rows are filtered to product ID widget",
-  );
+  expect(screen.getByText(/Product rows are filtered to product ID widget/)).toBeTruthy();
   expect(
     screen.getByText(/not narrowed by the exact product filter or product search/),
   ).toBeTruthy();
@@ -164,6 +162,221 @@ it("shows product sales rows, completeness, and sorting in the CMS admin shell",
   expect(screen.getByRole("link", { name: "Product totals" }).getAttribute("href")).toContain(
     "groupBy=product",
   );
+});
+
+it("lets staff change product report page size and jump between filtered pages", async () => {
+  const { Route } = await import("../src/routes/admin.product-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({
+    startDate: "2026-12-01",
+    endDate: "2026-12-20",
+    datePreset: "month_to_date",
+    compareTo: "previous_year",
+    groupBy: "product",
+    page: 3,
+    pageSize: "50",
+    productId: "mug-parent",
+    q: "Mug",
+    categoryIds: JSON.stringify(["drinkware"]),
+    categoryMatch: "any",
+    compareIds: ["mug-parent", "kettle"],
+    sortBy: "netSales",
+    direction: "asc",
+  });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    productPicker: null,
+    productPickerUnavailable: false,
+    categoryPicker: null,
+    categoryPickerUnavailable: false,
+    periodComparison: null,
+    report: {
+      startDate: "2026-12-01",
+      endDate: "2026-12-20",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      refundAttribution: "original_order_placement",
+      groupBy: "product",
+      ordersIncluded: 200,
+      ordersMissingSalesSnapshot: 0,
+      ordersMissingRefundAllocation: 0,
+      complete: true,
+      totalItems: 253,
+      totalsByCurrency: [{ currency: "USD", itemsSold: 250, netSales: 250_000, orders: 200 }],
+      items: Array.from({ length: 50 }, (_, index) => ({
+        productId: `product-${index}`,
+        productTitle: `Product ${index}`,
+        categories: [],
+        currency: "USD",
+        variationsSold: 1,
+        itemsSold: 5,
+        netSales: 5000,
+        orders: 4,
+      })),
+      comparisonItems: [],
+      nextCursor: "150",
+    },
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Product sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  const pageSize = screen.getByLabelText<HTMLSelectElement>("Rows per page");
+  expect(pageSize.value).toBe("50");
+  expect([...pageSize.options].map(({ value }) => value)).toEqual(["10", "25", "50", "100"]);
+  expect(screen.getByText(/Page 3 of 6\. Showing 101 to 150 of 253 rows\./)).toBeTruthy();
+  expect(screen.getByLabelText<HTMLInputElement>("Go to page").value).toBe("3");
+  expect(screen.getByLabelText<HTMLInputElement>("Go to page").max).toBe("6");
+
+  for (const [name, page] of [
+    ["Previous page", "2"],
+    ["Next page", "4"],
+  ] as const) {
+    const url = new URL(
+      screen.getByRole("link", { name }).getAttribute("href") ?? "",
+      "https://cms.example.test",
+    );
+    expect(url.searchParams.get("page")).toBe(page);
+    expect(url.searchParams.get("pageSize")).toBe("50");
+    expect(url.searchParams.get("productId")).toBe("mug-parent");
+    expect(url.searchParams.get("q")).toBe("Mug");
+    expect(url.searchParams.get("compareIds")).toBe(JSON.stringify(["mug-parent", "kettle"]));
+    expect(url.searchParams.get("categoryIds")).toBe(JSON.stringify(["drinkware"]));
+    expect(url.searchParams.get("categoryMatch")).toBe("any");
+    expect(url.searchParams.get("sortBy")).toBe("netSales");
+    expect(url.searchParams.get("direction")).toBe("asc");
+  }
+
+  const reportForm = screen.getByRole<HTMLFormElement>("search");
+  expect(new FormData(reportForm).get("pageSize")).toBe("50");
+  expect(new FormData(reportForm).get("page")).toBe("1");
+
+  const pageForm = screen.getByRole<HTMLFormElement>("form", {
+    name: "Go to product report page",
+  });
+  const pageFormData = new FormData(pageForm);
+  expect(pageFormData.get("pageSize")).toBe("50");
+  expect(pageFormData.get("startDate")).toBe("2026-12-01");
+  expect(pageFormData.get("endDate")).toBe("2026-12-20");
+  expect(pageFormData.get("datePreset")).toBe("month_to_date");
+  expect(pageFormData.get("compareTo")).toBe("previous_year");
+  expect(pageFormData.get("groupBy")).toBe("product");
+  expect(pageFormData.get("productId")).toBe("mug-parent");
+  expect(pageFormData.get("q")).toBe("Mug");
+  expect(pageFormData.get("categoryIds")).toBe(JSON.stringify(["drinkware"]));
+  expect(pageFormData.get("categoryMatch")).toBe("any");
+  expect(pageFormData.get("compareIds")).toBe(JSON.stringify(["mug-parent", "kettle"]));
+  expect(pageFormData.get("sortBy")).toBe("netSales");
+  expect(pageFormData.get("direction")).toBe("asc");
+});
+
+it("rejects invalid product report page numbers and page sizes", async () => {
+  const { Route } = await import("../src/routes/admin.product-sales-report.tsx");
+  const validateSearch = Route.options.validateSearch;
+  if (!validateSearch || typeof validateSearch !== "object" || !("safeParse" in validateSearch)) {
+    throw new Error("Product sales report route has no Zod search validator");
+  }
+
+  for (const page of ["0", "-1", "1.5", "100001"]) {
+    expect(validateSearch.safeParse({ page, pageSize: "25" }).success).toBe(false);
+  }
+  for (const pageSize of ["0", "20", "101"]) {
+    expect(validateSearch.safeParse({ page: "1", pageSize }).success).toBe(false);
+  }
+  expect(validateSearch.safeParse({ page: "100000", pageSize: "100" }).success).toBe(true);
+});
+
+it("returns an out-of-range product report page to the last valid page", async () => {
+  const { Route } = await import("../src/routes/admin.product-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({
+    startDate: "2026-12-01",
+    endDate: "2026-12-20",
+    page: 20,
+    pageSize: "50",
+  });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    productPicker: null,
+    productPickerUnavailable: false,
+    categoryPicker: null,
+    categoryPickerUnavailable: false,
+    periodComparison: null,
+    report: {
+      startDate: "2026-12-01",
+      endDate: "2026-12-20",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      refundAttribution: "original_order_placement",
+      groupBy: "variant",
+      ordersIncluded: 2,
+      ordersMissingSalesSnapshot: 0,
+      ordersMissingRefundAllocation: 0,
+      complete: true,
+      totalItems: 253,
+      totalsByCurrency: [{ currency: "USD", itemsSold: 250, netSales: 250_000, orders: 2 }],
+      items: [],
+      comparisonItems: [],
+      nextCursor: null,
+    },
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Product sales report route has no component");
+  }
+  const sessionRouter = createRouter({
+    routeTree: createRootRoute(),
+    history: createMemoryHistory(),
+  });
+
+  render(
+    createElement(RouterContextProvider, {
+      router: sessionRouter,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  expect(screen.getByText("Page 20 of 6. No rows shown. 253 matching rows.")).toBeTruthy();
+  const previousPage = new URL(
+    screen.getByRole("link", { name: "Previous page" }).getAttribute("href") ?? "",
+    "https://cms.example.test",
+  );
+  expect(previousPage.searchParams.get("page")).toBe("6");
+  expect(previousPage.searchParams.get("pageSize")).toBe("50");
+  expect(screen.getByText("Next page").getAttribute("aria-disabled")).toBe("true");
 });
 
 it("defaults the report date range to month to date and exposes the WooCommerce presets", async () => {
@@ -454,9 +667,7 @@ it("shows parent-product sales with distinct order and sold-variation counts", a
   expect(
     screen.getByRole("link", { name: "Sort by Variations sold" }).getAttribute("href"),
   ).toContain("sortBy=variationsSold");
-  expect(screen.getByRole("status").textContent).toContain(
-    "CSV export is available from the variant details view",
-  );
+  expect(screen.getByText("CSV export is available from the variant details view.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Download product sales CSV" })).toBeNull();
 });
 
