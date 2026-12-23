@@ -221,6 +221,27 @@ it("sends only due eligible requests with a fragment token and accepts scoped re
     verifiedBuyer: true,
     published: false,
   });
+  const review = records.items[0];
+  if (!review) {
+    throw new Error("The submitted review was not stored.");
+  }
+  await commitDocument(
+    "review",
+    review.id,
+    { ...review.doc, status: "spam", published: false },
+    {
+      ctx: context,
+      expectedRevision: z.number().int().positive().parse(review.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  await expect(readProductReviewRequest(storeId, token)).resolves.toEqual({
+    status: "complete",
+    items: [],
+  });
+  await expect(
+    submitProductReviewRequest(storeId, token, [{ variantId: "sand", rating: 4 }]),
+  ).rejects.toThrow("no longer available");
 });
 
 it("rejects agent and API-key sessions from bearer-link operations", async () => {

@@ -68,7 +68,7 @@ const storedRequestDocSchema = requestDocSchema.extend({ published: z.boolean().
 type ReviewRequestDocument = z.infer<typeof storedRequestDocSchema> & { _revision?: number };
 
 const orderItemsSchema = z.array(z.object({ variantId: z.string().min(1) }).passthrough()).max(500);
-const reviewStatusSchema = z.enum(["pending", "approved", "rejected"]);
+const reviewStatusSchema = z.enum(["pending", "approved", "rejected", "spam"]);
 const requestContext = systemContext("manage private customer product review requests");
 
 function requestId(storeId: string, orderId: string) {
@@ -184,7 +184,7 @@ async function reviewableItems(
     const existing = await transaction.getDocument(reviewCollection.name, id);
     const review = existing && !existing.deletedAt ? existing.doc : null;
     const status = reviewStatusSchema.safeParse(review?.status);
-    if (status.success && status.data === "rejected") {
+    if (status.success && (status.data === "rejected" || status.data === "spam")) {
       continue;
     }
     const rating = z.number().int().min(1).max(5).safeParse(review?.rating);

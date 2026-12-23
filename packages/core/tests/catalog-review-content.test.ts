@@ -8,6 +8,7 @@ import {
   closeStore,
   commitDocument,
   getAs,
+  getStorage,
   publicContext,
   saveAs,
 } from "@tanstack/cms-core/server";
@@ -36,7 +37,7 @@ function commitReview(
   id: string,
   product: string,
   values: {
-    status?: "approved" | "pending" | "rejected";
+    status?: "approved" | "pending" | "rejected" | "spam";
     published?: boolean;
     rating?: number;
     submittedAt?: string;
@@ -72,6 +73,7 @@ it("returns only approved published review fields for a published product", asyn
   await commitReview("oldest", "mug", { submittedAt: "2026-12-18T10:01:00.000Z" });
   await commitReview("pending", "mug", { status: "pending" });
   await commitReview("rejected", "mug", { status: "rejected" });
+  await commitReview("spam", "mug", { status: "spam" });
   await commitReview("unpublished", "mug", { published: false });
   await commitReview("other-product", "plate");
 
@@ -164,6 +166,29 @@ it("publishes staff replies only with approved reviews and protects writes", asy
   });
   const generic = await getAs(publicContext(), { collection: "review", id: "approved" });
   expect(generic?.doc).not.toHaveProperty("merchantReply");
+}, 30_000);
+
+it("requires spam reviews to be unpublished until staff approve them", async () => {
+  await setupReviewCatalog();
+  await expect(
+    commitReview("invalid-spam", "mug", { status: "spam", published: true }),
+  ).rejects.toThrow("Only approved reviews can be published");
+  await commitReview("moderated", "mug", { status: "spam" });
+  await expect(readCatalogProductReviews("mug")).resolves.toMatchObject({ total: 0, items: [] });
+  const stored = await (await getStorage()).getDocument("review", "moderated");
+  if (!stored) {
+    throw new Error("The moderated review was not stored.");
+  }
+  await commitDocument(
+    "review",
+    "moderated",
+    { ...stored.doc, status: "approved", published: true },
+    { expectedRevision: Number(stored.doc._revision), expectedPendingVersion: 0 },
+  );
+  await expect(readCatalogProductReviews("mug")).resolves.toMatchObject({
+    total: 1,
+    items: [{ id: "moderated" }],
+  });
 }, 30_000);
 
 it("rejects unsafe review pagination and reports an empty page beyond the last review", async () => {
