@@ -355,3 +355,68 @@ it("uses a supported tag without paging and rejects unknown tags without expandi
   expect(unknown.products).toEqual([]);
   expect(readCatalog.mock.calls.length).toBe(calls + 1);
 });
+
+it("validates price ranges and sends precise minor units to the catalog", async () => {
+  for (const query of [
+    { minPrice: "1.00" },
+    { currency: "USD", minPrice: "2.00", maxPrice: "1.00" },
+    { currency: "USD", minPrice: "1.001" },
+    { currency: "USD", maxPrice: "1e4" },
+    { currency: "XXX", minPrice: "1" },
+    { rating: "6" },
+    { availability: "unknown" },
+  ]) {
+    expect(catalogSearchSchema.safeParse(query).success).toBe(false);
+  }
+  const query = catalogSearchSchema.parse({
+    currency: "USD",
+    minPrice: "0.29",
+    maxPrice: "12.50",
+    availability: "purchasable",
+    rating: "4",
+  });
+  const browseCatalog = vi.fn(async () => ({
+    items: [mug],
+    total: 1,
+    page: 1,
+    pageSize: 12,
+    pageCount: 1,
+  }));
+  const view = await readCatalogView(
+    { readCatalog: async () => [mug], browseCatalog, catalogFilterVersion: 1 },
+    query,
+  );
+  expect(view.filtersAvailable).toBe(true);
+  expect(browseCatalog).toHaveBeenCalledWith({
+    page: 1,
+    pageSize: 12,
+    order: "menu-order",
+    search: "",
+    filters: {
+      price: { currency: "USD", minAmount: 29, maxAmount: 1250 },
+      availability: "purchasable",
+      minRating: 4,
+    },
+  });
+});
+
+it("does not silently ignore requested filters with an older core", async () => {
+  const browseCatalog = vi.fn(async () => ({
+    items: [mug],
+    total: 1,
+    page: 1,
+    pageSize: 12,
+    pageCount: 1,
+  }));
+  const view = await readCatalogView(
+    { readCatalog: async () => [mug], browseCatalog },
+    { q: "", category: "", rating: "4" },
+  );
+  expect(view).toMatchObject({
+    products: [],
+    pagination: null,
+    unavailable: true,
+    filtersAvailable: false,
+  });
+  expect(browseCatalog).not.toHaveBeenCalled();
+});

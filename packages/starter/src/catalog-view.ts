@@ -1,25 +1,45 @@
 import type { CatalogProduct, CatalogVariant } from "tancommerce/catalog";
 import { z } from "zod";
 import { searchProducts } from "./catalog-search.tsx";
+import { catalogFilterCurrencies, catalogPriceMinorUnits } from "./catalog-filter-state.ts";
+import type { CatalogFilterSearch } from "./catalog-filter-state.ts";
 
-export const catalogSearchSchema = z.object({
-  q: z.union([z.string(), z.number()]).transform(String).catch("").default(""),
-  category: z.union([z.string(), z.number()]).transform(String).default(""),
-  tag: z.union([z.string(), z.number()]).transform(String).default(""),
-  page: z
-    .union([
-      z.number(),
-      z
-        .string()
-        .regex(/^[1-9]\d*$/)
-        .transform(Number),
-    ])
-    .pipe(z.number().int().positive().max(Number.MAX_SAFE_INTEGER))
-    .optional(),
-  order: z
-    .enum(["menu-order", "title-asc", "title-desc", "price-asc", "price-desc", "rating"])
-    .optional(),
-});
+export const catalogSearchSchema = z
+  .object({
+    currency: z.union([z.enum(catalogFilterCurrencies), z.literal("")]).optional(),
+    minPrice: z.string().optional(),
+    maxPrice: z.string().optional(),
+    availability: z.enum(["purchasable", "unavailable", ""]).optional(),
+    rating: z.enum(["1", "2", "3", "4", "5", ""]).optional(),
+    q: z.union([z.string(), z.number()]).transform(String).catch("").default(""),
+    category: z.union([z.string(), z.number()]).transform(String).default(""),
+    tag: z.union([z.string(), z.number()]).transform(String).default(""),
+    page: z
+      .union([
+        z.number(),
+        z
+          .string()
+          .regex(/^[1-9]\d*$/)
+          .transform(Number),
+      ])
+      .pipe(z.number().int().positive().max(Number.MAX_SAFE_INTEGER))
+      .optional(),
+    order: z
+      .enum(["menu-order", "title-asc", "title-desc", "price-asc", "price-desc", "rating"])
+      .optional(),
+  })
+  .superRefine((data, context) => {
+    const min = data.minPrice ? catalogPriceMinorUnits(data.minPrice) : undefined;
+    const max = data.maxPrice ? catalogPriceMinorUnits(data.maxPrice) : undefined;
+    if (
+      (data.minPrice && min === undefined) ||
+      (data.maxPrice && max === undefined) ||
+      ((data.minPrice || data.maxPrice) && !data.currency) ||
+      (min !== undefined && max !== undefined && min > max)
+    ) {
+      context.addIssue({ code: "custom", message: "Choose a currency and valid price bounds." });
+    }
+  });
 
 type Category = { id: string; name: string };
 export type CatalogOrder =
@@ -56,6 +76,7 @@ type CatalogPage = {
   pageCount: number;
 };
 type CatalogApi = {
+  catalogFilterVersion?: number;
   readCatalog: (options?: {
     categoryId?: string;
     tagId?: string;
@@ -69,6 +90,11 @@ type CatalogApi = {
     search?: string;
     categoryId?: string;
     tagId?: string;
+    filters?: {
+      price?: { currency: string; minAmount?: number; maxAmount?: number };
+      availability?: "purchasable" | "unavailable";
+      minRating?: number;
+    };
   }) => Promise<CatalogPage>;
 };
 
@@ -98,20 +124,40 @@ export async function readCatalogView(
     tag = "",
     page,
     order,
-  }: { q: string; category: string; tag?: string; page?: number; order?: CatalogOrder },
+    ...filterSearch
+  }: {
+    q: string;
+    category: string;
+    tag?: string;
+    page?: number;
+    order?: CatalogOrder;
+  } & CatalogFilterSearch,
   pageSize = 12,
 ) {
+  const filtersAvailable = api.catalogFilterVersion === 1 && Boolean(api.browseCatalog);
+  const { currency, minPrice, maxPrice, availability, rating } = filterSearch;
+  const minAmount = minPrice ? catalogPriceMinorUnits(minPrice) : undefined;
+  const maxAmount = maxPrice ? catalogPriceMinorUnits(maxPrice) : undefined;
+  const filters = {
+    ...(currency && (minAmount !== undefined || maxAmount !== undefined)
+      ? { price: { currency, minAmount, maxAmount } }
+      : null),
+    ...(availability ? { availability } : null),
+    ...(rating ? { minRating: Number(rating) } : null),
+  };
+  const hasFilters = Object.keys(filters).length > 0;
   const tagsAvailable = Boolean(api.readCatalogTags);
   const [categories, tags] = await Promise.all([
     api.readCatalogCategories?.() ?? Promise.resolve([]),
     api.readCatalogTags?.() ?? Promise.resolve([]),
   ]);
-  if (tag && !tagsAvailable) {
+  if ((hasFilters && !filtersAvailable) || (tag && !tagsAvailable)) {
     return {
-      catalog: [],
+      catalog: hasFilters && !filtersAvailable ? await api.readCatalog() : [],
       categories,
       tags,
       tagsAvailable,
+      filtersAvailable,
       products: [],
       pagination: null,
       unavailable: true,
@@ -126,12 +172,14 @@ export async function readCatalogView(
         search: q,
         ...(category ? { categoryId: category } : null),
         ...(tag ? { tagId: tag } : null),
+        ...(hasFilters ? { filters } : null),
       });
       return {
         catalog: products,
         categories,
         tags,
         tagsAvailable,
+        filtersAvailable,
         products,
         pagination,
         unavailable: false,
@@ -145,12 +193,14 @@ export async function readCatalogView(
           search: q,
           ...(category ? { categoryId: category } : null),
           ...(tag ? { tagId: tag } : null),
+          ...(hasFilters ? { filters } : null),
         });
         return {
           catalog: products,
           categories,
           tags,
           tagsAvailable,
+          filtersAvailable,
           products,
           pagination,
           unavailable: false,
@@ -167,6 +217,7 @@ export async function readCatalogView(
         categories,
         tags,
         tagsAvailable,
+        filtersAvailable,
         products: [],
         pagination: null,
         unavailable: true,
@@ -180,6 +231,7 @@ export async function readCatalogView(
       categories,
       tags,
       tagsAvailable,
+      filtersAvailable,
       products: [],
       pagination: null,
       unavailable: true,

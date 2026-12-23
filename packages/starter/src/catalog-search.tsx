@@ -1,4 +1,11 @@
 import type { CatalogProduct } from "tancommerce/catalog";
+import type { FormEvent } from "react";
+import {
+  catalogFilterCurrencies,
+  catalogFilterQuery,
+  catalogPriceMinorUnits,
+} from "./catalog-filter-state.ts";
+import type { CatalogFilterSearch } from "./catalog-filter-state.ts";
 
 /** Keep generated starters compatible with the published catalog package. */
 export function searchProducts(products: Array<CatalogProduct>, query: string) {
@@ -11,6 +18,31 @@ export function searchProducts(products: Array<CatalogProduct>, query: string) {
   );
 }
 
+function validateFilterForm(event: FormEvent<HTMLFormElement>) {
+  const form = event.currentTarget;
+  const min = form.querySelector<HTMLInputElement>('[name="minPrice"]');
+  const max = form.querySelector<HTMLInputElement>('[name="maxPrice"]');
+  const currency = form.querySelector<HTMLSelectElement>('[name="currency"]');
+  if (!min || !max || !currency) {
+    return;
+  }
+  min.setCustomValidity("");
+  max.setCustomValidity("");
+  const minAmount = min.value ? catalogPriceMinorUnits(min.value) : undefined;
+  const maxAmount = max.value ? catalogPriceMinorUnits(max.value) : undefined;
+  const invalid =
+    (min.value && minAmount === undefined) ||
+    (max.value && maxAmount === undefined) ||
+    ((min.value || max.value) && !currency.value) ||
+    (minAmount !== undefined && maxAmount !== undefined && minAmount > maxAmount);
+  if (invalid) {
+    event.preventDefault();
+    const field = max.value ? max : min;
+    field.setCustomValidity("Choose a currency and valid price bounds.");
+    field.reportValidity();
+  }
+}
+
 export function CatalogSearch({
   search,
   category = "",
@@ -19,6 +51,8 @@ export function CatalogSearch({
   tags,
   order = "menu-order",
   orderingAvailable = false,
+  filters = {},
+  filtersAvailable = false,
 }: {
   search: string;
   category?: string;
@@ -27,17 +61,33 @@ export function CatalogSearch({
   tags?: Array<{ id: string; name: string }>;
   order?: "menu-order" | "title-asc" | "title-desc" | "price-asc" | "price-desc" | "rating";
   orderingAvailable?: boolean;
+  filters?: CatalogFilterSearch;
+  filtersAvailable?: boolean;
 }) {
   const query = [
     category && `category=${encodeURIComponent(category)}`,
     tag && `tag=${encodeURIComponent(tag)}`,
     order !== "menu-order" && order && `order=${order}`,
+    ...catalogFilterQuery(filters),
   ]
     .filter(Boolean)
     .join("&");
   const clearSearch = query ? `/?${query}#shop` : "/#shop";
   return (
-    <form className="shop-search" action="/#shop" method="get" role="search">
+    <form
+      className="shop-search"
+      action="/#shop"
+      method="get"
+      role="search"
+      onSubmit={validateFilterForm}
+      onChange={(event) => {
+        for (const field of event.currentTarget.querySelectorAll<HTMLInputElement>(
+          '[name="minPrice"], [name="maxPrice"]',
+        )) {
+          field.setCustomValidity("");
+        }
+      }}
+    >
       <label htmlFor="catalog-search">Search products</label>{" "}
       <input id="catalog-search" name="q" type="search" defaultValue={search} />{" "}
       {categories && (categories.length > 0 || category) && (
@@ -67,6 +117,52 @@ export function CatalogSearch({
             {tags.map(({ id, name }) => (
               <option key={id} value={id}>
                 {name}
+              </option>
+            ))}
+          </select>{" "}
+        </>
+      )}
+      {filtersAvailable && (
+        <>
+          <label htmlFor="catalog-currency">Price currency</label>{" "}
+          <select id="catalog-currency" name="currency" defaultValue={filters.currency ?? ""}>
+            <option value="">Any currency</option>
+            {catalogFilterCurrencies.map((currency) => (
+              <option key={currency} value={currency}>
+                {currency}
+              </option>
+            ))}
+          </select>{" "}
+          <label htmlFor="catalog-min-price">Minimum price</label>{" "}
+          <input
+            id="catalog-min-price"
+            name="minPrice"
+            inputMode="decimal"
+            defaultValue={filters.minPrice ?? ""}
+          />{" "}
+          <label htmlFor="catalog-max-price">Maximum price</label>{" "}
+          <input
+            id="catalog-max-price"
+            name="maxPrice"
+            inputMode="decimal"
+            defaultValue={filters.maxPrice ?? ""}
+          />{" "}
+          <label htmlFor="catalog-availability">Availability</label>{" "}
+          <select
+            id="catalog-availability"
+            name="availability"
+            defaultValue={filters.availability ?? ""}
+          >
+            <option value="">Any availability</option>
+            <option value="purchasable">Available</option>
+            <option value="unavailable">Unavailable</option>
+          </select>{" "}
+          <label htmlFor="catalog-rating">Minimum rating</label>{" "}
+          <select id="catalog-rating" name="rating" defaultValue={filters.rating ?? ""}>
+            <option value="">Any rating</option>
+            {(["1", "2", "3", "4", "5"] as const).map((rating) => (
+              <option key={rating} value={rating}>
+                {rating} stars and up
               </option>
             ))}
           </select>{" "}

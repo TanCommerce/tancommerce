@@ -59,6 +59,11 @@ export const Route = createFileRoute("/")({
   validateSearch: catalogSearchSchema,
   loaderDeps: ({ search }) => ({
     q: search.q,
+    currency: search.currency,
+    minPrice: search.minPrice,
+    maxPrice: search.maxPrice,
+    availability: search.availability,
+    rating: search.rating,
     category: search.category,
     tag: search.tag,
     page: search.page,
@@ -76,12 +81,25 @@ function Catalog() {
     categories,
     tags,
     tagsAvailable,
+    filtersAvailable,
     pagination,
     unavailable,
     priceDisplaySuffix,
     taxDisplayMessage,
   } = Route.useLoaderData();
-  const { q, category, tag, page: requestedPage, order: requestedOrder } = Route.useSearch();
+  const {
+    q,
+    category,
+    tag,
+    page: requestedPage,
+    order: requestedOrder,
+    currency,
+    minPrice,
+    maxPrice,
+    availability,
+    rating,
+  } = Route.useSearch();
+  const filters = { currency, minPrice, maxPrice, availability, rating };
   const page = requestedPage ?? 1;
   const order = requestedOrder ?? "menu-order";
   let emptyTitle = "The shelves are waiting.";
@@ -92,7 +110,7 @@ function Catalog() {
   } else if (pagination && pagination.total > 0 && page > pagination.pageCount) {
     emptyTitle = "No products on this page.";
     emptyDescription = "Return to the first page to see products.";
-  } else if (q.trim() || category || tag) {
+  } else if (q.trim() || category || tag || minPrice || maxPrice || availability || rating) {
     emptyTitle = "No products found.";
     emptyDescription = "Try another search, category or tag to see more products.";
   }
@@ -147,6 +165,8 @@ function Catalog() {
             tags={tagsAvailable ? tags : undefined}
             order={order}
             orderingAvailable={pagination !== null}
+            filters={filters}
+            filtersAvailable={filtersAvailable}
           />
           <TaxDisplayNotice message={taxDisplayMessage} />
           {products.length === 0 ? (
@@ -244,6 +264,7 @@ function Catalog() {
               category={category}
               tag={tag}
               order={order}
+              filters={filters}
             />
           )}
         </section>

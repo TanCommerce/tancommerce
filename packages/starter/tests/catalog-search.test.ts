@@ -53,3 +53,21 @@ it("identifies an unavailable selected category rather than displaying all categ
   expect(screen.getByRole("option", { name: "Unavailable category" })).toBeTruthy();
   expect(new FormData(screen.getByRole<HTMLFormElement>("search")).get("category")).toBe("missing");
 });
+
+it("requires a currency and ordered valid bounds for price filters", () => {
+  render(createElement(CatalogSearch, { search: "", filtersAvailable: true }));
+  const form = screen.getByRole<HTMLFormElement>("search");
+  const min = screen.getByRole<HTMLInputElement>("textbox", { name: "Minimum price" });
+  const max = screen.getByRole<HTMLInputElement>("textbox", { name: "Maximum price" });
+  fireEvent.change(min, { target: { value: "2.00" } });
+  expect(fireEvent.submit(form)).toBe(false);
+  expect(min.validationMessage).toBeTruthy();
+  fireEvent.change(screen.getByRole("combobox", { name: "Price currency" }), {
+    target: { value: "USD" },
+  });
+  fireEvent.change(max, { target: { value: "1.00" } });
+  expect(fireEvent.submit(form)).toBe(false);
+  expect(max.validationMessage).toBeTruthy();
+  fireEvent.change(max, { target: { value: "3.00" } });
+  expect(fireEvent.submit(form)).toBe(true);
+});
