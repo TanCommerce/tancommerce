@@ -157,9 +157,15 @@ resolution returns only a SHA-256 digest and locks the host seller mapping whene
 is supplied. Agent and API-key sessions are rejected. The stored
 policy revision, fee bearer, routing mode, seller active status, and optional commission override
 are then used by quote and confirmation allocation; an explicit zero override is preserved. The
-host's `marketplace.resolve` still supplies trusted line ownership and discount eligibility, and
-`lockForCheckout` must protect the host mapping it reads. Keep `marketplace.policyManagement` off
-until those callbacks are bound to the host's real authorization and identity data.
+host's `marketplace.resolve` still supplies trusted line ownership and discount eligibility. A
+resolved line may also supply `productCommissionBps`; when present, this server-derived percentage
+rate takes precedence over the seller override, including an explicit zero. If absent, the seller
+override takes precedence over the store default. The client cannot submit any of these rates.
+`lockForCheckout` must protect the host mapping and product commission data it reads. This is the
+percentage commission precedence subset of WooCommerce Product Vendors; fixed-amount commissions,
+manual commission edits, and commission payout scheduling are not provided by this contract. Keep
+`marketplace.policyManagement` off until these callbacks are bound to the host's real authorization,
+identity, and product data.
 
 For a private audit view, enable `marketplaceAudit` with the same marketplace ID, an optional
 `retentionDays` override (365 by default), and an `authorize` callback that grants `read`,

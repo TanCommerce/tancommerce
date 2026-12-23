@@ -78,6 +78,38 @@ it("uses revisioned marketplace policy and preserves zero overrides", async () =
   });
 });
 
+it("prefers a trusted product commission over seller policy, including explicit zero", async () => {
+  const db = storage({
+    [`marketplace_seller:${marketplaceSellerRecordId("market-a", "seller-a")}`]: {
+      seller: {
+        marketplaceId: "market-a",
+        sellerId: "seller-a",
+        hostIdentityHash: "a".repeat(64),
+        status: "active",
+        commissionOverrideBps: 3000,
+        revision: 1,
+        updatedAt: 1,
+        updatedBy: "staff-a",
+      },
+    },
+  });
+  const resolve = (productCommissionBps: number) =>
+    resolveMarketplaceGovernance({
+      config,
+      marketplaceId: "market-a",
+      lines: [{ variantId: "sku-a", sellerId: "seller-a", productCommissionBps }],
+      request: new Request("https://store.example.test"),
+      transaction: db,
+    });
+
+  await expect(resolve(1250)).resolves.toMatchObject({
+    lines: [{ variantId: "sku-a", sellerId: "seller-a", commissionBps: 1250 }],
+  });
+  await expect(resolve(0)).resolves.toMatchObject({
+    lines: [{ variantId: "sku-a", sellerId: "seller-a", commissionBps: 0 }],
+  });
+});
+
 it("fails closed for an unconfigured, restricted, or foreign marketplace seller", async () => {
   await expect(
     resolveMarketplaceGovernance({

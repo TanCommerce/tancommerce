@@ -46,6 +46,7 @@ it("routes marketplace checkout through registered CMS operations", async () => 
             lines: items.map((item) => ({
               variantId: item.variantId,
               sellerId: `seller-${item.variantId}`,
+              ...(item.variantId === "a" && { productCommissionBps: 1000 }),
             })),
             discounts: [],
           }),
@@ -206,6 +207,9 @@ it("routes marketplace checkout through registered CMS operations", async () => 
         )
       ).status,
     ).toBe(200);
+    expect(
+      (await call("tancommerceGetCheckoutQuote", { productCommissionBps: 0 }, "GET")).status,
+    ).not.toBe(200);
     const response = await call("tancommerceGetCheckoutQuote", {}, "GET");
     const raw: unknown = await response.json();
     expect(JSON.stringify(raw)).not.toContain("seller-a");
@@ -266,7 +270,7 @@ it("routes marketplace checkout through registered CMS operations", async () => 
       marketplaceId: "market-a",
       policyRevision: "1",
       sellers: [
-        { sellerId: "seller-a", amount: 1000 },
+        { sellerId: "seller-a", amount: 900 },
         { sellerId: "seller-b", amount: 800 },
       ],
     });
@@ -320,7 +324,7 @@ it("routes marketplace checkout through registered CMS operations", async () => 
     expect(sellerAOrder.body).toMatchObject({
       result: {
         sellerId: "seller-a",
-        sellerShare: 1000,
+        sellerShare: 900,
         lines: [{ lineId: "a", quantity: 1 }],
       },
     });
@@ -384,7 +388,7 @@ it("routes marketplace checkout through registered CMS operations", async () => 
           {
             orderId: attemptId,
             sellerId: "seller-a",
-            sellerShare: 1000,
+            sellerShare: 900,
             lines: [{ lineId: "a", quantity: 1 }],
           },
         ],

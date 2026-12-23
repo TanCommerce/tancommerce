@@ -323,7 +323,14 @@ export type MarketplaceCheckoutConfig = {
     defaultCommissionBps: number;
     feeBearer: "platform" | "seller" | "customer";
     routing: "payment" | "fulfillment";
-    lines: Array<{ variantId: string; sellerId?: string; commissionBps?: number }>;
+    lines: Array<{
+      variantId: string;
+      sellerId?: string;
+      /** Legacy host-resolved per-line commission; seller policy keeps precedence over this value. */
+      commissionBps?: number;
+      /** Trusted product-level percentage override; takes precedence over seller and store rates. */
+      productCommissionBps?: number;
+    }>;
     discounts: Array<{ id: string; amount: number; eligibleLineIds: Array<string> }>;
   }>;
 };

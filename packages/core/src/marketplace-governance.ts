@@ -98,7 +98,12 @@ export async function readMarketplacePolicy(
 export async function resolveMarketplaceGovernance(input: {
   config: MarketplacePolicyManagementConfig;
   marketplaceId: string;
-  lines: Array<{ variantId: string; sellerId?: string; commissionBps?: number }>;
+  lines: Array<{
+    variantId: string;
+    sellerId?: string;
+    commissionBps?: number;
+    productCommissionBps?: number;
+  }>;
   request: Request;
   transaction?: MarketplaceGovernanceTransaction;
 }) {
@@ -173,7 +178,8 @@ export async function resolveMarketplaceGovernance(input: {
       return {
         variantId: line.variantId,
         sellerId: line.sellerId,
-        commissionBps: seller?.commissionOverrideBps,
+        commissionBps:
+          line.productCommissionBps ?? seller?.commissionOverrideBps ?? line.commissionBps,
       };
     }),
   };
