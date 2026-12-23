@@ -3488,7 +3488,7 @@ export const reviewCollection = defineCollection({
       name: "status",
       label: "Status",
       type: "select",
-      options: ["pending", "approved", "rejected"],
+      options: ["pending", "approved", "rejected", "spam"],
       defaultValue: "pending",
       access: staffOnlyFieldAccess,
     },
