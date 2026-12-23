@@ -7,7 +7,7 @@ provides `tancommerce/definition` for CMS build-time definitions and `tancommerc
 for server runtime registration. A host keeps ownership of its staff auth,
 shopper/guest identity, storage, routes, deployment, and secrets; choose and
 configure those through TanStack CMS public APIs. See the [core composition
-guide](../core/README.md#add-tancommerce-to-an-existing-cms-app) for the definition/runtime split. The
+guide](../../docs/core-usage-reference.md#add-tancommerce-to-an-existing-cms-app) for the definition/runtime split. The
 published catalog install does not configure checkout; follow the checkout
 prerequisites below before enabling money movement.
 
@@ -53,7 +53,7 @@ The **Stock hold** admin page sets the positive whole-number duration for new co
 
 ### Stock notifications
 
-Out-of-stock variant pages show the stock-alert form when the host configures both `mailAdapter` and `stockNotifications.admit` on `createStorefrontCms`. The admission callback is host-owned and should apply durable abuse limits using the request and store/variant scope. TanCommerce passes it a digest of the normalized email rather than the address. A sign-up email contains separate confirmation and unsubscribe actions. The action page waits for a shopper button press, avoiding changes caused by automated email-link scanners. Use the workspace core's [stock-notification runtime configuration](../core/README.md#back-in-stock-notifications) as the source of current behavior and unsupported cases. Hiding out-of-stock products removes them from catalog browsing while preserving their direct product pages. The starter does not include the WooCommerce notification dashboard, CSV export, per-product settings, or tenant-specific product catalogs.
+Out-of-stock variant pages show the stock-alert form when the host configures both `mailAdapter` and `stockNotifications.admit` on `createStorefrontCms`. The admission callback is host-owned and should apply durable abuse limits using the request and store/variant scope. TanCommerce passes it a digest of the normalized email rather than the address. A sign-up email contains separate confirmation and unsubscribe actions. The action page waits for a shopper button press, avoiding changes caused by automated email-link scanners. Use the workspace core's [stock-notification runtime configuration](../../docs/core-usage-reference.md#back-in-stock-notifications) as the source of current behavior and unsupported cases. Hiding out-of-stock products removes them from catalog browsing while preserving their direct product pages. The starter does not include the WooCommerce notification dashboard, CSV export, per-product settings, or tenant-specific product catalogs.
 
 ## Staff access and recovery
 

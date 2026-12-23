@@ -26,7 +26,7 @@ pnpm run dev
 
 Open the local URL printed by the development server. The generated app uses demo products, local PGlite storage and demo staff authentication. Follow its README for the pinned versions and the steps needed before hosting. For a Stripe checkout example, use `--checkout` when creating the app and follow the [create guide](packages/create/README.md#create-a-checkout-example).
 
-For an existing TanStack CMS app, follow the [core installation guide](packages/core/README.md#add-tancommerce-to-an-existing-cms-app). For questions or reproducible problems, use [GitHub Issues](https://github.com/TanCommerce/tancommerce/issues).
+For an existing TanStack CMS app, follow the [core installation guide](docs/core-usage-reference.md#add-tancommerce-to-an-existing-cms-app). For questions or reproducible problems, use [GitHub Issues](https://github.com/TanCommerce/tancommerce/issues).
 
 ## The starter
 
@@ -60,7 +60,7 @@ The local reference app combines a catalog, shopper checkout and the CMS admin. 
 
 [![Staff checkout recovery screen](docs-site/screenshots/admin-recovery.png)](docs-site/screenshots/admin-recovery.png)
 
-For an existing CMS app, see the [core installation guide](packages/core/README.md#add-tancommerce-to-an-existing-cms-app). To run the local reference app, see the [starter guide](packages/starter/README.md). The [scaffold CLI](packages/create/README.md) is available on npm as `@tancommerce/create`.
+For an existing CMS app, see the [core installation guide](docs/core-usage-reference.md#add-tancommerce-to-an-existing-cms-app). To run the local reference app, see the [starter guide](packages/starter/README.md). The [scaffold CLI](packages/create/README.md) is available on npm as `@tancommerce/create`.
 
 ## Add the catalog plugin
 
@@ -86,7 +86,7 @@ export const cms = defineCms(definition, {
 });
 ```
 
-In an existing app, add these plugins to your existing configuration and retain your host's storage and staff authentication. Use [`readCatalog()`](packages/core/README.md#read-the-catalog) from a server loader to read published products and variants.
+In an existing app, add these plugins to your existing configuration and retain your host's storage and staff authentication. Use [`readCatalog()`](docs/core-usage-reference.md#read-the-catalog) from a server loader to read published products and variants.
 
 ## Packages
 
