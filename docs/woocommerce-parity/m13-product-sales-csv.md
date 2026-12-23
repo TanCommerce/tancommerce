@@ -63,8 +63,9 @@ it does not invent a product SKU or combine a variable product's variant SKUs.
 
 - This earlier synchronous CSV slice has a 5,000-row cap. Background delivery for product sales is
   specified separately in [M13 product sales background export evidence](./m13-product-sales-background-export.md).
-  That work is locally implemented but still needs hosted CI and merge evidence; it also requires
-  host session resolution, a scheduler and mail adapter. The row cap remains unsupported.
+  That work is implemented and merged in [PR #294](https://github.com/TanCommerce/tancommerce/pull/294);
+  its hosted checks passed. It still requires host session resolution, a scheduler and mail adapter,
+  and exports above the row cap remain unsupported.
 - Product rows cannot include a singular product SKU while the catalog contract stores SKU values on
   variants. Product/variant SKU parity remains open.
 - This export preserves the existing CSV's sales fields. It does not claim parity for every visible
