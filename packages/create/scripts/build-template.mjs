@@ -88,17 +88,9 @@ for (const name of [
     },
   });
 }
-// The registry starter stays on the catalog API of the published alpha.
-// The published alpha predates the browser-safe money entry, so include the same utility locally.
-cpSync(join(root, "packages/core/src/money.ts"), join(output, "src/money.ts"));
+// The published 0.x core includes the browser-safe money entry used by the catalog routes.
 const catalogRoute = join(output, "src/routes/index.tsx");
-writeFileSync(
-  catalogRoute,
-  readFileSync(join(import.meta.dirname, "catalog-route.txt"), "utf8").replace(
-    '"tancommerce/money"',
-    '"../money.ts"',
-  ),
-);
+cpSync(join(import.meta.dirname, "catalog-route.txt"), catalogRoute);
 cpSync(join(import.meta.dirname, "catalog-seed.txt"), join(output, "scripts/seed-demo.ts"));
 cpSync(join(import.meta.dirname, "catalog-test.txt"), join(output, "tests/index.test.ts"));
 const productRoute = join(output, "src/routes/products.$productId.tsx");
@@ -162,7 +154,7 @@ cpSync(join(import.meta.dirname, "prepare-cms.mjs"), join(output, "scripts/prepa
 cpSync(join(import.meta.dirname, "seed-if-fresh.mjs"), join(output, "scripts/seed-if-fresh.mjs"));
 cpSync(join(import.meta.dirname, "starter-readme.md"), join(output, "README.md"));
 
-// Standalone installs use the last verified registry release, including its CMS source pin.
+// Standalone installs use the stable 0.x release, including its CMS source pin.
 const standalone = {
   name: "tancommerce-store",
   private: true,
@@ -176,7 +168,7 @@ const standalone = {
     start,
     test,
   },
-  dependencies: { ...manifest.dependencies, tancommerce: "0.1.0-alpha.0" },
+  dependencies: { ...manifest.dependencies, tancommerce: "0.1.0" },
   devDependencies: Object.fromEntries(
     Object.entries(manifest.devDependencies).filter(
       ([name]) => !["@cloudflare/vite-plugin", "@cloudflare/workers-types", "cf"].includes(name),
@@ -186,7 +178,7 @@ const standalone = {
 writeFileSync(join(output, "package.json"), `${JSON.stringify(standalone, null, 2)}\n`);
 writeFileSync(join(output, "pnpm-workspace.yaml"), workspace);
 
-// The checkout starter targets the core release that includes offline-payment operations.
+// The checkout starter targets the stable core release that includes offline-payment operations.
 rmSync(checkoutOutput, { recursive: true, force: true });
 mkdirSync(checkoutOutput);
 for (const name of [
@@ -217,6 +209,6 @@ cpSync(
 cpSync(join(import.meta.dirname, "checkout-readme.md"), join(checkoutOutput, "README.md"));
 writeFileSync(
   join(checkoutOutput, "package.json"),
-  `${JSON.stringify({ ...standalone, dependencies: { ...standalone.dependencies, tancommerce: "0.1.0-alpha.15" } }, null, 2)}\n`,
+  `${JSON.stringify({ ...standalone, dependencies: { ...standalone.dependencies, tancommerce: "0.1.0" } }, null, 2)}\n`,
 );
 writeFileSync(join(checkoutOutput, "pnpm-workspace.yaml"), workspace);

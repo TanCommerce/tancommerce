@@ -2,7 +2,7 @@
   "name": "@tancommerce/starter",
   "version": "0.0.0",
   "private": true,
-  "description": "Reference TanStack Start storefront for the TanCommerce catalog alpha.",
+  "description": "Reference TanStack Start storefront for TanCommerce 0.x.",
   "homepage": "https://github.com/TanCommerce/tancommerce#readme",
   "license": "MIT",
   "author": "TanCommerce contributors",

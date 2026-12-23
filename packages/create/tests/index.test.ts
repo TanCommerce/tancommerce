@@ -21,7 +21,7 @@ test("generates a checkout starter using the compatible TanCommerce release", ()
     const result = spawnSync(process.execPath, [cli, project, "--checkout"], { encoding: "utf8" });
     expect(result.status).toBe(0);
     const manifest = JSON.parse(readFileSync(join(project, "package.json"), "utf8"));
-    expect(manifest.dependencies.tancommerce).toBe("0.1.0-alpha.15");
+    expect(manifest.dependencies.tancommerce).toBe("0.1.0");
     expect(existsSync(join(project, "src/routes/checkout.tsx"))).toBe(true);
     expect(existsSync(join(project, "src/routes/api.stripe.webhook.ts"))).toBe(true);
   } finally {
@@ -109,14 +109,14 @@ test("generates checkout wiring and configuration for an explicitly selected cor
   }
 });
 
-test("generates a catalog starter compatible with the published alpha", () => {
+test("generates a catalog starter compatible with the stable 0.x release", () => {
   const directory = mkdtempSync(join(tmpdir(), "tancommerce-create-catalog-"));
   try {
     const project = join(directory, "shop");
     const cli = fileURLToPath(new URL("../src/index.ts", import.meta.url));
     const result = spawnSync(process.execPath, [cli, project], { encoding: "utf8" });
     expect(result.status).toBe(0);
-    expect(readFileSync(join(project, "src/routes/products.$productId.tsx"), "utf8")).not.toContain(
+    expect(readFileSync(join(project, "src/routes/products.$productId.tsx"), "utf8")).toContain(
       '"tancommerce/money"',
     );
     expect(readFileSync(join(project, "src/cart-drawer.tsx"), "utf8")).not.toContain(
@@ -128,6 +128,8 @@ test("generates a catalog starter compatible with the published alpha", () => {
     expect(readFileSync(join(project, "src/routes/index.tsx"), "utf8")).toContain(
       "/products/$productId",
     );
+    const manifest = JSON.parse(readFileSync(join(project, "package.json"), "utf8"));
+    expect(manifest.dependencies.tancommerce).toBe("0.1.0");
     expect(existsSync(join(project, "public/demo-mug.png"))).toBe(true);
   } finally {
     rmSync(directory, { recursive: true, force: true });

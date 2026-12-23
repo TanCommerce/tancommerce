@@ -50,7 +50,7 @@ export function Site() {
             </div>
             <p className="status">
               <span></span>
-              {" Prerelease · Catalog and Stripe checkout example available"}
+              {" 0.x release · Catalog and Stripe checkout example available"}
             </p>
           </div>
           <figure className="hero-image">
@@ -75,7 +75,7 @@ export function Site() {
               <b>{"01"}</b>
               <div>
                 <strong>{"Getting started"}</strong>
-                <p>{"Install the current prerelease."}</p>
+                <p>{"Install the current 0.x release."}</p>
               </div>
               <span>{"↗"}</span>
             </a>
@@ -389,18 +389,18 @@ export function Site() {
             <div className="articles">
               <article id="getting-started">
                 <span className="number">{"01 / GETTING STARTED"}</span>
-                <h3>{"Install the current prerelease"}</h3>
+                <h3>{"Install the current 0.x release"}</h3>
                 <p>
                   {"\n                Use the npm "}
-                  <code>{"alpha"}</code>
+                  <code>{"latest"}</code>
                   {
-                    " dist-tag for the current published prerelease. The npm latest tag is managed separately and can point to a different version. The package preparation script builds its pinned TanStack CMS revision locally. You need Node.js 22.18 or newer, Git, npm and pnpm.\n              "
+                    " dist-tag for the current 0.x release. The package preparation script builds its pinned TanStack CMS revision locally. You need Node.js 22.18 or newer, Git, npm and pnpm.\n              "
                   }
                 </p>
                 <pre>
                   <code>
                     {
-                      'build_dir=$(mktemp -d)\n(cd "$build_dir" && npm pack tancommerce@alpha)\ntar -xzf "$build_dir"/tancommerce-*.tgz -C "$build_dir"\nnode "$build_dir/package/scripts/prepare-cms.mjs"\npnpm add @tanstack/cms-core@file:.tanstack-cms/core "$build_dir"/tancommerce-*.tgz'
+                      'build_dir=$(mktemp -d)\n(cd "$build_dir" && npm pack tancommerce@latest)\ntar -xzf "$build_dir"/tancommerce-*.tgz -C "$build_dir"\nnode "$build_dir/package/scripts/prepare-cms.mjs"\npnpm add @tanstack/cms-core@file:.tanstack-cms/core "$build_dir"/tancommerce-*.tgz'
                     }
                   </code>
                 </pre>
@@ -439,7 +439,7 @@ export function Site() {
                   }
                   <code>{"readCatalog()"}</code>
                   {
-                    " in a server loader. The result contains published\n                products with published, active variants, including SKU, price in minor units and\n                availability. TanCommerce 0.1.0-alpha.15 supports USD, EUR, GBP, NGN, GHS, KES and ZAR. The alpha dist-tag can advance, so check the selected package version when updating this list.\n              "
+                    " in a server loader. The result contains published\n                products with published, active variants, including SKU, price in minor units and\n                availability. TanCommerce 0.1.0 supports USD, EUR, GBP, NGN, GHS, KES and ZAR.\n              "
                   }
                 </p>
                 <pre>
@@ -466,13 +466,13 @@ export function Site() {
                 <pre>
                   <code>
                     {
-                      "pnpm dlx @tancommerce/create@alpha my-store --checkout\ncd my-store\nnode scripts/prepare-cms.mjs\npnpm install\ncp .env.example .env\n# Configure local Stripe test credentials and the webhook endpoint, then run:\npnpm run dev"
+                      "pnpm dlx @tancommerce/create@latest my-store --checkout\ncd my-store\nnode scripts/prepare-cms.mjs\npnpm install\ncp .env.example .env\n# Configure local Stripe test credentials and the webhook endpoint, then run:\npnpm run dev"
                     }
                   </code>
                 </pre>
                 <p>
                   {
-                    "\n                This is an alpha integration example for local evaluation. It does not configure marketplace seller onboarding, transfers or payouts. The host supplies shopper identity, staff authentication, storage, route placement, Stripe credentials and webhook configuration. Verify provider behavior in the intended host before production use.\n              "
+                    "\n                This is a local 0.x integration example. It does not configure marketplace seller onboarding, transfers or payouts. The host supplies shopper identity, staff authentication, storage, route placement, Stripe credentials and webhook configuration. Verify provider behavior in the intended host before production use.\n              "
                   }
                 </p>
                 <div className="note">

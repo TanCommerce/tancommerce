@@ -1,6 +1,6 @@
 # TanCommerce checkout starter
 
-This is a single-tenant TanStack Start storefront using the `tancommerce` version recorded in `package.json`. If you selected a local core tarball, keep that file available for future installs. This alpha supports platform-owned Stripe checkout; marketplace functionality is not included.
+This is a single-tenant TanStack Start storefront using the `tancommerce` version recorded in `package.json`. If you selected a local core tarball, keep that file available for future installs. This 0.x example supports platform-owned Stripe checkout; marketplace functionality is not included.
 
 Use Node 22.18+, Git, npm and the pnpm version in `package.json`:
 
