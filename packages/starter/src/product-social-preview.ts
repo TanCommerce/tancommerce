@@ -1,0 +1,72 @@
+import type { CatalogProduct } from "tancommerce/catalog";
+
+type SocialMeta = { property: string; content: string } | { name: string; content: string };
+
+function property(name: string, content: string): SocialMeta {
+  return { property: name, content };
+}
+
+function webUrl(value: string, base?: string): URL | undefined {
+  const url = URL.parse(value, base);
+  return url &&
+    (url.protocol === "https:" || url.protocol === "http:") &&
+    !url.username &&
+    !url.password
+    ? url
+    : undefined;
+}
+
+/** Build public product metadata for the starter's product page. */
+export function productSocialPreview(
+  product: CatalogProduct,
+  requestUrl: string,
+  configuredOrigin?: string,
+): Array<SocialMeta> {
+  const origin = webUrl(configuredOrigin ?? requestUrl)?.origin;
+  const title = product.title.trim();
+  const description = product.description
+    .replaceAll(/<[^>]*>/g, " ")
+    .replaceAll(/\s+/g, " ")
+    .trim()
+    .slice(0, 200);
+  const page = origin ? `${origin}/products/${encodeURIComponent(product.id)}` : undefined;
+  const image = product.image && page ? webUrl(product.image, page)?.href : undefined;
+  const tags: Array<SocialMeta> = [
+    property("og:type", "product"),
+    property("og:title", title),
+    { name: "twitter:card", content: image ? "summary_large_image" : "summary" },
+  ];
+  if (page) {
+    tags.push(property("og:url", page));
+  }
+  if (description) {
+    tags.push(property("og:description", description));
+  }
+  if (image) {
+    tags.push(property("og:image", image), property("og:image:alt", title));
+  }
+  if (product.variants.length > 0 && !product.groupedChildren && !product.external) {
+    const purchasable = product.variants.filter((variant) => variant.inStock);
+    if (purchasable.length === 0) {
+      tags.push(property("og:availability", "out of stock"));
+    } else if (purchasable.every((variant) => variant.onBackorder)) {
+      tags.push(property("og:availability", "backorder"));
+    }
+    // Purchasable variants can also be silent backorders.
+  }
+  const rating = product.ratingSummary;
+  if (
+    product.reviewsEnabled !== false &&
+    rating &&
+    rating.count > 0 &&
+    rating.averageRating >= 1 &&
+    rating.averageRating <= 5
+  ) {
+    tags.push(
+      property("og:rating", String(rating.averageRating)),
+      property("og:rating_scale", "5"),
+      property("og:rating_count", String(rating.count)),
+    );
+  }
+  return tags;
+}

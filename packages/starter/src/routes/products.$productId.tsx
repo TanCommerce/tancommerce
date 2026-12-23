@@ -22,6 +22,7 @@ import { SalePrice } from "../sale-price.tsx";
 import { loadCatalogTaxPricePresentation } from "../catalog-tax-display.server.ts";
 import type { CompatibleCatalogApi } from "../catalog-api.ts";
 import { StockNotificationSignup } from "../stock-notification-signup.tsx";
+import { productSocialPreview } from "../product-social-preview.ts";
 import "./storefront.css";
 
 const loadProductReviews = createServerFn({ method: "GET" })
@@ -49,7 +50,8 @@ const loadProduct = createServerFn({ method: "GET" })
     if (!product) {
       return null;
     }
-    const presentation = await loadCatalogTaxPricePresentation(getRequest(), [product]);
+    const request = getRequest();
+    const presentation = await loadCatalogTaxPricePresentation(request, [product]);
     const reviews =
       product.reviewsEnabled === false
         ? null
@@ -57,6 +59,11 @@ const loadProduct = createServerFn({ method: "GET" })
     const { hasStorefrontStockNotifications } = await import("../checkout-server.ts");
     return {
       product: presentation.products[0] ?? product,
+      socialPreview: productSocialPreview(
+        product,
+        request.url,
+        process.env.TANCOMMERCE_SITE_ORIGIN,
+      ),
       priceDisplaySuffix: presentation.priceDisplaySuffix,
       taxDisplayMessage: presentation.taxDisplayMessage,
       reviews: reviews?.reviewsEnabled === false ? null : reviews,
@@ -74,7 +81,10 @@ export const Route = createFileRoute("/products/$productId")({
     return product;
   },
   head: ({ loaderData }) => ({
-    meta: [{ title: `${loaderData?.product.title ?? "Product"} · TanCommerce` }],
+    meta: [
+      { title: `${loaderData?.product.title ?? "Product"} · TanCommerce` },
+      ...(loaderData?.socialPreview ?? []),
+    ],
   }),
   component: ProductDetail,
 });
