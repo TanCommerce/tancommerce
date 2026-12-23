@@ -1,0 +1,356 @@
+import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+
+const currencies = new Set(["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"]);
+const headers = [
+  "Type",
+  "SKU",
+  "Name",
+  "Published",
+  "Regular price",
+  "Sale price",
+  "TanCommerce currency",
+  "MPN",
+  "Visibility in catalog",
+  "Description",
+  "Tax status",
+  "Tax class",
+  "Stock",
+  "In stock?",
+  "Backorders allowed?",
+  "Low stock amount",
+  "Sold individually?",
+  "Allow customer reviews?",
+  "Position",
+];
+const mapped = new Set([
+  "id",
+  "type",
+  "sku",
+  "name",
+  "slug",
+  "status",
+  "regular_price",
+  "sale_price",
+  "mpn",
+  "virtual",
+  "catalog_visibility",
+  "description",
+  "tax_status",
+  "tax_class",
+  "manage_stock",
+  "stock_quantity",
+  "stock_status",
+  "backorders",
+  "low_stock_amount",
+  "sold_individually",
+  "reviews_allowed",
+  "menu_order",
+]);
+const readOnly = new Set([
+  "permalink",
+  "price",
+  "price_html",
+  "on_sale",
+  "purchasable",
+  "total_sales",
+  "average_rating",
+  "rating_count",
+  "related_ids",
+  "backorders_allowed",
+  "backordered",
+  "has_options",
+  "_links",
+  "shipping_required",
+  "shipping_taxable",
+]);
+
+function meaningful(value) {
+  if (value === undefined || value === null || value === "") {
+    return false;
+  }
+  if (Array.isArray(value)) {
+    return value.length > 0;
+  }
+  if (typeof value === "object") {
+    return Object.values(value).some(meaningful);
+  }
+  return true;
+}
+
+function isWooDefault(key, value, product) {
+  return (
+    (key === "downloadable" && value === false) ||
+    (key === "featured" && value === false) ||
+    (key === "parent_id" && value === 0) ||
+    (key === "shipping_class_id" && value === 0) ||
+    (["download_limit", "download_expiry"].includes(key) &&
+      product.downloadable === false &&
+      value === -1)
+  );
+}
+
+function price(value) {
+  if (typeof value !== "string" || !/^\d+(?:\.\d{1,2})?$/.test(value)) {
+    return null;
+  }
+  const [whole, fraction = ""] = value.split(".");
+  const amount = BigInt(whole + fraction.padEnd(2, "0"));
+  return amount <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(amount) : null;
+}
+
+function generatedSlug(name) {
+  return name
+    .normalize("NFKD")
+    .replaceAll(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/^-+|-+$/g, "")
+    .slice(0, 96)
+    .replaceAll(/-+$/g, "");
+}
+
+function csvCell(value) {
+  const text = String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+/**
+ * Convert a bounded subset of Woo REST products to the existing TanCommerce CSV
+ * format. No writes occur. A single rejected row prevents exporting a partial file.
+ */
+export function planWooProductCsv(snapshot, options = {}) {
+  const { currency, priceBasis } = options;
+  if (snapshot?.woocommerceVersion !== "11.4.1" || !Array.isArray(snapshot.products)) {
+    throw new Error("Expected a WooCommerce 11.4.1 snapshot with a products array.");
+  }
+  if (!currencies.has(currency) || snapshot.currencyDecimals?.[currency] !== 2) {
+    throw new Error("Select a supported currency with two decimal places in the snapshot.");
+  }
+  if (priceBasis !== "exclusive") {
+    throw new Error("Confirm that source prices exclude tax before converting.");
+  }
+  const products = snapshot.products;
+  if (products.length > 5000) {
+    return {
+      source: products.length,
+      planned: 0,
+      diagnostics: [{ id: null, errors: ["import_limit_exceeded"] }],
+      csv: null,
+    };
+  }
+  const idCounts = new Map();
+  const skuCounts = new Map();
+  const slugCounts = new Map();
+  for (const product of products) {
+    const id = product?.id;
+    const sku = typeof product?.sku === "string" ? product.sku.trim() : "";
+    const slug = typeof product?.name === "string" ? generatedSlug(product.name.trim()) : "";
+    if (Number.isSafeInteger(id) && id > 0) {
+      idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
+    }
+    if (sku) {
+      skuCounts.set(sku, (skuCounts.get(sku) ?? 0) + 1);
+    }
+    if (slug) {
+      slugCounts.set(slug, (slugCounts.get(slug) ?? 0) + 1);
+    }
+  }
+  const rows = [];
+  const diagnostics = [];
+  const records = [];
+  for (const product of products) {
+    const errors = [];
+    const id = Number.isSafeInteger(product?.id) && product.id > 0 ? product.id : null;
+    const sku = typeof product?.sku === "string" ? product.sku.trim() : "";
+    const name = typeof product?.name === "string" ? product.name.trim() : "";
+    const slug = generatedSlug(name);
+    if (id === null || idCounts.get(id) !== 1) {
+      errors.push("invalid_or_duplicate_id");
+    }
+    if (!sku || skuCounts.get(sku) !== 1) {
+      errors.push("missing_or_duplicate_sku");
+    }
+    if (sku && product.sku !== sku) {
+      errors.push("sku_whitespace");
+    }
+    if (!name || !slug || slugCounts.get(slug) !== 1) {
+      errors.push("invalid_or_duplicate_slug");
+    }
+    if (product?.slug !== undefined && product.slug !== slug) {
+      errors.push("custom_slug");
+    }
+    if (product?.type !== "simple" || product?.downloadable === true) {
+      errors.push("unsupported_type");
+    }
+    if (!["publish", "draft"].includes(product?.status)) {
+      errors.push("unsupported_status");
+    }
+    if (price(product?.regular_price) === null) {
+      errors.push("invalid_regular_price");
+    }
+    const sale = product?.sale_price ?? "";
+    if (
+      sale !== "" &&
+      (price(sale) === null ||
+        price(product?.regular_price) === null ||
+        price(sale) >= price(product?.regular_price))
+    ) {
+      errors.push("invalid_sale_price");
+    }
+    if (!["visible", "catalog", "search", "hidden"].includes(product?.catalog_visibility)) {
+      errors.push("invalid_visibility");
+    }
+    if (
+      !["taxable", "shipping", "none"].includes(product?.tax_status) ||
+      typeof product?.tax_class !== "string" ||
+      (product.tax_class !== "" &&
+        (!/^[a-z0-9][a-z0-9_-]*$/.test(product.tax_class) || product.tax_class === "standard"))
+    ) {
+      errors.push("invalid_tax");
+    }
+    if (
+      !["instock", "outofstock"].includes(product?.stock_status) ||
+      typeof product?.manage_stock !== "boolean" ||
+      (product.manage_stock &&
+        (!Number.isSafeInteger(product.stock_quantity) || product.stock_quantity < 0)) ||
+      (!product.manage_stock &&
+        product.stock_quantity !== null &&
+        product.stock_quantity !== undefined)
+    ) {
+      errors.push("unsupported_stock");
+    }
+    if (!["no", "notify", "yes"].includes(product?.backorders)) {
+      errors.push("invalid_backorders");
+    }
+    if (
+      product?.low_stock_amount !== null &&
+      product?.low_stock_amount !== undefined &&
+      (!Number.isSafeInteger(product.low_stock_amount) || product.low_stock_amount < 0)
+    ) {
+      errors.push("invalid_low_stock");
+    }
+    if (
+      typeof product?.virtual !== "boolean" ||
+      typeof product?.sold_individually !== "boolean" ||
+      typeof product?.reviews_allowed !== "boolean" ||
+      !Number.isSafeInteger(product?.menu_order) ||
+      product.menu_order < 0
+    ) {
+      errors.push("invalid_product_settings");
+    }
+    if (
+      typeof product?.description !== "string" ||
+      typeof (product?.mpn ?? "") !== "string" ||
+      product?.description?.includes(String.raw`\n`)
+    ) {
+      errors.push("unsupported_text");
+    }
+    for (const [key, value] of Object.entries(product ?? {})) {
+      if (mapped.has(key) || readOnly.has(key) || /^date_(created|modified)(?:_gmt)?$/.test(key)) {
+        continue;
+      }
+      if (isWooDefault(key, value, product)) {
+        continue;
+      }
+      if (meaningful(value)) {
+        errors.push(`unsupported_field:${key}`);
+      }
+    }
+    const cells = [
+      product?.virtual ? "simple, virtual" : "simple",
+      sku,
+      name,
+      product?.status === "publish" ? "1" : "-1",
+      product?.regular_price ?? "",
+      sale,
+      currency,
+      product?.mpn ?? "",
+      product?.catalog_visibility ?? "",
+      product?.description ?? "",
+      product?.tax_status ?? "",
+      product?.tax_class ?? "",
+      product?.manage_stock ? product.stock_quantity : "",
+      product?.stock_status === "instock" ? "1" : "0",
+      product?.backorders ?? "",
+      product?.low_stock_amount ?? "",
+      product?.sold_individually ? "1" : "0",
+      product?.reviews_allowed ? "1" : "0",
+      product?.menu_order ?? "",
+    ];
+    if (cells.some((cell) => /^[\s]*[=+\-@]/.test(String(cell)) && !/^-\d+$/.test(String(cell)))) {
+      errors.push("spreadsheet_formula");
+    }
+    if (errors.length) {
+      diagnostics.push({ id, errors: [...new Set(errors)] });
+    } else {
+      records.push(cells);
+      rows.push(id);
+    }
+  }
+  const csv =
+    diagnostics.length || products.length === 0
+      ? null
+      : [headers, ...records].map((row) => row.map(csvCell).join(",")).join("\n") + "\n";
+  // Match the existing importer's limits before producing an apparently usable file.
+  if (csv && (records.length > 5000 || Buffer.byteLength(csv, "utf8") > 1_048_576)) {
+    return {
+      source: products.length,
+      planned: 0,
+      diagnostics: [{ id: null, errors: ["import_limit_exceeded"] }],
+      csv: null,
+    };
+  }
+  return { source: products.length, planned: rows.length, diagnostics, csv };
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const currencyIndex = args.indexOf("--currency");
+  const currency = currencyIndex >= 0 ? args[currencyIndex + 1] : undefined;
+  const rest = args.filter(
+    (arg, index) =>
+      index !== currencyIndex &&
+      index !== currencyIndex + 1 &&
+      arg !== "--prices-exclude-tax" &&
+      arg !== "--csv",
+  );
+  if (currencyIndex < 0 || rest.length > 1 || rest.some((arg) => arg.startsWith("--"))) {
+    throw new Error(
+      "Usage: migration-product-csv.mjs --currency CODE --prices-exclude-tax [--csv] [snapshot.json]",
+    );
+  }
+  const input = rest[0]
+    ? await readFile(rest[0], "utf8")
+    : await new Promise((resolve, reject) => {
+        let data = "";
+        process.stdin.setEncoding("utf8");
+        process.stdin.on("data", (chunk) => {
+          data += chunk;
+        });
+        process.stdin.on("end", () => resolve(data));
+        process.stdin.on("error", reject);
+      });
+  const report = planWooProductCsv(JSON.parse(input), {
+    currency,
+    priceBasis: args.includes("--prices-exclude-tax") ? "exclusive" : undefined,
+  });
+  if (args.includes("--csv") && report.csv) {
+    process.stdout.write(report.csv);
+  } else {
+    const { csv, ...summary } = report;
+    process.stdout.write(JSON.stringify({ ...summary, canExport: csv !== null }, null, 2) + "\n");
+  }
+  if (!report.csv) {
+    process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(() => {
+    process.stderr.write(
+      "Unable to validate the snapshot or options. Supply a 11.4.1 snapshot, --currency and --prices-exclude-tax.\n",
+    );
+    process.exitCode = 2;
+  });
+}
