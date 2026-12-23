@@ -13,7 +13,7 @@ enabling a payment path.
 
 ## Install the 0.x release
 
-Use Node 22.18+ with Git and pnpm. Follow the [core installation guide](../packages/core/README.md#add-tancommerce-to-an-existing-cms-app) for an existing CMS app. It builds the CMS revision required by the selected core release and explains how to share that runtime with the host. For a published checkout starter, follow the [creator guide](../packages/create/README.md).
+Use Node 22.18+ with Git and pnpm. Follow the [core installation guide](core-usage-reference.md#add-tancommerce-to-an-existing-cms-app) for an existing CMS app. It builds the CMS revision required by the selected core release and explains how to share that runtime with the host. For a published checkout starter, follow the [creator guide](../packages/create/README.md).
 
 Install only the provider adapters your server uses after installing the compatible core package. See the [Paystack guide](../packages/paystack/README.md) and [Flutterwave guide](../packages/flutterwave/README.md) for account setup, capability gates, webhooks, recovery, and provider-specific verification limits.
 

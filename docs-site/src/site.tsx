@@ -409,6 +409,11 @@ export function Site() {
                     "\n                Installing the same archive used for preparation keeps the core package and CMS revision aligned. Use the local CMS build for other @tanstack/cms-* dependencies and pnpm overrides so the app shares one runtime.\n              "
                   }
                 </p>
+                <p>
+                  <a href="https://github.com/TanCommerce/tancommerce/blob/main/docs/core-usage-reference.md">
+                    {"Using an existing app? Read the full core integration guide."}
+                  </a>
+                </p>
                 <h4>{"Register the plugin"}</h4>
                 <pre>
                   <code>
