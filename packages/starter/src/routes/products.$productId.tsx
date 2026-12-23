@@ -58,7 +58,10 @@ const loadProduct = createServerFn({ method: "GET" })
         ? null
         : ((await api.readCatalogProductReviews?.(data.id, { page: 1, pageSize: 10 })) ?? null);
     const { hasStorefrontStockNotifications } = await import("../checkout-server.ts");
-    const links = await api.readCatalogProductLinks?.(product.id).catch(() => null);
+    const [links, related] = await Promise.all([
+      api.readCatalogProductLinks?.(product.id).catch(() => null),
+      api.readCatalogRelatedProducts?.(product.id, 4).catch(() => []),
+    ]);
     return {
       product: presentation.products[0] ?? product,
       socialPreview: productSocialPreview(
@@ -67,6 +70,7 @@ const loadProduct = createServerFn({ method: "GET" })
         process.env.TANCOMMERCE_SITE_ORIGIN,
       ),
       upsells: links?.upsells.map(({ id, title }) => ({ id, title })) ?? [],
+      related: related?.map(({ id, title }) => ({ id, title })) ?? [],
       priceDisplaySuffix: presentation.priceDisplaySuffix,
       taxDisplayMessage: presentation.taxDisplayMessage,
       reviews: reviews?.reviewsEnabled === false ? null : reviews,
@@ -96,6 +100,7 @@ function ProductDetail() {
   const {
     product,
     upsells,
+    related,
     priceDisplaySuffix,
     taxDisplayMessage,
     reviews,
@@ -169,6 +174,7 @@ function ProductDetail() {
         <div className="pt-8">
           <LinkedProducts title="You might also like" products={upsells} />
         </div>
+        <LinkedProducts title="Related products" products={related} />
         {reviews && (
           <ProductReviews
             productId={product.id}

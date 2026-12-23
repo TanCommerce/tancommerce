@@ -12,7 +12,9 @@ catalog resolves links through publication, catalog visibility and the store's
 out-of-stock display policy. The starter renders product-page upsells and
 cart cross-sells using the resulting public product links. The checkout remains
 usable if optional recommendation lookup fails. Host storefronts can call
-`readCatalogProductLinks` and choose their own presentation.
+`readCatalogProductLinks` and `readCatalogRelatedProducts` and choose their own
+presentation. Related products share a category or tag and exclude the source
+and its upsells.
 
 ## Acceptance and limits
 
@@ -24,7 +26,10 @@ usable if optional recommendation lookup fails. Host storefronts can call
 | A cross-sell is already in the cart or appears more than once | The starter omits it or shows it once, preserving the first remaining occurrence.                                                              |
 | An anonymous CMS reader reads the source product              | Raw link fields are absent; the public catalog API returns only eligible target products.                                                      |
 | Recommendation lookup fails                                   | The product and checkout pages remain usable without recommendations.                                                                          |
+| Products share a category or tag                              | The public related-products API returns eligible matches, excludes the source and its upsells, and respects the requested limit.               |
 
-The starter shows up to four cart cross-sells. Automatic related-product
-generation, CSV relationship import/export, and theme-specific layouts remain
+The starter shows up to four cart cross-sells and four related products. Related
+results use deterministic product ID ordering. WooCommerce's default shuffles
+them. The current catalog implementation scans the visible catalog to match
+relations. CSV relationship import/export and theme-specific layouts remain
 open. No extension or full catalog parity claim follows from this increment.

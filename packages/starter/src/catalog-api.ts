@@ -9,6 +9,7 @@ export type CompatibleCatalogApi = {
   readCatalog: () => Promise<Array<CatalogProduct>>;
   readCatalogProduct?: (id: string) => Promise<CatalogProduct | null>;
   readCatalogProductLinks?: (id: string) => Promise<CatalogProductLinks>;
+  readCatalogRelatedProducts?: (id: string, limit?: number) => Promise<Array<CatalogProduct>>;
   readCatalogProductReviews?: (
     id: string,
     options?: { page?: number; pageSize?: number },
