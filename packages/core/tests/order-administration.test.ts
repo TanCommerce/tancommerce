@@ -3610,6 +3610,121 @@ it("exports a staff-authorized product sales CSV without order, customer, or pro
   expect(csv).not.toContain("csv-private-order@example.test");
   expect(csv).not.toContain("pi_private_csv-private-order");
   expect(authorize).toHaveBeenCalledWith(expect.objectContaining({ orderId: "csv-private-order" }));
+
+  const productResult = await operation.run(
+    {
+      startDate: today,
+      endDate: today,
+      search: "Mug",
+      groupBy: "product",
+      sortBy: "product",
+      direction: "asc",
+    },
+    staffContext(),
+  );
+  expect(productResult).toMatchObject({
+    status: "ready",
+    fileName: `tancommerce-product-sales-by-product-${today}-${today}.csv`,
+    rowCount: 1,
+    complete: true,
+  });
+  if (
+    !productResult ||
+    typeof productResult !== "object" ||
+    !("csv" in productResult) ||
+    typeof productResult.csv !== "string"
+  ) {
+    throw new Error("Expected a product totals CSV response");
+  }
+  expect(productResult.csv).toContain("product_id,product_title,currency,variations_sold");
+  expect(productResult.csv).toContain("mug,Mug,USD,1,2,4500,1");
+  expect(productResult.csv).not.toContain("csv-widget-blue");
+  expect(productResult.csv).not.toContain("CSV-WIDGET-BLUE");
+  expect(productResult.csv).not.toContain("csv-private-order");
+  expect(productResult.csv).not.toContain("csv-private-order@example.test");
+  expect(productResult.csv).not.toContain("pi_private_csv-private-order");
+});
+
+it("rejects product sales CSV grouping and sort mismatches before order discovery", async () => {
+  const listAuthorizedOrders = vi.fn(async () => ({ orderIds: [], nextCursor: null }));
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders,
+  }).find(({ name }) => name === "tancommerceExportProductSalesReportCsv");
+
+  if (!operation || operation.name !== "tancommerceExportProductSalesReportCsv") {
+    throw new Error("Product sales CSV export operation was not registered");
+  }
+
+  await expect(
+    operation.run(
+      {
+        startDate: "2026-12-20",
+        endDate: "2026-12-20",
+        groupBy: "product",
+        sortBy: "sku",
+      },
+      staffContext(),
+    ),
+  ).rejects.toThrow();
+  await expect(
+    operation.run(
+      {
+        startDate: "2026-12-20",
+        endDate: "2026-12-20",
+        groupBy: "variant",
+        sortBy: "variationsSold",
+      },
+      staffContext(),
+    ),
+  ).rejects.toThrow();
+  expect(listAuthorizedOrders).not.toHaveBeenCalled();
+});
+
+it("exports every matching product-group row across the table page boundary", async () => {
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  const orderIds = Array.from({ length: 26 }, (_, index) => `product-csv-page-order-${index}`);
+
+  for (const [index, orderId] of orderIds.entries()) {
+    const productId = `product-csv-page-product-${index}`;
+    const variantId = `product-csv-page-variant-${index}`;
+    await commitDocument(
+      "product",
+      productId,
+      { title: `CSV page product ${index}`, published: true },
+      { ctx: context },
+    );
+    await writeVariant(variantId, { product: productId });
+    await order(orderId, {
+      placedAt,
+      amount: 100,
+      items: [{ variantId, quantity: 1, unitAmount: 100 }],
+      pricingSnapshot: { currency: "USD", adjustments: { discount: 0 } },
+      refundLedger: { orderId, entries: [] },
+    });
+  }
+
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds, nextCursor: null }),
+  }).find(({ name }) => name === "tancommerceExportProductSalesReportCsv");
+  if (!operation || operation.name !== "tancommerceExportProductSalesReportCsv") {
+    throw new Error("Product sales CSV export operation was not registered");
+  }
+
+  const result = await operation.run(
+    { startDate: today, endDate: today, groupBy: "product", sortBy: "product" },
+    staffContext(),
+  );
+
+  expect(result).toMatchObject({ status: "ready", rowCount: 26, complete: true });
+  if (!result || typeof result !== "object" || !("csv" in result)) {
+    throw new Error("Expected a product sales CSV response");
+  }
+  expect(result.csv.match(/\r\n/g)).toHaveLength(28);
+  expect(result.csv).toContain("CSV page product 0");
+  expect(result.csv).toContain("CSV page product 25");
 });
 
 it("denies product sales CSV export before host discovery when staff access is absent", async () => {

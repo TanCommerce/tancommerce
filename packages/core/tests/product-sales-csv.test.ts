@@ -66,6 +66,82 @@ it("exports deterministic CRLF CSV with report scope, completeness, and escaped 
   expect(result.csv).not.toContain("shopper@example.test");
 });
 
+it("exports product-group rows without fabricating variant IDs or product SKUs", () => {
+  const result = buildProductSalesCsvExport({
+    groupBy: "product",
+    report: {
+      ...report,
+      items: [
+        {
+          productId: "product-1",
+          productTitle: 'Widget, "blue"',
+          currency: "USD",
+          variationsSold: 2,
+          itemsSold: 3,
+          netSales: 4100,
+          orders: 2,
+        },
+      ],
+    },
+    search: "widget",
+    productId: "product-1",
+    categoryIds: ["category-a"],
+    categoryMatch: "any",
+    sortBy: "variationsSold",
+    direction: "desc",
+  });
+
+  expect(result).toMatchObject({
+    status: "ready",
+    fileName: "tancommerce-product-sales-by-product-2026-12-20-2026-12-21.csv",
+    rowCount: 1,
+    complete: false,
+    ordersMissingSalesSnapshot: 1,
+    ordersMissingRefundAllocation: 1,
+  });
+  if (result.status !== "ready") {
+    throw new Error("Expected CSV export to be ready");
+  }
+  expect(result.csv).toContain("product_id,product_title,currency,variations_sold");
+  expect(result.csv).toContain(
+    'product,2026-12-20,2026-12-21,Africa/Lagos,order_placement,original_order_placement,false,3,1,1,widget,product-1,"[""category-a""]",any,variationsSold,desc,product-1,"Widget, ""blue""",USD,2,3,4100,2',
+  );
+  expect(result.csv).not.toContain("variant_id");
+  expect(result.csv).not.toContain("sku");
+  expect(result.csv).not.toContain("variant-1");
+  expect(result.csv).not.toContain("WIDGET-1");
+  expect(result.csv.endsWith("\r\n")).toBe(true);
+});
+
+it("neutralizes spreadsheet formulas in product-group CSV cells", () => {
+  const result = buildProductSalesCsvExport({
+    groupBy: "product",
+    report: {
+      ...report,
+      items: [
+        {
+          productId: '=HYPERLINK("https://example.test")',
+          productTitle: "\t@SUM(A1:A2)",
+          currency: "USD",
+          variationsSold: 1,
+          itemsSold: 1,
+          netSales: 100,
+          orders: 1,
+        },
+      ],
+    },
+    sortBy: "product",
+    direction: "asc",
+  });
+
+  expect(result.status).toBe("ready");
+  if (result.status !== "ready") {
+    throw new Error("Expected CSV export to be ready");
+  }
+  expect(result.csv).toContain("'=HYPERLINK(");
+  expect(result.csv).toContain("'\t@SUM(A1:A2)");
+});
+
 it("records category filter IDs and match mode in export metadata and rows", () => {
   const result = buildProductSalesCsvExport({
     report,
@@ -162,6 +238,30 @@ it("reports the explicit row cap without generating an oversized CSV", () => {
     report: { ...report, items },
     sortBy: "product",
     direction: "asc",
+  });
+
+  expect(result).toEqual({
+    status: "limit_exceeded",
+    rowCount: PRODUCT_SALES_CSV_MAX_ROWS + 1,
+    rowLimit: PRODUCT_SALES_CSV_MAX_ROWS,
+  });
+});
+
+it("applies the same explicit row cap to product-group CSV", () => {
+  const items = Array.from({ length: PRODUCT_SALES_CSV_MAX_ROWS + 1 }, (_, index) => ({
+    productId: `product-${index}`,
+    productTitle: `Product ${index}`,
+    currency: "USD",
+    variationsSold: 1,
+    itemsSold: 1,
+    netSales: 100,
+    orders: 1,
+  }));
+  const result = buildProductSalesCsvExport({
+    groupBy: "product",
+    report: { ...report, items },
+    sortBy: "itemsSold",
+    direction: "desc",
   });
 
   expect(result).toEqual({

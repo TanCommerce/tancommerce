@@ -976,6 +976,7 @@ function ProductSalesReportScreen() {
         JSON.stringify({
           startDate: report.startDate,
           endDate: report.endDate,
+          groupBy,
           ...(search.productId ? { productId: search.productId } : null),
           ...(query ? { search: query } : null),
           ...(categoryFilterIds.length ? { categoryIds: categoryFilterIds, categoryMatch } : null),
@@ -1004,8 +1005,9 @@ function ProductSalesReportScreen() {
         return;
       }
       downloadCsv(exported.fileName, exported.csv);
+      const rowType = groupBy === "product" ? "product row" : "variant row";
       setCsvExportMessage(
-        `Downloaded ${exported.rowCount} product row${exported.rowCount === 1 ? "" : "s"}${exported.complete ? "." : ". The exported report is marked incomplete."}`,
+        `Downloaded ${exported.rowCount} ${rowType}${exported.rowCount === 1 ? "" : "s"}${exported.complete ? "." : ". The exported report is marked incomplete."}`,
       );
     } catch {
       setCsvExportMessage("Product sales CSV export is unavailable. Check staff access and retry.");
@@ -1294,20 +1296,14 @@ function ProductSalesReportScreen() {
               </p>
             ) : null}
           </section>
-          {groupBy === "variant" ? (
-            <>
-              <button
-                type="button"
-                onClick={() => void exportProductSalesCsv()}
-                disabled={csvExportBusy}
-              >
-                {csvExportBusy ? "Preparing CSV…" : "Download product sales CSV"}
-              </button>
-              {csvExportMessage ? <p role="status">{csvExportMessage}</p> : null}
-            </>
-          ) : (
-            <p role="status">CSV export is available from the variant details view.</p>
-          )}
+          <button
+            type="button"
+            onClick={() => void exportProductSalesCsv()}
+            disabled={csvExportBusy}
+          >
+            {csvExportBusy ? "Preparing CSV…" : "Download product sales CSV"}
+          </button>
+          {csvExportMessage ? <p role="status">{csvExportMessage}</p> : null}
           {groupBy === "product" ? (
             <section aria-labelledby="product-sales-comparison-picker-heading">
               <h2 id="product-sales-comparison-picker-heading">Compare products</h2>

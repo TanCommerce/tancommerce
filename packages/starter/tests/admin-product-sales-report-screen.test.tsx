@@ -667,8 +667,8 @@ it("shows parent-product sales with distinct order and sold-variation counts", a
   expect(
     screen.getByRole("link", { name: "Sort by Variations sold" }).getAttribute("href"),
   ).toContain("sortBy=variationsSold");
-  expect(screen.getByText("CSV export is available from the variant details view.")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Download product sales CSV" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Download product sales CSV" })).toBeTruthy();
+  expect(screen.queryByText("CSV export is available from the variant details view.")).toBeNull();
 });
 
 it("shows selected product comparisons, currency rows, and selected products without sales", async () => {
@@ -1002,7 +1002,7 @@ it("keeps category filters explicit and preserves them across report navigation"
   ).toBe(JSON.stringify(["category-a"]));
 });
 
-it("exports the active report filters and explains the CSV row cap", async () => {
+it("exports the active product-report filters across all pages and explains the CSV row cap", async () => {
   const { Route } = await import("../src/routes/admin.product-sales-report.tsx");
   const session = normalizeSession({
     id: "staff-1",
@@ -1017,6 +1017,11 @@ it("exports the active report filters and explains the CSV row cap", async () =>
     endDate: "2026-12-21",
     productId: "widget",
     q: "Widget",
+    groupBy: "product",
+    categoryIds: JSON.stringify(["drinkware"]),
+    categoryMatch: "any",
+    page: 3,
+    pageSize: "50",
     sortBy: "netSales",
     direction: "asc",
   });
@@ -1028,7 +1033,7 @@ it("exports the active report filters and explains the CSV row cap", async () =>
       timeZone: "UTC",
       dateBasis: "order_placement",
       refundAttribution: "original_order_placement",
-      groupBy: "variant",
+      groupBy: "product",
       ordersIncluded: 1,
       ordersMissingSalesSnapshot: 0,
       ordersMissingRefundAllocation: 0,
@@ -1072,8 +1077,11 @@ it("exports the active report filters and explains the CSV row cap", async () =>
   expect(JSON.parse(requestUrl.searchParams.get("input") ?? "{}") as unknown).toEqual({
     startDate: "2026-12-20",
     endDate: "2026-12-21",
+    groupBy: "product",
     productId: "widget",
     search: "Widget",
+    categoryIds: ["drinkware"],
+    categoryMatch: "any",
     sortBy: "netSales",
     direction: "asc",
   });
