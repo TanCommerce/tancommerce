@@ -1,5 +1,11 @@
 # tancommerce
 
+## 0.1.1
+
+### Patch Changes
+
+- b825946: Simplify the core npm guide and update package links for the stable 0.x setup path.
+
 ## 0.1.0
 
 ### Minor Changes
