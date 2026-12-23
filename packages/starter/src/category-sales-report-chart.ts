@@ -23,11 +23,18 @@ type HourlySlot = {
 };
 
 type ProductDailyTotal = DailyTotal & { productId: string };
+type VariantDailyTotal = DailyTotal & { variantId: string };
 
 type ProductHourlySlot = {
   hour: string;
   utcOffset: string;
   totalsByProductCurrency: ReadonlyArray<{ productId: string } & Omit<DailyTotal, "date">>;
+};
+
+type VariantHourlySlot = {
+  hour: string;
+  utcOffset: string;
+  totalsByVariantCurrency: ReadonlyArray<{ variantId: string } & Omit<DailyTotal, "date">>;
 };
 
 export type SalesReportChartData = {
@@ -39,6 +46,8 @@ export type SalesReportChartData = {
   hourlyTotalsBySlot?: ReadonlyArray<HourlySlot>;
   dailyTotalsByProduct?: ReadonlyArray<ProductDailyTotal>;
   hourlyTotalsByProductSlot?: ReadonlyArray<ProductHourlySlot>;
+  dailyTotalsByVariant?: ReadonlyArray<VariantDailyTotal>;
+  hourlyTotalsByVariantSlot?: ReadonlyArray<VariantHourlySlot>;
 };
 
 export type CategorySalesChartSeries = {
@@ -50,6 +59,7 @@ export type CategorySalesChartSeries = {
 };
 
 export type SalesReportProduct = { id: string; title: string };
+export type SalesReportVariant = { id: string; label: string };
 
 export type SalesReportProductChartSegment = {
   productId: string;
@@ -611,5 +621,41 @@ export function buildSelectedProductComparisonChartSegments(input: {
         label: `${product.title} · ${series.label}`,
       })),
     };
+  });
+}
+
+export function buildSelectedVariantComparisonChartSegments(input: {
+  current: SalesReportChartData;
+  comparison?: SalesReportChartData;
+  variants: ReadonlyArray<SalesReportVariant>;
+  metric: CategorySalesChartMetric;
+  interval?: CategorySalesChartInterval;
+  currency?: string;
+}): Array<SalesReportProductChartSegment> {
+  const asProductChartData = (report: SalesReportChartData): SalesReportChartData => ({
+    ...report,
+    dailyTotalsByProduct: (report.dailyTotalsByVariant ?? []).map(({ variantId, ...total }) => ({
+      ...total,
+      productId: variantId,
+    })),
+    hourlyTotalsByProductSlot: (report.hourlyTotalsByVariantSlot ?? []).map(
+      ({ hour, utcOffset, totalsByVariantCurrency }) => ({
+        hour,
+        utcOffset,
+        totalsByProductCurrency: totalsByVariantCurrency.map(({ variantId, ...total }) => ({
+          ...total,
+          productId: variantId,
+        })),
+      }),
+    ),
+  });
+
+  return buildSelectedProductComparisonChartSegments({
+    current: asProductChartData(input.current),
+    ...(input.comparison ? { comparison: asProductChartData(input.comparison) } : null),
+    products: input.variants.map(({ id, label }) => ({ id, title: label })),
+    metric: input.metric,
+    ...(input.interval ? { interval: input.interval } : null),
+    ...(input.currency ? { currency: input.currency } : null),
   });
 }

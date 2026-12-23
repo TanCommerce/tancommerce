@@ -22,8 +22,10 @@ import { buildDownloadReport, buildDownloadReportCsvExport } from "./download-re
 import {
   buildFilteredProductSalesDailyTotals,
   buildFilteredProductSalesDailyTotalsByProduct,
+  buildFilteredProductSalesDailyTotalsByVariant,
   buildFilteredProductSalesHourlyTotals,
   buildFilteredProductSalesHourlyTotalsByProduct,
+  buildFilteredProductSalesHourlyTotalsByVariant,
   buildProductSalesDailyTotals,
   buildProductSalesHourlyTotals,
   buildProductSalesReport,
@@ -571,6 +573,14 @@ async function runProductSalesReport(
     string,
     {
       title: string;
+      productType?:
+        | "simple"
+        | "variable"
+        | "subscription"
+        | "digital"
+        | "bundle"
+        | "external"
+        | "grouped";
       categoryIds: Array<string>;
       backorders: "no" | "notify" | "allow" | undefined;
     }
@@ -581,6 +591,9 @@ async function runProductSalesReport(
     (kind === "product" && "categoryIds" in data && Boolean(data.categoryIds?.length));
   const productSalesProductTitleSchema = z.object({
     title: z.string().trim().min(1).max(500),
+    productType: z
+      .enum(["simple", "variable", "subscription", "digital", "bundle", "external", "grouped"])
+      .optional(),
   });
   const productSalesProductBackordersSchema = z.object({
     backorders: z.enum(["no", "notify", "allow"]).default("no"),
@@ -608,6 +621,9 @@ async function runProductSalesReport(
           }
           productDetails.set(row.id, {
             title: parsedTitle.data.title,
+            ...(parsedTitle.data.productType
+              ? { productType: parsedTitle.data.productType }
+              : null),
             categoryIds,
             backorders: parsedBackorders.success ? parsedBackorders.data.backorders : undefined,
           });
@@ -952,6 +968,42 @@ async function runProductSalesReport(
           includeProduct: matchesProductChartSegment,
         })
       : undefined;
+  const isSelectedVariableProduct =
+    groupBy === "variant" &&
+    productData.productId !== undefined &&
+    productDetails.get(productData.productId)?.productType === "variable";
+  const variationChartItems = isSelectedVariableProduct
+    ? [
+        ...new Map(
+          items
+            .filter((item) => includeChartVariant(item.variantId, item.productId))
+            .map(({ variantId, sku }) => [variantId, { variantId, sku }] as const),
+        ).values(),
+      ].sort((left, right) => left.variantId.localeCompare(right.variantId))
+    : undefined;
+  const dailyTotalsByVariant =
+    isSelectedVariableProduct && productData.productId && !includeAllItems
+      ? buildFilteredProductSalesDailyTotalsByVariant({
+          orders,
+          startDate,
+          endDate,
+          timeZone,
+          productId: productData.productId,
+          productByVariant,
+          includeVariant: includeChartVariant,
+        })
+      : undefined;
+  const hourlyTotalsByVariantSlot =
+    isSelectedVariableProduct && productData.productId && !includeAllItems && startDate === endDate
+      ? buildFilteredProductSalesHourlyTotalsByVariant({
+          orders,
+          date: startDate,
+          timeZone,
+          productId: productData.productId,
+          productByVariant,
+          includeVariant: includeChartVariant,
+        })
+      : undefined;
   const filtered =
     groupBy === "product"
       ? productItems.filter(
@@ -1045,6 +1097,9 @@ async function runProductSalesReport(
     hourlyTotalsBySlot,
     ...(dailyTotalsByProduct ? { dailyTotalsByProduct } : null),
     ...(hourlyTotalsByProductSlot ? { hourlyTotalsByProductSlot } : null),
+    ...(variationChartItems ? { variationChartItems } : null),
+    ...(dailyTotalsByVariant ? { dailyTotalsByVariant } : null),
+    ...(hourlyTotalsByVariantSlot ? { hourlyTotalsByVariantSlot } : null),
     items: pageItems,
     ...(groupBy === "product" ? { comparisonItems } : null),
     totalItems: sorted.length,

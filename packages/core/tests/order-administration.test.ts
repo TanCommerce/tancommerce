@@ -2545,6 +2545,188 @@ it("reports host-authorized product sales with store date filtering and catalog 
   expect(JSON.stringify(result)).not.toContain("pi_private");
 });
 
+it("segments a variable product report by sold variants without exposing order identities", async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  await commitDocument(
+    "product",
+    "variation-chart-product",
+    { title: "Variable mug", productType: "variable", published: true },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product",
+    "variation-chart-other-product",
+    { title: "Other product", productType: "simple", published: true },
+    { ctx: context },
+  );
+  await writeVariant("variation-chart-blue", { product: "variation-chart-product" });
+  await writeVariant("variation-chart-red", { product: "variation-chart-product" });
+  await writeVariant("variation-chart-other", { product: "variation-chart-other-product" });
+  await order("variation-chart-order-one", {
+    placedAt: `${today}T09:15:00.000Z`,
+    amount: 3300,
+    items: [
+      { variantId: "variation-chart-blue", quantity: 2, unitAmount: 1000 },
+      { variantId: "variation-chart-red", quantity: 1, unitAmount: 500 },
+      { variantId: "variation-chart-other", quantity: 1, unitAmount: 800 },
+    ],
+    pricingSnapshot: { currency: "USD" },
+  });
+  await order("variation-chart-order-two", {
+    placedAt: `${today}T11:15:00.000Z`,
+    amount: 1000,
+    items: [{ variantId: "variation-chart-blue", quantity: 1, unitAmount: 1000 }],
+    pricingSnapshot: { currency: "USD" },
+  });
+  await order("variation-chart-order-three", {
+    placedAt: `${today}T13:15:00.000Z`,
+    amount: 700,
+    currency: "EUR",
+    items: [{ variantId: "variation-chart-red", quantity: 1, unitAmount: 700 }],
+    pricingSnapshot: { currency: "EUR" },
+  });
+
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: [
+        "variation-chart-order-one",
+        "variation-chart-order-two",
+        "variation-chart-order-three",
+      ],
+      nextCursor: null,
+    }),
+  }).find(({ name }) => name === "tancommerceGetProductSalesReport");
+  if (!operation || operation.name !== "tancommerceGetProductSalesReport") {
+    throw new Error("Product sales report operation was not registered");
+  }
+
+  const report = await operation.run(
+    {
+      startDate: today,
+      endDate: today,
+      productId: "variation-chart-product",
+      groupBy: "variant",
+    },
+    staffContext(),
+  );
+
+  expect(report).toMatchObject({
+    variationChartItems: [
+      { variantId: "variation-chart-blue", sku: "VARIATION-CHART-BLUE" },
+      { variantId: "variation-chart-red", sku: "VARIATION-CHART-RED" },
+    ],
+    dailyTotalsByVariant: [
+      {
+        date: today,
+        variantId: "variation-chart-blue",
+        currency: "USD",
+        itemsSold: 3,
+        netSales: 3000,
+        orders: 2,
+      },
+      {
+        date: today,
+        variantId: "variation-chart-red",
+        currency: "EUR",
+        itemsSold: 1,
+        netSales: 700,
+        orders: 1,
+      },
+      {
+        date: today,
+        variantId: "variation-chart-red",
+        currency: "USD",
+        itemsSold: 1,
+        netSales: 500,
+        orders: 1,
+      },
+    ],
+    hourlyTotalsByVariantSlot: expect.arrayContaining([
+      {
+        hour: "09:00",
+        utcOffset: "+00:00",
+        totalsByVariantCurrency: [
+          {
+            variantId: "variation-chart-blue",
+            currency: "USD",
+            itemsSold: 2,
+            netSales: 2000,
+            orders: 1,
+          },
+          {
+            variantId: "variation-chart-red",
+            currency: "USD",
+            itemsSold: 1,
+            netSales: 500,
+            orders: 1,
+          },
+        ],
+      },
+      {
+        hour: "11:00",
+        utcOffset: "+00:00",
+        totalsByVariantCurrency: [
+          {
+            variantId: "variation-chart-blue",
+            currency: "USD",
+            itemsSold: 1,
+            netSales: 1000,
+            orders: 1,
+          },
+        ],
+      },
+      {
+        hour: "13:00",
+        utcOffset: "+00:00",
+        totalsByVariantCurrency: [
+          {
+            variantId: "variation-chart-red",
+            currency: "EUR",
+            itemsSold: 1,
+            netSales: 700,
+            orders: 1,
+          },
+        ],
+      },
+    ]),
+  });
+  expect(JSON.stringify(report)).not.toContain("variation-chart-order-");
+  expect(JSON.stringify(report)).not.toContain("variation-chart-other");
+  const searchFilteredReport = await operation.run(
+    {
+      startDate: today,
+      endDate: today,
+      productId: "variation-chart-product",
+      search: "VARIATION-CHART-RED",
+      groupBy: "variant",
+    },
+    staffContext(),
+  );
+  expect(searchFilteredReport).toMatchObject({
+    groupBy: "variant",
+    variationChartItems: [{ variantId: "variation-chart-red", sku: "VARIATION-CHART-RED" }],
+    dailyTotalsByVariant: [
+      {
+        date: today,
+        variantId: "variation-chart-red",
+        currency: "EUR",
+        itemsSold: 1,
+        netSales: 700,
+        orders: 1,
+      },
+      {
+        date: today,
+        variantId: "variation-chart-red",
+        currency: "USD",
+        itemsSold: 1,
+        netSales: 500,
+        orders: 1,
+      },
+    ],
+  });
+});
+
 it("returns parent-product rollups with order counts deduplicated across variants", async () => {
   const placedAt = new Date().toISOString();
   const today = placedAt.slice(0, 10);

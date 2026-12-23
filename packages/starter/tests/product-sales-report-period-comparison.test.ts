@@ -106,6 +106,29 @@ describe("loadProductSalesReport period comparisons", () => {
     expect(result.periodComparison).toMatchObject({ report: null, reportUnavailable: true });
   });
 
+  it("fails closed when a variable-product report omits per-variation chart totals", async () => {
+    const malformedCurrent = {
+      ...makeReport("2026-12-20", "2026-12-20"),
+      variationChartItems: [{ variantId: "mug-blue", sku: "MUG-BLUE" }],
+    };
+    const reportRequester = vi.fn().mockResolvedValue(response(malformedCurrent));
+    const result = await loadProductSalesReport(
+      new Request("https://store.example.test/admin/product-sales-report"),
+      {
+        startDate: "2026-12-20",
+        endDate: "2026-12-20",
+        productId: "mug",
+        groupBy: "variant",
+        sortBy: "itemsSold",
+      },
+      reportRequester,
+    );
+
+    expect(reportRequester).toHaveBeenCalledTimes(1);
+    expect(result.report).toBeNull();
+    expect(result.reportUnavailable).toBe(true);
+  });
+
   it("requests the preset-aware comparison range with the current product filters", async () => {
     const request = new Request("https://store.example.test/admin/product-sales-report");
     const current = makeReport("2026-12-01", "2026-12-22");

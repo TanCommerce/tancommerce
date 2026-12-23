@@ -904,3 +904,91 @@ it("shows a safe unavailable state when the staff product report fails", async (
 
   expect(screen.getByRole("alert").textContent).toContain("Product sales report is unavailable");
 });
+
+it("shows separate sales charts for the sold variations of a variable product", async () => {
+  const { Route } = await import("../src/routes/admin.product-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({
+    startDate: "2026-12-18",
+    endDate: "2026-12-20",
+    productId: "variable-mug",
+  });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    report: {
+      startDate: "2026-12-18",
+      endDate: "2026-12-20",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      refundAttribution: "original_order_placement",
+      groupBy: "variant",
+      variationChartItems: [
+        { variantId: "mug-blue", sku: "MUG-BLUE" },
+        { variantId: "mug-red", sku: "MUG-RED" },
+      ],
+      dailyTotalsByVariant: [
+        {
+          date: "2026-12-18",
+          variantId: "mug-blue",
+          currency: "USD",
+          itemsSold: 2,
+          netSales: 2000,
+          orders: 1,
+        },
+        {
+          date: "2026-12-20",
+          variantId: "mug-red",
+          currency: "USD",
+          itemsSold: 1,
+          netSales: 1500,
+          orders: 1,
+        },
+      ],
+      ordersIncluded: 2,
+      ordersMissingSalesSnapshot: 0,
+      ordersMissingRefundAllocation: 0,
+      complete: true,
+      totalItems: 2,
+      totalsByCurrency: [{ currency: "USD", itemsSold: 3, netSales: 3500, orders: 2 }],
+      dailyTotalsByCurrency: [
+        { date: "2026-12-18", currency: "USD", itemsSold: 2, netSales: 2000, orders: 1 },
+        { date: "2026-12-20", currency: "USD", itemsSold: 1, netSales: 1500, orders: 1 },
+      ],
+      items: [],
+      nextCursor: null,
+    },
+    productPicker: null,
+    productPickerUnavailable: false,
+    categoryPicker: null,
+    categoryPickerUnavailable: false,
+    periodComparison: null,
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Product sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  expect(screen.getByRole("heading", { name: "Variation sales trends" })).toBeTruthy();
+  expect(screen.getByText("MUG-BLUE: Items sold by day")).toBeTruthy();
+  expect(screen.getByText("MUG-RED: Items sold by day")).toBeTruthy();
+});

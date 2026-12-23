@@ -56,9 +56,12 @@ operation and chart belong to TanCommerce; this increment does not require an up
 ## Known limitations and parity exclusions
 
 - WooCommerce product-comparison mode exposes per-product chart segments. TanCommerce's separate
-  per-product chart segment increment is documented in
-  [M13 product comparison chart evidence](./m13-product-sales-comparison-chart.md); it must pass
-  that increment's own acceptance and release gates before this gap can be considered closed.
+  per-product chart increment is documented in
+  [M13 product comparison chart evidence](./m13-product-sales-comparison-chart.md) and merged by
+  PR #288 with post-merge CI and security checks passed. Single-variable-product variation charts
+  are a separate increment documented in
+  [M13 product variation sales chart evidence](./m13-product-variation-sales-chart.md); that
+  increment is still in progress.
 - Product chart periods use TanCommerce's existing order-placement dates and refund attribution to
   the original order placement. WooCommerce Analytics has configurable date basis and records
   refunds on their return date; those semantics remain a core-parity gap.
