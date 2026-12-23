@@ -26,12 +26,12 @@ The resolver should return the same non-empty owner for the same account across 
 | Shopper submits an owner field, invalid address, or cross-origin starter write          | Core rejects unknown or malformed operation input; the starter rejects a foreign Origin before calling CMS.           | Specified / implemented / locally verified in `packages/starter/tests/shopper-account-identity.test.ts`.                                                                                                                    |
 | Host address adapter is missing, throws, or returns malformed stored data               | Reads disclose unconfigured state or return a generic failure; writes fail as not configured or with a generic error. | Specified / implemented / locally verified in `packages/starter/tests/shopper-addresses-screen.test.tsx`, `packages/starter/tests/shopper-account-identity.test.ts`, and `packages/core/tests/shopper-address-ops.test.ts`. |
 
-The implementation supports an optional server callback and address adapter in generated starter configuration. Local fixture tests do not validate a production host's session security, account persistence, recovery, address retention, or cross-device behavior. Provider acceptance is not applicable to owner resolution itself. Released behavior remains pending an installed artifact and representative host verification.
+The implementation supports an optional server callback and address adapter in generated starter configuration. On 2026-12-23, a clean consumer installed published `tancommerce@0.1.1` with CMS packages built from source revision `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`. The published host test mapped two Alice sessions to one opaque owner, found the zero-total order in her order history, and denied Bob's list and direct order read. This is released-artifact verification against a local PGlite CMS host fixture; it does not validate an external host's session security, account persistence, recovery, address retention, or cross-device behavior. Provider acceptance is not applicable to owner resolution itself.
 
 ## Claim limitations
 
 - This enables a host to connect its authenticated identity; it does not supply authentication or customer profile storage.
 - Profile edits, identity migration from guest to account, order changes, and prefilling checkout from saved addresses are outside this slice.
 - Addresses remain host-persisted. Hosts must enforce account ownership and privacy retention, and must opt in to the adapter. The starter reports an explicit unconfigured state when no adapter is supplied.
-- Real host session integration and released artifact behavior do not yet have acceptance evidence.
+- Real external-host session integration and production identity behavior do not yet have acceptance evidence.
 - A locally verified callback is not provider-host verification and does not establish complete ORD-011 or M06 parity.
