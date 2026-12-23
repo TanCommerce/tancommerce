@@ -2,7 +2,7 @@
 
 TanCommerce adds commerce APIs and Stripe-first checkout to [TanStack CMS](https://github.com/TanStack/cms). It provides products, variants, catalog queries, carts, inventory reservations, orders, and server-side payment operations. The CMS host remains responsible for shopper and staff identity, routes, storage, and deployment.
 
-TanCommerce is a pre-1.0 commerce package for TanStack CMS. The core package is `tancommerce`; optional integrations are separate `@tancommerce/*` packages. This package does not use the WordPress runtime or theme system.
+TanCommerce is a pre-1.0 commerce package for TanStack CMS. The core package is `tancommerce`; optional integrations are separate `@tancommerce/*` packages. Use the npm `latest` tag for the stable 0.x release. The `alpha` tag is a separate prerelease channel. This package does not use the WordPress runtime or theme system.
 
 ## Start a catalog storefront
 

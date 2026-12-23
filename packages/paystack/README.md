@@ -12,6 +12,8 @@ Then install this adapter:
 pnpm add @tancommerce/paystack@latest
 ```
 
+The `latest` tag selects the stable 0.x release. The separate `alpha` tag selects prereleases.
+
 ```ts
 import "@tancommerce/paystack"; // registers on import (server runtime)
 ```

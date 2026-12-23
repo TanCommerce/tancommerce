@@ -75,7 +75,7 @@ export function Site() {
               <b>{"01"}</b>
               <div>
                 <strong>{"Getting started"}</strong>
-                <p>{"Install the current 0.x release."}</p>
+                <p>{"Install the stable 0.x release."}</p>
               </div>
               <span>{"↗"}</span>
             </a>
@@ -389,12 +389,12 @@ export function Site() {
             <div className="articles">
               <article id="getting-started">
                 <span className="number">{"01 / GETTING STARTED"}</span>
-                <h3>{"Install the current 0.x release"}</h3>
+                <h3>{"Install the stable 0.x release"}</h3>
                 <p>
                   {"\n                Use the npm "}
                   <code>{"latest"}</code>
                   {
-                    " dist-tag for the current 0.x release. The package preparation script builds its pinned TanStack CMS revision locally. You need Node.js 22.18 or newer, Git, npm and pnpm.\n              "
+                    " dist-tag for the stable 0.x release. The separate alpha tag is for prereleases and is not used here. The package preparation script builds its pinned TanStack CMS revision locally. You need Node.js 22.18 or newer, Git, npm and pnpm.\n              "
                   }
                 </p>
                 <pre>
