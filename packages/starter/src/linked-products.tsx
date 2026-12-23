@@ -5,10 +5,10 @@ export type LinkedProduct = { id: string; title: string };
 /** Render links supplied by the public catalog projection. */
 export function LinkedProducts({
   title,
-  products,
+  products = [],
 }: {
   title: string;
-  products: ReadonlyArray<LinkedProduct>;
+  products?: ReadonlyArray<LinkedProduct>;
 }) {
   if (!products.length) {
     return null;

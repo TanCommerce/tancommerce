@@ -1,5 +1,13 @@
 import { expect, it } from "vite-plus/test";
-import { selectCrossSells } from "../src/linked-products.tsx";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { LinkedProducts, selectCrossSells } from "../src/linked-products.tsx";
+
+it("omits recommendations when an older loader has no product list", () => {
+  expect(renderToStaticMarkup(createElement(LinkedProducts, { title: "Related products" }))).toBe(
+    "",
+  );
+});
 
 it("excludes cart products and repeated cross-sells while preserving order", () => {
   expect(
