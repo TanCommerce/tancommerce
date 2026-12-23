@@ -199,6 +199,13 @@ export const productCollection = defineCollection({
   fields: [
     { name: "title", label: "Title", type: "text", required: true },
     { name: "slug", label: "Slug", type: "slug", from: "title" },
+    {
+      name: "mpn",
+      label: "Manufacturer part number (MPN)",
+      description: "Optional manufacturer part number exposed with the published product.",
+      type: "text",
+      defaultValue: "",
+    },
     { name: "description", label: "Description", type: "textarea" },
     { name: "image", label: "Product image", type: "image" },
     {

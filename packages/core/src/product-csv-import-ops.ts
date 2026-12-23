@@ -418,6 +418,9 @@ function mergeExistingProduct(
 ): ProductDocument {
   const doc: ProductDocument = { ...existing.doc, title: row.name, published: row.published };
   const present = new Set(row.present);
+  if (present.has("MPN")) {
+    doc.mpn = row.mpn;
+  }
   if (present.has("Type")) {
     doc.productType = "simple";
     doc.virtual = row.virtual;
@@ -540,6 +543,7 @@ function newProduct(
 ): ProductDocument {
   return {
     title: row.name,
+    mpn: row.mpn,
     productType: "simple",
     published: row.published,
     catalogVisibility: row.catalogVisibility ?? "visible",
@@ -600,7 +604,7 @@ export function productCsvImportOps(extensions: ReadonlyArray<CommerceProductCsv
       method: "POST",
       access: "content.publish",
       description:
-        "Validate a WooCommerce 11.3.2 product CSV before importing supported simple products.",
+        "Validate a WooCommerce 11.4.1 product CSV before importing supported simple products.",
       input: csvInput,
       async run(input, context) {
         await requireStaff(context, false);

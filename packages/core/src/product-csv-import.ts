@@ -12,6 +12,7 @@ export type ProductCsvImportRow = Readonly<{
   row: number;
   sku: string;
   name: string;
+  mpn: string;
   published: boolean;
   virtual: boolean;
   currency: (typeof catalogCurrencies)[number];
@@ -106,6 +107,7 @@ const HEADER_ALIASES = new Map<string, string>([
 
 const SUPPORTED_FIELDS = new Set([
   "Name",
+  "MPN",
   "SKU",
   "Type",
   "Published",
@@ -134,7 +136,6 @@ const SUPPORTED_FIELDS = new Set([
 
 const UNSUPPORTED_REFERENCE_COLUMNS = new Set([
   "GTIN, UPC, EAN, or ISBN",
-  "MPN",
   "Is featured?",
   "Short description",
   "Purchase note",
@@ -416,7 +417,7 @@ function convertWeight(value: string, from: StoreWeightUnit, to: StoreWeightUnit
   return Number(converted.toFixed(6)).toString();
 }
 
-/** Parse the supported simple-product subset of WooCommerce 11.3.2 product CSV. */
+/** Parse the supported simple-product subset of WooCommerce 11.4.1 product CSV. */
 export function parseProductCsvImport(
   input: string,
   defaultCurrency?: string,
@@ -823,6 +824,7 @@ export function parseProductCsvImport(
         row: record.row,
         sku,
         name,
+        mpn: get("MPN"),
         published,
         virtual: productType.virtual,
         currency: rowCurrency,

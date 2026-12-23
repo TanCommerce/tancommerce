@@ -38,6 +38,8 @@ export interface CatalogProduct {
   title: string;
   description: string;
   image: string | null;
+  /** Product-level manufacturer part number, when configured. */
+  mpn?: string;
   variants: Array<CatalogVariant>;
   /** Omitted when enabled to preserve the default for older catalog clients. */
   reviewsEnabled?: boolean;
@@ -47,6 +49,7 @@ export interface CatalogProduct {
     title: string;
     description: string;
     image: string | null;
+    mpn?: string;
     variants: Array<CatalogVariant>;
   }>;
   external?: { url: string | null; label: string; price?: Money };
@@ -604,6 +607,7 @@ async function readCatalogSelection(
           title: doc.title,
           description: typeof doc.description === "string" ? doc.description : "",
           image: typeof doc.image === "string" && doc.image ? doc.image : null,
+          ...(typeof doc.mpn === "string" && doc.mpn ? { mpn: doc.mpn } : null),
           variants: [],
           ...reviewAvailability,
           external: {
@@ -646,6 +650,7 @@ async function readCatalogSelection(
             title: child.title,
             description: typeof child.description === "string" ? child.description : "",
             image: typeof child.image === "string" && child.image ? child.image : null,
+            ...(typeof child.mpn === "string" && child.mpn ? { mpn: child.mpn } : null),
             variants: childVariants,
           });
         }
@@ -656,6 +661,7 @@ async function readCatalogSelection(
           title: doc.title,
           description: typeof doc.description === "string" ? doc.description : "",
           image: typeof doc.image === "string" && doc.image ? doc.image : null,
+          ...(typeof doc.mpn === "string" && doc.mpn ? { mpn: doc.mpn } : null),
           variants: [],
           ...reviewAvailability,
           groupedChildren,
@@ -669,6 +675,7 @@ async function readCatalogSelection(
             title: doc.title,
             description: typeof doc.description === "string" ? doc.description : "",
             image: typeof doc.image === "string" && doc.image ? doc.image : null,
+            ...(typeof doc.mpn === "string" && doc.mpn ? { mpn: doc.mpn } : null),
             variants,
             ...reviewAvailability,
           },
