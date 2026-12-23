@@ -4,10 +4,9 @@
 
 The WooCommerce core reference for this increment is 11.4.1, released
 2026-12-17 at tag commit
-`1a45846da638c3de37a684554d5331a704df73e1`. The current WooCommerce Product
-Vendors extension listing reports version 2.6.2 and WooCommerce 11.4
-compatibility. Official Product Vendors documentation and listing were checked
-on 2026-12-23. Product Vendors supports store-wide, vendor-level, and
+`1a45846da638c3de37a684554d5331a704df73e1`. The WooCommerce Product Vendors
+extension listing reports version 2.6.4 and WooCommerce 11.4 compatibility as
+checked on 2026-12-23. Product Vendors supports store-wide, vendor-level, and
 product-level commissions; product-level rates override vendor and store
 rates. Rates can be fixed amounts or percentages.
 
