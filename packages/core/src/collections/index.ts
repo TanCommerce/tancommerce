@@ -3231,6 +3231,39 @@ function privateRecoveryCollection(name: string, label: string) {
   });
 }
 
+/** Withdrawal requests contain private contact details and are never public CMS content. */
+export const orderWithdrawalCollection = defineCollection({
+  name: "order_withdrawal_request",
+  label: "Order Withdrawal Requests",
+  titleField: "withdrawal",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Withdrawal requests must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    {
+      name: "storeId",
+      label: "Store",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateOrderNoteFieldAccess,
+    },
+    {
+      name: "withdrawal",
+      label: "Private Withdrawal Request",
+      type: "json",
+      required: true,
+      access: privateOrderNoteFieldAccess,
+    },
+  ],
+});
+
 export const guestOrderRecoveryCollections = [
   privateRecoveryCollection("guest_order_recovery_request", "Guest Recovery Requests"),
   privateRecoveryCollection("guest_order_recovery_link", "Guest Recovery Links"),

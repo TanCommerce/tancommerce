@@ -30,6 +30,9 @@ import type {
 import { createScopedPaymentProviderRegistry } from "../src/payment-provider/registry.ts";
 import type { HostedCheckoutInput } from "../src/payment-provider/types.ts";
 
+/** Opt into the single-store withdrawal fixture before the test suite starts. */
+export const withdrawalFixture = { enabled: false };
+
 export const owner = randomUUID();
 export const otherShopper = randomUUID();
 export const guest = randomUUID();
@@ -522,11 +525,13 @@ beforeEach(async () => {
           session.isAdmin || session.user?.id === "grantedStaff",
         marketplaceRefund: { authorize: refundGrant },
         marketplaceOnboarding: { authorizeAndResolve: onboardingGrant, verify: onboardingVerifier },
-        stripeMarketplace: {
-          scope: { marketplace: "market-a", account: "acct_platform", environment: "test" },
-          resolveSellerSubjects: stripeMarketplaceSubjects,
-          recoveryScheduled: true,
-        },
+        stripeMarketplace: withdrawalFixture.enabled
+          ? undefined
+          : {
+              scope: { marketplace: "market-a", account: "acct_platform", environment: "test" },
+              resolveSellerSubjects: stripeMarketplaceSubjects,
+              recoveryScheduled: true,
+            },
         orderAdministration: {
           listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
           authorize: async ({ session }) => session.user?.id === "staff",
@@ -537,6 +542,14 @@ beforeEach(async () => {
           resolveEvidence: fulfillmentEvidence,
         },
         guestOrderRecovery: recovery,
+        orderWithdrawal: withdrawalFixture.enabled
+          ? {
+              origin,
+              merchantEmails: ["merchant@example.test"],
+              admit: async ({ email }) => email !== "blocked@example.test",
+              authorizeReview: async ({ session }) => session.user?.id === "staff",
+            }
+          : undefined,
         stockNotifications: {
           urlForToken: (token, _storeId, action) =>
             `https://store.example.test/stock-notifications?action=${action}#${token}`,
