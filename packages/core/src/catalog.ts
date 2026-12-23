@@ -140,7 +140,10 @@ async function listPublished(
 }
 
 // Only read protected fields for IDs already visible to public callers.
-async function readProtectedCatalogFields(collection: string, rows: ReadonlyArray<ReadResult>) {
+async function readProtectedCatalogFields(
+  collection: string,
+  rows: ReadonlyArray<Pick<ReadResult, "id">>,
+) {
   const context = systemContext("Resolve protected fields for published catalog records", {
     mode: "live",
   });
@@ -223,6 +226,134 @@ export async function readCatalogProduct(id: string): Promise<CatalogProduct | n
     return null;
   }
   return (await readCatalogSelection({ includeRatings: true }, id)).catalog[0] ?? null;
+}
+
+export interface CatalogProductLinks {
+  upsells: Array<CatalogProduct>;
+  crossSells: Array<CatalogProduct>;
+}
+
+async function readVisibleLinkedProduct(id: string, hideOutOfStock: boolean) {
+  const row = await getAs(publicContext(), {
+    collection: productCollection.name,
+    id,
+    populate: false,
+  });
+  const visibility = row && parseCatalogVisibility(row.doc.catalogVisibility);
+  if (visibility !== "visible" && visibility !== "catalog") {
+    return null;
+  }
+  const product = (await readCatalogSelection({}, id)).catalog[0];
+  if (!product) {
+    return null;
+  }
+  if (
+    hideOutOfStock &&
+    !product.external &&
+    !product.variants.some(({ inStock }) => inStock) &&
+    !product.groupedChildren?.some((child) => child.variants.some(({ inStock }) => inStock))
+  ) {
+    return null;
+  }
+  return product;
+}
+
+/** Resolve merchant-selected links without exposing unpublished or catalog-hidden products. */
+export async function readCatalogProductLinks(id: string): Promise<CatalogProductLinks> {
+  const empty = { upsells: [], crossSells: [] };
+  if (!id) {
+    return empty;
+  }
+  const source = await getAs(publicContext(), {
+    collection: productCollection.name,
+    id,
+    populate: false,
+  });
+  if (!source) {
+    return empty;
+  }
+  const links = (await readProtectedCatalogFields(productCollection.name, [source])).get(id);
+  const ids = (value: unknown) =>
+    Array.isArray(value)
+      ? [
+          ...new Set(
+            value.filter((item): item is string => typeof item === "string" && item !== id),
+          ),
+        ].slice(0, 100)
+      : [];
+  const upsells = ids(links?.upsells);
+  const crossSells = ids(links?.crossSells);
+  const allIds = [...new Set([...upsells, ...crossSells])];
+  if (!allIds.length) {
+    return empty;
+  }
+  const { hideOutOfStock } = await loadStoreStockDisplaySettings();
+  const products = new Map<string, CatalogProduct>();
+  for (let offset = 0; offset < allIds.length; offset += 8) {
+    const batch = await Promise.all(
+      allIds.slice(offset, offset + 8).map((key) => readVisibleLinkedProduct(key, hideOutOfStock)),
+    );
+    for (const product of batch) {
+      if (product) {
+        products.set(product.id, product);
+      }
+    }
+  }
+  const select = (keys: Array<string>) =>
+    keys.flatMap((key) => {
+      const product = products.get(key);
+      return product ? [product] : [];
+    });
+  return { upsells: select(upsells), crossSells: select(crossSells) };
+}
+
+function catalogRelationIds(value: unknown): Set<string> {
+  return new Set(
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [],
+  );
+}
+
+/** Read catalog-visible products sharing a category or tag with the source. */
+export async function readCatalogRelatedProducts(
+  id: string,
+  limit = 5,
+): Promise<Array<CatalogProduct>> {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    throw new RangeError("Related product limit must be a whole number from 1 to 100");
+  }
+  if (!id) {
+    return [];
+  }
+  const source = await getAs(publicContext(), {
+    collection: productCollection.name,
+    id,
+    populate: false,
+  });
+  if (!source) {
+    return [];
+  }
+  const sourceDoc = (await readProtectedCatalogFields(productCollection.name, [source])).get(id);
+  const categories = catalogRelationIds(sourceDoc?.categories);
+  const tags = catalogRelationIds(sourceDoc?.tags);
+  if (!categories.size && !tags.size) {
+    return [];
+  }
+  const excluded = catalogRelationIds(sourceDoc?.upsells);
+  excluded.add(id);
+  const candidates = (await readCatalogSelection({})).catalog.filter(
+    (product) => !excluded.has(product.id),
+  );
+  const fields = await readProtectedCatalogFields(productCollection.name, candidates);
+  return candidates
+    .filter((product) => {
+      const doc = fields.get(product.id);
+      return (
+        [...catalogRelationIds(doc?.categories)].some((key) => categories.has(key)) ||
+        [...catalogRelationIds(doc?.tags)].some((key) => tags.has(key))
+      );
+    })
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .slice(0, limit);
 }
 
 /** Read only published, approved review content for a published product. */
