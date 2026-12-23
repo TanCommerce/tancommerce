@@ -1,6 +1,6 @@
 {
   "name": "@tancommerce/paystack",
-  "version": "0.1.0-alpha.9",
+  "version": "0.1.0",
   "description": "Paystack payment provider for tancommerce.",
   "keywords": [
     "payments",
