@@ -225,6 +225,85 @@ export async function readCatalogProduct(id: string): Promise<CatalogProduct | n
   return (await readCatalogSelection({ includeRatings: true }, id)).catalog[0] ?? null;
 }
 
+export interface CatalogProductLinks {
+  upsells: Array<CatalogProduct>;
+  crossSells: Array<CatalogProduct>;
+}
+
+async function readVisibleLinkedProduct(id: string, hideOutOfStock: boolean) {
+  const row = await getAs(publicContext(), {
+    collection: productCollection.name,
+    id,
+    populate: false,
+  });
+  const visibility = row && parseCatalogVisibility(row.doc.catalogVisibility);
+  if (visibility !== "visible" && visibility !== "catalog") {
+    return null;
+  }
+  const product = (await readCatalogSelection({}, id)).catalog[0];
+  if (!product) {
+    return null;
+  }
+  if (
+    hideOutOfStock &&
+    !product.external &&
+    !product.variants.some(({ inStock }) => inStock) &&
+    !product.groupedChildren?.some((child) => child.variants.some(({ inStock }) => inStock))
+  ) {
+    return null;
+  }
+  return product;
+}
+
+/** Resolve merchant-selected links without exposing unpublished or catalog-hidden products. */
+export async function readCatalogProductLinks(id: string): Promise<CatalogProductLinks> {
+  const empty = { upsells: [], crossSells: [] };
+  if (!id) {
+    return empty;
+  }
+  const source = await getAs(publicContext(), {
+    collection: productCollection.name,
+    id,
+    populate: false,
+  });
+  if (!source) {
+    return empty;
+  }
+  const links = (await readProtectedCatalogFields(productCollection.name, [source])).get(id);
+  const ids = (value: unknown) =>
+    Array.isArray(value)
+      ? [
+          ...new Set(
+            value.filter((item): item is string => typeof item === "string" && item !== id),
+          ),
+        ].slice(0, 100)
+      : [];
+  const upsells = ids(links?.upsells);
+  const crossSells = ids(links?.crossSells);
+  const allIds = [...new Set([...upsells, ...crossSells])];
+  if (!allIds.length) {
+    return empty;
+  }
+  const { hideOutOfStock } = await loadStoreStockDisplaySettings();
+  const products = new Map<string, CatalogProduct>();
+  for (let offset = 0; offset < allIds.length; offset += 8) {
+    const batch = await Promise.all(
+      allIds.slice(offset, offset + 8).map((key) => readVisibleLinkedProduct(key, hideOutOfStock)),
+    );
+    for (const product of batch) {
+      if (product) {
+        products.set(product.id, product);
+      }
+    }
+  }
+  const select = (keys: Array<string>) =>
+    keys.flatMap((key) => {
+      const product = products.get(key);
+      return product ? [product] : [];
+    });
+  return { upsells: select(upsells), crossSells: select(crossSells) };
+}
+
 /** Read only published, approved review content for a published product. */
 export async function readCatalogProductReviews(
   productId: string,

@@ -244,12 +244,19 @@ Product and tax-rate class fields store canonical class slugs, and variants inhe
 Call catalog APIs from server code, such as a route loader. Queries include published products and their published, active variants:
 
 ```ts
-import { readCatalog, readCatalogProduct } from "tancommerce/catalog";
+import { readCatalog, readCatalogProduct, readCatalogProductLinks } from "tancommerce/catalog";
 
 const products = await readCatalog();
 const matching = await readCatalog({ search: "mug" });
 const product = await readCatalogProduct("product-id");
+const { upsells, crossSells } = await readCatalogProductLinks("product-id");
 ```
+
+Staff can select upsells and cross-sells in the CMS product editor. The links
+API returns published, catalog-visible products in the selected order and
+honors the store's out-of-stock visibility setting. It returns empty lists for
+an unpublished or missing source. Hosts can render upsells on product pages
+and exclude products already in the cart when presenting cross-sells.
 
 `readCatalogProduct` returns one published product or `null`, including published grouped children and their variants. It uses CMS public reads and limits variant queries to those products. When configured, optional product-level `mpn` strings are included in `CatalogProduct` and grouped child output, while variant-level `mpn` strings appear on each `CatalogVariant`. Parent MPN values are not inherited by variants. Hosts can use these values in their catalog and structured-data handling. TanCommerce does not generate storefront JSON-LD for every host. The API also returns the aggregate rating summary when the product has published, approved reviews. Catalog browsing, search, and filtering still load and process the visible catalog in memory. Choose where and how often to query based on the size of your store.
 

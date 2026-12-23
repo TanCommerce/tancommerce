@@ -54,6 +54,21 @@ const privateOrderNoteFieldAccess = { read: [] } satisfies FieldAccess;
 const privateReviewRequestFieldAccess = { read: [] } satisfies FieldAccess;
 const privateDownloadGrantFieldAccess = { read: [] } satisfies FieldAccess;
 
+function validateLinkedProducts(value: unknown, id: string) {
+  if (value === undefined || value === null) {
+    return;
+  }
+  if (
+    !Array.isArray(value) ||
+    !value.every((item) => typeof item === "string" && item.length > 0)
+  ) {
+    return "Choose products from the product collection.";
+  }
+  if (value.length > 100 || new Set(value).size !== value.length || value.includes(id)) {
+    return "Choose up to 100 distinct products other than this product.";
+  }
+}
+
 function validateQuantity(value: unknown) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     return "Enter a non-negative whole number.";
@@ -294,6 +309,32 @@ export const productCollection = defineCollection({
       many: true,
       required: false,
       access: { read: STAFF_ROLES },
+    },
+    {
+      name: "upsells",
+      label: "Upsells",
+      description: "Alternative products shown on the product page.",
+      type: "relation",
+      collection: "product",
+      many: true,
+      required: false,
+      access: staffOnlyFieldAccess,
+      validate(value, { id }) {
+        return validateLinkedProducts(value, id);
+      },
+    },
+    {
+      name: "crossSells",
+      label: "Cross-sells",
+      description: "Complementary products for cart recommendations.",
+      type: "relation",
+      collection: "product",
+      many: true,
+      required: false,
+      access: staffOnlyFieldAccess,
+      validate(value, { id }) {
+        return validateLinkedProducts(value, id);
+      },
     },
     {
       name: "externalUrl",

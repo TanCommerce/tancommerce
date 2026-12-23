@@ -30,8 +30,26 @@ import { navigateTo } from "../storefront-navigation.ts";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "../components/ui/field.tsx";
 import { Input } from "../components/ui/input.tsx";
 import type { CompatibleCatalogApi } from "../catalog-api.ts";
+import { LinkedProducts, selectCrossSells } from "../linked-products.tsx";
 
 const amount = z.int().nonnegative();
+
+async function checkoutCrossSells(api: CompatibleCatalogApi, cartIds: Array<string>) {
+  const lookup = api.readCatalogProductLinks;
+  if (!lookup) {
+    return [];
+  }
+  const recommendations = new Array<{ id: string; title: string }>();
+  for (const id of cartIds) {
+    const links = await lookup(id).catch(() => null);
+    recommendations.push(...(links?.crossSells ?? []));
+    const selected = selectCrossSells(cartIds, recommendations);
+    if (selected.length >= 4) {
+      return selected.slice(0, 4);
+    }
+  }
+  return selectCrossSells(cartIds, recommendations).slice(0, 4);
+}
 const taxRateAmount = z.object({
   rateId: z.union([z.string(), z.number()]),
   amount,
@@ -388,6 +406,9 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
   );
   return {
     ...result,
+    crossSells: await checkoutCrossSells(api, [
+      ...new Set(result.items.flatMap((item) => (item.productId ? [item.productId] : []))),
+    ]),
     ...taxPresentation,
     checkoutDestinationInputEnabled,
     billingDestinationInputEnabled,
@@ -1304,6 +1325,7 @@ function Checkout() {
             </dl>
           </CardContent>
         </Card>
+        <LinkedProducts title="You may also need" products={review.crossSells} />
         <form
           className="flex flex-col items-start gap-4"
           method="post"
