@@ -21,7 +21,9 @@ import { createRefundActivityReportAccumulator } from "./refund-report.ts";
 import { buildDownloadReport, buildDownloadReportCsvExport } from "./download-report.ts";
 import {
   buildFilteredProductSalesDailyTotals,
+  buildFilteredProductSalesDailyTotalsByProduct,
   buildFilteredProductSalesHourlyTotals,
+  buildFilteredProductSalesHourlyTotalsByProduct,
   buildProductSalesDailyTotals,
   buildProductSalesHourlyTotals,
   buildProductSalesReport,
@@ -866,6 +868,15 @@ async function runProductSalesReport(
       ? categoryFilterIds.every((categoryId) => assignedCategoryIds.has(categoryId))
       : categoryFilterIds.some((categoryId) => assignedCategoryIds.has(categoryId));
   };
+  const matchesProductChartSegment = (productId: string) => {
+    const productTitle = productDetails.get(productId)?.title ?? "Archived product";
+    return (
+      comparisonProductIds.has(productId) &&
+      (!productData.productId || productData.productId === productId) &&
+      matchesCategoryFilter(productId) &&
+      (!normalizedSearch || productTitle.toLocaleLowerCase().includes(normalizedSearch))
+    );
+  };
   const includeChartVariant = (variantId: string, productId: string | null) => {
     if (
       (productData.productId && productData.productId !== productId) ||
@@ -920,6 +931,27 @@ async function runProductSalesReport(
             includeVariant: includeChartVariant,
           })
         : buildProductSalesHourlyTotals({ orders, date: startDate, timeZone });
+  const dailyTotalsByProduct =
+    groupBy === "product" && comparisonProductIds.size > 1
+      ? buildFilteredProductSalesDailyTotalsByProduct({
+          orders,
+          startDate,
+          endDate,
+          timeZone,
+          productByVariant,
+          includeProduct: matchesProductChartSegment,
+        })
+      : undefined;
+  const hourlyTotalsByProductSlot =
+    groupBy === "product" && comparisonProductIds.size > 1 && startDate === endDate
+      ? buildFilteredProductSalesHourlyTotalsByProduct({
+          orders,
+          date: startDate,
+          timeZone,
+          productByVariant,
+          includeProduct: matchesProductChartSegment,
+        })
+      : undefined;
   const filtered =
     groupBy === "product"
       ? productItems.filter(
@@ -1011,6 +1043,8 @@ async function runProductSalesReport(
     ...(weekStartsOn !== undefined ? { weekStartsOn } : null),
     dailyTotalsByCurrency,
     hourlyTotalsBySlot,
+    ...(dailyTotalsByProduct ? { dailyTotalsByProduct } : null),
+    ...(hourlyTotalsByProductSlot ? { hourlyTotalsByProductSlot } : null),
     items: pageItems,
     ...(groupBy === "product" ? { comparisonItems } : null),
     totalItems: sorted.length,

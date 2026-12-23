@@ -2,10 +2,13 @@ import { useState } from "react";
 import { formatMoney } from "tancommerce/money";
 import {
   buildSalesReportChartSeries,
+  buildSelectedProductComparisonChartSegments,
   getSalesReportChartBucketCount,
   getSalesReportChartIntervals,
 } from "./category-sales-report-chart.ts";
 import type {
+  SalesReportProduct,
+  SalesReportProductChartSegment,
   SalesReportChartInterval,
   SalesReportChartMetric,
   SalesReportChartData,
@@ -41,12 +44,14 @@ export function SalesReportChart({
   title = "Category sales trends",
   description = "Whole-store totals.",
   headingId = "sales-report-chart-heading",
+  products = [],
 }: {
   current: SalesReportChartData;
   comparison?: SalesReportChartData;
   title?: string;
   description?: string;
   headingId?: string;
+  products?: ReadonlyArray<SalesReportProduct>;
 }) {
   const [metric, setMetric] = useState<SalesReportChartMetric>("itemsSold");
   const [interval, setInterval] = useState<SalesReportChartInterval>("day");
@@ -85,25 +90,44 @@ export function SalesReportChart({
       selectedInterval,
       currentWeekStartsOn,
     ) > maxChartBuckets;
-  let chartData: ReturnType<typeof buildSalesReportChartSeries> | null = null;
+  let chartData:
+    | ReturnType<typeof buildSalesReportChartSeries>
+    | SalesReportProductChartSegment
+    | null = null;
+  let productSegments: Array<SalesReportProductChartSegment> = [];
   if (!tooManyBuckets) {
     try {
-      chartData = buildSalesReportChartSeries({
-        current: { ...current, dailyTotalsByCurrency: currentDailyTotals },
-        ...(comparison
-          ? { comparison: { ...comparison, dailyTotalsByCurrency: comparisonDailyTotals } }
-          : null),
-        metric,
-        interval: selectedInterval,
-        ...(metric === "netSales" && selectedCurrency ? { currency: selectedCurrency } : null),
-      });
+      if (products.length > 1) {
+        productSegments = buildSelectedProductComparisonChartSegments({
+          current,
+          ...(comparison ? { comparison } : null),
+          products,
+          metric,
+          interval: selectedInterval,
+          ...(metric === "netSales" && selectedCurrency ? { currency: selectedCurrency } : null),
+        });
+        chartData = productSegments[0] ?? null;
+      } else {
+        chartData = buildSalesReportChartSeries({
+          current: { ...current, dailyTotalsByCurrency: currentDailyTotals },
+          ...(comparison
+            ? { comparison: { ...comparison, dailyTotalsByCurrency: comparisonDailyTotals } }
+            : null),
+          metric,
+          interval: selectedInterval,
+          ...(metric === "netSales" && selectedCurrency ? { currency: selectedCurrency } : null),
+        });
+      }
     } catch {
       chartData = null;
+      productSegments = [];
     }
   }
-  const visibleSeries = (chartData?.series ?? []).filter((series) =>
-    series.period === "current" ? showCurrent : showComparison,
-  );
+  const visibleSeries = (
+    productSegments.length > 0
+      ? productSegments.flatMap((segment) => segment.series)
+      : (chartData?.series ?? [])
+  ).filter((series) => (series.period === "current" ? showCurrent : showComparison));
   const maximum = Math.max(1, ...visibleSeries.flatMap((series) => series.values));
   const width = 800;
   const height = 240;
@@ -233,74 +257,170 @@ export function SalesReportChart({
         <p role="status">No chart data is available for this date range.</p>
       ) : (
         <>
-          <figure className="cms-commerce-chart">
-            <figcaption>
-              {metricLabel}
-              {metric === "netSales" && selectedCurrency ? ` (${selectedCurrency})` : ""} by{" "}
-              {selectedInterval}
-            </figcaption>
-            <svg
-              aria-label={`${metricLabel} by ${selectedInterval} from ${current.startDate} through ${current.endDate}`}
-              className="cms-commerce-chart-svg"
-              role="img"
-              viewBox={`0 0 ${width} ${height}`}
-            >
-              <line
-                className="cms-commerce-chart-axis"
-                x1={left}
-                x2={width - right}
-                y1={top + plotHeight}
-                y2={top + plotHeight}
-              />
-              {chartType === "line"
-                ? visibleSeries.map((series) => {
-                    const points = series.values
-                      .map((value, index) => `${pointX(index)},${pointY(value)}`)
-                      .join(" ");
-                    return (
-                      <polyline
-                        className={`cms-commerce-chart-line cms-commerce-chart-line--${series.period}`}
-                        key={series.id}
-                        points={points}
+          {productSegments.length > 0 ? (
+            <div className="cms-commerce-product-chart-segments">
+              {productSegments.map((segment) => {
+                const segmentSeries = segment.series.filter((series) =>
+                  series.period === "current" ? showCurrent : showComparison,
+                );
+                const segmentMaximum = Math.max(1, ...segmentSeries.flatMap((s) => s.values));
+                const segmentPointX = (index: number) =>
+                  segment.dates.length > 1
+                    ? left + (index / (segment.dates.length - 1)) * plotWidth
+                    : left + plotWidth / 2;
+                const segmentPointY = (value: number) =>
+                  top + plotHeight - (value / segmentMaximum) * plotHeight;
+                const segmentLabelStride = Math.max(1, Math.ceil(segment.dates.length / 8));
+                return (
+                  <figure className="cms-commerce-chart" key={segment.productId}>
+                    <figcaption>
+                      {segment.productTitle}: {metricLabel}
+                      {metric === "netSales" && selectedCurrency
+                        ? ` (${selectedCurrency})`
+                        : ""} by{" "}
+                      {selectedInterval}
+                    </figcaption>
+                    <svg
+                      aria-label={`${metricLabel} for ${segment.productTitle} by ${selectedInterval} from ${current.startDate} through ${current.endDate}`}
+                      className="cms-commerce-chart-svg cms-commerce-product-chart-svg"
+                      role="img"
+                      viewBox={`0 0 ${width} ${height}`}
+                    >
+                      <line
+                        className="cms-commerce-chart-axis"
+                        x1={left}
+                        x2={width - right}
+                        y1={top + plotHeight}
+                        y2={top + plotHeight}
                       />
-                    );
-                  })
-                : visibleSeries.flatMap((series, seriesIndex) =>
-                    series.values.map((value, index) => {
-                      const bandWidth = plotWidth / series.values.length;
-                      const barWidth = Math.max(
-                        1,
-                        Math.min(12, bandWidth / visibleSeries.length - 2),
-                      );
-                      const x =
-                        left + index * bandWidth + seriesIndex * (bandWidth / visibleSeries.length);
-                      const y = pointY(value);
+                      {chartType === "line"
+                        ? segmentSeries.map((series) => {
+                            const points = series.values
+                              .map(
+                                (value, index) => `${segmentPointX(index)},${segmentPointY(value)}`,
+                              )
+                              .join(" ");
+                            return (
+                              <polyline
+                                className={`cms-commerce-chart-line cms-commerce-chart-line--${series.period}`}
+                                key={series.id}
+                                points={points}
+                              />
+                            );
+                          })
+                        : segmentSeries.flatMap((series, seriesIndex) =>
+                            series.values.map((value, index) => {
+                              const bandWidth = plotWidth / series.values.length;
+                              const barWidth = Math.max(
+                                1,
+                                Math.min(12, bandWidth / segmentSeries.length - 2),
+                              );
+                              const x =
+                                left +
+                                index * bandWidth +
+                                seriesIndex * (bandWidth / segmentSeries.length);
+                              const y = segmentPointY(value);
+                              return (
+                                <rect
+                                  className={`cms-commerce-chart-bar cms-commerce-chart-bar--${series.period}`}
+                                  height={top + plotHeight - y}
+                                  key={`${series.id}:${index}`}
+                                  width={barWidth}
+                                  x={x}
+                                  y={y}
+                                />
+                              );
+                            }),
+                          )}
+                      {segment.labels.map((label, index) =>
+                        index % segmentLabelStride === 0 || index === segment.dates.length - 1 ? (
+                          <text
+                            className="cms-commerce-chart-date"
+                            key={segment.dates[index]}
+                            x={segmentPointX(index)}
+                            y={height - 12}
+                          >
+                            {label}
+                          </text>
+                        ) : null,
+                      )}
+                    </svg>
+                  </figure>
+                );
+              })}
+            </div>
+          ) : (
+            <figure className="cms-commerce-chart">
+              <figcaption>
+                {metricLabel}
+                {metric === "netSales" && selectedCurrency ? ` (${selectedCurrency})` : ""} by{" "}
+                {selectedInterval}
+              </figcaption>
+              <svg
+                aria-label={`${metricLabel} by ${selectedInterval} from ${current.startDate} through ${current.endDate}`}
+                className="cms-commerce-chart-svg"
+                role="img"
+                viewBox={`0 0 ${width} ${height}`}
+              >
+                <line
+                  className="cms-commerce-chart-axis"
+                  x1={left}
+                  x2={width - right}
+                  y1={top + plotHeight}
+                  y2={top + plotHeight}
+                />
+                {chartType === "line"
+                  ? visibleSeries.map((series) => {
+                      const points = series.values
+                        .map((value, index) => `${pointX(index)},${pointY(value)}`)
+                        .join(" ");
                       return (
-                        <rect
-                          className={`cms-commerce-chart-bar cms-commerce-chart-bar--${series.period}`}
-                          height={top + plotHeight - y}
-                          key={`${series.id}:${index}`}
-                          width={barWidth}
-                          x={x}
-                          y={y}
+                        <polyline
+                          className={`cms-commerce-chart-line cms-commerce-chart-line--${series.period}`}
+                          key={series.id}
+                          points={points}
                         />
                       );
-                    }),
-                  )}
-              {chartData.labels.map((label, index) =>
-                index % xLabelStride === 0 || index === chartData.dates.length - 1 ? (
-                  <text
-                    className="cms-commerce-chart-date"
-                    key={chartData.dates[index]}
-                    x={pointX(index)}
-                    y={height - 12}
-                  >
-                    {label}
-                  </text>
-                ) : null,
-              )}
-            </svg>
-          </figure>
+                    })
+                  : visibleSeries.flatMap((series, seriesIndex) =>
+                      series.values.map((value, index) => {
+                        const bandWidth = plotWidth / series.values.length;
+                        const barWidth = Math.max(
+                          1,
+                          Math.min(12, bandWidth / visibleSeries.length - 2),
+                        );
+                        const x =
+                          left +
+                          index * bandWidth +
+                          seriesIndex * (bandWidth / visibleSeries.length);
+                        const y = pointY(value);
+                        return (
+                          <rect
+                            className={`cms-commerce-chart-bar cms-commerce-chart-bar--${series.period}`}
+                            height={top + plotHeight - y}
+                            key={`${series.id}:${index}`}
+                            width={barWidth}
+                            x={x}
+                            y={y}
+                          />
+                        );
+                      }),
+                    )}
+                {chartData.labels.map((label, index) =>
+                  index % xLabelStride === 0 || index === chartData.dates.length - 1 ? (
+                    <text
+                      className="cms-commerce-chart-date"
+                      key={chartData.dates[index]}
+                      x={pointX(index)}
+                      y={height - 12}
+                    >
+                      {label}
+                    </text>
+                  ) : null,
+                )}
+              </svg>
+            </figure>
+          )}
           <ul aria-label="Chart series" className="cms-commerce-chart-legend">
             {visibleSeries.map((series) => (
               <li className={`cms-commerce-chart-legend--${series.period}`} key={series.id}>

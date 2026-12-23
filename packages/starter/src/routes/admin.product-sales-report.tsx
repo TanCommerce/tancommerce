@@ -197,6 +197,18 @@ const productSalesReportBaseSchema = z.object({
       }),
     )
     .optional(),
+  dailyTotalsByProduct: z
+    .array(
+      z.strictObject({
+        date: z.iso.date(),
+        productId: z.string().min(1),
+        currency: z.string().regex(/^[A-Z]{3}$/),
+        itemsSold: z.int().nonnegative(),
+        netSales: z.int().nonnegative(),
+        orders: z.int().nonnegative(),
+      }),
+    )
+    .optional(),
   hourlyTotalsBySlot: z
     .array(
       z.strictObject({
@@ -204,6 +216,23 @@ const productSalesReportBaseSchema = z.object({
         utcOffset: z.string().regex(/^[+-]\d{2}:\d{2}(?::\d{2})?$/),
         totalsByCurrency: z.array(
           z.strictObject({
+            currency: z.string().regex(/^[A-Z]{3}$/),
+            itemsSold: z.int().nonnegative(),
+            netSales: z.int().nonnegative(),
+            orders: z.int().nonnegative(),
+          }),
+        ),
+      }),
+    )
+    .optional(),
+  hourlyTotalsByProductSlot: z
+    .array(
+      z.strictObject({
+        hour: z.string().regex(/^(?:[01]\d|2[0-3]):00$/),
+        utcOffset: z.string().regex(/^[+-]\d{2}:\d{2}(?::\d{2})?$/),
+        totalsByProductCurrency: z.array(
+          z.strictObject({
+            productId: z.string().min(1),
             currency: z.string().regex(/^[A-Z]{3}$/),
             itemsSold: z.int().nonnegative(),
             netSales: z.int().nonnegative(),
@@ -267,6 +296,19 @@ const productSalesPickerSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 type ProductSalesPicker = z.infer<typeof productSalesPickerSchema>;
+
+function hasProductComparisonChartData(
+  report: ProductSalesReport,
+  selectedProductIds?: ReadonlyArray<string>,
+) {
+  if (report.groupBy !== "product" || (selectedProductIds?.length ?? 0) < 2) {
+    return true;
+  }
+  return (
+    report.dailyTotalsByProduct !== undefined &&
+    (report.startDate !== report.endDate || report.hourlyTotalsByProductSlot !== undefined)
+  );
+}
 const productCategoryPickerOptionSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -421,7 +463,8 @@ export async function loadProductSalesReport(
       }
       const body: unknown = await response.json();
       const parsed = z.object({ result: productSalesReportSchema }).safeParse(body);
-      return parsed.success
+      return parsed.success &&
+        hasProductComparisonChartData(parsed.data.result, input.selectedProductIds)
         ? { report: parsed.data.result, reportUnavailable: false }
         : { report: null, reportUnavailable: true };
     } catch {
@@ -551,9 +594,10 @@ export async function loadProductSalesReport(
     });
     const body: unknown = response.ok ? await response.json() : null;
     const parsed = z.object({ result: productSalesReportSchema }).safeParse(body);
-    previous = parsed.success
-      ? { report: parsed.data.result, reportUnavailable: false }
-      : { report: null, reportUnavailable: true };
+    previous =
+      parsed.success && hasProductComparisonChartData(parsed.data.result, input.selectedProductIds)
+        ? { report: parsed.data.result, reportUnavailable: false }
+        : { report: null, reportUnavailable: true };
   } catch {
     previous = { report: null, reportUnavailable: true };
   }
@@ -1464,6 +1508,11 @@ function ProductSalesReportScreen() {
             {...(periodComparison?.report ? { comparison: periodComparison.report } : null)}
             title="Product sales trends"
             description="Product, category, search, and selected-product filters apply to the chart."
+            products={
+              comparisonProductIds.length > 1
+                ? (productPicker?.selected ?? []).map(({ id, name }) => ({ id, title: name }))
+                : []
+            }
           />
           <nav aria-label="Product sales report sorting">
             {reportSortFields.map((field) => {

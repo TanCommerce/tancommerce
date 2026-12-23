@@ -73,10 +73,18 @@ export type ProductSalesDailyTotal = {
   orders: number;
 };
 
+export type ProductSalesProductDailyTotal = ProductSalesDailyTotal & { productId: string };
+
 export type ProductSalesHourlyBucket = {
   hour: string;
   utcOffset: string;
   totalsByCurrency: Array<Omit<ProductSalesDailyTotal, "date">>;
+};
+
+export type ProductSalesProductHourlyBucket = {
+  hour: string;
+  utcOffset: string;
+  totalsByProductCurrency: Array<Omit<ProductSalesProductDailyTotal, "date">>;
 };
 
 export type ProductSalesVariantFilter = (variantId: string, productId: string | null) => boolean;
@@ -85,6 +93,12 @@ type FilteredProductSalesCurrencyTotal = {
   itemsSold: bigint;
   netSales: bigint;
   orderIds: Set<string>;
+};
+
+type FilteredProductSalesProductTotal = FilteredProductSalesCurrencyTotal & {
+  date: string;
+  productId: string;
+  currency: string;
 };
 
 type ProductSalesLine = {
@@ -697,6 +711,70 @@ export function buildFilteredProductSalesDailyTotals(input: {
     );
 }
 
+/** Build date totals per selected product without exposing order or shopper identifiers. */
+export function buildFilteredProductSalesDailyTotalsByProduct(input: {
+  orders: ReadonlyArray<ProductSalesReportOrder>;
+  startDate: string;
+  endDate: string;
+  timeZone: string;
+  productByVariant: ReadonlyMap<string, string | null>;
+  includeProduct: (productId: string) => boolean;
+}): Array<ProductSalesProductDailyTotal> {
+  if (input.startDate > input.endDate) {
+    throw new CmsError(
+      "The product report start date must be on or before its end date.",
+      "BAD_REQUEST",
+    );
+  }
+  const totals = new Map<string, FilteredProductSalesProductTotal>();
+  for (const order of input.orders) {
+    const date = localDate(order.placedAt, input.timeZone);
+    if (date < input.startDate || date > input.endDate) {
+      throw new CmsError("Authorized product report discovery is unavailable.", "INTERNAL");
+    }
+    const report = buildProductSalesReport({
+      orders: [order],
+      startDate: date,
+      endDate: date,
+      timeZone: input.timeZone,
+      productByVariant: input.productByVariant,
+    });
+    for (const line of report.productItems ?? []) {
+      if (!line.productId || !input.includeProduct(line.productId)) {
+        continue;
+      }
+      const key = `${date}\u0000${line.productId}\u0000${line.currency}`;
+      const total = totals.get(key) ?? {
+        date,
+        productId: line.productId,
+        currency: line.currency,
+        itemsSold: 0n,
+        netSales: 0n,
+        orderIds: new Set<string>(),
+      };
+      total.itemsSold = addAmount(total.itemsSold, line.itemsSold);
+      total.netSales = addAmount(total.netSales, line.netSales);
+      total.orderIds.add(order.orderId);
+      totals.set(key, total);
+    }
+  }
+  return [...totals.values()]
+    .sort(
+      (left, right) =>
+        left.date.localeCompare(right.date) ||
+        left.productId.localeCompare(right.productId) ||
+        left.currency.localeCompare(right.currency),
+    )
+    .map(({ date, productId, currency, itemsSold, netSales, orderIds }) => ({
+      date,
+      productId,
+      currency,
+      itemsSold: Number(itemsSold),
+      netSales: Number(netSales),
+      orders: orderIds.size,
+    }));
+}
+
 function storeLocalHourPosition(timestamp: number, formatter: Intl.DateTimeFormat) {
   const parts = formatter.formatToParts(timestamp);
   const values = new Map(parts.map(({ type, value }) => [type, value]));
@@ -890,6 +968,104 @@ export function buildFilteredProductSalesHourlyTotals(input: {
         itemsSold: Number(total.itemsSold),
         netSales: Number(total.netSales),
         orders: total.orderIds.size,
+      })),
+  }));
+}
+
+/** Build store-local hourly totals for each selected product, retaining quiet and repeated DST slots. */
+export function buildFilteredProductSalesHourlyTotalsByProduct(input: {
+  orders: ReadonlyArray<ProductSalesReportOrder>;
+  date: string;
+  timeZone: string;
+  productByVariant: ReadonlyMap<string, string | null>;
+  includeProduct: (productId: string) => boolean;
+}): Array<ProductSalesProductHourlyBucket> {
+  const dayRange = storeCalendarDateRange({
+    startDate: input.date,
+    endDate: input.date,
+    timeZone: input.timeZone,
+  });
+  if (!dayRange) {
+    throw new CmsError("The product report store-local date is unavailable.", "BAD_REQUEST");
+  }
+  let formatter: Intl.DateTimeFormat;
+  try {
+    formatter = new Intl.DateTimeFormat("en-CA-u-ca-gregory-nu-latn", {
+      timeZone: input.timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    });
+  } catch {
+    throw new CmsError("The store time zone is unavailable for reporting.", "CONFLICT");
+  }
+  const start = Date.parse(dayRange.startInclusive);
+  const end = Date.parse(dayRange.endExclusive);
+  const slots = new Map<string, ReturnType<typeof storeLocalHourPosition>>();
+  for (let timestamp = start; timestamp < end; timestamp += 60_000) {
+    const position = storeLocalHourPosition(timestamp, formatter);
+    if (position.date === input.date && !slots.has(position.key)) {
+      slots.set(position.key, position);
+    }
+  }
+
+  const totalsBySlot = new Map<string, Map<string, FilteredProductSalesProductTotal>>();
+  for (const order of input.orders) {
+    const position = storeLocalHourPosition(Date.parse(order.placedAt), formatter);
+    if (position.date !== input.date || !slots.has(position.key)) {
+      throw new CmsError("Authorized product report discovery is unavailable.", "INTERNAL");
+    }
+    const report = buildProductSalesReport({
+      orders: [order],
+      startDate: input.date,
+      endDate: input.date,
+      timeZone: input.timeZone,
+      productByVariant: input.productByVariant,
+    });
+    const totals =
+      totalsBySlot.get(position.key) ?? new Map<string, FilteredProductSalesProductTotal>();
+    for (const line of report.productItems ?? []) {
+      if (!line.productId || !input.includeProduct(line.productId)) {
+        continue;
+      }
+      const key = `${line.productId}\u0000${line.currency}`;
+      const total = totals.get(key) ?? {
+        date: input.date,
+        productId: line.productId,
+        currency: line.currency,
+        itemsSold: 0n,
+        netSales: 0n,
+        orderIds: new Set<string>(),
+      };
+      total.itemsSold = addAmount(total.itemsSold, line.itemsSold);
+      total.netSales = addAmount(total.netSales, line.netSales);
+      total.orderIds.add(order.orderId);
+      totals.set(key, total);
+    }
+    if (totals.size > 0) {
+      totalsBySlot.set(position.key, totals);
+    }
+  }
+
+  return [...slots.values()].map((slot) => ({
+    hour: slot.hour,
+    utcOffset: slot.utcOffset,
+    totalsByProductCurrency: [...(totalsBySlot.get(slot.key)?.values() ?? [])]
+      .sort(
+        (left, right) =>
+          left.productId.localeCompare(right.productId) ||
+          left.currency.localeCompare(right.currency),
+      )
+      .map(({ productId, currency, itemsSold, netSales, orderIds }) => ({
+        productId,
+        currency,
+        itemsSold: Number(itemsSold),
+        netSales: Number(netSales),
+        orders: orderIds.size,
       })),
   }));
 }

@@ -1,9 +1,126 @@
 import { expect, it } from "vite-plus/test";
 import {
   buildCategorySalesChartSeries,
+  buildSelectedProductComparisonChartSegments,
   getCategorySalesChartBucketCount,
   getCategorySalesChartIntervals,
 } from "../src/category-sales-report-chart.ts";
+
+it("builds separate product comparison series and zero-fills selected products without sales", () => {
+  const segments = buildSelectedProductComparisonChartSegments({
+    current: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-21",
+      timeZone: "UTC",
+      dailyTotalsByProduct: [
+        {
+          productId: "product-a",
+          date: "2026-12-20",
+          currency: "USD",
+          itemsSold: 2,
+          netSales: 2000,
+          orders: 1,
+        },
+        {
+          productId: "product-b",
+          date: "2026-12-21",
+          currency: "USD",
+          itemsSold: 3,
+          netSales: 3000,
+          orders: 1,
+        },
+      ],
+    },
+    comparison: {
+      startDate: "2025-12-20",
+      endDate: "2025-12-21",
+      timeZone: "UTC",
+      dailyTotalsByProduct: [
+        {
+          productId: "product-a",
+          date: "2025-12-20",
+          currency: "USD",
+          itemsSold: 1,
+          netSales: 1000,
+          orders: 1,
+        },
+        {
+          productId: "product-a",
+          date: "2025-12-21",
+          currency: "USD",
+          itemsSold: 1,
+          netSales: 1000,
+          orders: 1,
+        },
+      ],
+    },
+    products: [
+      { id: "product-a", title: "Product A" },
+      { id: "product-b", title: "Product B" },
+      { id: "product-c", title: "Product C without sales" },
+    ],
+    metric: "itemsSold",
+  });
+
+  expect(
+    segments.map(({ productTitle, dates, series }) => ({ productTitle, dates, series })),
+  ).toEqual([
+    {
+      productTitle: "Product A",
+      dates: ["2026-12-20", "2026-12-21"],
+      series: [
+        {
+          id: "product-a:current",
+          label: "Product A · Current period",
+          period: "current",
+          values: [2, 0],
+        },
+        {
+          id: "product-a:comparison",
+          label: "Product A · Comparison period",
+          period: "comparison",
+          values: [1, 1],
+        },
+      ],
+    },
+    {
+      productTitle: "Product B",
+      dates: ["2026-12-20", "2026-12-21"],
+      series: [
+        {
+          id: "product-b:current",
+          label: "Product B · Current period",
+          period: "current",
+          values: [0, 3],
+        },
+        {
+          id: "product-b:comparison",
+          label: "Product B · Comparison period",
+          period: "comparison",
+          values: [0, 0],
+        },
+      ],
+    },
+    {
+      productTitle: "Product C without sales",
+      dates: ["2026-12-20", "2026-12-21"],
+      series: [
+        {
+          id: "product-c:current",
+          label: "Product C without sales · Current period",
+          period: "current",
+          values: [0, 0],
+        },
+        {
+          id: "product-c:comparison",
+          label: "Product C without sales · Comparison period",
+          period: "comparison",
+          values: [0, 0],
+        },
+      ],
+    },
+  ]);
+});
 
 it("fills quiet days and combines currencies for count metrics", () => {
   const result = buildCategorySalesChartSeries({
