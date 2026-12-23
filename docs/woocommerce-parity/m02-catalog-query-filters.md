@@ -15,7 +15,7 @@ is the source reference for CAT-027.
 TanCommerce supplies a bounded server-side query contract for price, availability
 and minimum approved rating. Each invocation has its own filter values.
 Existing category, tag and search filters remain available. Results are filtered
-before ordering and pagination. The starter does not yet expose filter controls.
+before ordering and pagination. The starter provides independent price, availability and minimum-rating controls and preserves them in page links.
 
 ## Ownership
 
@@ -38,6 +38,8 @@ controls. No WordPress block or global request state is copied.
 | The filtered result spans multiple pages                                                                        | Totals and page boundaries reflect the filtered set.                        |
 
 The CMS-backed scenarios are in `packages/core/tests/catalog-browse.test.ts`.
+Starter behavior is tested in `packages/starter/tests/catalog-view.test.ts` and
+`packages/starter/tests/catalog-pagination.test.ts`.
 Price and availability are evaluated at product level, so different variants
 can satisfy the two filters. External products count as available for their
 external destination. A merchant's hide-out-of-stock policy applies first.
@@ -49,7 +51,7 @@ external destination. A merchant's hide-out-of-stock policy applies first.
 | Specified                 | This scope and the [11.4.1 delta](./core-11-4-1-delta.md).                     |
 | Implemented               | `browseCatalog` accepts validated per-query filters.                           |
 | Locally verified          | CMS-backed catalog tests, workspace build, `vp check` and hygiene.             |
-| Provider or host verified | No independent host or starter filter-control verification.                    |
+| Provider or host verified | No independent host verification. Starter controls are locally tested.         |
 | Released                  | Requires a merged, passing release and verification of the published artifact. |
 
 CAT-027 remains partial. Multiple selections within a filter, attribute

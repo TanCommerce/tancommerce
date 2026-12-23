@@ -181,3 +181,45 @@ it("preserves a supported tag when resetting an unsupported page request", () =>
     "/?q=mug&category=cups&tag=ceramic#shop",
   );
 });
+
+it("preserves price, availability and rating filters in search and pagination", () => {
+  const filters = {
+    currency: "USD",
+    minPrice: "0.29",
+    maxPrice: "12.50",
+    availability: "purchasable",
+    rating: "4",
+  } as const;
+  render(
+    createElement(CatalogPagination, {
+      page: 1,
+      pageCount: 2,
+      q: "mug",
+      category: "cups",
+      order: "menu-order",
+      filters,
+    }),
+  );
+  expect(screen.getByRole("link", { name: "Next page" }).getAttribute("href")).toBe(
+    "/?q=mug&category=cups&currency=USD&minPrice=0.29&maxPrice=12.50&availability=purchasable&rating=4&page=2#shop",
+  );
+  cleanup();
+  render(
+    createElement(CatalogSearch, {
+      search: "mug",
+      category: "cups",
+      filters,
+      filtersAvailable: true,
+    }),
+  );
+  const data = new FormData(screen.getByRole<HTMLFormElement>("search"));
+  expect(data.get("currency")).toBe("USD");
+  expect(data.get("minPrice")).toBe("0.29");
+  expect(data.get("maxPrice")).toBe("12.50");
+  expect(data.get("availability")).toBe("purchasable");
+  expect(data.get("rating")).toBe("4");
+  expect(data.has("page")).toBe(false);
+  expect(screen.getByRole("link", { name: "Clear search" }).getAttribute("href")).toBe(
+    "/?category=cups&currency=USD&minPrice=0.29&maxPrice=12.50&availability=purchasable&rating=4#shop",
+  );
+});

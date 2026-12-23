@@ -1,11 +1,21 @@
 import type { CatalogOrder } from "./catalog-view.ts";
+import { catalogFilterQuery } from "./catalog-filter-state.ts";
+import type { CatalogFilterSearch } from "./catalog-filter-state.ts";
 
-function catalogUrl(q: string, category: string, tag: string, order?: CatalogOrder, page?: number) {
+function catalogUrl(
+  q: string,
+  category: string,
+  tag: string,
+  order?: CatalogOrder,
+  page?: number,
+  filters: CatalogFilterSearch = {},
+) {
   const query = [
     q && `q=${encodeURIComponent(q)}`,
     category && `category=${encodeURIComponent(category)}`,
     tag && `tag=${encodeURIComponent(tag)}`,
     order && order !== "menu-order" && `order=${order}`,
+    ...catalogFilterQuery(filters),
     page && `page=${page}`,
   ]
     .filter(Boolean)
@@ -32,6 +42,7 @@ export function CatalogPagination({
   category,
   tag = "",
   order,
+  filters = {},
 }: {
   page: number;
   pageCount: number;
@@ -39,9 +50,10 @@ export function CatalogPagination({
   category: string;
   tag?: string;
   order: CatalogOrder;
+  filters?: CatalogFilterSearch;
 }) {
   function pageUrl(target: number) {
-    return catalogUrl(q, category, tag, order, target);
+    return catalogUrl(q, category, tag, order, target, filters);
   }
   return (
     <nav className="shop-pagination" aria-label="Catalog pages">
