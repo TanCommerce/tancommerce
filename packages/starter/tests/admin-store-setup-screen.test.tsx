@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+import { createAgent } from "@ui-sdk/react/agent";
+import { CmsAuthProvider } from "@tanstack/cms-ui-react";
+import { normalizeSession } from "@tanstack/cms-core";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from "@tanstack/react-router";
+import { createElement } from "react";
+import { afterEach, expect, it } from "vite-plus/test";
+import "./checkout-host-fixture.ts";
+import { StoreSetupContent } from "../src/routes/admin.store-setup.tsx";
+
+afterEach(cleanup);
+
+it("exposes supported settings, records host-owned gaps, and lets an agent open each destination", async () => {
+  const router = createRouter({
+    routeTree: createRootRoute(),
+    history: createMemoryHistory(),
+  });
+  const agent = createAgent();
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(StoreSetupContent),
+    }),
+  );
+
+  expect(screen.getByRole("heading", { name: "Host configuration still required" })).toBeTruthy();
+  expect(
+    screen.getByText(/no exchange or global currency display preference is provided/i),
+  ).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Not available in this starter" })).toBeTruthy();
+
+  const actions = [
+    ["Manage shipping zones", "/admin/content?collection=shipping_zone"],
+    ["Manage shipping methods", "/admin/content?collection=shipping_method"],
+    ["Open tax settings", "/admin/tax-settings"],
+    ["Manage tax rates", "/admin/tax-rates"],
+    ["Configure offline payments", "/admin/offline-payments"],
+    ["Check payment provider connections", "/admin/payment-providers"],
+    ["Configure store calendar", "/admin/store-calendar"],
+    ["Configure stock display", "/admin/stock-display"],
+    ["Configure review policy", "/admin/review-settings"],
+  ] as const;
+
+  for (const [label, destinationHref] of actions) {
+    const visible = agent.snapshot().filter((entry) => !entry.offPage);
+    for (const entry of visible) {
+      expect(entry.label, `${entry.component} ${entry.ref} has no accessible name`).toBeTruthy();
+    }
+    expect(visible.map((entry) => entry.label)).toContain(label);
+    const link = screen.getByRole("link", { name: label });
+    expect(link.getAttribute("href")).toBe(destinationHref);
+    link.addEventListener("click", (event) => event.preventDefault(), { once: true });
+
+    const result = await agent.act({ steps: [{ ref: label, action: "press" }] });
+    expect(result.ok, result.error?.message).toBe(true);
+    await waitFor(() => expect(link.getAttribute("href")).toBe(destinationHref));
+  }
+});
+
+it("withholds setup details from a CMS session without content.read", async () => {
+  const { Route } = await import("../src/routes/admin.store-setup.tsx");
+  const session = normalizeSession({
+    id: "staff-without-content-read",
+    name: "Restricted staff",
+    email: "restricted@example.test",
+    role: "customer",
+    permissions: [],
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Store setup route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  expect(screen.getByRole("heading", { name: /access required/i })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Store setup" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Manage shipping zones" })).toBeNull();
+});
