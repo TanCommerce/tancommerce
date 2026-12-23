@@ -241,6 +241,16 @@
   overflow: visible;
 }
 
+.cms-commerce-product-chart-segments {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+  gap: 1rem;
+}
+
+.cms-commerce-product-chart-svg {
+  min-width: 0;
+}
+
 .cms-commerce-chart-axis {
   stroke: var(--cms-admin-border-strong);
   stroke-width: 1;

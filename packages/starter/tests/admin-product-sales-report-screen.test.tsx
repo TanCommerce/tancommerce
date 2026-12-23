@@ -509,6 +509,25 @@ it("shows selected product comparisons, currency rows, and selected products wit
         { currency: "EUR", itemsSold: 1, netSales: 1000, orders: 1 },
         { currency: "USD", itemsSold: 2, netSales: 2000, orders: 1 },
       ],
+      dailyTotalsByProduct: [
+        {
+          date: "2026-12-20",
+          productId: "mug",
+          currency: "EUR",
+          itemsSold: 1,
+          netSales: 1000,
+          orders: 1,
+        },
+        {
+          date: "2026-12-20",
+          productId: "mug",
+          currency: "USD",
+          itemsSold: 2,
+          netSales: 2000,
+          orders: 1,
+        },
+      ],
+      hourlyTotalsByProductSlot: [],
       items: [
         {
           productId: "mug",
@@ -595,6 +614,12 @@ it("shows selected product comparisons, currency rows, and selected products wit
   );
 
   expect(screen.getByRole("heading", { name: "Compare products" })).toBeTruthy();
+  const chartSeries = screen.getByRole("list", { name: "Chart series" });
+  expect(within(chartSeries).getByText("Mug · Current period")).toBeTruthy();
+  expect(within(chartSeries).getByText("Mug With No Sales · Current period")).toBeTruthy();
+  expect(within(chartSeries).getByText("Off-page Product · Current period")).toBeTruthy();
+  expect(screen.getByRole("img", { name: /Items sold for Mug by day/ })).toBeTruthy();
+  expect(screen.getByRole("img", { name: /Items sold for Mug With No Sales by day/ })).toBeTruthy();
   const productSalesTable = screen.getByRole("table", { name: "Product sales by currency" });
   expect(screen.getByRole("table", { name: "Selected product sales by currency" })).toBeTruthy();
   expect(screen.getByText("Mug With No Sales")).toBeTruthy();

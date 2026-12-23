@@ -2899,6 +2899,85 @@ it("compares selected product totals by currency independently of the visible pr
   expect(result.comparisonItems).not.toContainEqual(
     expect.objectContaining({ productId: "comparison-product-unselected" }),
   );
+  const chartResult = await operation.run(
+    {
+      startDate: today,
+      endDate: today,
+      groupBy: "product",
+      comparisonProductIds: [
+        "comparison-product-a",
+        "comparison-product-b",
+        "comparison-product-no-sales",
+      ],
+    },
+    staffContext(),
+  );
+  expect(chartResult).toMatchObject({
+    dailyTotalsByProduct: [
+      {
+        productId: "comparison-product-a",
+        currency: "EUR",
+        itemsSold: 1,
+        netSales: 900,
+        orders: 1,
+      },
+      {
+        productId: "comparison-product-a",
+        currency: "USD",
+        itemsSold: 2,
+        netSales: 2000,
+        orders: 1,
+      },
+      {
+        productId: "comparison-product-b",
+        currency: "USD",
+        itemsSold: 3,
+        netSales: 3000,
+        orders: 1,
+      },
+    ],
+    hourlyTotalsByProductSlot: expect.arrayContaining([
+      expect.objectContaining({
+        totalsByProductCurrency: [
+          {
+            productId: "comparison-product-a",
+            currency: "EUR",
+            itemsSold: 1,
+            netSales: 900,
+            orders: 1,
+          },
+          {
+            productId: "comparison-product-a",
+            currency: "USD",
+            itemsSold: 2,
+            netSales: 2000,
+            orders: 1,
+          },
+          {
+            productId: "comparison-product-b",
+            currency: "USD",
+            itemsSold: 3,
+            netSales: 3000,
+            orders: 1,
+          },
+        ],
+      }),
+    ]),
+  });
+  expect(JSON.stringify(chartResult)).not.toContain("comparison-product-order");
+  const filteredChartResult = await operation.run(
+    {
+      startDate: today,
+      endDate: today,
+      groupBy: "product",
+      search: "no matching sold title",
+      comparisonProductIds: ["comparison-product-a", "comparison-product-b"],
+    },
+    staffContext(),
+  );
+  expect(filteredChartResult).toHaveProperty("dailyTotalsByProduct", []);
+  expect(filteredChartResult).toHaveProperty("hourlyTotalsByProductSlot");
+  expect(JSON.stringify(filteredChartResult)).not.toContain('"totalsByProductCurrency":[{');
   await expect(
     operation.run(
       {

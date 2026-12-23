@@ -22,6 +22,14 @@ type HourlySlot = {
   }>;
 };
 
+type ProductDailyTotal = DailyTotal & { productId: string };
+
+type ProductHourlySlot = {
+  hour: string;
+  utcOffset: string;
+  totalsByProductCurrency: ReadonlyArray<{ productId: string } & Omit<DailyTotal, "date">>;
+};
+
 export type SalesReportChartData = {
   startDate: string;
   endDate: string;
@@ -29,6 +37,8 @@ export type SalesReportChartData = {
   weekStartsOn?: number;
   dailyTotalsByCurrency?: ReadonlyArray<DailyTotal>;
   hourlyTotalsBySlot?: ReadonlyArray<HourlySlot>;
+  dailyTotalsByProduct?: ReadonlyArray<ProductDailyTotal>;
+  hourlyTotalsByProductSlot?: ReadonlyArray<ProductHourlySlot>;
 };
 
 export type CategorySalesChartSeries = {
@@ -37,6 +47,16 @@ export type CategorySalesChartSeries = {
   period: "current" | "comparison";
   currency?: string;
   values: ReadonlyArray<number>;
+};
+
+export type SalesReportProduct = { id: string; title: string };
+
+export type SalesReportProductChartSegment = {
+  productId: string;
+  productTitle: string;
+  dates: ReadonlyArray<string>;
+  labels: ReadonlyArray<string>;
+  series: ReadonlyArray<CategorySalesChartSeries>;
 };
 
 const dayMilliseconds = 24 * 60 * 60 * 1000;
@@ -479,3 +499,117 @@ export function buildCategorySalesChartSeries(input: {
 export const getSalesReportChartIntervals = getCategorySalesChartIntervals;
 export const getSalesReportChartBucketCount = getCategorySalesChartBucketCount;
 export const buildSalesReportChartSeries = buildCategorySalesChartSeries;
+
+function productDailyTotals(
+  report: SalesReportChartData,
+  productId: string,
+  currency?: string,
+): Array<DailyTotal> {
+  const totals = (report.dailyTotalsByProduct ?? [])
+    .filter((row) => row.productId === productId)
+    .map(({ productId: _productId, ...row }) => row);
+  if (!currency || totals.some((row) => row.currency === currency)) {
+    return totals;
+  }
+  return [
+    ...totals,
+    {
+      date: report.startDate,
+      currency,
+      itemsSold: 0,
+      netSales: 0,
+      orders: 0,
+    },
+  ];
+}
+
+function productHourlyTotals(report: SalesReportChartData, productId: string, currency?: string) {
+  const slots = (report.hourlyTotalsByProductSlot ?? []).map((slot) => ({
+    hour: slot.hour,
+    utcOffset: slot.utcOffset,
+    totalsByCurrency: slot.totalsByProductCurrency
+      .filter((row) => row.productId === productId)
+      .map(({ productId: _productId, ...row }) => row),
+  }));
+  if (
+    !currency ||
+    slots.some((slot) => slot.totalsByCurrency.some((row) => row.currency === currency)) ||
+    slots.length === 0
+  ) {
+    return slots;
+  }
+  const first = slots[0];
+  if (!first) {
+    return slots;
+  }
+  return [
+    {
+      ...first,
+      totalsByCurrency: [
+        ...first.totalsByCurrency,
+        { currency, itemsSold: 0, netSales: 0, orders: 0 },
+      ],
+    },
+    ...slots.slice(1),
+  ];
+}
+
+/** Build a separate chart series set for each selected product, matching WooCommerce comparison mode. */
+export function buildSelectedProductComparisonChartSegments(input: {
+  current: SalesReportChartData;
+  comparison?: SalesReportChartData;
+  products: ReadonlyArray<SalesReportProduct>;
+  metric: CategorySalesChartMetric;
+  interval?: CategorySalesChartInterval;
+  currency?: string;
+}): Array<SalesReportProductChartSegment> {
+  const interval = input.interval ?? "day";
+  return input.products.map((product) => {
+    const current = {
+      ...input.current,
+      dailyTotalsByCurrency: productDailyTotals(
+        input.current,
+        product.id,
+        input.metric === "netSales" ? input.currency : undefined,
+      ),
+      hourlyTotalsBySlot: productHourlyTotals(
+        input.current,
+        product.id,
+        input.metric === "netSales" && interval === "hour" ? input.currency : undefined,
+      ),
+    };
+    const comparison = input.comparison
+      ? {
+          ...input.comparison,
+          dailyTotalsByCurrency: productDailyTotals(
+            input.comparison,
+            product.id,
+            input.metric === "netSales" ? input.currency : undefined,
+          ),
+          hourlyTotalsBySlot: productHourlyTotals(
+            input.comparison,
+            product.id,
+            input.metric === "netSales" && interval === "hour" ? input.currency : undefined,
+          ),
+        }
+      : undefined;
+    const chart = buildCategorySalesChartSeries({
+      current,
+      ...(comparison ? { comparison } : null),
+      metric: input.metric,
+      interval,
+      ...(input.metric === "netSales" && input.currency ? { currency: input.currency } : null),
+    });
+    return {
+      productId: product.id,
+      productTitle: product.title,
+      dates: chart.dates,
+      labels: chart.labels,
+      series: chart.series.map((series) => ({
+        ...series,
+        id: `${product.id}:${series.id}`,
+        label: `${product.title} · ${series.label}`,
+      })),
+    };
+  });
+}

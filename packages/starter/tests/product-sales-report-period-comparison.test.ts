@@ -18,13 +18,94 @@ const makeReport = (startDate: string, endDate: string) => ({
   nextCursor: null,
 });
 
-const response = (result: ReturnType<typeof makeReport>, status = 200) =>
+const response = (result: unknown, status = 200) =>
   new Response(JSON.stringify({ result }), {
     status,
     headers: { "content-type": "application/json" },
   });
 
 describe("loadProductSalesReport period comparisons", () => {
+  it("requires per-product chart totals for selected product comparisons", async () => {
+    const request = new Request("https://store.example.test/admin/product-sales-report");
+    const current = {
+      ...makeReport("2026-12-20", "2026-12-20"),
+      groupBy: "product" as const,
+      items: [],
+      comparisonItems: [],
+      dailyTotalsByProduct: [],
+      hourlyTotalsByProductSlot: [],
+    };
+    const previous = {
+      ...makeReport("2026-12-19", "2026-12-19"),
+      groupBy: "product" as const,
+      items: [],
+      comparisonItems: [],
+      dailyTotalsByProduct: [],
+      hourlyTotalsByProductSlot: [],
+    };
+    const reportRequester = vi
+      .fn()
+      .mockResolvedValueOnce(response(current))
+      .mockResolvedValueOnce(response(previous));
+
+    const result = await loadProductSalesReport(
+      request,
+      {
+        startDate: "2026-12-20",
+        endDate: "2026-12-20",
+        compareTo: "previous_period",
+        groupBy: "product",
+        selectedProductIds: ["product-a", "product-b"],
+        sortBy: "itemsSold",
+      },
+      reportRequester,
+    );
+
+    expect(reportRequester).toHaveBeenCalledTimes(2);
+    expect(reportRequester).toHaveBeenNthCalledWith(
+      1,
+      request,
+      expect.objectContaining({ comparisonProductIds: ["product-a", "product-b"] }),
+    );
+    expect(reportRequester).toHaveBeenNthCalledWith(
+      2,
+      request,
+      expect.objectContaining({ comparisonProductIds: ["product-a", "product-b"] }),
+    );
+    expect(result.report).toEqual(current);
+    expect(result.periodComparison).toMatchObject({
+      report: previous,
+      reportUnavailable: false,
+    });
+  });
+
+  it("fails closed when selected-product chart totals are missing or malformed", async () => {
+    const malformedCurrent = {
+      ...makeReport("2026-12-20", "2026-12-20"),
+      groupBy: "product" as const,
+      items: [],
+      comparisonItems: [],
+    };
+    const reportRequester = vi.fn().mockResolvedValue(response(malformedCurrent));
+    const result = await loadProductSalesReport(
+      new Request("https://store.example.test/admin/product-sales-report"),
+      {
+        startDate: "2026-12-20",
+        endDate: "2026-12-20",
+        compareTo: "previous_period",
+        groupBy: "product",
+        selectedProductIds: ["product-a", "product-b"],
+        sortBy: "itemsSold",
+      },
+      reportRequester,
+    );
+
+    expect(reportRequester).toHaveBeenCalledTimes(1);
+    expect(result.report).toBeNull();
+    expect(result.reportUnavailable).toBe(true);
+    expect(result.periodComparison).toMatchObject({ report: null, reportUnavailable: true });
+  });
+
   it("requests the preset-aware comparison range with the current product filters", async () => {
     const request = new Request("https://store.example.test/admin/product-sales-report");
     const current = makeReport("2026-12-01", "2026-12-22");
