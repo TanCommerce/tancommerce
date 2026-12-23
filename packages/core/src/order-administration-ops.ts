@@ -243,39 +243,6 @@ const productSalesCsvInputSchema = z
 const productSalesCsvExportRequestSchema = productSalesCsvInputSchema.extend({
   requestId: z.uuid(),
 });
-const productSalesCsvExportJobSchema = z
-  .object({
-    storeId: idSchema,
-    requesterId: idSchema,
-    requestKey: z.string().regex(/^[0-9a-f]{64}$/),
-    requestData: productSalesCsvInputSchema,
-    reportUrl: z.url(),
-    status: z.enum(["queued", "processing", "ready", "failed", "expired"]),
-    attempts: z.int().nonnegative(),
-    nextAttemptAt: z.int().nonnegative().optional(),
-    leaseUntil: z.int().nonnegative().optional(),
-    csv: z.string().optional(),
-    fileName: z.string().optional(),
-    rowCount: z.int().nonnegative().optional(),
-    complete: z.boolean().optional(),
-    createdAt: z.int().nonnegative(),
-    completedAt: z.int().nonnegative().optional(),
-    expiresAt: z.int().nonnegative().optional(),
-    mailStatus: z.enum(["pending", "sending", "sent", "failed"]),
-    mailAttempts: z.int().nonnegative(),
-    mailNextAttemptAt: z.int().nonnegative().optional(),
-    mailLeaseUntil: z.int().nonnegative().optional(),
-    failureCode: z.enum(["none", "row_limit", "authorization_revoked", "processing", "email"]),
-    published: z.literal(false),
-  })
-  .passthrough();
-const productSalesCsvExportJobIdSchema = z.strictObject({ jobId: idSchema });
-const productSalesCsvExportTtlMs = 7 * 24 * 60 * 60_000;
-const productSalesCsvExportMaxAttempts = 10;
-const productSalesCsvExportLeaseMs = 60_000;
-const productSalesCsvExportContext = systemContext("manage private product sales CSV export jobs", {
-  actor: "scheduler",
-});
 const categorySalesReportInputSchema = z
   .strictObject({
     startDate: z.iso.date(),
@@ -345,6 +312,56 @@ const categorySalesCsvInputSchema = z
     message: "The category sales report start date must be on or before its end date.",
     path: ["endDate"],
   });
+const categorySalesCsvExportRequestSchema = categorySalesCsvInputSchema.extend({
+  requestId: z.uuid(),
+});
+const productSalesCsvExportJobSchema = z
+  .object({
+    storeId: idSchema,
+    requesterId: idSchema,
+    requestKey: z.string().regex(/^[0-9a-f]{64}$/),
+    reportKind: z.enum(["product", "category"]).default("product"),
+    requestData: z.union([productSalesCsvInputSchema, categorySalesCsvInputSchema]),
+    reportUrl: z.url(),
+    status: z.enum(["queued", "processing", "ready", "failed", "expired"]),
+    attempts: z.int().nonnegative(),
+    nextAttemptAt: z.int().nonnegative().optional(),
+    leaseUntil: z.int().nonnegative().optional(),
+    csv: z.string().optional(),
+    fileName: z.string().optional(),
+    rowCount: z.int().nonnegative().optional(),
+    complete: z.boolean().optional(),
+    createdAt: z.int().nonnegative(),
+    completedAt: z.int().nonnegative().optional(),
+    expiresAt: z.int().nonnegative().optional(),
+    mailStatus: z.enum(["pending", "sending", "sent", "failed"]),
+    mailAttempts: z.int().nonnegative(),
+    mailNextAttemptAt: z.int().nonnegative().optional(),
+    mailLeaseUntil: z.int().nonnegative().optional(),
+    failureCode: z.enum(["none", "row_limit", "authorization_revoked", "processing", "email"]),
+    published: z.literal(false),
+  })
+  .passthrough()
+  .superRefine((job, context) => {
+    const matchesKind =
+      job.reportKind === "product"
+        ? productSalesCsvInputSchema.safeParse(job.requestData).success
+        : categorySalesCsvInputSchema.safeParse(job.requestData).success;
+    if (!matchesKind) {
+      context.addIssue({
+        code: "custom",
+        message: "The background CSV report kind does not match its filters.",
+        path: ["requestData"],
+      });
+    }
+  });
+const productSalesCsvExportJobIdSchema = z.strictObject({ jobId: idSchema });
+const productSalesCsvExportTtlMs = 7 * 24 * 60 * 60_000;
+const productSalesCsvExportMaxAttempts = 10;
+const productSalesCsvExportLeaseMs = 60_000;
+const productSalesCsvExportContext = systemContext("manage private staff report CSV export jobs", {
+  actor: "scheduler",
+});
 const couponSalesReportInputSchema = z
   .strictObject({
     startDate: z.iso.date(),
@@ -1350,6 +1367,31 @@ async function exportProductSalesReportCsv(
   });
 }
 
+async function exportCategorySalesReportCsv(
+  config: OrderAdministrationConfig,
+  input: unknown,
+  context: CmsOpContext,
+) {
+  const data = categorySalesCsvInputSchema.parse(input);
+  const report = await runProductSalesReport(config, data, context, "category", true);
+  const categoryItems = report.items.filter(
+    (item): item is Extract<(typeof report.items)[number], { categoryId: string }> =>
+      "categoryId" in item,
+  );
+  if (categoryItems.length !== report.items.length) {
+    throw new CmsError("Category sales CSV rows are unavailable.", "INTERNAL");
+  }
+  const sortBy = data.sortBy ?? "itemsSold";
+  const direction = data.direction ?? (sortBy === "category" ? "asc" : "desc");
+  return buildCategorySalesCsvExport({
+    report: { ...report, items: categoryItems },
+    ...(data.search ? { search: data.search } : null),
+    ...(data.categoryId ? { categoryId: data.categoryId } : null),
+    sortBy,
+    direction,
+  });
+}
+
 const reportOrderStatuses = [
   "pending",
   "on-hold",
@@ -1403,12 +1445,15 @@ function productSalesCsvExportJobIdentity(storeId: string, requesterId: string, 
   return { jobId, requestKey };
 }
 
-async function existingProductSalesCsvExportRequest(
+async function existingReportCsvExportRequest(
   jobId: string,
   requestKey: string,
   storeId: string,
   requesterId: string,
-  requestData: z.infer<typeof productSalesCsvInputSchema>,
+  reportKind: "product" | "category",
+  requestData:
+    | z.infer<typeof productSalesCsvInputSchema>
+    | z.infer<typeof categorySalesCsvInputSchema>,
 ) {
   const row = await getStorage().then((storage) =>
     storage.getDocument(productSalesReportCsvExportJobCollection.name, jobId),
@@ -1420,9 +1465,10 @@ async function existingProductSalesCsvExportRequest(
   if (
     parsed.data.requestKey !== requestKey ||
     parsed.data.storeId !== storeId ||
-    parsed.data.requesterId !== requesterId
+    parsed.data.requesterId !== requesterId ||
+    parsed.data.reportKind !== reportKind
   ) {
-    throw new CmsError("The product sales export request could not be reused.", "CONFLICT");
+    throw new CmsError("The report CSV export request could not be reused.", "CONFLICT");
   }
   if (JSON.stringify(parsed.data.requestData) !== JSON.stringify(requestData)) {
     throw new CmsError(
@@ -1489,6 +1535,110 @@ async function persistProductSalesCsvExportJob(
   });
 }
 
+async function enqueueReportCsvExport(
+  reportKind: "product" | "category",
+  requestId: string,
+  requestData:
+    | z.infer<typeof productSalesCsvInputSchema>
+    | z.infer<typeof categorySalesCsvInputSchema>,
+  context: CmsOpContext,
+  backgroundExport: NonNullable<OrderAdministrationConfig["backgroundExport"]>,
+  storeId: string,
+) {
+  const { session } = requireStaffOrderAccess(context);
+  const requesterId = session.user?.id;
+  if (!requesterId) {
+    throw new CmsError("A signed-in staff account is required for CSV export.", "FORBIDDEN");
+  }
+  let currentSession: CmsSession | null;
+  try {
+    currentSession = await backgroundExport.resolveStaffSession(requesterId);
+  } catch {
+    throw new CmsError(
+      "The host cannot revalidate staff identity for background CSV delivery.",
+      "NOT_CONFIGURED",
+    );
+  }
+  if (!currentExportStaffSession(currentSession, requesterId)) {
+    throw new CmsError(
+      "The host cannot revalidate staff identity for background CSV delivery.",
+      "NOT_CONFIGURED",
+    );
+  }
+  const { jobId, requestKey } = productSalesCsvExportJobIdentity(storeId, requesterId, requestId);
+  const existing = await existingReportCsvExportRequest(
+    jobId,
+    requestKey,
+    storeId,
+    requesterId,
+    reportKind,
+    requestData,
+  );
+  if (existing) {
+    return existing;
+  }
+  if (
+    !z.email().safeParse(currentSession.user?.email).success ||
+    getMailAdapter() === noopMailAdapter
+  ) {
+    throw new CmsError(
+      "Background CSV delivery requires a staff email address and configured mail adapter.",
+      "NOT_CONFIGURED",
+    );
+  }
+  const urlForJob =
+    reportKind === "category" ? backgroundExport.urlForCategoryJob : backgroundExport.urlForJob;
+  if (!urlForJob) {
+    throw new CmsError(
+      "The host has not configured an authenticated category sales report URL.",
+      "NOT_CONFIGURED",
+    );
+  }
+  let reportUrl: string;
+  try {
+    reportUrl = safeProductSalesExportUrl(urlForJob(jobId));
+  } catch {
+    throw new CmsError(
+      `Background ${reportKind} sales exports require a valid HTTPS report URL.`,
+      "NOT_CONFIGURED",
+    );
+  }
+  const now = Date.now();
+  const job = {
+    storeId,
+    requesterId,
+    requestKey,
+    reportKind,
+    requestData,
+    status: "queued" as const,
+    attempts: 0,
+    nextAttemptAt: now,
+    createdAt: now,
+    mailStatus: "pending" as const,
+    mailAttempts: 0,
+    failureCode: "none" as const,
+    reportUrl,
+    published: false as const,
+  };
+  try {
+    await persistProductSalesCsvExportJob(jobId, job, 0);
+  } catch (error) {
+    const raced = await existingReportCsvExportRequest(
+      jobId,
+      requestKey,
+      storeId,
+      requesterId,
+      reportKind,
+      requestData,
+    );
+    if (raced) {
+      return raced;
+    }
+    throw error;
+  }
+  return { status: "queued" as const, jobId };
+}
+
 function productSalesCsvExportJobOperations(config: OrderAdministrationConfig, storeId: string) {
   if (!config.backgroundExport) {
     return [];
@@ -1503,93 +1653,36 @@ function productSalesCsvExportJobOperations(config: OrderAdministrationConfig, s
         "Queue a private multi-page product sales CSV export for the current staff user.",
       input: productSalesCsvExportRequestSchema,
       async run(input, context) {
-        const { session } = requireStaffOrderAccess(context);
         const parsedRequest = productSalesCsvExportRequestSchema.parse(input);
         const { requestId, ...data } = parsedRequest;
-        const requesterId = session.user?.id;
-        if (!requesterId) {
-          throw new CmsError("A signed-in staff account is required for CSV export.", "FORBIDDEN");
-        }
-        let currentSession: CmsSession | null;
-        try {
-          currentSession = await backgroundExport.resolveStaffSession(requesterId);
-        } catch {
-          throw new CmsError(
-            "The host cannot revalidate staff identity for background CSV delivery.",
-            "NOT_CONFIGURED",
-          );
-        }
-        if (!currentExportStaffSession(currentSession, requesterId)) {
-          throw new CmsError(
-            "The host cannot revalidate staff identity for background CSV delivery.",
-            "NOT_CONFIGURED",
-          );
-        }
-        const { jobId, requestKey } = productSalesCsvExportJobIdentity(
-          storeId,
-          requesterId,
+        return enqueueReportCsvExport(
+          "product",
           requestId,
-        );
-        const existing = await existingProductSalesCsvExportRequest(
-          jobId,
-          requestKey,
-          storeId,
-          requesterId,
           data,
-        );
-        if (existing) {
-          return existing;
-        }
-        if (
-          !z.email().safeParse(currentSession.user?.email).success ||
-          getMailAdapter() === noopMailAdapter
-        ) {
-          throw new CmsError(
-            "Background CSV delivery requires a staff email address and configured mail adapter.",
-            "NOT_CONFIGURED",
-          );
-        }
-        let reportUrl: string;
-        try {
-          reportUrl = safeProductSalesExportUrl(backgroundExport.urlForJob(jobId));
-        } catch {
-          throw new CmsError(
-            "Background product sales exports require a valid HTTPS report URL.",
-            "NOT_CONFIGURED",
-          );
-        }
-        const now = Date.now();
-        const job = {
+          context,
+          backgroundExport,
           storeId,
-          requesterId,
-          requestKey,
-          requestData: data,
-          status: "queued" as const,
-          attempts: 0,
-          nextAttemptAt: now,
-          createdAt: now,
-          mailStatus: "pending" as const,
-          mailAttempts: 0,
-          failureCode: "none" as const,
-          reportUrl,
-          published: false as const,
-        };
-        try {
-          await persistProductSalesCsvExportJob(jobId, job, 0);
-        } catch (error) {
-          const raced = await existingProductSalesCsvExportRequest(
-            jobId,
-            requestKey,
-            storeId,
-            requesterId,
-            data,
-          );
-          if (raced) {
-            return raced;
-          }
-          throw error;
-        }
-        return { status: "queued" as const, jobId };
+        );
+      },
+    }),
+    defineOp({
+      name: "tancommerceRequestCategorySalesReportCsvExport",
+      method: "POST",
+      access: "public",
+      description:
+        "Queue a private multi-page category sales CSV export for the current staff user.",
+      input: categorySalesCsvExportRequestSchema,
+      async run(input, context) {
+        const parsedRequest = categorySalesCsvExportRequestSchema.parse(input);
+        const { requestId, ...data } = parsedRequest;
+        return enqueueReportCsvExport(
+          "category",
+          requestId,
+          data,
+          context,
+          backgroundExport,
+          storeId,
+        );
       },
     }),
     defineOp({
@@ -1609,7 +1702,8 @@ function productSalesCsvExportJobOperations(config: OrderAdministrationConfig, s
           row.deletedAt ||
           !parsed.success ||
           parsed.data.storeId !== storeId ||
-          parsed.data.requesterId !== session.user?.id
+          parsed.data.requesterId !== session.user?.id ||
+          parsed.data.reportKind !== "product"
         ) {
           return productSalesExportJobNotFound();
         }
@@ -1650,7 +1744,85 @@ function productSalesCsvExportJobOperations(config: OrderAdministrationConfig, s
           row.deletedAt ||
           !parsed.success ||
           parsed.data.storeId !== storeId ||
-          parsed.data.requesterId !== session.user?.id
+          parsed.data.requesterId !== session.user?.id ||
+          parsed.data.reportKind !== "product"
+        ) {
+          return productSalesExportJobNotFound();
+        }
+        const job = parsed.data;
+        if (
+          job.status !== "ready" ||
+          job.expiresAt === undefined ||
+          job.expiresAt <= Date.now() ||
+          !job.csv ||
+          !job.fileName
+        ) {
+          return productSalesExportJobNotFound();
+        }
+        return { status: "ready" as const, fileName: job.fileName, csv: job.csv };
+      },
+    }),
+    defineOp({
+      name: "tancommerceGetCategorySalesReportCsvExportJob",
+      method: "GET",
+      access: "public",
+      description: "Read the current staff user's private category sales export status.",
+      input: productSalesCsvExportJobIdSchema,
+      async run(input, context) {
+        const { session } = requireStaffOrderAccess(context);
+        const row = await getStorage().then((storage) =>
+          storage.getDocument(productSalesReportCsvExportJobCollection.name, input.jobId),
+        );
+        const parsed = productSalesCsvExportJobSchema.safeParse(row?.doc);
+        if (
+          !row ||
+          row.deletedAt ||
+          !parsed.success ||
+          parsed.data.storeId !== storeId ||
+          parsed.data.requesterId !== session.user?.id ||
+          parsed.data.reportKind !== "category"
+        ) {
+          return productSalesExportJobNotFound();
+        }
+        const job = parsed.data;
+        const expired = Boolean(job.expiresAt && job.expiresAt <= Date.now());
+        return {
+          status: expired ? ("expired" as const) : job.status,
+          ...(job.fileName
+            ? {
+                fileName: job.fileName,
+                rowCount: job.rowCount ?? 0,
+                complete: job.complete ?? false,
+              }
+            : null),
+          ...(job.expiresAt === undefined || job.expiresAt === 0
+            ? null
+            : { expiresAt: job.expiresAt }),
+          mailStatus: job.mailStatus,
+          ...(job.failureCode !== "none" ? { failureCode: job.failureCode } : null),
+        };
+      },
+    }),
+    defineOp({
+      name: "tancommerceDownloadCategorySalesReportCsvExport",
+      method: "GET",
+      access: "public",
+      description:
+        "Download a ready, unexpired category sales export owned by the current staff user.",
+      input: productSalesCsvExportJobIdSchema,
+      async run(input, context) {
+        const { session } = requireStaffOrderAccess(context);
+        const row = await getStorage().then((storage) =>
+          storage.getDocument(productSalesReportCsvExportJobCollection.name, input.jobId),
+        );
+        const parsed = productSalesCsvExportJobSchema.safeParse(row?.doc);
+        if (
+          !row ||
+          row.deletedAt ||
+          !parsed.success ||
+          parsed.data.storeId !== storeId ||
+          parsed.data.requesterId !== session.user?.id ||
+          parsed.data.reportKind !== "category"
         ) {
           return productSalesExportJobNotFound();
         }
@@ -1806,7 +1978,18 @@ async function processProductSalesCsvExportJob(
       session,
       access: accessContext({ session }),
     };
-    const exported = await exportProductSalesReportCsv(workerConfig, job.requestData, context);
+    const exported =
+      job.reportKind === "category"
+        ? await exportCategorySalesReportCsv(
+            workerConfig,
+            categorySalesCsvInputSchema.parse(job.requestData),
+            context,
+          )
+        : await exportProductSalesReportCsv(
+            workerConfig,
+            productSalesCsvInputSchema.parse(job.requestData),
+            context,
+          );
     if (exported.status === "limit_exceeded") {
       await finishProductSalesCsvExportJob(id, job.leaseUntil, (current) => ({
         ...current,
@@ -1921,9 +2104,9 @@ async function processProductSalesCsvExportEmail(
     }
     await sendMail({
       to: email,
-      subject: "Your product sales report CSV is ready",
-      text: `Your product sales report CSV is ready. Open the authenticated staff report to download it: ${job.reportUrl}`,
-      idempotencyKey: `tancommerce-product-sales-export-${id}`,
+      subject: `Your ${job.reportKind} sales report CSV is ready`,
+      text: `Your ${job.reportKind} sales report CSV is ready. Open the authenticated staff report to download it: ${job.reportUrl}`,
+      idempotencyKey: `tancommerce-${job.reportKind}-sales-export-${id}`,
     });
     await transitionProductSalesCsvExportJob(id, (current) => {
       if (current.mailStatus !== "sending" || current.mailLeaseUntil !== job.mailLeaseUntil) {
@@ -3067,25 +3250,8 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
       description:
         "Export a bounded, staff-authorized category sales report as deterministic CSV without order or customer identifiers.",
       input: categorySalesCsvInputSchema,
-      async run(input, context) {
-        const data = categorySalesCsvInputSchema.parse(input);
-        const report = await runProductSalesReport(config, data, context, "category", true);
-        const categoryItems = report.items.filter(
-          (item): item is Extract<(typeof report.items)[number], { categoryId: string }> =>
-            "categoryId" in item,
-        );
-        if (categoryItems.length !== report.items.length) {
-          throw new CmsError("Category sales CSV rows are unavailable.", "INTERNAL");
-        }
-        const sortBy = data.sortBy ?? "itemsSold";
-        const direction = data.direction ?? (sortBy === "category" ? "asc" : "desc");
-        return buildCategorySalesCsvExport({
-          report: { ...report, items: categoryItems },
-          ...(data.search ? { search: data.search } : null),
-          ...(data.categoryId ? { categoryId: data.categoryId } : null),
-          sortBy,
-          direction,
-        });
+      run(input, context) {
+        return exportCategorySalesReportCsv(config, input, context);
       },
     }),
     defineOp({

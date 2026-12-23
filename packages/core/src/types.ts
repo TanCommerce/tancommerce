@@ -698,7 +698,7 @@ export type OrderAdministrationConfig = {
     orderId: string;
   }) => boolean | Promise<boolean>;
   /**
-   * Optional scheduler-safe product-report export boundary. Hosts re-resolve
+   * Optional scheduler-safe sales-report export boundary. Hosts re-resolve
    * the requester's current staff session by stable user ID and repeat tenant
    * filtering and per-order authorization without relying on an HTTP request.
    */
@@ -716,8 +716,10 @@ export type OrderAdministrationConfig = {
       transaction: StorageOps;
       orderId: string;
     }) => boolean | Promise<boolean>;
-    /** Absolute HTTPS URL to the host's CMS-authenticated export screen. */
+    /** Absolute HTTPS URL to the host's CMS-authenticated product report screen. */
     urlForJob: (jobId: string) => string;
+    /** Absolute HTTPS category report URL; category queueing fails closed when omitted. */
+    urlForCategoryJob?: (jobId: string) => string;
   };
 };
 

@@ -2844,10 +2844,10 @@ export const customerBackorderDeliveryCollection = defineCollection({
   ],
 });
 
-/** Private durable queue and bounded result store for staff product-report CSV exports. */
+/** Private durable queue and bounded result store for staff report CSV exports. */
 export const productSalesReportCsvExportJobCollection = defineCollection({
   name: "product_sales_report_csv_export_job",
-  label: "Product Sales CSV Export Jobs",
+  label: "Staff Report CSV Export Jobs",
   titleField: "requesterId",
   system: true,
   access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
@@ -2881,6 +2881,15 @@ export const productSalesReportCsvExportJobCollection = defineCollection({
       type: "text",
       required: true,
       unique: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "reportKind",
+      label: "Report Kind",
+      type: "select",
+      options: ["product", "category"],
+      default: "product",
       index: true,
       access: privateReviewRequestFieldAccess,
     },

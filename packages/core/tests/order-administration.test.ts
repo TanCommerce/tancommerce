@@ -4104,6 +4104,189 @@ it("processes a queued product sales CSV, emails an idempotent link, and returns
   });
 });
 
+it("queues, processes, emails, and downloads a private category sales CSV", async () => {
+  const sent: Array<{ to: string | Array<string>; text: string; idempotencyKey?: string }> = [];
+  setMailAdapter({
+    send: async (message) => {
+      sent.push(message);
+      return { id: "mail-category-sales-export" };
+    },
+  });
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  await commitDocument(
+    "product_category",
+    "background-category-mugs",
+    { name: "Background Mugs", slug: "background-mugs", published: false },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product",
+    "background-category-product",
+    {
+      title: "Background category mug",
+      categories: ["background-category-mugs"],
+      published: true,
+    },
+    { ctx: context },
+  );
+  await writeVariant("background-category-variant", { product: "background-category-product" });
+  await order("background-category-private-order", {
+    placedAt,
+    amount: 2500,
+    items: [{ variantId: "background-category-variant", quantity: 1, unitAmount: 2500 }],
+    pricingSnapshot: { currency: "USD" },
+    refundLedger: { orderId: "background-category-private-order", entries: [] },
+  });
+  const config = {
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: ["background-category-private-order"],
+      nextCursor: null,
+    }),
+    backgroundExport: {
+      resolveStaffSession: async (userId: string) =>
+        userId === "staff-1" ? staffContext().session : null,
+      listAuthorizedOrders: async () => ({
+        orderIds: ["background-category-private-order"],
+        nextCursor: null,
+      }),
+      authorize: async () => true,
+      urlForJob: (jobId: string) =>
+        `https://store.example.test/admin/product-sales-report?exportJob=${jobId}`,
+      urlForCategoryJob: (jobId: string) =>
+        `https://store.example.test/admin/category-sales-report?exportJob=${jobId}`,
+    },
+  };
+  const operations = orderAdministrationOps(config, "tancommerce");
+  const requestOperation = operations.find(
+    ({ name }) => name === "tancommerceRequestCategorySalesReportCsvExport",
+  );
+  const getOperation = operations.find(
+    ({ name }) => name === "tancommerceGetCategorySalesReportCsvExportJob",
+  );
+  const downloadOperation = operations.find(
+    ({ name }) => name === "tancommerceDownloadCategorySalesReportCsvExport",
+  );
+  const wrongDownloadOperation = operations.find(
+    ({ name }) => name === "tancommerceDownloadProductSalesReportCsvExport",
+  );
+  if (
+    !requestOperation ||
+    requestOperation.name !== "tancommerceRequestCategorySalesReportCsvExport" ||
+    !getOperation ||
+    getOperation.name !== "tancommerceGetCategorySalesReportCsvExportJob" ||
+    !downloadOperation ||
+    downloadOperation.name !== "tancommerceDownloadCategorySalesReportCsvExport" ||
+    !wrongDownloadOperation ||
+    wrongDownloadOperation.name !== "tancommerceDownloadProductSalesReportCsvExport"
+  ) {
+    throw new Error("Background category sales CSV operations were not registered");
+  }
+  const requestInput = {
+    startDate: today,
+    endDate: today,
+    search: "Background",
+    sortBy: "category" as const,
+    direction: "asc" as const,
+    requestId: "61f1785e-d66b-4a3e-a266-f6e26ba79af9",
+  };
+  const request = await requestOperation.run(requestInput, staffContext());
+  expect(await requestOperation.run(requestInput, staffContext())).toEqual(request);
+  await expect(
+    requestOperation.run({ ...requestInput, search: "different" }, staffContext()),
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+  expect(request).toMatchObject({ status: "queued" });
+  if (!request || typeof request !== "object" || !("jobId" in request)) {
+    throw new Error("Expected a queued category sales export job");
+  }
+  const jobId = String(request.jobId);
+  const persisted = await (
+    await getStorage()
+  ).getDocument(productSalesReportCsvExportJobCollection.name, jobId);
+  expect(persisted?.doc).toMatchObject({ reportKind: "category", status: "queued" });
+
+  const processed = await processDueProductSalesReportCsvExports(
+    "tancommerce",
+    config,
+    Date.now() + 1,
+  );
+  expect(processed).toMatchObject({ ready: 1, emailed: 1, failed: 0 });
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({
+    to: "staff-1@example.test",
+    text: expect.stringContaining(`/admin/category-sales-report?exportJob=${jobId}`),
+    idempotencyKey: `tancommerce-category-sales-export-${jobId}`,
+  });
+  await expect(getOperation.run({ jobId }, staffContext())).resolves.toMatchObject({
+    status: "ready",
+    mailStatus: "sent",
+  });
+  await expect(
+    getOperation.run(
+      { jobId },
+      {
+        ...staffContext(),
+        session: { ...staffContext().session, user: { id: "staff-2" } },
+      },
+    ),
+  ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(wrongDownloadOperation.run({ jobId }, staffContext())).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
+  const downloaded = await downloadOperation.run({ jobId }, staffContext());
+  expect(downloaded).toMatchObject({ status: "ready", fileName: expect.stringContaining(today) });
+  if (!downloaded || typeof downloaded !== "object" || !("csv" in downloaded)) {
+    throw new Error("Expected a private category sales CSV response");
+  }
+  expect(downloaded.csv).toContain("background-category-mugs,Background Mugs,USD,1,1,2500,1");
+  expect(downloaded.csv).not.toContain("background-category-private-order");
+  await expect(
+    downloadOperation.run(
+      { jobId },
+      {
+        ...staffContext(),
+        session: { ...staffContext().session, user: { id: "staff-2" } },
+      },
+    ),
+  ).rejects.toMatchObject({ code: "NOT_FOUND" });
+});
+
+it("fails category CSV queue requests closed when the host has no category report URL", async () => {
+  setMailAdapter({ send: async () => ({}) });
+  const operations = orderAdministrationOps(
+    {
+      authorize: async () => true,
+      listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+      backgroundExport: {
+        resolveStaffSession: async (userId: string) =>
+          userId === "staff-1" ? staffContext().session : null,
+        listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+        authorize: async () => true,
+        urlForJob: (jobId: string) =>
+          `https://store.example.test/admin/product-sales-report?exportJob=${jobId}`,
+      },
+    },
+    "tancommerce",
+  );
+  const operation = operations.find(
+    ({ name }) => name === "tancommerceRequestCategorySalesReportCsvExport",
+  );
+  if (!operation || operation.name !== "tancommerceRequestCategorySalesReportCsvExport") {
+    throw new Error("Background category sales CSV request operation was not registered");
+  }
+  await expect(
+    operation.run(
+      {
+        startDate: "2026-12-20",
+        endDate: "2026-12-20",
+        requestId: "d32f7d96-c2be-4df7-8c04-22e9905e12bf",
+      },
+      staffContext(),
+    ),
+  ).rejects.toMatchObject({ code: "NOT_CONFIGURED" });
+});
+
 it("fails a queued export closed when the host revokes staff access before processing", async () => {
   setMailAdapter({ send: async () => ({}) });
   let staffAccess = true;

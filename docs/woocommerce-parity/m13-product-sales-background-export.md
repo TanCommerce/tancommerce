@@ -102,8 +102,11 @@ public CMS media or a public collection.
 - The existing 5,000-row synchronous builder cap remains in force inside the
   worker. Results above it still need a separately designed streaming/storage
   path and are excluded from this slice's parity claim.
-- This slice covers product sales only. Category, downloads and other report
-  CSV exports retain their documented synchronous behavior and gaps.
+- Product exports use the product-report URL callback. Category background
+  exports use an optional category-report URL callback and are tracked in
+  [M13 category CSV evidence](./m13-category-report-csv.md). Download reports
+  and other report CSV exports retain their documented synchronous behavior
+  and gaps.
 - A CMS-authenticated report page differs from WooCommerce's emailed link if
   WooCommerce permits a recipient to download without an active staff login;
   this authorization detail must be verified against an executable WooCommerce
