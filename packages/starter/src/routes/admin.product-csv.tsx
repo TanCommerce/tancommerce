@@ -229,7 +229,7 @@ function ProductCsv() {
     <div className="cms-commerce-admin">
       <h1>Product CSV</h1>
       <p>
-        Export simple products with one variant in the WooCommerce 11.3.2 product CSV column order.
+        Export simple products with one variant in the WooCommerce 11.4.1 product CSV column order.
         The additional TanCommerce currency column preserves per-variant prices when the file is
         used outside WooCommerce.
       </p>

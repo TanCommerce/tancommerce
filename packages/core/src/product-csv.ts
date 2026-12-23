@@ -1,11 +1,12 @@
 import type { StoreWeightUnit } from "./weight-unit.ts";
 
-/** WooCommerce 11.3.2 product CSV default columns, plus a TanCommerce currency column. */
+/** WooCommerce 11.4.1 product CSV default columns, plus a TanCommerce currency column. */
 const productCsvColumnNames = [
   "ID",
   "Type",
   "SKU",
   "GTIN, UPC, EAN, or ISBN",
+  "MPN",
   "Name",
   "Published",
   "Is featured?",
@@ -57,7 +58,7 @@ export function productCsvHeaders(
   customMetaColumns: ReadonlyArray<string> = [],
 ) {
   const headers: Array<string> = [...productCsvColumnNames];
-  headers.splice(19, 0, `Weight (${weightUnit})`);
+  headers.splice(20, 0, `Weight (${weightUnit})`);
   headers.push("TanCommerce currency");
   const seen = new Set<string>();
   for (const column of customMetaColumns) {

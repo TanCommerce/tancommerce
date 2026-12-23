@@ -55,17 +55,40 @@ it("defines an ordered protected grouped-product relation", () => {
 it("projects only public simple children in the saved order and hides relation IDs from public CMS reads", async () => {
   await startCms();
   await seedGroupedCatalogFixture();
+  await commitDocument("product", "group", {
+    title: "Breakfast set",
+    mpn: "0000000420",
+    productType: "grouped",
+    groupedProducts: [
+      "second",
+      "draft",
+      "external",
+      "variable",
+      "no-variant",
+      "legacy-simple",
+      "first",
+    ],
+    published: true,
+  });
+  await commitDocument("product", "second", {
+    title: "Second cup",
+    mpn: "0000000202",
+    productType: "simple",
+    published: true,
+  });
 
   const group = (await readCatalog()).find((product) => product.id === "group");
   expect(await readCatalogProduct("group")).toEqual(group);
   expect(await readCatalogProduct("draft")).toBeNull();
   expect(await readCatalogProduct("missing")).toBeNull();
   expect(group).toMatchObject({
+    mpn: "0000000420",
     variants: [],
     groupedChildren: [
       {
         id: "second",
         title: "Second cup",
+        mpn: "0000000202",
         variants: [{ id: "second-active-a" }, { id: "second-active-b" }],
       },
       { id: "legacy-simple", title: "Legacy simple cup", variants: [{ id: "legacy-active" }] },

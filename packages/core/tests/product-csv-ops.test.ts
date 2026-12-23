@@ -36,6 +36,7 @@ it("exports representable simple products and reports skipped or omitted product
   await commitDocument("product", "csv-mug", {
     title: "CSV mug",
     description: "Blue glaze",
+    mpn: "0012345000",
     productType: "simple",
     categories: ["travel-mugs"],
     tags: ["gift"],
@@ -98,6 +99,7 @@ it("exports representable simple products and reports skipped or omitted product
   expect(result.csv).toContain("TanCommerce currency");
   expect(result.csv).toContain("Weight (lbs)");
   expect(result.csv).toContain("MUG-CSV-1");
+  expect(result.csv).toContain(",0012345000,CSV mug,");
   expect(result.csv).toContain("Drinkware > Travel mugs");
   expect(result.csv).toContain("23.00");
   expect(result.csv).toContain("19.99");
@@ -130,10 +132,30 @@ it("requires staff content-read access for product CSV export", async () => {
   }
 });
 
+it("does not export an MPN that could be interpreted as a spreadsheet formula", async () => {
+  await commitDocument("product", "csv-formula-mpn", {
+    title: "Formula MPN",
+    productType: "simple",
+    mpn: "=HYPERLINK(1)",
+    published: true,
+  });
+  await commitDocument("product_variant", "csv-formula-mpn-variant", {
+    product: "csv-formula-mpn",
+    sku: "FORMULA-MPN",
+    currency: "USD",
+    priceCents: 1000,
+    published: true,
+  });
+
+  const response = await op("tancommerceExportProductsCsv", { token: staff });
+  expect(response.status, await response.clone().text()).toBe(409);
+  expect(await response.text()).not.toContain("=HYPERLINK(1)");
+});
+
 it("previews, imports, skips duplicate SKUs by default, and updates a matching simple product by SKU", async () => {
   const csv =
-    "ID,Type,SKU,Name,Published,Regular price,Cost of goods,TanCommerce currency,Categories,Tags,Stock,In stock?,Backorders allowed?\n" +
-    "942,simple,IMPORT-1,Imported mug,1,24.50,5.25,USD,Cups,gift,5,1,notify\n";
+    "ID,Type,SKU,Name,Published,Regular price,Cost of goods,TanCommerce currency,Categories,Tags,Stock,In stock?,Backorders allowed?,MPN\n" +
+    "942,simple,IMPORT-1,Imported mug,1,24.50,5.25,USD,Cups,gift,5,1,notify,0000987600\n";
   const preview = await op("tancommercePreviewProductsCsvImport", {
     token: staff,
     method: "POST",
@@ -165,6 +187,7 @@ it("previews, imports, skips duplicate SKUs by default, and updates a matching s
   expect(product?.doc).toMatchObject({
     productType: "simple",
     published: true,
+    mpn: "0000987600",
     costCents: 525,
     categories: [expect.any(String)],
   });
@@ -213,6 +236,7 @@ it("previews, imports, skips duplicate SKUs by default, and updates a matching s
   expect(products.find((row) => row.id === product?.id)?.doc).toMatchObject({
     title: "Renamed mug",
     costCents: 600,
+    mpn: "0000987600",
   });
   expect(products.find((row) => row.id === product?.id)?.doc.categories).toEqual(
     product?.doc.categories,
@@ -223,6 +247,22 @@ it("previews, imports, skips duplicate SKUs by default, and updates a matching s
     costOverrideEnabled: false,
     costCents: 0,
   });
+
+  const clearMpn = await op("tancommerceImportProductsCsv", {
+    token: staff,
+    method: "POST",
+    input: {
+      csv:
+        "Type,SKU,Name,Published,Regular price,TanCommerce currency,MPN\n" +
+        "simple,IMPORT-1,Renamed mug,1,25.00,USD,\n",
+      updateExisting: true,
+    },
+  });
+  expect(clearMpn.status, await clearMpn.clone().text()).toBe(200);
+  storage = await getStorage();
+  products = (await storage.queryDocuments({ collections: ["product"], publishedOnly: false }))
+    .items;
+  expect(products.find((row) => row.id === product?.id)?.doc.mpn).toBe("");
 });
 
 it("rejects unsupported or unconfigured rows before writing any product", async () => {
@@ -259,6 +299,31 @@ it("rejects unsupported or unconfigured rows before writing any product", async 
     publishedOnly: false,
   });
   expect(categories.items.some((category) => category.doc.name === "Created category")).toBe(false);
+});
+
+it("rejects formula-like MPN values before writing catalog documents", async () => {
+  const response = await op("tancommerceImportProductsCsv", {
+    token: staff,
+    method: "POST",
+    input: {
+      csv:
+        "Type,SKU,Name,Published,Regular price,TanCommerce currency,MPN\n" +
+        "simple,FORMULA-MPN-IMPORT,Formula part,1,10.00,USD,=HYPERLINK(1)\n",
+    },
+  });
+  expect(response.status, await response.clone().text()).toBe(200);
+  expect(await response.json()).toMatchObject({
+    result: {
+      status: "invalid",
+      imported: 0,
+      updated: 0,
+      errors: [expect.objectContaining({ row: 2, field: "MPN" })],
+    },
+  });
+  const products = await (
+    await getStorage()
+  ).queryDocuments({ collections: ["product"], publishedOnly: false });
+  expect(products.items.some((product) => product.doc.title === "Formula part")).toBe(false);
 });
 
 it("requires staff publish permission and rejects cross-origin preview requests", async () => {

@@ -2,8 +2,8 @@
 
 ## Reference snapshot and scope
 
-References were checked on 2026-12-23. Existing M02 product CSV evidence uses
-WooCommerce 11.3.2 at tag commit
+References were checked on 2026-12-23. The earlier M02 product CSV
+implementation was compared with WooCommerce 11.3.2 at tag commit
 `aada54f1a9169e352e1bb32be99a5949dbafe6d7`, frozen on 2026-12-14.
 WooCommerce's official release page lists 11.4.1 as the latest stable core
 release, dated 2026-12-17. The
@@ -25,11 +25,10 @@ five fields: `minimum_allowed_quantity`, `maximum_allowed_quantity`,
 The [WooCommerce product CSV documentation](https://woocommerce.com/document/product-csv-importer-exporter/)
 describes custom metadata export and the core product CSV workflow. The
 documentation says WooCommerce 11.4 and later adds an `MPN` column for products
-and variations. TanCommerce's existing M02 CSV remains based on the 11.3.2
-column set and does not store or import MPN. The TanCommerce core CSV importer
-currently supports simple products only. Consequently this slice establishes
-product-rule CSV coverage only for simple products and does not claim variation,
-current-core CSV, or full Min/Max extension parity.
+and variations. The M02 simple-product CSV path now includes the 11.4.1 `MPN`
+column and stores product MPN text. It still does not support variable-product
+rows or variation MPNs. This slice establishes product-rule CSV coverage only
+for supported simple products and does not claim full Min/Max extension parity.
 
 ## Ownership and dependencies
 
@@ -100,17 +99,18 @@ shopper-facing rule behavior.
 | Stage                  | State                                   | Evidence                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ---------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Specified              | Bounded product-level mapping specified | This file and the official references above.                                                                                                                                                                                                                                                                                                                                                                  |
-| Implemented            | Implemented in the work branch          | Core CSV extension contract and Min/Max mapping are implemented. PR and main evidence are pending.                                                                                                                                                                                                                                                                                                            |
+| Implemented            | Merged to `origin/main`                 | Core CSV extension contract and Min/Max mapping are included in PR [#309](https://github.com/TanCommerce/tancommerce/pull/309), merge commit `cdf2d4cc7f9a185b4c6c2836531100c5f8696316`.                                                                                                                                                                                                                      |
 | Locally verified       | Passed                                  | Five focused CMS/PGlite scenarios passed, including the missing collection-lock failure case. On 2026-12-23, the full core suite passed with 1,080 tests passed and 24 skipped, across 146 passed and two skipped files, with no type errors. The workspace build passed all nine tasks. Repository `vp check` passed across 597 files. Hygiene, relative-link, publint, declaration, and diff checks passed. |
 | Provider/host verified | Not performed                           | Local CMS/PGlite is not a separately deployed consumer host. The licensed WooCommerce extension artifact has not been executed.                                                                                                                                                                                                                                                                               |
-| Merged                 | Not merged                              | No PR has been opened yet.                                                                                                                                                                                                                                                                                                                                                                                    |
+| Merged                 | Merged                                  | PR [#309](https://github.com/TanCommerce/tancommerce/pull/309) merged on 2026-12-23. Hosted changeset, docs, workspace verification, both core test shards, quantity-rule concurrency, CodeQL, and final readiness checks passed.                                                                                                                                                                             |
 | Released               | Not released                            | No package publication or release evidence is claimed.                                                                                                                                                                                                                                                                                                                                                        |
 
 ## Limitations and parity gates
 
-- The core WooCommerce comparison is still the approved 11.3.2 baseline in the
-  current inventory, while official WooCommerce 11.4.1 is now current. Review
-  and update the parity specification before describing the baseline as current.
+- The M14 rules were first implemented against the frozen 11.3.2 core
+  comparison. The MPN follow-up records one WooCommerce 11.4.1 CSV delta. It
+  does not roll every existing parity row forward to 11.4.1 or establish full
+  current-core CSV behavior.
 - Min/Max extension 5.4.1 is the current listing snapshot, not an approved
   executable baseline. Versioned extension behavior and an artifact digest
   remain unverified.

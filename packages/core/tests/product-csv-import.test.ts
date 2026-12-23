@@ -74,6 +74,22 @@ it("parses supported product fields and escaped taxonomy commas", () => {
   });
 });
 
+it("preserves an MPN as text, including leading zeros, and allows an explicit clear", () => {
+  const parsed = parseProductCsvImport(
+    "Type,SKU,Name,Published,Regular price,TanCommerce currency,MPN\n" +
+      "simple,PART-1,Part,1,10.00,USD,0000123400\n" +
+      "simple,PART-2,No part number,1,10.00,USD,",
+  );
+
+  expect(parsed.errors).toEqual([]);
+  expect(
+    parsed.rows.map(({ mpn, present }) => ({ mpn, present: present.includes("MPN") })),
+  ).toEqual([
+    { mpn: "0000123400", present: true },
+    { mpn: "", present: true },
+  ]);
+});
+
 it("rejects unsupported product types, non-empty unsupported fields, invalid status, and formula cells", () => {
   const parsed = parseProductCsvImport(
     `${headers},Images,"GTIN, UPC, EAN, or ISBN"\n` +
@@ -92,6 +108,13 @@ it("rejects unsupported product types, non-empty unsupported fields, invalid sta
       expect.objectContaining({ row: 5, field: "Name" }),
     ]),
   );
+
+  const formulaMpn = parseProductCsvImport(
+    "Type,SKU,Name,Published,Regular price,TanCommerce currency,MPN\n" +
+      "simple,PART-3,Part,1,10.00,USD,=2+2",
+  );
+  expect(formulaMpn.rows).toEqual([]);
+  expect(formulaMpn.errors).toContainEqual(expect.objectContaining({ row: 2, field: "MPN" }));
 });
 
 it("rejects incomplete, malformed, duplicate-header, or extra-width rows", () => {

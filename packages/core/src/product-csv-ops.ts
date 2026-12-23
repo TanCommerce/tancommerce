@@ -20,6 +20,7 @@ const exportInput = z.strictObject({});
 const productSchema = z
   .object({
     title: z.string().trim().min(1),
+    mpn: z.string().default(""),
     productType: z
       .enum(["simple", "variable", "subscription", "digital", "bundle", "external", "grouped"])
       .default("simple"),
@@ -260,6 +261,7 @@ function productRow(input: {
     row: {
       Type: type,
       SKU: variantDoc.sku,
+      MPN: doc.mpn,
       Name: doc.title,
       Published: product.published ? "1" : "-1",
       "Visibility in catalog": doc.catalogVisibility,
@@ -316,7 +318,7 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
       name: "tancommerceExportProductsCsv",
       method: "GET",
       access: "content.read",
-      description: "Export supported simple products in WooCommerce 11.3.2 CSV format.",
+      description: "Export supported simple products in WooCommerce 11.4.1 CSV format.",
       input: exportInput,
       async run(_input, context) {
         await requireStaff(context);

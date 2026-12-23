@@ -7,12 +7,13 @@ import {
   serializeProductCsv,
 } from "../src/index.ts";
 
-it("uses the WooCommerce 11.3.2 product export columns and appends TanCommerce currency", () => {
+it("uses the WooCommerce 11.4.1 product export columns and appends TanCommerce currency", () => {
   expect(PRODUCT_CSV_HEADERS).toEqual([
     "ID",
     "Type",
     "SKU",
     "GTIN, UPC, EAN, or ISBN",
+    "MPN",
     "Name",
     "Published",
     "Is featured?",
@@ -55,7 +56,7 @@ it("uses the WooCommerce 11.3.2 product export columns and appends TanCommerce c
     "Cost of goods",
     "TanCommerce currency",
   ]);
-  expect(productCsvHeaders("lbs")[19]).toBe("Weight (lbs)");
+  expect(productCsvHeaders("lbs")[20]).toBe("Weight (lbs)");
 });
 
 it("quotes text using CSV rules and formats one supported product row", () => {
@@ -80,7 +81,7 @@ it("quotes text using CSV rules and formats one supported product row", () => {
   );
 
   expect(csv.split("\n")[0]).toContain("Weight (kg)");
-  expect(csv).toContain('simple,MUG-01,,"Mug, ""North""",1');
+  expect(csv).toContain('simple,MUG-01,,,"Mug, ""North""",1');
   expect(csv).toContain(",8.50,USD");
   expect(csv).toContain('"Stoneware\nBlue glaze"');
   expect(csv.endsWith("\n")).toBe(true);

@@ -15,7 +15,7 @@ import {
 } from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
-import { browseCatalog, readCatalogProduct } from "../src/catalog.ts";
+import { browseCatalog, readCatalog, readCatalogProduct } from "../src/catalog.ts";
 import {
   productCollection,
   productVariantCollection,
@@ -118,6 +118,7 @@ it("uses private CMS menu order for default catalog sorting and validates staff 
   ] as const) {
     await commitDocument("product", id, {
       title,
+      ...(id === "zulu" ? { mpn: "00001002" } : null),
       ...(menuOrder === undefined ? null : { menuOrder }),
       published: true,
     });
@@ -150,6 +151,9 @@ it("uses private CMS menu order for default catalog sorting and validates staff 
   });
   expect(publicProducts.items.every(({ doc }) => !("menuOrder" in doc))).toBe(true);
   expect(publicProducts.items.every(({ doc }) => !("costCents" in doc))).toBe(true);
+  expect(publicProducts.items.find(({ id }) => id === "zulu")?.doc.mpn).toBe("00001002");
+  expect((await readCatalog()).find(({ id }) => id === "zulu")?.mpn).toBe("00001002");
+  await expect(readCatalogProduct("zulu")).resolves.toMatchObject({ mpn: "00001002" });
   expect(publicVariants.items.every(({ doc }) => !("costCents" in doc))).toBe(true);
   expect(publicVariants.items.every(({ doc }) => !("costOverrideEnabled" in doc))).toBe(true);
   expect((await browseCatalog({ page: 1, pageSize: 10 })).items[0]).not.toHaveProperty("menuOrder");
@@ -163,6 +167,10 @@ it("uses private CMS menu order for default catalog sorting and validates staff 
   expect(productCollection.fields.find((entry) => entry.name === "costCents")).toMatchObject({
     defaultValue: 0,
     access: { read: ["admin", "editor"] },
+  });
+  expect(productCollection.fields.find((entry) => entry.name === "mpn")).toMatchObject({
+    type: "text",
+    defaultValue: "",
   });
   expect(productVariantCollection.fields.find((entry) => entry.name === "costCents")).toMatchObject(
     {
