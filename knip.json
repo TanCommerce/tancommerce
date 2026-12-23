@@ -11,8 +11,14 @@
   },
   "workspaces": {
     ".": {
-      "entry": ["neon.ts", "scripts/*.{mjs,ts}"],
-      "ignoreDependencies": ["kiira", "publint"]
+      "entry": ["neon.ts", "scripts/*.{mjs,ts}", "scripts/woocommerce-parity/*.{mjs,ts}"],
+      "ignoreDependencies": [
+        "@tanstack/cms-api",
+        "@tanstack/cms-core",
+        "@tanstack/cms-store-postgres",
+        "kiira",
+        "publint"
+      ]
     },
     "packages/*": {
       "entry": [
