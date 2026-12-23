@@ -223,3 +223,42 @@ it("preserves price, availability and rating filters in search and pagination", 
     "/?category=cups&currency=USD&minPrice=0.29&maxPrice=12.50&availability=purchasable&rating=4#shop",
   );
 });
+
+it("preserves multiple taxonomy selections in page links and search controls", () => {
+  const selection = { categoryIds: ["cups", "plates"], tagIds: ["gift", "sale"] };
+  render(
+    createElement(CatalogPagination, {
+      page: 1,
+      pageCount: 2,
+      q: "mug",
+      category: "",
+      order: "menu-order",
+      ...selection,
+    }),
+  );
+  expect(screen.getByRole("link", { name: "Next page" }).getAttribute("href")).toBe(
+    "/?q=mug&categoryIds=cups&categoryIds=plates&tagIds=gift&tagIds=sale&page=2#shop",
+  );
+  cleanup();
+  render(
+    createElement(CatalogSearch, {
+      search: "mug",
+      multiSelectAvailable: true,
+      categories: [
+        { id: "cups", name: "Cups" },
+        { id: "plates", name: "Plates" },
+      ],
+      tags: [
+        { id: "gift", name: "Gift" },
+        { id: "sale", name: "Sale" },
+      ],
+      ...selection,
+    }),
+  );
+  const form = screen.getByRole<HTMLFormElement>("search");
+  expect(new FormData(form).getAll("categoryIds")).toEqual(selection.categoryIds);
+  expect(new FormData(form).getAll("tagIds")).toEqual(selection.tagIds);
+  expect(screen.getByRole("link", { name: "Clear search" }).getAttribute("href")).toBe(
+    "/?categoryIds=cups&categoryIds=plates&tagIds=gift&tagIds=sale#shop",
+  );
+});

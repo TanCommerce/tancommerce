@@ -213,9 +213,19 @@ export async function readCatalogTags(): Promise<Array<CatalogTag>> {
     });
 }
 
+export const catalogTaxonomyVersion = 1;
+
+export interface CatalogTaxonomyOptions {
+  search?: string;
+  categoryId?: string;
+  categoryIds?: ReadonlyArray<string>;
+  tagId?: string;
+  tagIds?: ReadonlyArray<string>;
+}
+
 /** Read the published catalog using the host application's registered CMS instance. */
 export async function readCatalog(
-  options: { search?: string; categoryId?: string; tagId?: string } = {},
+  options: CatalogTaxonomyOptions = {},
 ): Promise<Array<CatalogProduct>> {
   return (await readCatalogSelection(options)).catalog;
 }
@@ -492,18 +502,32 @@ export async function readCatalogProductReviews(
   };
 }
 
+function isCatalogTaxonomyIdList(value: unknown): value is ReadonlyArray<string> {
+  return Array.isArray(value) && value.every((entry: unknown) => typeof entry === "string");
+}
+
+function catalogTaxonomyIds(id: string | undefined, ids: ReadonlyArray<string> | undefined) {
+  if (ids !== undefined && !isCatalogTaxonomyIdList(ids)) {
+    throw new TypeError("Catalog taxonomy IDs must be strings");
+  }
+  return new Set([...(id === undefined ? [] : [id]), ...(ids ?? [])]);
+}
+
 async function readCatalogSelection(
-  options: { search?: string; categoryId?: string; tagId?: string; includeRatings?: boolean },
+  options: CatalogTaxonomyOptions & { includeRatings?: boolean },
   productId?: string,
   includeMenuOrder = false,
 ): Promise<{
   catalog: Array<CatalogProduct>;
   menuOrderByProductId: Map<string, number>;
 }> {
+  const categoryIds = catalogTaxonomyIds(options.categoryId, options.categoryIds);
+  const tagIds = catalogTaxonomyIds(options.tagId, options.tagIds);
   let selectedCategories: Set<string> | undefined;
-  if (options.categoryId !== undefined) {
+  if (categoryIds.size > 0) {
     const categories = await listPublished(productCategoryCollection.name);
-    if (!categories.some((category) => category.id === options.categoryId)) {
+    const publishedIds = new Set(categories.map(({ id }) => id));
+    if ([...categoryIds].some((id) => !publishedIds.has(id))) {
       return { catalog: [], menuOrderByProductId: new Map() };
     }
     const links = await readProtectedCatalogFields(productCategoryCollection.name, categories);
@@ -516,8 +540,8 @@ async function readCatalogSelection(
         children.set(parent, siblings);
       }
     }
-    selectedCategories = new Set([options.categoryId]);
-    const pending = [options.categoryId];
+    selectedCategories = new Set(categoryIds);
+    const pending = [...categoryIds];
     while (pending.length > 0) {
       const parent = pending.pop();
       for (const child of parent ? (children.get(parent) ?? []) : []) {
@@ -528,9 +552,10 @@ async function readCatalogSelection(
       }
     }
   }
-  if (options.tagId !== undefined) {
+  if (tagIds.size > 0) {
     const tags = await listPublished(productTagCollection.name);
-    if (!tags.some((tag) => tag.id === options.tagId)) {
+    const publishedIds = new Set(tags.map(({ id }) => id));
+    if ([...tagIds].some((id) => !publishedIds.has(id))) {
       return { catalog: [], menuOrderByProductId: new Map() };
     }
   }
@@ -557,7 +582,7 @@ async function readCatalogSelection(
   const storeReviewsEnabled = options.includeRatings
     ? (await loadStoreProductReviewSettings()).enabled
     : false;
-  const needsRelations = selectedCategories || options.tagId !== undefined;
+  const needsRelations = selectedCategories || tagIds.size > 0;
   const protectedProducts =
     needsRelations || includeMenuOrder || options.includeRatings
       ? products
@@ -720,9 +745,8 @@ async function readCatalogSelection(
     }
     const tags = protectedDoc?.tags;
     if (
-      options.tagId !== undefined &&
-      (!Array.isArray(tags) ||
-        !tags.some((tag) => typeof tag === "string" && tag === options.tagId))
+      tagIds.size > 0 &&
+      (!Array.isArray(tags) || !tags.some((tag) => typeof tag === "string" && tagIds.has(tag)))
     ) {
       return [];
     }
@@ -877,15 +901,12 @@ function productHasPublicStock(
   return variantsByProduct.get(productId)?.some(({ inStock }) => inStock) ?? false;
 }
 
-export interface CatalogBrowseOptions {
+export interface CatalogBrowseOptions extends CatalogTaxonomyOptions {
   /** Filters apply to this query only, before sorting and pagination. */
   filters?: CatalogFilters;
   page: number;
   pageSize?: number;
   order?: "menu-order" | "title-asc" | "title-desc" | "price-asc" | "price-desc" | "rating";
-  search?: string;
-  categoryId?: string;
-  tagId?: string;
 }
 
 export interface CatalogFilters {
@@ -1087,7 +1108,7 @@ async function attachCatalogRatingSummaries(products: Array<CatalogProduct>) {
 
 /** Sort and paginate the public catalog after applying the requested filters. */
 export async function browseCatalog(options: CatalogBrowseOptions) {
-  const { page, search, categoryId, tagId } = options;
+  const { page, search, categoryId, categoryIds, tagId, tagIds } = options;
   const pageSize = options.pageSize ?? (await loadStoreCatalogPageSize());
   validateCatalogFilters(options.filters);
   const order = options.order ?? "menu-order";
@@ -1108,7 +1129,9 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
     {
       search,
       categoryId,
+      categoryIds,
       tagId,
+      tagIds,
       includeRatings: order === "rating" || options.filters?.minRating !== undefined,
     },
     undefined,

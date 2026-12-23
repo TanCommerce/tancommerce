@@ -6,6 +6,9 @@ import {
   catalogPriceMinorUnits,
 } from "./catalog-filter-state.ts";
 import type { CatalogFilterSearch } from "./catalog-filter-state.ts";
+import { CatalogTaxonomySelect } from "./catalog-taxonomy-select.tsx";
+import { catalogTaxonomyQuery } from "./catalog-taxonomy-state.ts";
+import type { CatalogTaxonomySelection } from "./catalog-taxonomy-state.ts";
 
 /** Keep generated starters compatible with the published catalog package. */
 export function searchProducts(products: Array<CatalogProduct>, query: string) {
@@ -53,6 +56,9 @@ export function CatalogSearch({
   orderingAvailable = false,
   filters = {},
   filtersAvailable = false,
+  multiSelectAvailable = false,
+  categoryIds,
+  tagIds,
 }: {
   search: string;
   category?: string;
@@ -63,12 +69,14 @@ export function CatalogSearch({
   orderingAvailable?: boolean;
   filters?: CatalogFilterSearch;
   filtersAvailable?: boolean;
-}) {
+  multiSelectAvailable?: boolean;
+} & CatalogTaxonomySelection) {
   const query = [
     category && `category=${encodeURIComponent(category)}`,
     tag && `tag=${encodeURIComponent(tag)}`,
     order !== "menu-order" && order && `order=${order}`,
     ...catalogFilterQuery(filters),
+    ...catalogTaxonomyQuery({ categoryIds, tagIds }),
   ]
     .filter(Boolean)
     .join("&");
@@ -90,7 +98,25 @@ export function CatalogSearch({
     >
       <label htmlFor="catalog-search">Search products</label>{" "}
       <input id="catalog-search" name="q" type="search" defaultValue={search} />{" "}
-      {categories && (categories.length > 0 || category) && (
+      {multiSelectAvailable &&
+        categories &&
+        (categories.length > 0 || category || categoryIds?.length) && (
+          <CatalogTaxonomySelect
+            name="categoryIds"
+            label="Categories"
+            options={categories}
+            selected={[...(category ? [category] : []), ...(categoryIds ?? [])]}
+          />
+        )}
+      {multiSelectAvailable && tags && (tags.length > 0 || tag || tagIds?.length) && (
+        <CatalogTaxonomySelect
+          name="tagIds"
+          label="Tags"
+          options={tags}
+          selected={[...(tag ? [tag] : []), ...(tagIds ?? [])]}
+        />
+      )}
+      {!multiSelectAvailable && categories && (categories.length > 0 || category) && (
         <>
           <label htmlFor="catalog-category">Category</label>{" "}
           <select id="catalog-category" name="category" defaultValue={category}>
@@ -106,7 +132,7 @@ export function CatalogSearch({
           </select>{" "}
         </>
       )}
-      {tags && (tags.length > 0 || tag) && (
+      {!multiSelectAvailable && tags && (tags.length > 0 || tag) && (
         <>
           <label htmlFor="catalog-tag">Tag</label>{" "}
           <select id="catalog-tag" name="tag" defaultValue={tag}>

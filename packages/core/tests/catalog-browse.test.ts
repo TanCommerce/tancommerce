@@ -660,3 +660,74 @@ it("filters public products by price, availability and approved rating before pa
     await expect(browseCatalog({ ...base, filters })).rejects.toThrow(RangeError);
   }
 }, 30_000);
+
+it("selects multiple published categories and tags independently before pagination", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-catalog-multiselect-"));
+  const definition = createTancommerceDefinition();
+  defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
+    blockTypes: [],
+    dataDir,
+    storage: createPgliteStorage,
+    plugins: [tancommerce({ definition })],
+  });
+  for (const [id, parent, published] of [
+    ["drinkware", "", true],
+    ["cups", "drinkware", true],
+    ["plates", "", true],
+    ["other", "", true],
+    ["hidden", "", false],
+  ] as const) {
+    await commitDocument("product_category", id, {
+      name: id,
+      ...(parent ? { parent } : null),
+      published,
+    });
+  }
+  for (const [id, published] of [
+    ["gift", true],
+    ["sale", true],
+    ["other", true],
+    ["hidden", false],
+  ] as const) {
+    await commitDocument("product_tag", id, { name: id, published });
+  }
+  for (const [id, categories, tags, published] of [
+    ["a", ["cups"], ["gift"], true],
+    ["b", ["plates"], ["sale"], true],
+    ["c", ["plates"], ["other"], true],
+    ["d", ["other"], ["gift"], true],
+    ["draft", ["cups"], ["gift"], false],
+  ] as const) {
+    await commitDocument("product", id, { title: id, categories, tags, published });
+    await commitDocument("product_variant", id, {
+      product: id,
+      sku: id,
+      currency: "USD",
+      priceCents: 100,
+      inventory: 1,
+      published: true,
+    });
+  }
+  const selection = { categoryIds: ["drinkware", "plates"], tagIds: ["gift", "sale"] };
+  const first = await browseCatalog({ ...selection, page: 1, pageSize: 1, order: "title-asc" });
+  const second = await browseCatalog({ ...selection, page: 2, pageSize: 1, order: "title-asc" });
+  expect(first).toMatchObject({
+    items: [expect.objectContaining({ id: "a" })],
+    total: 2,
+    pageCount: 2,
+  });
+  expect(second).toMatchObject({ items: [expect.objectContaining({ id: "b" })], total: 2 });
+  const [cups, plates] = await Promise.all([
+    readCatalog({ categoryIds: ["drinkware"], tagIds: ["gift"] }),
+    readCatalog({ categoryIds: ["plates"], tagIds: ["sale"] }),
+  ]);
+  expect(cups.map(({ id }) => id)).toEqual(["a"]);
+  expect(plates.map(({ id }) => id)).toEqual(["b"]);
+  expect(await readCatalog({ categoryIds: ["drinkware", "hidden"] })).toEqual([]);
+  expect(await readCatalog({ tagIds: ["gift", "missing"] })).toEqual([]);
+  expect(
+    (await readCatalog({ categoryId: "drinkware", categoryIds: ["plates"], tagId: "gift" })).map(
+      ({ id }) => id,
+    ),
+  ).toEqual(["a"]);
+}, 30_000);
