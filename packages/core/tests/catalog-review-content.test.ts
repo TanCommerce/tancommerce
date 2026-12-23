@@ -3,7 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineCms } from "@tanstack/cms-core";
 import { defineCmsDefinition } from "@tanstack/cms-core/definition";
-import { closeStore, commitDocument, getAs, publicContext } from "@tanstack/cms-core/server";
+import {
+  accessContext,
+  closeStore,
+  commitDocument,
+  getAs,
+  publicContext,
+  saveAs,
+} from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
 import { readCatalogProductReviews } from "../src/catalog.ts";
@@ -105,6 +112,58 @@ it("returns only approved published review fields for a published product", asyn
   expect(genericPublicReview).toMatchObject({ id: "newest", doc: { published: true } });
   expect(genericPublicReview?.doc).not.toHaveProperty("body");
   expect(genericPublicReview?.doc).not.toHaveProperty("authorKey");
+}, 30_000);
+
+it("publishes staff replies only with approved reviews and protects writes", async () => {
+  await setupReviewCatalog();
+  await commitReview("approved", "mug");
+  await commitReview("pending", "mug", { status: "pending" });
+  const staff = accessContext({
+    mode: "edit",
+    session: {
+      isAuthenticated: true,
+      isAdmin: false,
+      role: "editor",
+      user: { id: "review-editor" },
+      permissions: ["content.read", "content.write", "content.publish"],
+    },
+  });
+  await saveAs(staff, {
+    collection: "review",
+    id: "approved",
+    doc: { merchantReply: "  Thank you for your feedback.  " },
+    publish: true,
+  });
+  await commitDocument("review", "pending", {
+    product: "mug",
+    body: "Pending review",
+    status: "pending",
+    merchantReply: "Private draft reply",
+    published: false,
+  });
+  await expect(
+    saveAs(publicContext(), {
+      collection: "review",
+      id: "approved",
+      doc: { merchantReply: "Forged reply" },
+    }),
+  ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  await expect(
+    saveAs(staff, {
+      collection: "review",
+      id: "approved",
+      doc: { merchantReply: "x".repeat(10_001) },
+      publish: true,
+    }),
+  ).rejects.toThrow();
+  const page = await readCatalogProductReviews("mug");
+  expect(page.total).toBe(1);
+  expect(page.items[0]).toMatchObject({
+    id: "approved",
+    merchantReply: "Thank you for your feedback.",
+  });
+  const generic = await getAs(publicContext(), { collection: "review", id: "approved" });
+  expect(generic?.doc).not.toHaveProperty("merchantReply");
 }, 30_000);
 
 it("rejects unsafe review pagination and reports an empty page beyond the last review", async () => {

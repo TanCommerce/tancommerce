@@ -120,6 +120,14 @@ export function ProductReviews({
               <p className="m-0 whitespace-pre-wrap text-sm leading-6 text-foreground">
                 {review.body}
               </p>
+              {review.merchantReply && (
+                <div className="mt-4 border-l-2 border-border pl-4">
+                  <p className="m-0 text-sm font-semibold">Store reply</p>
+                  <p className="m-0 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
+                    {review.merchantReply}
+                  </p>
+                </div>
+              )}
             </article>
           ))}
         </div>

@@ -75,6 +75,7 @@ export interface CatalogProductReview {
   id: string;
   title?: string;
   body: string;
+  merchantReply?: string;
   rating?: number;
   verifiedBuyer?: true;
   submittedAt?: string;
@@ -319,11 +320,18 @@ export async function readCatalogProductReviews(
         ? doc.submittedAt
         : undefined;
     const title = typeof doc.title === "string" && doc.title.trim() ? doc.title.trim() : undefined;
+    const merchantReply =
+      typeof doc.merchantReply === "string" &&
+      doc.merchantReply.trim() &&
+      doc.merchantReply.trim().length <= 10_000
+        ? doc.merchantReply.trim()
+        : undefined;
     return [
       {
         id,
         ...(title ? { title } : null),
         body: doc.body,
+        ...(merchantReply ? { merchantReply } : null),
         ...(reviewSettings.ratingsEnabled && validRating !== undefined
           ? { rating: validRating }
           : null),

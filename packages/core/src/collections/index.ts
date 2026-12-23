@@ -3415,6 +3415,21 @@ export const reviewCollection = defineCollection({
       },
     },
     {
+      name: "merchantReply",
+      label: "Store reply",
+      type: "textarea",
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (
+          value !== undefined &&
+          value !== null &&
+          (typeof value !== "string" || value.trim().length > 10_000)
+        ) {
+          return "Store replies must be 10,000 characters or fewer.";
+        }
+      },
+    },
+    {
       name: "rating",
       label: "Rating (0 means no star rating)",
       type: "number",
