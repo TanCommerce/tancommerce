@@ -47,6 +47,22 @@ it("renders only the published review fields and labels the verified purchase", 
   expect(screen.getByText("Verified buyer")).toBeTruthy();
 });
 
+it("renders the store reply as text within its review", () => {
+  render(
+    <ProductReviews
+      productId="mug"
+      initialPage={page([
+        { id: "review-1", body: "A useful cup.", merchantReply: "Thanks <script>" },
+        { id: "review-2", body: "Another review." },
+      ])}
+      loadPage={async () => page([])}
+    />,
+  );
+  expect(screen.getByText("Store reply")).toBeTruthy();
+  expect(screen.getByText("Thanks <script>")).toBeTruthy();
+  expect(document.querySelector("script")).toBeNull();
+});
+
 it("renders approved text reviews without a star rating", () => {
   render(
     <ProductReviews
