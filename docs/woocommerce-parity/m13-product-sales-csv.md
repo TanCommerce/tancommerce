@@ -68,7 +68,9 @@ it does not invent a product SKU or combine a variable product's variant SKUs.
   and exports above the row cap remain unsupported.
 - Product rows cannot include a singular product SKU while the catalog contract stores SKU values on
   variants. Product/variant SKU parity remains open.
-- This export preserves the existing CSV's sales fields. It does not claim parity for every visible
-  WooCommerce Products table field, configurable column visibility, report date type, refund-date
-  attribution, or custom excluded order statuses.
+- Product-group rows now include the current stock state, derived status, and quantity from the
+  product sales report. Their explicit active-variant aggregation and variable-product limitation
+  are recorded in [M13 product sales product stock evidence](./m13-product-sales-product-stock-aggregation.md).
+- The export does not claim parity for every visible WooCommerce Products table field, configurable
+  column visibility, report date type, refund-date attribution, or custom excluded order statuses.
 - This increment does not close REP-02, M13, the M08 core-parity gate, or WooCommerce core parity.

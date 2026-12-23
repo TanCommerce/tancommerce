@@ -593,6 +593,9 @@ it("shows parent-product sales with distinct order and sold-variation counts", a
           productId: "mug",
           productTitle: "Mug",
           categories: [{ categoryId: "category-mugs", categoryName: "Mugs" }],
+          stockState: "tracked",
+          stockQuantity: 10,
+          stockStatus: "in_stock",
           currency: "USD",
           variationsSold: 2,
           itemsSold: 4,
@@ -641,7 +644,15 @@ it("shows parent-product sales with distinct order and sold-variation counts", a
     }),
   );
 
-  expect(screen.getByRole("table", { name: "Product sales by currency" })).toBeTruthy();
+  const productTable = screen.getByRole("table", { name: "Product sales by currency" });
+  expect(
+    within(productTable).getByRole("columnheader", { name: "Current stock status" }),
+  ).toBeTruthy();
+  expect(
+    within(productTable).getByRole("columnheader", { name: "Current stock quantity" }),
+  ).toBeTruthy();
+  expect(within(productTable).getByText("In stock")).toBeTruthy();
+  expect(within(productTable).getByText("10")).toBeTruthy();
   expect(screen.getAllByText("No current category")).toHaveLength(2);
   expect(screen.getByRole("link", { name: "Mugs" }).getAttribute("href")).toContain(
     "categoryId=category-mugs",

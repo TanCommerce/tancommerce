@@ -23,12 +23,20 @@ type ProductSalesCsvProductFields = {
   orders: number;
 };
 
+type ProductSalesCsvStockFields = {
+  stockState: "tracked" | "untracked" | "mixed" | "unavailable";
+  stockQuantity: number | null;
+  stockStatus: "in_stock" | "out_of_stock" | "on_backorder" | null;
+};
+
 type ProductSalesCsvVariantReport = ProductSalesCsvReportBase & {
   items: ReadonlyArray<ProductSalesCsvProductFields & { variantId: string; sku?: string | null }>;
 };
 
 type ProductSalesCsvProductReport = ProductSalesCsvReportBase & {
-  items: ReadonlyArray<ProductSalesCsvProductFields & { variationsSold: number }>;
+  items: ReadonlyArray<
+    ProductSalesCsvProductFields & ProductSalesCsvStockFields & { variationsSold: number }
+  >;
 };
 
 type ProductSalesCsvExportInputBase = {
@@ -123,6 +131,9 @@ const productHeaders = [
   "items_sold",
   "net_sales_minor_units",
   "orders",
+  "stock_state",
+  "stock_status",
+  "stock_quantity",
 ];
 
 /** Serialize a bounded, deterministic product-sales report without order or shopper identifiers. */
@@ -184,6 +195,9 @@ export function buildProductSalesCsvExport(
           item.itemsSold,
           item.netSales,
           item.orders,
+          item.stockState,
+          item.stockStatus,
+          item.stockQuantity,
         ]),
       ),
     ];

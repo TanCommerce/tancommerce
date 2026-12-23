@@ -75,6 +75,9 @@ it("exports product-group rows without fabricating variant IDs or product SKUs",
         {
           productId: "product-1",
           productTitle: 'Widget, "blue"',
+          stockState: "tracked",
+          stockQuantity: 7,
+          stockStatus: "in_stock",
           currency: "USD",
           variationsSold: 2,
           itemsSold: 3,
@@ -102,9 +105,11 @@ it("exports product-group rows without fabricating variant IDs or product SKUs",
   if (result.status !== "ready") {
     throw new Error("Expected CSV export to be ready");
   }
-  expect(result.csv).toContain("product_id,product_title,currency,variations_sold");
   expect(result.csv).toContain(
-    'product,2026-12-20,2026-12-21,Africa/Lagos,order_placement,original_order_placement,false,3,1,1,widget,product-1,"[""category-a""]",any,variationsSold,desc,product-1,"Widget, ""blue""",USD,2,3,4100,2',
+    "product_id,product_title,currency,variations_sold,items_sold,net_sales_minor_units,orders,stock_state,stock_status,stock_quantity",
+  );
+  expect(result.csv).toContain(
+    'product,2026-12-20,2026-12-21,Africa/Lagos,order_placement,original_order_placement,false,3,1,1,widget,product-1,"[""category-a""]",any,variationsSold,desc,product-1,"Widget, ""blue""",USD,2,3,4100,2,tracked,in_stock,7',
   );
   expect(result.csv).not.toContain("variant_id");
   expect(result.csv).not.toContain("sku");
@@ -122,6 +127,9 @@ it("neutralizes spreadsheet formulas in product-group CSV cells", () => {
         {
           productId: '=HYPERLINK("https://example.test")',
           productTitle: "\t@SUM(A1:A2)",
+          stockState: "untracked",
+          stockQuantity: null,
+          stockStatus: "in_stock",
           currency: "USD",
           variationsSold: 1,
           itemsSold: 1,
@@ -251,6 +259,9 @@ it("applies the same explicit row cap to product-group CSV", () => {
   const items = Array.from({ length: PRODUCT_SALES_CSV_MAX_ROWS + 1 }, (_, index) => ({
     productId: `product-${index}`,
     productTitle: `Product ${index}`,
+    stockState: "tracked" as const,
+    stockQuantity: 1,
+    stockStatus: "in_stock" as const,
     currency: "USD",
     variationsSold: 1,
     itemsSold: 1,

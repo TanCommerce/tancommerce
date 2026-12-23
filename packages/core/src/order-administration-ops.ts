@@ -429,6 +429,113 @@ function productSalesCurrentStock(
   };
 }
 
+function productSalesCurrentStockForVariants(
+  inventories: ReadonlyArray<z.infer<typeof productSalesVariantInventorySchema> | null>,
+  productBackorders: "no" | "notify" | "allow" | undefined,
+) {
+  if (inventories.length === 0 || inventories.some((inventory) => inventory === null)) {
+    return {
+      stockState: "unavailable" as const,
+      stockQuantity: null,
+      stockStatus: null,
+    };
+  }
+
+  const stock = inventories.map((inventory) =>
+    productSalesCurrentStock(inventory, productBackorders),
+  );
+  const trackedCount = stock.filter(({ stockState }) => stockState === "tracked").length;
+  const untrackedCount = stock.filter(({ stockState }) => stockState === "untracked").length;
+  const stockState =
+    trackedCount === stock.length
+      ? ("tracked" as const)
+      : untrackedCount === stock.length
+        ? ("untracked" as const)
+        : ("mixed" as const);
+  const stockQuantity =
+    stockState === "tracked"
+      ? stock.reduce((sum, item) => sum + (item.stockQuantity ?? 0), 0)
+      : null;
+  if (stockQuantity !== null && !Number.isSafeInteger(stockQuantity)) {
+    return {
+      stockState: "unavailable" as const,
+      stockQuantity: null,
+      stockStatus: null,
+    };
+  }
+
+  const statuses = stock.map(({ stockStatus }) => stockStatus);
+  const stockStatus = statuses.includes("in_stock")
+    ? ("in_stock" as const)
+    : statuses.includes("on_backorder")
+      ? ("on_backorder" as const)
+      : statuses.every((status) => status === "out_of_stock")
+        ? ("out_of_stock" as const)
+        : null;
+  return { stockState, stockQuantity, stockStatus };
+}
+
+async function loadProductSalesCurrentStockByProduct(
+  storage: Awaited<ReturnType<typeof getStorage>>,
+  productIds: ReadonlyArray<string>,
+) {
+  const byProduct = new Map<
+    string,
+    Array<z.infer<typeof productSalesVariantInventorySchema> | null>
+  >();
+  const seenVariantIds = new Set<string>();
+  const variantSchema = z.object({
+    product: idSchema,
+    isActive: z.boolean().default(true),
+  });
+
+  for (let productOffset = 0; productOffset < productIds.length; productOffset += 100) {
+    const productBatch = productIds.slice(productOffset, productOffset + 100);
+    let offset = 0;
+    let total = 0;
+    while (true) {
+      const page = await storage.queryDocuments({
+        collections: [productVariantCollection.name],
+        publishedOnly: false,
+        where: [{ field: "product", op: "in", value: productBatch }],
+        sort: { field: "id", dir: "asc" },
+        limit: 100,
+        offset,
+      });
+      if (offset === 0) {
+        total = page.total;
+      } else if (page.total !== total) {
+        throw new Error("Product variant inventory changed while it was being read.");
+      }
+      if (page.items.length === 0 && offset < total) {
+        throw new Error("Product variant inventory could not be read completely.");
+      }
+      for (const row of page.items) {
+        if (seenVariantIds.has(row.id)) {
+          throw new Error("Product variant inventory returned a duplicate row.");
+        }
+        seenVariantIds.add(row.id);
+        const parsed = variantSchema.safeParse(row.doc);
+        if (!parsed.success) {
+          throw new Error("Product variant inventory is malformed.");
+        }
+        if (!parsed.data.isActive) {
+          continue;
+        }
+        const inventory = productSalesVariantInventorySchema.safeParse(row.doc);
+        const values = byProduct.get(parsed.data.product) ?? [];
+        values.push(inventory.success ? inventory.data : null);
+        byProduct.set(parsed.data.product, values);
+      }
+      offset += page.items.length;
+      if (offset >= total) {
+        break;
+      }
+    }
+  }
+  return byProduct;
+}
+
 async function runProductSalesReport(
   config: OrderAdministrationConfig,
   input: unknown,
@@ -798,6 +905,17 @@ async function runProductSalesReport(
     variantIds.map((variantId) => [variantId, variantById.get(variantId)?.productId ?? null]),
   );
   const productData = kind === "product" ? productSalesReportInputSchema.parse(input) : undefined;
+  let currentStockByProduct = new Map<
+    string,
+    Array<z.infer<typeof productSalesVariantInventorySchema> | null>
+  >();
+  if (productData?.groupBy === "product") {
+    try {
+      currentStockByProduct = await loadProductSalesCurrentStockByProduct(storage, productIds);
+    } catch {
+      throw new CmsError("Product sales report stock lookup is unavailable.", "INTERNAL");
+    }
+  }
 
   const report =
     kind === "category"
@@ -921,6 +1039,10 @@ async function runProductSalesReport(
     productTitle: item.productId
       ? (productDetails.get(item.productId)?.title ?? "Archived product")
       : "Unlinked variants",
+    ...productSalesCurrentStockForVariants(
+      item.productId ? (currentStockByProduct.get(item.productId) ?? []) : [],
+      item.productId ? productDetails.get(item.productId)?.backorders : undefined,
+    ),
     ...(!includeAllItems ? { categories: categoriesForProduct(item.productId) } : null),
   }));
   const comparisonProductIds = new Set(productData.comparisonProductIds ?? []);
