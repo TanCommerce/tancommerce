@@ -2844,6 +2844,181 @@ export const customerBackorderDeliveryCollection = defineCollection({
   ],
 });
 
+/** Private durable queue and bounded result store for staff product-report CSV exports. */
+export const productSalesReportCsvExportJobCollection = defineCollection({
+  name: "product_sales_report_csv_export_job",
+  label: "Product Sales CSV Export Jobs",
+  titleField: "requesterId",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Product sales CSV export jobs must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    {
+      name: "storeId",
+      label: "Store",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "requesterId",
+      label: "Requesting Staff User",
+      type: "text",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "requestKey",
+      label: "Private Request Idempotency Key",
+      type: "text",
+      required: true,
+      unique: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "requestData",
+      label: "Private Report Filters",
+      type: "json",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "reportUrl",
+      label: "Authenticated Report URL",
+      type: "text",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "status",
+      label: "Job State",
+      type: "select",
+      options: ["queued", "processing", "ready", "failed", "expired"],
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "attempts",
+      label: "Processing Attempts",
+      type: "number",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "nextAttemptAt",
+      label: "Next Processing Attempt",
+      type: "number",
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "leaseUntil",
+      label: "Processing Lease",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "csv",
+      label: "Private CSV Result",
+      type: "textarea",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "fileName",
+      label: "CSV File Name",
+      type: "text",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "rowCount",
+      label: "CSV Row Count",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "complete",
+      label: "Report Completeness",
+      type: "boolean",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "createdAt",
+      label: "Created At",
+      type: "number",
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "completedAt",
+      label: "Completed At",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "expiresAt",
+      label: "Expires At",
+      type: "number",
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "mailStatus",
+      label: "Email State",
+      type: "select",
+      options: ["pending", "sending", "sent", "failed"],
+      required: true,
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "mailAttempts",
+      label: "Email Attempts",
+      type: "number",
+      required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "mailNextAttemptAt",
+      label: "Next Email Attempt",
+      type: "number",
+      index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "mailLeaseUntil",
+      label: "Email Lease",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "failureCode",
+      label: "Failure Code",
+      type: "select",
+      options: ["none", "row_limit", "authorization_revoked", "processing", "email"],
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "published",
+      label: "Published",
+      type: "boolean",
+      required: true,
+      defaultValue: false,
+      access: privateReviewRequestFieldAccess,
+    },
+  ],
+});
+
 /** Private double-opt-in records for shopper-requested stock notifications. */
 export const productStockNotificationCollection = defineCollection({
   name: "product_stock_notification",

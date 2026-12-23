@@ -192,6 +192,15 @@ category links, stock columns, product comparison, historical catalog labels, or
 attribution. See the [parent-product rollup parity evidence](../../docs/woocommerce-parity/m13-product-sales-parent-rollup.md)
 for the versioned comparison, tests, and remaining gaps.
 
+Product sales CSVs download directly when the matching rows fit the current table page size. Larger
+multi-page reports use a private background job and email an authenticated download link when the
+host opts in with `starterOrderAdministrationWithBackgroundExport`, a fresh staff-session resolver,
+`TANCOMMERCE_APP_ORIGIN`, a configured mail adapter, and a CMS scheduler that runs cron handlers.
+The standalone starter does not enable that host-specific identity resolver by default; its report
+screen explains the missing configuration. Exports above 5,000 rows remain unsupported. See the
+[background export parity evidence](../../docs/woocommerce-parity/m13-product-sales-background-export.md)
+for the acceptance cases and limitations.
+
 To configure the shared mail adapter for guest recovery and customer order notes, pass it during
 CMS initialization from a server-only module:
 

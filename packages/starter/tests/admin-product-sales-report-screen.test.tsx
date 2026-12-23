@@ -9,6 +9,7 @@ import {
   createRouter,
   RouterContextProvider,
 } from "@tanstack/react-router";
+import { z } from "zod";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import "./checkout-host-fixture.ts";
 
@@ -1089,6 +1090,192 @@ it("exports the active product-report filters across all pages and explains the 
     cache: "no-store",
     credentials: "same-origin",
   });
+});
+
+it("queues multi-page CSV exports and retains the active report filters in the job URL", async () => {
+  const { Route } = await import("../src/routes/admin.product-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({
+    startDate: "2026-12-20",
+    endDate: "2026-12-21",
+    productId: "widget",
+    q: "Widget",
+    groupBy: "product",
+    categoryIds: JSON.stringify(["drinkware"]),
+    categoryMatch: "any",
+    page: 2,
+    pageSize: "25",
+    sortBy: "netSales",
+    direction: "asc",
+  });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    report: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-21",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      refundAttribution: "original_order_placement",
+      groupBy: "product",
+      ordersIncluded: 5,
+      ordersMissingSalesSnapshot: 0,
+      ordersMissingRefundAllocation: 0,
+      complete: true,
+      totalItems: 26,
+      totalsByCurrency: [],
+      items: [],
+      nextCursor: "25",
+    },
+  });
+  const queuedJobId = "4ec4d4db-473c-4d26-8fd9-b364645ea810";
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ result: { status: "queued", jobId: queuedJobId } }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }),
+  );
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/product-sales-report?startDate=2026-12-20&endDate=2026-12-21&groupBy=product&productId=widget&page=2&pageSize=25",
+  );
+  const replaceState = vi.spyOn(window.history, "replaceState");
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Product sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Download product sales CSV" }));
+  expect(await screen.findByText(/spans multiple pages/)).toBeTruthy();
+  expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+    method: "POST",
+    credentials: "same-origin",
+  });
+  const requestBody = z
+    .object({
+      startDate: z.string(),
+      endDate: z.string(),
+      groupBy: z.string(),
+      productId: z.string(),
+      search: z.string(),
+      categoryIds: z.array(z.string()),
+      categoryMatch: z.string(),
+      sortBy: z.string(),
+      direction: z.string(),
+      requestId: z.string(),
+    })
+    .parse(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as unknown);
+  expect(requestBody).toMatchObject({
+    startDate: "2026-12-20",
+    endDate: "2026-12-21",
+    groupBy: "product",
+    productId: "widget",
+    search: "Widget",
+    categoryIds: ["drinkware"],
+    categoryMatch: "any",
+    sortBy: "netSales",
+    direction: "asc",
+  });
+  expect(requestBody.requestId).toEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
+  const nextUrl = new URL(String(replaceState.mock.calls.at(-1)?.[2]), window.location.origin);
+  expect(nextUrl.searchParams.get("exportJob")).toBe(queuedJobId);
+  expect(nextUrl.searchParams.get("startDate")).toBe("2026-12-20");
+  expect(nextUrl.searchParams.get("productId")).toBe("widget");
+  expect(nextUrl.searchParams.get("pageSize")).toBe("25");
+});
+
+it("downloads a ready background CSV only through the authenticated job operation", async () => {
+  const { Route } = await import("../src/routes/admin.product-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  const jobId = "892451f7-2a54-4e04-8e79-77ec2fdb5164";
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({ exportJob: jobId });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: true,
+    report: null,
+    exportJobStatus: {
+      status: "ready",
+      mailStatus: "sent",
+      fileName: "products.csv",
+      rowCount: 2,
+      complete: false,
+    },
+    exportJobUnavailable: false,
+  });
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        result: { status: "ready", fileName: "products.csv", csv: "product\r\nMug\r\n" },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    ),
+  );
+
+  const createObjectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:product-sales");
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+  const anchorClick = vi
+    .spyOn(HTMLAnchorElement.prototype, "click")
+    .mockImplementation(() => undefined);
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Product sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  expect(
+    screen.getByText("The CSV is ready to download. The report is marked incomplete."),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Download ready CSV" }));
+  expect(
+    await screen.findByText(
+      "Downloaded the queued product sales CSV. The report is marked incomplete.",
+    ),
+  ).toBeTruthy();
+  const requestUrl = new URL(String(fetchMock.mock.calls[0]?.[0]));
+  expect(requestUrl.pathname).toBe(
+    "/api/cms/v1/ops/tancommerceDownloadProductSalesReportCsvExport",
+  );
+  expect(JSON.parse(requestUrl.searchParams.get("input") ?? "{}") as unknown).toEqual({ jobId });
+  expect(createObjectUrl).toHaveBeenCalled();
+  expect(anchorClick).toHaveBeenCalled();
 });
 
 it("shows a safe unavailable state when the staff product report fails", async () => {

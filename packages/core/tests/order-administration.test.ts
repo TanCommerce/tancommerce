@@ -1,11 +1,16 @@
 import { commitDocument, getStorage, publicContext } from "@tanstack/cms-core/server";
 import { accessContext, getAs, listAs } from "@tanstack/cms-core/server";
 import type { CmsOpContext } from "@tanstack/cms-core";
-import { expect, it, vi } from "vite-plus/test";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import { createCartOps } from "../src/cart.ts";
 import { downloadDeliveryEventCollection } from "../src/collections/index.ts";
-import { orderAdministrationOps } from "../src/order-administration-ops.ts";
+import { productSalesReportCsvExportJobCollection } from "../src/collections/index.ts";
+import {
+  orderAdministrationOps,
+  processDueProductSalesReportCsvExports,
+} from "../src/order-administration-ops.ts";
 import { orderRefundOps } from "../src/order-refund-ops.ts";
+import { setMailAdapter } from "../src/mail.ts";
 import {
   STORE_WEEK_START_SETTING_ID,
   STORE_WEEK_START_SETTING_KEY,
@@ -226,7 +231,7 @@ function staffContext(): CmsOpContext {
       isAuthenticated: true,
       isAdmin: true,
       role: "admin",
-      user: { id: "staff-1" },
+      user: { id: "staff-1", email: "staff-1@example.test" },
       permissions: ["content.read"],
     },
   };
@@ -239,6 +244,10 @@ function staffEditContext(): CmsOpContext {
     access: accessContext({ session: context.session, mode: "edit" }),
   };
 }
+
+afterEach(() => {
+  setMailAdapter(null);
+});
 
 it("registers staff order operations only when host authorization is configured", () => {
   const absent = operationNames(createCartOps("tancommerce", () => null, true));
@@ -3725,6 +3734,326 @@ it("exports every matching product-group row across the table page boundary", as
   expect(result.csv.match(/\r\n/g)).toHaveLength(28);
   expect(result.csv).toContain("CSV page product 0");
   expect(result.csv).toContain("CSV page product 25");
+});
+
+it("queues a private product sales CSV job for the requesting staff account", async () => {
+  setMailAdapter({ send: async () => ({}) });
+  const backgroundExport = {
+    resolveStaffSession: async (userId: string) =>
+      userId === "staff-1" ? staffContext().session : null,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+    authorize: async () => true,
+    urlForJob: (jobId: string) =>
+      `https://store.example.test/admin/product-sales-report?exportJob=${jobId}`,
+  };
+  const operations = orderAdministrationOps(
+    {
+      authorize: async () => true,
+      listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+      backgroundExport,
+    },
+    "tancommerce",
+  );
+  const requestOperation = operations.find(
+    ({ name }) => name === "tancommerceRequestProductSalesReportCsvExport",
+  );
+  const getJobOperation = operations.find(
+    ({ name }) => name === "tancommerceGetProductSalesReportCsvExportJob",
+  );
+  if (
+    !requestOperation ||
+    requestOperation.name !== "tancommerceRequestProductSalesReportCsvExport" ||
+    !getJobOperation ||
+    getJobOperation.name !== "tancommerceGetProductSalesReportCsvExportJob"
+  ) {
+    throw new Error("Background product sales CSV operations were not registered");
+  }
+  const requestInput = {
+    startDate: "2026-12-20",
+    endDate: "2026-12-20",
+    groupBy: "product" as const,
+    requestId: "b7f7d85e-2ce3-461a-bcf7-cd3fd6a8d600",
+  };
+  const request = await requestOperation.run(requestInput, staffContext());
+  const repeatedRequest = await requestOperation.run(requestInput, staffContext());
+  expect(repeatedRequest).toEqual(request);
+  await expect(
+    requestOperation.run({ ...requestInput, search: "different report" }, staffContext()),
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+  expect(request).toMatchObject({ status: "queued" });
+  if (!request || typeof request !== "object" || !("jobId" in request)) {
+    throw new Error("Expected a queued product sales report export job");
+  }
+  const jobId = String(request.jobId);
+  const row = await (
+    await getStorage()
+  ).getDocument(productSalesReportCsvExportJobCollection.name, jobId);
+  expect(row?.doc).toMatchObject({
+    storeId: "tancommerce",
+    requesterId: "staff-1",
+    status: "queued",
+    published: false,
+    failureCode: "none",
+  });
+  await expect(getJobOperation.run({ jobId }, staffContext())).resolves.toMatchObject({
+    status: "queued",
+    mailStatus: "pending",
+  });
+  expect(
+    await listAs(publicContext(), {
+      collection: productSalesReportCsvExportJobCollection.name,
+    }),
+  ).toMatchObject({ items: [] });
+
+  await expect(
+    getJobOperation.run(
+      { jobId },
+      {
+        ...staffContext(),
+        session: { ...staffContext().session, user: { id: "staff-2" } },
+      },
+    ),
+  ).rejects.toMatchObject({ code: "NOT_FOUND" });
+});
+
+it("processes a queued product sales CSV, emails an idempotent link, and returns it only to its owner", async () => {
+  const sent: Array<{ to: string | Array<string>; text: string; idempotencyKey?: string }> = [];
+  setMailAdapter({
+    send: async (message) => {
+      sent.push(message);
+      return { id: "mail-product-sales-export" };
+    },
+  });
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  await order("product-sales-export-private-order", {
+    placedAt,
+    items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
+    pricingSnapshot: { currency: "USD", adjustments: { discount: 0 } },
+    refundLedger: { orderId: "product-sales-export-private-order", entries: [] },
+  });
+  const config = {
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: ["product-sales-export-private-order"],
+      nextCursor: null,
+    }),
+    backgroundExport: {
+      resolveStaffSession: async (userId: string) =>
+        userId === "staff-1" ? staffContext().session : null,
+      listAuthorizedOrders: async () => ({
+        orderIds: ["product-sales-export-private-order"],
+        nextCursor: null,
+      }),
+      authorize: async () => true,
+      urlForJob: (jobId: string) =>
+        `https://store.example.test/admin/product-sales-report?exportJob=${jobId}`,
+    },
+  };
+  const operations = orderAdministrationOps(config, "tancommerce");
+  const requestOperation = operations.find(
+    ({ name }) => name === "tancommerceRequestProductSalesReportCsvExport",
+  );
+  const downloadOperation = operations.find(
+    ({ name }) => name === "tancommerceDownloadProductSalesReportCsvExport",
+  );
+  if (
+    !requestOperation ||
+    requestOperation.name !== "tancommerceRequestProductSalesReportCsvExport" ||
+    !downloadOperation ||
+    downloadOperation.name !== "tancommerceDownloadProductSalesReportCsvExport"
+  ) {
+    throw new Error("Background product sales CSV operations were not registered");
+  }
+  const request = await requestOperation.run(
+    {
+      startDate: today,
+      endDate: today,
+      requestId: "9c61d135-3300-4f0f-9bce-31fdcf1be80f",
+    },
+    staffContext(),
+  );
+  if (!request || typeof request !== "object" || !("jobId" in request)) {
+    throw new Error("Expected a queued product sales report export job");
+  }
+  const jobId = String(request.jobId);
+  const workerNow = Date.now() + 1;
+  const processed = await Promise.all([
+    processDueProductSalesReportCsvExports("tancommerce", config, workerNow),
+    processDueProductSalesReportCsvExports("tancommerce", config, workerNow),
+  ]);
+
+  const persistedAfterProcessing = await (
+    await getStorage()
+  ).getDocument(productSalesReportCsvExportJobCollection.name, jobId);
+  expect(persistedAfterProcessing?.doc).toMatchObject({ status: "ready" });
+  expect(processed.reduce((total, result) => total + result.ready, 0)).toBe(1);
+  expect(processed.reduce((total, result) => total + result.emailed, 0)).toBe(1);
+  expect(processed.reduce((total, result) => total + result.failed, 0)).toBe(0);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({
+    to: "staff-1@example.test",
+    text: expect.stringContaining(`exportJob=${jobId}`),
+    idempotencyKey: `tancommerce-product-sales-export-${jobId}`,
+  });
+  const result = await downloadOperation.run({ jobId }, staffContext());
+  expect(result).toMatchObject({ status: "ready", fileName: expect.stringContaining(today) });
+  if (!result || typeof result !== "object" || !("csv" in result)) {
+    throw new Error("Expected a private CSV download response");
+  }
+  expect(result.csv).toContain("Archived product");
+  expect(result.csv).not.toContain("product-sales-export-private-order");
+  await expect(
+    downloadOperation.run(
+      { jobId },
+      {
+        ...staffContext(),
+        session: { ...staffContext().session, user: { id: "staff-2" } },
+      },
+    ),
+  ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+  await processDueProductSalesReportCsvExports("tancommerce", config, Date.now() + 2);
+  expect(sent).toHaveLength(1);
+
+  const afterSevenDays = Date.now() + 8 * 24 * 60 * 60_000;
+  await processDueProductSalesReportCsvExports("tancommerce", config, afterSevenDays);
+  const expired = await (
+    await getStorage()
+  ).getDocument(productSalesReportCsvExportJobCollection.name, jobId);
+  expect(expired?.doc).toMatchObject({ status: "expired", csv: "" });
+  await expect(downloadOperation.run({ jobId }, staffContext())).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
+});
+
+it("fails a queued export closed when the host revokes staff access before processing", async () => {
+  setMailAdapter({ send: async () => ({}) });
+  let staffAccess = true;
+  const resolveStaffSession = async (userId: string) =>
+    staffAccess && userId === "staff-1" ? staffContext().session : null;
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["product-sales-export-revoked-order"],
+    nextCursor: null,
+  }));
+  const config = {
+    authorize: async () => true,
+    listAuthorizedOrders,
+    backgroundExport: {
+      resolveStaffSession,
+      listAuthorizedOrders,
+      authorize: async () => true,
+      urlForJob: (jobId: string) =>
+        `https://store.example.test/admin/product-sales-report?exportJob=${jobId}`,
+    },
+  };
+  const operations = orderAdministrationOps(config, "tancommerce");
+  const requestOperation = operations.find(
+    ({ name }) => name === "tancommerceRequestProductSalesReportCsvExport",
+  );
+  if (
+    !requestOperation ||
+    requestOperation.name !== "tancommerceRequestProductSalesReportCsvExport"
+  ) {
+    throw new Error("Background product sales CSV request operation was not registered");
+  }
+  const request = await requestOperation.run(
+    {
+      startDate: "2026-12-20",
+      endDate: "2026-12-20",
+      requestId: "e4c46f9a-94f7-4821-8c81-bcdad4c2d7f2",
+    },
+    staffContext(),
+  );
+  if (!request || typeof request !== "object" || !("jobId" in request)) {
+    throw new Error("Expected a queued product sales report export job");
+  }
+  staffAccess = false;
+
+  const processed = await processDueProductSalesReportCsvExports(
+    "tancommerce",
+    config,
+    Date.now() + 1,
+  );
+  const job = await (
+    await getStorage()
+  ).getDocument(productSalesReportCsvExportJobCollection.name, String(request.jobId));
+  expect(processed).toMatchObject({ ready: 0, failed: 1, emailed: 0 });
+  expect(job?.doc).toMatchObject({
+    status: "failed",
+    failureCode: "authorization_revoked",
+    csv: "",
+  });
+  expect(listAuthorizedOrders).not.toHaveBeenCalled();
+});
+
+it("does not retry email delivery after a ready CSV has expired", async () => {
+  let deliveryAttempts = 0;
+  setMailAdapter({
+    send: async () => {
+      deliveryAttempts += 1;
+      throw new Error("Mail service unavailable");
+    },
+  });
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  await order("product-sales-expired-mail-order", {
+    placedAt,
+    items: [{ variantId: "mug-blue", quantity: 1, unitAmount: 2300 }],
+    pricingSnapshot: { currency: "USD", adjustments: { discount: 0 } },
+    refundLedger: { orderId: "product-sales-expired-mail-order", entries: [] },
+  });
+  const config = {
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: ["product-sales-expired-mail-order"],
+      nextCursor: null,
+    }),
+    backgroundExport: {
+      resolveStaffSession: async (userId: string) =>
+        userId === "staff-1" ? staffContext().session : null,
+      listAuthorizedOrders: async () => ({
+        orderIds: ["product-sales-expired-mail-order"],
+        nextCursor: null,
+      }),
+      authorize: async () => true,
+      urlForJob: (jobId: string) =>
+        `https://store.example.test/admin/product-sales-report?exportJob=${jobId}`,
+    },
+  };
+  const requestOperation = orderAdministrationOps(config, "tancommerce").find(
+    ({ name }) => name === "tancommerceRequestProductSalesReportCsvExport",
+  );
+  if (
+    !requestOperation ||
+    requestOperation.name !== "tancommerceRequestProductSalesReportCsvExport"
+  ) {
+    throw new Error("Background product sales CSV request operation was not registered");
+  }
+  const request = await requestOperation.run(
+    {
+      startDate: today,
+      endDate: today,
+      requestId: "5b50a24b-c358-47f9-8aab-4df45e23b787",
+    },
+    staffContext(),
+  );
+  if (!request || typeof request !== "object" || !("jobId" in request)) {
+    throw new Error("Expected a queued product sales report export job");
+  }
+
+  await processDueProductSalesReportCsvExports("tancommerce", config, Date.now() + 1);
+  expect(deliveryAttempts).toBe(1);
+  await processDueProductSalesReportCsvExports(
+    "tancommerce",
+    config,
+    Date.now() + 8 * 24 * 60 * 60_000,
+  );
+  expect(deliveryAttempts).toBe(1);
+  const expired = await (
+    await getStorage()
+  ).getDocument(productSalesReportCsvExportJobCollection.name, String(request.jobId));
+  expect(expired?.doc).toMatchObject({ status: "expired", csv: "" });
 });
 
 it("denies product sales CSV export before host discovery when staff access is absent", async () => {

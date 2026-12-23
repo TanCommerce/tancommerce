@@ -61,9 +61,10 @@ it does not invent a product SKU or combine a variable product's variant SKUs.
 
 ## Known limitations and parity exclusions
 
-- The existing synchronous 5,000-row cap is not equivalent to WooCommerce's background export and
-  emailed download for reports spanning multiple pages. Stores above the cap must narrow filters;
-  no background job, email, expiry, or download-recovery behavior is claimed.
+- This earlier synchronous CSV slice has a 5,000-row cap. Background delivery for product sales is
+  specified separately in [M13 product sales background export evidence](./m13-product-sales-background-export.md).
+  That work is locally implemented but still needs hosted CI and merge evidence; it also requires
+  host session resolution, a scheduler and mail adapter. The row cap remains unsupported.
 - Product rows cannot include a singular product SKU while the catalog contract stores SKU values on
   variants. Product/variant SKU parity remains open.
 - This export preserves the existing CSV's sales fields. It does not claim parity for every visible

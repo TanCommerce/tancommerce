@@ -1,70 +1,138 @@
-import { hasPermission } from "@tanstack/cms-core";
+import { adminPath, hasPermission } from "@tanstack/cms-core";
 import type { CmsSession } from "@tanstack/cms-core";
 import { getStorage } from "@tanstack/cms-core/server";
 import type { WhereClause } from "@tanstack/cms-core/storage";
 import type { TanCommerceOptions } from "tancommerce";
 
 type StarterOrderAdministration = NonNullable<TanCommerceOptions["orderAdministration"]>;
+type StarterOrderListInput = Omit<
+  Parameters<StarterOrderAdministration["listAuthorizedOrders"]>[0],
+  "request"
+>;
+type StarterOrderAuthorizeInput = Omit<
+  Parameters<StarterOrderAdministration["authorize"]>[0],
+  "request"
+>;
 
 function canReadOrders(session: CmsSession) {
   return Boolean(
     session.isAuthenticated &&
     session.user &&
     session.role &&
+    !session.agent &&
+    !session.scope?.apiKeyId &&
+    (!session.scope?.collections || session.scope.collections.includes("order")) &&
     hasPermission(session, "content.read"),
   );
 }
 
+async function listAuthorizedStarterOrders({
+  session,
+  cursor,
+  limit,
+  status,
+  search,
+  placedAtFrom,
+  placedAtBefore,
+}: StarterOrderListInput) {
+  if (!canReadOrders(session)) {
+    return { orderIds: [], nextCursor: null };
+  }
+  const storage = await getStorage();
+  const where: Array<WhereClause> = [];
+  if (cursor) {
+    where.push({ field: "id", op: "gt", value: cursor, scalar: true });
+  }
+  if (status) {
+    where.push({ field: "status", op: "eq", value: status, scalar: true });
+  }
+  if (placedAtFrom) {
+    where.push({ field: "placedAt", op: "gte", value: placedAtFrom, scalar: true });
+  }
+  if (placedAtBefore) {
+    where.push({ field: "placedAt", op: "lt", value: placedAtBefore, scalar: true });
+  }
+  const terms = search?.trim().split(/\s+/).filter(Boolean);
+  const page = await storage.queryDocuments({
+    collections: ["order"],
+    where,
+    sort: { field: "id", dir: "asc" },
+    limit: limit + 1,
+    ...(terms?.length ? { textQuery: { fields: ["orderNumber"], terms } } : null),
+  });
+  const rows = page.items.slice(0, limit);
+  return {
+    orderIds: rows.map(({ id }) => id),
+    nextCursor: page.items.length > limit ? (rows.at(-1)?.id ?? null) : null,
+  };
+}
+
+async function authorizeStarterOrder(input: StarterOrderAuthorizeInput) {
+  if (!canReadOrders(input.session)) {
+    return false;
+  }
+  const order = await input.transaction.getDocument("order", input.orderId);
+  return Boolean(order && !order.deletedAt && order.doc.published !== true);
+}
+
 /** Single-store reference authorization. Multi-tenant hosts must supply tenant-scoped callbacks. */
 export const starterOrderAdministration = {
-  async listAuthorizedOrders({
-    session,
-    cursor,
-    limit,
-    status,
-    search,
-    placedAtFrom,
-    placedAtBefore,
-  }) {
-    if (!canReadOrders(session)) {
-      return { orderIds: [], nextCursor: null };
-    }
-    const storage = await getStorage();
-    const where: Array<WhereClause> = [];
-    if (cursor) {
-      where.push({ field: "id", op: "gt", value: cursor, scalar: true });
-    }
-    if (status) {
-      where.push({ field: "status", op: "eq", value: status, scalar: true });
-    }
-    if (placedAtFrom) {
-      where.push({ field: "placedAt", op: "gte", value: placedAtFrom, scalar: true });
-    }
-    if (placedAtBefore) {
-      where.push({ field: "placedAt", op: "lt", value: placedAtBefore, scalar: true });
-    }
-    const terms = search?.trim().split(/\s+/).filter(Boolean);
-    const page = await storage.queryDocuments({
-      collections: ["order"],
-      where,
-      sort: { field: "id", dir: "asc" },
-      limit: limit + 1,
-      ...(terms?.length ? { textQuery: { fields: ["orderNumber"], terms } } : null),
-    });
-    const rows = page.items.slice(0, limit);
-    return {
-      orderIds: rows.map(({ id }) => id),
-      nextCursor: page.items.length > limit ? (rows.at(-1)?.id ?? null) : null,
-    };
+  async listAuthorizedOrders(input) {
+    return listAuthorizedStarterOrders(input);
   },
-  async authorize({ session, transaction, orderId }) {
-    if (!canReadOrders(session)) {
-      return false;
-    }
-    const order = await transaction.getDocument("order", orderId);
-    return Boolean(order && !order.deletedAt && order.doc.published !== true);
+  async authorize(input) {
+    return authorizeStarterOrder(input);
   },
 } satisfies StarterOrderAdministration;
+
+const starterReportOrigin = () =>
+  process.env.TANCOMMERCE_APP_ORIGIN ??
+  ((import.meta.env?.DEV ?? false) ? "http://localhost:3000" : undefined);
+
+/**
+ * Single-store reference callbacks for staff-owned background product CSVs.
+ * The host must provide a fresh staff identity resolver; CMS exposes request
+ * session resolution, which cannot safely impersonate a queued requester.
+ */
+export function starterOrderAdministrationWithBackgroundExport(
+  resolveStaffSession: NonNullable<
+    StarterOrderAdministration["backgroundExport"]
+  >["resolveStaffSession"],
+) {
+  return {
+    ...starterOrderAdministration,
+    backgroundExport: {
+      resolveStaffSession,
+      async listAuthorizedOrders({ session, cursor, limit, placedAtFrom, placedAtBefore }) {
+        return listAuthorizedStarterOrders({
+          session,
+          cursor,
+          limit,
+          placedAtFrom,
+          placedAtBefore,
+        });
+      },
+      async authorize({ session, transaction, orderId }) {
+        return authorizeStarterOrder({
+          session,
+          transaction,
+          orderId,
+        });
+      },
+      urlForJob(jobId) {
+        const origin = starterReportOrigin();
+        if (!origin) {
+          throw new Error(
+            "Set TANCOMMERCE_APP_ORIGIN to enable background product report exports.",
+          );
+        }
+        const url = new URL(adminPath("/product-sales-report"), origin);
+        url.searchParams.set("exportJob", jobId);
+        return url.toString();
+      },
+    },
+  } satisfies StarterOrderAdministration;
+}
 
 export const starterPaymentExceptions = {
   async listAuthorizedOrders({ session, request, cursor, limit }) {

@@ -697,6 +697,28 @@ export type OrderAdministrationConfig = {
     transaction: StorageOps;
     orderId: string;
   }) => boolean | Promise<boolean>;
+  /**
+   * Optional scheduler-safe product-report export boundary. Hosts re-resolve
+   * the requester's current staff session by stable user ID and repeat tenant
+   * filtering and per-order authorization without relying on an HTTP request.
+   */
+  backgroundExport?: {
+    resolveStaffSession: (userId: string) => Promise<CmsSession | null>;
+    listAuthorizedOrders: (input: {
+      session: CmsSession;
+      cursor?: string;
+      limit: number;
+      placedAtFrom: string;
+      placedAtBefore: string;
+    }) => Promise<{ orderIds: Array<string>; nextCursor: string | null }>;
+    authorize: (input: {
+      session: CmsSession;
+      transaction: StorageOps;
+      orderId: string;
+    }) => boolean | Promise<boolean>;
+    /** Absolute HTTPS URL to the host's CMS-authenticated export screen. */
+    urlForJob: (jobId: string) => string;
+  };
 };
 
 /** Host grants store-scoped permission to record a refund already completed externally. */
