@@ -15,6 +15,7 @@ import { minMaxQuantity, minMaxQuantityCms } from "../../min-max-quantity/src/in
 import { minMaxQuantityDefinition } from "../../min-max-quantity/src/definition.ts";
 
 let dataDir: string | undefined;
+// Quantity-rule tests exercise transactions and locks. Outbox delivery has separate coverage.
 function uninitialized(): void {
   throw new Error("Deferred promise is not initialized.");
 }
@@ -57,6 +58,7 @@ it("enforces merchant rules through CMS cart and checkout operations", async () 
     defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
     {
       blockTypes: [],
+      events: { dispatch: "manual" },
       plugins: [
         tancommerce({
           definition,
@@ -157,6 +159,7 @@ it("enforces category totals from server-resolved product assignments", async ()
     defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
     {
       blockTypes: [],
+      events: { dispatch: "manual" },
       plugins: [
         tancommerce({
           definition,
@@ -262,6 +265,7 @@ it("enforces a combined product rule across selected variants at the CMS checkou
     defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
     {
       blockTypes: [],
+      events: { dispatch: "manual" },
       plugins: [
         tancommerce({
           definition,
@@ -419,6 +423,7 @@ it("fails closed when a combined variation rule targets a non-variable product",
     defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
     {
       blockTypes: [],
+      events: { dispatch: "manual" },
       plugins: [minMaxQuantityCms()],
       storage: createPgliteStorage,
       dataDir,
@@ -487,6 +492,7 @@ it("enforces order quantity limits and private product exclusions through checko
     defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
     {
       blockTypes: [],
+      events: { dispatch: "manual" },
       plugins: [
         tancommerce({
           definition,
@@ -590,6 +596,7 @@ it("enforces order merchandise-value limits with server prices, currency, and pr
     defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
     {
       blockTypes: [],
+      events: { dispatch: "manual" },
       plugins: [
         tancommerce({
           definition,
@@ -771,6 +778,7 @@ it("fails closed for invalid order limits and variant product exclusions", async
     defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
     {
       blockTypes: [],
+      events: { dispatch: "manual" },
       plugins: [minMaxQuantityCms()],
       storage: createPgliteStorage,
       dataDir,
@@ -844,6 +852,7 @@ it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL).each(["update", "delete"] 
       defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
       {
         blockTypes: [],
+        events: { dispatch: "manual" },
         plugins: [
           tancommerce({
             definition,
@@ -935,6 +944,7 @@ it
       defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
       {
         blockTypes: [],
+        events: { dispatch: "manual" },
         plugins: [
           tancommerce({
             definition,
@@ -1035,6 +1045,7 @@ it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL)(
       defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
       {
         blockTypes: [],
+        events: { dispatch: "manual" },
         plugins: [
           tancommerce({
             definition,
@@ -1099,6 +1110,7 @@ it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL)(
       defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
       {
         blockTypes: [],
+        events: { dispatch: "manual" },
         plugins: [
           tancommerce({
             definition,
@@ -1196,6 +1208,7 @@ it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL)(
       defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
       {
         blockTypes: [],
+        events: { dispatch: "manual" },
         plugins: [
           tancommerce({
             definition,
