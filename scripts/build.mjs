@@ -15,6 +15,13 @@ run("run", "--cache", "--filter", "./packages/*", "--filter", "!tancommerce", "b
 if (process.argv[2] === "--ready") {
   run("check");
   run("run", "test:hygiene");
+  execFileSync(
+    process.execPath,
+    ["--test", "scripts/woocommerce-parity/migration-preview.test.mjs"],
+    {
+      stdio: "inherit",
+    },
+  );
   // Keep package test tasks sequential: several core PGlite suites contend for
   // the same CPU and connection budget when Vite+ runs all workspace tests at once.
   if (process.env.TANCOMMERCE_SKIP_CORE_TESTS === "1") {
