@@ -1,3 +1,4 @@
+import { parseCatalogSearch } from "../src/catalog-taxonomy-state.ts";
 import { expect, it, vi } from "vite-plus/test";
 import { catalogSearchSchema, readCatalogView, stockLabel } from "../src/catalog-view.ts";
 
@@ -419,4 +420,63 @@ it("does not silently ignore requested filters with an older core", async () => 
     filtersAvailable: false,
   });
   expect(browseCatalog).not.toHaveBeenCalled();
+});
+
+it("accepts repeated taxonomy selections and forwards them to the current core", async () => {
+  expect(catalogSearchSchema.parse({ categoryIds: [123, "cups"], tagIds: "gift" })).toMatchObject({
+    categoryIds: ["123", "cups"],
+    tagIds: ["gift"],
+  });
+  expect(catalogSearchSchema.safeParse({ categoryIds: [""] }).success).toBe(false);
+  const browseCatalog = vi.fn(async () => ({
+    items: [mug],
+    total: 1,
+    page: 1,
+    pageSize: 12,
+    pageCount: 1,
+  }));
+  const selection = { categoryIds: ["cups", "plates"], tagIds: ["gift", "sale"] };
+  const view = await readCatalogView(
+    { readCatalog: async () => [mug], browseCatalog, catalogTaxonomyVersion: 1 },
+    { q: "", category: "", ...selection },
+  );
+  expect(view.multiSelectAvailable).toBe(true);
+  expect(browseCatalog).toHaveBeenCalledWith({
+    page: 1,
+    pageSize: 12,
+    order: "menu-order",
+    search: "",
+    ...selection,
+  });
+});
+
+it("rejects multi-selection requests for older cores without broadening the result", async () => {
+  const browseCatalog = vi.fn(async () => ({
+    items: [mug],
+    total: 1,
+    page: 1,
+    pageSize: 12,
+    pageCount: 1,
+  }));
+  const view = await readCatalogView(
+    { readCatalog: async () => [mug], browseCatalog },
+    { q: "", category: "", categoryIds: ["cups", "plates"] },
+  );
+  expect(view).toMatchObject({
+    products: [],
+    pagination: null,
+    unavailable: true,
+    multiSelectAvailable: false,
+  });
+  expect(browseCatalog).not.toHaveBeenCalled();
+});
+
+it("preserves taxonomy IDs that resemble JSON values in URLs", () => {
+  const parsed = parseCatalogSearch(
+    "?categoryIds=12345678901234567890&categoryIds=true&tagIds=null",
+  );
+  expect(catalogSearchSchema.parse(parsed)).toMatchObject({
+    categoryIds: ["12345678901234567890", "true"],
+    tagIds: ["null"],
+  });
 });

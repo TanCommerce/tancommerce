@@ -64,6 +64,8 @@ export const Route = createFileRoute("/")({
     maxPrice: search.maxPrice,
     availability: search.availability,
     rating: search.rating,
+    categoryIds: search.categoryIds,
+    tagIds: search.tagIds,
     category: search.category,
     tag: search.tag,
     page: search.page,
@@ -82,6 +84,7 @@ function Catalog() {
     tags,
     tagsAvailable,
     filtersAvailable,
+    multiSelectAvailable,
     pagination,
     unavailable,
     priceDisplaySuffix,
@@ -91,6 +94,8 @@ function Catalog() {
     q,
     category,
     tag,
+    categoryIds,
+    tagIds,
     page: requestedPage,
     order: requestedOrder,
     currency,
@@ -110,7 +115,17 @@ function Catalog() {
   } else if (pagination && pagination.total > 0 && page > pagination.pageCount) {
     emptyTitle = "No products on this page.";
     emptyDescription = "Return to the first page to see products.";
-  } else if (q.trim() || category || tag || minPrice || maxPrice || availability || rating) {
+  } else if (
+    q.trim() ||
+    category ||
+    tag ||
+    categoryIds?.length ||
+    tagIds?.length ||
+    minPrice ||
+    maxPrice ||
+    availability ||
+    rating
+  ) {
     emptyTitle = "No products found.";
     emptyDescription = "Try another search, category or tag to see more products.";
   }
@@ -167,6 +182,9 @@ function Catalog() {
             orderingAvailable={pagination !== null}
             filters={filters}
             filtersAvailable={filtersAvailable}
+            multiSelectAvailable={multiSelectAvailable}
+            categoryIds={categoryIds}
+            tagIds={tagIds}
           />
           <TaxDisplayNotice message={taxDisplayMessage} />
           {products.length === 0 ? (
@@ -265,6 +283,8 @@ function Catalog() {
               tag={tag}
               order={order}
               filters={filters}
+              categoryIds={categoryIds}
+              tagIds={tagIds}
             />
           )}
         </section>

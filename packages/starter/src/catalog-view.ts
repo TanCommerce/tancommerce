@@ -3,9 +3,17 @@ import { z } from "zod";
 import { searchProducts } from "./catalog-search.tsx";
 import { catalogFilterCurrencies, catalogPriceMinorUnits } from "./catalog-filter-state.ts";
 import type { CatalogFilterSearch } from "./catalog-filter-state.ts";
+import type { CatalogTaxonomySelection } from "./catalog-taxonomy-state.ts";
+
+const taxonomyId = z.union([z.string().min(1), z.number().int().transform(String)]);
+const taxonomySelection = z
+  .union([taxonomyId, z.array(taxonomyId)])
+  .transform((value) => (typeof value === "string" ? [value] : value));
 
 export const catalogSearchSchema = z
   .object({
+    categoryIds: taxonomySelection.optional(),
+    tagIds: taxonomySelection.optional(),
     currency: z.union([z.enum(catalogFilterCurrencies), z.literal("")]).optional(),
     minPrice: z.string().optional(),
     maxPrice: z.string().optional(),
@@ -77,6 +85,7 @@ type CatalogPage = {
 };
 type CatalogApi = {
   catalogFilterVersion?: number;
+  catalogTaxonomyVersion?: number;
   readCatalog: (options?: {
     categoryId?: string;
     tagId?: string;
@@ -90,6 +99,8 @@ type CatalogApi = {
     search?: string;
     categoryId?: string;
     tagId?: string;
+    categoryIds?: ReadonlyArray<string>;
+    tagIds?: ReadonlyArray<string>;
     filters?: {
       price?: { currency: string; minAmount?: number; maxAmount?: number };
       availability?: "purchasable" | "unavailable";
@@ -124,6 +135,8 @@ export async function readCatalogView(
     tag = "",
     page,
     order,
+    categoryIds,
+    tagIds,
     ...filterSearch
   }: {
     q: string;
@@ -131,9 +144,12 @@ export async function readCatalogView(
     tag?: string;
     page?: number;
     order?: CatalogOrder;
-  } & CatalogFilterSearch,
+  } & CatalogFilterSearch &
+    CatalogTaxonomySelection,
   pageSize = 12,
 ) {
+  const multiSelectAvailable = api.catalogTaxonomyVersion === 1 && Boolean(api.browseCatalog);
+  const hasMultiSelection = Boolean(categoryIds?.length || tagIds?.length);
   const filtersAvailable = api.catalogFilterVersion === 1 && Boolean(api.browseCatalog);
   const { currency, minPrice, maxPrice, availability, rating } = filterSearch;
   const minAmount = minPrice ? catalogPriceMinorUnits(minPrice) : undefined;
@@ -151,13 +167,21 @@ export async function readCatalogView(
     api.readCatalogCategories?.() ?? Promise.resolve([]),
     api.readCatalogTags?.() ?? Promise.resolve([]),
   ]);
-  if ((hasFilters && !filtersAvailable) || (tag && !tagsAvailable)) {
+  if (
+    (hasFilters && !filtersAvailable) ||
+    (hasMultiSelection && !multiSelectAvailable) ||
+    (tag && !tagsAvailable)
+  ) {
     return {
-      catalog: hasFilters && !filtersAvailable ? await api.readCatalog() : [],
+      catalog:
+        (hasFilters && !filtersAvailable) || (hasMultiSelection && !multiSelectAvailable)
+          ? await api.readCatalog()
+          : [],
       categories,
       tags,
       tagsAvailable,
       filtersAvailable,
+      multiSelectAvailable,
       products: [],
       pagination: null,
       unavailable: true,
@@ -172,6 +196,8 @@ export async function readCatalogView(
         search: q,
         ...(category ? { categoryId: category } : null),
         ...(tag ? { tagId: tag } : null),
+        ...(categoryIds?.length ? { categoryIds } : null),
+        ...(tagIds?.length ? { tagIds } : null),
         ...(hasFilters ? { filters } : null),
       });
       return {
@@ -180,6 +206,7 @@ export async function readCatalogView(
         tags,
         tagsAvailable,
         filtersAvailable,
+        multiSelectAvailable,
         products,
         pagination,
         unavailable: false,
@@ -193,6 +220,8 @@ export async function readCatalogView(
           search: q,
           ...(category ? { categoryId: category } : null),
           ...(tag ? { tagId: tag } : null),
+          ...(categoryIds?.length ? { categoryIds } : null),
+          ...(tagIds?.length ? { tagIds } : null),
           ...(hasFilters ? { filters } : null),
         });
         return {
@@ -201,6 +230,7 @@ export async function readCatalogView(
           tags,
           tagsAvailable,
           filtersAvailable,
+          multiSelectAvailable,
           products,
           pagination,
           unavailable: false,
@@ -218,6 +248,7 @@ export async function readCatalogView(
         tags,
         tagsAvailable,
         filtersAvailable,
+        multiSelectAvailable,
         products: [],
         pagination: null,
         unavailable: true,
@@ -232,6 +263,7 @@ export async function readCatalogView(
       tags,
       tagsAvailable,
       filtersAvailable,
+      multiSelectAvailable,
       products: [],
       pagination: null,
       unavailable: true,
@@ -255,6 +287,8 @@ export async function readCatalogView(
     categories,
     tags,
     tagsAvailable,
+    filtersAvailable,
+    multiSelectAvailable,
     products: searchProducts(matching, q),
     pagination: null,
     unavailable: false,

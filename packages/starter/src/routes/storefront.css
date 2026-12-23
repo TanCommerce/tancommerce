@@ -164,6 +164,28 @@
   padding: 0.5rem 0.9rem;
   cursor: pointer;
 }
+.shop-taxonomy-filter {
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  padding: 0.5rem 0.75rem;
+}
+.shop-taxonomy-filter summary {
+  cursor: pointer;
+}
+.shop-taxonomy-filter fieldset {
+  border: 0;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+.shop-taxonomy-filter label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.shop-taxonomy-filter input[type="checkbox"] {
+  min-width: auto;
+  padding: 0;
+}
 .shop-search :focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;

@@ -213,6 +213,8 @@ export async function readCatalogTags(): Promise<Array<CatalogTag>> {
     });
 }
 
+export const catalogTaxonomyVersion = 1;
+
 export interface CatalogTaxonomyOptions {
   search?: string;
   categoryId?: string;
@@ -1124,12 +1126,21 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
     throw new TypeError("Unsupported catalog ordering");
   }
   const selection = await readCatalogSelection(
-    { search, categoryId, categoryIds, tagId, tagIds, includeRatings: order === "rating" || options.filters?.minRating !== undefined },
+    {
+      search,
+      categoryId,
+      categoryIds,
+      tagId,
+      tagIds,
+      includeRatings: order === "rating" || options.filters?.minRating !== undefined,
+    },
     undefined,
     order === "menu-order",
   );
   const { menuOrderByProductId } = selection;
-  const items = selection.catalog.filter((product) => matchesCatalogFilters(product, options.filters));
+  const items = selection.catalog.filter((product) =>
+    matchesCatalogFilters(product, options.filters),
+  );
   const priceByProductId = new Map<string, Money | undefined>();
   if (order === "price-asc" || order === "price-desc") {
     const currencies = new Set<string>();

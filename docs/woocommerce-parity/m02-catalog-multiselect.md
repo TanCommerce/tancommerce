@@ -20,7 +20,9 @@ add no filter. Results are filtered before ordering and pagination.
 
 TanCommerce owns the query contract and visibility enforcement. TanStack CMS
 supplies published taxonomy reads and protected relation access. The host owns
-placement, URL state and interactive controls for each collection.
+placement and URL state for each collection. The starter provides keyboard-accessible
+checkbox groups and preserves selections across search and pagination. It falls
+back to single selection when the installed core lacks the multi-selection contract.
 
 ## Acceptance
 
@@ -34,7 +36,8 @@ placement, URL state and interactive controls for each collection.
 | Include a draft product                   | The product is excluded.                                       |
 
 The CMS-backed scenarios are in `packages/core/tests/catalog-browse.test.ts`.
-Existing category and tag tests cover single selections and visibility.
+Existing category and tag tests cover single selections and visibility. Starter
+tests cover form values, page links, URL parsing and older-core behavior.
 
 ## Evidence and gaps
 
