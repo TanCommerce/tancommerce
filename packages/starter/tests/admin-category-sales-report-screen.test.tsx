@@ -10,6 +10,7 @@ import {
   RouterContextProvider,
 } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { z } from "zod";
 import { CategorySalesReportChart } from "../src/category-sales-report-chart-view.tsx";
 import "./checkout-host-fixture.ts";
 
@@ -525,6 +526,177 @@ it("exports the active category filters and explains the CSV row cap", async () 
     cache: "no-store",
     credentials: "same-origin",
   });
+});
+
+it("queues a multi-page category CSV with its current filters and exposes the private job status", async () => {
+  const { Route } = await import("../src/routes/admin.category-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({
+    startDate: "2026-12-20",
+    endDate: "2026-12-21",
+    q: "Glaze",
+    categoryId: "category-ceramics",
+    pageSize: "10",
+    sortBy: "netSales",
+  });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: false,
+    periodComparison: null,
+    categoryPicker: null,
+    categoryPickerUnavailable: false,
+    report: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-21",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      ordersIncluded: 11,
+      ordersMissingSalesSnapshot: 0,
+      ordersMissingRefundAllocation: 0,
+      complete: true,
+      totalsByCurrency: [{ currency: "USD", itemsSold: 11, netSales: 27_500, orders: 11 }],
+      items: [],
+      totalItems: 11,
+      comparisonItems: [],
+      nextCursor: "10",
+    },
+  });
+  const jobId = "5ef13c11-e986-45ac-8f55-bce356b2e258";
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ result: { status: "queued", jobId } }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }),
+  );
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Category sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Download category sales CSV" }));
+  expect(
+    await screen.findByText(/This report spans multiple pages\. The export is queued/),
+  ).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Category sales CSV export" })).toBeTruthy();
+  const requestUrl = new URL(String(fetchMock.mock.calls[0]?.[0]));
+  expect(requestUrl.pathname).toBe(
+    "/api/cms/v1/ops/tancommerceRequestCategorySalesReportCsvExport",
+  );
+  const requestBody = z
+    .record(z.string(), z.unknown())
+    .parse(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body ?? "{}")));
+  expect(requestBody).toMatchObject({
+    startDate: "2026-12-20",
+    endDate: "2026-12-21",
+    search: "Glaze",
+    categoryId: "category-ceramics",
+    sortBy: "netSales",
+    direction: "desc",
+  });
+  expect(requestBody["requestId"]).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+  );
+  expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+    method: "POST",
+    cache: "no-store",
+    credentials: "same-origin",
+  });
+  expect(window.location.search).toContain(`exportJob=${jobId}`);
+});
+
+it("downloads a ready category CSV through the authenticated job operation", async () => {
+  const { Route } = await import("../src/routes/admin.category-sales-report.tsx");
+  const session = normalizeSession({
+    id: "staff-1",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read"],
+  });
+  const jobId = "892451f7-2a54-4e04-8e79-77ec2fdb5164";
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({ exportJob: jobId });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    reportUnavailable: true,
+    report: null,
+    periodComparison: null,
+    categoryPicker: null,
+    categoryPickerUnavailable: false,
+    exportJobStatus: {
+      status: "ready",
+      mailStatus: "sent",
+      fileName: "categories.csv",
+      rowCount: 2,
+      complete: false,
+    },
+    exportJobUnavailable: false,
+  });
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        result: { status: "ready", fileName: "categories.csv", csv: "category\r\nMugs\r\n" },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    ),
+  );
+  const createObjectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:category-sales");
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+  const anchorClick = vi
+    .spyOn(HTMLAnchorElement.prototype, "click")
+    .mockImplementation(() => undefined);
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Category sales report route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(CmsAuthProvider, {
+        initialSession: session,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    }),
+  );
+
+  expect(
+    screen.getByText("The CSV is ready to download. The report is marked incomplete."),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Download ready CSV" }));
+  expect(
+    await screen.findByText(
+      "Downloaded the queued category sales CSV. The report is marked incomplete.",
+    ),
+  ).toBeTruthy();
+  const requestUrl = new URL(String(fetchMock.mock.calls[0]?.[0]));
+  expect(requestUrl.pathname).toBe(
+    "/api/cms/v1/ops/tancommerceDownloadCategorySalesReportCsvExport",
+  );
+  expect(JSON.parse(requestUrl.searchParams.get("input") ?? "{}")).toEqual({ jobId });
+  expect(createObjectUrl).toHaveBeenCalled();
+  expect(anchorClick).toHaveBeenCalled();
 });
 
 it("shows configurable category report pages and preserves filters in previous-page links", async () => {

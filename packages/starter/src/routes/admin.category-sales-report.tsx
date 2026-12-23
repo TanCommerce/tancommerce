@@ -11,6 +11,7 @@ import { loadCategorySalesReport } from "../category-sales-report-loader.ts";
 import type { CategorySalesReport } from "../category-sales-report-loader.ts";
 import { buildCategorySalesSummaryMetrics } from "../sales-report-summary-metrics.ts";
 import { CategorySalesReportChart } from "../category-sales-report-chart-view.tsx";
+import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { privateHeaders } from "../checkout-client.ts";
 import type { CategorySalesPeriodComparison } from "../sales-report-date-comparison.ts";
 import { buildCategorySalesPeriodRows } from "../category-sales-report-period-comparison.ts";
@@ -86,6 +87,7 @@ const searchSchema = z
       .optional(),
     sortBy: z.enum(reportSortFields).optional(),
     direction: z.enum(["asc", "desc"]).optional(),
+    exportJob: z.uuid().optional(),
   })
   .superRefine(({ compareIds }, context) => {
     if (compareIds && parseCategoryComparisonIds(compareIds).length === 0) {
@@ -115,6 +117,25 @@ const categorySalesCsvExportSchema = z.discriminatedUnion("status", [
     rowLimit: z.int().positive(),
   }),
 ]);
+const categorySalesCsvExportJobStatusSchema = z.object({
+  status: z.enum(["queued", "processing", "ready", "failed", "expired"]),
+  fileName: z.string().min(1).optional(),
+  rowCount: z.int().nonnegative().optional(),
+  complete: z.boolean().optional(),
+  expiresAt: z.int().positive().optional(),
+  mailStatus: z.enum(["pending", "sending", "sent", "failed"]),
+  failureCode: z.enum(["row_limit", "authorization_revoked", "processing", "email"]).optional(),
+});
+const categorySalesCsvExportJobRequestSchema = z.object({
+  status: z.enum(["queued", "processing", "ready", "failed", "expired"]),
+  jobId: z.uuid(),
+});
+const categorySalesCsvExportJobDownloadSchema = z.object({
+  status: z.literal("ready"),
+  fileName: z.string().min(1),
+  csv: z.string(),
+});
+type CategorySalesCsvExportJobStatus = z.infer<typeof categorySalesCsvExportJobStatusSchema>;
 
 function downloadCsv(fileName: string, csv: string) {
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -167,14 +188,39 @@ function formatCategorySalesMetricChange(ratio: number) {
 const load = createServerFn({ method: "GET" })
   .validator(searchSchema)
   .handler(async ({ data }) => {
-    const { compareIds, pageSize, ...reportInput } = data;
+    const { compareIds, pageSize, exportJob, ...reportInput } = data;
     const limit = Number(pageSize ?? "25");
-    return loadCategorySalesReport(getRequest(), {
+    const request = getRequest();
+    const reportPromise = loadCategorySalesReport(request, {
       ...reportInput,
       limit,
       selectedCategoryIds: parseCategoryComparisonIds(compareIds),
       sortBy: reportInput.sortBy ?? "itemsSold",
     });
+    const exportJobPromise = exportJob
+      ? (async () => {
+          try {
+            const response = await cmsCheckoutRequest(
+              request,
+              "tancommerceGetCategorySalesReportCsvExportJob",
+              { jobId: exportJob },
+            );
+            const body: unknown = response.ok ? await response.json().catch(() => null) : null;
+            const parsed = z
+              .object({ result: categorySalesCsvExportJobStatusSchema })
+              .safeParse(body);
+            return parsed.success ? parsed.data.result : null;
+          } catch {
+            return null;
+          }
+        })()
+      : Promise.resolve(null);
+    const [report, exportJobStatus] = await Promise.all([reportPromise, exportJobPromise]);
+    return {
+      ...report,
+      exportJobStatus,
+      exportJobUnavailable: Boolean(exportJob && !exportJobStatus),
+    };
   });
 
 function buildReportHref(input: {
@@ -234,6 +280,13 @@ function CategorySalesReportScreen() {
   const { session } = Route.useRouteContext();
   const [csvExportBusy, setCsvExportBusy] = useState(false);
   const [csvExportMessage, setCsvExportMessage] = useState("");
+  const [csvExportRequestId, setCsvExportRequestId] = useState<string | null>(null);
+  const [csvExportJobId, setCsvExportJobId] = useState<string | null>(search.exportJob ?? null);
+  const [csvExportJobStatus, setCsvExportJobStatus] =
+    useState<CategorySalesCsvExportJobStatus | null>(result.exportJobStatus ?? null);
+  const [csvExportJobUnavailable, setCsvExportJobUnavailable] = useState(
+    result.exportJobUnavailable ?? false,
+  );
   const canRead =
     (session.isAdmin || session.role === "editor") &&
     !session.agent &&
@@ -288,21 +341,47 @@ function CategorySalesReportScreen() {
     setCsvExportBusy(true);
     setCsvExportMessage("Preparing category sales CSV.");
     try {
+      const exportInput = {
+        startDate: report.startDate,
+        endDate: report.endDate,
+        ...(query ? { search: query } : null),
+        ...(search.categoryId ? { categoryId: search.categoryId } : null),
+        sortBy,
+        direction: search.direction ?? (sortBy === "category" ? "asc" : "desc"),
+      };
+      if (totalItems > pageSize) {
+        const requestId = csvExportRequestId ?? window.crypto.randomUUID();
+        setCsvExportRequestId(requestId);
+        const requestUrl = new URL(
+          "/api/cms/v1/ops/tancommerceRequestCategorySalesReportCsvExport",
+          window.location.origin,
+        );
+        const response = await fetch(requestUrl, {
+          method: "POST",
+          headers: { accept: "application/json", "content-type": "application/json" },
+          body: JSON.stringify({ ...exportInput, requestId }),
+          cache: "no-store",
+          credentials: "same-origin",
+        });
+        const body: unknown = await response.json().catch(() => null);
+        const parsed = z.object({ result: categorySalesCsvExportJobRequestSchema }).safeParse(body);
+        if (!response.ok || !parsed.success) {
+          throw new Error("Background category sales CSV delivery is unavailable.");
+        }
+        const url = new URL(window.location.href);
+        url.searchParams.set("exportJob", parsed.data.result.jobId);
+        window.history.replaceState(null, "", url);
+        setCsvExportRequestId(null);
+        setCsvExportJobId(parsed.data.result.jobId);
+        setCsvExportJobUnavailable(false);
+        setCsvExportJobStatus({ status: parsed.data.result.status, mailStatus: "pending" });
+        return;
+      }
       const url = new URL(
         "/api/cms/v1/ops/tancommerceExportCategorySalesReportCsv",
         window.location.origin,
       );
-      url.searchParams.set(
-        "input",
-        JSON.stringify({
-          startDate: report.startDate,
-          endDate: report.endDate,
-          ...(query ? { search: query } : null),
-          ...(search.categoryId ? { categoryId: search.categoryId } : null),
-          sortBy,
-          direction: search.direction ?? (sortBy === "category" ? "asc" : "desc"),
-        }),
-      );
+      url.searchParams.set("input", JSON.stringify(exportInput));
       const response = await fetch(url, {
         headers: { accept: "application/json" },
         cache: "no-store",
@@ -329,7 +408,75 @@ function CategorySalesReportScreen() {
       );
     } catch {
       setCsvExportMessage(
-        "Category sales CSV export is unavailable. Check staff access and retry.",
+        totalItems > pageSize
+          ? "Multi-page CSV delivery is not configured. The host needs a current staff identity resolver, a secure app origin, a mail adapter, and a running CMS scheduler."
+          : "Category sales CSV export is unavailable. Check staff access and retry.",
+      );
+    } finally {
+      setCsvExportBusy(false);
+    }
+  }
+
+  async function refreshCategorySalesCsvExportJob() {
+    const jobId = csvExportJobId;
+    if (!jobId) {
+      return;
+    }
+    setCsvExportBusy(true);
+    try {
+      const url = new URL(
+        "/api/cms/v1/ops/tancommerceGetCategorySalesReportCsvExportJob",
+        window.location.origin,
+      );
+      url.searchParams.set("input", JSON.stringify({ jobId }));
+      const response = await fetch(url, {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      const body: unknown = response.ok ? await response.json().catch(() => null) : null;
+      const parsed = z.object({ result: categorySalesCsvExportJobStatusSchema }).safeParse(body);
+      setCsvExportJobStatus(parsed.success ? parsed.data.result : null);
+      setCsvExportJobUnavailable(!parsed.success);
+    } catch {
+      setCsvExportJobStatus(null);
+      setCsvExportJobUnavailable(true);
+    } finally {
+      setCsvExportBusy(false);
+    }
+  }
+
+  async function downloadQueuedCategorySalesCsv() {
+    const jobId = csvExportJobId;
+    if (!jobId) {
+      return;
+    }
+    setCsvExportBusy(true);
+    try {
+      const url = new URL(
+        "/api/cms/v1/ops/tancommerceDownloadCategorySalesReportCsvExport",
+        window.location.origin,
+      );
+      url.searchParams.set("input", JSON.stringify({ jobId }));
+      const response = await fetch(url, {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      const body: unknown = response.ok ? await response.json().catch(() => null) : null;
+      const parsed = z.object({ result: categorySalesCsvExportJobDownloadSchema }).safeParse(body);
+      if (!parsed.success) {
+        throw new Error("The category sales CSV is unavailable.");
+      }
+      downloadCsv(parsed.data.result.fileName, parsed.data.result.csv);
+      setCsvExportMessage(
+        csvExportJobStatus?.complete === false
+          ? "Downloaded the queued category sales CSV. The report is marked incomplete."
+          : "Downloaded the queued category sales CSV.",
+      );
+    } catch {
+      setCsvExportMessage(
+        "The category sales CSV is unavailable or has expired. Refresh status and retry.",
       );
     } finally {
       setCsvExportBusy(false);
@@ -344,6 +491,53 @@ function CategorySalesReportScreen() {
         using store-local order placement dates. Products assigned to more than one category appear
         in each category, and child-category sales roll up to parents.
       </p>
+      {csvExportJobId ? (
+        <section aria-label="Category sales CSV export" aria-live="polite">
+          <h2>CSV export status</h2>
+          <p role="status">
+            {csvExportJobUnavailable
+              ? "This export is unavailable. Confirm you are signed in as the staff account that requested it."
+              : csvExportJobStatus?.status === "queued"
+                ? "This report spans multiple pages. The export is queued, and we will email a secure download link when it is ready."
+                : csvExportJobStatus?.status === "processing"
+                  ? "The export is processing. We will email a secure download link when it is ready."
+                  : csvExportJobStatus?.status === "ready"
+                    ? csvExportJobStatus.mailStatus === "failed"
+                      ? "The CSV is ready. Email delivery failed, so download it here while signed in."
+                      : csvExportJobStatus.complete === false
+                        ? "The CSV is ready to download. The report is marked incomplete."
+                        : "The CSV is ready to download."
+                    : csvExportJobStatus?.status === "expired"
+                      ? "This CSV has expired. Start a new export from the report."
+                      : csvExportJobStatus?.failureCode === "authorization_revoked"
+                        ? "The export stopped because the requesting staff access was revoked."
+                        : csvExportJobStatus?.failureCode === "row_limit"
+                          ? "This report exceeds the supported CSV row limit. Refine the report filters and try again."
+                          : "The export failed. You can retry it from the report."}
+          </p>
+          {csvExportMessage ? <p role="status">{csvExportMessage}</p> : null}
+          {(csvExportJobStatus?.status === "queued" ||
+            csvExportJobStatus?.status === "processing" ||
+            csvExportJobUnavailable) && (
+            <button
+              type="button"
+              onClick={() => void refreshCategorySalesCsvExportJob()}
+              disabled={csvExportBusy}
+            >
+              Refresh export status
+            </button>
+          )}
+          {csvExportJobStatus?.status === "ready" ? (
+            <button
+              type="button"
+              onClick={() => void downloadQueuedCategorySalesCsv()}
+              disabled={csvExportBusy}
+            >
+              {csvExportBusy ? "Preparing CSV…" : "Download ready CSV"}
+            </button>
+          ) : null}
+        </section>
+      ) : null}
       <form method="get" action="/admin/category-sales-report" role="search">
         <label htmlFor="category-sales-start-date">From date</label>
         <input

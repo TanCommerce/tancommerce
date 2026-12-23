@@ -90,7 +90,7 @@ const starterReportOrigin = () =>
   ((import.meta.env?.DEV ?? false) ? "http://localhost:3000" : undefined);
 
 /**
- * Single-store reference callbacks for staff-owned background product CSVs.
+ * Single-store reference callbacks for staff-owned background sales CSVs.
  * The host must provide a fresh staff identity resolver; CMS exposes request
  * session resolution, which cannot safely impersonate a queued requester.
  */
@@ -127,6 +127,17 @@ export function starterOrderAdministrationWithBackgroundExport(
           );
         }
         const url = new URL(adminPath("/product-sales-report"), origin);
+        url.searchParams.set("exportJob", jobId);
+        return url.toString();
+      },
+      urlForCategoryJob(jobId) {
+        const origin = starterReportOrigin();
+        if (!origin) {
+          throw new Error(
+            "Set TANCOMMERCE_APP_ORIGIN to enable background category report exports.",
+          );
+        }
+        const url = new URL(adminPath("/category-sales-report"), origin);
         url.searchParams.set("exportJob", jobId);
         return url.toString();
       },
