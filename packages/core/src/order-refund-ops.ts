@@ -63,6 +63,8 @@ export const orderRefundEntrySchema = z
       .enum(["pending", "requires_action", "succeeded", "failed", "canceled"])
       .optional(),
     createdAt: z.int().positive().safe(),
+    /** Provider refund creation time, or manual-refund recording time, in epoch milliseconds. */
+    refundedAt: z.int().positive().safe().optional(),
   })
   .superRefine((entry, context) => {
     if (!(
@@ -77,6 +79,9 @@ export const orderRefundEntrySchema = z
       (entry.restocked && (!entry.restockRequested || entry.status !== "recorded"))
     ) {
       context.addIssue({ code: "custom", message: "Refund restock state is inconsistent." });
+    }
+    if (entry.refundedAt !== undefined && entry.status !== "recorded") {
+      context.addIssue({ code: "custom", message: "Refund timestamp requires a recorded refund." });
     }
   });
 export const orderRefundLedgerSchema = z.strictObject({
@@ -498,6 +503,7 @@ export function orderRefundOps(config: OrderRefundConfig) {
           )
             ? nextPaymentStatus
             : orderStatus.data;
+          const refundedAt = Date.now();
           const entry = orderRefundEntrySchema.parse({
             requestId,
             digest: digestValue,
@@ -512,7 +518,8 @@ export function orderRefundOps(config: OrderRefundConfig) {
             externalReference: data.externalReference,
             ...(data.reason ? { reason: data.reason } : null),
             status: "recorded",
-            createdAt: Date.now(),
+            createdAt: refundedAt,
+            refundedAt,
           });
           const nextLedger = orderRefundLedgerSchema.parse({
             orderId: data.orderId,

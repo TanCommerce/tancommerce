@@ -358,6 +358,7 @@ it.each([false, true])(
       object: "refund",
       charge: "ch_123",
       payment_intent: paymentIntentId,
+      created: 1_797_360_000,
       amount: 2300,
       currency: "usd",
       status: "succeeded",
@@ -427,12 +428,22 @@ it.each([false, true])(
     expect(outcomes).toContainEqual(
       lost
         ? { status: "unknown" }
-        : { status: "observed", refundId: "re_123", providerStatus: "succeeded" },
+        : {
+            status: "observed",
+            refundId: "re_123",
+            providerStatus: "succeeded",
+            providerCreatedAt: 1_797_360_000_000,
+          },
     );
     expect(outcomes).toContainEqual({ status: "needs_reconciliation" });
     vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
     expect(await processStripeMarketplaceRefund({ orderId: checkoutId, requestId, scope })).toEqual(
-      { status: "observed", refundId: "re_123", providerStatus: "succeeded" },
+      {
+        status: "observed",
+        refundId: "re_123",
+        providerStatus: "succeeded",
+        providerCreatedAt: 1_797_360_000_000,
+      },
     );
     expect(await getAs(context, { collection: "order", id: checkoutId })).toMatchObject({
       doc: { paymentStatus: "partially_refunded", marketplaceRefundedAmount: 2300 },
@@ -485,6 +496,7 @@ it.each([false, true])(
           status: "observed",
           refundId: "re_123",
           providerStatus: "succeeded",
+          providerCreatedAt: 1_797_360_000_000,
         },
       ],
       nextCursor: { ledgerId: ledger.id, offset: 1 },
@@ -522,7 +534,12 @@ it.each([false, true])(
         scope,
         secretKey: "sk_test_fixture",
       }),
-    ).toEqual({ status: "observed", refundId: "re_123", providerStatus: "succeeded" });
+    ).toEqual({
+      status: "observed",
+      refundId: "re_123",
+      providerStatus: "succeeded",
+      providerCreatedAt: 1_797_360_000_000,
+    });
     refund.status = "failed";
     expect(
       await reconcileStripeMarketplaceRefund({
@@ -531,7 +548,12 @@ it.each([false, true])(
         scope,
         secretKey: "sk_test_fixture",
       }),
-    ).toEqual({ status: "observed", refundId: "re_123", providerStatus: "failed" });
+    ).toEqual({
+      status: "observed",
+      refundId: "re_123",
+      providerStatus: "failed",
+      providerCreatedAt: 1_797_360_000_000,
+    });
     expect(await getAs(context, { collection: "order", id: checkoutId })).toMatchObject({
       doc: { paymentStatus: "paid", marketplaceRefundedAmount: 0 },
     });
@@ -543,7 +565,12 @@ it.each([false, true])(
         scope,
         secretKey: "sk_test_fixture",
       }),
-    ).toEqual({ status: "observed", refundId: "re_123", providerStatus: "succeeded" });
+    ).toEqual({
+      status: "observed",
+      refundId: "re_123",
+      providerStatus: "succeeded",
+      providerCreatedAt: 1_797_360_000_000,
+    });
     expect(await dispatchClaimedStripeMarketplaceRefund(args)).toEqual({
       status: "needs_reconciliation",
     });
@@ -616,6 +643,7 @@ it("sums concurrent confirmed refunds once and preserves both request identities
           object: "refund",
           charge: "ch_123",
           payment_intent: paymentIntentId,
+          created: 1_797_360_000,
           amount: 2300,
           currency: "usd",
           status: "succeeded",
@@ -713,6 +741,7 @@ it("marks the order refunded only after the full refund is confirmed", async () 
           object: "refund",
           charge: "ch_123",
           payment_intent: paymentIntentId,
+          created: 1_797_360_000,
           amount: 4600,
           currency: "usd",
           status: providerStatus,
@@ -730,6 +759,7 @@ it("marks the order refunded only after the full refund is confirmed", async () 
     status: "observed",
     refundId: "re_full",
     providerStatus: "pending",
+    providerCreatedAt: 1_797_360_000_000,
   });
   expect(await getAs(context, { collection: "order", id: checkoutId })).toMatchObject({
     doc: { paymentStatus: "paid", marketplaceRefundedAmount: 0 },
@@ -739,6 +769,7 @@ it("marks the order refunded only after the full refund is confirmed", async () 
     status: "observed",
     refundId: "re_full",
     providerStatus: "succeeded",
+    providerCreatedAt: 1_797_360_000_000,
   });
   expect(
     await revokeMarketplaceFulfillment({
@@ -768,6 +799,7 @@ it("marks the order refunded only after the full refund is confirmed", async () 
     status: "observed",
     refundId: "re_full",
     providerStatus: "succeeded",
+    providerCreatedAt: 1_797_360_000_000,
   });
 });
 

@@ -37,15 +37,20 @@ it("shows saved tax totals and an incomplete-data warning in the CMS admin shell
       startDate: "2026-03-08",
       endDate: "2026-03-08",
       timeZone: "America/New_York",
-      dateBasis: "order_placement",
-      refundsIncluded: false,
+      dateBasis: "order_placement_and_refund_recorded_at",
+      refundsIncluded: true,
       ordersIncluded: 2,
       ordersMissingTaxBreakdown: 1,
+      refundsIncludedCount: 2,
+      refundsMissingRecordedAt: 1,
+      refundsMissingTaxAllocation: 1,
+      unconfirmedRefunds: 1,
+      marketplaceOrdersWithRefunds: 0,
       complete: false,
-      totalsByCurrency: [{ currency: "USD", taxAmount: 365 }],
+      totalsByCurrency: [{ currency: "USD", taxAmount: -365 }],
       byDateAndRate: [
-        { date: "2026-03-08", currency: "USD", rateId: "standard", taxAmount: 365 },
-        { date: "2026-03-08", currency: "USD", rateId: null, taxAmount: 5 },
+        { date: "2026-03-08", currency: "USD", rateId: "standard", taxAmount: -365 },
+        { date: "2026-03-08", currency: "USD", rateId: null, taxAmount: -5 },
       ],
     },
   });
@@ -68,11 +73,13 @@ it("shows saved tax totals and an incomplete-data warning in the CMS admin shell
 
   expect(screen.getByRole("heading", { name: "Tax report" })).toBeTruthy();
   expect(
-    screen.getByRole("table", { name: /Original order tax by local placement date/ }),
+    screen.getByRole("table", { name: /Order and refund tax by local event date/ }),
   ).toBeTruthy();
   expect(screen.getByText("Unattributed")).toBeTruthy();
   expect(screen.getByRole("alert").textContent).toContain("The report is incomplete");
-  expect(screen.getByText(/Refunds are not subtracted or grouped by refund date/)).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toContain("no provider creation time");
+  expect(screen.getByRole("alert").textContent).toContain("no verifiable saved tax allocation");
+  expect(screen.getByText(/refund tax is negative on the saved refund date/)).toBeTruthy();
 });
 
 it("shows an explicit unavailable state when the report request fails", async () => {

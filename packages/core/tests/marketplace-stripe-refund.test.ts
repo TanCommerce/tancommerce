@@ -32,6 +32,7 @@ const refund = {
   charge: "ch_123",
   payment_intent: "pi_123",
   livemode: false,
+  created: 1_797_360_000,
   amount: 300,
   currency: "usd",
   status: "pending",
@@ -97,6 +98,7 @@ it("submits an exact partial refund once for the verified platform charge", asyn
     status: "observed",
     refundId: "re_123",
     providerStatus: "pending",
+    providerCreatedAt: 1_797_360_000_000,
   });
   const posts = calls.filter((call) => call.method === "POST");
   expect(posts).toHaveLength(1);
@@ -125,6 +127,8 @@ it("does not retry an uncertain submission or trust a mismatched response", asyn
     { fail: true },
     { refund: { ...refund, amount: 301 } },
     { refund: { ...refund, metadata: {} } },
+    { refund: { ...refund, created: undefined } },
+    { refund: { ...refund, created: Number.MAX_SAFE_INTEGER } },
   ]) {
     const calls = mockStripe(options);
     expect(await submitStripeRefundOnce(input)).toEqual({ status: "unknown" });
@@ -147,6 +151,7 @@ it("reconciles by paging every refund on the original charge, without inferring 
     status: "observed",
     refundId: "re_123",
     providerStatus: "succeeded",
+    providerCreatedAt: 1_797_360_000_000,
   });
   const list = calls.filter((call) => call.url.pathname === "/v1/refunds");
   expect(list).toHaveLength(2);

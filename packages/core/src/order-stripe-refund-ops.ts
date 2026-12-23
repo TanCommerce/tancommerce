@@ -77,6 +77,7 @@ type RefundProviderOutcome =
       status: "observed";
       refundId: string;
       providerStatus: "pending" | "requires_action" | "succeeded" | "failed" | "canceled";
+      providerCreatedAt: number;
     }
   | { status: "not_started" | "unknown" | "unresolved" };
 
@@ -530,6 +531,9 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
           const nextEntry = orderRefundEntrySchema.parse({
             ...current,
             status: nextStatus,
+            ...(nextStatus === "recorded" && outcome.status === "observed"
+              ? { refundedAt: outcome.providerCreatedAt }
+              : null),
             ...(nextStatus === "recorded" && current.restockRequested
               ? { restockStatus: "pending" as const }
               : null),
