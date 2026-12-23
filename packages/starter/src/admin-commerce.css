@@ -185,6 +185,59 @@
   font-weight: 600;
 }
 
+.cms-store-setup section {
+  border: 1px solid var(--cms-admin-border);
+  border-radius: 0.5rem;
+  padding: 1rem;
+  background: var(--cms-admin-surface);
+}
+
+.cms-store-setup section h2 {
+  margin-top: 0;
+}
+
+.cms-store-setup__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block: 1rem 0.25rem;
+}
+
+.cms-store-setup__action {
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  border: 1px solid var(--cms-admin-border-strong);
+  border-radius: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  background: var(--cms-admin-surface-2);
+  color: var(--cms-admin-fg-strong);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.cms-store-setup__action:hover {
+  background: var(--cms-admin-surface-3);
+}
+
+.cms-store-setup__action:focus-visible {
+  outline: 2px solid var(--cms-admin-ring);
+  outline-offset: 2px;
+}
+
+.cms-store-setup__note,
+.cms-store-setup__limitations {
+  margin-block: 1rem 0;
+}
+
+.cms-store-setup__limitations {
+  display: grid;
+  gap: 0.75rem;
+  padding-left: 1.25rem;
+  color: var(--cms-admin-fg);
+}
+
 .cms-commerce-chart-options {
   display: flex;
   flex-wrap: wrap;

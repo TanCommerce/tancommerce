@@ -206,9 +206,10 @@ jobs:
             vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-
       - run: vp run --cache --filter tancommerce build
       - name: Verify concurrent rule edits against PostgreSQL
+        working-directory: packages/core
         env:
           TANCOMMERCE_TEST_POSTGRES_URL: postgresql://postgres:quantity-test@127.0.0.1:5432/tancommerce_test
-        run: vp run --filter tancommerce test -- min-max-integration.test.ts
+        run: vp test tests/min-max-integration.test.ts --maxWorkers=1
       - name: Verify external product conversion races against PostgreSQL
         working-directory: packages/core
         env:
