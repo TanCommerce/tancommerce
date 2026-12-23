@@ -46,12 +46,13 @@ export function productSocialPreview(
     tags.push(property("og:image", image), property("og:image:alt", title));
   }
   if (product.variants.length > 0 && !product.groupedChildren && !product.external) {
-    const availability = product.variants.some((variant) => variant.inStock && !variant.onBackorder)
-      ? "instock"
-      : product.variants.some((variant) => variant.onBackorder)
-        ? "backorder"
-        : "out of stock";
-    tags.push(property("og:availability", availability));
+    const purchasable = product.variants.filter((variant) => variant.inStock);
+    if (purchasable.length === 0) {
+      tags.push(property("og:availability", "out of stock"));
+    } else if (purchasable.every((variant) => variant.onBackorder)) {
+      tags.push(property("og:availability", "backorder"));
+    }
+    // Purchasable variants can also be silent backorders.
   }
   const rating = product.ratingSummary;
   if (
