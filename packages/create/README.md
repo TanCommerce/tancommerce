@@ -37,6 +37,6 @@ The CLI refuses to overwrite a non-empty target directory. Choose a new or empty
 
 ## Version channel
 
-Use the `@latest` tag to install the current stable 0.x creator release. The `@alpha` tag is a separate prerelease channel and is not used by these instructions. The core package version inside a generated project is pinned independently; follow that project's generated setup guide.
+Use the `@latest` tag to install the current stable 0.x creator release. The core package version inside a generated project is pinned independently; follow that project's generated setup guide.
 
 For core installation and integration requirements, see the [`tancommerce` README](https://github.com/TanCommerce/tancommerce/tree/main/packages/core#readme). For the CMS-native architecture behind the integration, see the [TanStack CMS ecommerce starter](https://github.com/TanStack/cms/tree/main/starters/ecommerce-storefront).

@@ -394,7 +394,7 @@ export function Site() {
                   {"\n                Use the npm "}
                   <code>{"latest"}</code>
                   {
-                    " dist-tag for the stable 0.x release. The separate alpha tag is for prereleases and is not used here. The package preparation script builds its pinned TanStack CMS revision locally. You need Node.js 22.18 or newer, Git, npm and pnpm.\n              "
+                    " dist-tag for the stable 0.x release. The package preparation script builds its pinned TanStack CMS revision locally. You need Node.js 22.18 or newer, Git, npm and pnpm.\n              "
                   }
                 </p>
                 <pre>

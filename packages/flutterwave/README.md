@@ -12,7 +12,7 @@ Then install this adapter:
 pnpm add @tancommerce/flutterwave@latest
 ```
 
-The `latest` tag selects the stable 0.x release. The separate `alpha` tag selects prereleases.
+The `latest` tag selects the stable 0.x release.
 
 ```ts
 import "@tancommerce/flutterwave"; // registers on import (server runtime)
