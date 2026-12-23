@@ -21,7 +21,12 @@ verify() {
   node scripts/check-publint.mjs
   node scripts/scan-dangling-dts.mjs
   node scripts/check-packed-consumer.mjs
-  vp run --filter @tancommerce/create smoke
+  core_version=$(node -p 'require("./packages/create/template/package.json").dependencies.tancommerce')
+  if pnpm view "tancommerce@${core_version}" version >/dev/null 2>&1; then
+    vp run --filter @tancommerce/create smoke
+  else
+    printf 'Published tancommerce@%s is not available; skipping registry-backed smoke until release.\n' "$core_version"
+  fi
   vp run --filter @tancommerce/create smoke --candidate
 }
 
