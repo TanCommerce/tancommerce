@@ -210,9 +210,12 @@ const productSalesCsvInputSchema = z
     endDate: z.iso.date(),
     productId: idSchema.optional(),
     search: z.string().trim().min(1).max(100).optional(),
+    groupBy: z.enum(["variant", "product"]).optional(),
     categoryIds: z.array(idSchema).min(1).max(20).optional(),
     categoryMatch: z.enum(["all", "any"]).optional(),
-    sortBy: z.enum(["product", "sku", "itemsSold", "netSales", "orders"]).optional(),
+    sortBy: z
+      .enum(["product", "sku", "itemsSold", "netSales", "orders", "variationsSold"])
+      .optional(),
     direction: z.enum(["asc", "desc"]).optional(),
   })
   .refine(({ startDate, endDate }) => startDate <= endDate, {
@@ -222,7 +225,16 @@ const productSalesCsvInputSchema = z
   .refine(({ categoryIds }) => !categoryIds || new Set(categoryIds).size === categoryIds.length, {
     message: "Product category filter IDs must be unique.",
     path: ["categoryIds"],
-  });
+  })
+  .refine(
+    ({ groupBy, sortBy }) =>
+      !(groupBy === "product" && sortBy === "sku") &&
+      !(groupBy !== "product" && sortBy === "variationsSold"),
+    {
+      message: "The selected product sales CSV sort field is not available for this row type.",
+      path: ["sortBy"],
+    },
+  );
 const categorySalesReportInputSchema = z
   .strictObject({
     startDate: z.iso.date(),
@@ -2109,23 +2121,61 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
       input: productSalesCsvInputSchema,
       async run(input, context) {
         const data = productSalesCsvInputSchema.parse(input);
-        const report = await runProductSalesReport(config, data, context, "product", true);
-        const productItems = report.items.filter(
+        const groupBy = data.groupBy ?? "variant";
+        const report = await runProductSalesReport(
+          config,
+          { ...data, groupBy },
+          context,
+          "product",
+          true,
+        );
+        const sortBy = data.sortBy ?? "itemsSold";
+        const direction =
+          data.direction ??
+          (sortBy === "product" || (groupBy === "variant" && sortBy === "sku") ? "asc" : "desc");
+
+        if (groupBy === "product") {
+          if (sortBy === "sku") {
+            throw new CmsError("The product sales CSV sort field is unavailable.", "BAD_REQUEST");
+          }
+          const productItems = report.items.filter(
+            (item): item is Extract<(typeof report.items)[number], { variationsSold: number }> =>
+              "variationsSold" in item,
+          );
+          if (productItems.length !== report.items.length) {
+            throw new CmsError("Product sales CSV rows are unavailable.", "INTERNAL");
+          }
+          return buildProductSalesCsvExport({
+            report: { ...report, items: productItems },
+            groupBy: "product",
+            ...(data.search ? { search: data.search } : null),
+            ...(data.productId ? { productId: data.productId } : null),
+            ...(data.categoryIds ? { categoryIds: data.categoryIds } : null),
+            ...(data.categoryMatch ? { categoryMatch: data.categoryMatch } : null),
+            sortBy,
+            direction,
+          });
+        }
+
+        if (sortBy === "variationsSold") {
+          throw new CmsError("The variant sales CSV sort field is unavailable.", "BAD_REQUEST");
+        }
+        const variantItems = report.items.filter(
           (item): item is Extract<(typeof report.items)[number], { variantId: string }> =>
             "variantId" in item,
         );
-        if (productItems.length !== report.items.length) {
+        if (variantItems.length !== report.items.length) {
           throw new CmsError("Product sales CSV rows are unavailable.", "INTERNAL");
         }
-        const sortBy = data.sortBy ?? "itemsSold";
         return buildProductSalesCsvExport({
-          report: { ...report, items: productItems },
+          report: { ...report, items: variantItems },
           ...(data.search ? { search: data.search } : null),
           ...(data.productId ? { productId: data.productId } : null),
           ...(data.categoryIds ? { categoryIds: data.categoryIds } : null),
           ...(data.categoryMatch ? { categoryMatch: data.categoryMatch } : null),
+          groupBy: "variant",
           sortBy,
-          direction: data.direction ?? (["product", "sku"].includes(sortBy) ? "asc" : "desc"),
+          direction,
         });
       },
     }),
