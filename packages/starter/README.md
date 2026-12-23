@@ -524,3 +524,7 @@ The CLI's default template is catalog-only. Use `--checkout` with the published 
 describes the generated setup and its 0.x limitations. Real Stripe test-mode settlement and a
 retryable card decline have been verified in a fresh generated candidate; actual HTTPS guest
 recovery and external mail delivery remain separate verification steps.
+
+### Catalog page size
+
+Open **Store catalog** in the CMS admin to set the default number of products per storefront page, from 1 to 100. The default is 12. Search and category or tag filters apply before pagination.

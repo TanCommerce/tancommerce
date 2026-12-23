@@ -1,6 +1,7 @@
 import type { ReadResult } from "@tanstack/cms-core";
 import { getAs, listAs, publicContext, systemContext } from "@tanstack/cms-core/server";
 import { parseCatalogVariant } from "./catalog-variant.ts";
+import { loadStoreCatalogPageSize } from "./catalog-page-size.ts";
 import {
   catalogCurrencies,
   productCategoryCollection,
@@ -739,7 +740,7 @@ function productHasPublicStock(
 
 export interface CatalogBrowseOptions {
   page: number;
-  pageSize: number;
+  pageSize?: number;
   order?: "menu-order" | "title-asc" | "title-desc" | "price-asc" | "price-desc" | "rating";
   search?: string;
   categoryId?: string;
@@ -872,7 +873,8 @@ async function attachCatalogRatingSummaries(products: Array<CatalogProduct>) {
 
 /** Sort and paginate the public catalog after applying the requested filters. */
 export async function browseCatalog(options: CatalogBrowseOptions) {
-  const { page, pageSize, search, categoryId, tagId } = options;
+  const { page, search, categoryId, tagId } = options;
+  const pageSize = options.pageSize ?? (await loadStoreCatalogPageSize());
   const order = options.order ?? "menu-order";
   if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1) {
     throw new RangeError("Catalog page and pageSize must be positive safe integers");
@@ -975,3 +977,5 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
   }
   return { items: pageItems, total, page, pageSize, pageCount };
 }
+
+export { loadStoreCatalogPageSize };
