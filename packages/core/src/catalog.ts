@@ -878,12 +878,87 @@ function productHasPublicStock(
 }
 
 export interface CatalogBrowseOptions {
+  /** Filters apply to this query only, before sorting and pagination. */
+  filters?: CatalogFilters;
   page: number;
   pageSize?: number;
   order?: "menu-order" | "title-asc" | "title-desc" | "price-asc" | "price-desc" | "rating";
   search?: string;
   categoryId?: string;
   tagId?: string;
+}
+
+export interface CatalogFilters {
+  price?: { currency: string; minAmount?: number; maxAmount?: number };
+  availability?: "purchasable" | "unavailable";
+  minRating?: number;
+}
+
+export const catalogFilterVersion = 1;
+
+function validateCatalogFilters(filters: CatalogFilters | undefined) {
+  if (!filters) {
+    return;
+  }
+  const price = filters.price;
+  if (
+    price &&
+    (!catalogCurrencies.some((currency) => currency === price.currency) ||
+      (price.minAmount !== undefined &&
+        (!Number.isSafeInteger(price.minAmount) || price.minAmount < 0)) ||
+      (price.maxAmount !== undefined &&
+        (!Number.isSafeInteger(price.maxAmount) || price.maxAmount < 0)) ||
+      (price.minAmount !== undefined &&
+        price.maxAmount !== undefined &&
+        price.minAmount > price.maxAmount) ||
+      (price.minAmount === undefined && price.maxAmount === undefined))
+  ) {
+    throw new RangeError(
+      "Catalog price filter requires a supported currency and valid minor-unit bounds",
+    );
+  }
+  if (
+    filters.availability !== undefined &&
+    filters.availability !== "purchasable" &&
+    filters.availability !== "unavailable"
+  ) {
+    throw new RangeError("Unsupported catalog availability filter");
+  }
+  if (
+    filters.minRating !== undefined &&
+    (!Number.isInteger(filters.minRating) || filters.minRating < 1 || filters.minRating > 5)
+  ) {
+    throw new RangeError("Catalog minimum rating must be a whole number from 1 to 5");
+  }
+}
+
+function matchesCatalogFilters(product: CatalogProduct, filters: CatalogFilters | undefined) {
+  if (!filters) {
+    return true;
+  }
+  const { price, availability, minRating } = filters;
+  if (
+    price &&
+    !catalogPrices(product).some(
+      (value) =>
+        value.currency === price.currency &&
+        (price.minAmount === undefined || value.amount >= price.minAmount) &&
+        (price.maxAmount === undefined || value.amount <= price.maxAmount),
+    )
+  ) {
+    return false;
+  }
+  if (availability) {
+    const purchasable =
+      Boolean(product.external) ||
+      product.variants.some(({ inStock }) => inStock) ||
+      (product.groupedChildren?.some((child) => child.variants.some(({ inStock }) => inStock)) ??
+        false);
+    if ((availability === "purchasable") !== purchasable) {
+      return false;
+    }
+  }
+  return minRating === undefined || (product.ratingSummary?.averageRating ?? 0) >= minRating;
 }
 
 export class CatalogPriceOrderingUnsupportedError extends TypeError {
@@ -1014,6 +1089,7 @@ async function attachCatalogRatingSummaries(products: Array<CatalogProduct>) {
 export async function browseCatalog(options: CatalogBrowseOptions) {
   const { page, search, categoryId, tagId } = options;
   const pageSize = options.pageSize ?? (await loadStoreCatalogPageSize());
+  validateCatalogFilters(options.filters);
   const order = options.order ?? "menu-order";
   if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1) {
     throw new RangeError("Catalog page and pageSize must be positive safe integers");
@@ -1029,11 +1105,19 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
     throw new TypeError("Unsupported catalog ordering");
   }
   const selection = await readCatalogSelection(
-    { search, categoryId, tagId, includeRatings: order === "rating" },
+    {
+      search,
+      categoryId,
+      tagId,
+      includeRatings: order === "rating" || options.filters?.minRating !== undefined,
+    },
     undefined,
     order === "menu-order",
   );
-  const { catalog: items, menuOrderByProductId } = selection;
+  const { menuOrderByProductId } = selection;
+  const items = selection.catalog.filter((product) =>
+    matchesCatalogFilters(product, options.filters),
+  );
   const priceByProductId = new Map<string, Money | undefined>();
   if (order === "price-asc" || order === "price-desc") {
     const currencies = new Set<string>();

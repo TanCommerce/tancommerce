@@ -578,3 +578,85 @@ it("rejects invalid page, page size and ordering rather than expanding the resul
   const invalidOrder = browseCatalog({ page: 1, pageSize: 2, order: "unknown" });
   await expect(invalidOrder).rejects.toThrow();
 });
+
+it("filters public products by price, availability and approved rating before pagination", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-catalog-filters-"));
+  const definition = createTancommerceDefinition();
+  defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
+    blockTypes: [],
+    dataDir,
+    storage: createPgliteStorage,
+    plugins: [tancommerce({ definition })],
+  });
+  for (const [id, published, visibility] of [
+    ["a", true, "visible"],
+    ["b", true, "visible"],
+    ["c", true, "visible"],
+    ["hidden", true, "hidden"],
+    ["draft", false, "visible"],
+  ] as const) {
+    await commitDocument("product", id, { title: id, published, catalogVisibility: visibility });
+  }
+  for (const [id, product, currency, priceCents, inventory] of [
+    ["a-low", "a", "USD", 100, 1],
+    ["a-high", "a", "USD", 900, 1],
+    ["b", "b", "USD", 500, 0],
+    ["c", "c", "EUR", 500, 1],
+    ["hidden", "hidden", "USD", 500, 1],
+    ["draft", "draft", "USD", 500, 1],
+  ] as const) {
+    await commitDocument("product_variant", id, {
+      product,
+      sku: id,
+      currency,
+      priceCents,
+      inventory,
+      published: true,
+    });
+  }
+  await commitReview("a-five", "a", 5);
+  await commitReview("b-four", "b", 4);
+  await commitReview("c-pending", "c", 5, "pending");
+  await commitReview("hidden-five", "hidden", 5);
+
+  const base = { page: 1, pageSize: 1, order: "title-asc" } as const;
+  const price = { currency: "USD", minAmount: 400, maxAmount: 600 };
+  expect(await browseCatalog({ ...base, filters: { price } })).toMatchObject({
+    items: [expect.objectContaining({ id: "b" })],
+    total: 1,
+    pageCount: 1,
+  });
+  expect(
+    await browseCatalog({ ...base, filters: { price, availability: "purchasable" } }),
+  ).toMatchObject({ items: [], total: 0 });
+  expect(await browseCatalog({ ...base, filters: { availability: "unavailable" } })).toMatchObject({
+    items: [expect.objectContaining({ id: "b" })],
+    total: 1,
+  });
+  expect(await browseCatalog({ ...base, filters: { minRating: 4 }, page: 2 })).toMatchObject({
+    items: [expect.objectContaining({ id: "b" })],
+    total: 2,
+    pageCount: 2,
+  });
+  expect(
+    await browseCatalog({ ...base, filters: { price: { currency: "EUR", minAmount: 500 } } }),
+  ).toMatchObject({ items: [expect.objectContaining({ id: "c" })], total: 1 });
+  expect(await browseCatalog(base)).toMatchObject({ total: 3, pageCount: 3 });
+
+  await expect(
+    // @ts-expect-error Runtime callers may supply an unsupported availability value.
+    browseCatalog({ ...base, filters: { availability: "unknown" } }),
+  ).rejects.toThrow(RangeError);
+
+  for (const filters of [
+    { price: { currency: "XXX", minAmount: 0 } },
+    { price: { currency: "USD", minAmount: 600, maxAmount: 400 } },
+    { price: { currency: "USD", minAmount: -1 } },
+    { price: { currency: "USD", maxAmount: 1.5 } },
+    { price: { currency: "USD" } },
+    { minRating: 0 },
+    { minRating: 2.5 },
+  ]) {
+    await expect(browseCatalog({ ...base, filters })).rejects.toThrow(RangeError);
+  }
+}, 30_000);

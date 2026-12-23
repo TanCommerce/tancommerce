@@ -304,6 +304,30 @@ This slice is compared with the WooCommerce 11.3.2 [`StockNotifications` source]
 
 The current slice does not provide WooCommerce's notification dashboard, filtering or CSV export, manual staff-created notifications, per-product sign-up switch, configurable account requirement, configurable minimum stock threshold, or email template settings. It always uses double opt-in, supports guest addresses, and sends only after inventory is positive or an untracked variant is marked in stock. Stock updates queue up to 25 messages per five-minute scheduled run by default. A mail adapter's successful return means accepted by that adapter, not delivered to an inbox. Retries can duplicate an email if the adapter does not honor its idempotency key or the worker crashes after provider acceptance. Product records are global CMS catalog documents without a built-in tenant owner, so separate tenant catalogs and marketplace seller-specific stock-notification isolation are unresolved. These differences prevent MAIL-04, M03/M12, or WooCommerce core parity claims.
 
+### Filter catalog results
+
+Pass `filters` to `browseCatalog` from trusted server code. For example
+
+```ts
+import { browseCatalog } from "tancommerce/catalog";
+
+const result = await browseCatalog({
+  page: 1,
+  pageSize: 12,
+  filters: {
+    price: { currency: "USD", minAmount: 500, maxAmount: 2500 },
+    availability: "purchasable",
+    minRating: 4,
+  },
+});
+```
+
+Each call applies its own filters before sorting and pagination. Price bounds are inclusive integer minor units in the specified supported currency. A single published variant, grouped child variant, or configured external display price must satisfy both bounds. Active sale prices are used. Currency conversion is unsupported. At least one bound is required. Invalid bounds, currencies, availability values, and ratings outside the whole-number range 1–5 throw a `RangeError`.
+
+Availability uses the public catalog's stock and backorder rules. External products are considered available for their external destination, and grouped products are available if a child is available. Price and availability filters apply at product level, so different variants may satisfy the two filters. Ratings use published, approved reviews only and follow the store and product review settings. Products without a qualifying rating are excluded. Catalog visibility and the merchant's hide-out-of-stock setting still apply.
+
+This API supplies per-query filtering for host storefronts. The starter has no filter controls yet. Attribute filters, dynamic facet counts, and indexed queries remain outside this slice. See the [WooCommerce filter guidance](https://woocommerce.com/document/woocommerce-store-editing/customizing-shop-page-catalog/filter-products/) and [Product Collection block guidance](https://woocommerce.com/document/woocommerce-store-editing/customizing-shop-page-catalog/product-collection-block/), checked 2026-12-23.
+
 ### Product catalog visibility
 
 In the CMS product editor, staff can set **Catalog visibility** to Shop and search, Shop only, Search only, or Direct link only. `readCatalog()` returns `visible` and `catalog` products. A non-empty search query returns `visible` and `search` products. Hidden products are omitted from both results and remain available through `readCatalogProduct(id)` when published. Direct lookup still returns `null` for unpublished products. Existing products without this field keep the `visible` default, and an invalid stored value is omitted from storefront results. The value is public product metadata and only staff can change it through the product collection.
