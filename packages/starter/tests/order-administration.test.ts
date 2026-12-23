@@ -3,6 +3,7 @@ import { commitDocument, getStorage } from "@tanstack/cms-core/server";
 import { expect, it } from "vite-plus/test";
 import {
   starterOrderAdministration,
+  starterOrderAdministrationWithBackgroundExport,
   starterOrderRefunds,
 } from "../src/order-administration.server.ts";
 import { context, origin } from "./checkout-host-fixture.ts";
@@ -31,6 +32,46 @@ const staff = normalizeSession({
   name: "Store Admin",
   email: "admin@example.test",
   role: "admin",
+});
+
+it("exposes host-revalidated staff and tenant-safe callbacks to the background export worker", async () => {
+  await order("background-export-authorized-order", "TC-BG-100", "processing");
+  const resolveStaffSession = async (userId: string) => (userId === staff.user?.id ? staff : null);
+  const administration = starterOrderAdministrationWithBackgroundExport(resolveStaffSession);
+  const backgroundExport = administration.backgroundExport;
+  const currentStaff = await backgroundExport.resolveStaffSession("admin-staff");
+  const revokedStaff = await backgroundExport.resolveStaffSession("revoked-staff");
+
+  expect(currentStaff).toEqual(staff);
+  expect(revokedStaff).toBeNull();
+  const productOnlyStaff = { ...staff, scope: { collections: ["product"] } };
+  await expect(
+    backgroundExport.listAuthorizedOrders({
+      session: productOnlyStaff,
+      limit: 10,
+      placedAtFrom: "2026-03-08T00:00:00.000Z",
+      placedAtBefore: "2026-03-09T00:00:00.000Z",
+    }),
+  ).resolves.toEqual({ orderIds: [], nextCursor: null });
+  await expect(
+    backgroundExport.listAuthorizedOrders({
+      session: staff,
+      limit: 10,
+      placedAtFrom: "2026-03-08T00:00:00.000Z",
+      placedAtBefore: "2026-03-09T00:00:00.000Z",
+    }),
+  ).resolves.toEqual({ orderIds: ["background-export-authorized-order"], nextCursor: null });
+  await (
+    await getStorage()
+  ).transaction(async (transaction) => {
+    await expect(
+      backgroundExport.authorize({
+        session: staff,
+        transaction,
+        orderId: "background-export-authorized-order",
+      }),
+    ).resolves.toBe(true);
+  });
 });
 
 it("filters report orders by their trusted placement time", async () => {

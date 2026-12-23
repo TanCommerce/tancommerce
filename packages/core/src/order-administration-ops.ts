@@ -1,6 +1,9 @@
-import { CmsError, defineOp } from "@tanstack/cms-core";
+import { createHash } from "node:crypto";
+import { CmsError, defineEventHandler, defineOp } from "@tanstack/cms-core";
+import type { EventHandlerDefinition } from "@tanstack/cms-core";
 import { getAs, getStorage, listAs } from "@tanstack/cms-core/server";
-import type { CmsOpContext } from "@tanstack/cms-core";
+import { accessContext, commitDocument, systemContext } from "@tanstack/cms-core/server";
+import type { CmsOpContext, CmsSession } from "@tanstack/cms-core";
 import { z } from "zod";
 import type { OrderAdministrationConfig, OrderStatus } from "./types.ts";
 import { STAFF_ROLES } from "./access.ts";
@@ -47,6 +50,7 @@ import {
   productVariantCollection,
   downloadDeliveryEventCollection,
   orderCollection,
+  productSalesReportCsvExportJobCollection,
 } from "./collections/index.ts";
 import {
   addAuthorizedStoreCustomerOrderNote,
@@ -55,6 +59,7 @@ import {
   listAuthorizedStoreOrderNotes,
 } from "./order-notes.ts";
 import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
+import { getMailAdapter, noopMailAdapter, sendMail } from "./mail.ts";
 
 const idSchema = z
   .string()
@@ -235,6 +240,42 @@ const productSalesCsvInputSchema = z
       path: ["sortBy"],
     },
   );
+const productSalesCsvExportRequestSchema = productSalesCsvInputSchema.extend({
+  requestId: z.uuid(),
+});
+const productSalesCsvExportJobSchema = z
+  .object({
+    storeId: idSchema,
+    requesterId: idSchema,
+    requestKey: z.string().regex(/^[0-9a-f]{64}$/),
+    requestData: productSalesCsvInputSchema,
+    reportUrl: z.url(),
+    status: z.enum(["queued", "processing", "ready", "failed", "expired"]),
+    attempts: z.int().nonnegative(),
+    nextAttemptAt: z.int().nonnegative().optional(),
+    leaseUntil: z.int().nonnegative().optional(),
+    csv: z.string().optional(),
+    fileName: z.string().optional(),
+    rowCount: z.int().nonnegative().optional(),
+    complete: z.boolean().optional(),
+    createdAt: z.int().nonnegative(),
+    completedAt: z.int().nonnegative().optional(),
+    expiresAt: z.int().nonnegative().optional(),
+    mailStatus: z.enum(["pending", "sending", "sent", "failed"]),
+    mailAttempts: z.int().nonnegative(),
+    mailNextAttemptAt: z.int().nonnegative().optional(),
+    mailLeaseUntil: z.int().nonnegative().optional(),
+    failureCode: z.enum(["none", "row_limit", "authorization_revoked", "processing", "email"]),
+    published: z.literal(false),
+  })
+  .passthrough();
+const productSalesCsvExportJobIdSchema = z.strictObject({ jobId: idSchema });
+const productSalesCsvExportTtlMs = 7 * 24 * 60 * 60_000;
+const productSalesCsvExportMaxAttempts = 10;
+const productSalesCsvExportLeaseMs = 60_000;
+const productSalesCsvExportContext = systemContext("manage private product sales CSV export jobs", {
+  actor: "scheduler",
+});
 const categorySalesReportInputSchema = z
   .strictObject({
     startDate: z.iso.date(),
@@ -1122,6 +1163,71 @@ async function runProductSalesReport(
         : null,
   };
 }
+
+async function exportProductSalesReportCsv(
+  config: OrderAdministrationConfig,
+  input: unknown,
+  context: CmsOpContext,
+) {
+  const data = productSalesCsvInputSchema.parse(input);
+  const groupBy = data.groupBy ?? "variant";
+  const report = await runProductSalesReport(
+    config,
+    { ...data, groupBy },
+    context,
+    "product",
+    true,
+  );
+  const sortBy = data.sortBy ?? "itemsSold";
+  const direction =
+    data.direction ??
+    (sortBy === "product" || (groupBy === "variant" && sortBy === "sku") ? "asc" : "desc");
+
+  if (groupBy === "product") {
+    if (sortBy === "sku") {
+      throw new CmsError("The product sales CSV sort field is unavailable.", "BAD_REQUEST");
+    }
+    const productItems = report.items.filter(
+      (item): item is Extract<(typeof report.items)[number], { variationsSold: number }> =>
+        "variationsSold" in item,
+    );
+    if (productItems.length !== report.items.length) {
+      throw new CmsError("Product sales CSV rows are unavailable.", "INTERNAL");
+    }
+    return buildProductSalesCsvExport({
+      report: { ...report, items: productItems },
+      groupBy: "product",
+      ...(data.search ? { search: data.search } : null),
+      ...(data.productId ? { productId: data.productId } : null),
+      ...(data.categoryIds ? { categoryIds: data.categoryIds } : null),
+      ...(data.categoryMatch ? { categoryMatch: data.categoryMatch } : null),
+      sortBy,
+      direction,
+    });
+  }
+
+  if (sortBy === "variationsSold") {
+    throw new CmsError("The variant sales CSV sort field is unavailable.", "BAD_REQUEST");
+  }
+  const variantItems = report.items.filter(
+    (item): item is Extract<(typeof report.items)[number], { variantId: string }> =>
+      "variantId" in item,
+  );
+  if (variantItems.length !== report.items.length) {
+    throw new CmsError("Product sales CSV rows are unavailable.", "INTERNAL");
+  }
+  return buildProductSalesCsvExport({
+    report: { ...report, items: variantItems },
+    ...(data.search ? { search: data.search } : null),
+    ...(data.productId ? { productId: data.productId } : null),
+    ...(data.categoryIds ? { categoryIds: data.categoryIds } : null),
+    ...(data.categoryMatch ? { categoryMatch: data.categoryMatch } : null),
+    groupBy: "variant",
+    sortBy,
+    direction,
+  });
+}
+
 const reportOrderStatuses = [
   "pending",
   "on-hold",
@@ -1158,6 +1264,714 @@ function requireStaffOrderAccess(context: CmsOpContext) {
     throw new CmsError("Authorized staff order access is required.", "FORBIDDEN");
   }
   return { request, session };
+}
+
+function productSalesExportJobNotFound(): never {
+  throw new CmsError("The product sales export is unavailable.", "NOT_FOUND");
+}
+
+function productSalesCsvExportJobIdentity(storeId: string, requesterId: string, requestId: string) {
+  const requestKey = createHash("sha256")
+    .update(`${storeId}\0${requesterId}\0${requestId}`)
+    .digest("hex");
+  const hex = requestKey.slice(0, 32).split("");
+  hex[12] = "5";
+  hex[16] = ((Number.parseInt(hex[16] ?? "0", 16) & 0x3) | 0x8).toString(16);
+  const jobId = `${hex.slice(0, 8).join("")}-${hex.slice(8, 12).join("")}-${hex.slice(12, 16).join("")}-${hex.slice(16, 20).join("")}-${hex.slice(20).join("")}`;
+  return { jobId, requestKey };
+}
+
+async function existingProductSalesCsvExportRequest(
+  jobId: string,
+  requestKey: string,
+  storeId: string,
+  requesterId: string,
+  requestData: z.infer<typeof productSalesCsvInputSchema>,
+) {
+  const row = await getStorage().then((storage) =>
+    storage.getDocument(productSalesReportCsvExportJobCollection.name, jobId),
+  );
+  const parsed = productSalesCsvExportJobSchema.safeParse(row?.doc);
+  if (!row || row.deletedAt || !parsed.success) {
+    return null;
+  }
+  if (
+    parsed.data.requestKey !== requestKey ||
+    parsed.data.storeId !== storeId ||
+    parsed.data.requesterId !== requesterId
+  ) {
+    throw new CmsError("The product sales export request could not be reused.", "CONFLICT");
+  }
+  if (JSON.stringify(parsed.data.requestData) !== JSON.stringify(requestData)) {
+    throw new CmsError(
+      "An export request ID cannot be reused with different report filters.",
+      "CONFLICT",
+    );
+  }
+  return { status: parsed.data.status, jobId } as const;
+}
+
+function safeProductSalesExportUrl(value: string) {
+  try {
+    const url = new URL(value);
+    const localDevelopmentHost = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    if (
+      (url.protocol !== "https:" && !(localDevelopmentHost && url.protocol === "http:")) ||
+      url.username ||
+      url.password ||
+      url.hash
+    ) {
+      throw new Error("The product sales export URL must use a secure host URL.");
+    }
+    return url.toString();
+  } catch {
+    throw new CmsError(
+      "Background product sales exports require a valid HTTPS report URL.",
+      "NOT_CONFIGURED",
+    );
+  }
+}
+
+function productSalesCsvExportJobRevision(value: unknown) {
+  const parsed = z.object({ _revision: z.int().nonnegative() }).passthrough().safeParse(value);
+  if (!parsed.success) {
+    throw new CmsError("The product sales export state is unavailable.", "INTERNAL");
+  }
+  return parsed.data._revision;
+}
+
+async function persistProductSalesCsvExportJob(
+  id: string,
+  job: z.infer<typeof productSalesCsvExportJobSchema>,
+  expectedRevision: number,
+) {
+  const storage = await getStorage();
+  await storage.transaction(async (transaction) => {
+    if (!transaction.lockCollection) {
+      throw new CmsError("Product sales exports require collection locks.", "NOT_CONFIGURED");
+    }
+    await transaction.lockCollection(productSalesReportCsvExportJobCollection.name);
+    const current = await transaction.getDocument(
+      productSalesReportCsvExportJobCollection.name,
+      id,
+    );
+    if ((current ? productSalesCsvExportJobRevision(current.doc) : 0) !== expectedRevision) {
+      throw new CmsError("The product sales export state changed; retry the request.", "CONFLICT");
+    }
+    await commitDocument(productSalesReportCsvExportJobCollection.name, id, job, {
+      actor: "tancommerce-product-sales-csv-export",
+      ctx: productSalesCsvExportContext,
+      expectedRevision,
+      expectedPendingVersion: 0,
+    });
+  });
+}
+
+function productSalesCsvExportJobOperations(config: OrderAdministrationConfig, storeId: string) {
+  if (!config.backgroundExport) {
+    return [];
+  }
+  const backgroundExport = config.backgroundExport;
+  return [
+    defineOp({
+      name: "tancommerceRequestProductSalesReportCsvExport",
+      method: "POST",
+      access: "public",
+      description:
+        "Queue a private multi-page product sales CSV export for the current staff user.",
+      input: productSalesCsvExportRequestSchema,
+      async run(input, context) {
+        const { session } = requireStaffOrderAccess(context);
+        const parsedRequest = productSalesCsvExportRequestSchema.parse(input);
+        const { requestId, ...data } = parsedRequest;
+        const requesterId = session.user?.id;
+        if (!requesterId) {
+          throw new CmsError("A signed-in staff account is required for CSV export.", "FORBIDDEN");
+        }
+        let currentSession: CmsSession | null;
+        try {
+          currentSession = await backgroundExport.resolveStaffSession(requesterId);
+        } catch {
+          throw new CmsError(
+            "The host cannot revalidate staff identity for background CSV delivery.",
+            "NOT_CONFIGURED",
+          );
+        }
+        if (!currentExportStaffSession(currentSession, requesterId)) {
+          throw new CmsError(
+            "The host cannot revalidate staff identity for background CSV delivery.",
+            "NOT_CONFIGURED",
+          );
+        }
+        const { jobId, requestKey } = productSalesCsvExportJobIdentity(
+          storeId,
+          requesterId,
+          requestId,
+        );
+        const existing = await existingProductSalesCsvExportRequest(
+          jobId,
+          requestKey,
+          storeId,
+          requesterId,
+          data,
+        );
+        if (existing) {
+          return existing;
+        }
+        if (
+          !z.email().safeParse(currentSession.user?.email).success ||
+          getMailAdapter() === noopMailAdapter
+        ) {
+          throw new CmsError(
+            "Background CSV delivery requires a staff email address and configured mail adapter.",
+            "NOT_CONFIGURED",
+          );
+        }
+        let reportUrl: string;
+        try {
+          reportUrl = safeProductSalesExportUrl(backgroundExport.urlForJob(jobId));
+        } catch {
+          throw new CmsError(
+            "Background product sales exports require a valid HTTPS report URL.",
+            "NOT_CONFIGURED",
+          );
+        }
+        const now = Date.now();
+        const job = {
+          storeId,
+          requesterId,
+          requestKey,
+          requestData: data,
+          status: "queued" as const,
+          attempts: 0,
+          nextAttemptAt: now,
+          createdAt: now,
+          mailStatus: "pending" as const,
+          mailAttempts: 0,
+          failureCode: "none" as const,
+          reportUrl,
+          published: false as const,
+        };
+        try {
+          await persistProductSalesCsvExportJob(jobId, job, 0);
+        } catch (error) {
+          const raced = await existingProductSalesCsvExportRequest(
+            jobId,
+            requestKey,
+            storeId,
+            requesterId,
+            data,
+          );
+          if (raced) {
+            return raced;
+          }
+          throw error;
+        }
+        return { status: "queued" as const, jobId };
+      },
+    }),
+    defineOp({
+      name: "tancommerceGetProductSalesReportCsvExportJob",
+      method: "GET",
+      access: "public",
+      description: "Read the current staff user's private product sales export status.",
+      input: productSalesCsvExportJobIdSchema,
+      async run(input, context) {
+        const { session } = requireStaffOrderAccess(context);
+        const row = await getStorage().then((storage) =>
+          storage.getDocument(productSalesReportCsvExportJobCollection.name, input.jobId),
+        );
+        const parsed = productSalesCsvExportJobSchema.safeParse(row?.doc);
+        if (
+          !row ||
+          row.deletedAt ||
+          !parsed.success ||
+          parsed.data.storeId !== storeId ||
+          parsed.data.requesterId !== session.user?.id
+        ) {
+          return productSalesExportJobNotFound();
+        }
+        const job = parsed.data;
+        const expired = Boolean(job.expiresAt && job.expiresAt <= Date.now());
+        return {
+          status: expired ? ("expired" as const) : job.status,
+          ...(job.fileName
+            ? {
+                fileName: job.fileName,
+                rowCount: job.rowCount ?? 0,
+                complete: job.complete ?? false,
+              }
+            : null),
+          ...(job.expiresAt === undefined || job.expiresAt === 0
+            ? null
+            : { expiresAt: job.expiresAt }),
+          mailStatus: job.mailStatus,
+          ...(job.failureCode !== "none" ? { failureCode: job.failureCode } : null),
+        };
+      },
+    }),
+    defineOp({
+      name: "tancommerceDownloadProductSalesReportCsvExport",
+      method: "GET",
+      access: "public",
+      description:
+        "Download a ready, unexpired product sales export owned by the current staff user.",
+      input: productSalesCsvExportJobIdSchema,
+      async run(input, context) {
+        const { session } = requireStaffOrderAccess(context);
+        const row = await getStorage().then((storage) =>
+          storage.getDocument(productSalesReportCsvExportJobCollection.name, input.jobId),
+        );
+        const parsed = productSalesCsvExportJobSchema.safeParse(row?.doc);
+        if (
+          !row ||
+          row.deletedAt ||
+          !parsed.success ||
+          parsed.data.storeId !== storeId ||
+          parsed.data.requesterId !== session.user?.id
+        ) {
+          return productSalesExportJobNotFound();
+        }
+        const job = parsed.data;
+        if (
+          job.status !== "ready" ||
+          job.expiresAt === undefined ||
+          job.expiresAt <= Date.now() ||
+          !job.csv ||
+          !job.fileName
+        ) {
+          return productSalesExportJobNotFound();
+        }
+        return { status: "ready" as const, fileName: job.fileName, csv: job.csv };
+      },
+    }),
+  ];
+}
+
+async function transitionProductSalesCsvExportJob(
+  id: string,
+  update: (
+    job: z.infer<typeof productSalesCsvExportJobSchema>,
+  ) => z.infer<typeof productSalesCsvExportJobSchema> | null,
+) {
+  const storage = await getStorage();
+  return storage.transaction(async (transaction) => {
+    if (!transaction.lockCollection) {
+      throw new CmsError("Product sales exports require collection locks.", "NOT_CONFIGURED");
+    }
+    await transaction.lockCollection(productSalesReportCsvExportJobCollection.name);
+    const row = await transaction.getDocument(productSalesReportCsvExportJobCollection.name, id);
+    const parsed = productSalesCsvExportJobSchema.safeParse(row?.doc);
+    if (!row || row.deletedAt || !parsed.success) {
+      return null;
+    }
+    const next = update(parsed.data);
+    if (!next) {
+      return null;
+    }
+    await commitDocument(productSalesReportCsvExportJobCollection.name, id, next, {
+      actor: "tancommerce-product-sales-csv-export",
+      ctx: productSalesCsvExportContext,
+      expectedRevision: productSalesCsvExportJobRevision(row.doc),
+      expectedPendingVersion: 0,
+    });
+    return next;
+  });
+}
+
+function currentExportStaffSession(
+  session: CmsSession | null,
+  userId: string,
+): session is CmsSession {
+  return Boolean(
+    session?.isAuthenticated &&
+    session.user?.id === userId &&
+    session.role &&
+    session.permissions.includes("content.read") &&
+    !session.agent &&
+    !session.scope?.apiKeyId &&
+    (!session.scope?.collections || session.scope.collections.includes("order")),
+  );
+}
+
+async function claimProductSalesCsvExportJob(id: string, now: number) {
+  return transitionProductSalesCsvExportJob(id, (job) => {
+    const due =
+      (job.status === "queued" && (job.nextAttemptAt ?? 0) <= now) ||
+      (job.status === "processing" && (job.leaseUntil ?? 0) <= now);
+    if (!due) {
+      return null;
+    }
+    if (job.attempts >= productSalesCsvExportMaxAttempts) {
+      const failed = { ...job, status: "failed" as const, failureCode: "processing" as const };
+      failed.leaseUntil = 0;
+      failed.nextAttemptAt = 0;
+      return failed;
+    }
+    const next = {
+      ...job,
+      status: "processing" as const,
+      attempts: job.attempts + 1,
+      leaseUntil: now + productSalesCsvExportLeaseMs,
+    };
+    next.nextAttemptAt = 0;
+    return next;
+  });
+}
+
+async function finishProductSalesCsvExportJob(
+  id: string,
+  claimedLeaseUntil: number,
+  update: (
+    job: z.infer<typeof productSalesCsvExportJobSchema>,
+  ) => z.infer<typeof productSalesCsvExportJobSchema>,
+) {
+  return transitionProductSalesCsvExportJob(id, (job) => {
+    if (job.status !== "processing" || job.leaseUntil !== claimedLeaseUntil) {
+      return null;
+    }
+    const next = update(job);
+    next.leaseUntil = 0;
+    return next;
+  });
+}
+
+async function processProductSalesCsvExportJob(
+  id: string,
+  storeId: string,
+  config: OrderAdministrationConfig,
+  now: number,
+) {
+  const backgroundExport = config.backgroundExport;
+  if (!backgroundExport) {
+    return "skipped" as const;
+  }
+  const job = await claimProductSalesCsvExportJob(id, now);
+  if (!job || job.status !== "processing" || job.leaseUntil === undefined) {
+    return "skipped" as const;
+  }
+  try {
+    const session = await backgroundExport.resolveStaffSession(job.requesterId);
+    if (!currentExportStaffSession(session, job.requesterId)) {
+      await finishProductSalesCsvExportJob(id, job.leaseUntil, (current) => ({
+        ...current,
+        status: "failed",
+        failureCode: "authorization_revoked",
+      }));
+      return "failed" as const;
+    }
+    const workerConfig: OrderAdministrationConfig = {
+      ...config,
+      listAuthorizedOrders: (input) =>
+        backgroundExport.listAuthorizedOrders({
+          session,
+          ...(input.cursor ? { cursor: input.cursor } : null),
+          limit: input.limit,
+          placedAtFrom: input.placedAtFrom ?? "",
+          placedAtBefore: input.placedAtBefore ?? "",
+        }),
+      authorize: (input) =>
+        backgroundExport.authorize({
+          session,
+          transaction: input.transaction,
+          orderId: input.orderId,
+        }),
+    };
+    const request = new Request("https://tancommerce-scheduler.invalid/");
+    const context: CmsOpContext = {
+      actor: "human",
+      request,
+      session,
+      access: accessContext({ session }),
+    };
+    const exported = await exportProductSalesReportCsv(workerConfig, job.requestData, context);
+    if (exported.status === "limit_exceeded") {
+      await finishProductSalesCsvExportJob(id, job.leaseUntil, (current) => ({
+        ...current,
+        status: "failed",
+        failureCode: "row_limit",
+      }));
+      return "failed" as const;
+    }
+    await finishProductSalesCsvExportJob(id, job.leaseUntil, (current) => ({
+      ...current,
+      storeId,
+      status: "ready",
+      csv: exported.csv,
+      fileName: exported.fileName,
+      rowCount: exported.rowCount,
+      complete: exported.complete,
+      completedAt: now,
+      expiresAt: now + productSalesCsvExportTtlMs,
+      mailStatus: "pending",
+      mailNextAttemptAt: now,
+      failureCode: "none",
+    }));
+    return "ready" as const;
+  } catch (error) {
+    const authorizationRevoked = error instanceof CmsError && error.code === "FORBIDDEN";
+    await finishProductSalesCsvExportJob(id, job.leaseUntil, (current) => {
+      const exhausted = current.attempts >= productSalesCsvExportMaxAttempts;
+      const next = {
+        ...current,
+        status: authorizationRevoked || exhausted ? ("failed" as const) : ("queued" as const),
+        failureCode: authorizationRevoked
+          ? ("authorization_revoked" as const)
+          : ("processing" as const),
+        ...(authorizationRevoked || exhausted
+          ? null
+          : {
+              nextAttemptAt:
+                now + Math.min(60 * 60_000, 1000 * 2 ** Math.min(current.attempts, 12)),
+            }),
+      };
+      next.leaseUntil = 0;
+      return next;
+    });
+    return "failed" as const;
+  }
+}
+
+async function claimProductSalesCsvExportEmail(id: string, now: number) {
+  return transitionProductSalesCsvExportJob(id, (job) => {
+    const due =
+      job.status === "ready" &&
+      ((job.mailStatus === "pending" && (job.mailNextAttemptAt ?? 0) <= now) ||
+        (job.mailStatus === "sending" && (job.mailLeaseUntil ?? 0) <= now));
+    if (!due) {
+      return null;
+    }
+    if (job.mailAttempts >= productSalesCsvExportMaxAttempts) {
+      const failed = { ...job, mailStatus: "failed" as const, failureCode: "email" as const };
+      failed.mailLeaseUntil = 0;
+      failed.mailNextAttemptAt = 0;
+      return failed;
+    }
+    const next = {
+      ...job,
+      mailStatus: "sending" as const,
+      mailAttempts: job.mailAttempts + 1,
+      mailLeaseUntil: now + productSalesCsvExportLeaseMs,
+    };
+    next.mailNextAttemptAt = 0;
+    return next;
+  });
+}
+
+async function processProductSalesCsvExportEmail(
+  id: string,
+  config: OrderAdministrationConfig,
+  now: number,
+) {
+  const backgroundExport = config.backgroundExport;
+  if (!backgroundExport) {
+    return "skipped" as const;
+  }
+  const job = await claimProductSalesCsvExportEmail(id, now);
+  if (!job || job.status !== "ready" || job.mailLeaseUntil === undefined) {
+    return "skipped" as const;
+  }
+  try {
+    const session = await backgroundExport.resolveStaffSession(job.requesterId);
+    const email = session?.user?.email;
+    if (
+      !currentExportStaffSession(session, job.requesterId) ||
+      typeof email !== "string" ||
+      !z.email().safeParse(email).success
+    ) {
+      await transitionProductSalesCsvExportJob(id, (current) => {
+        if (current.mailStatus !== "sending" || current.mailLeaseUntil !== job.mailLeaseUntil) {
+          return null;
+        }
+        const next = {
+          ...current,
+          mailStatus: "failed" as const,
+          failureCode: "authorization_revoked" as const,
+        };
+        next.mailLeaseUntil = 0;
+        next.mailNextAttemptAt = 0;
+        return next;
+      });
+      return "failed" as const;
+    }
+    if (getMailAdapter() === noopMailAdapter) {
+      throw new Error("The mail adapter is unavailable.");
+    }
+    await sendMail({
+      to: email,
+      subject: "Your product sales report CSV is ready",
+      text: `Your product sales report CSV is ready. Open the authenticated staff report to download it: ${job.reportUrl}`,
+      idempotencyKey: `tancommerce-product-sales-export-${id}`,
+    });
+    await transitionProductSalesCsvExportJob(id, (current) => {
+      if (current.mailStatus !== "sending" || current.mailLeaseUntil !== job.mailLeaseUntil) {
+        return null;
+      }
+      const next = {
+        ...current,
+        mailStatus: "sent" as const,
+      };
+      next.mailLeaseUntil = 0;
+      next.mailNextAttemptAt = 0;
+      return next;
+    });
+    return "sent" as const;
+  } catch {
+    await transitionProductSalesCsvExportJob(id, (current) => {
+      if (current.mailStatus !== "sending" || current.mailLeaseUntil !== job.mailLeaseUntil) {
+        return null;
+      }
+      const exhausted = current.mailAttempts >= productSalesCsvExportMaxAttempts;
+      const next = {
+        ...current,
+        mailStatus: exhausted ? ("failed" as const) : ("pending" as const),
+        failureCode: "email" as const,
+        ...(exhausted
+          ? null
+          : {
+              mailNextAttemptAt:
+                now + Math.min(60 * 60_000, 1000 * 2 ** Math.min(current.mailAttempts, 12)),
+            }),
+      };
+      next.mailLeaseUntil = 0;
+      return next;
+    });
+    return "failed" as const;
+  }
+}
+
+async function expireProductSalesCsvExportJobs(storeId: string, now: number) {
+  const storage = await getStorage();
+  const page = await storage.queryDocuments({
+    collections: [productSalesReportCsvExportJobCollection.name],
+    where: [
+      { field: "storeId", value: storeId, scalar: true },
+      { field: "status", value: "ready", scalar: true },
+      { field: "expiresAt", op: "lte", value: now, scalar: true },
+    ],
+    sort: { field: "id", dir: "asc" },
+    limit: 25,
+  });
+  let expired = 0;
+  for (const row of page.items) {
+    const updated = await transitionProductSalesCsvExportJob(row.id, (job) => {
+      const next = { ...job, status: "expired" as const };
+      next.csv = "";
+      return next;
+    });
+    if (updated?.status === "expired") {
+      expired += 1;
+    }
+  }
+  return expired;
+}
+
+/** Process durable product-report CSV jobs and email notices from a native CMS scheduler. */
+export async function processDueProductSalesReportCsvExports(
+  storeId: string,
+  config: OrderAdministrationConfig,
+  now = Date.now(),
+) {
+  if (!config.backgroundExport) {
+    return { processed: 0, ready: 0, failed: 0, emailed: 0, expired: 0 };
+  }
+  const storage = await getStorage();
+  const queued = await storage.queryDocuments({
+    collections: [productSalesReportCsvExportJobCollection.name],
+    where: [
+      { field: "storeId", value: storeId, scalar: true },
+      { field: "status", value: "queued", scalar: true },
+      { field: "nextAttemptAt", op: "lte", value: now, scalar: true },
+    ],
+    sort: { field: "id", dir: "asc" },
+    limit: 10,
+  });
+  const interrupted =
+    queued.items.length >= 10
+      ? { items: [] as typeof queued.items }
+      : await storage.queryDocuments({
+          collections: [productSalesReportCsvExportJobCollection.name],
+          where: [
+            { field: "storeId", value: storeId, scalar: true },
+            { field: "status", value: "processing", scalar: true },
+            { field: "leaseUntil", op: "lte", value: now, scalar: true },
+          ],
+          sort: { field: "id", dir: "asc" },
+          limit: 10 - queued.items.length,
+        });
+  let ready = 0;
+  let failed = 0;
+  for (const row of [...queued.items, ...interrupted.items]) {
+    const result = await processProductSalesCsvExportJob(row.id, storeId, config, now);
+    if (result === "ready") {
+      ready += 1;
+    }
+    if (result === "failed") {
+      failed += 1;
+    }
+  }
+  const readyJobs = await storage.queryDocuments({
+    collections: [productSalesReportCsvExportJobCollection.name],
+    where: [
+      { field: "storeId", value: storeId, scalar: true },
+      { field: "status", value: "ready", scalar: true },
+      { field: "mailStatus", value: "pending", scalar: true },
+      { field: "mailNextAttemptAt", op: "lte", value: now, scalar: true },
+      { field: "expiresAt", op: "gt", value: now, scalar: true },
+    ],
+    sort: { field: "id", dir: "asc" },
+    limit: 10,
+  });
+  const mailRetries =
+    readyJobs.items.length >= 10
+      ? { items: [] as typeof readyJobs.items }
+      : await storage.queryDocuments({
+          collections: [productSalesReportCsvExportJobCollection.name],
+          where: [
+            { field: "storeId", value: storeId, scalar: true },
+            { field: "status", value: "ready", scalar: true },
+            { field: "mailStatus", value: "sending", scalar: true },
+            { field: "mailLeaseUntil", op: "lte", value: now, scalar: true },
+            { field: "expiresAt", op: "gt", value: now, scalar: true },
+          ],
+          sort: { field: "id", dir: "asc" },
+          limit: 10 - readyJobs.items.length,
+        });
+  let emailed = 0;
+  for (const row of [...readyJobs.items, ...mailRetries.items]) {
+    if ((await processProductSalesCsvExportEmail(row.id, config, now)) === "sent") {
+      emailed += 1;
+    }
+  }
+  const expired = await expireProductSalesCsvExportJobs(storeId, now);
+  return {
+    processed: queued.items.length + interrupted.items.length,
+    ready,
+    failed,
+    emailed,
+    expired,
+  };
+}
+
+export function productSalesReportCsvExportEventHandlers(
+  storeId: string,
+  config: OrderAdministrationConfig,
+): Array<EventHandlerDefinition> {
+  if (!config.backgroundExport) {
+    return [];
+  }
+  const suffix = createHash("sha256").update(storeId).digest("hex").slice(0, 12);
+  return [
+    defineEventHandler({
+      id: `tancommerce.product-sales-csv-export-${suffix}`,
+      on: "cron",
+      schedule: "*/5 * * * *",
+      maxAttempts: 10,
+      async run() {
+        await processDueProductSalesReportCsvExports(storeId, config);
+      },
+    }),
+  ];
 }
 
 function requireStaffOrderFulfillmentAccess(context: CmsOpContext) {
@@ -2119,66 +2933,11 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
       description:
         "Export a bounded, staff-authorized product sales report as deterministic CSV without order or customer identifiers.",
       input: productSalesCsvInputSchema,
-      async run(input, context) {
-        const data = productSalesCsvInputSchema.parse(input);
-        const groupBy = data.groupBy ?? "variant";
-        const report = await runProductSalesReport(
-          config,
-          { ...data, groupBy },
-          context,
-          "product",
-          true,
-        );
-        const sortBy = data.sortBy ?? "itemsSold";
-        const direction =
-          data.direction ??
-          (sortBy === "product" || (groupBy === "variant" && sortBy === "sku") ? "asc" : "desc");
-
-        if (groupBy === "product") {
-          if (sortBy === "sku") {
-            throw new CmsError("The product sales CSV sort field is unavailable.", "BAD_REQUEST");
-          }
-          const productItems = report.items.filter(
-            (item): item is Extract<(typeof report.items)[number], { variationsSold: number }> =>
-              "variationsSold" in item,
-          );
-          if (productItems.length !== report.items.length) {
-            throw new CmsError("Product sales CSV rows are unavailable.", "INTERNAL");
-          }
-          return buildProductSalesCsvExport({
-            report: { ...report, items: productItems },
-            groupBy: "product",
-            ...(data.search ? { search: data.search } : null),
-            ...(data.productId ? { productId: data.productId } : null),
-            ...(data.categoryIds ? { categoryIds: data.categoryIds } : null),
-            ...(data.categoryMatch ? { categoryMatch: data.categoryMatch } : null),
-            sortBy,
-            direction,
-          });
-        }
-
-        if (sortBy === "variationsSold") {
-          throw new CmsError("The variant sales CSV sort field is unavailable.", "BAD_REQUEST");
-        }
-        const variantItems = report.items.filter(
-          (item): item is Extract<(typeof report.items)[number], { variantId: string }> =>
-            "variantId" in item,
-        );
-        if (variantItems.length !== report.items.length) {
-          throw new CmsError("Product sales CSV rows are unavailable.", "INTERNAL");
-        }
-        return buildProductSalesCsvExport({
-          report: { ...report, items: variantItems },
-          ...(data.search ? { search: data.search } : null),
-          ...(data.productId ? { productId: data.productId } : null),
-          ...(data.categoryIds ? { categoryIds: data.categoryIds } : null),
-          ...(data.categoryMatch ? { categoryMatch: data.categoryMatch } : null),
-          groupBy: "variant",
-          sortBy,
-          direction,
-        });
+      run(input, context) {
+        return exportProductSalesReportCsv(config, input, context);
       },
     }),
+    ...productSalesCsvExportJobOperations(config, storeId ?? "tancommerce"),
     defineOp({
       name: "tancommerceExportCategorySalesReportCsv",
       method: "GET",

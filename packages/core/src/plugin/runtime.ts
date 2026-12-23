@@ -17,6 +17,7 @@ import { productStockNotificationEventHandlers } from "../stock-notification.ts"
 import { customerBackorderEmailEventHandlers } from "../customer-backorder-email.ts";
 import { customerOrderConfirmationEventHandlers } from "../customer-order-confirmation.ts";
 import { customerOrderCompletedEventHandlers } from "../customer-order-completed-email.ts";
+import { productSalesReportCsvExportEventHandlers } from "../order-administration-ops.ts";
 import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from "../types.ts";
 
 /**
@@ -118,6 +119,9 @@ export function createTancommerceRuntime(
         : []),
       ...(cart ? stockAlertEventHandlers(cart.name) : []),
       ...(cart ? customerBackorderEmailEventHandlers(cart.name) : []),
+      ...(cart?.orderAdministration
+        ? productSalesReportCsvExportEventHandlers(cart.name, cart.orderAdministration)
+        : []),
       ...(cart && !cart.marketplace ? customerOrderConfirmationEventHandlers(cart.name) : []),
       ...(cart?.orderAdministration && !cart.marketplace
         ? customerOrderCompletedEventHandlers(cart.name)
