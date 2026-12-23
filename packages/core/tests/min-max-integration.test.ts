@@ -1099,6 +1099,9 @@ it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL)(
       defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
       {
         blockTypes: [],
+        // This test holds an outer transaction open to verify checkout locking.
+        // Background outbox dispatch is unrelated and must not inherit that transaction.
+        events: { dispatch: "manual" },
         plugins: [
           tancommerce({
             definition,
