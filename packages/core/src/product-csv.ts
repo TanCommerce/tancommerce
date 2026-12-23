@@ -52,10 +52,21 @@ export const PRODUCT_CSV_MAX_ROWS = 5000;
 
 export type ProductCsvRecord = Readonly<Record<string, string>>;
 
-export function productCsvHeaders(weightUnit: StoreWeightUnit) {
+export function productCsvHeaders(
+  weightUnit: StoreWeightUnit,
+  customMetaColumns: ReadonlyArray<string> = [],
+) {
   const headers: Array<string> = [...productCsvColumnNames];
   headers.splice(19, 0, `Weight (${weightUnit})`);
   headers.push("TanCommerce currency");
+  const seen = new Set<string>();
+  for (const column of customMetaColumns) {
+    if (!/^Meta: [A-Za-z0-9_-]{1,120}$/.test(column) || seen.has(column)) {
+      throw new TypeError("Product CSV extension columns must be unique WooCommerce meta keys.");
+    }
+    seen.add(column);
+  }
+  headers.push(...customMetaColumns);
   return headers;
 }
 
@@ -87,11 +98,12 @@ export function formatProductCsvPrice(amount: number) {
 export function serializeProductCsv(
   rows: ReadonlyArray<ProductCsvRecord>,
   weightUnit: StoreWeightUnit = "kg",
+  customMetaColumns: ReadonlyArray<string> = [],
 ) {
   if (rows.length > PRODUCT_CSV_MAX_ROWS) {
     throw new RangeError(`At most ${PRODUCT_CSV_MAX_ROWS} products can be exported at once.`);
   }
-  const headers = productCsvHeaders(weightUnit);
+  const headers = productCsvHeaders(weightUnit, customMetaColumns);
   const csv =
     [
       headers.map(escapeCsv).join(","),

@@ -130,7 +130,7 @@ export type CheckoutCouponPricingResolver = (
 ) => CheckoutCouponPricingResolution | null | Promise<CheckoutCouponPricingResolution | null>;
 
 import type { createTancommerceDefinition } from "./plugin/definition.ts";
-import type { CmsSession } from "@tanstack/cms-core";
+import type { CmsOpContext, CmsSession } from "@tanstack/cms-core";
 import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
 import type { startProviderCheckout } from "./provider-checkout-start.ts";
 import type { reconcileProviderCheckout } from "./provider-checkout-settlement.ts";
@@ -222,9 +222,45 @@ export type CheckoutCoupon = {
   couponEnabledPolicyRevision?: number;
 };
 
+export type CommerceProductCsvExtension = {
+  /** `Meta: <key>` columns with a 1–120 character alphanumeric, underscore, or hyphen key. */
+  columns: ReadonlyArray<string>;
+  authorize(input: { context: CmsOpContext; action: "export" | "import" }): void | Promise<void>;
+  exportFields(input: {
+    productIds: ReadonlyArray<string>;
+    storage: StorageOps;
+    context: CmsOpContext;
+  }): Promise<{
+    fieldsByProductId: Readonly<Record<string, Readonly<Record<string, string>>>>;
+    omissions: ReadonlyArray<{
+      productId: string;
+      field: string;
+      reason: string;
+    }>;
+  }>;
+  validateImportRows(input: {
+    rows: ReadonlyArray<{
+      row: number;
+      productId?: string;
+      fields: Readonly<Record<string, string>>;
+    }>;
+    storage: StorageOps;
+    context: CmsOpContext;
+  }): Promise<ReadonlyArray<{ row: number; field: string; message: string }>>;
+  prepareImport(input: { transaction: StorageOps; context: CmsOpContext }): Promise<void>;
+  importFields(input: {
+    productId: string;
+    fields: Readonly<Record<string, string>>;
+    transaction: StorageOps;
+    context: CmsOpContext;
+  }): Promise<void>;
+};
+
 /** Extensions must return only shopper-safe issue details and a stable rule version. */
 export type CommerceValidationExtension = {
   id: string;
+  /** Optional server-side product CSV mapping for this extension's product fields. */
+  productCsv?: CommerceProductCsvExtension;
   /** Acquire locks held until checkout confirmation commits. */
   lockForCheckout?: (transaction: StorageOps) => Promise<void>;
   validate(input: {

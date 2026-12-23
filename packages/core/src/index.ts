@@ -631,6 +631,7 @@ export type {
   CheckoutAdjustmentResolution,
   CheckoutFee,
   CheckoutTaxBreakdown,
+  CommerceProductCsvExtension,
   CommerceValidationExtension,
   ConfirmedCheckout,
   GuestOrderRecoveryOptions,

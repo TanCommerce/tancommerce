@@ -5,6 +5,7 @@ import type { CommerceValidationExtension } from "tancommerce";
 import { evaluateQuantityRules } from "./rules.ts";
 import type { OrderQuantityRule, QuantityRule } from "./rules.ts";
 import { minMaxQuantityDefinition } from "./definition.ts";
+import { minMaxProductCsvExtension } from "./product-csv.ts";
 
 export function minMaxQuantityCms() {
   return definePlugin({
@@ -58,7 +59,7 @@ export function minMaxQuantityCms() {
               [productRule.min, productRule.max, productRule.step].some(
                 (value) => value !== undefined,
               );
-            const categoryConstraints = await loadPublicCategoryRules(productId, rules);
+            const categoryConstraints = await loadPublicCategoryRules(productId, variantId, rules);
             return rule && (hasEffectiveLimits || hasCombinedLimits)
               ? {
                   min: rule.min ?? null,
@@ -123,6 +124,7 @@ const ruleSchema = z.object({
   combineVariations: z.boolean().optional(),
   excludeFromOrderRules: z.boolean().optional(),
   excludeFromCategoryRules: z.boolean().optional(),
+  excludeFromCategoryGroupRules: z.boolean().optional(),
 });
 
 const orderQuantitySchema = z.object({
@@ -234,6 +236,7 @@ async function loadQuantityConfig(): Promise<{
           (parsed.data.scope !== "product" && parsed.data.combineVariations === true) ||
           (parsed.data.scope !== "product" && parsed.data.excludeFromOrderRules === true) ||
           (parsed.data.scope !== "product" && parsed.data.excludeFromCategoryRules === true) ||
+          (parsed.data.scope !== "product" && parsed.data.excludeFromCategoryGroupRules === true) ||
           (typeof parsed.data.min === "number" &&
             typeof parsed.data.max === "number" &&
             parsed.data.min > 0 &&
@@ -284,6 +287,9 @@ async function loadQuantityConfig(): Promise<{
           ...(scope === "product" && parsed.data.excludeFromCategoryRules
             ? { excludeFromCategoryRules: true }
             : null),
+          ...(scope === "product" && parsed.data.excludeFromCategoryGroupRules
+            ? { excludeFromCategoryGroupRules: true }
+            : null),
         });
       }
     }
@@ -293,7 +299,11 @@ async function loadQuantityConfig(): Promise<{
   return { rules, orderRule };
 }
 
-async function loadPublicCategoryRules(productId: string, rules: ReadonlyArray<QuantityRule>) {
+async function loadPublicCategoryRules(
+  productId: string,
+  variantId: string,
+  rules: ReadonlyArray<QuantityRule>,
+) {
   if (!rules.some((rule) => rule.scope === "category")) {
     return { categoryRules: [] };
   }
@@ -306,6 +316,7 @@ async function loadPublicCategoryRules(productId: string, rules: ReadonlyArray<Q
     throw new CmsError("Product category assignments could not be read.", "INTERNAL");
   }
   const productRule = rules.find((rule) => rule.scope === "product" && rule.id === productId);
+  const variantRule = rules.find((rule) => rule.scope === "variant" && rule.id === variantId);
   if (productRule?.excludeFromCategoryRules) {
     return { categoryRules: [] };
   }
@@ -331,7 +342,12 @@ async function loadPublicCategoryRules(productId: string, rules: ReadonlyArray<Q
             categoryId: rule.id,
             min: rule.min ?? null,
             max: rule.max ?? null,
-            step: rule.step ?? null,
+            step:
+              productRule?.step !== undefined ||
+              variantRule?.step !== undefined ||
+              productRule?.excludeFromCategoryGroupRules
+                ? null
+                : (rule.step ?? null),
           },
         ]
       : [],
@@ -363,6 +379,7 @@ async function loadCategoriesByProduct(productIds: ReadonlyArray<string>) {
 export function minMaxQuantity(): CommerceValidationExtension {
   return {
     id: "tancommerce-min-max-quantity",
+    productCsv: minMaxProductCsvExtension(),
     async lockForCheckout(tx) {
       if (!tx.lockCollection) {
         throw new CmsError(

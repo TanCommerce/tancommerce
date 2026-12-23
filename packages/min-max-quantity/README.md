@@ -116,8 +116,17 @@ also applies through parent/child category ancestry or how multiple matching
 category rules should be prioritized. This implementation uses direct product
 category assignments and evaluates each matching category rule independently.
 Parent-category inheritance remains an explicit parity gap pending verification
-against the named extension version. The extension REST API and product
-import/export behavior for category rules are also not implemented.
+against a pinned extension artifact.
+
+The core product CSV operations support the five WooCommerce Min/Max product
+meta fields for simple products when this extension is registered. Category,
+order, and variation rules are not imported or exported by this integration.
+The WooCommerce field `minmax_category_group_of_exclude` maps only to
+`excludeFromCategoryGroupRules`. TanCommerce's broader
+`excludeFromCategoryRules` setting is not representable by that WooCommerce
+field and appears in export omissions instead of being narrowed silently. The
+extension REST API and product CSV rule behavior for categories, orders, and
+variations remain unsupported.
 
 ## Checkout consistency
 
