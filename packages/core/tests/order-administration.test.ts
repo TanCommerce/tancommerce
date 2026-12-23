@@ -4250,6 +4250,348 @@ it("queues, processes, emails, and downloads a private category sales CSV", asyn
       },
     ),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  const otherStoreGetOperation = orderAdministrationOps(config, "other-store").find(
+    ({ name }) => name === "tancommerceGetDownloadReportCsvExportJob",
+  );
+  const otherStoreDownloadOperation = orderAdministrationOps(config, "other-store").find(
+    ({ name }) => name === "tancommerceDownloadDownloadReportCsvExport",
+  );
+  if (
+    !otherStoreGetOperation ||
+    otherStoreGetOperation.name !== "tancommerceGetDownloadReportCsvExportJob" ||
+    !otherStoreDownloadOperation ||
+    otherStoreDownloadOperation.name !== "tancommerceDownloadDownloadReportCsvExport"
+  ) {
+    throw new Error("Other-store downloads report CSV operations were not registered");
+  }
+  await expect(otherStoreGetOperation.run({ jobId }, staffContext())).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
+  await expect(otherStoreDownloadOperation.run({ jobId }, staffContext())).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
+  const expiredAt = Date.now() + 8 * 24 * 60 * 60_000;
+  await processDueProductSalesReportCsvExports("tancommerce", config, expiredAt);
+  await expect(getOperation.run({ jobId }, staffContext())).resolves.toMatchObject({
+    status: "expired",
+  });
+  const expiredJob = await (
+    await getStorage()
+  ).getDocument(productSalesReportCsvExportJobCollection.name, jobId);
+  expect(expiredJob?.doc).toMatchObject({ status: "expired", csv: "" });
+  await expect(downloadOperation.run({ jobId }, staffContext())).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
+});
+
+it("queues, processes, emails, and downloads a private recorded-download CSV", async () => {
+  const sent: Array<{ to: string | Array<string>; text: string; idempotencyKey?: string }> = [];
+  setMailAdapter({
+    send: async (message) => {
+      sent.push(message);
+      return { id: "mail-downloads-report-export" };
+    },
+  });
+  const authorizedAt = new Date().toISOString();
+  const today = authorizedAt.slice(0, 10);
+  await commitDocument(
+    "product",
+    "background-download-report-product",
+    { title: "Private Guide", categories: [], published: true },
+    { ctx: context },
+  );
+  await commitDocument(
+    downloadDeliveryEventCollection.name,
+    "background-download-report-event",
+    {
+      storeId: "tancommerce",
+      grantId: "background-download-report-grant",
+      orderId: "background-download-report-order",
+      productId: "background-download-report-product",
+      variantId: "background-download-report-variant",
+      fileName: "private-guide.pdf",
+      downloadNumber: 2,
+      authorizedAt,
+      published: false,
+    },
+    { ctx: context },
+  );
+  const config = {
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+    backgroundExport: {
+      resolveStaffSession: async (userId: string) =>
+        userId === "staff-1" ? staffContext().session : null,
+      listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+      authorize: async () => true,
+      urlForJob: (jobId: string) =>
+        `https://store.example.test/admin/product-sales-report?exportJob=${jobId}`,
+      urlForCategoryJob: (jobId: string) =>
+        `https://store.example.test/admin/category-sales-report?exportJob=${jobId}`,
+      urlForDownloadJob: (jobId: string) =>
+        `https://store.example.test/admin/download-report?exportJob=${jobId}`,
+    },
+  };
+  const operations = orderAdministrationOps(config, "tancommerce");
+  const requestOperation = operations.find(
+    ({ name }) => name === "tancommerceRequestDownloadReportCsvExport",
+  );
+  const getOperation = operations.find(
+    ({ name }) => name === "tancommerceGetDownloadReportCsvExportJob",
+  );
+  const downloadOperation = operations.find(
+    ({ name }) => name === "tancommerceDownloadDownloadReportCsvExport",
+  );
+  const wrongDownloadOperation = operations.find(
+    ({ name }) => name === "tancommerceDownloadProductSalesReportCsvExport",
+  );
+  if (
+    !requestOperation ||
+    requestOperation.name !== "tancommerceRequestDownloadReportCsvExport" ||
+    !getOperation ||
+    getOperation.name !== "tancommerceGetDownloadReportCsvExportJob" ||
+    !downloadOperation ||
+    downloadOperation.name !== "tancommerceDownloadDownloadReportCsvExport" ||
+    !wrongDownloadOperation ||
+    wrongDownloadOperation.name !== "tancommerceDownloadProductSalesReportCsvExport"
+  ) {
+    throw new Error("Background downloads report CSV operations were not registered");
+  }
+  const requestInput = {
+    startDate: today,
+    endDate: today,
+    productSearch: "guide",
+    requestId: "7ff36dd5-f58e-444a-a974-645d1116c2e4",
+  };
+  const request = await requestOperation.run(requestInput, staffContext());
+  expect(await requestOperation.run(requestInput, staffContext())).toEqual(request);
+  await expect(
+    requestOperation.run({ ...requestInput, productSearch: "different" }, staffContext()),
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+  expect(request).toMatchObject({ status: "queued" });
+  if (!request || typeof request !== "object" || !("jobId" in request)) {
+    throw new Error("Expected a queued downloads report export job");
+  }
+  const jobId = String(request.jobId);
+  const persisted = await (
+    await getStorage()
+  ).getDocument(productSalesReportCsvExportJobCollection.name, jobId);
+  expect(persisted?.doc).toMatchObject({ reportKind: "downloads", status: "queued" });
+  const directExportOperation = operations.find(
+    ({ name }) => name === "tancommerceExportDownloadReportCsv",
+  );
+  if (
+    !directExportOperation ||
+    directExportOperation.name !== "tancommerceExportDownloadReportCsv"
+  ) {
+    throw new Error("The direct downloads report CSV operation was not registered");
+  }
+  await expect(
+    directExportOperation.run(
+      { startDate: today, endDate: today, productSearch: "guide" },
+      staffContext(),
+    ),
+  ).resolves.toMatchObject({ status: "ready", rowCount: 1 });
+
+  const processed = await processDueProductSalesReportCsvExports(
+    "tancommerce",
+    config,
+    Date.now() + 1,
+  );
+  const downloadsJob = await (
+    await getStorage()
+  ).getDocument(productSalesReportCsvExportJobCollection.name, jobId);
+  expect(downloadsJob?.doc).toMatchObject({ status: "ready", failureCode: "none" });
+  expect(processed).toMatchObject({ ready: 1, emailed: 1, failed: 0 });
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({
+    to: "staff-1@example.test",
+    text: expect.stringContaining(`/admin/download-report?exportJob=${jobId}`),
+    idempotencyKey: `tancommerce-downloads-sales-export-${jobId}`,
+  });
+  await expect(getOperation.run({ jobId }, staffContext())).resolves.toMatchObject({
+    status: "ready",
+    mailStatus: "sent",
+  });
+  await expect(
+    getOperation.run(
+      { jobId },
+      {
+        ...staffContext(),
+        session: { ...staffContext().session, user: { id: "staff-2" } },
+      },
+    ),
+  ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(wrongDownloadOperation.run({ jobId }, staffContext())).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
+  const downloaded = await downloadOperation.run({ jobId }, staffContext());
+  expect(downloaded).toMatchObject({ status: "ready", fileName: expect.stringContaining(today) });
+  if (!downloaded || typeof downloaded !== "object" || !("csv" in downloaded)) {
+    throw new Error("Expected a private downloads report CSV response");
+  }
+  expect(downloaded.csv).toContain("private-guide.pdf,background-download-report-order,2");
+  expect(downloaded.csv).not.toContain("background-download-report-grant");
+  await expect(
+    downloadOperation.run(
+      { jobId },
+      {
+        ...staffContext(),
+        session: { ...staffContext().session, user: { id: "staff-2" } },
+      },
+    ),
+  ).rejects.toMatchObject({ code: "NOT_FOUND" });
+});
+
+it("fails downloads CSV queue requests closed when the host has no downloads report URL", async () => {
+  setMailAdapter({ send: async () => ({}) });
+  const operation = orderAdministrationOps(
+    {
+      authorize: async () => true,
+      listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+      backgroundExport: {
+        resolveStaffSession: async (userId: string) =>
+          userId === "staff-1" ? staffContext().session : null,
+        listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+        authorize: async () => true,
+        urlForJob: (jobId: string) =>
+          `https://store.example.test/admin/product-sales-report?exportJob=${jobId}`,
+      },
+    },
+    "tancommerce",
+  ).find(({ name }) => name === "tancommerceRequestDownloadReportCsvExport");
+  if (!operation || operation.name !== "tancommerceRequestDownloadReportCsvExport") {
+    throw new Error("Background downloads CSV request operation was not registered");
+  }
+  await expect(
+    operation.run(
+      {
+        startDate: "2026-12-20",
+        endDate: "2026-12-20",
+        requestId: "768cdf3a-b5ef-4111-afd5-f8d9f2ff2995",
+      },
+      staffContext(),
+    ),
+  ).rejects.toMatchObject({ code: "NOT_CONFIGURED" });
+});
+
+it("does not build a queued downloads CSV after the host revokes staff access", async () => {
+  setMailAdapter({ send: async () => ({}) });
+  let staffAccess = true;
+  const config = {
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+    backgroundExport: {
+      resolveStaffSession: async (userId: string) =>
+        staffAccess && userId === "staff-1" ? staffContext().session : null,
+      listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+      authorize: async () => true,
+      urlForJob: (jobId: string) =>
+        `https://store.example.test/admin/product-sales-report?exportJob=${jobId}`,
+      urlForDownloadJob: (jobId: string) =>
+        `https://store.example.test/admin/download-report?exportJob=${jobId}`,
+    },
+  };
+  const operation = orderAdministrationOps(config, "tancommerce").find(
+    ({ name }) => name === "tancommerceRequestDownloadReportCsvExport",
+  );
+  if (!operation || operation.name !== "tancommerceRequestDownloadReportCsvExport") {
+    throw new Error("Background downloads CSV request operation was not registered");
+  }
+  const request = await operation.run(
+    {
+      startDate: "2026-12-20",
+      endDate: "2026-12-20",
+      requestId: "c603aa69-bef8-4ebd-bb4e-8bf33f11a116",
+    },
+    staffContext(),
+  );
+  if (!request || typeof request !== "object" || !("jobId" in request)) {
+    throw new Error("Expected a queued downloads report export job");
+  }
+  staffAccess = false;
+
+  const processed = await processDueProductSalesReportCsvExports(
+    "tancommerce",
+    config,
+    Date.now() + 1,
+  );
+  const job = await (
+    await getStorage()
+  ).getDocument(productSalesReportCsvExportJobCollection.name, String(request.jobId));
+  expect(processed).toMatchObject({ ready: 0, failed: 1, emailed: 0 });
+  expect(job?.doc).toMatchObject({
+    status: "failed",
+    failureCode: "authorization_revoked",
+    csv: "",
+  });
+});
+
+it("keeps a ready downloads CSV privately available when email delivery fails", async () => {
+  setMailAdapter({
+    send: async () => {
+      throw new Error("mail provider unavailable");
+    },
+  });
+  const config = {
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+    backgroundExport: {
+      resolveStaffSession: async (userId: string) =>
+        userId === "staff-1" ? staffContext().session : null,
+      listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+      authorize: async () => true,
+      urlForJob: (jobId: string) =>
+        `https://store.example.test/admin/product-sales-report?exportJob=${jobId}`,
+      urlForDownloadJob: (jobId: string) =>
+        `https://store.example.test/admin/download-report?exportJob=${jobId}`,
+    },
+  };
+  const operations = orderAdministrationOps(config, "tancommerce");
+  const requestOperation = operations.find(
+    ({ name }) => name === "tancommerceRequestDownloadReportCsvExport",
+  );
+  const getOperation = operations.find(
+    ({ name }) => name === "tancommerceGetDownloadReportCsvExportJob",
+  );
+  const downloadOperation = operations.find(
+    ({ name }) => name === "tancommerceDownloadDownloadReportCsvExport",
+  );
+  if (
+    !requestOperation ||
+    requestOperation.name !== "tancommerceRequestDownloadReportCsvExport" ||
+    !getOperation ||
+    getOperation.name !== "tancommerceGetDownloadReportCsvExportJob" ||
+    !downloadOperation ||
+    downloadOperation.name !== "tancommerceDownloadDownloadReportCsvExport"
+  ) {
+    throw new Error("Background downloads CSV operations were not registered");
+  }
+  const request = await requestOperation.run(
+    {
+      startDate: "2026-12-20",
+      endDate: "2026-12-20",
+      requestId: "29e458bc-974c-4346-9dd7-ef55017b7047",
+    },
+    staffContext(),
+  );
+  if (!request || typeof request !== "object" || !("jobId" in request)) {
+    throw new Error("Expected a queued downloads report export job");
+  }
+  const jobId = String(request.jobId);
+  const processed = await processDueProductSalesReportCsvExports(
+    "tancommerce",
+    config,
+    Date.now() + 1,
+  );
+  expect(processed).toMatchObject({ ready: 1, emailed: 0, failed: 0 });
+  await expect(getOperation.run({ jobId }, staffContext())).resolves.toMatchObject({
+    status: "ready",
+    mailStatus: "pending",
+    failureCode: "email",
+  });
+  const downloaded = await downloadOperation.run({ jobId }, staffContext());
+  expect(downloaded).toMatchObject({ status: "ready", csv: expect.any(String) });
 });
 
 it("fails category CSV queue requests closed when the host has no category report URL", async () => {

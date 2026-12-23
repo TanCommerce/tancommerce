@@ -2888,7 +2888,7 @@ export const productSalesReportCsvExportJobCollection = defineCollection({
       name: "reportKind",
       label: "Report Kind",
       type: "select",
-      options: ["product", "category"],
+      options: ["product", "category", "downloads"],
       default: "product",
       index: true,
       access: privateReviewRequestFieldAccess,

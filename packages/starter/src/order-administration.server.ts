@@ -141,6 +141,17 @@ export function starterOrderAdministrationWithBackgroundExport(
         url.searchParams.set("exportJob", jobId);
         return url.toString();
       },
+      urlForDownloadJob(jobId) {
+        const origin = starterReportOrigin();
+        if (!origin) {
+          throw new Error(
+            "Set TANCOMMERCE_APP_ORIGIN to enable background downloads report exports.",
+          );
+        }
+        const url = new URL(adminPath("/download-report"), origin);
+        url.searchParams.set("exportJob", jobId);
+        return url.toString();
+      },
     },
   } satisfies StarterOrderAdministration;
 }
