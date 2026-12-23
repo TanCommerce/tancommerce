@@ -2,14 +2,14 @@
 
 TanCommerce adds commerce APIs and Stripe-first checkout to [TanStack CMS](https://github.com/TanStack/cms). It provides products, variants, catalog queries, carts, inventory reservations, orders, and server-side payment operations. The CMS host remains responsible for shopper and staff identity, routes, storage, and deployment.
 
-TanCommerce is in prerelease. The package is `tancommerce`; optional integrations are separate `@tancommerce/*` packages. This package does not use the WordPress runtime or theme system.
+TanCommerce is a pre-1.0 commerce package for TanStack CMS. The core package is `tancommerce`; optional integrations are separate `@tancommerce/*` packages. This package does not use the WordPress runtime or theme system.
 
 ## Start a catalog storefront
 
 Create a local TanStack Start storefront with the published creator:
 
 ```bash
-pnpm dlx @tancommerce/create@alpha my-store
+pnpm dlx @tancommerce/create@latest my-store
 cd my-store
 node scripts/prepare-cms.mjs
 pnpm install
@@ -21,18 +21,18 @@ The default template is a catalog demo. It uses local PGlite storage and demo st
 The creator also accepts `--checkout` for a single-merchant, platform-owned Stripe example:
 
 ```bash
-pnpm dlx @tancommerce/create@alpha my-store --checkout
+pnpm dlx @tancommerce/create@latest my-store --checkout
 ```
 
-Follow the generated README and `.env.example`. Keep Stripe credentials and webhook secrets on the server. This starter is an alpha integration example. It does not configure a marketplace, seller payouts, or a production Stripe account.
+Follow the generated README and `.env.example`. Keep Stripe credentials and webhook secrets on the server. This starter is a local 0.x integration example. It does not configure a marketplace, seller payouts, or a production Stripe account.
 
 ## Add TanCommerce to an existing CMS app
 
-Use Node.js 22.18 or newer and a compatible TanStack CMS installation. TanCommerce declares `@tanstack/cms-core@0.1.0` as a peer dependency. Install the current prerelease with the explicit `alpha` dist-tag:
+Use Node.js 22.18 or newer and a compatible TanStack CMS installation. TanCommerce declares `@tanstack/cms-core@0.1.0` as a peer dependency. Pack the stable 0.x package from npm:
 
 ```bash
 build_dir=$(mktemp -d)
-(cd "$build_dir" && npm pack tancommerce@alpha)
+(cd "$build_dir" && npm pack tancommerce@latest)
 tar -xzf "$build_dir"/tancommerce-*.tgz -C "$build_dir"
 node "$build_dir/package/scripts/prepare-cms.mjs"
 pnpm add @tanstack/cms-core@file:.tanstack-cms/core "$build_dir"/tancommerce-*.tgz
@@ -441,14 +441,14 @@ This checkout slice retains the line and rate breakdown for quote and paid-order
 ## Optional packages
 
 - [`@tancommerce/create`](https://github.com/TanCommerce/tancommerce/tree/main/packages/create) scaffolds a catalog storefront or checkout example.
-- [`@tancommerce/min-max-quantity`](https://github.com/TanCommerce/tancommerce/tree/main/packages/min-max-quantity) adds optional product and variant quantity rules. Install compatible `@alpha` versions of the core and extension.
+- [`@tancommerce/min-max-quantity`](https://github.com/TanCommerce/tancommerce/tree/main/packages/min-max-quantity) adds optional product and variant quantity rules. Install compatible 0.x versions of the core and extension.
 - [Paystack](https://github.com/TanCommerce/tancommerce/tree/main/packages/paystack) and [Flutterwave](https://github.com/TanCommerce/tancommerce/tree/main/packages/flutterwave) adapters have provider-specific configuration and verification requirements. See their guides before enabling them.
 
 TanCommerce owns commerce rules and server-side checkout behavior. The host owns authentication, storage provisioning, route placement, and deployment. For CMS-native integration examples, see the [TanStack CMS ecommerce starter](https://github.com/TanStack/cms/tree/main/starters/ecommerce-storefront) and [CMS architecture seams](https://github.com/TanStack/cms/blob/main/docs/architecture/seams.md).
 
 ## Versions and releases
 
-Use `tancommerce@alpha` to install the current prerelease. The npm `latest` dist-tag can point to any published version, including a prerelease, but this project currently manages it separately. Untagged installs follow `latest`, so use the explicit tag when you want the prerelease channel. Install matching core and extension versions.
+Install `tancommerce@latest` and compatible `@tancommerce/*@latest` extensions. Check each provider guide for supported capabilities, required host configuration, and account-specific verification.
 
 See the [changelog](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/CHANGELOG.md) for release-specific capabilities and migration notes. The [repository](https://github.com/TanCommerce/tancommerce) contains source, examples, and issue tracking.
 

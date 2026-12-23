@@ -27,7 +27,7 @@ With seed data, open `/` to see the Stoneware Mug with an in-stock variant and a
 
 For a scheduled sale, enable **Enable sale price**, enter a lower amount in **Sale price (minor units)**, and optionally set **Sale starts on** and **Sale ends on**. Enter only the amount digits, without a currency symbol. Those dates use the store time zone. Add a private **Store Settings** record with id `time-zone`, key `time_zone`, and an IANA zone such as `Africa/Lagos` if the default UTC calendar is not the store's calendar. On the storefront and grouped-product list, an active sale shows the regular amount and sale amount. Cart and checkout prices are recalculated from current server-side catalog data, so a sale that starts or ends while an item is in the cart appears as a quote price change.
 
-With the current workspace version of TanCommerce, new demo variants are seeded with inventory tracking disabled; the slate mug is marked out of stock. Existing catalog records are preserved by the seed script and can be updated in the CMS admin. These inventory settings are available in `tancommerce@0.1.0-alpha.1`, not the catalog-only `0.1.0-alpha.0`.
+With TanCommerce 0.1.0 and the current workspace, new demo variants are seeded with inventory tracking disabled; the slate mug is marked out of stock. Existing catalog records are preserved by the seed script and can be updated in the CMS admin. These settings are included in the 0.x release; the initial catalog-only alpha did not include them.
 
 Add a product image using the **Product image** field in the CMS. Published images appear on the storefront; products without an image show a placeholder. The demo seed includes a locally bundled mug image for new demo records and does not overwrite existing products.
 
@@ -520,7 +520,7 @@ claims gated until same-account two-seller checkout, notification, payout, refun
 scenarios have passed with eligible test sellers.
 
 For an app outside the monorepo, use the [scaffold CLI](../create/README.md).
-The CLI's default template is catalog-only. Use `--checkout` with the published creator alpha for a single-merchant checkout example. The [checkout example guide](../create/README.md#create-a-checkout-example)
-describes the generated setup and its alpha limitations. Real Stripe test-mode settlement and a
+The CLI's default template is catalog-only. Use `--checkout` with the published creator for a single-merchant checkout example. The [checkout example guide](../create/README.md#create-a-checkout-example)
+describes the generated setup and its 0.x limitations. Real Stripe test-mode settlement and a
 retryable card decline have been verified in a fresh generated candidate; actual HTTPS guest
 recovery and external mail delivery remain separate verification steps.

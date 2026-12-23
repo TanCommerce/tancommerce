@@ -239,7 +239,7 @@ try {
         publishedCatalog
           ? "@tancommerce/create@0.1.0-alpha.2"
           : publishedCreator
-            ? "@tancommerce/create@alpha"
+            ? "@tancommerce/create@latest"
             : createPackage,
         "--ignore-scripts",
         "--json",
@@ -466,7 +466,7 @@ try {
       }
       assert.match(catalog, /\/products\/demo-stoneware-mug/);
       const product = await fetch(`${origin}/products/demo-stoneware-mug`);
-      assert.equal(product.status, 200, "The published-alpha product page must be available");
+      assert.equal(product.status, 200, "The published product page must be available");
       assert.match(await product.text(), /Stoneware Mug/);
       const image = await fetch(`${origin}/demo-mug.png`);
       assert.match(image.headers.get("content-type") ?? "", /^image\/png/);

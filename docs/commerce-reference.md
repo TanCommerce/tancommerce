@@ -2,16 +2,16 @@
 
 TanCommerce adds a product catalog to a TanStack CMS app. Staff publish products and variants in the CMS admin. Storefronts can read their SKUs, prices in minor units, and stock availability through `tancommerce/catalog`.
 
-The workspace catalog supports USD, EUR, GBP, NGN, GHS, KES, and ZAR. The core alpha contains experimental multi-vendor payment
+The workspace catalog supports USD, EUR, GBP, NGN, GHS, KES, and ZAR. The 0.x core contains opt-in multi-vendor payment
 APIs, with Paystack and Flutterwave provided as separate adapters. Stripe two-seller checkout passed
 a local test-mode acceptance flow. Paystack split
 settlement and Flutterwave v4 seller transfers remain gated on account-specific provider evidence.
 Flutterwave's documented v4 API shapes are implemented, but v4 OAuth sandbox acceptance is still
-open. Core and both provider adapters are published as prereleases. Payment availability depends on
-the selected provider and account. The npm `latest` and `alpha` tags can point to different
-versions; check the tags and package release notes before installing.
+open. The core and provider adapters use stable 0.x package versions. Payment availability depends
+on the selected provider and account; see each adapter's capability and verification notes before
+enabling a payment path.
 
-## Install the alpha
+## Install the 0.x release
 
 Use Node 22.18+ with Git and pnpm. Follow the [core installation guide](../packages/core/README.md#add-tancommerce-to-an-existing-cms-app) for an existing CMS app. It builds the CMS revision required by the selected core release and explains how to share that runtime with the host. For a published checkout starter, follow the [creator guide](../packages/create/README.md).
 
@@ -61,7 +61,7 @@ Generic public CMS reads of `product_variant` redact raw variant fields, includi
 
 Single-store paid and zero-total orders send a plain-text customer confirmation only after the saved order matches its consumed checkout reservation on status, amount, and currency. A separate completion notice is sent when host-authorized staff transitions an eligible single-store order to `fulfilled`. Completion mail uses persisted order and payment evidence, and marketplace orders are excluded. Both handlers use the pinned TanStack CMS [document-event API](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/events-and-hooks.md) for up to ten retries with stable adapter idempotency keys. Completion mail includes the order number and completion status, without item details or shipment tracking. Hosts must configure a mail adapter and enable CMS event dispatch. Adapter acceptance does not establish inbox delivery. Refund, cancellation, account, password-reset mail, merchant email configuration, templates, and released artifacts remain unverified. These are bounded subsets of WooCommerce 11.3.2 [order email notifications](https://woocommerce.com/document/configuring-woocommerce-settings/emails/). They do not complete M12 or M08.
 
-In `0.1.0-alpha.7` and the current workspace, each variant tracks inventory by default, including existing variants without an explicit setting. To sell without a quantity limit, turn off **Track inventory** and set **Stock status when inventory is not tracked** to `in_stock`. Set it to `out_of_stock` to make the variant unavailable. Set it to `on_backorder` to let shoppers purchase without tracked quantity and include `onBackorder: true` in the public catalog variant. The starter shows “On backorder” on the product detail page. This follows WooCommerce's manual stock status behavior, which displays the notice on the product page when stock is not tracked. This manual signal does not add notices to the cart, checkout, order, or email. Managed-stock backorder policies are supported for single-store checkout. A `notify` policy queues a private shopper email only after a persisted order records the reserved backordered quantity and the checkout has a valid saved email. The notice lists products and quantities and does not estimate dispatch time. Sending requires a host mail adapter and active CMS event and scheduled-handler dispatch. The `allow` policy, missing email, and untracked manual `on_backorder` status do not send shopper email. A successful adapter return confirms adapter acceptance only, and a duplicate remains possible if a provider accepts the message before a worker fails and the adapter ignores the idempotency key. See the official [product editor settings](https://woocommerce.com/document/managing-products/product-editor-settings/) and the pinned [`WC_Product` backorder behavior](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/abstracts/abstract-wc-product.php). Untracked variants do not consume stock at payment; tracked variants continue to use checkout reservations. A saved manual status does not override tracked quantity if inventory tracking is later enabled. If tracking is enabled during an existing checkout, its hold counts against the newly tracked quantity and fulfillment may require staff attention if there is insufficient stock. Parent-managed shared inventory, backordered-quantity fulfillment or refund/restock, expected restock dates, marketplace backorders, and host inbox or released-artifact verification remain unsupported. The catalog-only `0.1.0-alpha.0` does not include these settings.
+In stable `0.1.0` and the current workspace, each variant tracks inventory by default, including existing variants without an explicit setting. To sell without a quantity limit, turn off **Track inventory** and set **Stock status when inventory is not tracked** to `in_stock`. Set it to `out_of_stock` to make the variant unavailable. Set it to `on_backorder` to let shoppers purchase without tracked quantity and include `onBackorder: true` in the public catalog variant. The starter shows “On backorder” on the product detail page. This follows WooCommerce's manual stock status behavior, which displays the notice on the product page when stock is not tracked. This manual signal does not add notices to the cart, checkout, order, or email. Managed-stock backorder policies are supported for single-store checkout. A `notify` policy queues a private shopper email only after a persisted order records the reserved backordered quantity and the checkout has a valid saved email. The notice lists products and quantities and does not estimate dispatch time. Sending requires a host mail adapter and active CMS event and scheduled-handler dispatch. The `allow` policy, missing email, and untracked manual `on_backorder` status do not send shopper email. A successful adapter return confirms adapter acceptance only, and a duplicate remains possible if a provider accepts the message before a worker fails and the adapter ignores the idempotency key. See the official [product editor settings](https://woocommerce.com/document/managing-products/product-editor-settings/) and the pinned [`WC_Product` backorder behavior](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/abstracts/abstract-wc-product.php). Untracked variants do not consume stock at payment; tracked variants continue to use checkout reservations. A saved manual status does not override tracked quantity if inventory tracking is later enabled. If tracking is enabled during an existing checkout, its hold counts against the newly tracked quantity and fulfillment may require staff attention if there is insufficient stock. Parent-managed shared inventory, backordered-quantity fulfillment or refund/restock, expected restock dates, marketplace backorders, and host inbox or released-artifact verification remain unsupported. The initial catalog-only prerelease did not include these settings.
 
 ```ts
 import { readCatalog } from "tancommerce/catalog";
@@ -120,11 +120,11 @@ In the workspace version, staff can choose **External** as the product type and 
 
 Published external products appear in the catalog even without variants. Their `variants` array is always empty, including when old variant records remain; compatible consumers can render the validated `external` projection. A malformed legacy destination is not exposed and produces an unavailable action. Generic public CMS reads redact the raw destination and related staff fields. External items cannot be newly added or confirmed through local checkout. A cart line added before conversion can be removed; an already confirmed attempt follows its accepted price snapshot and existing payment and settlement/recovery rules, including current inventory checks.
 
-The workspace starter renders the outbound action on the catalog and detail pages. A compatible core and starter release and representative production-host verification remain outstanding. The implementation does not verify the third-party price, availability, sale or fulfillment.
+The workspace starter renders the outbound action on the catalog and detail pages. Stable 0.x packages include this behavior, but representative production-host verification remains outstanding. The implementation does not verify the third-party price, availability, sale or fulfillment.
 
 ## Enable the private cart and checkout
 
-The following APIs are available in `0.1.0-alpha.7`; they are not included in the catalog-only `0.1.0-alpha.0`.
+The following APIs are included in stable `0.1.0`; they were not included in the initial catalog-only prerelease.
 
 The existing default checkout deployment is single-tenant. The workspace implements experimental
 seller-scoped marketplace flows, but does not yet provide a production-ready seller-isolated
@@ -212,7 +212,7 @@ The CMS exposes `tancommerceGetCart` and `tancommerceSetCartItem` for the verifi
 Checkout quote review also checks that writable atomic Postgres storage and its required unique
 indexes are ready. If index preparation fails or times out, checkout remains unavailable until
 storage is ready; catalog reads remain separate.
-See the [cart tests](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/tests/cart.test.ts) for request and privacy examples. The published catalog alpha continues to use the catalog-only definition.
+See the [cart tests](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/tests/cart.test.ts) for request and privacy examples. The scaffold's default catalog profile uses the catalog-only definition.
 
 The workspace also exposes `tancommerceGetCheckoutQuote` and `tancommerceConfirmCheckout` under the
 same configuration. The quote returns a merchandise subtotal, any price changes, the itemized

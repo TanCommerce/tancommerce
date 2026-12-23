@@ -5,13 +5,11 @@ Flutterwave `PaymentProvider` for `tancommerce`.
 ## Install
 
 First follow the [core installation guide](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/README.md#add-tancommerce-to-an-existing-cms-app), which builds the
-unpublished TanStack CMS peer packages locally and installs the compatible `tancommerce` alpha.
+compatible TanStack CMS peer packages locally and installs the matching TanCommerce 0.x release.
 Then install this adapter:
 
-This example targets the workspace's `0.1.0-alpha.5` release. Check the npm registry for availability before installing; an unpublished workspace version cannot be installed from npm.
-
 ```sh
-pnpm add @tancommerce/flutterwave@0.1.0-alpha.5
+pnpm add @tancommerce/flutterwave@latest
 ```
 
 ```ts
