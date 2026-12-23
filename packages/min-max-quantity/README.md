@@ -12,7 +12,7 @@ First follow the [core installation guide](https://github.com/TanCommerce/tancom
 pnpm add @tancommerce/min-max-quantity@latest
 ```
 
-The `latest` tag selects the stable 0.x release. The separate `alpha` tag selects prereleases.
+The `latest` tag selects the stable 0.x release.
 
 Keep the same CMS runtime across the host and extension. Check the installed extension's peer requirements when choosing core versions.
 
