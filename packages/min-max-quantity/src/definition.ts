@@ -10,7 +10,10 @@ export const quantityRuleCollection = defineCollection({
     create: ["admin", "editor"],
     update: ["admin", "editor"],
     delete: ["admin", "editor"],
-    publish: [],
+    // Quantity settings remain private to CMS staff because reads are still
+    // limited to staff. TanStack CMS's commitDocument requires publish access
+    // for an authenticated live write, including private configuration docs.
+    publish: ["admin", "editor"],
   },
   fields: [
     { name: "title", label: "Title", type: "text", required: true },
@@ -91,6 +94,14 @@ export const quantityRuleCollection = defineCollection({
           label: "Exclude product from category rules (product rules only)",
           description:
             "Exclude this product from category-level quantity rules. Product and variant rules still apply.",
+          type: "boolean",
+          defaultValue: false,
+        },
+        {
+          name: "excludeFromCategoryGroupRules",
+          label: "Exclude product from category purchase-multiple rules (product rules only)",
+          description:
+            "Exclude this product from category-level Group of rules while retaining applicable category minimum and maximum rules.",
           type: "boolean",
           defaultValue: false,
         },

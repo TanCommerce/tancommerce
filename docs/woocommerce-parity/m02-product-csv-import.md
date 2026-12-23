@@ -23,10 +23,11 @@ Existing SKUs are skipped by default. When updates are enabled, the SKU must ide
 - The optional `TanCommerce currency` column preserves per-variant currency. A WooCommerce file without that column requires an explicit supported fallback currency. Supported currencies are USD, EUR, GBP, NGN, GHS, KES, and ZAR.
 - `ID` is accepted as a column and ignored. It is a store-local identifier and is never used to match a product. SKU is the only update key.
 - The supported field subset includes sale amount and ISO calendar dates, `Cost of goods`, visibility, description, tax status and configured tax class, stock tracking and backorders, low-stock threshold, sold-individually, reviews, category paths, tags, configured shipping class, position, virtual state, and weight. Cost and price amounts use non-negative decimal currency notation with at most two fractional digits. Weight is converted to the store's configured unit.
-- Non-empty image, download, attribute, parent/variation, grouped-product, cross-sell, external-product, dimensions, GTIN/MPN, customs, short-description, purchase-note, featured-state, and unknown fields stop the import. Empty unsupported columns may be present.
+- When an enabled commerce extension registers a WooCommerce `Meta:` column, the core parser passes that value to the owning extension for validation and application inside the catalog import. The bounded Min/Max mapping is documented in [M14 Min/Max product CSV evidence](./m14-minmax-product-csv.md).
+- Non-empty image, download, attribute, parent/variation, grouped-product, cross-sell, external-product, dimensions, GTIN/MPN, customs, short-description, purchase-note, featured-state, unregistered custom metadata, and unknown fields stop the import. Empty unsupported columns may be present.
 - CSV is limited to 1 MiB and 5,000 data rows. Prices use non-negative decimal notation with at most two fractional digits. Currency formatting, locale-specific decimal separators, and three-decimal currencies are outside this slice.
 - A file with any invalid row is rejected before writes. This gives the operation an all-or-nothing import policy and a list of row/field issues. WooCommerce's row-level partial success and error-report behavior is not claimed.
-- Image URL/media mapping, download entitlements, variable and grouped products, subscriptions, bundles, external products, custom fields, and cross-store ID updates remain unsupported.
+- Image URL/media mapping, download entitlements, variable and grouped products, subscriptions, bundles, external products, unregistered custom fields, and cross-store ID updates remain unsupported.
 
 ## Acceptance evidence
 
@@ -57,7 +58,7 @@ Existing SKUs are skipped by default. When updates are enabled, the SKU must ide
 
 ## Claim limitations and remaining work
 
-This slice does not complete M02 product management, M15 extensibility, the M08 WooCommerce core parity gate, or overall WooCommerce parity. The import/export pair still differs from WooCommerce 11.3.2 in the exclusions above, especially ID matching, variable products, media/download handling, unsupported fields, and partial row-success reporting. The WooCommerce documentation is not a runnable WooCommerce instance, so this evidence establishes source/doc comparison plus TanCommerce local behavior, not live cross-platform round-trip compatibility.
+This slice does not complete M02 product management, M15 extensibility, the M08 WooCommerce core parity gate, or overall WooCommerce parity. The import/export pair still differs from WooCommerce 11.3.2 in the exclusions above, especially ID matching, variable products, media/download handling, unsupported fields, and partial row-success reporting. Registered extension metadata is an additive path with its own acceptance evidence and does not broaden the core product field mapping. The WooCommerce documentation is not a runnable WooCommerce instance, so this evidence establishes source/doc comparison plus TanCommerce local behavior, not live cross-platform round-trip compatibility.
 
 The existing [bounded export slice](./m02-product-csv-export.md) covers the corresponding simple-product export path. Both slices must pass their own evidence gates before product CSV parity can be assessed.
 

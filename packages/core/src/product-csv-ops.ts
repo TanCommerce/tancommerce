@@ -14,6 +14,7 @@ import { STAFF_ROLES } from "./access.ts";
 import { parseCatalogVariant } from "./catalog-variant.ts";
 import { loadStoreWeightUnit } from "./shipping-weight.ts";
 import { formatProductCsvPrice, PRODUCT_CSV_MAX_ROWS, serializeProductCsv } from "./product-csv.ts";
+import type { CommerceProductCsvExtension } from "./types.ts";
 
 const exportInput = z.strictObject({});
 const productSchema = z
@@ -309,7 +310,7 @@ function productRow(input: {
   };
 }
 
-export function productCsvOps() {
+export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtension> = []) {
   return [
     defineOp({
       name: "tancommerceExportProductsCsv",
@@ -372,7 +373,7 @@ export function productCsvOps() {
           }
         }
 
-        const rows: Array<Record<string, string>> = [];
+        const rows: Array<{ productId: string; title: string; row: Record<string, string> }> = [];
         const unsupported: Array<CsvUnsupportedProduct> = [];
         const omissions: Array<CsvOmission> = [];
         for (const product of products) {
@@ -421,7 +422,7 @@ export function productCsvOps() {
               shippingClasses,
               weightUnit,
             });
-            rows.push(result.row);
+            rows.push({ productId: product.id, title, row: result.row });
             omissions.push(...result.omissions);
           } catch (error) {
             reject(
@@ -431,8 +432,35 @@ export function productCsvOps() {
         }
 
         try {
+          const productIds = rows.map(({ productId }) => productId);
+          const exportedProductIds = new Set(productIds);
+          const customMetaColumns = extensions.flatMap((extension) => extension.columns);
+          for (const extension of extensions) {
+            await extension.authorize({ context, action: "export" });
+            const extensionResult = await extension.exportFields({
+              productIds,
+              storage,
+              context,
+            });
+            for (const row of rows) {
+              const fields = extensionResult.fieldsByProductId[row.productId];
+              if (fields) {
+                Object.assign(row.row, fields);
+              }
+            }
+            for (const omission of extensionResult.omissions) {
+              if (exportedProductIds.has(omission.productId)) {
+                const title = rows.find((row) => row.productId === omission.productId)?.title;
+                omissions.push({ ...omission, title: title ?? omission.productId });
+              }
+            }
+          }
           return {
-            csv: serializeProductCsv(rows, weightUnit),
+            csv: serializeProductCsv(
+              rows.map(({ row }) => row),
+              weightUnit,
+              customMetaColumns,
+            ),
             count: rows.length,
             unsupported,
             omissions,

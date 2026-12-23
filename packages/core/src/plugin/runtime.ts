@@ -60,6 +60,9 @@ export function createTancommerceRuntime(
 ): CmsPluginRuntime {
   const recovery = cart?.guestOrderRecovery;
   const customerOrderNotesEnabled = Boolean(cart?.orderAdministration);
+  const productCsvExtensions = (cart?.validationExtensions ?? []).flatMap((extension) =>
+    extension.productCsv ? [extension.productCsv] : [],
+  );
   return {
     ops: [
       ...(cart
@@ -84,7 +87,9 @@ export function createTancommerceRuntime(
         : []),
       ...(reviewSettings ? taxSettingsOps() : []),
       ...(taxRates ? taxRateCsvOps() : []),
-      ...(productCsv ? [...productCsvOps(), ...productCsvImportOps()] : []),
+      ...(productCsv
+        ? [...productCsvOps(productCsvExtensions), ...productCsvImportOps(productCsvExtensions)]
+        : []),
     ],
     eventHandlers: [
       ...(recovery

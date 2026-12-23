@@ -37,6 +37,7 @@ export type ProductCsvImportRow = Readonly<{
   shippingClass?: string;
   weight?: string;
   menuOrder?: number;
+  customMeta?: Readonly<Record<string, string>>;
   present: ReadonlyArray<string>;
 }>;
 
@@ -420,6 +421,7 @@ export function parseProductCsvImport(
   input: string,
   defaultCurrency?: string,
   targetWeightUnit?: StoreWeightUnit,
+  supportedCustomMetaColumns: ReadonlyArray<string> = [],
 ): { rows: Array<ProductCsvImportRow>; errors: Array<ProductCsvImportIssue> } {
   if (typeof input !== "string" || input.length === 0) {
     return {
@@ -453,11 +455,21 @@ export function parseProductCsvImport(
 
   const columns: Array<string | undefined> = [];
   const seen = new Set<string>();
+  const allowedCustomMetaColumns = new Set(supportedCustomMetaColumns);
   for (const cell of header.cells) {
     const normalized = normalizedHeader(cell);
     const known = HEADER_ALIASES.get(normalized);
     const weightUnit = parseWeightUnit(cell);
-    const canonical = known ?? (weightUnit ? `Weight (${weightUnit})` : undefined);
+    const customMetaMatch = /^meta:\s*(.+)$/i.exec(cell.trim());
+    const customMetaColumn = customMetaMatch?.[1]?.trim()
+      ? `Meta: ${customMetaMatch[1].trim()}`
+      : undefined;
+    const canonical =
+      known ??
+      (weightUnit ? `Weight (${weightUnit})` : undefined) ??
+      (customMetaColumn && allowedCustomMetaColumns.has(customMetaColumn)
+        ? customMetaColumn
+        : undefined);
     columns.push(canonical);
     if (canonical) {
       if (seen.has(canonical)) {
@@ -490,6 +502,9 @@ export function parseProductCsvImport(
   const weightColumnIndex = columns.findIndex((column) => column?.startsWith("Weight ("));
   const weightColumn = weightColumnIndex >= 0 ? header.cells[weightColumnIndex] : undefined;
   const weightSourceUnit = weightColumn ? parseWeightUnit(weightColumn) : undefined;
+  const customMetaColumns = columns.filter(
+    (column): column is string => column !== undefined && allowedCustomMetaColumns.has(column),
+  );
 
   const rows: Array<ProductCsvImportRow> = [];
   const seenSkus = new Set<string>();
@@ -837,6 +852,13 @@ export function parseProductCsvImport(
         ...(values.has("Shipping class") ? { shippingClass } : null),
         ...(weightColumnIndex >= 0 ? { weight } : null),
         ...(menuOrder !== undefined ? { menuOrder } : null),
+        ...(customMetaColumns.length > 0
+          ? {
+              customMeta: Object.fromEntries(
+                customMetaColumns.map((column) => [column, values.get(column) ?? ""]),
+              ),
+            }
+          : null),
         present: supplied,
       });
     }

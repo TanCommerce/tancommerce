@@ -2,18 +2,23 @@
 
 ## Reference and scope
 
-The WooCommerce core comparison remains 11.3.2 at tag commit
-`aada54f1a9169e352e1bb32be99a5949dbafe6d7`. On 2026-12-20, the official
+The approved WooCommerce core comparison recorded in the parity inventory is
+11.3.2 at tag commit `aada54f1a9169e352e1bb32be99a5949dbafe6d7`. The official
+[WooCommerce release page](https://developer.woocommerce.com/releases/) now lists 11.4.1, released 2026-12-17. The core
+baseline therefore needs review before any claim is described as current
+WooCommerce parity. On 2026-12-23, the official
 [Min/Max Quantities marketplace listing](https://woocommerce.com/products/minmax-quantities/)
-reported extension version 5.4.0, and the current
+reported extension version 5.4.1, and the current
 [Min/Max Quantities documentation](https://woocommerce.com/document/minmax-quantities/)
 described product, variation, category, order quantity, order value, product
 exclusion, product-rule import/export, REST API, and cart/checkout-block
 behavior. The documentation says order-value limits use the store base currency.
+The marketplace lists WooCommerce 11.3 as the minimum and 11.4 as tested, but
+does not provide a versioned executable artifact for this comparison.
 
 The official pages do not specify whether order value includes discounts, tax,
-shipping, or fees, and no licensed 5.4.0 release artifact or runnable WooCommerce
-reference was available for this increment. Version 5.4.0 is a current candidate,
+shipping, or fees, and no licensed 5.4.1 release artifact or runnable WooCommerce
+reference was available for this increment. Version 5.4.1 is a current candidate,
 not a frozen extension baseline. The extension inventory and independent version
 approval remain open.
 
@@ -90,9 +95,10 @@ revision, and runs the scenarios in
   matches WooCommerce 5.4.0. Do not count MM-03 as closed.
 - No executable WooCommerce 5.4.0 reference or artifact digest has been checked.
   Extension version freeze and independent approval remain pending.
-- Product-rule CSV import/export, shopper-facing rule display across all
-  storefront, cart, and checkout surfaces, complete rule precedence, and
-  interaction with bundles and subscriptions remain open.
+- Product-rule CSV import/export for simple products is tracked in
+  [M14 Min/Max product CSV evidence](./m14-minmax-product-csv.md). Shopper-facing
+  rule display across all storefront, cart, and checkout surfaces, complete
+  rule precedence, and interaction with bundles and subscriptions remain open.
 - Value amounts are entered in minor units. The current host must configure a
   single matching order-value currency. Foreign-currency carts fail closed.
 - This increment does not establish complete Min/Max Quantities parity or close

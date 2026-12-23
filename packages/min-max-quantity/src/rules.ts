@@ -7,6 +7,7 @@ export type QuantityRule = {
   combineVariations?: boolean;
   excludeFromOrderRules?: boolean;
   excludeFromCategoryRules?: boolean;
+  excludeFromCategoryGroupRules?: boolean;
 };
 
 export type OrderQuantityRule = {
@@ -143,7 +144,11 @@ export function evaluateQuantityRules(
         const productRule = rules.find(
           (rule) => rule.scope === "product" && rule.id === item.productId,
         );
-        return variantRule?.[type] === undefined && productRule?.[type] === undefined ? [item] : [];
+        const hasProductLimit =
+          variantRule?.[type] !== undefined || productRule?.[type] !== undefined;
+        const excludedFromGroupOf =
+          type === "step" && productRule?.excludeFromCategoryGroupRules === true;
+        return !hasProductLimit && !excludedFromGroupOf ? [item] : [];
       });
     const maxItems = matchingQuantityType("max");
     const minItems = matchingQuantityType("min");

@@ -18,6 +18,7 @@ import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
 import type { ProductCsvImportIssue, ProductCsvImportRow } from "./product-csv-import.ts";
 import { parseProductCsvImport } from "./product-csv-import.ts";
 import { PRODUCT_CSV_MAX_BYTES, PRODUCT_CSV_MAX_ROWS } from "./product-csv.ts";
+import type { CommerceProductCsvExtension } from "./types.ts";
 
 const csvInput = z.strictObject({
   csv: z.string().min(1).max(PRODUCT_CSV_MAX_BYTES),
@@ -161,10 +162,14 @@ async function checkImport(
   csv: string,
   defaultCurrency: string | undefined,
   updateExisting: boolean,
-  storage: Pick<StorageOps, "queryDocuments" | "getDocument">,
+  storage: StorageOps,
+  extensions: ReadonlyArray<CommerceProductCsvExtension>,
+  context: CmsOpContext,
+  prepareExtensions = false,
 ): Promise<ImportCheck> {
   const weightUnit = await loadStoreWeightUnit(storage);
-  const parsed = parseProductCsvImport(csv, defaultCurrency, weightUnit);
+  const customMetaColumns = extensions.flatMap((extension) => extension.columns);
+  const parsed = parseProductCsvImport(csv, defaultCurrency, weightUnit, customMetaColumns);
   if (parsed.errors.length > 0) {
     return { rows: [], errors: parsed.errors, skipped: new Set(), matches: new Map() };
   }
@@ -253,7 +258,77 @@ async function checkImport(
     }
     matches.set(row.sku, { product: existingProduct, variant: existingVariant });
   }
+
+  for (const extension of extensions) {
+    const extensionRows = parsed.rows.flatMap((row) => {
+      const fields = extensionFieldsForRow(row, extension);
+      if (!fields || skipped.has(row.sku)) {
+        return [];
+      }
+      const match = matches.get(row.sku);
+      return [
+        {
+          row: row.row,
+          ...(updateExisting && match ? { productId: match.product.id } : null),
+          fields,
+        },
+      ];
+    });
+    if (extensionRows.length === 0) {
+      continue;
+    }
+    await extension.authorize({ context, action: "import" });
+    if (prepareExtensions) {
+      await extension.prepareImport({ transaction: storage, context });
+    }
+    const issues = await extension.validateImportRows({
+      rows: extensionRows,
+      storage,
+      context,
+    });
+    errors.push(...issues.map((entry) => issue(entry.row, entry.field, entry.message)));
+  }
+
+  if (errors.length > 0) {
+    return { rows: [], errors, skipped, matches };
+  }
   return { rows: parsed.rows, errors, skipped, matches };
+}
+
+function extensionFieldsForRow(
+  row: ProductCsvImportRow,
+  extension: CommerceProductCsvExtension,
+): Readonly<Record<string, string>> | undefined {
+  const customMeta = row.customMeta;
+  if (!customMeta) {
+    return undefined;
+  }
+  const fields = Object.fromEntries(
+    extension.columns.flatMap((column) =>
+      Object.hasOwn(customMeta, column) ? [[column, customMeta[column] ?? ""]] : [],
+    ),
+  );
+  return Object.keys(fields).length > 0 ? fields : undefined;
+}
+
+async function importExtensionFields(input: {
+  row: ProductCsvImportRow;
+  productId: string;
+  extensions: ReadonlyArray<CommerceProductCsvExtension>;
+  transaction: StorageOps;
+  context: CmsOpContext;
+}) {
+  for (const extension of input.extensions) {
+    const fields = extensionFieldsForRow(input.row, extension);
+    if (fields) {
+      await extension.importFields({
+        productId: input.productId,
+        fields,
+        transaction: input.transaction,
+        context: input.context,
+      });
+    }
+  }
 }
 
 async function ensureCategoryPath(
@@ -518,7 +593,7 @@ function weightColumnPresent(row: ProductCsvImportRow) {
   return row.present.some((column) => /^Weight \((kg|g|lbs|oz)\)$/.test(column));
 }
 
-export function productCsvImportOps() {
+export function productCsvImportOps(extensions: ReadonlyArray<CommerceProductCsvExtension> = []) {
   return [
     defineOp({
       name: "tancommercePreviewProductsCsvImport",
@@ -536,6 +611,8 @@ export function productCsvImportOps() {
           input.defaultCurrency,
           input.updateExisting,
           storage,
+          extensions,
+          context,
         );
         return checked.errors.length > 0
           ? { status: "invalid" as const, count: 0, existing: 0, errors: checked.errors }
@@ -565,6 +642,9 @@ export function productCsvImportOps() {
             input.defaultCurrency,
             input.updateExisting,
             transaction,
+            extensions,
+            context,
+            true,
           );
           if (checked.errors.length > 0) {
             return {
@@ -647,6 +727,13 @@ export function productCsvImportOps() {
                 expectedPendingVersion: 0,
                 summary: `Updated product variant from CSV row ${row.row}.`,
               });
+              await importExtensionFields({
+                row,
+                productId: existing.product.id,
+                extensions,
+                transaction,
+                context,
+              });
               updated += 1;
             } else {
               const productId = `product-${crypto.randomUUID()}`;
@@ -671,6 +758,13 @@ export function productCsvImportOps() {
                 expectedRevision: 0,
                 expectedPendingVersion: 0,
                 summary: `Imported product variant from CSV row ${row.row}.`,
+              });
+              await importExtensionFields({
+                row,
+                productId,
+                extensions,
+                transaction,
+                context,
               });
               imported += 1;
             }
