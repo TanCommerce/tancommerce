@@ -19,6 +19,19 @@ run 51295096430](https://github.com/TanCommerce/tancommerce/actions/runs/5129509
 The separate historical `alpha` dist-tags still point to prerelease versions.
 They do not change the `latest` tag or the version `0.1.0` artifacts.
 
+## Generated starter smoke
+
+On 2026-12-23, `vp run --filter @tancommerce/create smoke` passed after the
+starter's catalog test was changed to accept additive public variant fields.
+The smoke used the local `@tancommerce/create` package at version `0.1.0`,
+installed the published `tancommerce@0.1.0` artifact, prepared the pinned
+TanStack CMS source revision `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`, ran
+the generated starter test, built the starter and served its catalog. This
+verifies that local creator package with the npm core artifact and pinned CMS
+source. The published `@tancommerce/create@0.1.0` artifact itself was not
+retested. A patch changeset for the generated starter test is included in the
+current pull request and will need its subsequent release artifact checked.
+
 ## Clean-install limitation
 
 Registry publication does not yet establish the parity contract's `Released`
@@ -29,20 +42,21 @@ failed while resolving its required peer `@tanstack/cms-core@0.1.0`. pnpm
 received `404` for that version from the public registry. npm reported
 `ERESOLVE` with the peer at `undefined`. The same peer is declared by
 `tancommerce@0.1.0` itself. A host that supplies the CMS package from a pinned
-source may satisfy the peer, but that installation route was not tested here.
+source may satisfy the peer, and that route was exercised in the generated
+starter smoke above.
 
-This is a package-availability limitation for registry-only consumers. Local
-monorepo builds and tests use the checked-out TanStack CMS source and do not
-prove installation or runtime behavior from npm. No released-behavior claim is
-made until the published artifact and a supported way to provide its CMS peer
-pass a clean-consumer check.
+This is a package-availability limitation for registry-only consumers. The
+starter smoke provides limited behavior evidence for the published core with
+the pinned CMS source. It does not verify the Min/Max or COGS target behaviors,
+and does not test the published `@tancommerce/create@0.1.0` artifact.
 
 ## Evidence captured
 
-| Check                          | Result          | Evidence                                                                                                                                                   |
-| ------------------------------ | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Release workflow               | Passed          | [Run 51295096430](https://github.com/TanCommerce/tancommerce/actions/runs/51295096430), publish job succeeded                                              |
-| Exact package versions         | Passed          | `pnpm view <package>@0.1.0 version dist.integrity peerDependencies --json` against npm on 2026-12-23                                                       |
-| `latest` dist-tag              | Passed          | `pnpm view <package> dist-tags --json` returned `latest: 0.1.0` for all five packages                                                                      |
-| Clean Min/Max consumer install | Blocked         | Both the pnpm and npm install commands for `@tancommerce/min-max-quantity@0.1.0` failed because peer `@tanstack/cms-core@0.1.0` is not resolvable from npm |
-| Released behavior              | Not established | No exact-artifact behavior test can complete until the required CMS peer is resolvable                                                                     |
+| Check                               | Result          | Evidence                                                                                                                                                     |
+| ----------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Release workflow                    | Passed          | [Run 51295096430](https://github.com/TanCommerce/tancommerce/actions/runs/51295096430), publish job succeeded                                                |
+| Exact package versions              | Passed          | `pnpm view <package>@0.1.0 version dist.integrity peerDependencies --json` against npm on 2026-12-23                                                         |
+| `latest` dist-tag                   | Passed          | `pnpm view <package> dist-tags --json` returned `latest: 0.1.0` for all five packages                                                                        |
+| Generated starter smoke             | Passed locally  | Local creator, published `tancommerce@0.1.0`, pinned CMS source, generated test and storefront build passed with `vp run --filter @tancommerce/create smoke` |
+| Clean registry-only Min/Max install | Blocked         | Both pnpm and npm install attempts for `@tancommerce/min-max-quantity@0.1.0` failed because peer `@tanstack/cms-core@0.1.0` is not on npm                    |
+| Released COGS and Min/Max behavior  | Not established | The starter smoke did not exercise either target behavior. The published creator artifact was not tested.                                                    |
