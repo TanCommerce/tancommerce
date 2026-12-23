@@ -53,8 +53,10 @@ atomic storage and SKU checks.
 
 The converter tests pass its output to the actual TanCommerce CSV parser,
 including draft, virtual, stock, sale-price, malformed and blocked examples.
-This establishes local format compatibility. Target-store import and
-source-to-target reconciliation require separate host evidence.
+A local CMS integration test previews and imports a converted product through
+the staff operations, checks the stored product and variant, denies a viewer,
+and verifies that a repeat import skips the matching SKU. Target-store import
+and source-to-target reconciliation require separate host evidence.
 
 This slice does not map customers, orders, refunds, variations, source URLs,
 passwords, payment tokens or extension data. It does not preserve redirects
