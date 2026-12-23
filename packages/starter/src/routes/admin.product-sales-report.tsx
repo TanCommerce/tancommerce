@@ -114,6 +114,8 @@ const searchSchema = z
     endDate: z.iso.date().optional(),
     datePreset: z.union([z.literal(""), productSalesDatePresetSchema]).optional(),
     compareTo: z.enum(["previous_period", "previous_year"]).optional(),
+    page: z.coerce.number().int().min(1).max(100_000).optional(),
+    pageSize: z.enum(["10", "25", "50", "100"]).optional(),
     productId: z.string().min(1).max(256).optional(),
     q: z.string().trim().max(100).optional(),
     groupBy: z.enum(["variant", "product"]).optional(),
@@ -424,6 +426,7 @@ export async function loadProductSalesReport(
     endDate?: string;
     datePreset?: "" | z.infer<typeof productSalesDatePresetSchema>;
     compareTo?: SalesReportPeriodComparison;
+    limit?: number;
     productId?: string;
     q?: string;
     groupBy: "variant" | "product";
@@ -503,7 +506,7 @@ export async function loadProductSalesReport(
         ...(input.cursor ? { cursor: input.cursor } : null),
         sortBy: input.sortBy,
         ...(input.direction ? { direction: input.direction } : null),
-        limit: 20,
+        limit: input.limit ?? 25,
       });
       if (!response.ok) {
         return { report: null, reportUnavailable: true };
@@ -638,7 +641,7 @@ export async function loadProductSalesReport(
       groupBy: input.groupBy,
       sortBy: "itemsSold",
       direction: "desc",
-      limit: 20,
+      limit: input.limit ?? 25,
     });
     const body: unknown = response.ok ? await response.json() : null;
     const parsed = z.object({ result: productSalesReportSchema }).safeParse(body);
@@ -666,15 +669,19 @@ export async function loadProductSalesReport(
 
 const load = createServerFn({ method: "GET" })
   .validator(searchSchema)
-  .handler(async ({ data }) =>
-    loadProductSalesReport(getRequest(), {
-      ...data,
+  .handler(async ({ data }) => {
+    const pageSize = Number(data.pageSize ?? "25");
+    const { page, pageSize: _pageSize, ...reportInput } = data;
+    return loadProductSalesReport(getRequest(), {
+      ...reportInput,
+      ...(page !== undefined ? { cursor: String((page - 1) * pageSize) } : null),
+      limit: pageSize,
       groupBy: data.groupBy ?? "variant",
       sortBy: data.sortBy ?? "itemsSold",
       selectedProductIds: parseProductComparisonIds(data.compareIds),
       selectedCategoryIds: parseProductCategoryFilterIds(data.categoryIds),
-    }),
-  );
+    });
+  });
 
 function reportHref(input: {
   startDate?: string;
@@ -684,6 +691,9 @@ function reportHref(input: {
   productId?: string;
   q?: string;
   groupBy: "variant" | "product";
+  page?: number;
+  pageSize?: string;
+  cursor?: string;
   comparisonProductIds?: ReadonlyArray<string>;
   categoryIds?: ReadonlyArray<string>;
   categoryMatch?: "all" | "any";
@@ -712,6 +722,12 @@ function reportHref(input: {
   if (input.groupBy !== "variant") {
     params.set("groupBy", input.groupBy);
   }
+  if (input.page !== undefined) {
+    params.set("page", String(input.page));
+  } else if (input.cursor) {
+    params.set("cursor", input.cursor);
+  }
+  params.set("pageSize", input.pageSize ?? "25");
   if (input.comparisonProductIds?.length) {
     params.set("compareIds", JSON.stringify(input.comparisonProductIds));
   }
@@ -918,6 +934,13 @@ function ProductSalesReportScreen() {
     (productId) => !visibleProductIds.has(productId),
   );
   const groupBy = search.groupBy ?? "variant";
+  const pageSize = Number(search.pageSize ?? "25");
+  const pageOffset =
+    search.page !== undefined ? (search.page - 1) * pageSize : Number(search.cursor ?? "0");
+  const currentPage = Math.floor(pageOffset / pageSize) + 1;
+  const totalItems = report?.totalItems ?? report?.items.length ?? 0;
+  const totalPages = Math.ceil(totalItems / pageSize);
+  const currentPageOutOfRange = totalPages > 0 && currentPage > totalPages;
   const sortBy = search.sortBy ?? "itemsSold";
   const direction =
     search.direction ??
@@ -934,6 +957,7 @@ function ProductSalesReportScreen() {
       compareTo: search.compareTo,
       categoryIds: categoryFilterIds,
       categoryMatch,
+      pageSize: String(pageSize),
     });
 
   async function exportProductSalesCsv() {
@@ -1062,6 +1086,14 @@ function ProductSalesReportScreen() {
           {groupBy === "variant" ? "Search product title or SKU" : "Search product title"}
         </label>
         <input id="product-sales-search" name="q" type="search" defaultValue={query} />
+        <label htmlFor="product-sales-page-size">Rows per page</label>
+        <select id="product-sales-page-size" name="pageSize" defaultValue={String(pageSize)}>
+          <option value="10">10</option>
+          <option value="25">25</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
+        <input type="hidden" name="page" value="1" />
         <button type="submit">Run product sales report</button>
       </form>
       {result.reportUnavailable ? (
@@ -1127,6 +1159,8 @@ function ProductSalesReportScreen() {
             >
               <input type="hidden" name="startDate" value={report.startDate} />
               <input type="hidden" name="endDate" value={report.endDate} />
+              <input type="hidden" name="pageSize" value={pageSize} />
+              <input type="hidden" name="page" value="1" />
               {search.datePreset ? (
                 <input type="hidden" name="datePreset" value={search.datePreset} />
               ) : null}
@@ -1284,6 +1318,8 @@ function ProductSalesReportScreen() {
               <form method="get" action={adminPath("/product-sales-report")}>
                 <input type="hidden" name="startDate" value={report.startDate} />
                 <input type="hidden" name="endDate" value={report.endDate} />
+                <input type="hidden" name="pageSize" value={pageSize} />
+                <input type="hidden" name="page" value={currentPage} />
                 {search.datePreset ? (
                   <input type="hidden" name="datePreset" value={search.datePreset} />
                 ) : null}
@@ -1649,6 +1685,10 @@ function ProductSalesReportScreen() {
               <input type="hidden" name="groupBy" value="product" />
               <input type="hidden" name="sortBy" value={sortBy} />
               <input type="hidden" name="direction" value={direction} />
+              <input type="hidden" name="pageSize" value={pageSize} />
+              {search.page !== undefined ? (
+                <input type="hidden" name="page" value={search.page} />
+              ) : null}
               {search.cursor ? <input type="hidden" name="cursor" value={search.cursor} /> : null}
               {search.productId ? (
                 <input type="hidden" name="productId" value={search.productId} />
@@ -1826,26 +1866,106 @@ function ProductSalesReportScreen() {
               active filters.
             </p>
           ) : null}
-          {report.nextCursor ? (
-            <a
-              href={`${adminPath("/product-sales-report")}?${new URLSearchParams({
-                startDate: report.startDate,
-                endDate: report.endDate,
-                ...(search.datePreset ? { datePreset: search.datePreset } : null),
-                ...(search.compareTo ? { compareTo: search.compareTo } : null),
-                cursor: report.nextCursor,
-                ...(groupBy !== "variant" ? { groupBy } : null),
-                sortBy,
-                ...(search.direction ? { direction: search.direction } : null),
-                ...(search.productId ? { productId: search.productId } : null),
-                ...(query ? { q: query } : null),
-                ...(comparisonProductIds.length
-                  ? { compareIds: JSON.stringify(comparisonProductIds) }
-                  : null),
-              })}`}
-            >
-              Next page
-            </a>
+          {totalItems > 0 ? (
+            <>
+              <p role="status">
+                {currentPageOutOfRange
+                  ? `Page ${currentPage} of ${totalPages}. No rows shown. ${totalItems} matching rows.`
+                  : `Page ${currentPage} of ${totalPages}. Showing ${pageOffset + 1} to ${Math.min(pageOffset + report.items.length, totalItems)} of ${totalItems} rows.`}
+              </p>
+              <form
+                method="get"
+                action={adminPath("/product-sales-report")}
+                aria-label="Go to product report page"
+              >
+                <input type="hidden" name="startDate" value={report.startDate} />
+                <input type="hidden" name="endDate" value={report.endDate} />
+                {search.datePreset ? (
+                  <input type="hidden" name="datePreset" value={search.datePreset} />
+                ) : null}
+                {search.compareTo ? (
+                  <input type="hidden" name="compareTo" value={search.compareTo} />
+                ) : null}
+                {search.productId ? (
+                  <input type="hidden" name="productId" value={search.productId} />
+                ) : null}
+                {query ? <input type="hidden" name="q" value={query} /> : null}
+                {groupBy !== "variant" ? (
+                  <input type="hidden" name="groupBy" value={groupBy} />
+                ) : null}
+                {comparisonProductIds.length ? (
+                  <input
+                    type="hidden"
+                    name="compareIds"
+                    value={JSON.stringify(comparisonProductIds)}
+                  />
+                ) : null}
+                {categoryFilterIds.length ? (
+                  <>
+                    <input
+                      type="hidden"
+                      name="categoryIds"
+                      value={JSON.stringify(categoryFilterIds)}
+                    />
+                    <input type="hidden" name="categoryMatch" value={categoryMatch} />
+                  </>
+                ) : null}
+                <input type="hidden" name="sortBy" value={sortBy} />
+                <input type="hidden" name="direction" value={direction} />
+                <input type="hidden" name="pageSize" value={pageSize} />
+                <label htmlFor="product-sales-page-number">Go to page</label>
+                <input
+                  id="product-sales-page-number"
+                  name="page"
+                  type="number"
+                  min={1}
+                  max={totalPages}
+                  defaultValue={Math.min(currentPage, totalPages)}
+                  required
+                />
+                <button type="submit">Go to page</button>
+              </form>
+              <nav aria-label="Product sales report pagination">
+                {currentPage > 1 ? (
+                  <a
+                    href={currentReportHref({
+                      startDate: report.startDate,
+                      endDate: report.endDate,
+                      productId: search.productId,
+                      q: query,
+                      groupBy,
+                      comparisonProductIds,
+                      page: currentPageOutOfRange ? totalPages : currentPage - 1,
+                      sortBy,
+                      direction,
+                    })}
+                  >
+                    Previous page
+                  </a>
+                ) : (
+                  <span aria-disabled="true">Previous page</span>
+                )}
+                {report.nextCursor && !currentPageOutOfRange ? (
+                  <a
+                    href={currentReportHref({
+                      startDate: report.startDate,
+                      endDate: report.endDate,
+                      productId: search.productId,
+                      q: query,
+                      groupBy,
+                      comparisonProductIds,
+                      page: currentPage + 1,
+                      sortBy,
+                      direction,
+                    })}
+                  >
+                    Next page
+                  </a>
+                ) : (
+                  <span aria-disabled="true">Next page</span>
+                )}
+              </nav>
+            </>
           ) : null}
           <p>
             Product totals group sales by the current product relation and currency. Orders are
