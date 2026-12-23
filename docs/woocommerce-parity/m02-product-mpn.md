@@ -8,19 +8,26 @@ adds a product and variation MPN property, maps the `MPN` product CSV column,
 and includes MPN in product structured data. The 11.4.1 CSV exporter places
 `MPN` after `GTIN, UPC, EAN, or ISBN`.
 
-This increment adds an optional product-level MPN to the TanCommerce product
-collection and the supported simple-product CSV path. It preserves the exact
-string, including leading zeros. The existing importer remains limited to
-simple products matched by SKU. No variable-product or variation CSV support is
-added.
+TanCommerce stores optional product-level and variation-level MPN text in the
+native CMS collections. Published catalog reads expose the value on
+`CatalogProduct` or `CatalogVariant`, including the variant objects in grouped
+child output. Each value is independent. A variation with no own MPN does not
+inherit the parent product's MPN, matching WooCommerce's documented variation
+behavior.
+
+The supported simple-product CSV path imports and exports the product-level
+MPN while preserving exact text, including leading zeros. Variable-product and
+variation CSV rows remain unsupported, so this does not provide WooCommerce's
+variation-row MPN import/export behavior.
 
 ## Outcome and ownership
 
-Merchants can edit a product's MPN through the existing TanStack CMS collection
-editor, include it in the existing simple-product CSV export, and import or
-update it through the existing preview-and-import flow. Published product CMS
-reads and the `readCatalog()` API include configured MPN for host catalog use.
-TanCommerce owns the commerce field, public catalog shape, and CSV mapping.
+Merchants can edit product and variation MPN values through the existing
+TanStack CMS collection editors. Hosts can read the product and variation
+values through the public catalog API. Product-level MPN is included in the
+supported simple-product CSV export and preview-and-import flow. TanCommerce
+owns the commerce fields and public catalog shape, plus the existing
+simple-product CSV mapping.
 TanStack CMS supplies the field editor, publication-aware
 collection reads, authorization, document validation, and atomic writes. The
 starter needs no bespoke MPN screen. Storefront hosts own whether and how they
@@ -35,6 +42,9 @@ WooCommerce's WordPress `_mpn` metadata key or add a parallel metadata path.
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Staff opens a product in the CMS editor                        | The `Manufacturer part number (MPN)` text field is present through the product collection definition and uses the native CMS editor. |
 | A published product has MPN `0000123400`                       | Public CMS collection reads return that exact string, including leading zeros.                                                       |
+| A published product variant has MPN `0000567800`               | Public CMS variant reads and the parent product's `CatalogVariant` return that exact string, including leading zeros.                |
+| A parent product has an MPN and its variation does not         | The catalog returns the parent MPN and omits `mpn` from the variation. It does not inherit the parent value.                         |
+| A grouped child and its variant have separate MPN values       | The grouped catalog child and nested `CatalogVariant` expose their respective values.                                                |
 | Staff exports a supported simple product with MPN `0000123400` | The CSV `MPN` column follows GTIN and emits `0000123400` without numeric conversion.                                                 |
 | Staff imports a new simple product with MPN `0000123400`       | The product document stores the exact string.                                                                                        |
 | An update CSV omits `MPN`                                      | Existing product MPN remains unchanged.                                                                                              |
@@ -44,26 +54,27 @@ WooCommerce's WordPress `_mpn` metadata key or add a parallel metadata path.
 
 The storage and CSV acceptance scenarios are tested in
 `packages/core/tests/product-csv-import.test.ts`,
-`packages/core/tests/product-csv.test.ts`,
-`packages/core/tests/product-csv-ops.test.ts`, and
-`packages/core/tests/catalog-browse.test.ts`.
+`packages/core/tests/product-csv.test.ts`, and
+`packages/core/tests/product-csv-ops.test.ts`. Product and variant catalog
+projections are tested in `packages/core/tests/catalog-browse.test.ts` and
+`packages/core/tests/grouped-catalog.test.ts`.
 
 ## Evidence state
 
-| Stage                  | State                                                                       | Evidence                                                                                                                                                                                                                                                                                    |
-| ---------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Specified              | Complete for this field and simple-product CSV increment                    | This document and the versioned WooCommerce sources below.                                                                                                                                                                                                                                  |
-| Implemented            | Implemented in the M02 MPN worktree                                         | Product collection field, CSV header and export mapping, import mapping, catalog and grouped-child projection, and tests. PR is pending.                                                                                                                                                    |
-| Locally verified       | Package and workspace checks passed, with one recorded root check issue     | Five focused core test files passed, 33 tests passed. The full workspace suite passed, along with the build, package checks, hygiene, publint, and declaration checks. Root-wide `vp check` failed only in `docs-site` because `vite/client` cannot be resolved. Hosted checks are pending. |
-| Provider/host verified | Not applicable to the field mapping and not established for a separate host | Local CMS/PGlite verifies the repository's configured CMS host. No independently deployed consumer host was exercised.                                                                                                                                                                      |
-| Merged                 | Pending                                                                     | No merge has occurred for this increment.                                                                                                                                                                                                                                                   |
-| Released               | Not established                                                             | No package publication or installed-artifact check has occurred.                                                                                                                                                                                                                            |
+| Stage                  | State                                                                                 | Evidence                                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Specified              | Complete for product and variation fields, with simple-product CSV support            | This document and the versioned WooCommerce sources below.                                                                                                                                                                                                                                                                                                                            |
+| Implemented            | Product MPN and simple CSV merged; variation field and catalog projection implemented | Product field, catalog projection, and simple-product CSV support merged in PR #310. Variation collection field and `CatalogVariant` projection are implemented in the current worktree. Variable-product and variation-row CSV remain unsupported.                                                                                                                                   |
+| Locally verified       | Product and variation field behavior passed focused and workspace checks              | Variation-focused `catalog-browse` and `grouped-catalog` tests passed (13 tests). `pnpm run test` passed all 6 workspace tasks: core 1,083 passed / 24 skipped, create 14 passed, Flutterwave 60 passed, min-max quantity 56 passed, starter 341 passed / 1 skipped, Paystack has no test files. Build, full `vp check`, hygiene, docs links, publint, and declaration checks passed. |
+| Provider/host verified | No independent host verification established                                          | Local CMS/PGlite verifies the repository's configured CMS host. No independently deployed consumer host was exercised.                                                                                                                                                                                                                                                                |
+| Merged                 | Product field and simple CSV merged                                                   | PR [#310](https://github.com/TanCommerce/tancommerce/pull/310) merged on 2026-12-23 at 15:06:57 UTC as `7c0118d391ec50b470dc0320e2db5e456000c3fe`. Variation field and catalog support are implemented and verified locally, with merge pending.                                                                                                                                      |
+| Released               | Not established                                                                       | No package publication or installed-artifact check has occurred.                                                                                                                                                                                                                                                                                                                      |
 
 ## Known gaps
 
-- WooCommerce 11.4.1 supports MPN on products and variations. TanCommerce does
-  not yet support variation-row CSV import/export, so variation MPN is not
-  covered.
+- WooCommerce 11.4.1 supports MPN on products and variations. TanCommerce
+  stores and exposes both native values, but does not support variable-product
+  or variation-row CSV import/export.
 - The MPN increment does not address other WooCommerce 11.4 additions, such as
   expanded MCP abilities, UCP shopping readiness, product-collection filters,
   checkout-block styling and payment-selection behavior, social previews,
@@ -88,5 +99,6 @@ The storage and CSV acceptance scenarios are tested in
 - [WooCommerce 11.4.1 product CSV import controller](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/admin/importers/class-wc-product-csv-importer-controller.php)
 - [WooCommerce 11.4.1 product CSV importer](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/import/class-wc-product-csv-importer.php)
 - [WooCommerce MPN support advisory](https://developer.woocommerce.com/2026/12/01/mpn-in-woocommerce-11-4/)
+- [WooCommerce variable product documentation](https://woocommerce.com/document/variable-product/)
 - [TanStack CMS operations registry at the pinned revision](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/mcp/operations-registry.md)
 - [TanStack CMS collection access guidance at the pinned revision](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/authentication.md)

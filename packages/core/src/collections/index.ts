@@ -555,6 +555,13 @@ export const productVariantCollection = defineCollection({
       access: variantFieldAccess,
     },
     {
+      name: "mpn",
+      label: "Manufacturer part number (MPN)",
+      description: "Optional manufacturer part number for this product variant.",
+      type: "text",
+      defaultValue: "",
+    },
+    {
       name: "product",
       label: "Product",
       type: "relation",

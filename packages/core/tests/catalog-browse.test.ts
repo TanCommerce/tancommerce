@@ -119,12 +119,14 @@ it("uses private CMS menu order for default catalog sorting and validates staff 
     await commitDocument("product", id, {
       title,
       ...(id === "zulu" ? { mpn: "00001002" } : null),
+      ...(id === "defaulted" ? { mpn: "PARENT-ONLY" } : null),
       ...(menuOrder === undefined ? null : { menuOrder }),
       published: true,
     });
     await commitDocument("product_variant", `${id}-variant`, {
       product: id,
       sku: id,
+      ...(id === "zulu" ? { mpn: "00002003" } : null),
       currency: "USD",
       priceCents: 1000,
       inventory: 1,
@@ -156,8 +158,16 @@ it("uses private CMS menu order for default catalog sorting and validates staff 
   await expect(readCatalogProduct("zulu")).resolves.toMatchObject({ mpn: "00001002" });
   expect(publicVariants.items.every(({ doc }) => !("costCents" in doc))).toBe(true);
   expect(publicVariants.items.every(({ doc }) => !("costOverrideEnabled" in doc))).toBe(true);
+  expect(publicVariants.items.find(({ id }) => id === "zulu-variant")?.doc.mpn).toBe("00002003");
   expect((await browseCatalog({ page: 1, pageSize: 10 })).items[0]).not.toHaveProperty("menuOrder");
   expect((await browseCatalog({ page: 1, pageSize: 10 })).items[0]).not.toHaveProperty("costCents");
+  await expect(readCatalogProduct("zulu")).resolves.toMatchObject({
+    mpn: "00001002",
+    variants: [{ mpn: "00002003" }],
+  });
+  const parentOnly = await readCatalogProduct("defaulted");
+  expect(parentOnly?.mpn).toBe("PARENT-ONLY");
+  expect(parentOnly?.variants[0]).not.toHaveProperty("mpn");
 
   const field = productCollection.fields.find((entry) => entry.name === "menuOrder");
   expect(field).toMatchObject({
@@ -179,6 +189,10 @@ it("uses private CMS menu order for default catalog sorting and validates staff 
       access: { read: ["admin", "editor"] },
     },
   );
+  expect(productVariantCollection.fields.find((entry) => entry.name === "mpn")).toMatchObject({
+    type: "text",
+    defaultValue: "",
+  });
   expect(
     productVariantCollection.fields.find((entry) => entry.name === "costOverrideEnabled"),
   ).toMatchObject({ defaultValue: false, access: { read: ["admin", "editor"] } });
