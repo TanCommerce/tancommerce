@@ -23,6 +23,8 @@ import { loadStoreStockAlertSettings } from "./stock-alert-settings.ts";
 export interface CatalogVariant {
   id: string;
   sku: string;
+  /** Variant-level manufacturer part number, when configured. */
+  mpn?: string;
   price: Money;
   regularPrice?: Money;
   onSale?: true;
@@ -510,6 +512,7 @@ async function readCatalogSelection(
     const variant = {
       id,
       sku,
+      ...(typeof row.doc.mpn === "string" && row.doc.mpn ? { mpn: row.doc.mpn } : null),
       price: { currency, amount },
       ...(parsed.onSale
         ? { regularPrice: { currency, amount: parsed.regularAmount }, onSale: true as const }

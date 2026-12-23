@@ -26,9 +26,11 @@ The [WooCommerce product CSV documentation](https://woocommerce.com/document/pro
 describes custom metadata export and the core product CSV workflow. The
 documentation says WooCommerce 11.4 and later adds an `MPN` column for products
 and variations. The M02 simple-product CSV path now includes the 11.4.1 `MPN`
-column and stores product MPN text. It still does not support variable-product
-rows or variation MPNs. This slice establishes product-rule CSV coverage only
-for supported simple products and does not claim full Min/Max extension parity.
+column and stores product MPN text. TanCommerce also stores and exposes
+variation MPN text in the CMS and catalog APIs, while variable-product CSV
+rows and variation MPN CSV mapping remain unsupported. This slice establishes
+product-rule CSV coverage only for supported simple products and does not claim
+full Min/Max extension parity.
 
 ## Ownership and dependencies
 

@@ -76,6 +76,16 @@ it("projects only public simple children in the saved order and hides relation I
     productType: "simple",
     published: true,
   });
+  await commitDocument("product_variant", "second-active-a", {
+    product: "second",
+    sku: "sku-second-active-a",
+    mpn: "0000000303",
+    currency: "USD",
+    priceCents: 1200,
+    inventory: 5,
+    isActive: true,
+    published: true,
+  });
 
   const group = (await readCatalog()).find((product) => product.id === "group");
   expect(await readCatalogProduct("group")).toEqual(group);
@@ -89,7 +99,7 @@ it("projects only public simple children in the saved order and hides relation I
         id: "second",
         title: "Second cup",
         mpn: "0000000202",
-        variants: [{ id: "second-active-a" }, { id: "second-active-b" }],
+        variants: [{ id: "second-active-a", mpn: "0000000303" }, { id: "second-active-b" }],
       },
       { id: "legacy-simple", title: "Legacy simple cup", variants: [{ id: "legacy-active" }] },
       { id: "first", title: "First cup", variants: [{ id: "first-active" }] },
