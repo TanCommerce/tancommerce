@@ -5,6 +5,7 @@ import { checkoutAttemptCollection, orderCollection } from "./collections/index.
 import { cartId } from "./cart-store.ts";
 import { getCheckoutStorage } from "./checkout-store.ts";
 import { listOwnedCustomerOrderNotes } from "./order-notes.ts";
+import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import type { ShopperOrderNote } from "./order-notes.ts";
 
 const checkoutIdSchema = z.string().regex(/^checkout-[a-f0-9]{64}$/);
@@ -200,6 +201,49 @@ export async function listShopperOrders(
 export async function getShopperOrder(name: string, owner: string, orderId: string) {
   const storage = await getCheckoutStorage();
   return storage.transaction((transaction) => ownedOrder(transaction, name, owner, orderId));
+}
+
+function parseExportDestination(value: unknown) {
+  if (
+    value === undefined ||
+    value === null ||
+    value === "" ||
+    (typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0)
+  ) {
+    return null;
+  }
+  const parsed = checkoutDestinationSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new CmsError("Order personal data is unavailable.", "CONFLICT");
+  }
+  return parsed.data;
+}
+
+/** Export only account-owned order data from an explicit allowlist. */
+export async function exportShopperOrder(name: string, owner: string, orderId: string) {
+  const storage = await getCheckoutStorage();
+  return storage.transaction(async (transaction) => {
+    const detail = await ownedOrder(transaction, name, owner, orderId);
+    const attempt = await transaction.getDocument(checkoutAttemptCollection.name, orderId);
+    const order = await transaction.getDocument(orderCollection.name, orderId);
+    if (!attempt || !order || attempt.doc.shopperKind !== "account") {
+      return { status: "unsupported_identity" as const };
+    }
+    const email = order.doc.customerEmail;
+    const parsedEmail = z.email().max(254).safeParse(email);
+    if (email && !parsedEmail.success) {
+      throw new CmsError("Order personal data is unavailable.", "CONFLICT");
+    }
+    return {
+      status: "exported" as const,
+      order: {
+        ...detail,
+        customerEmail: parsedEmail.success ? parsedEmail.data : null,
+        billingDestination: parseExportDestination(attempt.doc.billingDestination),
+        shippingDestination: parseExportDestination(attempt.doc.checkoutDestination),
+      },
+    };
+  });
 }
 
 /** List customer-visible notes only after rechecking the signed shopper owner. */
