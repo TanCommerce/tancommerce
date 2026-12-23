@@ -1,6 +1,6 @@
 {
   "name": "@tancommerce/min-max-quantity",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": false,
   "license": "MIT",
   "repository": {
@@ -38,6 +38,6 @@
   },
   "peerDependencies": {
     "@tanstack/cms-core": "0.1.0",
-    "tancommerce": ">=0.1.0"
+    "tancommerce": ">=0.1.1"
   }
 }

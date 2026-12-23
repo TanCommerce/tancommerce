@@ -1,5 +1,11 @@
 # @tancommerce/create
 
+## 0.1.1
+
+### Patch Changes
+
+- aa6b4fa: Allow the generated starter's catalog test to accept additive public variant fields.
+
 ## 0.1.0
 
 ### Minor Changes
