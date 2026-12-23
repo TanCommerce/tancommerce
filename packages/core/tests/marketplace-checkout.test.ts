@@ -52,6 +52,62 @@ it("binds the server-resolved marketplace to the quote and private allocation", 
   expect(stored?.doc.marketplaceAllocation).toMatchObject({ marketplaceId: "market-b" });
 }, 20_000);
 
+it("freezes the server-resolved product commission in a marketplace allocation", async () => {
+  await setItem(owner, "sand", 1);
+  const pricing = {
+    request: new Request(origin),
+    marketplace: {
+      lockForCheckout: async () => {},
+      resolve: async () => ({
+        marketplaceId: "market-a",
+        policyRevision: "v1",
+        defaultCommissionBps: 1000,
+        feeBearer: "platform" as const,
+        routing: "payment" as const,
+        lines: [{ variantId: "sand", sellerId: "seller-a", productCommissionBps: 1250 }],
+        discounts: [],
+      }),
+    },
+  };
+  const quote = await getCheckoutQuote("tancommerce", "shopper:first", pricing);
+  const attempt = await confirmCheckout(
+    "tancommerce",
+    "shopper:first",
+    quote.version,
+    randomUUID(),
+    pricing,
+  );
+  const stored = await getAs(context, { collection: "checkout_attempt", id: attempt.id });
+
+  expect(stored?.doc.marketplaceAllocation).toMatchObject({
+    ranges: [{ lineId: "sand", sellerId: "seller-a", commissionBps: 1250 }],
+  });
+}, 20_000);
+
+it("rejects an invalid server-resolved product commission before confirming an allocation", async () => {
+  await setItem(owner, "sand", 1);
+  const pricing = {
+    request: new Request(origin),
+    marketplace: {
+      lockForCheckout: async () => {},
+      resolve: async () => ({
+        marketplaceId: "market-a",
+        policyRevision: "v1",
+        defaultCommissionBps: 1000,
+        feeBearer: "platform" as const,
+        routing: "payment" as const,
+        lines: [{ variantId: "sand", sellerId: "seller-a", productCommissionBps: 10_001 }],
+        discounts: [],
+      }),
+    },
+  };
+
+  await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow(
+    "Marketplace checkout is unavailable",
+  );
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
+}, 20_000);
+
 it("keeps ordinary checkout attempts free of marketplace allocation state", async () => {
   await setItem(owner, "sand", 1);
   const result = await confirmShopper(owner);

@@ -372,6 +372,7 @@ const marketplaceSchema = z.strictObject({
       variantId: z.string().min(1),
       sellerId: z.string().min(1).optional(),
       commissionBps: z.int().min(0).max(10_000).optional(),
+      productCommissionBps: z.int().min(0).max(10_000).optional(),
     }),
   ),
   discounts: z.array(
@@ -1165,7 +1166,7 @@ export async function priceCheckoutCart(
           return {
             id: item.variantId,
             sellerId: owner?.sellerId,
-            commissionBps: owner?.commissionBps,
+            commissionBps: owner?.productCommissionBps ?? owner?.commissionBps,
             quantity: item.quantity,
             unitAmount: item.unitAmount,
           };
