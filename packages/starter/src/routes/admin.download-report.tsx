@@ -21,6 +21,7 @@ const searchSchema = z.object({
   filterMatch: z.enum(["all", "any"]).optional(),
   sortBy: z.enum(["date", "productTitle"]).optional(),
   direction: z.enum(["asc", "desc"]).optional(),
+  exportJob: z.uuid().optional(),
   cursor: z
     .string()
     .regex(/^(0|[1-9]\d{0,14})$/)
@@ -85,6 +86,26 @@ const downloadReportCsvExportSchema = z.discriminatedUnion("status", [
     direction: z.enum(["asc", "desc"]),
   }),
 ]);
+const downloadReportCsvExportJobStatusSchema = z.object({
+  status: z.enum(["queued", "processing", "ready", "failed", "expired"]),
+  mailStatus: z.enum(["pending", "sending", "sent", "failed"]),
+  fileName: z.string().min(1).optional(),
+  rowCount: z.int().nonnegative().optional(),
+  expiresAt: z.int().nonnegative().optional(),
+  failureCode: z.enum(["row_limit", "authorization_revoked", "processing", "email"]).optional(),
+});
+const downloadReportCsvExportJobRequestSchema = z.object({
+  status: z.enum(["queued", "processing", "ready", "failed", "expired"]),
+  jobId: z.uuid(),
+});
+const downloadReportCsvExportJobDownloadSchema = z.object({
+  status: z.literal("ready"),
+  fileName: z.string().min(1),
+  csv: z.string(),
+});
+type DownloadReportCsvExportJobStatus = z.infer<typeof downloadReportCsvExportJobStatusSchema>;
+const downloadReportPageSize = 25;
+const downloadReportCsvRowLimit = 5000;
 
 function downloadCsv(fileName: string, csv: string) {
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -95,69 +116,92 @@ function downloadCsv(fileName: string, csv: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-async function loadDownloadReport(
-  request: Request,
-  startDate?: string,
-  endDate?: string,
-  orderId?: string,
-  orderNumber?: string,
-  customerEmailSearch?: string,
-  productSearch?: string,
-  filterMatch?: "all" | "any",
-  sortBy?: "date" | "productTitle",
-  direction?: "asc" | "desc",
-  cursor?: string,
+function downloadReportCsvExportStatusMessage(
+  status: DownloadReportCsvExportJobStatus | null,
+  unavailable: boolean,
 ) {
-  if (!startDate && !endDate) {
-    return { report: null, reportUnavailable: false };
+  if (unavailable) {
+    return "The downloads CSV job is unavailable for this staff account.";
   }
-  if (!startDate || !endDate) {
-    return { report: null, reportUnavailable: true };
+  if (!status) {
+    return "Refresh the downloads CSV job status.";
   }
-  try {
-    const response = await cmsCheckoutRequest(request, "tancommerceGetDownloadReport", {
-      startDate,
-      endDate,
-      ...(orderId ? { orderId } : null),
-      ...(orderNumber ? { orderNumber } : null),
-      ...(customerEmailSearch ? { customerEmailSearch } : null),
-      ...(productSearch ? { productSearch } : null),
-      ...(filterMatch ? { filterMatch } : null),
-      ...(sortBy ? { sortBy } : null),
-      ...(direction ? { direction } : null),
-      ...(cursor ? { cursor } : null),
-      limit: 25,
-    });
-    if (!response.ok) {
-      return { report: null, reportUnavailable: true };
+  if (status.status === "queued") {
+    return "The downloads CSV is queued for background processing.";
+  }
+  if (status.status === "processing") {
+    return "The downloads CSV is being prepared.";
+  }
+  if (status.status === "ready") {
+    return status.mailStatus === "failed"
+      ? "The downloads CSV is ready, but email delivery failed. You can download it here."
+      : "The downloads CSV is ready to download.";
+  }
+  if (status.status === "expired") {
+    return "The downloads CSV link has expired. Request a new export.";
+  }
+  if (status.failureCode === "row_limit") {
+    return `The report exceeds the ${downloadReportCsvRowLimit}-event CSV limit. Narrow the date range and request a new export.`;
+  }
+  if (status.failureCode === "authorization_revoked") {
+    return "Staff access was revoked before the downloads CSV could be prepared.";
+  }
+  return "The downloads CSV could not be prepared. Check the report and retry.";
+}
+
+async function loadDownloadReport(request: Request, search: z.infer<typeof searchSchema>) {
+  let exportJobStatus: DownloadReportCsvExportJobStatus | null = null;
+  let exportJobUnavailable = false;
+  if (search.exportJob) {
+    try {
+      const response = await cmsCheckoutRequest(
+        request,
+        "tancommerceGetDownloadReportCsvExportJob",
+        { jobId: search.exportJob },
+      );
+      const body: unknown = response.ok ? await response.json() : null;
+      const parsed = z.object({ result: downloadReportCsvExportJobStatusSchema }).safeParse(body);
+      exportJobStatus = parsed.success ? parsed.data.result : null;
+      exportJobUnavailable = !parsed.success;
+    } catch {
+      exportJobUnavailable = true;
     }
-    const body: unknown = await response.json();
-    const parsed = z.object({ result: downloadReportSchema }).safeParse(body);
-    return parsed.success
-      ? { report: parsed.data.result, reportUnavailable: false }
-      : { report: null, reportUnavailable: true };
-  } catch {
-    return { report: null, reportUnavailable: true };
   }
+
+  let report: DownloadReport | null = null;
+  let reportUnavailable =
+    Boolean(search.startDate || search.endDate) && !(search.startDate && search.endDate);
+  if (search.startDate && search.endDate) {
+    try {
+      const response = await cmsCheckoutRequest(request, "tancommerceGetDownloadReport", {
+        startDate: search.startDate,
+        endDate: search.endDate,
+        ...(search.orderId ? { orderId: search.orderId } : null),
+        ...(search.orderNumber ? { orderNumber: search.orderNumber } : null),
+        ...(search.customerEmailSearch
+          ? { customerEmailSearch: search.customerEmailSearch }
+          : null),
+        ...(search.productSearch ? { productSearch: search.productSearch } : null),
+        ...(search.filterMatch ? { filterMatch: search.filterMatch } : null),
+        ...(search.sortBy ? { sortBy: search.sortBy } : null),
+        ...(search.direction ? { direction: search.direction } : null),
+        ...(search.cursor ? { cursor: search.cursor } : null),
+        limit: downloadReportPageSize,
+      });
+      const body: unknown = response.ok ? await response.json() : null;
+      const parsed = z.object({ result: downloadReportSchema }).safeParse(body);
+      report = parsed.success ? parsed.data.result : null;
+      reportUnavailable = !parsed.success;
+    } catch {
+      reportUnavailable = true;
+    }
+  }
+  return { report, reportUnavailable, exportJobStatus, exportJobUnavailable };
 }
 
 const load = createServerFn({ method: "GET" })
   .validator(searchSchema)
-  .handler(async ({ data }) =>
-    loadDownloadReport(
-      getRequest(),
-      data.startDate,
-      data.endDate,
-      data.orderId,
-      data.orderNumber,
-      data.customerEmailSearch,
-      data.productSearch,
-      data.filterMatch,
-      data.sortBy,
-      data.direction,
-      data.cursor,
-    ),
-  );
+  .handler(async ({ data }) => loadDownloadReport(getRequest(), data));
 
 export const Route = createFileRoute("/admin/download-report")({
   validateSearch: searchSchema,
@@ -246,8 +290,16 @@ function DownloadReportScreen() {
   const report: DownloadReport | null = result.report;
   const [csvExportBusy, setCsvExportBusy] = useState(false);
   const [csvExportMessage, setCsvExportMessage] = useState("");
+  const [csvExportRequestId, setCsvExportRequestId] = useState<string | null>(null);
+  const [csvExportJobId, setCsvExportJobId] = useState<string | null>(search.exportJob ?? null);
+  const [csvExportJobStatus, setCsvExportJobStatus] =
+    useState<DownloadReportCsvExportJobStatus | null>(result.exportJobStatus ?? null);
+  const [csvExportJobUnavailable, setCsvExportJobUnavailable] = useState(
+    result.exportJobUnavailable ?? false,
+  );
   const offset = Number(search.cursor ?? "0");
-  const previousCursor = offset > 0 ? String(Math.max(0, offset - 25)) : undefined;
+  const previousCursor =
+    offset > 0 ? String(Math.max(0, offset - downloadReportPageSize)) : undefined;
 
   async function exportDownloadReportCsv() {
     if (!report) {
@@ -256,26 +308,64 @@ function DownloadReportScreen() {
     setCsvExportBusy(true);
     setCsvExportMessage("Preparing downloads report CSV.");
     try {
+      if (report.downloadAuthorizations > downloadReportCsvRowLimit) {
+        setCsvExportMessage(
+          `The date range contains ${report.downloadAuthorizations} matching events. Narrow the range to export at most ${downloadReportCsvRowLimit} rows.`,
+        );
+        return;
+      }
+      const exportInput = {
+        startDate: report.startDate,
+        endDate: report.endDate,
+        ...(report.orderId ? { orderId: report.orderId } : null),
+        ...(report.orderNumber ? { orderNumber: report.orderNumber } : null),
+        ...(report.customerEmailSearch
+          ? { customerEmailSearch: report.customerEmailSearch }
+          : null),
+        ...(report.productSearch ? { productSearch: report.productSearch } : null),
+        filterMatch: report.filterMatch,
+        sortBy: report.sortBy,
+        direction: report.direction,
+      };
+      if (report.downloadAuthorizations > downloadReportPageSize) {
+        const requestId = csvExportRequestId ?? window.crypto.randomUUID();
+        setCsvExportRequestId(requestId);
+        const requestUrl = new URL(
+          "/api/cms/v1/ops/tancommerceRequestDownloadReportCsvExport",
+          window.location.origin,
+        );
+        const response = await fetch(requestUrl, {
+          method: "POST",
+          headers: { accept: "application/json", "content-type": "application/json" },
+          body: JSON.stringify({ ...exportInput, requestId }),
+          cache: "no-store",
+          credentials: "same-origin",
+        });
+        const body: unknown = response.ok ? await response.json().catch(() => null) : null;
+        const parsed = z
+          .object({ result: downloadReportCsvExportJobRequestSchema })
+          .safeParse(body);
+        if (!response.ok || !parsed.success) {
+          throw new Error("Background downloads CSV delivery is unavailable.");
+        }
+        const jobId = parsed.data.result.jobId;
+        const url = new URL(window.location.href);
+        url.searchParams.set("exportJob", jobId);
+        window.history.replaceState(null, "", url);
+        setCsvExportRequestId(null);
+        setCsvExportJobId(jobId);
+        setCsvExportJobUnavailable(false);
+        setCsvExportJobStatus({ status: parsed.data.result.status, mailStatus: "pending" });
+        setCsvExportMessage(
+          "Multi-page downloads CSV is queued. The requesting staff account will receive an authenticated link by email when it is ready.",
+        );
+        return;
+      }
       const url = new URL(
         "/api/cms/v1/ops/tancommerceExportDownloadReportCsv",
         window.location.origin,
       );
-      url.searchParams.set(
-        "input",
-        JSON.stringify({
-          startDate: report.startDate,
-          endDate: report.endDate,
-          ...(report.orderId ? { orderId: report.orderId } : null),
-          ...(report.orderNumber ? { orderNumber: report.orderNumber } : null),
-          ...(report.customerEmailSearch
-            ? { customerEmailSearch: report.customerEmailSearch }
-            : null),
-          ...(report.productSearch ? { productSearch: report.productSearch } : null),
-          filterMatch: report.filterMatch,
-          sortBy: report.sortBy,
-          direction: report.direction,
-        }),
-      );
+      url.searchParams.set("input", JSON.stringify(exportInput));
       const response = await fetch(url, {
         headers: { accept: "application/json" },
         cache: "no-store",
@@ -302,8 +392,70 @@ function DownloadReportScreen() {
       );
     } catch {
       setCsvExportMessage(
-        "Downloads report CSV export is unavailable. Check staff access and retry.",
+        report.downloadAuthorizations > downloadReportPageSize
+          ? "Multi-page downloads CSV delivery is not configured. The host needs a current staff identity resolver, a secure app origin, a mail adapter, and a running CMS scheduler."
+          : "Downloads report CSV export is unavailable. Check staff access and retry.",
       );
+    } finally {
+      setCsvExportBusy(false);
+    }
+  }
+
+  async function refreshDownloadReportCsvExportJob() {
+    const jobId = csvExportJobId;
+    if (!jobId) {
+      return;
+    }
+    setCsvExportBusy(true);
+    try {
+      const url = new URL(
+        "/api/cms/v1/ops/tancommerceGetDownloadReportCsvExportJob",
+        window.location.origin,
+      );
+      url.searchParams.set("input", JSON.stringify({ jobId }));
+      const response = await fetch(url, {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      const body: unknown = response.ok ? await response.json().catch(() => null) : null;
+      const parsed = z.object({ result: downloadReportCsvExportJobStatusSchema }).safeParse(body);
+      setCsvExportJobStatus(parsed.success ? parsed.data.result : null);
+      setCsvExportJobUnavailable(!parsed.success);
+    } catch {
+      setCsvExportJobStatus(null);
+      setCsvExportJobUnavailable(true);
+    } finally {
+      setCsvExportBusy(false);
+    }
+  }
+
+  async function downloadQueuedDownloadReportCsv() {
+    const jobId = csvExportJobId;
+    if (!jobId) {
+      return;
+    }
+    setCsvExportBusy(true);
+    try {
+      const url = new URL(
+        "/api/cms/v1/ops/tancommerceDownloadDownloadReportCsvExport",
+        window.location.origin,
+      );
+      url.searchParams.set("input", JSON.stringify({ jobId }));
+      const response = await fetch(url, {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      const body: unknown = response.ok ? await response.json().catch(() => null) : null;
+      const parsed = z.object({ result: downloadReportCsvExportJobDownloadSchema }).safeParse(body);
+      if (!parsed.success) {
+        throw new Error("The downloads report CSV is unavailable.");
+      }
+      downloadCsv(parsed.data.result.fileName, parsed.data.result.csv);
+      setCsvExportMessage("Downloaded the queued downloads report CSV.");
+    } catch {
+      setCsvExportMessage("The downloads report CSV is unavailable. Refresh its status and retry.");
     } finally {
       setCsvExportBusy(false);
     }
@@ -395,6 +547,39 @@ function DownloadReportScreen() {
         </select>
         <button type="submit">Run downloads report</button>
       </form>
+      {csvExportJobId ? (
+        <section aria-label="Downloads report CSV export" role="region">
+          <p role="status">
+            {csvExportMessage ||
+              downloadReportCsvExportStatusMessage(csvExportJobStatus, csvExportJobUnavailable)}
+          </p>
+          {csvExportJobStatus?.rowCount !== undefined ? (
+            <p>{csvExportJobStatus.rowCount} recorded download authorizations.</p>
+          ) : null}
+          {(csvExportJobStatus?.status === "queued" ||
+            csvExportJobStatus?.status === "processing" ||
+            csvExportJobUnavailable) && (
+            <button
+              type="button"
+              disabled={csvExportBusy}
+              aria-busy={csvExportBusy}
+              onClick={() => void refreshDownloadReportCsvExportJob()}
+            >
+              {csvExportBusy ? "Refreshing CSV status…" : "Refresh CSV status"}
+            </button>
+          )}
+          {csvExportJobStatus?.status === "ready" ? (
+            <button
+              type="button"
+              disabled={csvExportBusy}
+              aria-busy={csvExportBusy}
+              onClick={() => void downloadQueuedDownloadReportCsv()}
+            >
+              {csvExportBusy ? "Preparing CSV…" : "Download ready CSV"}
+            </button>
+          ) : null}
+        </section>
+      ) : null}
       {result.reportUnavailable ? (
         <p role="alert">
           Downloads report is unavailable for these dates. Check staff access and reload.
@@ -441,7 +626,7 @@ function DownloadReportScreen() {
           >
             {csvExportBusy ? "Preparing CSV…" : "Download report CSV"}
           </button>
-          {csvExportMessage ? <p role="status">{csvExportMessage}</p> : null}
+          {csvExportMessage && !csvExportJobId ? <p role="status">{csvExportMessage}</p> : null}
           <DownloadReportChart
             startDate={report.startDate}
             endDate={report.endDate}

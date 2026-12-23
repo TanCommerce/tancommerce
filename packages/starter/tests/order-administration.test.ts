@@ -51,6 +51,13 @@ it("exposes host-revalidated staff and tenant-safe callbacks to the background e
   const categoryJobLink = new URL(categoryJobUrl);
   expect(categoryJobLink.pathname).toBe("/admin/category-sales-report");
   expect(categoryJobLink.searchParams.get("exportJob")).toBe("category-job-1");
+  const downloadsJobUrl = backgroundExport.urlForDownloadJob?.("downloads-job-1");
+  if (!downloadsJobUrl) {
+    throw new Error("The starter downloads export URL was not configured");
+  }
+  const downloadsJobLink = new URL(downloadsJobUrl);
+  expect(downloadsJobLink.pathname).toBe("/admin/download-report");
+  expect(downloadsJobLink.searchParams.get("exportJob")).toBe("downloads-job-1");
   const productOnlyStaff = { ...staff, scope: { collections: ["product"] } };
   await expect(
     backgroundExport.listAuthorizedOrders({

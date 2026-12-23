@@ -720,6 +720,8 @@ export type OrderAdministrationConfig = {
     urlForJob: (jobId: string) => string;
     /** Absolute HTTPS category report URL; category queueing fails closed when omitted. */
     urlForCategoryJob?: (jobId: string) => string;
+    /** Absolute HTTPS downloads report URL; downloads queueing fails closed when omitted. */
+    urlForDownloadJob?: (jobId: string) => string;
   };
 };
 
