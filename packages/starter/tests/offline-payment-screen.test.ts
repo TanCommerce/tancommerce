@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { normalizeSession } from "@tanstack/cms-core";
+import { commitDocument } from "@tanstack/cms-core/server";
 import { CmsAuthProvider } from "@tanstack/cms-ui-react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentType } from "react";
@@ -20,6 +21,7 @@ import {
   confirmCart,
   createCart,
   providerInitialize,
+  setCheckoutAdjustmentsResolver,
 } from "./checkout-host-fixture.ts";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
@@ -510,103 +512,181 @@ it("clears a failed online checkout bookmark when returning to checkout", async 
   expect(window.sessionStorage.getItem("tancommerce-checkout")).toBeNull();
 });
 
-it("verifies offline checkout and staff receipts through the representative CMS host", async () => {
-  const settings = await cmsOperation(
-    "tancommerceSaveOfflinePaymentSettings",
-    {
-      method: "bank_transfer",
-      settings: {
-        enabled: true,
-        title: "Direct bank transfer",
-        description: "Transfer the full amount.",
-        instructions: "Use your order ID as the reference.",
-        allowedShippingMethodIds: [],
-        bankAccounts: [
-          { accountName: "Store", accountNumber: "host-account", bankName: "Host Bank" },
-        ],
-        expectedRevision: 0,
+it.each([
+  {
+    method: "bank_transfer",
+    title: "Direct bank transfer",
+    outcome: "cleared",
+    receiptOperation: "tancommerceRecordOfflineReceipt",
+  },
+  {
+    method: "cheque",
+    title: "Cheque",
+    outcome: "cleared",
+    receiptOperation: "tancommerceRecordOfflineReceipt",
+  },
+  {
+    method: "cod",
+    title: "Cash on delivery",
+    outcome: "collected",
+    receiptOperation: "tancommerceRecordCodCollection",
+  },
+] as const)(
+  "verifies $method checkout and staff settlement through the representative CMS host",
+  async ({ method, title, outcome, receiptOperation }) => {
+    const settings = await cmsOperation(
+      "tancommerceSaveOfflinePaymentSettings",
+      {
+        method,
+        settings: {
+          enabled: true,
+          title,
+          description: "Transfer the full amount.",
+          instructions: "Use your order ID as the reference.",
+          allowedShippingMethodIds: method === "cod" ? ["host-delivery"] : [],
+          expectedRevision: 0,
+          ...(method === "bank_transfer"
+            ? {
+                bankAccounts: [
+                  { accountName: "Store", accountNumber: "host-account", bankName: "Host Bank" },
+                ],
+              }
+            : null),
+          ...(method === "cod" ? { allowVirtualOrders: false } : null),
+        },
       },
-    },
-    "test-staff=admin",
-    "POST",
-  );
-  expect(settings.status).toBe(200);
-  const shopperCookie = await createCart();
-  const otherShopperCookie = await createCart();
-  const checkoutId = await confirmCart(shopperCookie);
-  const methods = await cmsOperation(
-    "tancommerceListOfflinePaymentMethods",
-    { checkoutId },
-    shopperCookie,
-  );
-  expect(await methods.json()).toMatchObject({
-    result: [{ method: "bank_transfer", title: "Direct bank transfer" }],
-  });
-  expect(
-    (
-      await cmsOperation(
-        "tancommerceListOfflinePaymentMethods",
-        { checkoutId },
-        "test-staff=editor",
-      )
-    ).status,
-  ).toBe(401);
+      "test-staff=admin",
+      "POST",
+    );
+    expect(settings.status).toBe(200);
+    const shopperCookie = await createCart();
+    const otherShopperCookie = await createCart();
+    if (method === "cod") {
+      setCheckoutAdjustmentsResolver(({ shippingMethodId }) => ({
+        shipping: 0,
+        discount: 0,
+        tax: 0,
+        shippingMethodId,
+      }));
+      await commitDocument("shipping_zone", "host-zone", {
+        name: "Host delivery zone",
+        order: 0,
+        locations: [],
+        postcodes: [],
+        published: false,
+      });
+      await commitDocument("shipping_method", "host-delivery", {
+        name: "Host delivery",
+        zone: "host-zone",
+        type: "flat",
+        taxStatus: "none",
+        order: 0,
+        flatRateAmountMinor: 0,
+        flatRateCurrency: "USD",
+        enabled: true,
+        published: false,
+      });
+      expect(
+        (
+          await cmsOperation(
+            "tancommerceSetCheckoutDestination",
+            { destination: { country: "US", region: "CA", city: "San Francisco" } },
+            shopperCookie,
+            "POST",
+          )
+        ).status,
+      ).toBe(200);
+      expect(
+        (
+          await cmsOperation(
+            "tancommerceSetCheckoutShippingMethod",
+            { shippingMethodId: "host-delivery" },
+            shopperCookie,
+            "POST",
+          )
+        ).status,
+      ).toBe(200);
+    }
+    const checkoutId = await confirmCart(shopperCookie);
+    const methods = await cmsOperation(
+      "tancommerceListOfflinePaymentMethods",
+      { checkoutId },
+      shopperCookie,
+    );
+    expect(await methods.json()).toMatchObject({
+      result: [{ method, title }],
+    });
+    expect(
+      (
+        await cmsOperation(
+          "tancommerceListOfflinePaymentMethods",
+          { checkoutId },
+          "test-staff=editor",
+        )
+      ).status,
+    ).toBe(401);
 
-  const created = await cmsOperation(
-    "tancommerceCreateOfflineOrder",
-    { checkoutId, method: "bank_transfer" },
-    shopperCookie,
-    "POST",
-  );
-  expect(created.status).toBe(200);
-  const ownerOrder = await cmsOperation(
-    "tancommerceGetOfflinePaymentOrder",
-    { orderId: checkoutId },
-    shopperCookie,
-  );
-  expect(await ownerOrder.json()).toMatchObject({
-    result: {
-      paymentStatus: "unpaid",
-      offlinePayment: { bankAccounts: [{ accountNumber: "host-account" }] },
-    },
-  });
-  expect(
-    (
-      await cmsOperation(
-        "tancommerceGetOfflinePaymentOrder",
-        { orderId: checkoutId },
-        otherShopperCookie,
-      )
-    ).status,
-  ).toBe(404);
+    const created = await cmsOperation(
+      "tancommerceCreateOfflineOrder",
+      { checkoutId, method },
+      shopperCookie,
+      "POST",
+    );
+    expect(created.status).toBe(200);
+    const ownerOrder = await cmsOperation(
+      "tancommerceGetOfflinePaymentOrder",
+      { orderId: checkoutId },
+      shopperCookie,
+    );
+    expect(await ownerOrder.json()).toMatchObject({
+      result: {
+        paymentStatus: "unpaid",
+        offlinePayment: {
+          method,
+          ...(method === "bank_transfer"
+            ? { bankAccounts: [{ accountNumber: "host-account" }] }
+            : null),
+        },
+      },
+    });
+    expect(
+      (
+        await cmsOperation(
+          "tancommerceGetOfflinePaymentOrder",
+          { orderId: checkoutId },
+          otherShopperCookie,
+        )
+      ).status,
+    ).toBe(404);
 
-  const staffOrder = await cmsOperation(
-    "tancommerceGetOfflinePaymentOrderForStaff",
-    { orderId: checkoutId },
-    "test-staff=admin",
-  );
-  expect(staffOrder.status).toBe(200);
-  const deniedRead = await cmsOperation(
-    "tancommerceGetOfflinePaymentOrderForStaff",
-    { orderId: checkoutId },
-    "test-staff=granted",
-  );
-  expect(deniedRead.status).toBe(403);
+    const staffOrder = await cmsOperation(
+      "tancommerceGetOfflinePaymentOrderForStaff",
+      { orderId: checkoutId },
+      "test-staff=admin",
+    );
+    expect(staffOrder.status).toBe(200);
+    const deniedRead = await cmsOperation(
+      "tancommerceGetOfflinePaymentOrderForStaff",
+      { orderId: checkoutId },
+      "test-staff=granted",
+    );
+    expect(deniedRead.status).toBe(403);
 
-  const receipt = await cmsOperation(
-    "tancommerceRecordOfflineReceipt",
-    { orderId: checkoutId, requestId: crypto.randomUUID(), amount: 2300, currency: "USD" },
-    "test-staff=admin",
-    "POST",
-  );
-  expect(receipt.status).toBe(200);
-  const updated = await cmsOperation(
-    "tancommerceGetOfflinePaymentOrderForStaff",
-    { orderId: checkoutId },
-    "test-staff=admin",
-  );
-  expect(await updated.json()).toMatchObject({
-    result: { paymentStatus: "paid", receipt: { outcome: "cleared", amount: 2300 } },
-  });
-  expect(providerInitialize).not.toHaveBeenCalled();
-});
+    const receipt = await cmsOperation(
+      receiptOperation,
+      { orderId: checkoutId, requestId: crypto.randomUUID(), amount: 2300, currency: "USD" },
+      "test-staff=admin",
+      "POST",
+    );
+    expect(receipt.status).toBe(200);
+    const updated = await cmsOperation(
+      "tancommerceGetOfflinePaymentOrderForStaff",
+      { orderId: checkoutId },
+      "test-staff=admin",
+    );
+    expect(await updated.json()).toMatchObject({
+      result: { paymentStatus: "paid", receipt: { outcome, amount: 2300, currency: "USD" } },
+    });
+    expect(providerInitialize).not.toHaveBeenCalled();
+  },
+);
