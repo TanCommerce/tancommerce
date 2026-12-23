@@ -20,6 +20,8 @@ import { buildCustomerOrdersReport } from "./customer-orders-report.ts";
 import { createRefundActivityReportAccumulator } from "./refund-report.ts";
 import { buildDownloadReport, buildDownloadReportCsvExport } from "./download-report.ts";
 import {
+  buildFilteredProductSalesDailyTotals,
+  buildFilteredProductSalesHourlyTotals,
   buildProductSalesDailyTotals,
   buildProductSalesHourlyTotals,
   buildProductSalesReport,
@@ -395,7 +397,10 @@ async function runProductSalesReport(
   const timeZone = await loadStoreTimeZone();
   const datePreset = "datePreset" in data ? data.datePreset : undefined;
   const needsWeekStart =
-    kind === "category" || datePreset === "week_to_date" || datePreset === "last_week";
+    kind === "category" ||
+    (kind === "product" && !includeAllItems) ||
+    datePreset === "week_to_date" ||
+    datePreset === "last_week";
   const weekStartsOn = needsWeekStart ? await loadStoreWeekStartsOn() : undefined;
   const reportDates = datePreset
     ? resolveProductSalesDatePreset({
@@ -718,6 +723,11 @@ async function runProductSalesReport(
         })
       : [];
 
+  const productByVariant = new Map(
+    variantIds.map((variantId) => [variantId, variantById.get(variantId)?.productId ?? null]),
+  );
+  const productData = kind === "product" ? productSalesReportInputSchema.parse(input) : undefined;
+
   const report =
     kind === "category"
       ? buildProductSalesReport({
@@ -732,12 +742,7 @@ async function runProductSalesReport(
           startDate,
           endDate,
           timeZone,
-          productByVariant: new Map(
-            variantIds.map((variantId) => [
-              variantId,
-              variantById.get(variantId)?.productId ?? null,
-            ]),
-          ),
+          productByVariant,
         });
   if (kind === "category") {
     const categoryData = categorySalesReportInputSchema.parse(input);
@@ -835,7 +840,9 @@ async function runProductSalesReport(
       ...(!includeAllItems ? { categories: categoriesForProduct(productId) } : null),
     };
   });
-  const productData = productSalesReportInputSchema.parse(input);
+  if (!productData) {
+    throw new CmsError("The product sales report input is invalid.", "INTERNAL");
+  }
   const groupBy = productData.groupBy ?? "variant";
   const normalizedSearch = productData.search?.toLocaleLowerCase();
   const productItems = (report.productItems ?? []).map((item) => ({
@@ -859,6 +866,60 @@ async function runProductSalesReport(
       ? categoryFilterIds.every((categoryId) => assignedCategoryIds.has(categoryId))
       : categoryFilterIds.some((categoryId) => assignedCategoryIds.has(categoryId));
   };
+  const includeChartVariant = (variantId: string, productId: string | null) => {
+    if (
+      (productData.productId && productData.productId !== productId) ||
+      (groupBy === "product" &&
+        comparisonProductIds.size > 0 &&
+        (!productId || !comparisonProductIds.has(productId))) ||
+      !matchesCategoryFilter(productId)
+    ) {
+      return false;
+    }
+    if (!normalizedSearch) {
+      return true;
+    }
+    const productTitle = productId
+      ? (productDetails.get(productId)?.title ?? "Archived product")
+      : groupBy === "product"
+        ? "Unlinked variants"
+        : "Archived product";
+    return (
+      productTitle.toLocaleLowerCase().includes(normalizedSearch) ||
+      (groupBy === "variant" &&
+        (variantById.get(variantId)?.sku ?? "").toLocaleLowerCase().includes(normalizedSearch))
+    );
+  };
+  const chartHasFilters = Boolean(
+    productData.productId ||
+    normalizedSearch ||
+    categoryFilterIds.length ||
+    (groupBy === "product" && comparisonProductIds.size),
+  );
+  const dailyTotalsByCurrency = includeAllItems
+    ? []
+    : chartHasFilters
+      ? buildFilteredProductSalesDailyTotals({
+          orders,
+          startDate,
+          endDate,
+          timeZone,
+          productByVariant,
+          includeVariant: includeChartVariant,
+        })
+      : buildProductSalesDailyTotals({ orders, startDate, endDate, timeZone });
+  const hourlyTotalsBySlot =
+    includeAllItems || startDate !== endDate
+      ? []
+      : chartHasFilters
+        ? buildFilteredProductSalesHourlyTotals({
+            orders,
+            date: startDate,
+            timeZone,
+            productByVariant,
+            includeVariant: includeChartVariant,
+          })
+        : buildProductSalesHourlyTotals({ orders, date: startDate, timeZone });
   const filtered =
     groupBy === "product"
       ? productItems.filter(
@@ -947,6 +1008,9 @@ async function runProductSalesReport(
   return {
     ...summary,
     groupBy,
+    ...(weekStartsOn !== undefined ? { weekStartsOn } : null),
+    dailyTotalsByCurrency,
+    hourlyTotalsBySlot,
     items: pageItems,
     ...(groupBy === "product" ? { comparisonItems } : null),
     totalItems: sorted.length,

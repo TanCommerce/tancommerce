@@ -15,6 +15,7 @@ import type {
   SalesReportPeriodComparison,
 } from "../sales-report-date-comparison.ts";
 import { buildSalesReportSummaryMetrics } from "../sales-report-summary-metrics.ts";
+import { SalesReportChart } from "../sales-report-chart-view.tsx";
 import "../admin-commerce.css";
 
 const reportSortFields = [
@@ -160,6 +161,17 @@ const productSalesReportBaseSchema = z.object({
   startDate: z.iso.date(),
   endDate: z.iso.date(),
   timeZone: z.string().min(1),
+  weekStartsOn: z
+    .union([
+      z.literal(0),
+      z.literal(1),
+      z.literal(2),
+      z.literal(3),
+      z.literal(4),
+      z.literal(5),
+      z.literal(6),
+    ])
+    .optional(),
   dateBasis: z.literal("order_placement"),
   refundAttribution: z.literal("original_order_placement"),
   ordersIncluded: z.int().nonnegative(),
@@ -174,6 +186,33 @@ const productSalesReportBaseSchema = z.object({
       orders: z.int().nonnegative(),
     }),
   ),
+  dailyTotalsByCurrency: z
+    .array(
+      z.object({
+        date: z.iso.date(),
+        currency: z.string().regex(/^[A-Z]{3}$/),
+        itemsSold: z.int().nonnegative(),
+        netSales: z.int().nonnegative(),
+        orders: z.int().nonnegative(),
+      }),
+    )
+    .optional(),
+  hourlyTotalsBySlot: z
+    .array(
+      z.strictObject({
+        hour: z.string().regex(/^(?:[01]\d|2[0-3]):00$/),
+        utcOffset: z.string().regex(/^[+-]\d{2}:\d{2}(?::\d{2})?$/),
+        totalsByCurrency: z.array(
+          z.strictObject({
+            currency: z.string().regex(/^[A-Z]{3}$/),
+            itemsSold: z.int().nonnegative(),
+            netSales: z.int().nonnegative(),
+            orders: z.int().nonnegative(),
+          }),
+        ),
+      }),
+    )
+    .optional(),
   totalItems: z.int().nonnegative(),
   nextCursor: z.string().nullable(),
 });
@@ -494,7 +533,18 @@ export async function loadProductSalesReport(
   try {
     const response = await reportRequester(request, {
       ...previousRange,
-      groupBy: "variant",
+      ...(input.productId ? { productId: input.productId } : null),
+      ...(input.q ? { search: input.q } : null),
+      ...(input.selectedCategoryIds?.length
+        ? {
+            categoryIds: [...input.selectedCategoryIds],
+            categoryMatch: input.categoryMatch ?? "all",
+          }
+        : null),
+      ...(input.groupBy === "product" && input.selectedProductIds?.length
+        ? { comparisonProductIds: [...input.selectedProductIds] }
+        : null),
+      groupBy: input.groupBy,
       sortBy: "itemsSold",
       direction: "desc",
       limit: 20,
@@ -1409,6 +1459,12 @@ function ProductSalesReportScreen() {
               )}
             </section>
           ) : null}
+          <SalesReportChart
+            current={report}
+            {...(periodComparison?.report ? { comparison: periodComparison.report } : null)}
+            title="Product sales trends"
+            description="Product, category, search, and selected-product filters apply to the chart."
+          />
           <nav aria-label="Product sales report sorting">
             {reportSortFields.map((field) => {
               if (groupBy === "product" ? field === "sku" : field === "variationsSold") {

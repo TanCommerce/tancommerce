@@ -1,9 +1,13 @@
 import { expect, it } from "vite-plus/test";
 import {
+  buildFilteredProductSalesDailyTotals,
+  buildFilteredProductSalesHourlyTotals,
   buildProductSalesDailyTotals,
   buildProductSalesHourlyTotals,
   buildProductSalesReport,
 } from "../src/product-sales-report.ts";
+
+const includeProductA = (_variantId: string, productId: string | null) => productId === "product-a";
 
 it("returns currency-separated daily totals using the store time zone", () => {
   const dailyTotals = buildProductSalesDailyTotals({
@@ -43,6 +47,70 @@ it("returns currency-separated daily totals using the store time zone", () => {
   expect(dailyTotals).toEqual([
     { date: "2026-12-20", currency: "USD", itemsSold: 2, netSales: 4500, orders: 1 },
     { date: "2026-12-21", currency: "EUR", itemsSold: 1, netSales: 1300, orders: 1 },
+  ]);
+});
+
+it("builds filtered product chart totals without counting multi-product orders twice", () => {
+  const orders = [
+    {
+      orderId: "filtered-order-one",
+      placedAt: "2026-12-20T10:15:00.000Z",
+      status: "processing",
+      paymentStatus: "paid",
+      currency: "USD",
+      refundedAmount: 0,
+      items: [
+        { variantId: "a-blue", quantity: 2, unitAmount: 1000 },
+        { variantId: "b-red", quantity: 1, unitAmount: 5000 },
+      ],
+      pricingSnapshot: { currency: "USD" },
+      refundLedger: { orderId: "filtered-order-one", entries: [] },
+    },
+    {
+      orderId: "filtered-order-two",
+      placedAt: "2026-12-20T11:15:00.000Z",
+      status: "paid",
+      paymentStatus: "paid",
+      currency: "USD",
+      refundedAmount: 0,
+      items: [
+        { variantId: "a-green", quantity: 1, unitAmount: 1500 },
+        { variantId: "b-blue", quantity: 3, unitAmount: 800 },
+      ],
+      pricingSnapshot: { currency: "USD" },
+      refundLedger: { orderId: "filtered-order-two", entries: [] },
+    },
+  ];
+  const productByVariant = new Map([
+    ["a-blue", "product-a"],
+    ["a-green", "product-a"],
+    ["b-red", "product-b"],
+    ["b-blue", "product-b"],
+  ]);
+  expect(
+    buildFilteredProductSalesDailyTotals({
+      orders,
+      startDate: "2026-12-20",
+      endDate: "2026-12-20",
+      timeZone: "UTC",
+      productByVariant,
+      includeVariant: includeProductA,
+    }),
+  ).toEqual([{ date: "2026-12-20", currency: "USD", itemsSold: 3, netSales: 3500, orders: 2 }]);
+
+  const hourly = buildFilteredProductSalesHourlyTotals({
+    orders,
+    date: "2026-12-20",
+    timeZone: "UTC",
+    productByVariant,
+    includeVariant: includeProductA,
+  });
+  expect(hourly).toHaveLength(24);
+  expect(hourly.find(({ hour }) => hour === "10:00")?.totalsByCurrency).toEqual([
+    { currency: "USD", itemsSold: 2, netSales: 2000, orders: 1 },
+  ]);
+  expect(hourly.find(({ hour }) => hour === "11:00")?.totalsByCurrency).toEqual([
+    { currency: "USD", itemsSold: 1, netSales: 1500, orders: 1 },
   ]);
 });
 

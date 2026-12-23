@@ -25,7 +25,7 @@ const response = (result: ReturnType<typeof makeReport>, status = 200) =>
   });
 
 describe("loadProductSalesReport period comparisons", () => {
-  it("requests the preset-aware comparison range without applying product filters", async () => {
+  it("requests the preset-aware comparison range with the current product filters", async () => {
     const request = new Request("https://store.example.test/admin/product-sales-report");
     const current = makeReport("2026-12-01", "2026-12-22");
     const previous = makeReport("2026-11-01", "2026-11-22");
@@ -57,6 +57,7 @@ describe("loadProductSalesReport period comparisons", () => {
     expect(reportRequester).toHaveBeenNthCalledWith(2, request, {
       startDate: "2026-11-01",
       endDate: "2026-11-22",
+      productId: "mug",
       groupBy: "variant",
       sortBy: "itemsSold",
       direction: "desc",
