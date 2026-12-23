@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import {
   buildCategorySalesChartSeries,
   buildSelectedProductComparisonChartSegments,
+  buildSelectedVariantComparisonChartSegments,
   getCategorySalesChartBucketCount,
   getCategorySalesChartIntervals,
 } from "../src/category-sales-report-chart.ts";
@@ -116,6 +117,83 @@ it("builds separate product comparison series and zero-fills selected products w
           label: "Product C without sales · Comparison period",
           period: "comparison",
           values: [0, 0],
+        },
+      ],
+    },
+  ]);
+});
+
+it("zero-fills each sold variant across current and comparison periods", () => {
+  const segments = buildSelectedVariantComparisonChartSegments({
+    current: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-21",
+      timeZone: "UTC",
+      dailyTotalsByVariant: [
+        {
+          variantId: "mug-blue",
+          date: "2026-12-20",
+          currency: "USD",
+          itemsSold: 2,
+          netSales: 2000,
+          orders: 1,
+        },
+      ],
+    },
+    comparison: {
+      startDate: "2025-12-20",
+      endDate: "2025-12-21",
+      timeZone: "UTC",
+      dailyTotalsByVariant: [
+        {
+          variantId: "mug-red",
+          date: "2025-12-21",
+          currency: "USD",
+          itemsSold: 3,
+          netSales: 3000,
+          orders: 1,
+        },
+      ],
+    },
+    variants: [
+      { id: "mug-blue", label: "MUG-BLUE" },
+      { id: "mug-red", label: "MUG-RED" },
+    ],
+    metric: "itemsSold",
+  });
+
+  expect(segments.map(({ productTitle, series }) => ({ productTitle, series }))).toEqual([
+    {
+      productTitle: "MUG-BLUE",
+      series: [
+        {
+          id: "mug-blue:current",
+          label: "MUG-BLUE · Current period",
+          period: "current",
+          values: [2, 0],
+        },
+        {
+          id: "mug-blue:comparison",
+          label: "MUG-BLUE · Comparison period",
+          period: "comparison",
+          values: [0, 0],
+        },
+      ],
+    },
+    {
+      productTitle: "MUG-RED",
+      series: [
+        {
+          id: "mug-red:current",
+          label: "MUG-RED · Current period",
+          period: "current",
+          values: [0, 0],
+        },
+        {
+          id: "mug-red:comparison",
+          label: "MUG-RED · Comparison period",
+          period: "comparison",
+          values: [0, 3],
         },
       ],
     },

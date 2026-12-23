@@ -3,12 +3,14 @@ import { formatMoney } from "tancommerce/money";
 import {
   buildSalesReportChartSeries,
   buildSelectedProductComparisonChartSegments,
+  buildSelectedVariantComparisonChartSegments,
   getSalesReportChartBucketCount,
   getSalesReportChartIntervals,
 } from "./category-sales-report-chart.ts";
 import type {
   SalesReportProduct,
   SalesReportProductChartSegment,
+  SalesReportVariant,
   SalesReportChartInterval,
   SalesReportChartMetric,
   SalesReportChartData,
@@ -45,6 +47,7 @@ export function SalesReportChart({
   description = "Whole-store totals.",
   headingId = "sales-report-chart-heading",
   products = [],
+  variants,
 }: {
   current: SalesReportChartData;
   comparison?: SalesReportChartData;
@@ -52,6 +55,7 @@ export function SalesReportChart({
   description?: string;
   headingId?: string;
   products?: ReadonlyArray<SalesReportProduct>;
+  variants?: ReadonlyArray<SalesReportVariant>;
 }) {
   const [metric, setMetric] = useState<SalesReportChartMetric>("itemsSold");
   const [interval, setInterval] = useState<SalesReportChartInterval>("day");
@@ -97,7 +101,17 @@ export function SalesReportChart({
   let productSegments: Array<SalesReportProductChartSegment> = [];
   if (!tooManyBuckets) {
     try {
-      if (products.length > 1) {
+      if (variants && variants.length > 0) {
+        productSegments = buildSelectedVariantComparisonChartSegments({
+          current,
+          ...(comparison ? { comparison } : null),
+          variants,
+          metric,
+          interval: selectedInterval,
+          ...(metric === "netSales" && selectedCurrency ? { currency: selectedCurrency } : null),
+        });
+        chartData = productSegments[0] ?? null;
+      } else if (products.length > 1) {
         productSegments = buildSelectedProductComparisonChartSegments({
           current,
           ...(comparison ? { comparison } : null),

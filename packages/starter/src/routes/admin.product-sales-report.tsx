@@ -247,6 +247,43 @@ const productSalesReportBaseSchema = z.object({
 });
 const productSalesVariantReportSchema = productSalesReportBaseSchema.extend({
   groupBy: z.literal("variant"),
+  variationChartItems: z
+    .array(
+      z.strictObject({
+        variantId: z.string().min(1),
+        sku: z.string().min(1).nullable(),
+      }),
+    )
+    .optional(),
+  dailyTotalsByVariant: z
+    .array(
+      z.strictObject({
+        date: z.iso.date(),
+        variantId: z.string().min(1),
+        currency: z.string().regex(/^[A-Z]{3}$/),
+        itemsSold: z.int().nonnegative(),
+        netSales: z.int().nonnegative(),
+        orders: z.int().nonnegative(),
+      }),
+    )
+    .optional(),
+  hourlyTotalsByVariantSlot: z
+    .array(
+      z.strictObject({
+        hour: z.string().regex(/^(?:[01]\d|2[0-3]):00$/),
+        utcOffset: z.string().regex(/^[+-]\d{2}:\d{2}(?::\d{2})?$/),
+        totalsByVariantCurrency: z.array(
+          z.strictObject({
+            variantId: z.string().min(1),
+            currency: z.string().regex(/^[A-Z]{3}$/),
+            itemsSold: z.int().nonnegative(),
+            netSales: z.int().nonnegative(),
+            orders: z.int().nonnegative(),
+          }),
+        ),
+      }),
+    )
+    .optional(),
   items: z.array(
     z.object({
       variantId: z.string().min(1),
@@ -307,6 +344,16 @@ function hasProductComparisonChartData(
   return (
     report.dailyTotalsByProduct !== undefined &&
     (report.startDate !== report.endDate || report.hourlyTotalsByProductSlot !== undefined)
+  );
+}
+
+function hasVariableProductChartData(report: ProductSalesReport) {
+  if (report.groupBy !== "variant" || report.variationChartItems === undefined) {
+    return true;
+  }
+  return (
+    report.dailyTotalsByVariant !== undefined &&
+    (report.startDate !== report.endDate || report.hourlyTotalsByVariantSlot !== undefined)
   );
 }
 const productCategoryPickerOptionSchema = z.object({
@@ -464,7 +511,8 @@ export async function loadProductSalesReport(
       const body: unknown = await response.json();
       const parsed = z.object({ result: productSalesReportSchema }).safeParse(body);
       return parsed.success &&
-        hasProductComparisonChartData(parsed.data.result, input.selectedProductIds)
+        hasProductComparisonChartData(parsed.data.result, input.selectedProductIds) &&
+        hasVariableProductChartData(parsed.data.result)
         ? { report: parsed.data.result, reportUnavailable: false }
         : { report: null, reportUnavailable: true };
     } catch {
@@ -595,7 +643,9 @@ export async function loadProductSalesReport(
     const body: unknown = response.ok ? await response.json() : null;
     const parsed = z.object({ result: productSalesReportSchema }).safeParse(body);
     previous =
-      parsed.success && hasProductComparisonChartData(parsed.data.result, input.selectedProductIds)
+      parsed.success &&
+      hasProductComparisonChartData(parsed.data.result, input.selectedProductIds) &&
+      hasVariableProductChartData(parsed.data.result)
         ? { report: parsed.data.result, reportUnavailable: false }
         : { report: null, reportUnavailable: true };
   } catch {
@@ -814,6 +864,26 @@ function ProductSalesReportScreen() {
     hasPermission(session, "content.read");
   const report: ProductSalesReport | null = result.report;
   const periodComparison = "periodComparison" in result ? result.periodComparison : null;
+  const variationChartItems =
+    report?.groupBy === "variant" ? report.variationChartItems : undefined;
+  const comparisonVariationChartItems =
+    periodComparison?.report?.groupBy === "variant"
+      ? periodComparison.report.variationChartItems
+      : undefined;
+  const variationChartSegments =
+    variationChartItems === undefined
+      ? undefined
+      : [
+          ...new Map(
+            [...variationChartItems, ...(comparisonVariationChartItems ?? [])].map((item) => [
+              item.variantId,
+              item,
+            ]),
+          ).values(),
+        ].map(({ variantId, sku }, index) => ({
+          id: variantId,
+          label: sku ?? `Variation ${index + 1}`,
+        }));
   const summaryMetrics = report
     ? buildSalesReportSummaryMetrics(
         report.totalsByCurrency,
@@ -1506,8 +1576,13 @@ function ProductSalesReportScreen() {
           <SalesReportChart
             current={report}
             {...(periodComparison?.report ? { comparison: periodComparison.report } : null)}
-            title="Product sales trends"
-            description="Product, category, search, and selected-product filters apply to the chart."
+            title={variationChartSegments ? "Variation sales trends" : "Product sales trends"}
+            description={
+              variationChartSegments
+                ? "The selected product, category, search, and period filters apply to each sold variation."
+                : "Product, category, search, and selected-product filters apply to the chart."
+            }
+            variants={variationChartSegments}
             products={
               comparisonProductIds.length > 1
                 ? (productPicker?.selected ?? []).map(({ id, name }) => ({ id, title: name }))

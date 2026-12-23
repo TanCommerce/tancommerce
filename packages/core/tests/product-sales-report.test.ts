@@ -4,6 +4,7 @@ import {
   buildFilteredProductSalesDailyTotalsByProduct,
   buildFilteredProductSalesHourlyTotals,
   buildFilteredProductSalesHourlyTotalsByProduct,
+  buildFilteredProductSalesHourlyTotalsByVariant,
   buildProductSalesDailyTotals,
   buildProductSalesHourlyTotals,
   buildProductSalesReport,
@@ -13,6 +14,60 @@ const includeProductA = (_variantId: string, productId: string | null) => produc
 const includeSelectedProducts = (productId: string) =>
   productId === "product-a" || productId === "product-b";
 const includeProductAById = (productId: string) => productId === "product-a";
+
+it("keeps repeated store-local hours distinct in variable-product variation charts", () => {
+  const hourly = buildFilteredProductSalesHourlyTotalsByVariant({
+    orders: [
+      {
+        orderId: "variation-chart-fall-first",
+        placedAt: "2026-11-01T05:30:00.000Z",
+        status: "processing",
+        paymentStatus: "paid",
+        currency: "USD",
+        refundedAmount: 0,
+        items: [{ variantId: "blue", quantity: 1, unitAmount: 2500 }],
+        pricingSnapshot: { currency: "USD" },
+        refundLedger: { orderId: "variation-chart-fall-first", entries: [] },
+      },
+      {
+        orderId: "variation-chart-fall-second",
+        placedAt: "2026-11-01T06:30:00.000Z",
+        status: "processing",
+        paymentStatus: "paid",
+        currency: "USD",
+        refundedAmount: 0,
+        items: [{ variantId: "blue", quantity: 2, unitAmount: 2500 }],
+        pricingSnapshot: { currency: "USD" },
+        refundLedger: { orderId: "variation-chart-fall-second", entries: [] },
+      },
+    ],
+    date: "2026-11-01",
+    timeZone: "America/New_York",
+    productId: "product-a",
+    productByVariant: new Map([["blue", "product-a"]]),
+    includeVariant: () => true,
+  });
+
+  expect(hourly).toHaveLength(25);
+  expect(
+    hourly
+      .filter(({ hour }) => hour === "01:00")
+      .map(({ utcOffset, totalsByVariantCurrency }) => ({ utcOffset, totalsByVariantCurrency })),
+  ).toEqual([
+    {
+      utcOffset: "-04:00",
+      totalsByVariantCurrency: [
+        { variantId: "blue", currency: "USD", itemsSold: 1, netSales: 2500, orders: 1 },
+      ],
+    },
+    {
+      utcOffset: "-05:00",
+      totalsByVariantCurrency: [
+        { variantId: "blue", currency: "USD", itemsSold: 2, netSales: 5000, orders: 1 },
+      ],
+    },
+  ]);
+});
 
 it("returns currency-separated daily totals using the store time zone", () => {
   const dailyTotals = buildProductSalesDailyTotals({
