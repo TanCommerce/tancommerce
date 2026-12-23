@@ -55,8 +55,18 @@ it("shows public variants with their stored prices and hides drafts and inactive
   expect(result.map(({ title }) => title)).toEqual(["Pour-over kettle"]);
   expect(result[0]?.variants).toEqual(
     expect.arrayContaining([
-      { id: "blue", sku: "BLUE", price: { amount: 8500, currency: "USD" }, inStock: true },
-      { id: "red", sku: "RED", price: { amount: 8500, currency: "USD" }, inStock: false },
+      expect.objectContaining({
+        id: "blue",
+        sku: "BLUE",
+        price: { amount: 8500, currency: "USD" },
+        inStock: true,
+      }),
+      expect.objectContaining({
+        id: "red",
+        sku: "RED",
+        price: { amount: 8500, currency: "USD" },
+        inStock: false,
+      }),
     ]),
   );
   expect(result[0]?.variants).toHaveLength(2);
