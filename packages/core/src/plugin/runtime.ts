@@ -1,3 +1,4 @@
+import { withdrawalEventHandler } from "../order-withdrawal.ts";
 import { defineEventHandler } from "@tanstack/cms-core";
 import type { CmsPluginRuntime } from "@tanstack/cms-core";
 import { deliverCustomerOrderNote } from "../order-notes.ts";
@@ -37,6 +38,7 @@ export function createTancommerceRuntime(
     authorizeCheckoutRecovery?: TanCommerceOptions["authorizeCheckoutRecovery"];
     authorizeGlobalMarketplaceRecovery?: TanCommerceOptions["authorizeGlobalMarketplaceRecovery"];
     guestOrderRecovery?: TanCommerceOptions["guestOrderRecovery"];
+    orderWithdrawal?: TanCommerceOptions["orderWithdrawal"];
     validationExtensions?: TanCommerceOptions["validationExtensions"];
     marketplace?: TanCommerceOptions["marketplace"];
     marketplaceAudit?: TanCommerceOptions["marketplaceAudit"];
@@ -94,6 +96,7 @@ export function createTancommerceRuntime(
         : []),
     ],
     eventHandlers: [
+      ...(cart?.orderWithdrawal ? [withdrawalEventHandler(cart.name, cart.orderWithdrawal)] : []),
       ...(recovery
         ? [
             defineEventHandler({

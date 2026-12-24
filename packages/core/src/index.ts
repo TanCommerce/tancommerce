@@ -37,6 +37,7 @@ import {
   marketplaceAuditHoldCollection,
   productStockNotificationCollection,
   orderCollection,
+  orderWithdrawalCollection,
 } from "./collections/index.ts";
 import type { GuestOrderRecoveryOptions, TanCommerceOptions } from "./types.ts";
 import {
@@ -83,6 +84,15 @@ export function tancommerce(options: TanCommerceOptions = {}) {
     throw new Error(
       "Offline payment operations require the checkout-enabled TanCommerce definition.",
     );
+  }
+  if (options.orderWithdrawal && (options.marketplace || options.stripeMarketplace)) {
+    throw new Error("Order withdrawal intake currently supports single-store checkout only.");
+  }
+  if (
+    options.orderWithdrawal &&
+    (!hasCart || !marketplacePolicyCollections.has(orderWithdrawalCollection.name))
+  ) {
+    throw new Error("Order withdrawal requires the checkout-enabled TanCommerce definition.");
   }
   if (
     options.orderRefunds &&
@@ -162,6 +172,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
         authorizeGlobalMarketplaceRecovery: options.authorizeGlobalMarketplaceRecovery,
         guestOrderRecovery: options.guestOrderRecovery,
+        orderWithdrawal: options.orderWithdrawal,
         reviewRequests: options.reviewRequests,
         stockNotifications: options.stockNotifications,
         validationExtensions: options.validationExtensions,
@@ -635,6 +646,7 @@ export type {
   CommerceValidationExtension,
   ConfirmedCheckout,
   GuestOrderRecoveryOptions,
+  OrderWithdrawalConfig,
   MarketplaceCheckoutConfig,
   MarketplaceAuditConfig,
   MarketplacePolicy,

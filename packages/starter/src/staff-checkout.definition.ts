@@ -32,6 +32,7 @@ export const staffCheckoutDefinition = definePluginDefinition({
   ],
   adminRoutes: [
     route("/store-setup", "./admin.store-setup.tsx"),
+    route("/order-withdrawals", "./admin.order-withdrawals.tsx"),
     route("/orders", "./admin.orders.tsx"),
     route("/checkout-recovery", "./admin.checkout-recovery.tsx"),
     route("/payment-providers", "./admin.payment-providers.tsx"),

@@ -613,6 +613,23 @@ export type ProviderCheckoutOptions = ProviderCheckoutRouteOptions & {
   alternatives?: ReadonlyArray<ProviderCheckoutRouteOptions>;
 };
 
+/** Opt-in, single-store withdrawal intake. The host owns abuse controls and staff grants. */
+export type OrderWithdrawalConfig = {
+  origin: string;
+  merchantEmails: ReadonlyArray<string>;
+  notifyCustomer?: boolean;
+  notifyMerchant?: boolean;
+  /** Enforce both per-client and per-email limits using trusted host request metadata. */
+  admit: (input: { request: Request; email: string }) => boolean | Promise<boolean>;
+  /** Grant access to the entire single-store withdrawal queue. Recheck within the transaction. */
+  authorizeReview: (input: {
+    request: Request;
+    session: CmsSession;
+    transaction: StorageOps;
+    action: "read" | "review";
+  }) => boolean | Promise<boolean>;
+};
+
 export type GuestOrderRecoveryOptions = { origin: string; lookupKey: string };
 
 /** Server-only host URL resolver for customer review request links. */
@@ -821,6 +838,7 @@ export type TanCommerceOptions = {
   /** Server-side URLs and optional adjustments for Stripe-hosted checkout. */
   stripeCheckout?: StripeCheckoutOptions;
   guestOrderRecovery?: GuestOrderRecoveryOptions;
+  orderWithdrawal?: OrderWithdrawalConfig;
   reviewRequests?: ProductReviewRequestOptions;
   stockNotifications?: ProductStockNotificationOptions;
 };

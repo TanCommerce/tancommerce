@@ -25,6 +25,7 @@ export type {
 } from "./checkout-tax.server.ts";
 
 let stockNotificationsConfigured = false;
+let orderWithdrawalConfigured = false;
 
 export function authorizeStarterOfflinePayments({
   session,
@@ -78,6 +79,8 @@ export function createStorefrontCms(options: {
   marketplaceSellerView?: TanCommerceOptions["marketplaceSellerView"];
   /** Optional host tenant filter and order-level staff grant for staff order operations. */
   orderAdministration?: TanCommerceOptions["orderAdministration"];
+  /** Optional host admission and staff grants for single-store withdrawal intake. */
+  orderWithdrawal?: TanCommerceOptions["orderWithdrawal"];
   /** Host grant for single-store manual and Stripe refunds, rechecked in storage transactions. */
   orderRefunds?: TanCommerceOptions["orderRefunds"];
   stripeMarketplace?: TanCommerceOptions["stripeMarketplace"];
@@ -90,6 +93,7 @@ export function createStorefrontCms(options: {
     setMailAdapter(options.mailAdapter);
   }
   const origin = siteOrigin();
+  orderWithdrawalConfigured = Boolean(options.orderWithdrawal);
   stockNotificationsConfigured = Boolean(
     origin && options.stockNotifications && options.mailAdapter,
   );
@@ -118,6 +122,7 @@ export function createStorefrontCms(options: {
         marketplaceRecovery: options.marketplaceRecovery,
         marketplaceSellerView: options.marketplaceSellerView,
         orderAdministration: options.orderAdministration,
+        orderWithdrawal: options.orderWithdrawal,
         orderRefunds: options.orderRefunds,
         stripeMarketplace: options.stripeMarketplace,
         paymentException: options.paymentException,
@@ -169,4 +174,8 @@ export function createStorefrontCms(options: {
 
 export function hasStorefrontStockNotifications() {
   return stockNotificationsConfigured;
+}
+
+export function hasStorefrontOrderWithdrawal() {
+  return orderWithdrawalConfigured;
 }

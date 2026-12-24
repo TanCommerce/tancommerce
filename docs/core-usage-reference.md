@@ -500,3 +500,14 @@ Install `tancommerce@latest` and compatible `@tancommerce/*@latest` extensions. 
 See the [changelog](https://github.com/TanCommerce/tancommerce/blob/main/packages/core/CHANGELOG.md) for release-specific capabilities and migration notes. The [repository](https://github.com/TanCommerce/tancommerce) contains source, examples, and issue tracking.
 
 For detailed workspace API and marketplace guidance, see the [commerce reference](https://github.com/TanCommerce/tancommerce/blob/main/docs/commerce-reference.md). Check release notes before relying on workspace behavior in a published package.
+
+### Order withdrawal intake
+
+For a single-store checkout, pass `orderWithdrawal` to `tancommerce` with the
+storefront `origin`, `merchantEmails`, a durable `admit({ request, email })`
+rate limiter, and `authorizeReview({ request, session, transaction, action })`
+to recheck store-wide staff access. The starter accepts the same option in
+`createStorefrontCms`. Configure a server-side mail adapter and link
+`/withdraw-order` from the storefront when enabled. Staff can review requests
+at `/admin/order-withdrawals`. Marketplace checkout is unsupported for this
+flow. See [the scope and acceptance evidence](./woocommerce-parity/m06-order-withdrawal.md).
