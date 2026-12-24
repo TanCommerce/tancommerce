@@ -1,5 +1,11 @@
 # tancommerce
 
+## 0.4.0
+
+### Minor Changes
+
+- d6ed7cb: Add opt-in order withdrawal intake, staff review and notification operations, with starter pages for shoppers and authorized staff.
+
 ## 0.3.0
 
 ### Minor Changes
