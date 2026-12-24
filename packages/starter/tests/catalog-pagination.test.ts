@@ -224,6 +224,42 @@ it("preserves price, availability and rating filters in search and pagination", 
   );
 });
 
+it("renders multi-select stock status controls and preserves repeated values", () => {
+  const availability = ["in-stock", "on-backorder"] as const;
+  render(
+    createElement(CatalogPagination, {
+      page: 1,
+      pageCount: 2,
+      q: "mug",
+      category: "",
+      order: "menu-order",
+      filters: { availability },
+    }),
+  );
+  expect(screen.getByRole("link", { name: "Next page" }).getAttribute("href")).toBe(
+    "/?q=mug&availability=in-stock&availability=on-backorder&page=2#shop",
+  );
+  cleanup();
+  render(
+    createElement(CatalogSearch, {
+      search: "mug",
+      filters: { availability },
+      filtersAvailable: true,
+      stockMultiSelectAvailable: true,
+    }),
+  );
+  const form = screen.getByRole<HTMLFormElement>("search");
+  const data = new FormData(form);
+  expect(data.getAll("availability")).toEqual(["in-stock", "on-backorder"]);
+  expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "In stock" }).checked).toBe(true);
+  expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "Out of stock" }).checked).toBe(
+    false,
+  );
+  expect(screen.getByRole("link", { name: "Clear search" }).getAttribute("href")).toBe(
+    "/?availability=in-stock&availability=on-backorder#shop",
+  );
+});
+
 it("preserves multiple taxonomy selections in page links and search controls", () => {
   const selection = { categoryIds: ["cups", "plates"], tagIds: ["gift", "sale"] };
   render(
