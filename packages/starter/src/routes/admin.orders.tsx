@@ -431,11 +431,11 @@ async function addAdminCustomerOrderNote(orderId: string, requestId: string, not
 const load = createServerFn({ method: "GET" })
   .validator(searchSchema)
   .handler(async ({ data }) => {
-    const reporting = await loadOrderStatusReport(
-      getRequest(),
-      data.reportStartDate,
-      data.reportEndDate,
-    );
+    const { hasStorefrontOrderWithdrawal } = await import("../checkout-server.ts");
+    const reporting = {
+      ...(await loadOrderStatusReport(getRequest(), data.reportStartDate, data.reportEndDate)),
+      withdrawalEnabled: hasStorefrontOrderWithdrawal(),
+    };
     const listResponse = await cmsCheckoutRequest(getRequest(), "tancommerceListAdminOrders", {
       status: data.status,
       search: data.q?.trim() || undefined,
@@ -915,6 +915,9 @@ function AdminOrders() {
   const content = (
     <div className="cms-commerce-admin">
       <h1>Orders</h1>
+      {canRead && result?.withdrawalEnabled && (
+        <a href="/admin/order-withdrawals">Order withdrawals</a>
+      )}
       {!canRead ? (
         <p role="status">Order administration requires an authorized CMS staff session.</p>
       ) : result === null ? (

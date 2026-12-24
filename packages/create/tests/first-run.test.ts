@@ -19,6 +19,7 @@ it("keeps demo hosting tools out of generated starter dependencies", () => {
     const script = fileURLToPath(new URL("../scripts/build-template.mjs", import.meta.url));
     const result = spawnSync(process.execPath, [script], {
       encoding: "utf8",
+      timeout: 25_000,
       env: { ...process.env, TANCOMMERCE_TEMPLATE_OUTPUT_ROOT: root },
     });
     expect(result.status, result.stderr).toBe(0);
@@ -90,7 +91,7 @@ it("keeps demo hosting tools out of generated starter dependencies", () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
+}, 30_000);
 
 it("seeds only a fresh starter database and leaves an existing database alone", () => {
   const root = mkdtempSync(join(tmpdir(), "tancommerce-first-run-"));

@@ -10,6 +10,7 @@ export const checkoutRoutes = [
   route("/checkout/recovery/request", "./checkout.recovery.request.ts"),
   route("/checkout/recovery/redeem", "./checkout.recovery.redeem.ts"),
   route("/checkout/recovery/order", "./checkout.recovery.order.tsx"),
+  route("/withdraw-order", "./withdraw-order.tsx"),
   route("/review-order", "./review-order.tsx"),
   route("/account/addresses", "./account.addresses.tsx"),
   route("/account/orders", "./account.orders.tsx"),
