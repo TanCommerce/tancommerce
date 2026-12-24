@@ -11,13 +11,6 @@ function run(...args) {
 // These package builds are deterministic and explicitly opt into Vite Task caching.
 run("run", "--cache", "--filter", "tancommerce", "build");
 run("run", "--cache", "--filter", "./packages/*", "--filter", "!tancommerce", "build");
-execFileSync(
-  process.execPath,
-  ["--test", "scripts/woocommerce-parity/migration-product-csv.test.mjs"],
-  {
-    stdio: "inherit",
-  },
-);
 
 if (process.argv[2] === "--ready") {
   run("check");

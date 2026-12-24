@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { test } from "node:test";
+import { it } from "vite-plus/test";
 import { fileURLToPath } from "node:url";
-import { parseProductCsvImport } from "../../packages/core/src/product-csv-import.ts";
-import { planWooProductCsv } from "./migration-product-csv.mjs";
+import { parseProductCsvImport } from "../src/product-csv-import.ts";
+import { planWooProductCsv } from "../../../scripts/woocommerce-parity/migration-product-csv.mjs";
 
-const cli = fileURLToPath(new URL("./migration-product-csv.mjs", import.meta.url));
+const cli = fileURLToPath(
+  new URL("../../../scripts/woocommerce-parity/migration-product-csv.mjs", import.meta.url),
+);
 
 function snapshot() {
   return {
@@ -52,7 +54,7 @@ function snapshot() {
 
 const options = { currency: "USD", priceBasis: "exclusive" };
 
-void test("produces CSV accepted by the actual TanCommerce product importer", () => {
+it("produces CSV accepted by the actual TanCommerce product importer", () => {
   const report = planWooProductCsv(snapshot(), options);
   assert.deepEqual(report.diagnostics, []);
   assert.equal(report.planned, 1);
@@ -71,7 +73,7 @@ void test("produces CSV accepted by the actual TanCommerce product importer", ()
   assert.equal(row.published, true);
 });
 
-void test("supports draft virtual products without stock tracking", () => {
+it("supports draft virtual products without stock tracking", () => {
   const input = snapshot();
   Object.assign(input.products[0], {
     status: "draft",
@@ -90,7 +92,7 @@ void test("supports draft virtual products without stock tracking", () => {
   assert.equal(parsed.rows[0].stockStatus, "out_of_stock");
 });
 
-void test("blocks partial export when a product has unmapped data or unsafe content", () => {
+it("blocks partial export when a product has unmapped data or unsafe content", () => {
   const input = snapshot();
   input.products.push({
     ...input.products[0],
@@ -110,7 +112,7 @@ void test("blocks partial export when a product has unmapped data or unsafe cont
   assert.doesNotMatch(JSON.stringify(report), /secret|private/);
 });
 
-void test("rejects duplicate identities, custom slugs, unrepresentable stock and sale schedules", () => {
+it("rejects duplicate identities, custom slugs, unrepresentable stock and sale schedules", () => {
   const input = snapshot();
   input.products.push({
     ...input.products[0],
@@ -127,7 +129,7 @@ void test("rejects duplicate identities, custom slugs, unrepresentable stock and
   assert.ok(report.diagnostics[1].errors.includes("unsupported_field:date_on_sale_from"));
 });
 
-void test("requires explicit supported currency, precision, price basis and version", () => {
+it("requires explicit supported currency, precision, price basis and version", () => {
   const input = snapshot();
   assert.throws(() => planWooProductCsv(input, { currency: "JPY", priceBasis: "exclusive" }));
   assert.throws(() => planWooProductCsv(input, { currency: "USD" }));
@@ -135,7 +137,7 @@ void test("requires explicit supported currency, precision, price basis and vers
   assert.throws(() => planWooProductCsv(input, options));
 });
 
-void test("CLI emits CSV only for a fully supported snapshot and hides malformed input", () => {
+it("CLI emits CSV only for a fully supported snapshot and hides malformed input", () => {
   const input = snapshot();
   const args = [cli, "--currency", "USD", "--prices-exclude-tax", "--csv"];
   const valid = spawnSync(process.execPath, args, {
