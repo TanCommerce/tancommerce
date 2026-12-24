@@ -717,7 +717,21 @@ try {
   }
 
   const refundRequestId = randomUUID();
-  const refundSelection = { kind: "full" as const };
+  const refundCase = process.env.TANCOMMERCE_STRIPE_REFUND_CASE ?? "full";
+  if (refundCase !== "full" && refundCase !== "partial") {
+    throw new Error("TANCOMMERCE_STRIPE_REFUND_CASE must be full or partial.");
+  }
+  const refundSelection =
+    refundCase === "partial"
+      ? {
+          kind: "partial" as const,
+          lines: [{ lineId: sellers[0].variantId, quantity: 1 }],
+          shipping: 0,
+          tax: 0,
+        }
+      : { kind: "full" as const };
+  const expectedRefundAmount = refundCase === "partial" ? 5000 : 10_000;
+  const expectedRecoveryCount = refundCase === "partial" ? 1 : 2;
   const refundActor = "sandbox-acceptance-runner";
   const refundPreview = await previewMarketplaceRefund({
     orderId,
@@ -725,13 +739,13 @@ try {
     selection: refundSelection,
   });
   if (
-    refundPreview.amount !== 10_000 ||
+    refundPreview.amount !== expectedRefundAmount ||
     refundPreview.currency !== "USD" ||
     !refundPreview.requiresExposureAcknowledgement ||
-    refundPreview.sellerRecovery.length !== 2 ||
+    refundPreview.sellerRecovery.length !== expectedRecoveryCount ||
     refundPreview.sellerRecoveryStatus !== "manual_review_required"
   ) {
-    throw new Error("The full-refund preview did not preserve the two seller recoveries.");
+    throw new Error("The refund preview did not preserve its expected seller recoveries.");
   }
   const reservedRefund = await reserveMarketplaceRefund(
     {
@@ -745,10 +759,10 @@ try {
   );
   if (
     reservedRefund.status !== "reserved" ||
-    reservedRefund.amount !== 10_000 ||
+    reservedRefund.amount !== expectedRefundAmount ||
     reservedRefund.currency !== "USD"
   ) {
-    throw new Error("The full marketplace refund was not durably reserved.");
+    throw new Error("The marketplace refund was not durably reserved.");
   }
   const refundResult = await processStripeMarketplaceRefund({
     orderId,
@@ -760,7 +774,7 @@ try {
     refundResult.providerStatus !== "succeeded" ||
     !/^re_[a-zA-Z0-9]+$/.test(refundResult.refundId)
   ) {
-    throw new Error("Stripe did not confirm the full test refund.");
+    throw new Error("Stripe did not confirm the test refund.");
   }
   const providerRefund = z
     .object({
@@ -782,7 +796,7 @@ try {
     providerRefund.object !== "refund" ||
     providerRefund.charge !== charge ||
     providerRefund.payment_intent !== intent.id ||
-    providerRefund.amount !== 10_000 ||
+    providerRefund.amount !== expectedRefundAmount ||
     providerRefund.currency !== "usd" ||
     providerRefund.status !== "succeeded" ||
     providerRefund.metadata.tancommerceRefundRequest !== refundRequestKey
@@ -796,11 +810,11 @@ try {
   });
   if (
     refundStatus.status !== "observed" ||
-    refundStatus.amount !== 10_000 ||
+    refundStatus.amount !== expectedRefundAmount ||
     refundStatus.providerStatus !== "succeeded" ||
     refundStatus.refundId !== refundResult.refundId ||
     refundStatus.sellerRecoveryStatus !== "manual_review_required" ||
-    refundStatus.sellerRecovery.length !== 2
+    refundStatus.sellerRecovery.length !== expectedRecoveryCount
   ) {
     throw new Error(
       "The durable refund status did not preserve provider and seller recovery state.",
@@ -820,7 +834,7 @@ try {
   recipientIds.clear();
 
   process.stdout.write(
-    `stripe_sandbox_acceptance=passed\nstripe_payment=paid,amount=10000,currency=USD\nstripe_signed_webhook=delivered,http=${webhookStatus}\nstripe_seller_transfers=2,amount_each=4500,currency=USD\nstripe_marketplace_refund=observed,amount=10000,currency=USD,provider_status=succeeded,seller_recovery=manual_review_required\nstripe_local_evidence_dir=${dataDir}\n`,
+    `stripe_sandbox_acceptance=passed\nstripe_payment=paid,amount=10000,currency=USD\nstripe_signed_webhook=delivered,http=${webhookStatus}\nstripe_seller_transfers=2,amount_each=4500,currency=USD\nstripe_marketplace_refund=observed,kind=${refundCase},amount=${expectedRefundAmount},currency=USD,provider_status=succeeded,seller_recovery=manual_review_required,seller_count=${expectedRecoveryCount}\nstripe_local_evidence_dir=${dataDir}\n`,
   );
 } finally {
   for (const recipientId of recipientIds.values()) {
