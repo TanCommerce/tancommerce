@@ -7,6 +7,7 @@ import {
   confirmShopper,
   context,
   getQuoteVersion,
+  guest,
   op,
   otherShopper,
   owner,
@@ -82,6 +83,81 @@ it("registers shopper history only with the checkout-enabled cart surface", () =
   expect(enabled).toContain("tancommerceListMyOrders");
   expect(enabled).toContain("tancommerceGetMyOrder");
   expect(enabled).toContain("tancommerceListMyOrderNotes");
+});
+
+function requestCommerceExport(token: string | undefined, input: object = {}) {
+  return op("tancommerceExportMyCommerceDataPage", { method: "POST", token, input });
+}
+
+it("exports only the signed-in account's supported commerce data in private pages", async () => {
+  const first = await createOrder(owner, "TC-EXPORT-1");
+  const second = await createOrder(owner, "TC-EXPORT-2");
+  const foreign = await createOrder(otherShopper, "TC-FOREIGN-EXPORT");
+  const guestOrder = await createOrder(guest, "TC-GUEST-EXPORT");
+  const response = await requestCommerceExport(owner, { limit: 1 });
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  const rawPage: unknown = await response.json();
+  const page = z
+    .object({
+      result: z.object({
+        orders: z.array(z.object({ orderId: z.string(), customerEmail: z.string().nullable() })),
+        addresses: z.unknown(),
+        nextCursor: z.string().nullable(),
+        unsupportedOrders: z.int(),
+      }),
+    })
+    .parse(rawPage).result;
+  expect(page.orders).toHaveLength(1);
+  expect(page.orders[0]?.customerEmail).toBe("private-shopper@example.test");
+  expect(page.addresses).toEqual({ status: "not_configured" });
+  expect(page.nextCursor).toBeTruthy();
+  if (!page.nextCursor) {
+    throw new Error("Expected another export page.");
+  }
+  const nextResponse = await requestCommerceExport(owner, { cursor: page.nextCursor, limit: 1 });
+  expect(nextResponse.status).toBe(200);
+  const rawNext: unknown = await nextResponse.json();
+  const next = z
+    .object({
+      result: z.object({ orders: z.array(z.object({ orderId: z.string() })), addresses: z.null() }),
+    })
+    .parse(rawNext).result;
+  expect([page.orders[0]?.orderId, next.orders[0]?.orderId].sort()).toEqual([first, second].sort());
+  const serialized = JSON.stringify([rawPage, rawNext]);
+  expect(serialized).not.toContain(foreign);
+  expect(serialized).not.toContain(guestOrder);
+  expect(serialized).not.toContain("provider_private");
+  expect(serialized).not.toContain("pi_private");
+  expect(serialized).not.toContain("unitCostAmount");
+  expect((await requestCommerceExport(guest)).status).toBe(401);
+  expect((await requestCommerceExport(undefined)).status).toBe(401);
+  expect((await requestCommerceExport(owner, { owner: otherShopper })).status).toBe(400);
+  expect((await requestCommerceExport(owner, { limit: 26 })).status).toBe(400);
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: first });
+  if (!attempt) {
+    throw new Error("The owned checkout is missing.");
+  }
+  await commitDocument(
+    "checkout_attempt",
+    first,
+    { ...attempt.doc, shopperKind: "guest" },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(attempt.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  const legacy = await requestCommerceExport(owner);
+  const legacyBody = z
+    .object({
+      result: z.object({
+        orders: z.array(z.object({ orderId: z.string() })),
+        unsupportedOrders: z.int(),
+      }),
+    })
+    .parse(await legacy.json()).result;
+  expect(legacyBody).toMatchObject({ orders: [{ orderId: second }], unsupportedOrders: 1 });
 });
 
 it("lists only the current shopper's orders with stable, private cursor pages", async () => {
