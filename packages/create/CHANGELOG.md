@@ -1,5 +1,11 @@
 # @tancommerce/create
 
+## 0.1.2
+
+### Patch Changes
+
+- 210cf30: Remove retired alpha install-tag guidance from the package READMEs.
+
 ## 0.1.1
 
 ### Patch Changes

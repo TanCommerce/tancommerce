@@ -1,5 +1,20 @@
 # tancommerce
 
+## 0.2.0
+
+### Minor Changes
+
+- 3efa8b4: Add CMS-managed product upsells and cross-sells with visibility-aware public catalog reads.
+- 8598415: Add a staff-editable store reply to approved product reviews and expose it in the storefront review projection.
+- cfc7c42: Support validated public catalog filters for currency and price, availability, and approved rating before pagination.
+- 5863177: Support multiple published category and tag selections in public catalog queries.
+- cdf2d4c: Support WooCommerce Min/Max product quantity metadata in the existing simple-product CSV export, preview, and import operations.
+- 0bc8f1b: Add a spam status for staff review moderation and prevent order review links from restoring spammed reviews.
+- 63215b4: Add optional variation MPN editing and public catalog output.
+- 7c0118d: Add optional product MPN to CMS editing, catalog reads, and simple-product CSV import and export.
+- dd428d2: Support server-resolved product-level marketplace commission overrides with product, seller, and store precedence.
+- ee8dcd3: Add a staff managed default catalog page size, with revision checks and an optional explicit size for catalog queries.
+
 ## 0.1.1
 
 ### Patch Changes
