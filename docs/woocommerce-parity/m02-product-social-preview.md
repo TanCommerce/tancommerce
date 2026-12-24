@@ -6,11 +6,12 @@ The comparison uses [WooCommerce 11.4.1 product Open Graph tags](https://github.
 checked on 2026-12-23. Its product page emits Open Graph metadata and a Twitter
 card. It also supports galleries, price and sale metadata, brand, and ratings.
 
-The reference starter owns its product-page metadata. It uses the public catalog
-projection and TanStack Router's native route head support. Hosts using their
-own storefronts choose their own metadata and canonical URLs. The core catalog
-does not prescribe a storefront or expose unpublished records for this purpose.
-Set `TANCOMMERCE_SITE_ORIGIN` to the public origin when running behind a proxy.
+The reference starter owns product-page metadata and the catalog route's shop,
+search, and taxonomy-filter metadata. It uses the public catalog projection and
+TanStack Router's native route head support. Hosts using their own storefronts
+choose their own metadata and canonical URLs. The core catalog does not
+prescribe a storefront or expose unpublished records for this purpose. Set
+`TANCOMMERCE_SITE_ORIGIN` to the public origin when running behind a proxy.
 Without it the starter uses the request origin, which requires the host to
 validate incoming host and proxy headers.
 
@@ -25,18 +26,39 @@ validate incoming host and proxy headers.
 | Product is unpublished or missing                                       | The public catalog lookup returns no product and the route returns 404.                                                                                                                                               |
 | Request has query parameters or an internal server-function URL         | The preview URL uses the product route and configured public origin without request query data.                                                                                                                       |
 | Configured origin or image URL has an unsupported scheme or credentials | The corresponding URL is omitted.                                                                                                                                                                                     |
+| Shop route has no filters                                               | The starter emits store title, description, canonical shop URL, hero image and Twitter large image card.                                                                                                              |
+| Search query has markup or control characters                           | Search title, description, and canonical query contain sanitized plain text.                                                                                                                                          |
+| Public category or tag filters are selected                             | The title and description use names resolved from the public catalog projection; selected filter values remain in the canonical URL.                                                                                  |
+| Unknown category or tag identifiers are supplied                        | Unknown names are omitted from metadata, while validated filter state may remain in the canonical URL.                                                                                                                |
 
-The starter has one public product image. Gallery images, brand, price and sale
-metadata, and shop/category/search previews remain open. Price tags require an
-explicit product type and a safe decision about tax and shopper-specific pricing.
-The public catalog does not distinguish silent backorders from in-stock items.
-The implementation does not establish full WooCommerce social-preview parity.
-Focused tests live in `packages/starter/tests/product-social-preview.test.ts`.
-On 2026-12-23 the four focused tests, starter source typecheck, workspace
-`vp check --fix`, and workspace build passed. A built starter with a seeded
-product returned HTTP 200 and the expected Open Graph and Twitter tags in the
-server-rendered HTML. The request query was absent from that HTML. The broader
-standalone starter `tsc` invocation also included `demo-deploy` and reported
-existing Cloudflare type errors there. The source-only check excluded that
-separate deployment project.
-Local build and tests do not establish independently hosted or released behavior.
+The starter product preview has one public product image. Gallery images,
+brand, price and sale metadata remain open. Price tags require an explicit
+product type and a safe decision about tax and shopper-specific pricing. The
+public catalog does not distinguish silent backorders from in-stock items.
+Shop and search previews describe the starter's query-filter route; they do not
+add dedicated category or tag paths. The implementation does not establish full
+WooCommerce social-preview parity. Focused tests live in
+`packages/starter/tests/product-social-preview.test.ts` and
+`packages/starter/tests/catalog-social-preview.test.ts`. Product-page
+server-render evidence and its limitations are recorded below. Catalog
+metadata's current evidence is unit tests plus a successful starter build;
+server-rendered catalog HTML, independently hosted behavior, and released
+behavior remain unverified.
+
+On 2026-12-23 the four product-preview tests, starter source typecheck,
+workspace `vp check --fix`, and workspace build passed. A built starter with a
+seeded product returned HTTP 200 and the expected Open Graph and Twitter tags
+in server-rendered HTML. The request query was absent from that product HTML.
+The broader standalone starter `tsc` invocation also included `demo-deploy`
+and reported existing Cloudflare type errors there. The source-only check
+excluded that separate deployment project. On 2026-12-24, the four catalog
+preview tests and starter build passed. After seeding the isolated worktree's
+local demo catalog, the built starter returned HTTP 200 for both `/` and
+`/?q=ceramic&page=2&order=price-asc&token=secret`. Both responses contained
+Open Graph title and URL plus a Twitter card; the search response contained
+`Search: ceramic · Ceramic Studio`. Neither response leaked the `token` value,
+and pagination was omitted from the canonical Open Graph URL. This verifies
+the shop and search metadata in a local built server-rendered route. The demo
+catalog has no category or tag fixture, so taxonomy-filter metadata has
+unit-test evidence only. Independent host and released-artifact behavior
+remain unverified.
