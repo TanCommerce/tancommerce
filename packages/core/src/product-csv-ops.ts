@@ -16,7 +16,20 @@ import { loadStoreWeightUnit } from "./shipping-weight.ts";
 import { formatProductCsvPrice, PRODUCT_CSV_MAX_ROWS, serializeProductCsv } from "./product-csv.ts";
 import type { CommerceProductCsvExtension } from "./types.ts";
 
-const exportInput = z.strictObject({});
+const exportInput = z.strictObject({
+  skus: z
+    .array(
+      z
+        .string()
+        .min(1)
+        .max(200)
+        .refine((sku) => sku === sku.trim()),
+    )
+    .min(1)
+    .max(100)
+    .refine((skus) => new Set(skus).size === skus.length)
+    .optional(),
+});
 const productSchema = z
   .object({
     title: z.string().trim().min(1),
@@ -320,11 +333,11 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
       access: "content.read",
       description: "Export supported simple products in WooCommerce 11.4.1 CSV format.",
       input: exportInput,
-      async run(_input, context) {
+      async run(input, context) {
         await requireStaff(context);
         const { getStorage } = await import("@tanstack/cms-core/server");
         const storage = await getStorage();
-        const [products, variants, categoryRows, tagRows, shippingClassRows, weightUnit] =
+        const [allProducts, variants, categoryRows, tagRows, shippingClassRows, weightUnit] =
           await Promise.all([
             readAll(storage, productCollection.name),
             readAll(storage, productVariantCollection.name),
@@ -333,6 +346,26 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
             readAll(storage, shippingClassCollection.name),
             loadStoreWeightUnit(storage),
           ]);
+        let products = allProducts;
+        if (input.skus) {
+          const requested = new Set(input.skus);
+          const matched = new Set<string>();
+          const productIds = new Set<string>();
+          for (const variant of variants) {
+            const sku = typeof variant.doc.sku === "string" ? variant.doc.sku.trim() : "";
+            if (!requested.has(sku)) {
+              continue;
+            }
+            if (matched.has(sku)) {
+              throw new CmsError("A requested product SKU is ambiguous.", "CONFLICT");
+            }
+            matched.add(sku);
+            if (typeof variant.doc.product === "string") {
+              productIds.add(variant.doc.product);
+            }
+          }
+          products = allProducts.filter((product) => productIds.has(product.id));
+        }
         if (products.length > PRODUCT_CSV_MAX_ROWS) {
           throw new CmsError("Product CSV export exceeds the supported row limit.", "CONFLICT");
         }
