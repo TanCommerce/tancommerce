@@ -287,6 +287,14 @@ it("orders filtered products by their lowest published variant price before pagi
     published: true,
   });
 
+  expect(await readCatalog()).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: "single", productType: "simple" }),
+      expect.objectContaining({ id: "variable", productType: "variable" }),
+      expect.objectContaining({ id: "unpriced", productType: "external" }),
+    ]),
+  );
+
   const options = {
     page: 1,
     pageSize: 2,
