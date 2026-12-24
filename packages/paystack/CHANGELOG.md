@@ -1,5 +1,22 @@
 # @tancommerce/paystack
 
+## 0.1.2
+
+### Patch Changes
+
+- 210cf30: Remove retired alpha install-tag guidance from the package READMEs.
+- Updated dependencies [3efa8b4]
+- Updated dependencies [8598415]
+- Updated dependencies [cfc7c42]
+- Updated dependencies [5863177]
+- Updated dependencies [cdf2d4c]
+- Updated dependencies [0bc8f1b]
+- Updated dependencies [63215b4]
+- Updated dependencies [7c0118d]
+- Updated dependencies [dd428d2]
+- Updated dependencies [ee8dcd3]
+  - tancommerce@0.2.0
+
 ## 0.1.1
 
 ### Patch Changes
