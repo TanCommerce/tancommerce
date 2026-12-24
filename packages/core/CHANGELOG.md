@@ -1,5 +1,12 @@
 # tancommerce
 
+## 0.3.0
+
+### Minor Changes
+
+- ab8fca0: Add a paginated, host-verified account commerce data export with private order and address scope.
+- f01d316: Allow authorized staff to export a bounded selection of product SKUs for migration reconciliation.
+
 ## 0.2.0
 
 ### Minor Changes

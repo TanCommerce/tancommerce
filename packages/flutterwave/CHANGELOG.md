@@ -1,5 +1,13 @@
 # @tancommerce/flutterwave
 
+## 0.1.3
+
+### Patch Changes
+
+- Updated dependencies [ab8fca0]
+- Updated dependencies [f01d316]
+  - tancommerce@0.3.0
+
 ## 0.1.2
 
 ### Patch Changes
