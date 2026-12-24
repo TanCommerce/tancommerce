@@ -1,0 +1,65 @@
+# M16 simple-product migration mapping
+
+The local converter maps a supported subset of WooCommerce 11.4.1 REST
+product snapshots to the TanCommerce product CSV format. It performs no
+network requests or target writes. The [WooCommerce REST product
+reference](https://woocommerce.github.io/woocommerce-rest-api-docs/#product-properties)
+and [11.4.1 product source](https://github.com/woocommerce/woocommerce/blob/1a45846da638c3de37a684554d5331a704df73e1/plugins/woocommerce/includes/abstracts/abstract-wc-product.php)
+were checked on 2026-12-23.
+
+Use an authorized, locally protected snapshot with `woocommerceVersion`,
+`currencyDecimals` and a `products` array. First confirm the source prices
+exclude tax and that the selected currency uses two decimal places. These
+settings must be established from the source store. The converter does not
+infer them from a product.
+
+```sh
+node scripts/woocommerce-parity/migration-product-csv.mjs --currency USD --prices-exclude-tax snapshot.json
+node scripts/woocommerce-parity/migration-product-csv.mjs --currency USD --prices-exclude-tax --csv snapshot.json > products.csv
+```
+
+The default output reports counts and source-ID diagnostics. The CSV option
+emits a file only when every product is supported. Exit 1 indicates an empty
+or blocked plan, and exit 2 indicates invalid input or options. Protect the
+snapshot, report and CSV. An empty redirected file is possible on failure, so
+check the exit status before opening the file.
+
+## Supported mapping
+
+- Simple and virtual simple products with unique, stable SKUs and distinct
+  CMS-generated slugs. A custom source slug blocks conversion.
+- Published or draft status, name, description, MPN, catalog visibility,
+  regular and unscheduled sale prices, tax status and existing tax-class slug.
+- Explicit stock tracking, nonnegative quantity, in-stock or out-of-stock
+  status, backorders, low-stock threshold, sold-individually, review policy
+  and nonnegative catalog position.
+
+Unsupported populated fields block the entire CSV, including categories,
+images, extension metadata, dimensions, scheduled sales, downloads,
+relationships and product types outside the supported subset. Read-only REST
+fields are omitted. The converter also rejects duplicate IDs or SKUs,
+ambiguous generated slugs, invalid prices, unsupported stock states and
+spreadsheet formula prefixes. Source IDs are diagnostic only and do not
+identify target records.
+
+## Import and evidence
+
+Use the existing authenticated staff product CSV preview in the target store.
+Review conflicts, tax classes, publication status and the target store's
+pricing and tax configuration before authorizing an import. Leave update
+existing disabled for a new store. Updates match by SKU and require separate
+review of the target records. The existing importer enforces permissions,
+atomic storage and SKU checks.
+
+The converter tests pass its output to the actual TanCommerce CSV parser,
+including draft, virtual, stock, sale-price, malformed and blocked examples.
+A local CMS integration test previews and imports a converted product through
+the staff operations, checks the stored product and variant, denies a viewer,
+and verifies that a repeat import skips the matching SKU. Target-store import
+and source-to-target reconciliation require separate host evidence.
+
+This slice does not map customers, orders, refunds, variations, source URLs,
+passwords, payment tokens or extension data. It does not preserve redirects
+or prove a restore, provider settlement or production cutover. M16 remains
+open until the complete supported mapping, rehearsal, reconciliation,
+permissions and applicable host/provider gates are verified.
