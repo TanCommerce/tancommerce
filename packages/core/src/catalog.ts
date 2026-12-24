@@ -38,6 +38,8 @@ export interface CatalogVariant {
 
 export interface CatalogProduct {
   id: string;
+  /** Public product type, used by storefront integrations to avoid ambiguous price metadata. */
+  productType?: "simple" | "variable" | "grouped" | "external";
   title: string;
   description: string;
   image: string | null;
@@ -705,7 +707,7 @@ async function readCatalogSelection(
     }
   }
 
-  const catalog: Array<CatalogProduct> = products.flatMap(({ id, doc }) => {
+  const catalog = products.flatMap<CatalogProduct>(({ id, doc }) => {
     const visibility = parseCatalogVisibility(doc.catalogVisibility);
     const searchRequested = typeof options.search === "string" && options.search.trim() !== "";
     if (
@@ -771,6 +773,7 @@ async function readCatalogSelection(
       return [
         {
           id,
+          productType: "external",
           title: doc.title,
           description: typeof doc.description === "string" ? doc.description : "",
           image: typeof doc.image === "string" && doc.image ? doc.image : null,
@@ -825,6 +828,7 @@ async function readCatalogSelection(
       return [
         {
           id,
+          productType: "grouped",
           title: doc.title,
           description: typeof doc.description === "string" ? doc.description : "",
           image: typeof doc.image === "string" && doc.image ? doc.image : null,
@@ -839,6 +843,7 @@ async function readCatalogSelection(
       ? [
           {
             id,
+            productType: doc.productType === "variable" ? "variable" : "simple",
             title: doc.title,
             description: typeof doc.description === "string" ? doc.description : "",
             image: typeof doc.image === "string" && doc.image ? doc.image : null,

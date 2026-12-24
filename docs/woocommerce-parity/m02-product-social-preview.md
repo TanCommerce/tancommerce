@@ -32,9 +32,15 @@ validate incoming host and proxy headers.
 | Unknown category or tag identifiers are supplied                        | Unknown names are omitted from metadata, while validated filter state may remain in the canonical URL.                                                                                                                |
 
 The starter product preview has one public product image. Gallery images,
-brand, price and sale metadata remain open. Price tags require an explicit
-product type and a safe decision about tax and shopper-specific pricing. The
-public catalog does not distinguish silent backorders from in-stock items.
+brand, and sale-window date tags remain open. This candidate adds current and
+standard price tags for a simple product with exactly one published variant,
+using the starter's tax-presented public amount. Price tags are omitted when
+the product type is unknown or ambiguous, the product has multiple variants,
+or tax-adjusted display pricing is unavailable. Variable, grouped and external
+products do not receive price tags. Scheduled sale dates remain omitted because
+the product's store-local calendar dates are not converted into WooCommerce's
+timestamp format. The public catalog does not distinguish silent backorders
+from in-stock items.
 Shop and search previews describe the starter's query-filter route; they do not
 add dedicated category or tag paths. The implementation does not establish full
 WooCommerce social-preview parity. Focused tests live in
@@ -62,3 +68,19 @@ the shop and search metadata in a local built server-rendered route. The demo
 catalog has no category or tag fixture, so taxonomy-filter metadata has
 unit-test evidence only. Independent host and released-artifact behavior
 remain unverified.
+
+## Price metadata acceptance
+
+| Scenario                                                                 | Observable result                                                                                                                |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| Simple product with one published variant and available tax presentation | `product:price:amount`, `product:price:currency`, `og:price:amount` and `og:price:currency` use the storefront-presented amount. |
+| On-sale simple product with one published variant                        | Sale amount and currency are emitted; the regular amount is emitted as `og:price:standard_amount` and `og:price:amount`.         |
+| Variable, grouped, external, unknown-type or multi-variant product       | No price metadata is emitted.                                                                                                    |
+| Tax presentation is unavailable                                          | No price metadata is emitted, even though the page can still show entered prices with its warning.                               |
+
+The core catalog projection identifies product type so the starter can avoid
+representing a variable or grouped price as one product price. On 2026-12-24,
+the catalog projection tests passed (9 tests), product-preview tests passed
+(7 tests), and the built starter returned HTTP 200 with `product:price:amount`
+and `og:price:amount` equal to `32.00` for the seeded simple coffee dripper.
+Independent host and released-artifact verification remain outstanding.

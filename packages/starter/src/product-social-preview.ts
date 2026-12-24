@@ -16,11 +16,16 @@ function webUrl(value: string, base?: string): URL | undefined {
     : undefined;
 }
 
+function priceAmount(amount: number) {
+  return (amount / 100).toFixed(2);
+}
+
 /** Build public product metadata for the starter's product page. */
 export function productSocialPreview(
   product: CatalogProduct,
   requestUrl: string,
   configuredOrigin?: string,
+  priceMetadataAvailable = false,
 ): Array<SocialMeta> {
   const origin = webUrl(configuredOrigin ?? requestUrl)?.origin;
   const title = product.title.trim();
@@ -44,6 +49,31 @@ export function productSocialPreview(
   }
   if (image) {
     tags.push(property("og:image", image), property("og:image:alt", title));
+  }
+  if (priceMetadataAvailable && product.productType === "simple" && product.variants.length === 1) {
+    const variant = product.variants[0];
+    if (variant) {
+      const onSale = variant.onSale === true && variant.regularPrice !== undefined;
+      tags.push(
+        property("product:price:amount", priceAmount(variant.price.amount)),
+        property("product:price:currency", variant.price.currency),
+        property(
+          "og:price:amount",
+          priceAmount(
+            onSale ? (variant.regularPrice?.amount ?? variant.price.amount) : variant.price.amount,
+          ),
+        ),
+        property("og:price:currency", variant.price.currency),
+      );
+      if (onSale && variant.regularPrice) {
+        const regularAmount = priceAmount(variant.regularPrice.amount);
+        tags.push(
+          property("product:sale_price:amount", priceAmount(variant.price.amount)),
+          property("product:sale_price:currency", variant.price.currency),
+          property("og:price:standard_amount", regularAmount),
+        );
+      }
+    }
   }
   if (product.variants.length > 0 && !product.groupedChildren && !product.external) {
     const purchasable = product.variants.filter((variant) => variant.inStock);

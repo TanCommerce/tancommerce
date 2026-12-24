@@ -4,12 +4,72 @@ import { productSocialPreview } from "../src/product-social-preview.ts";
 
 const product: CatalogProduct = {
   id: "cup / 1",
+  productType: "simple",
   title: "Stoneware cup",
   description: "<p>Handmade</p>  cup",
   image: "/media/cup.jpg",
   variants: [{ id: "v1", sku: "CUP", price: { currency: "USD", amount: 1200 }, inStock: true }],
   ratingSummary: { averageRating: 4.5, count: 2 },
 };
+
+it("emits safe standard price metadata for a single simple product variant", () => {
+  expect(
+    properties(productSocialPreview(product, "https://shop.example", undefined, true)),
+  ).toMatchObject({
+    "product:price:amount": "12.00",
+    "product:price:currency": "USD",
+    "og:price:amount": "12.00",
+    "og:price:currency": "USD",
+  });
+});
+
+it("emits sale and standard prices from the tax-presented variant", () => {
+  const saleProduct: CatalogProduct = {
+    ...product,
+    variants: [
+      {
+        id: "v1",
+        sku: "CUP",
+        price: { currency: "USD", amount: 900 },
+        regularPrice: { currency: "USD", amount: 1200 },
+        onSale: true,
+        inStock: true,
+      },
+    ],
+  };
+  expect(
+    properties(productSocialPreview(saleProduct, "https://shop.example", undefined, true)),
+  ).toMatchObject({
+    "product:price:amount": "9.00",
+    "product:price:currency": "USD",
+    "product:sale_price:amount": "9.00",
+    "product:sale_price:currency": "USD",
+    "og:price:amount": "12.00",
+    "og:price:standard_amount": "12.00",
+    "og:price:currency": "USD",
+  });
+});
+
+it("omits price metadata for ambiguous or unavailable displayed prices", () => {
+  const productWithTwoVariants = {
+    ...product,
+    variants: [...product.variants, { ...product.variants[0], id: "v2" }],
+  };
+  for (const candidate of [
+    productWithTwoVariants,
+    { ...product, productType: "variable" as const },
+    { ...product, productType: "grouped" as const },
+    { ...product, productType: "external" as const },
+    { ...product, productType: undefined },
+  ]) {
+    expect(
+      properties(productSocialPreview(candidate, "https://shop.example", undefined, true)),
+    ).not.toHaveProperty("product:price:amount");
+  }
+  expect(
+    properties(productSocialPreview(product, "https://shop.example", undefined, false)),
+  ).not.toHaveProperty("product:price:amount");
+});
 
 function properties(tags: ReturnType<typeof productSocialPreview>) {
   return Object.fromEntries(
