@@ -1,6 +1,7 @@
 import type { CatalogProduct } from "tancommerce/catalog";
 import type { FormEvent } from "react";
 import {
+  catalogAvailabilityStatuses,
   catalogFilterCurrencies,
   catalogFilterQuery,
   catalogPriceMinorUnits,
@@ -56,6 +57,7 @@ export function CatalogSearch({
   orderingAvailable = false,
   filters = {},
   filtersAvailable = false,
+  stockMultiSelectAvailable = false,
   multiSelectAvailable = false,
   categoryIds,
   tagIds,
@@ -69,6 +71,7 @@ export function CatalogSearch({
   orderingAvailable?: boolean;
   filters?: CatalogFilterSearch;
   filtersAvailable?: boolean;
+  stockMultiSelectAvailable?: boolean;
   multiSelectAvailable?: boolean;
 } & CatalogTaxonomySelection) {
   const query = [
@@ -173,16 +176,50 @@ export function CatalogSearch({
             inputMode="decimal"
             defaultValue={filters.maxPrice ?? ""}
           />{" "}
-          <label htmlFor="catalog-availability">Availability</label>{" "}
-          <select
-            id="catalog-availability"
-            name="availability"
-            defaultValue={filters.availability ?? ""}
-          >
-            <option value="">Any availability</option>
-            <option value="purchasable">Available</option>
-            <option value="unavailable">Unavailable</option>
-          </select>{" "}
+          {stockMultiSelectAvailable ? (
+            <fieldset className="catalog-availability-filter">
+              <legend>Availability</legend>
+              {catalogAvailabilityStatuses.map((availability) => {
+                const selected = Array.isArray(filters.availability)
+                  ? filters.availability.includes(availability)
+                  : filters.availability === availability
+                    ? true
+                    : filters.availability === "purchasable"
+                      ? availability === "in-stock" || availability === "on-backorder"
+                      : filters.availability === "unavailable" && availability === "out-of-stock";
+                const label =
+                  availability === "in-stock"
+                    ? "In stock"
+                    : availability === "out-of-stock"
+                      ? "Out of stock"
+                      : "On backorder";
+                return (
+                  <label key={availability}>
+                    <input
+                      type="checkbox"
+                      name="availability"
+                      value={availability}
+                      defaultChecked={selected}
+                    />{" "}
+                    {label}
+                  </label>
+                );
+              })}
+            </fieldset>
+          ) : (
+            <>
+              <label htmlFor="catalog-availability">Availability</label>{" "}
+              <select
+                id="catalog-availability"
+                name="availability"
+                defaultValue={typeof filters.availability === "string" ? filters.availability : ""}
+              >
+                <option value="">Any availability</option>
+                <option value="purchasable">Available</option>
+                <option value="unavailable">Unavailable</option>
+              </select>{" "}
+            </>
+          )}
           <label htmlFor="catalog-rating">Minimum rating</label>{" "}
           <select id="catalog-rating" name="rating" defaultValue={filters.rating ?? ""}>
             <option value="">Any rating</option>

@@ -287,6 +287,14 @@ it("orders filtered products by their lowest published variant price before pagi
     published: true,
   });
 
+  expect(await readCatalog()).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: "single", productType: "simple" }),
+      expect.objectContaining({ id: "variable", productType: "variable" }),
+      expect.objectContaining({ id: "unpriced", productType: "external" }),
+    ]),
+  );
+
   const options = {
     page: 1,
     pageSize: 2,
@@ -579,6 +587,41 @@ it("rejects invalid page, page size and ordering rather than expanding the resul
   await expect(invalidOrder).rejects.toThrow();
 });
 
+it("uses numeric order for decimal CMS IDs and a stable lexical order for opaque IDs", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-catalog-id-order-"));
+  const definition = createTancommerceDefinition();
+  defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
+    blockTypes: [],
+    dataDir,
+    storage: createPgliteStorage,
+    plugins: [tancommerce({ definition })],
+  });
+  for (const id of ["10", "2", "9007199254740993", "9007199254740992", "opaque-z", "opaque-a"]) {
+    await commitDocument("product", id, { title: "Same title", published: true });
+    await commitDocument("product_variant", `${id}-variant`, {
+      product: id,
+      sku: `${id}-SKU`,
+      currency: "USD",
+      priceCents: 1000,
+      inventory: 1,
+      published: true,
+    });
+  }
+
+  const result = await browseCatalog({ page: 1, pageSize: 10, order: "title-asc" });
+  expect(result.items.map(({ id }) => id)).toEqual([
+    "2",
+    "10",
+    "9007199254740992",
+    "9007199254740993",
+    "opaque-a",
+    "opaque-z",
+  ]);
+  expect(
+    (await browseCatalog({ page: 1, pageSize: 10, order: "price-desc" })).items.map(({ id }) => id),
+  ).toEqual(["9007199254740993", "9007199254740992", "10", "2", "opaque-z", "opaque-a"]);
+});
+
 it("filters public products by price, availability and approved rating before pagination", async () => {
   dataDir = await mkdtemp(join(tmpdir(), "tancommerce-catalog-filters-"));
   const definition = createTancommerceDefinition();
@@ -595,13 +638,18 @@ it("filters public products by price, availability and approved rating before pa
     ["hidden", true, "hidden"],
     ["draft", false, "visible"],
   ] as const) {
-    await commitDocument("product", id, { title: id, published, catalogVisibility: visibility });
+    await commitDocument("product", id, {
+      title: id,
+      published,
+      catalogVisibility: visibility,
+      backorders: id === "c" ? "notify" : "no",
+    });
   }
   for (const [id, product, currency, priceCents, inventory] of [
     ["a-low", "a", "USD", 100, 1],
     ["a-high", "a", "USD", 900, 1],
     ["b", "b", "USD", 500, 0],
-    ["c", "c", "EUR", 500, 1],
+    ["c", "c", "EUR", 500, 0],
     ["hidden", "hidden", "USD", 500, 1],
     ["draft", "draft", "USD", 500, 1],
   ] as const) {
@@ -633,6 +681,25 @@ it("filters public products by price, availability and approved rating before pa
     items: [expect.objectContaining({ id: "b" })],
     total: 1,
   });
+  expect(await browseCatalog({ ...base, filters: { availability: ["in-stock"] } })).toMatchObject({
+    items: [expect.objectContaining({ id: "a" })],
+    total: 1,
+  });
+  expect(
+    await browseCatalog({ ...base, filters: { availability: ["out-of-stock", "on-backorder"] } }),
+  ).toMatchObject({ items: [expect.objectContaining({ id: "b" })], total: 2 });
+  expect(
+    await browseCatalog({ ...base, filters: { availability: ["in-stock", "on-backorder"] } }),
+  ).toMatchObject({ items: [expect.objectContaining({ id: "a" })], total: 2 });
+  expect(
+    await browseCatalog({
+      ...base,
+      filters: { price: { currency: "EUR", minAmount: 500 }, availability: ["on-backorder"] },
+    }),
+  ).toMatchObject({ items: [expect.objectContaining({ id: "c" })], total: 1 });
+  expect(
+    await browseCatalog({ ...base, filters: { availability: [], minRating: 4 } }),
+  ).toMatchObject({ total: 2, pageCount: 2 });
   expect(await browseCatalog({ ...base, filters: { minRating: 4 }, page: 2 })).toMatchObject({
     items: [expect.objectContaining({ id: "b" })],
     total: 2,
@@ -646,6 +713,10 @@ it("filters public products by price, availability and approved rating before pa
   await expect(
     // @ts-expect-error Runtime callers may supply an unsupported availability value.
     browseCatalog({ ...base, filters: { availability: "unknown" } }),
+  ).rejects.toThrow(RangeError);
+  await expect(
+    // @ts-expect-error Runtime callers may supply an unsupported availability list entry.
+    browseCatalog({ ...base, filters: { availability: ["out-of-stock", "unknown"] } }),
   ).rejects.toThrow(RangeError);
 
   for (const filters of [

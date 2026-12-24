@@ -65,9 +65,10 @@ const loadProduct = createServerFn({ method: "GET" })
     return {
       product: presentation.products[0] ?? product,
       socialPreview: productSocialPreview(
-        product,
+        presentation.products[0] ?? product,
         request.url,
         process.env.TANCOMMERCE_SITE_ORIGIN,
+        !presentation.taxDisplayUnavailable,
       ),
       upsells: links?.upsells.map(({ id, title }) => ({ id, title })) ?? [],
       related: related?.map(({ id, title }) => ({ id, title })) ?? [],

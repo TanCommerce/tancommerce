@@ -38,6 +38,8 @@ export interface CatalogVariant {
 
 export interface CatalogProduct {
   id: string;
+  /** Public product type, used by storefront integrations to avoid ambiguous price metadata. */
+  productType?: "simple" | "variable" | "grouped" | "external";
   title: string;
   description: string;
   image: string | null;
@@ -705,7 +707,7 @@ async function readCatalogSelection(
     }
   }
 
-  const catalog: Array<CatalogProduct> = products.flatMap(({ id, doc }) => {
+  const catalog = products.flatMap<CatalogProduct>(({ id, doc }) => {
     const visibility = parseCatalogVisibility(doc.catalogVisibility);
     const searchRequested = typeof options.search === "string" && options.search.trim() !== "";
     if (
@@ -771,6 +773,7 @@ async function readCatalogSelection(
       return [
         {
           id,
+          productType: "external",
           title: doc.title,
           description: typeof doc.description === "string" ? doc.description : "",
           image: typeof doc.image === "string" && doc.image ? doc.image : null,
@@ -825,6 +828,7 @@ async function readCatalogSelection(
       return [
         {
           id,
+          productType: "grouped",
           title: doc.title,
           description: typeof doc.description === "string" ? doc.description : "",
           image: typeof doc.image === "string" && doc.image ? doc.image : null,
@@ -839,6 +843,7 @@ async function readCatalogSelection(
       ? [
           {
             id,
+            productType: doc.productType === "variable" ? "variable" : "simple",
             title: doc.title,
             description: typeof doc.description === "string" ? doc.description : "",
             image: typeof doc.image === "string" && doc.image ? doc.image : null,
@@ -909,13 +914,19 @@ export interface CatalogBrowseOptions extends CatalogTaxonomyOptions {
   order?: "menu-order" | "title-asc" | "title-desc" | "price-asc" | "price-desc" | "rating";
 }
 
+export type CatalogAvailabilityStatus = "in-stock" | "out-of-stock" | "on-backorder";
+
 export interface CatalogFilters {
   price?: { currency: string; minAmount?: number; maxAmount?: number };
-  availability?: "purchasable" | "unavailable";
+  availability?:
+    | "purchasable"
+    | "unavailable"
+    | CatalogAvailabilityStatus
+    | ReadonlyArray<CatalogAvailabilityStatus>;
   minRating?: number;
 }
 
-export const catalogFilterVersion = 1;
+export const catalogFilterVersion = 2;
 
 function validateCatalogFilters(filters: CatalogFilters | undefined) {
   if (!filters) {
@@ -938,12 +949,22 @@ function validateCatalogFilters(filters: CatalogFilters | undefined) {
       "Catalog price filter requires a supported currency and valid minor-unit bounds",
     );
   }
-  if (
-    filters.availability !== undefined &&
-    filters.availability !== "purchasable" &&
-    filters.availability !== "unavailable"
-  ) {
-    throw new RangeError("Unsupported catalog availability filter");
+  if (filters.availability !== undefined) {
+    const values = Array.isArray(filters.availability)
+      ? filters.availability
+      : [filters.availability];
+    if (
+      values.some(
+        (value) =>
+          value !== "purchasable" &&
+          value !== "unavailable" &&
+          value !== "in-stock" &&
+          value !== "out-of-stock" &&
+          value !== "on-backorder",
+      )
+    ) {
+      throw new RangeError("Unsupported catalog availability filter");
+    }
   }
   if (
     filters.minRating !== undefined &&
@@ -970,13 +991,36 @@ function matchesCatalogFilters(product: CatalogProduct, filters: CatalogFilters 
     return false;
   }
   if (availability) {
-    const purchasable =
-      Boolean(product.external) ||
-      product.variants.some(({ inStock }) => inStock) ||
-      (product.groupedChildren?.some((child) => child.variants.some(({ inStock }) => inStock)) ??
-        false);
-    if ((availability === "purchasable") !== purchasable) {
-      return false;
+    if (
+      Array.isArray(availability) ||
+      availability === "in-stock" ||
+      availability === "out-of-stock" ||
+      availability === "on-backorder"
+    ) {
+      const selected = new Set(Array.isArray(availability) ? availability : [availability]);
+      if (selected.size > 0) {
+        const variants = [
+          ...product.variants,
+          ...(product.groupedChildren ?? []).flatMap((child) => child.variants),
+        ];
+        const matches =
+          (Boolean(product.external) && selected.has("in-stock")) ||
+          variants.some(({ inStock, onBackorder }) =>
+            selected.has(onBackorder ? "on-backorder" : inStock ? "in-stock" : "out-of-stock"),
+          );
+        if (!matches) {
+          return false;
+        }
+      }
+    } else {
+      const purchasable =
+        Boolean(product.external) ||
+        product.variants.some(({ inStock }) => inStock) ||
+        (product.groupedChildren?.some((child) => child.variants.some(({ inStock }) => inStock)) ??
+          false);
+      if ((availability === "purchasable") !== purchasable) {
+        return false;
+      }
     }
   }
   return minRating === undefined || (product.ratingSummary?.averageRating ?? 0) >= minRating;
@@ -1058,6 +1102,20 @@ function compareCatalogIdsDescending(left: string, right: string) {
     return a === b ? 0 : a > b ? -1 : 1;
   }
   return left === right ? 0 : left > right ? -1 : 1;
+}
+
+function compareCatalogIdsAscending(left: string, right: string) {
+  const leftIsNumeric = /^(?:0|[1-9]\d*)$/.test(left);
+  const rightIsNumeric = /^(?:0|[1-9]\d*)$/.test(right);
+  if (leftIsNumeric !== rightIsNumeric) {
+    return leftIsNumeric ? -1 : 1;
+  }
+  if (leftIsNumeric) {
+    const a = BigInt(left);
+    const b = BigInt(right);
+    return a === b ? 0 : a < b ? -1 : 1;
+  }
+  return left === right ? 0 : left < right ? -1 : 1;
 }
 
 async function attachCatalogRatingSummaries(products: Array<CatalogProduct>) {
@@ -1175,7 +1233,7 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
       if (a !== b) {
         return a < b ? -1 : 1;
       }
-      return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+      return compareCatalogIdsAscending(left.id, right.id);
     }
     if (order === "price-asc" || order === "price-desc") {
       const leftPrice = priceByProductId.get(left.id);
@@ -1195,8 +1253,9 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
       if (left.id === right.id) {
         return 0;
       }
-      const idOrder = left.id < right.id ? -1 : 1;
-      return order === "price-asc" ? idOrder : -idOrder;
+      return order === "price-asc"
+        ? compareCatalogIdsAscending(left.id, right.id)
+        : compareCatalogIdsDescending(left.id, right.id);
     }
     if (order === "rating") {
       const leftRating = left.ratingSummary?.averageRating ?? 0;
@@ -1212,7 +1271,7 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
     if (a !== b) {
       return (a < b ? -1 : 1) * (order === "title-asc" ? 1 : -1);
     }
-    return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+    return compareCatalogIdsAscending(left.id, right.id);
   });
   const total = items.length;
   const pageCount = Math.ceil(total / pageSize);

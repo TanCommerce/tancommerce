@@ -49,6 +49,8 @@ tests cover form values, page links, URL parsing and older-core behavior.
 | Provider or host verified | No independent storefront verification.                     |
 | Released                  | Requires verification of the published artifact.            |
 
-CAT-027 remains partial. Attribute and stock-status multi-selection, independent
-interactive controls for multiple collections on one page, optional facet counts
-and indexed queries remain outside this slice.
+CAT-027 remains partial. Category/tag and stock-status selections are handled in
+separate evidence records; see [stock filter multi-selection](./m02-stock-filter-multiselect.md).
+Attribute multi-selection, independent interactive controls for multiple
+collections on one page, optional facet counts and indexed queries remain
+outside this slice.

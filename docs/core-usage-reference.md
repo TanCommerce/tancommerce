@@ -326,7 +326,16 @@ const result = await browseCatalog({
 
 Each call applies its own filters before sorting and pagination. Price bounds are inclusive integer minor units in the specified supported currency. A single published variant, grouped child variant, or configured external display price must satisfy both bounds. Active sale prices are used. Currency conversion is unsupported. At least one bound is required. Invalid bounds, currencies, availability values, and ratings outside the whole-number range 1–5 throw a `RangeError`.
 
-Availability uses the public catalog's stock and backorder rules. External products are considered available for their external destination, and grouped products are available if a child is available. Price and availability filters apply at product level, so different variants may satisfy the two filters. Ratings use published, approved reviews only and follow the store and product review settings. Products without a qualifying rating are excluded. Catalog visibility and the merchant's hide-out-of-stock setting still apply.
+The current catalog filter contract version is 2. Version 1 packages support the legacy scalar values `purchasable` and `unavailable`; version 2 retains them and also accepts `in-stock`, `out-of-stock`, and `on-backorder` as a scalar or array of selected states. Array selections are ORed: a product matches when any public variant has any selected state. A product with mixed variant states may match more than one selection. An empty array imposes no availability restriction.
+
+```ts
+const results = await browseCatalog({
+  page: 1,
+  filters: { availability: ["in-stock", "on-backorder"] },
+});
+```
+
+External products match `in-stock`; grouped products match when an eligible child variant matches. Price and availability filters apply across public product variants, so different variants may satisfy the two filters. Ratings use published, approved reviews only and follow the store and product review settings. Products without a qualifying rating are excluded. Catalog visibility and the merchant's hide-out-of-stock setting still apply.
 
 This API supplies per-query filtering for host storefronts. The starter offers price, availability and minimum-rating controls, with filter values preserved in pagination and search links. It requires the matching core filter contract and hides controls for older versions. Attribute filters, dynamic facet counts, and indexed queries remain outside this slice. See the [WooCommerce filter guidance](https://woocommerce.com/document/woocommerce-store-editing/customizing-shop-page-catalog/filter-products/) and [Product Collection block guidance](https://woocommerce.com/document/woocommerce-store-editing/customizing-shop-page-catalog/product-collection-block/), checked 2026-12-23.
 

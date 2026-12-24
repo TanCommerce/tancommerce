@@ -16,6 +16,7 @@ import { GroupedProductOptions } from "../grouped-product-options.tsx";
 import { TaxDisplayNotice } from "../tax-display.tsx";
 import { ProductRatingSummary } from "../product-rating-summary.tsx";
 import { catalogSearchSchema, readCatalogView, stockLabel } from "../catalog-view.ts";
+import { catalogSocialPreview } from "../catalog-social-preview.ts";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import {
@@ -34,7 +35,18 @@ const loadCatalog = createServerFn({ method: "GET" })
     const api = await import("tancommerce/catalog");
     const pageSize = await api.loadStoreCatalogPageSize();
     const view = await readCatalogView(api, data, pageSize);
-    const presentation = await loadCatalogTaxPricePresentation(getRequest(), view.catalog);
+    const request = getRequest();
+    const presentation = await loadCatalogTaxPricePresentation(request, view.catalog);
+    const socialPreview = catalogSocialPreview({
+      requestUrl: request.url,
+      configuredOrigin: process.env.TANCOMMERCE_SITE_ORIGIN,
+      storeName: "Ceramic Studio",
+      storeDescription: "Browse the Ceramic Studio product catalog.",
+      image: heroImage,
+      search: data,
+      categories: view.categories,
+      tags: view.tags,
+    });
     const presented = new Map<string, (typeof presentation.products)[number]>();
     for (const product of presentation.products) {
       presented.set(product.id, product);
@@ -53,6 +65,7 @@ const loadCatalog = createServerFn({ method: "GET" })
       priceDisplaySuffix: presentation.priceDisplaySuffix,
       taxDisplayUnavailable: presentation.taxDisplayUnavailable,
       taxDisplayMessage: presentation.taxDisplayMessage,
+      socialPreview,
     };
   });
 export const Route = createFileRoute("/")({
@@ -72,7 +85,12 @@ export const Route = createFileRoute("/")({
     order: search.order,
   }),
   loader: ({ deps }) => loadCatalog({ data: deps }),
-  head: () => ({ meta: [{ title: "Ceramic Studio · TanCommerce" }] }),
+  head: ({ loaderData }) => ({
+    meta: [
+      { title: `${loaderData?.socialPreview.title ?? "Ceramic Studio"} · TanCommerce` },
+      ...(loaderData?.socialPreview.meta ?? []),
+    ],
+  }),
   component: Catalog,
 });
 
@@ -84,6 +102,7 @@ function Catalog() {
     tags,
     tagsAvailable,
     filtersAvailable,
+    stockMultiSelectAvailable,
     multiSelectAvailable,
     pagination,
     unavailable,
@@ -182,6 +201,7 @@ function Catalog() {
             orderingAvailable={pagination !== null}
             filters={filters}
             filtersAvailable={filtersAvailable}
+            stockMultiSelectAvailable={stockMultiSelectAvailable}
             multiSelectAvailable={multiSelectAvailable}
             categoryIds={categoryIds}
             tagIds={tagIds}
