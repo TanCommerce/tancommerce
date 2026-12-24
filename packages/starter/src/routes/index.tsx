@@ -102,6 +102,7 @@ function Catalog() {
     tags,
     tagsAvailable,
     filtersAvailable,
+    stockMultiSelectAvailable,
     multiSelectAvailable,
     pagination,
     unavailable,
@@ -200,6 +201,7 @@ function Catalog() {
             orderingAvailable={pagination !== null}
             filters={filters}
             filtersAvailable={filtersAvailable}
+            stockMultiSelectAvailable={stockMultiSelectAvailable}
             multiSelectAvailable={multiSelectAvailable}
             categoryIds={categoryIds}
             tagIds={tagIds}

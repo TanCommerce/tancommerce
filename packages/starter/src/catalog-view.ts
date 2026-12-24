@@ -1,7 +1,11 @@
 import type { CatalogProduct, CatalogVariant } from "tancommerce/catalog";
 import { z } from "zod";
 import { searchProducts } from "./catalog-search.tsx";
-import { catalogFilterCurrencies, catalogPriceMinorUnits } from "./catalog-filter-state.ts";
+import {
+  catalogAvailabilityStatuses,
+  catalogFilterCurrencies,
+  catalogPriceMinorUnits,
+} from "./catalog-filter-state.ts";
 import type { CatalogFilterSearch } from "./catalog-filter-state.ts";
 import type { CatalogTaxonomySelection } from "./catalog-taxonomy-state.ts";
 
@@ -17,7 +21,13 @@ export const catalogSearchSchema = z
     currency: z.union([z.enum(catalogFilterCurrencies), z.literal("")]).optional(),
     minPrice: z.string().optional(),
     maxPrice: z.string().optional(),
-    availability: z.enum(["purchasable", "unavailable", ""]).optional(),
+    availability: z
+      .union([
+        z.enum(["purchasable", "unavailable", ...catalogAvailabilityStatuses, ""]),
+        z.array(z.enum(catalogAvailabilityStatuses)).min(1),
+      ])
+      .transform((value) => (Array.isArray(value) ? [...new Set(value)] : value))
+      .optional(),
     rating: z.enum(["1", "2", "3", "4", "5", ""]).optional(),
     q: z.union([z.string(), z.number()]).transform(String).catch("").default(""),
     category: z.union([z.string(), z.number()]).transform(String).default(""),
@@ -103,7 +113,13 @@ type CatalogApi = {
     tagIds?: ReadonlyArray<string>;
     filters?: {
       price?: { currency: string; minAmount?: number; maxAmount?: number };
-      availability?: "purchasable" | "unavailable";
+      availability?:
+        | "purchasable"
+        | "unavailable"
+        | "in-stock"
+        | "out-of-stock"
+        | "on-backorder"
+        | ReadonlyArray<(typeof catalogAvailabilityStatuses)[number]>;
       minRating?: number;
     };
   }) => Promise<CatalogPage>;
@@ -150,7 +166,10 @@ export async function readCatalogView(
 ) {
   const multiSelectAvailable = api.catalogTaxonomyVersion === 1 && Boolean(api.browseCatalog);
   const hasMultiSelection = Boolean(categoryIds?.length || tagIds?.length);
-  const filtersAvailable = api.catalogFilterVersion === 1 && Boolean(api.browseCatalog);
+  const filtersAvailable =
+    (api.catalogFilterVersion === 1 || api.catalogFilterVersion === 2) &&
+    Boolean(api.browseCatalog);
+  const stockMultiSelectAvailable = api.catalogFilterVersion === 2 && Boolean(api.browseCatalog);
   const { currency, minPrice, maxPrice, availability, rating } = filterSearch;
   const minAmount = minPrice ? catalogPriceMinorUnits(minPrice) : undefined;
   const maxAmount = maxPrice ? catalogPriceMinorUnits(maxPrice) : undefined;
@@ -162,6 +181,11 @@ export async function readCatalogView(
     ...(rating ? { minRating: Number(rating) } : null),
   };
   const hasFilters = Object.keys(filters).length > 0;
+  const hasNewAvailability =
+    Array.isArray(availability) ||
+    availability === "in-stock" ||
+    availability === "out-of-stock" ||
+    availability === "on-backorder";
   const tagsAvailable = Boolean(api.readCatalogTags);
   const [categories, tags] = await Promise.all([
     api.readCatalogCategories?.() ?? Promise.resolve([]),
@@ -169,6 +193,7 @@ export async function readCatalogView(
   ]);
   if (
     (hasFilters && !filtersAvailable) ||
+    (hasNewAvailability && !stockMultiSelectAvailable) ||
     (hasMultiSelection && !multiSelectAvailable) ||
     (tag && !tagsAvailable)
   ) {
@@ -181,6 +206,7 @@ export async function readCatalogView(
       tags,
       tagsAvailable,
       filtersAvailable,
+      stockMultiSelectAvailable,
       multiSelectAvailable,
       products: [],
       pagination: null,
@@ -206,6 +232,7 @@ export async function readCatalogView(
         tags,
         tagsAvailable,
         filtersAvailable,
+        stockMultiSelectAvailable,
         multiSelectAvailable,
         products,
         pagination,
@@ -230,6 +257,7 @@ export async function readCatalogView(
           tags,
           tagsAvailable,
           filtersAvailable,
+          stockMultiSelectAvailable,
           multiSelectAvailable,
           products,
           pagination,
@@ -248,6 +276,7 @@ export async function readCatalogView(
         tags,
         tagsAvailable,
         filtersAvailable,
+        stockMultiSelectAvailable,
         multiSelectAvailable,
         products: [],
         pagination: null,
@@ -263,6 +292,7 @@ export async function readCatalogView(
       tags,
       tagsAvailable,
       filtersAvailable,
+      stockMultiSelectAvailable,
       multiSelectAvailable,
       products: [],
       pagination: null,
@@ -288,6 +318,7 @@ export async function readCatalogView(
     tags,
     tagsAvailable,
     filtersAvailable,
+    stockMultiSelectAvailable,
     multiSelectAvailable,
     products: searchProducts(matching, q),
     pagination: null,

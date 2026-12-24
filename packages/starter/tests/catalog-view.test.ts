@@ -401,6 +401,39 @@ it("validates price ranges and sends precise minor units to the catalog", async 
   });
 });
 
+it("accepts and forwards multiple stock status selections only to the current filter contract", async () => {
+  const query = catalogSearchSchema.parse({
+    availability: ["on-backorder", "out-of-stock", "on-backorder"],
+  });
+  expect(query.availability).toEqual(["on-backorder", "out-of-stock"]);
+  const browseCatalog = vi.fn(async () => ({
+    items: [mug],
+    total: 1,
+    page: 1,
+    pageSize: 12,
+    pageCount: 1,
+  }));
+  const current = await readCatalogView(
+    { readCatalog: async () => [mug], browseCatalog, catalogFilterVersion: 2 },
+    { q: "", category: "", availability: query.availability },
+  );
+  expect(current).toMatchObject({ filtersAvailable: true, stockMultiSelectAvailable: true });
+  expect(browseCatalog).toHaveBeenCalledWith({
+    page: 1,
+    pageSize: 12,
+    order: "menu-order",
+    search: "",
+    filters: { availability: ["on-backorder", "out-of-stock"] },
+  });
+
+  const older = await readCatalogView(
+    { readCatalog: async () => [mug], browseCatalog, catalogFilterVersion: 1 },
+    { q: "", category: "", availability: query.availability },
+  );
+  expect(older).toMatchObject({ unavailable: true, stockMultiSelectAvailable: false });
+  expect(browseCatalog).toHaveBeenCalledTimes(1);
+});
+
 it("does not silently ignore requested filters with an older core", async () => {
   const browseCatalog = vi.fn(async () => ({
     items: [mug],

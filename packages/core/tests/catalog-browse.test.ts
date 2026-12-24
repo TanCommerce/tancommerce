@@ -595,13 +595,18 @@ it("filters public products by price, availability and approved rating before pa
     ["hidden", true, "hidden"],
     ["draft", false, "visible"],
   ] as const) {
-    await commitDocument("product", id, { title: id, published, catalogVisibility: visibility });
+    await commitDocument("product", id, {
+      title: id,
+      published,
+      catalogVisibility: visibility,
+      backorders: id === "c" ? "notify" : "no",
+    });
   }
   for (const [id, product, currency, priceCents, inventory] of [
     ["a-low", "a", "USD", 100, 1],
     ["a-high", "a", "USD", 900, 1],
     ["b", "b", "USD", 500, 0],
-    ["c", "c", "EUR", 500, 1],
+    ["c", "c", "EUR", 500, 0],
     ["hidden", "hidden", "USD", 500, 1],
     ["draft", "draft", "USD", 500, 1],
   ] as const) {
@@ -633,6 +638,25 @@ it("filters public products by price, availability and approved rating before pa
     items: [expect.objectContaining({ id: "b" })],
     total: 1,
   });
+  expect(await browseCatalog({ ...base, filters: { availability: ["in-stock"] } })).toMatchObject({
+    items: [expect.objectContaining({ id: "a" })],
+    total: 1,
+  });
+  expect(
+    await browseCatalog({ ...base, filters: { availability: ["out-of-stock", "on-backorder"] } }),
+  ).toMatchObject({ items: [expect.objectContaining({ id: "b" })], total: 2 });
+  expect(
+    await browseCatalog({ ...base, filters: { availability: ["in-stock", "on-backorder"] } }),
+  ).toMatchObject({ items: [expect.objectContaining({ id: "a" })], total: 2 });
+  expect(
+    await browseCatalog({
+      ...base,
+      filters: { price: { currency: "EUR", minAmount: 500 }, availability: ["on-backorder"] },
+    }),
+  ).toMatchObject({ items: [expect.objectContaining({ id: "c" })], total: 1 });
+  expect(
+    await browseCatalog({ ...base, filters: { availability: [], minRating: 4 } }),
+  ).toMatchObject({ total: 2, pageCount: 2 });
   expect(await browseCatalog({ ...base, filters: { minRating: 4 }, page: 2 })).toMatchObject({
     items: [expect.objectContaining({ id: "b" })],
     total: 2,
@@ -646,6 +670,10 @@ it("filters public products by price, availability and approved rating before pa
   await expect(
     // @ts-expect-error Runtime callers may supply an unsupported availability value.
     browseCatalog({ ...base, filters: { availability: "unknown" } }),
+  ).rejects.toThrow(RangeError);
+  await expect(
+    // @ts-expect-error Runtime callers may supply an unsupported availability list entry.
+    browseCatalog({ ...base, filters: { availability: ["out-of-stock", "unknown"] } }),
   ).rejects.toThrow(RangeError);
 
   for (const filters of [

@@ -15,7 +15,7 @@ type CatalogSocialPreviewInput = {
     currency?: string;
     minPrice?: string;
     maxPrice?: string;
-    availability?: string;
+    availability?: string | ReadonlyArray<string>;
     rating?: string;
   };
   categories: ReadonlyArray<{ id: string; name: string }>;
@@ -112,12 +112,21 @@ export function catalogSocialPreview(input: CatalogSocialPreviewInput): CatalogS
     ["currency", input.search.currency ?? ""],
     ["minPrice", input.search.minPrice ?? ""],
     ["maxPrice", input.search.maxPrice ?? ""],
-    ["availability", input.search.availability ?? ""],
-    ["rating", input.search.rating ?? ""],
   ] as const) {
     if (value) {
       params.append(key, value);
     }
+  }
+  const availabilityValues = input.search.availability;
+  for (const value of availabilityValues === undefined
+    ? []
+    : typeof availabilityValues === "string"
+      ? [availabilityValues]
+      : availabilityValues) {
+    params.append("availability", value);
+  }
+  if (input.search.rating) {
+    params.append("rating", input.search.rating);
   }
   for (const id of input.search.categoryIds ?? []) {
     params.append("categoryIds", id);

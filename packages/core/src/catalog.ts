@@ -909,13 +909,19 @@ export interface CatalogBrowseOptions extends CatalogTaxonomyOptions {
   order?: "menu-order" | "title-asc" | "title-desc" | "price-asc" | "price-desc" | "rating";
 }
 
+export type CatalogAvailabilityStatus = "in-stock" | "out-of-stock" | "on-backorder";
+
 export interface CatalogFilters {
   price?: { currency: string; minAmount?: number; maxAmount?: number };
-  availability?: "purchasable" | "unavailable";
+  availability?:
+    | "purchasable"
+    | "unavailable"
+    | CatalogAvailabilityStatus
+    | ReadonlyArray<CatalogAvailabilityStatus>;
   minRating?: number;
 }
 
-export const catalogFilterVersion = 1;
+export const catalogFilterVersion = 2;
 
 function validateCatalogFilters(filters: CatalogFilters | undefined) {
   if (!filters) {
@@ -938,12 +944,22 @@ function validateCatalogFilters(filters: CatalogFilters | undefined) {
       "Catalog price filter requires a supported currency and valid minor-unit bounds",
     );
   }
-  if (
-    filters.availability !== undefined &&
-    filters.availability !== "purchasable" &&
-    filters.availability !== "unavailable"
-  ) {
-    throw new RangeError("Unsupported catalog availability filter");
+  if (filters.availability !== undefined) {
+    const values = Array.isArray(filters.availability)
+      ? filters.availability
+      : [filters.availability];
+    if (
+      values.some(
+        (value) =>
+          value !== "purchasable" &&
+          value !== "unavailable" &&
+          value !== "in-stock" &&
+          value !== "out-of-stock" &&
+          value !== "on-backorder",
+      )
+    ) {
+      throw new RangeError("Unsupported catalog availability filter");
+    }
   }
   if (
     filters.minRating !== undefined &&
@@ -970,13 +986,36 @@ function matchesCatalogFilters(product: CatalogProduct, filters: CatalogFilters 
     return false;
   }
   if (availability) {
-    const purchasable =
-      Boolean(product.external) ||
-      product.variants.some(({ inStock }) => inStock) ||
-      (product.groupedChildren?.some((child) => child.variants.some(({ inStock }) => inStock)) ??
-        false);
-    if ((availability === "purchasable") !== purchasable) {
-      return false;
+    if (
+      Array.isArray(availability) ||
+      availability === "in-stock" ||
+      availability === "out-of-stock" ||
+      availability === "on-backorder"
+    ) {
+      const selected = new Set(Array.isArray(availability) ? availability : [availability]);
+      if (selected.size > 0) {
+        const variants = [
+          ...product.variants,
+          ...(product.groupedChildren ?? []).flatMap((child) => child.variants),
+        ];
+        const matches =
+          (Boolean(product.external) && selected.has("in-stock")) ||
+          variants.some(({ inStock, onBackorder }) =>
+            selected.has(onBackorder ? "on-backorder" : inStock ? "in-stock" : "out-of-stock"),
+          );
+        if (!matches) {
+          return false;
+        }
+      }
+    } else {
+      const purchasable =
+        Boolean(product.external) ||
+        product.variants.some(({ inStock }) => inStock) ||
+        (product.groupedChildren?.some((child) => child.variants.some(({ inStock }) => inStock)) ??
+          false);
+      if ((availability === "purchasable") !== purchasable) {
+        return false;
+      }
     }
   }
   return minRating === undefined || (product.ratingSummary?.averageRating ?? 0) >= minRating;
