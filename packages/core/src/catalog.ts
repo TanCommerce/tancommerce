@@ -1104,6 +1104,20 @@ function compareCatalogIdsDescending(left: string, right: string) {
   return left === right ? 0 : left > right ? -1 : 1;
 }
 
+function compareCatalogIdsAscending(left: string, right: string) {
+  const leftIsNumeric = /^(?:0|[1-9]\d*)$/.test(left);
+  const rightIsNumeric = /^(?:0|[1-9]\d*)$/.test(right);
+  if (leftIsNumeric !== rightIsNumeric) {
+    return leftIsNumeric ? -1 : 1;
+  }
+  if (leftIsNumeric) {
+    const a = BigInt(left);
+    const b = BigInt(right);
+    return a === b ? 0 : a < b ? -1 : 1;
+  }
+  return left === right ? 0 : left < right ? -1 : 1;
+}
+
 async function attachCatalogRatingSummaries(products: Array<CatalogProduct>) {
   if (products.length === 0) {
     return;
@@ -1219,7 +1233,7 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
       if (a !== b) {
         return a < b ? -1 : 1;
       }
-      return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+      return compareCatalogIdsAscending(left.id, right.id);
     }
     if (order === "price-asc" || order === "price-desc") {
       const leftPrice = priceByProductId.get(left.id);
@@ -1239,8 +1253,9 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
       if (left.id === right.id) {
         return 0;
       }
-      const idOrder = left.id < right.id ? -1 : 1;
-      return order === "price-asc" ? idOrder : -idOrder;
+      return order === "price-asc"
+        ? compareCatalogIdsAscending(left.id, right.id)
+        : compareCatalogIdsDescending(left.id, right.id);
     }
     if (order === "rating") {
       const leftRating = left.ratingSummary?.averageRating ?? 0;
@@ -1256,7 +1271,7 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
     if (a !== b) {
       return (a < b ? -1 : 1) * (order === "title-asc" ? 1 : -1);
     }
-    return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+    return compareCatalogIdsAscending(left.id, right.id);
   });
   const total = items.length;
   const pageCount = Math.ceil(total / pageSize);

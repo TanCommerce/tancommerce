@@ -587,6 +587,41 @@ it("rejects invalid page, page size and ordering rather than expanding the resul
   await expect(invalidOrder).rejects.toThrow();
 });
 
+it("uses numeric order for decimal CMS IDs and a stable lexical order for opaque IDs", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-catalog-id-order-"));
+  const definition = createTancommerceDefinition();
+  defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
+    blockTypes: [],
+    dataDir,
+    storage: createPgliteStorage,
+    plugins: [tancommerce({ definition })],
+  });
+  for (const id of ["10", "2", "9007199254740993", "9007199254740992", "opaque-z", "opaque-a"]) {
+    await commitDocument("product", id, { title: "Same title", published: true });
+    await commitDocument("product_variant", `${id}-variant`, {
+      product: id,
+      sku: `${id}-SKU`,
+      currency: "USD",
+      priceCents: 1000,
+      inventory: 1,
+      published: true,
+    });
+  }
+
+  const result = await browseCatalog({ page: 1, pageSize: 10, order: "title-asc" });
+  expect(result.items.map(({ id }) => id)).toEqual([
+    "2",
+    "10",
+    "9007199254740992",
+    "9007199254740993",
+    "opaque-a",
+    "opaque-z",
+  ]);
+  expect(
+    (await browseCatalog({ page: 1, pageSize: 10, order: "price-desc" })).items.map(({ id }) => id),
+  ).toEqual(["9007199254740993", "9007199254740992", "10", "2", "opaque-z", "opaque-a"]);
+});
+
 it("filters public products by price, availability and approved rating before pagination", async () => {
   dataDir = await mkdtemp(join(tmpdir(), "tancommerce-catalog-filters-"));
   const definition = createTancommerceDefinition();
