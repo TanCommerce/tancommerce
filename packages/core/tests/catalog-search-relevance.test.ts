@@ -51,4 +51,12 @@ it("ranks title matches before description matches and filters terms before pagi
   expect((await readCatalog({ search: '"blue mug" -chipped' })).map(({ id }) => id).sort()).toEqual(
     ["a", "c"],
   );
+  const excluded = await browseCatalog({ search: "-chipped", page: 1, pageSize: 10 });
+  const defaultOrder = await browseCatalog({
+    search: "-chipped",
+    page: 1,
+    pageSize: 10,
+    order: "menu-order",
+  });
+  expect(excluded.items.map(({ id }) => id)).toEqual(defaultOrder.items.map(({ id }) => id));
 }, 30_000);

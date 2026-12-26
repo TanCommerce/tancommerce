@@ -1190,7 +1190,11 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
   const { page, search, categoryId, categoryIds, tagId, tagIds } = options;
   const pageSize = options.pageSize ?? (await loadStoreCatalogPageSize());
   validateCatalogFilters(options.filters);
-  const order = options.order ?? (search?.trim() ? "relevance" : "menu-order");
+  const searchTerms = catalogSearchTerms(search ?? "");
+  const hasPositiveSearch = searchTerms.some(({ excluded }) => !excluded);
+  const requestedOrder = options.order ?? (hasPositiveSearch ? "relevance" : "menu-order");
+  const order =
+    requestedOrder === "relevance" && !hasPositiveSearch ? "menu-order" : requestedOrder;
   if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1) {
     throw new RangeError("Catalog page and pageSize must be positive safe integers");
   }
@@ -1222,7 +1226,6 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
   const items = selection.catalog.filter((product) =>
     matchesCatalogFilters(product, options.filters),
   );
-  const searchTerms = catalogSearchTerms(search ?? "");
   const priceByProductId = new Map<string, Money | undefined>();
   if (order === "price-asc" || order === "price-desc") {
     const currencies = new Set<string>();
