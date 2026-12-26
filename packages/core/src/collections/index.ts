@@ -764,6 +764,29 @@ export const productVariantCollection = defineCollection({
       },
     },
     {
+      name: "variationAttributeTerms",
+      label: "Variation attribute values",
+      description:
+        "Choose one value per product attribute for exact variation selection. Leave blank for variants selected by ID.",
+      type: "relation",
+      collection: "product_attribute_term",
+      many: true,
+      required: false,
+      access: variantFieldAccess,
+      validate(value) {
+        if (value === undefined || value === null) {
+          return;
+        }
+        if (
+          !Array.isArray(value) ||
+          !value.every((item) => typeof item === "string" && item.length > 0) ||
+          new Set(value).size !== value.length
+        ) {
+          return "Choose each variation attribute value only once.";
+        }
+      },
+    },
+    {
       name: "virtual",
       label: "Virtual",
       description:
