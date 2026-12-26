@@ -1,0 +1,53 @@
+path,candidate,disposition,rationale
+includes/admin/class-wc-admin-assets.php,CAT / ORD / REF,map-candidate,Adds mixed taxonomy and stock-restock messaging plus order editor translations and fee guidance.
+includes/admin/class-wc-admin-dashboard.php,REP / INT-01,map-candidate,Changes dashboard report defaults and legacy callback handling when analytics is disabled.
+includes/admin/class-wc-admin-importers.php,CAT / INT-09,exclude-wp,Changes WordPress taxonomy registration hook formatting during importer setup.
+includes/admin/class-wc-admin-notices.php,INT-13,exclude-wp,Changes text translation in a deprecated WordPress onboarding notice.
+includes/admin/class-wc-admin-permalink-settings.php,CAT / INT-13,map-candidate,Resolves permalink defaults in site locale and preserves stored custom base on save.
+includes/admin/class-wc-admin-post-types.php,CAT,map-candidate,"Adds bulk taxonomy changes for products, including mixed selections. Verify append and removal semantics."
+includes/admin/class-wc-admin-reports.php,REP,map-candidate,Defers legacy dashboard report replacement until other callbacks are present.
+includes/admin/class-wc-admin-settings.php,INT-13,map-candidate,Resolves saved settings with custom field names and respects custom update hooks.
+includes/admin/class-wc-admin-setup-wizard.php,INT-13,exclude-scope,Changes the external terms link in the WooCommerce setup wizard.
+includes/admin/class-wc-admin-upload-downloadable-product.php,DIG-01,map-candidate,Fixes the downloadable product upload type check. Verify unauthorized and wrong-type uploads.
+includes/admin/class-wc-admin-webhooks-table-list.php,INT-07,map-candidate,Adds webhook bulk status controls and centralizes the webhook list URL.
+includes/admin/class-wc-admin-webhooks.php,INT-07,map-candidate,Centralizes webhook list redirects and preserves the selected status.
+includes/admin/class-wc-admin.php,ORD-016,exclude-wp,Initializes the WooCommerce HPOS export handler from a WordPress admin page.
+includes/admin/helper/class-wc-helper-admin.php,INT-13,exclude-scope,Changes connection and subscription state for the WooCommerce.com extension manager.
+includes/admin/helper/class-wc-helper-api.php,INT-13,exclude-scope,Validates identifiers for WooCommerce.com connection funnels.
+includes/admin/helper/class-wc-helper-updater.php,INT-13,exclude-wp,Blocks WooCommerce plugin updates requiring newer WordPress versions.
+includes/admin/helper/class-wc-helper.php,INT-13,exclude-scope,Passes a validated funnel identifier through WooCommerce.com connection events.
+includes/admin/helper/class-wc-woo-update-manager-plugin.php,INT-13,exclude-wp,Checks local URLs for the WooCommerce WordPress update manager.
+includes/admin/helper/views/html-notice-woo-updater-not-installed.php,INT-13,exclude-scope,Displays the WooCommerce.com update manager installation notice.
+includes/admin/importers/class-wc-product-csv-importer-controller.php,INT-09,map-candidate,"Adds bounded cleanup of import placeholders. Verify retries, partial imports and deletion safety."
+includes/admin/importers/mappings/default.php,INT-09 / CAT,map-candidate,Adds a default CSV mapping for global product identifiers.
+includes/admin/importers/views/html-csv-import-done.php,INT-09,map-candidate,Reports warnings when linked product fields were skipped during import.
+includes/admin/importers/views/html-product-csv-import-form.php,INT-09,map-candidate,Documents matching existing products by global identifier and changes the import file form.
+includes/admin/list-tables/class-wc-admin-list-table-orders.php,ORD-002 / REF,map-candidate,Aggregates refunded order item quantities and totals in the order list.
+includes/admin/list-tables/class-wc-admin-list-table-products.php,CAT / INT-01,map-candidate,Adds a catalog visibility filter to the product list and adjusts term filtering.
+includes/admin/meta-boxes/class-wc-meta-box-coupon-data.php,CPN / INT-01,map-candidate,Adds accessible labels and orientation to coupon editor tabs.
+includes/admin/meta-boxes/class-wc-meta-box-order-notes.php,ORD-010,map-candidate,Paginates order notes and exposes page controls to the editor.
+includes/admin/meta-boxes/class-wc-meta-box-product-data.php,CAT,map-candidate,Reads manufacturer part numbers for products and variations from the editor.
+includes/admin/meta-boxes/views/html-order-item-meta.php,ORD-002,map-candidate,Preserves raw order item metadata when rendering editable values.
+includes/admin/meta-boxes/views/html-order-item.php,REF / INV,map-candidate,Limits refund quantity to the remaining amount and indicates whether stock can be restored.
+includes/admin/meta-boxes/views/html-order-items.php,ORD-002 / REF,map-candidate,Controls paid totals rendering using payment date and order state.
+includes/admin/meta-boxes/views/html-order-notes-pagination.php,ORD-010,map-candidate,Adds accessible order note pagination controls and page announcements.
+includes/admin/meta-boxes/views/html-product-attribute.php,CAT / INT-01,map-candidate,Adds button semantics to the product attribute removal control.
+includes/admin/meta-boxes/views/html-product-data-inventory.php,CAT,map-candidate,Adds manufacturer part number to the product inventory editor.
+includes/admin/meta-boxes/views/html-product-data-panel.php,CAT / INT-01,map-candidate,Adds accessibility labels to product editor tabs.
+includes/admin/meta-boxes/views/html-variation-admin.php,CAT,map-candidate,Adds manufacturer part number input to variation editing.
+includes/admin/notes/class-wc-notes-refund-returns.php,ORD-015,exclude-wp,Corrects wording of the refund policy setup notice.
+includes/admin/reports/class-wc-report-customer-list.php,REP,map-candidate,Uses paid status keys for filtering and labels for display in the customer report.
+includes/admin/settings/class-wc-settings-accounts.php,ORD-011 / PRIV,map-candidate,Exposes account and privacy setting read and write abilities. Verify permission boundaries.
+includes/admin/settings/class-wc-settings-advanced.php,ORD-015 / INT-13,map-candidate,Exposes page and payment setting abilities for advanced configuration.
+includes/admin/settings/class-wc-settings-emails.php,MAIL,map-candidate,Adds email reply-to settings and read and write abilities for email configuration.
+includes/admin/settings/class-wc-settings-general.php,ORD-015 / TAX,map-candidate,Exposes store location and address autocomplete settings with capability metadata.
+includes/admin/settings/class-wc-settings-page.php,ORD-015,exclude-wp,Removes translation wrappers around internal settings renderer failure messages.
+includes/admin/settings/class-wc-settings-products.php,CAT / INV,map-candidate,Adds read and write ability metadata for product and inventory settings.
+includes/admin/settings/class-wc-settings-shipping.php,SHIP,map-candidate,Adds read and write ability metadata for shipping settings.
+includes/admin/settings/views/html-admin-page-shipping-zone-methods.php,SHIP,exclude-wp,Removes fixed width attributes from shipping method table cells.
+includes/admin/settings/views/html-admin-page-shipping-zones.php,SHIP,exclude-wp,Removes fixed width attributes from shipping zone table cells.
+includes/admin/settings/views/html-webhooks-edit.php,INT-07,map-candidate,Uses the shared webhook list URL in the webhook editor.
+includes/admin/settings/views/settings-tax.php,TAX,map-candidate,Uses a shop base tax estimate notice and updates tax settings presentation. Verify location and missing-rate cases.
+includes/admin/views/html-admin-page-status-report.php,INT-10,map-candidate,Adds store base address and scheduler version details to the status report.
+includes/admin/views/html-admin-settings.php,INT-21,map-candidate,Adds shopping and health sections to AI settings display. Ownership remains unresolved.
+includes/admin/wc-admin-functions.php,INT-09 / INT-13,map-candidate,Detects WooCommerce blocks and shortcodes when locating configured pages.
