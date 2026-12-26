@@ -52,6 +52,7 @@ const orderFieldsSchema = z.object({
   items: z.array(orderLineSchema).max(500),
   pricingSnapshot: z.unknown().optional(),
   carrierShipments: z.unknown().optional(),
+  fulfillmentLedger: z.unknown().optional(),
 });
 
 export type ShopperOrderSummary = {

@@ -92,6 +92,7 @@ try {
     orderId,
     requestId: randomUUID(),
     lines: [{ variantId: "mug-blue", quantity: 1 }],
+    tracking: { carrier: "Parcel", number: "FIRST", url: "https://carrier.example.test/FIRST" },
   };
   assert.ok(
     [401, 403].includes(
@@ -105,12 +106,22 @@ try {
   assert.equal(retry.status, 200);
   const second = await operation(
     "tancommerceRecordAdminOrderFulfillment",
-    { ...input, requestId: randomUUID() },
+    { ...input, requestId: randomUUID(), tracking: { carrier: "Parcel", number: "SECOND" } },
     "staff=admin",
   );
   assert.equal(second.status, 200);
   const secondResult = (await second.json()).result;
   assert.equal(secondResult.complete, true);
+  const shopperDetail = await operation("tancommerceGetMyOrder", { orderId }, shopper, "GET");
+  assert.equal(shopperDetail.status, 200);
+  assert.equal((await shopperDetail.json()).result.shipments.length, 2);
+  const foreignDetail = await operation(
+    "tancommerceGetMyOrder",
+    { orderId },
+    "shopper=other",
+    "GET",
+  );
+  assert.equal(foreignDetail.status, 404);
   const voided = await operation(
     "tancommerceVoidAdminOrderFulfillment",
     {
@@ -127,6 +138,15 @@ try {
   assert.equal(order.status, "processing");
   assert.equal(order.fulfillments.length, 2);
   assert.ok(order.fulfillments[1].voided);
+  const afterVoid = await operation("tancommerceGetMyOrder", { orderId }, shopper, "GET");
+  assert.equal(afterVoid.status, 200);
+  assert.deepEqual((await afterVoid.json()).result.shipments, [
+    {
+      id: "manual-fulfillment:0",
+      status: "Fulfilled · Parcel FIRST",
+      trackingUrl: "https://carrier.example.test/FIRST",
+    },
+  ]);
   process.stdout.write("Built TanCommerce CMS host fulfillment checks passed.\n");
 } finally {
   await closeStore();

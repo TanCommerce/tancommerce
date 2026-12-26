@@ -364,3 +364,61 @@ it("rejects missing shopper identity and malformed cursor or order input", async
   expect(invalidCursor.status).toBe(400);
   expect(extraDetailField.status).toBe(400);
 });
+
+it("shows only active public fulfillment tracking to the owning shopper", async () => {
+  const orderId = await createOrder(owner, "TC-TRACKING");
+  const order = await getAs(context, { collection: "order", id: orderId });
+  if (!order) {
+    throw new Error("Missing order");
+  }
+  await commitDocument(
+    "order",
+    orderId,
+    {
+      ...order.doc,
+      fulfillmentLedger: [
+        {
+          requestId: "00000000-0000-4000-8000-000000000001",
+          actorId: "private-staff",
+          tracking: {
+            carrier: "Parcel",
+            number: "ABC123",
+            url: "https://carrier.example.test/ABC123",
+          },
+        },
+        {
+          requestId: "00000000-0000-4000-8000-000000000002",
+          actorId: "private-staff",
+          tracking: { carrier: "Hidden", number: "VOID" },
+          voided: { actorId: "private-staff" },
+        },
+        {
+          requestId: "00000000-0000-4000-8000-000000000003",
+          tracking: { carrier: "Unsafe", number: "UNSAFE", url: "javascript:alert(1)" },
+        },
+        null,
+      ],
+    },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(order.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  const own = await op("tancommerceGetMyOrder", { token: owner, input: { orderId } });
+  expect(own.status).toBe(200);
+  const body: unknown = await own.json();
+  const parsed = z.object({ result: z.object({ shipments: z.array(z.unknown()) }) }).parse(body);
+  expect(parsed.result.shipments).toEqual([
+    {
+      id: "manual-fulfillment:0",
+      status: "Fulfilled · Parcel ABC123",
+      trackingUrl: "https://carrier.example.test/ABC123",
+    },
+  ]);
+  expect(JSON.stringify(body)).not.toContain("private-staff");
+  expect(JSON.stringify(body)).not.toContain("VOID");
+  expect(JSON.stringify(body)).not.toContain("UNSAFE");
+  const foreign = await op("tancommerceGetMyOrder", { token: otherShopper, input: { orderId } });
+  expect(foreign.status).toBe(404);
+});
