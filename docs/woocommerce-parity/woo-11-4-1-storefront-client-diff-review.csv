@@ -1,0 +1,218 @@
+path,candidate,rationale
+client/blocks/assets/js/base/components/button/index.tsx,INT-13,Adjusts button or address styling. Verify accessible host controls and theme tokens.
+client/blocks/assets/js/base/components/button/style.scss,INT-13,Adjusts button or address styling. Verify accessible host controls and theme tokens.
+client/blocks/assets/js/base/components/button/with-global-styles.tsx,INT-13,Adjusts button or address styling. Verify accessible host controls and theme tokens.
+client/blocks/assets/js/base/components/cart-checkout/address-autocomplete/style.scss,INT-13,Adjusts button or address styling. Verify accessible host controls and theme tokens.
+client/blocks/assets/js/base/components/cart-checkout/place-order-button/style.scss,CAT-024,Adjusts checkout input or notice presentation. Verify keyboard focus and error associations.
+client/blocks/assets/js/base/components/cart-checkout/totals/coupon/style.scss,CAT-024,Adjusts checkout input or notice presentation. Verify keyboard focus and error associations.
+client/blocks/assets/js/base/components/country-input/shipping-country-input.tsx,INT-13,Updates component types or styling props. Verify host compilation and theme behavior.
+client/blocks/assets/js/base/components/notice-banner/index.tsx,CAT-024,Adjusts checkout input or notice presentation. Verify keyboard focus and error associations.
+client/blocks/assets/js/base/components/notice-banner/style.scss,CAT-024,Adjusts checkout input or notice presentation. Verify keyboard focus and error associations.
+client/blocks/assets/js/base/components/state-input/state-input.tsx,CAT-024,Adjusts checkout input or notice presentation. Verify keyboard focus and error associations.
+client/blocks/assets/js/base/hooks/use-typography-props.ts,INT-13,Updates component types or styling props. Verify host compilation and theme behavior.
+client/blocks/assets/js/blocks/add-to-cart-with-options/variation-selector/attribute/style.scss,CAT-029 / CAT-022,Updates variation or wishlist control styling and imports. Verify selection and saved item identity.
+client/blocks/assets/js/blocks/add-to-cart-with-options/variation-selector/frontend.ts,CAT-029 / CAT-022,Updates variation or wishlist control styling and imports. Verify selection and saved item identity.
+client/blocks/assets/js/blocks/add-to-wishlist-button/frontend.ts,CAT-029 / CAT-022,Updates variation or wishlist control styling and imports. Verify selection and saved item identity.
+client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/express-payment/style.scss,PAY-020,"Adjusts payment error presentation. Verify visible, accessible errors in both themes."
+client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/style.scss,PAY-020,"Adjusts payment error presentation. Verify visible, accessible errors in both themes."
+client/blocks/assets/js/blocks/cart/block.json,CAT-022 / INT-13,Changes cart block metadata or checkout button styling. Verify host cart navigation and button accessibility.
+client/blocks/assets/js/blocks/cart/edit.js,CAT-022 / INT-13,Changes cart block metadata or checkout button styling. Verify host cart navigation and button accessibility.
+client/blocks/assets/js/blocks/cart/frontend.js,CAT-022 / INT-13,Changes cart block metadata or checkout button styling. Verify host cart navigation and button accessibility.
+client/blocks/assets/js/blocks/cart/index.js,CAT-022 / INT-13,Changes cart block metadata or checkout button styling. Verify host cart navigation and button accessibility.
+client/blocks/assets/js/blocks/cart/inner-blocks/proceed-to-checkout-block/block.json,CAT-022 / INT-13,Changes cart block metadata or checkout button styling. Verify host cart navigation and button accessibility.
+client/blocks/assets/js/blocks/cart/inner-blocks/proceed-to-checkout-block/block.tsx,CAT-022 / INT-13,Changes cart block metadata or checkout button styling. Verify host cart navigation and button accessibility.
+client/blocks/assets/js/blocks/cart/inner-blocks/proceed-to-checkout-block/edit.tsx,CAT-022 / INT-13,Changes cart block metadata or checkout button styling. Verify host cart navigation and button accessibility.
+client/blocks/assets/js/blocks/cart/metadata.tsx,CAT-022 / INT-13,Changes cart block metadata or checkout button styling. Verify host cart navigation and button accessibility.
+client/blocks/assets/js/blocks/catalog-sorting/style.scss,CAT-027,Adjusts catalog sort layout. Verify sort remains usable at narrow widths.
+client/blocks/assets/js/blocks/checkout/edit.tsx,CAT-024 / INT-13,Moves checkout terms and action controls into the editor configuration. Verify required consent and checkout actions.
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-actions-block/block.json,CAT-024 / INT-13,Moves checkout terms and action controls into the editor configuration. Verify required consent and checkout actions.
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-actions-block/block.tsx,CAT-024 / INT-13,Moves checkout terms and action controls into the editor configuration. Verify required consent and checkout actions.
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-actions-block/edit.tsx,CAT-024 / INT-13,Moves checkout terms and action controls into the editor configuration. Verify required consent and checkout actions.
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-actions-block/style.scss,CAT-024 / INT-13,Moves checkout terms and action controls into the editor configuration. Verify required consent and checkout actions.
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-fields-block/edit.tsx,CAT-024 / INT-13,Moves checkout terms and action controls into the editor configuration. Verify required consent and checkout actions.
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-fields-block/style.scss,CAT-024 / INT-13,Moves checkout terms and action controls into the editor configuration. Verify required consent and checkout actions.
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-order-summary-block/style.scss,CAT-024 / INT-13,Moves checkout terms and action controls into the editor configuration. Verify required consent and checkout actions.
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-terms-block/block.json,CAT-024 / INT-13,Moves checkout terms and action controls into the editor configuration. Verify required consent and checkout actions.
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-terms-block/edit.tsx,CAT-024 / INT-13,Moves checkout terms and action controls into the editor configuration. Verify required consent and checkout actions.
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-terms-block/editor.scss,CAT-024 / INT-13,Moves checkout terms and action controls into the editor configuration. Verify required consent and checkout actions.
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-terms-block/index.tsx,CAT-024 / INT-13,Moves checkout terms and action controls into the editor configuration. Verify required consent and checkout actions.
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-terms-block/switch-to-actions-terms.tsx,CAT-024 / INT-13,Moves checkout terms and action controls into the editor configuration. Verify required consent and checkout actions.
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-totals-block/style.scss,CAT-024 / INT-13,Moves checkout terms and action controls into the editor configuration. Verify required consent and checkout actions.
+client/blocks/assets/js/blocks/classic-template/single-product.ts,CAT-004 / INT-13,Changes product template configuration. Verify host product editing boundaries.
+client/blocks/assets/js/blocks/dropdown/block.json,CAT-029 / INT-13,Updates dropdown block configuration and selection display. Verify multiple selections and keyboard access.
+client/blocks/assets/js/blocks/dropdown/edit.tsx,CAT-029 / INT-13,Updates dropdown block configuration and selection display. Verify multiple selections and keyboard access.
+client/blocks/assets/js/blocks/dropdown/index.tsx,CAT-029 / INT-13,Updates dropdown block configuration and selection display. Verify multiple selections and keyboard access.
+client/blocks/assets/js/blocks/dropdown/style.scss,CAT-029 / INT-13,Updates dropdown block configuration and selection display. Verify multiple selections and keyboard access.
+client/blocks/assets/js/blocks/dropdown/utils.ts,CAT-029 / INT-13,Updates dropdown block configuration and selection display. Verify multiple selections and keyboard access.
+client/blocks/assets/js/blocks/featured-items/constants.ts,CAT / INT-13,Updates product block constants or migration namespaces. Verify existing host content remains readable.
+client/blocks/assets/js/blocks/featured-items/featured-product/deprecated.tsx,CAT / INT-13,Updates product block constants or migration namespaces. Verify existing host content remains readable.
+client/blocks/assets/js/blocks/migration-products-to-product-collection/migration-from-products-to-product-collection.ts,CAT / INT-13,Updates product block constants or migration namespaces. Verify existing host content remains readable.
+client/blocks/assets/js/blocks/mini-cart/frontend.ts,CAT-022 / INT-13,Updates mini-cart entry rendering and store imports. Verify item identity and safe rendered text.
+client/blocks/assets/js/blocks/mini-cart/utils/item-data.ts,CAT-022 / INT-13,Updates mini-cart entry rendering and store imports. Verify item identity and safe rendered text.
+client/blocks/assets/js/blocks/order-confirmation/additional-fields-wrapper/block.json,ORD / INT-13,Adjusts order confirmation block styles or account presentation. Verify authorized confirmation and download visibility.
+client/blocks/assets/js/blocks/order-confirmation/additional-fields/block.json,ORD / INT-13,Adjusts order confirmation block styles or account presentation. Verify authorized confirmation and download visibility.
+client/blocks/assets/js/blocks/order-confirmation/additional-information/block.json,ORD / INT-13,Adjusts order confirmation block styles or account presentation. Verify authorized confirmation and download visibility.
+client/blocks/assets/js/blocks/order-confirmation/billing-address/block.json,ORD / INT-13,Adjusts order confirmation block styles or account presentation. Verify authorized confirmation and download visibility.
+client/blocks/assets/js/blocks/order-confirmation/billing-wrapper/block.json,ORD / INT-13,Adjusts order confirmation block styles or account presentation. Verify authorized confirmation and download visibility.
+client/blocks/assets/js/blocks/order-confirmation/create-account/edit.tsx,ORD / INT-13,Adjusts order confirmation block styles or account presentation. Verify authorized confirmation and download visibility.
+client/blocks/assets/js/blocks/order-confirmation/downloads-wrapper/block.json,ORD / INT-13,Adjusts order confirmation block styles or account presentation. Verify authorized confirmation and download visibility.
+client/blocks/assets/js/blocks/order-confirmation/downloads/block.json,ORD / INT-13,Adjusts order confirmation block styles or account presentation. Verify authorized confirmation and download visibility.
+client/blocks/assets/js/blocks/order-confirmation/shipping-address/block.json,ORD / INT-13,Adjusts order confirmation block styles or account presentation. Verify authorized confirmation and download visibility.
+client/blocks/assets/js/blocks/order-confirmation/shipping-wrapper/block.json,ORD / INT-13,Adjusts order confirmation block styles or account presentation. Verify authorized confirmation and download visibility.
+client/blocks/assets/js/blocks/order-confirmation/status/block.json,ORD / INT-13,Adjusts order confirmation block styles or account presentation. Verify authorized confirmation and download visibility.
+client/blocks/assets/js/blocks/order-confirmation/summary/block.json,ORD / INT-13,Adjusts order confirmation block styles or account presentation. Verify authorized confirmation and download visibility.
+client/blocks/assets/js/blocks/order-confirmation/summary/style.scss,ORD / INT-13,Adjusts order confirmation block styles or account presentation. Verify authorized confirmation and download visibility.
+client/blocks/assets/js/blocks/order-confirmation/totals-wrapper/block.json,ORD / INT-13,Adjusts order confirmation block styles or account presentation. Verify authorized confirmation and download visibility.
+client/blocks/assets/js/blocks/order-confirmation/totals/block.json,ORD / INT-13,Adjusts order confirmation block styles or account presentation. Verify authorized confirmation and download visibility.
+client/blocks/assets/js/blocks/product-categories/style.scss,CAT-027,Adjusts category selector styling. Verify keyboard and responsive use.
+client/blocks/assets/js/blocks/product-collection/cart-reference-frontend.ts,CAT-027 / INT-13,"Changes collection query controls or product block names. Verify selection, sorting and saved query behavior."
+client/blocks/assets/js/blocks/product-collection/collections/best-sellers.tsx,CAT-027 / INT-13,"Changes collection query controls or product block names. Verify selection, sorting and saved query behavior."
+client/blocks/assets/js/blocks/product-collection/collections/by-brand.tsx,CAT-027 / INT-13,"Changes collection query controls or product block names. Verify selection, sorting and saved query behavior."
+client/blocks/assets/js/blocks/product-collection/collections/by-category.tsx,CAT-027 / INT-13,"Changes collection query controls or product block names. Verify selection, sorting and saved query behavior."
+client/blocks/assets/js/blocks/product-collection/collections/by-tag.tsx,CAT-027 / INT-13,"Changes collection query controls or product block names. Verify selection, sorting and saved query behavior."
+client/blocks/assets/js/blocks/product-collection/collections/cart-contents.tsx,CAT-027 / INT-13,"Changes collection query controls or product block names. Verify selection, sorting and saved query behavior."
+client/blocks/assets/js/blocks/product-collection/collections/cross-sells.tsx,CAT-027 / INT-13,"Changes collection query controls or product block names. Verify selection, sorting and saved query behavior."
+client/blocks/assets/js/blocks/product-collection/collections/featured.tsx,CAT-027 / INT-13,"Changes collection query controls or product block names. Verify selection, sorting and saved query behavior."
+client/blocks/assets/js/blocks/product-collection/collections/hand-picked.tsx,CAT-027 / INT-13,"Changes collection query controls or product block names. Verify selection, sorting and saved query behavior."
+client/blocks/assets/js/blocks/product-collection/collections/new-arrivals.tsx,CAT-027 / INT-13,"Changes collection query controls or product block names. Verify selection, sorting and saved query behavior."
+client/blocks/assets/js/blocks/product-collection/collections/on-sale.tsx,CAT-027 / INT-13,"Changes collection query controls or product block names. Verify selection, sorting and saved query behavior."
+client/blocks/assets/js/blocks/product-collection/collections/top-rated.tsx,CAT-027 / INT-13,"Changes collection query controls or product block names. Verify selection, sorting and saved query behavior."
+client/blocks/assets/js/blocks/product-collection/collections/upsells.tsx,CAT-027 / INT-13,"Changes collection query controls or product block names. Verify selection, sorting and saved query behavior."
+client/blocks/assets/js/blocks/product-collection/constants.ts,CAT-027 / INT-13,"Changes collection query controls or product block names. Verify selection, sorting and saved query behavior."
+client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/columns-control.tsx,CAT-027 / INT-13,"Updates collection editor layout or query controls. Verify pagination, inherited filters and invalid settings."
+client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/default-query-products-per-page-control.tsx,CAT-027 / INT-13,"Updates collection editor layout or query controls. Verify pagination, inherited filters and invalid settings."
+client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/index.tsx,CAT-027 / INT-13,"Updates collection editor layout or query controls. Verify pagination, inherited filters and invalid settings."
+client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/layout-options-control.tsx,CAT-027 / INT-13,"Updates collection editor layout or query controls. Verify pagination, inherited filters and invalid settings."
+client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/taxonomy-controls/index.tsx,CAT-027 / INT-13,"Updates collection editor layout or query controls. Verify pagination, inherited filters and invalid settings."
+client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/taxonomy-controls/use-taxonomies.ts,CAT-027 / INT-13,"Updates collection editor layout or query controls. Verify pagination, inherited filters and invalid settings."
+client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/taxonomy-controls/use-taxonomy-controls.tsx,CAT-027 / INT-13,"Updates collection editor layout or query controls. Verify pagination, inherited filters and invalid settings."
+client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/use-email-column-adjustments.ts,CAT-027 / INT-13,"Updates collection editor layout or query controls. Verify pagination, inherited filters and invalid settings."
+client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/use-page-context-control.tsx,CAT-027 / INT-13,"Updates collection editor layout or query controls. Verify pagination, inherited filters and invalid settings."
+client/blocks/assets/js/blocks/product-collection/edit/product-collection-content.tsx,CAT-027 / INT-13,"Updates collection editor layout or query controls. Verify pagination, inherited filters and invalid settings."
+client/blocks/assets/js/blocks/product-collection/index.tsx,CAT-027 / INT-13,"Updates collection editor layout or query controls. Verify pagination, inherited filters and invalid settings."
+client/blocks/assets/js/blocks/product-collection/tracks-utils.ts,CAT-027 / INT-13,"Updates collection editor layout or query controls. Verify pagination, inherited filters and invalid settings."
+client/blocks/assets/js/blocks/product-collection/types.ts,CAT-027 / INT-13,"Updates collection editor layout or query controls. Verify pagination, inherited filters and invalid settings."
+client/blocks/assets/js/blocks/product-collection/utils.tsx,CAT-027 / INT-13,"Updates collection editor layout or query controls. Verify pagination, inherited filters and invalid settings."
+client/blocks/assets/js/blocks/product-collection/variations/elements/product-summary.tsx,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-collection/variations/elements/product-title.tsx,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-collection/variations/elements/utils.tsx,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-collection/variations/index.ts,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/average-rating/block.json,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/button/frontend.ts,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/button/utils.ts,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/image/block.json,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/product-image-gallery/block.json,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/rating-counter/block.json,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/rating-stars/block.json,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/rating/block.json,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/sale-badge/block.json,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/sku/block.json,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/stock-indicator/block.json,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/summary/block.json,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/summary/upgrade.tsx,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/title/block.json,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/variations/constants.ts,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/variations/index.ts,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/variations/product-summary.tsx,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/variations/product-title.tsx,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-elements-blocks/variations/utils.tsx,CAT / INT-13,"Changes product element registration, rendering or styles. Verify product identity, variation state and existing content."
+client/blocks/assets/js/blocks/product-filters/block.json,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/edit.tsx,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/inner-blocks/active-filters/block.json,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/block.json,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/deprecated.ts,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/edit.tsx,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/index.tsx,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/types.ts,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/utils.ts,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/inner-blocks/price-filter/block.json,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/inner-blocks/price-slider/style.scss,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/inner-blocks/rating-filter/block.json,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/inner-blocks/rating-filter/edit.tsx,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/inner-blocks/rating-filter/types.ts,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/inner-blocks/status-filter/block.json,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/inner-blocks/status-filter/types.ts,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/inner-blocks/taxonomy-filter/block.json,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/inner-blocks/taxonomy-filter/edit.tsx,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/inner-blocks/taxonomy-filter/types.ts,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-filters/types.ts,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-gallery/types.ts,CAT-027 / INT-13,"Changes product filter context, preview or control configuration. Verify combined filters and navigation history."
+client/blocks/assets/js/blocks/product-query/constants.ts,CAT-027 / INT-13,Updates product query or results presentation. Verify query ordering and accessible result announcements.
+client/blocks/assets/js/blocks/product-query/index.tsx,CAT-027 / INT-13,Updates product query or results presentation. Verify query ordering and accessible result announcements.
+client/blocks/assets/js/blocks/product-query/variations/elements/product-summary.tsx,CAT-027 / INT-13,Updates product query or results presentation. Verify query ordering and accessible result announcements.
+client/blocks/assets/js/blocks/product-query/variations/elements/product-title.tsx,CAT-027 / INT-13,Updates product query or results presentation. Verify query ordering and accessible result announcements.
+client/blocks/assets/js/blocks/product-query/variations/related-products.tsx,CAT-027 / INT-13,Updates product query or results presentation. Verify query ordering and accessible result announcements.
+client/blocks/assets/js/blocks/product-results-count/block.json,CAT-027 / INT-13,Updates product query or results presentation. Verify query ordering and accessible result announcements.
+client/blocks/assets/js/blocks/product-specifications/block.json,CAT-027 / INT-13,Updates product query or results presentation. Verify query ordering and accessible result announcements.
+client/blocks/assets/js/blocks/product-template/edit.tsx,CAT-027 / INT-13,Updates product query or results presentation. Verify query ordering and accessible result announcements.
+client/blocks/assets/js/blocks/saved-for-later/frontend.ts,CAT-022 / CAT-029,Updates saved-item or product control imports and constants. Verify list identity and selection.
+client/blocks/assets/js/blocks/single-product/constants.tsx,CAT-022 / CAT-029,Updates saved-item or product control imports and constants. Verify list identity and selection.
+client/blocks/assets/js/blocks/wishlist/frontend.ts,CAT-022 / CAT-029,Updates saved-item or product control imports and constants. Verify list identity and selection.
+client/blocks/assets/js/editor-components/product-attribute-term-control/index.tsx,CAT / INT-13,"Changes taxonomy editor controls or labels. Verify mixed selections, search and accessible names."
+client/blocks/assets/js/editor-components/product-attribute-term-control/style.scss,CAT / INT-13,"Changes taxonomy editor controls or labels. Verify mixed selections, search and accessible names."
+client/blocks/assets/js/editor-components/product-brand-control/index.tsx,CAT / INT-13,"Changes taxonomy editor controls or labels. Verify mixed selections, search and accessible names."
+client/blocks/assets/js/editor-components/product-brand-control/style.scss,CAT / INT-13,"Changes taxonomy editor controls or labels. Verify mixed selections, search and accessible names."
+client/blocks/assets/js/editor-components/product-category-control/index.tsx,CAT / INT-13,"Changes taxonomy editor controls or labels. Verify mixed selections, search and accessible names."
+client/blocks/assets/js/editor-components/product-category-control/style.scss,CAT / INT-13,"Changes taxonomy editor controls or labels. Verify mixed selections, search and accessible names."
+client/blocks/assets/js/editor-components/product-tag-control/index.tsx,CAT / INT-13,"Changes taxonomy editor controls or labels. Verify mixed selections, search and accessible names."
+client/blocks/assets/js/editor-components/product-tag-control/product-tag-item.tsx,CAT / INT-13,"Changes taxonomy editor controls or labels. Verify mixed selections, search and accessible names."
+client/blocks/assets/js/editor-components/product-tag-control/style.scss,CAT / INT-13,"Changes taxonomy editor controls or labels. Verify mixed selections, search and accessible names."
+client/blocks/assets/js/editor-components/product-taxonomy-control/index.tsx,CAT / INT-13,"Changes taxonomy editor controls or labels. Verify mixed selections, search and accessible names."
+client/blocks/assets/js/editor-components/product-taxonomy-control/style.scss,CAT / INT-13,"Changes taxonomy editor controls or labels. Verify mixed selections, search and accessible names."
+client/blocks/assets/js/editor-components/search-list-control/types.ts,CAT / INT-13,"Changes taxonomy editor controls or labels. Verify mixed selections, search and accessible names."
+client/blocks/assets/js/index.js,CAT / INT-13,"Changes product editor state, focus handling or build imports. Verify type switching and keyboard navigation."
+client/blocks/assets/js/shared/stores/product-type-template-state/index.ts,CAT / INT-13,"Changes product editor state, focus handling or build imports. Verify type switching and keyboard navigation."
+client/blocks/assets/js/shared/stores/product-type-template-state/store.ts,CAT / INT-13,"Changes product editor state, focus handling or build imports. Verify type switching and keyboard navigation."
+client/blocks/assets/js/shared/stores/product-type-template-state/use-product-type-selector.ts,CAT / INT-13,"Changes product editor state, focus handling or build imports. Verify type switching and keyboard navigation."
+client/blocks/assets/js/utils/get-focusable-elements.ts,CAT / INT-13,"Changes product editor state, focus handling or build imports. Verify type switching and keyboard navigation."
+client/blocks/assets/js/utils/get-product-type-options.ts,CAT / INT-13,"Changes product editor state, focus handling or build imports. Verify type switching and keyboard navigation."
+client/blocks/assets/js/utils/index.ts,CAT / INT-13,"Changes product editor state, focus handling or build imports. Verify type switching and keyboard navigation."
+client/blocks/bin/webpack-config-interactive-blocks.js,CAT / INT-13,"Changes product editor state, focus handling or build imports. Verify type switching and keyboard navigation."
+client/blocks/eslint-suppressions.json,CAT / INT-13,"Changes product editor state, focus handling or build imports. Verify type switching and keyboard navigation."
+client/blocks/eslint.config.mjs,CAT / INT-13,"Changes product editor state, focus handling or build imports. Verify type switching and keyboard navigation."
+client/blocks/packages/public-api/block-data/cart/push-changes.ts,CAT-024 / PAY-020,Changes checkout synchronization or payment preselection. Verify in-flight updates and an intentionally unselected method.
+client/blocks/packages/public-api/block-data/checkout/push-changes.ts,CAT-024 / PAY-020,Changes checkout synchronization or payment preselection. Verify in-flight updates and an intentionally unselected method.
+client/blocks/packages/public-api/block-data/payment/utils/set-default-payment-method.ts,CAT-024 / PAY-020,Changes checkout synchronization or payment preselection. Verify in-flight updates and an intentionally unselected method.
+client/blocks/packages/public-api/block-data/shared-controls.ts,CAT-022 / INT-13,"Separates batched and individual requests. Verify aborts, request limits and write ordering."
+client/blocks/packages/public-api/blocks-components/radio-control/style.scss,CAT-024 / INT-13,Changes shared form styling or textarea options. Verify responsive controls and input attributes.
+client/blocks/packages/public-api/blocks-components/sort-select/style.scss,CAT-024 / INT-13,Changes shared form styling or textarea options. Verify responsive controls and input attributes.
+client/blocks/packages/public-api/blocks-components/textarea/index.tsx,CAT-024 / INT-13,Changes shared form styling or textarea options. Verify responsive controls and input attributes.
+client/blocks/packages/public-api/types/type-defs/hooks.js,INT-13,Changes type or module declarations. Verify consumers resolve the public entry points.
+client/blocks/packages/public-api/types/type-guards/observers.ts,INT-13,Changes type or module declarations. Verify consumers resolve the public entry points.
+client/blocks/tsconfig.base.json,INT-13,Changes type or module declarations. Verify consumers resolve the public entry points.
+client/legacy/css/admin.scss,INT-13,"Adjusts storefront or admin styles. Verify host theme tokens, focus and responsive layout."
+client/legacy/css/coming-soon-classic.scss,INT-13,"Adjusts storefront or admin styles. Verify host theme tokens, focus and responsive layout."
+client/legacy/css/order-review.scss,INT-13,"Adjusts storefront or admin styles. Verify host theme tokens, focus and responsive layout."
+client/legacy/css/photoswipe/default-skin/default-skin.css,INT-13,"Adjusts storefront or admin styles. Verify host theme tokens, focus and responsive layout."
+client/legacy/css/woocommerce-blocktheme.scss,INT-13,"Adjusts storefront or admin styles. Verify host theme tokens, focus and responsive layout."
+client/legacy/css/woocommerce.scss,INT-13,"Adjusts storefront or admin styles. Verify host theme tokens, focus and responsive layout."
+client/legacy/js/admin/backbone-modal.js,INT-13,Scopes modal navigation to enabled controls. Verify keyboard navigation and disabled actions.
+client/legacy/js/admin/meta-boxes-order.js,ORD,"Prevents duplicate order form submissions. Verify cancellation, repeated submit and browser back restoration."
+client/legacy/js/admin/meta-boxes.js,CAT-029,Changes variation editor field handling. Verify required attributes and save validation.
+patterns/related-products.php,CAT-027 / INT-13,Updates related-product template identifiers. Verify existing content and product links.
+src/Internal/AgentReadiness/rules.json,INT-21 / INT-13,Updates agent readiness rule data. Verify rule versions and integration ownership before adoption.
+templates/coming-soon/coming-soon-entire-site.php,INT-13,Adds coming-soon page templates. Verify host visibility policy and authenticated access.
+templates/coming-soon/coming-soon-store-only.php,INT-13,Adds coming-soon page templates. Verify host visibility policy and authenticated access.
+templates/emails/block/customer-fulfillment-created.php,MAIL / ORD,Updates fulfillment email content or tracking details. Verify escaped tracking links and partial fulfillment.
+templates/emails/customer-fulfillment-created.php,MAIL / ORD,Updates fulfillment email content or tracking details. Verify escaped tracking links and partial fulfillment.
+templates/emails/customer-stock-notification-verified.php,MAIL-04,"Changes stock notification verification or management links. Verify guest identity, expiry and unsubscribe."
+templates/emails/customer-stock-notification.php,MAIL-04,"Changes stock notification verification or management links. Verify guest identity, expiry and unsubscribe."
+templates/emails/plain/customer-fulfillment-created.php,MAIL / ORD,Updates fulfillment email content or tracking details. Verify escaped tracking links and partial fulfillment.
+templates/emails/plain/customer-stock-notification-verify.php,MAIL-04,"Changes stock notification verification or management links. Verify guest identity, expiry and unsubscribe."
+templates/emails/plain/customer-stock-notification.php,MAIL-04,"Changes stock notification verification or management links. Verify guest identity, expiry and unsubscribe."
+templates/emails/plain/email-fulfillment-details.php,MAIL / ORD,Updates fulfillment email content or tracking details. Verify escaped tracking links and partial fulfillment.
+templates/global/quantity-input.php,CAT-022 / INT-13,Updates quantity or add-to-cart accessible presentation. Verify product-specific actions and validation.
+templates/loop/add-to-cart.php,CAT-022 / INT-13,Updates quantity or add-to-cart accessible presentation. Verify product-specific actions and validation.
+templates/order/attribution-details.php,PRIV / ORD,Displays order attribution context. Verify consent policy and safe output.
+templates/order/customer-review-order-empty.php,REV / ORD,Updates order review identity or rating descriptions. Verify eligible purchases and accessible errors.
+templates/order/customer-review-order.php,REV / ORD,Updates order review identity or rating descriptions. Verify eligible purchases and accessible errors.
+templates/order/star-rating.php,REV / ORD,Updates order review identity or rating descriptions. Verify eligible purchases and accessible errors.
+templates/templates/blockified/archive-product.html,CAT / INT-13,Updates product template names or layout. Verify existing host content and public catalog routes.
+templates/templates/blockified/product-search-results.html,CAT / INT-13,Updates product template names or layout. Verify existing host content and public catalog routes.
+templates/templates/blockified/single-product.html,CAT / INT-13,Updates product template names or layout. Verify existing host content and public catalog routes.
+templates/templates/blockified/taxonomy-product_attribute.html,CAT / INT-13,Updates product template names or layout. Verify existing host content and public catalog routes.
+woocommerce.php,INT-13,Updates the WooCommerce bootstrap file. Verify the version and host entry point independently.
+client/blocks/assets/js/base/stores/woocommerce/index.ts,CAT-022 / INT-13,Updates cart store exports or module paths. Verify public imports and cart mutation consumers.
+client/blocks/assets/js/base/stores/woocommerce/legacy-events.ts,CAT-022 / INT-13,Updates cart store exports or module paths. Verify public imports and cart mutation consumers.
+client/blocks/assets/js/base/stores/woocommerce/mutation-batcher.ts,CAT-022 / INT-13,Updates cart store exports or module paths. Verify public imports and cart mutation consumers.
+client/blocks/assets/js/base/stores/woocommerce/types.ts,CAT-022 / INT-13,Updates cart store exports or module paths. Verify public imports and cart mutation consumers.
