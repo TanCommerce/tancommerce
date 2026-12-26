@@ -17,6 +17,7 @@ import {
   STORE_WEEK_START_SETTING_KEY,
 } from "../src/store-calendar-schema.ts";
 import { context, writeVariant } from "./checkout-fixture.ts";
+import { reconcileOrders } from "../../../scripts/woocommerce-parity/reconcile-orders.mjs";
 
 const refundLedgerTestSchema = z.object({
   entries: z.array(z.object({ refundedAt: z.number().optional() })),
@@ -5576,4 +5577,50 @@ it("rejects unauthorized coupon reports and malformed host discovery", async () 
   await expect(operation.run({ startDate: today, endDate: today }, denied)).rejects.toThrow(
     "staff order access",
   );
+});
+
+it("reconciles a bounded migration plan with an authorized staff order read", async () => {
+  await order("migration-order");
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  }).find(({ name }) => name === "tancommerceGetAdminOrder");
+  if (!operation || operation.name !== "tancommerceGetAdminOrder") {
+    throw new Error("Order operation was not registered.");
+  }
+  const target = await operation.run({ orderId: "migration-order" }, staffContext());
+  const plan = {
+    referenceVersion: "11.4.1",
+    diagnostics: [{ sourceOrderId: 1, errors: [] }],
+    orders: [
+      {
+        sourceOrderId: 1,
+        sourceStatus: "processing",
+        currency: "USD",
+        total: 4600,
+        items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
+      },
+    ],
+  };
+  const mapping = [
+    {
+      sourceOrderId: 1,
+      sourceStatus: "processing",
+      targetOrderId: "migration-order",
+      expectedStatus: "processing",
+    },
+  ];
+  expect(reconcileOrders(plan, mapping, [target])).toMatchObject({
+    matches: true,
+    matched: 1,
+    canCutOver: false,
+  });
+  const denied = orderAdministrationOps({
+    authorize: async () => false,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  }).find(({ name }) => name === "tancommerceGetAdminOrder");
+  if (!denied || denied.name !== "tancommerceGetAdminOrder") {
+    throw new Error("Order operation was not registered.");
+  }
+  await expect(denied.run({ orderId: "migration-order" }, staffContext())).rejects.toThrow();
 });
