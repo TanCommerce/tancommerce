@@ -142,6 +142,8 @@ export function providerCheckoutOps(
       }),
       async run(input, ctx) {
         const shopper = await owner(ctx);
+        const { assertCheckoutPaymentSelection } = await import("./payment-selection-settings.ts");
+        await assertCheckoutPaymentSelection(Boolean(input.providerId));
         const providerId = input.providerId ?? (routes.length === 1 ? routes[0]?.providerId : null);
         const route = routes.find((candidate) => candidate.providerId === providerId);
         if (!route) {
