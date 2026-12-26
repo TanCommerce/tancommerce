@@ -115,6 +115,7 @@ function OfflinePayments() {
   const [orderId, setOrderId] = useState("");
   const [order, setOrder] = useState<z.infer<typeof offlineOrderSchema>>();
   const [observedAmount, setObservedAmount] = useState("");
+  const [confirmCancellation, setConfirmCancellation] = useState(false);
 
   useEffect(() => {
     if (!canManage) {
@@ -218,6 +219,7 @@ function OfflinePayments() {
     setBusy(true);
     setOrder(undefined);
     setObservedAmount("");
+    setConfirmCancellation(false);
     setMessage("Loading the known order.");
     try {
       const result = await callOperation(
@@ -229,6 +231,39 @@ function OfflinePayments() {
       setMessage("Offline order loaded.");
     } catch {
       setMessage("The order could not be read. Verify the ID and your CMS staff access.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelOrder(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!order || !canRecord || !confirmCancellation) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await callOperation(
+        "tancommerceCancelUnpaidOfflineOrder",
+        {
+          orderId: order.orderId,
+          confirmNoFundsReceived: true,
+        },
+        z.object({ status: z.literal("cancelled") }),
+        "POST",
+      );
+      const updated = await callOperation(
+        "tancommerceGetOfflinePaymentOrderForStaff",
+        {
+          orderId: order.orderId,
+        },
+        offlineOrderSchema,
+      );
+      setOrder(updated);
+      setConfirmCancellation(false);
+      setMessage("Order cancelled and allocated stock restored.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The order could not be cancelled.");
     } finally {
       setBusy(false);
     }
@@ -515,35 +550,57 @@ function OfflinePayments() {
                   {order.receipt.actorId ? ` by ${order.receipt.actorId}` : ""}.
                 </p>
               )}
-              {canRecord && order.paymentStatus === "unpaid" && (
-                <form onSubmit={(event) => void recordReceipt(event)}>
-                  <label htmlFor="offline-observed-amount">
-                    Full amount observed in minor units
-                  </label>
-                  <input
-                    id="offline-observed-amount"
-                    name="amount"
-                    type="number"
-                    min="1"
-                    step="1"
-                    required
-                    value={observedAmount}
-                    disabled={busy}
-                    onChange={(event) => setObservedAmount(event.currentTarget.value)}
-                  />
-                  <p>
-                    Expected currency is {order.currency}. Enter only the amount actually cleared or
-                    collected.
-                  </p>
-                  <button type="submit" disabled={busy}>
-                    {busy
-                      ? "Recording…"
-                      : order.offlinePayment.method === "cod"
-                        ? "Record cash collection"
-                        : "Record cleared receipt"}
-                  </button>
-                </form>
-              )}
+              {canRecord &&
+                order.paymentStatus === "unpaid" &&
+                ["on-hold", "processing"].includes(order.status) && (
+                  <form onSubmit={(event) => void recordReceipt(event)}>
+                    <label htmlFor="offline-observed-amount">
+                      Full amount observed in minor units
+                    </label>
+                    <input
+                      id="offline-observed-amount"
+                      name="amount"
+                      type="number"
+                      min="1"
+                      step="1"
+                      required
+                      value={observedAmount}
+                      disabled={busy}
+                      onChange={(event) => setObservedAmount(event.currentTarget.value)}
+                    />
+                    <p>
+                      Expected currency is {order.currency}. Enter only the amount actually cleared
+                      or collected.
+                    </p>
+                    <button type="submit" disabled={busy}>
+                      {busy
+                        ? "Recording…"
+                        : order.offlinePayment.method === "cod"
+                          ? "Record cash collection"
+                          : "Record cleared receipt"}
+                    </button>
+                  </form>
+                )}
+              {canRecord &&
+                order.paymentStatus === "unpaid" &&
+                order.status === "on-hold" &&
+                order.offlinePayment.method !== "cod" && (
+                  <form onSubmit={(event) => void cancelOrder(event)}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={confirmCancellation}
+                        required
+                        disabled={busy}
+                        onChange={(event) => setConfirmCancellation(event.currentTarget.checked)}
+                      />
+                      I verified that no funds were received and the order has not been fulfilled.
+                    </label>
+                    <button type="submit" disabled={busy || !confirmCancellation}>
+                      Cancel unpaid order
+                    </button>
+                  </form>
+                )}
               {canManage && !canRecord && order.paymentStatus === "unpaid" && (
                 <p>Recording a payment requires CMS publish permission.</p>
               )}

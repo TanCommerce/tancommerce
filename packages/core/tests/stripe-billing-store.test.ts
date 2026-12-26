@@ -5,13 +5,17 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 import { setMailAdapter } from "../src/mail.ts";
 import { stripeBillingRecordCollection } from "../src/collections/index.ts";
 import {
+  createStorefrontStripeBilling,
   createStripeBillingReconciler,
   startStorefrontStripeSubscription,
 } from "../src/stripe-billing-store.ts";
 import { handleStripeSubscriptionWebhook } from "../src/stripe-subscriptions.ts";
 import "./checkout-fixture.ts";
 
-afterEach(() => setMailAdapter(null));
+afterEach(() => {
+  setMailAdapter(null);
+  vi.unstubAllGlobals();
+});
 
 it("persists trial signup, failed renewal and paid recovery in private CMS records", async () => {
   const requestId = randomUUID();
@@ -22,7 +26,12 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     livemode: false,
     customer: "cus_fixture",
     metadata: { tancommerceSignup: requestId },
-    items: { has_more: false, data: [{ price: { id: "price_fixture" } }] },
+    items: {
+      has_more: false,
+      data: [{ price: { id: "price_fixture" }, current_period_end: 1_800_100_000 }],
+    },
+    trial_end: 1_800_000_000,
+    cancel_at: null as number | null,
     status: "trialing",
     cancel_at_period_end: false,
   };
@@ -41,6 +50,9 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
   let invoiceReads = 0;
   const fetch = vi.fn<typeof globalThis.fetch>(async (request) => {
     const path = new URL(String(request)).pathname;
+    if (path === "/v1/account") {
+      return Response.json({ id: scope.account });
+    }
     if (path.startsWith("/v1/subscriptions/")) {
       return Response.json(subscription);
     }
@@ -122,6 +134,32 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     published: false,
     data: { owner: "shopper", status: "trialing" },
   });
+
+  vi.stubGlobal("fetch", fetch);
+  const billing = createStorefrontStripeBilling({
+    secretKey: "sk_test_fixture",
+    priceId: signup.priceId,
+    webhookSecret: secret,
+  });
+  await expect(billing.details("other", requestId)).resolves.toBeNull();
+  await expect(billing.details(signup.owner, requestId)).resolves.toMatchObject({
+    status: "trialing",
+    trialEnd: subscription.trial_end,
+    periodEnd: 1_800_100_000,
+    cancelAtPeriodEnd: false,
+  });
+
+  subscription.cancel_at_period_end = true;
+  subscription.cancel_at = 1_800_100_000;
+  expect(
+    (await deliver("customer.subscription.updated", "subscription", subscription.id)).status,
+  ).toBe(204);
+  await expect(billing.details(signup.owner, requestId)).resolves.toMatchObject({
+    status: "trialing",
+    cancelAt: subscription.cancel_at,
+    cancelAtPeriodEnd: true,
+  });
+  await expect(billing.status(signup.owner, requestId)).resolves.toBe("trialing");
 
   subscription.status = "past_due";
   expect((await deliver("invoice.payment_failed", "invoice", invoice.id)).status).toBe(204);

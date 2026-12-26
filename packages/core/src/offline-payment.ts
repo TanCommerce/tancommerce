@@ -47,7 +47,7 @@ const bankAccountSchema = z.strictObject({
   bic: z.string().trim().max(100).optional(),
 });
 
-const offlineOrderSnapshotSchema = z
+export const offlineOrderSnapshotSchema = z
   .strictObject({
     method: z.enum(methods),
     title: z.string().trim().min(1).max(100),
@@ -458,6 +458,7 @@ export async function createOfflineOrder(
       fulfillmentStatus: "ready",
       ...(reservation.shopperKind ? { shopperKind: reservation.shopperKind } : null),
       ...(customerEmail ? { customerEmail } : null),
+      ...(reservation.customerNote ? { customerNote: reservation.customerNote } : null),
       published: false,
     };
     const writeContext = systemContext("create order for an eligible offline checkout");
