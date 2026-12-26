@@ -64,7 +64,11 @@ it("enforces billing countries at quote and confirmation after policy changes", 
     .parse(await confirmed.json()).result;
   expect((await save({ mode: "exclude", countries: ["US"] }, "1")).status).toBe(200);
   expect((await confirm(owner, version, requestId)).status).toBe(409);
-  expect((await start(owner, checkout.id)).status).toBe(409);
+  const blockedStart = await start(owner, checkout.id);
+  expect(blockedStart.status).toBe(409);
+  expect(await blockedStart.json()).toMatchObject({
+    error: { details: { reason: "SELLING_COUNTRY_UNAVAILABLE" } },
+  });
   expect((await op("tancommerceGetCheckoutQuote", { token: owner })).status).toBe(409);
   expect((await setCountry("CA")).status).toBe(200);
   expect((await start(owner, checkout.id)).status).toBe(409);
