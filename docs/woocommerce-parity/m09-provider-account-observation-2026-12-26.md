@@ -46,3 +46,32 @@ TypeScript-aware consumer toolchain rather than bare-Node loading.
 These observations do not enable marketplace routing by themselves. Provider
 capabilities remain disabled until the corresponding account, seller ownership,
 payment, refund, and recovery evidence has passed.
+
+## Flutterwave v4 documentation cross-check
+
+On 2026-12-26, the current v4 references were checked against the implementation.
+Flutterwave's [authentication guide](https://developer.flutterwave.com/v4/docs/authentication)
+describes OAuth 2.0 client credentials for sandbox and production and gives the
+token endpoint `https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token`.
+This confirms that the configured v3 `FLUTTERWAVE_SECRET_KEY` cannot exercise the
+v4 adapter's bearer-token path.
+
+The [direct-order endpoint](https://developer.flutterwave.com/v4/api/orchestration/orchestration_direct_order_post)
+uses `POST https://developersandbox-api.flutterwave.com/orchestration/direct-orders`
+with an OAuth bearer token and an idempotency key. The
+[charge retrieval endpoint](https://developer.flutterwave.com/v4/api/charges/charges_get)
+uses `GET /charges/{id}` for independent payment readback. The
+[transfer creation endpoint](https://developer.flutterwave.com/v4/api/transfers/transfers_post)
+requires OAuth and previously created sender and recipient IDs. Its optional
+`X-Scenario-Key` is documented for test scenarios. The
+[refund retrieval endpoint](https://developer.flutterwave.com/v4/api/refunds/refunds_get)
+lists `new`, `pending`, `requires_action`, `succeeded`, `failed`, `cancelled`,
+and `completed` states.
+
+This documentation check supports the implemented endpoint and authentication
+shape only. It does not prove that any available credentials belong to the
+intended merchant account, that the account can fund transfers, that seller
+recipients are owned by the same account, or that live behavior matches the
+sandbox. The local configuration has no v4 OAuth client ID or secret, so no
+v4 request, account-bound redirect, signed notification, refund, payout, or
+recovery result was observed. Flutterwave v4 account acceptance remains open.
