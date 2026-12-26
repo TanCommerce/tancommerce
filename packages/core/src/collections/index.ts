@@ -3632,6 +3632,25 @@ export const customerCollection = defineCollection({
   ],
 });
 
+export const shopperProductListsCollection = defineCollection({
+  name: "shopper_product_lists",
+  label: "Shopper Product Lists",
+  titleField: "ownerKey",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Shopper product lists must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "ownerKey", label: "Owner key", type: "text", required: true },
+    { name: "lists", label: "Lists", type: "json", required: true },
+  ],
+});
+
 export const customerAddressCollection = defineCollection({
   name: "customer_address",
   label: "Customer Addresses",

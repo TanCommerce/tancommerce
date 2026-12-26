@@ -1,0 +1,79 @@
+import { commitDocument } from "@tanstack/cms-core/server";
+import { expect, it } from "vite-plus/test";
+import { context, guest, op, otherShopper, owner } from "./checkout-fixture.ts";
+import { exportSavedProductLists } from "../src/shopper-product-lists.ts";
+import { z } from "zod";
+
+const save = (token: string, input: object) =>
+  op("tancommerceSaveMyProductList", { token, input, method: "POST" });
+const read = (token: string) => op("tancommerceGetMyProductLists", { token });
+
+async function products() {
+  for (const [id, catalogVisibility, published] of [
+    ["public", "visible", true],
+    ["hidden", "hidden", true],
+    ["draft", "visible", false],
+  ] as const) {
+    await commitDocument(
+      "product",
+      id,
+      { title: id, catalogVisibility, published },
+      { ctx: context },
+    );
+  }
+}
+
+it("creates, edits and deletes account lists without exposing another shopper's data", async () => {
+  await products();
+  const response = await save(owner, { name: " Gifts ", productIds: ["public"] });
+  expect(response.status).toBe(200);
+  const list = z
+    .object({
+      result: z.object({ id: z.uuid(), name: z.string(), productIds: z.array(z.string()) }),
+    })
+    .parse(await response.json()).result;
+  expect(list.name).toBe("Gifts");
+  expect(
+    z.object({ result: z.array(z.unknown()) }).parse(await (await read(otherShopper)).json())
+      .result,
+  ).toEqual([]);
+  expect((await save(otherShopper, { ...list, name: "stolen" })).status).toBe(404);
+  expect((await save(owner, { ...list, name: "Updated", productIds: [] })).status).toBe(200);
+  const deletion = await op("tancommerceDeleteMyProductList", {
+    token: owner,
+    input: { id: list.id },
+    method: "POST",
+  });
+  expect(deletion.status).toBe(200);
+  expect(
+    z.object({ result: z.array(z.unknown()) }).parse(await (await read(owner)).json()).result,
+  ).toEqual([]);
+}, 30_000);
+
+it("rejects guests, forged fields, duplicate and hidden products, and exports only the owner data", async () => {
+  await products();
+  expect((await save(guest, { name: "Guest", productIds: ["public"] })).status).toBe(401);
+  expect(
+    (await save(owner, { name: "Bad", productIds: ["public"], owner: otherShopper })).status,
+  ).toBe(400);
+  expect((await save(owner, { name: "Bad", productIds: ["public", "public"] })).status).toBe(400);
+  for (const id of ["hidden", "draft", "missing"]) {
+    expect((await save(owner, { name: "Bad", productIds: [id] })).status).toBe(404);
+  }
+  expect((await save(owner, { name: "Saved", productIds: ["public"] })).status).toBe(200);
+  expect(await exportSavedProductLists("tancommerce", "shopper:first")).toHaveLength(1);
+  expect(await exportSavedProductLists("other-store", "shopper:first")).toEqual([]);
+  await commitDocument(
+    "product",
+    "public",
+    { title: "public", published: false },
+    { ctx: context },
+  );
+  const response = await op("tancommerceGetMyProductLists", { token: owner });
+  expect(z.object({ result: z.array(z.unknown()) }).parse(await response.json()).result).toEqual([
+    expect.objectContaining({ productIds: [] }),
+  ]);
+  expect(await exportSavedProductLists("tancommerce", "shopper:first")).toEqual([
+    expect.objectContaining({ productIds: ["public"] }),
+  ]);
+}, 30_000);
