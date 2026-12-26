@@ -10,11 +10,14 @@ const stripeSubscription = z.string().regex(/^sub_[a-zA-Z0-9]+$/);
 const stripeInvoice = z.string().regex(/^in_[a-zA-Z0-9]+$/);
 const httpsUrl = z.url({ protocol: /^https$/ });
 
+export const stripeTrialDays = z.int().positive().max(730).optional();
+
 /** Call after authorizing the shopper and resolving a recurring Price on the server. */
 export async function startStripeSubscription(
   stripe: Pick<Stripe, "checkout">,
   input: {
     priceId: string;
+    trialDays?: number;
     customerId: string;
     successUrl: string;
     cancelUrl: string;
@@ -24,11 +27,16 @@ export async function startStripeSubscription(
   const price = stripePrice.parse(input.priceId);
   const customer = stripeCustomer.parse(input.customerId);
   const requestId = z.uuid().parse(input.requestId);
+  const trialDays = stripeTrialDays.parse(input.trialDays);
   const session = await stripe.checkout.sessions.create(
     {
       mode: "subscription",
       allowed_payment_method_types: ["card"],
-      subscription_data: { metadata: { tancommerceSignup: requestId } },
+      subscription_data: {
+        metadata: { tancommerceSignup: requestId },
+        ...(trialDays === undefined ? null : { trial_period_days: trialDays }),
+      },
+      ...(trialDays === undefined ? null : { payment_method_collection: "always" }),
       customer,
       line_items: [{ price, quantity: 1 }],
       success_url: httpsUrl.parse(input.successUrl),
