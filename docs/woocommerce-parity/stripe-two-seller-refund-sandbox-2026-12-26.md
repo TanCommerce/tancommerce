@@ -24,6 +24,24 @@ No live payment credentials were used.
 - The acceptance runner verified removal of the temporary seller-binding
   metadata from both test recipients.
 
+## Repeat run — 2026-12-26
+
+The acceptance runner was repeated from TanCommerce workspace revision
+`1293ef92dd56807bbd7a4c0ad7f3ab9eb0da6490`. Its payment implementation matched
+the fetched `origin/main` revision `c3d48386eb147bb8dd057a3868ba73bd054d28de`.
+The runner reused two active US/USD test recipients and verified both seller
+bindings before starting checkout.
+
+- The browser submitted a USD 100.00 sandbox checkout, and the matching signed
+  webhook returned HTTP 204.
+- Stripe readback confirmed a paid USD 100.00 payment and two USD 45.00 seller
+  transfers.
+- The full USD 100.00 refund was read back as succeeded.
+- The durable refund status still reported `manual_review_required` for both
+  seller recoveries.
+- The runner cleared the temporary seller-binding metadata from both test
+  recipients before exiting successfully.
+
 ## Limitations
 
 This proves the local test-mode marketplace flow on the stated source revision.
