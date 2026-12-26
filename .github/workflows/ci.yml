@@ -47,6 +47,14 @@ jobs:
       - name: Verify docs site
         run: sh scripts/verify.sh docs
   workspace-verify:
+    name: ${{ matrix.check.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        check:
+          - { name: workspace-verify, command: workspace }
+          - { name: starter-tests, command: starter-tests }
+          - { name: starter-smoke, command: smoke }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,6 +82,9 @@ jobs:
         env:
           TANCOMMERCE_SKIP_CMS_PREPARE: ${{ steps.cms-packages-cache.outputs.cache-hit == 'true' }}
         run: sh scripts/verify.sh prepare
+      - name: Install docs dependencies for workspace hygiene
+        if: matrix.check.command == 'workspace'
+        run: pnpm --dir docs-site --ignore-workspace install --frozen-lockfile
       - name: Save prepared CMS packages
         if: success() && steps.cms-packages-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -92,13 +103,15 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.vite/task-cache
-          key: vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ matrix.check.name }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-
-      - name: Verify workspace and generated starter
+            vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ matrix.check.name }}-
+      - name: Run ${{ matrix.check.name }}
         env:
           TANCOMMERCE_SKIP_CORE_TESTS: "1"
-        run: sh scripts/verify.sh verify
+          TANCOMMERCE_SKIP_STARTER_TESTS: "1"
+          VERIFY_COMMAND: ${{ matrix.check.command }}
+        run: sh scripts/verify.sh "$VERIFY_COMMAND"
       - name: Save Vite Task cache
         if: success()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

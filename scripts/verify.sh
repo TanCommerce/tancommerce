@@ -6,7 +6,6 @@ prepare() {
     vp run cms:prepare
   fi
   vp install --frozen-lockfile
-  pnpm --dir docs-site --ignore-workspace install --frozen-lockfile
 }
 
 docs() {
@@ -21,6 +20,9 @@ verify() {
   node scripts/check-publint.mjs
   node scripts/scan-dangling-dts.mjs
   node scripts/check-packed-consumer.mjs
+}
+
+smoke() {
   core_version=$(node -p 'require("./packages/create/template/package.json").dependencies.tancommerce')
   if pnpm view "tancommerce@${core_version}" version >/dev/null 2>&1; then
     vp run --filter @tancommerce/create smoke
@@ -39,14 +41,27 @@ case "${1:-all}" in
     ;;
   verify)
     verify
+    smoke
+    ;;
+  workspace)
+    verify
+    ;;
+  starter-tests)
+    vp run --cache --filter tancommerce build
+    vp run --filter @tancommerce/starter test
+    ;;
+  smoke)
+    vp run --cache --filter tancommerce build
+    smoke
     ;;
   all)
     prepare
     docs
     verify
+    smoke
     ;;
   *)
-    printf 'Usage: %s [prepare|docs|verify]\n' "$0" >&2
+    printf 'Usage: %s [prepare|docs|verify|workspace|starter-tests|smoke|all]\n' "$0" >&2
     exit 2
     ;;
 esac
