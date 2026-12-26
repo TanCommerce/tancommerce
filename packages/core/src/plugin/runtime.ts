@@ -16,6 +16,7 @@ import { stockHoldSettingsOps } from "../stock-hold.ts";
 import { taxSettingsOps } from "../tax-settings-ops.ts";
 import { storeCatalogPageSizeOps } from "../catalog-page-size-ops.ts";
 import { paymentSelectionSettingsOps } from "../payment-selection-settings.ts";
+import { sellingCountriesOps } from "../store-selling-countries-ops.ts";
 import { storeProfileOps } from "../store-profile-ops.ts";
 import { storeCalendarOps } from "../store-calendar-ops.ts";
 import { productReviewRequestEventHandlers } from "../review-request.ts";
@@ -105,6 +106,7 @@ export function createTancommerceRuntime(
       ...storeProfileOps(),
       ...(cart
         ? [
+            ...sellingCountriesOps(),
             ...storeCalendarOps(),
             ...stockAlertSettingsOps(),
             ...stockHoldSettingsOps(),

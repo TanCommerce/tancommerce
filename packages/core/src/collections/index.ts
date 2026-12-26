@@ -2127,6 +2127,12 @@ export const checkoutAttemptCollection = defineCollection({
       access: { read: [], write: [] },
     },
     {
+      name: "billingCountry",
+      label: "Private Confirmed Billing Country",
+      type: "text",
+      access: { read: [], write: [] },
+    },
+    {
       name: "placedAt",
       label: "Order Placement Time",
       type: "text",
@@ -2136,6 +2142,12 @@ export const checkoutAttemptCollection = defineCollection({
       name: "customerEmail",
       label: "Private Checkout Email",
       type: "email",
+      access: { read: [], write: [] },
+    },
+    {
+      name: "customerNote",
+      label: "Checkout Note",
+      type: "textarea",
       access: { read: [], write: [] },
     },
     { name: "expiresAt", label: "Reservation Expiry", type: "number", required: true },
@@ -2653,6 +2665,12 @@ export const orderCollection = defineCollection({
       name: "customerEmail",
       label: "Customer Email",
       type: "email",
+    },
+    {
+      name: "customerNote",
+      label: "Checkout Note",
+      type: "textarea",
+      access: { read: [], write: [] },
     },
     {
       name: "checkoutAttemptId",

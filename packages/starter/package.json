@@ -27,6 +27,7 @@
     "fulfillment:verify-host": "node scripts/verify-fulfillment-host.mjs",
     "wildcard:verify-host": "node scripts/verify-wildcard-host.mjs",
     "cart:send-reminders": "vpx scripts/send-cart-reminders.ts",
+    "selling-countries:verify-host": "node scripts/verify-selling-countries-host.mjs",
     "seed:demo": "vpx scripts/seed-demo.ts",
     "store-profile:verify-host": "node scripts/verify-store-profile-host.mjs",
     "test": "vp test --maxWorkers=2",
