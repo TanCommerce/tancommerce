@@ -181,7 +181,8 @@ export type OfflinePaymentStaffAction =
   | "read_order"
   | "record_receipt"
   | "record_collection"
-  | "request_refund";
+  | "request_refund"
+  | "cancel_order";
 
 export type OfflinePaymentStaffAuthorizationInput = {
   action: OfflinePaymentStaffAction;
