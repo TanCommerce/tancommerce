@@ -21,7 +21,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
+      - uses: voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2
         if: github.event_name == 'pull_request'
         with:
           node-version: 22
@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
+      - uses: voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2
         with:
           working-directory: docs-site
           node-version: 22
@@ -47,12 +47,20 @@ jobs:
       - name: Verify docs site
         run: sh scripts/verify.sh docs
   workspace-verify:
+    name: ${{ matrix.check.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        check:
+          - { name: workspace-verify, command: workspace }
+          - { name: starter-tests, command: starter-tests }
+          - { name: starter-smoke, command: smoke }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
+      - uses: voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2
         with:
           node-version: 22
           cache: true
@@ -74,6 +82,9 @@ jobs:
         env:
           TANCOMMERCE_SKIP_CMS_PREPARE: ${{ steps.cms-packages-cache.outputs.cache-hit == 'true' }}
         run: sh scripts/verify.sh prepare
+      - name: Install docs dependencies for workspace hygiene
+        if: matrix.check.command == 'workspace'
+        run: pnpm --dir docs-site --ignore-workspace install --frozen-lockfile
       - name: Save prepared CMS packages
         if: success() && steps.cms-packages-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -92,13 +103,15 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.vite/task-cache
-          key: vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ matrix.check.name }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-
-      - name: Verify workspace and generated starter
+            vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ matrix.check.name }}-
+      - name: Run ${{ matrix.check.name }}
         env:
           TANCOMMERCE_SKIP_CORE_TESTS: "1"
-        run: sh scripts/verify.sh verify
+          TANCOMMERCE_SKIP_STARTER_TESTS: "1"
+          VERIFY_COMMAND: ${{ matrix.check.command }}
+        run: sh scripts/verify.sh "$VERIFY_COMMAND"
       - name: Save Vite Task cache
         if: success()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -110,12 +123,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1", "2"]
+        shard: ["1", "2", "3"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
+      - uses: voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2
         with:
           node-version: 22
           cache: true
@@ -145,9 +158,9 @@ jobs:
           restore-keys: |
             vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-
       - run: vp run --cache --filter tancommerce build
-      - name: Run core test shard ${{ matrix.shard }} of 2
+      - name: Run core test shard ${{ matrix.shard }} of 3
         working-directory: packages/core
-        run: vp test --maxWorkers=2 --shard=${{ matrix.shard }}/2
+        run: vp test --maxWorkers=2 --shard=${{ matrix.shard }}/3
       - name: Save Vite Task cache
         if: success() && matrix.shard == '1'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -175,7 +188,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
+      - uses: voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2
         with:
           node-version: 22
           cache: true
