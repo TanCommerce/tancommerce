@@ -10,6 +10,7 @@ const input = {
   scope: { marketplace: "shop", account: "acct_platform", environment: "test" } as const,
   secretKey: "sk_test_fixture",
   sellerSubject: "seller-subject-123",
+  contactEmail: "seller@example.test",
   challengeToken: "b".repeat(64),
   accountRequestId: "11111111-1111-4111-8111-111111111111",
   requestExpiresAt: now + 600_000,
@@ -108,6 +109,7 @@ it("creates one recipient-only account with a seller binding and transfer capabi
       recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } },
     },
     dashboard: "none",
+    contact_email: input.contactEmail,
     defaults: {
       currency: "usd",
       responsibilities: { fees_collector: "stripe", losses_collector: "stripe" },
@@ -123,6 +125,7 @@ it("rejects unsafe scopes, request deadlines and responsibility combinations bef
   for (const value of [
     { ...input, scope: { ...input.scope, account: "acct_wrong" } },
     { ...input, secretKey: "sk_live_fixture" },
+    { ...input, contactEmail: "invalid" },
     { ...input, challengeToken: "not-a-challenge" },
     { ...input, requestExpiresAt: Date.now() - 1 },
     { ...input, requestExpiresAt: Date.now() + 960_000 },
