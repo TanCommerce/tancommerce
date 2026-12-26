@@ -750,7 +750,9 @@ export async function applyCouponToCart(
       throw genericCouponError();
     }
     const selections = await Promise.all(
-      items.map(({ variantId, quantity }) => loadCatalogSelection(variantId, quantity)),
+      items.map(({ variantId, quantity, attributeTermIds }) =>
+        loadCatalogSelection(variantId, quantity, { attributeTermIds }),
+      ),
     );
     let couponLineSubtotals = new Map(
       selections.map(({ item }) => [item.variantId, item.unitAmount * item.quantity]),
