@@ -142,6 +142,29 @@ function validateSaleDate(
   }
 }
 
+type ExternalSaleFields = {
+  productType?: unknown;
+  externalPriceEnabled?: unknown;
+  externalPriceCents?: unknown;
+  externalSalePriceEnabled?: unknown;
+  externalSalePriceCents?: unknown;
+  externalSaleStartsOn?: unknown;
+  externalSaleEndsOn?: unknown;
+};
+
+function externalSaleDocument(doc: ExternalSaleFields): SalePriceDocument {
+  return {
+    priceCents: doc.externalPriceCents,
+    salePriceEnabled:
+      doc.productType === "external" &&
+      doc.externalPriceEnabled === true &&
+      doc.externalSalePriceEnabled === true,
+    salePriceCents: doc.externalSalePriceCents,
+    saleStartsOn: doc.externalSaleStartsOn,
+    saleEndsOn: doc.externalSaleEndsOn,
+  };
+}
+
 function validateOptionalWeight(value: unknown) {
   if (value === undefined || value === null || value === "") {
     return;
@@ -442,7 +465,20 @@ export const productCollection = defineCollection({
           doc.published === true &&
           doc.externalPriceEnabled === true
         ) {
-          return validateQuantity(value);
+          const error = validateQuantity(value);
+          if (error) {
+            return error;
+          }
+          const sale = externalSaleDocument({ ...doc, externalPriceCents: value });
+          const amount = salePriceAmount(sale.salePriceCents);
+          if (
+            sale.salePriceEnabled &&
+            amount !== null &&
+            typeof value === "number" &&
+            amount >= value
+          ) {
+            return "Sale price must be lower than the regular price.";
+          }
         }
       },
     },
@@ -462,6 +498,47 @@ export const productCollection = defineCollection({
         ) {
           return "Select a supported currency for the display price.";
         }
+      },
+    },
+    {
+      name: "externalSalePriceEnabled",
+      label: "Enable external sale price",
+      type: "boolean",
+      defaultValue: false,
+      showWhen: { field: "externalPriceEnabled", equals: true },
+      access: { read: STAFF_ROLES },
+    },
+    {
+      name: "externalSalePriceCents",
+      label: "External sale price (minor units)",
+      type: "text",
+      defaultValue: "",
+      showWhen: { field: "externalSalePriceEnabled", equals: true },
+      access: { read: STAFF_ROLES },
+      validate(value, { doc }) {
+        return validateSalePrice(value, {
+          doc: { ...externalSaleDocument(doc), salePriceCents: value },
+        });
+      },
+    },
+    {
+      name: "externalSaleStartsOn",
+      label: "External sale starts on",
+      type: "date",
+      showWhen: { field: "externalSalePriceEnabled", equals: true },
+      access: { read: STAFF_ROLES },
+      validate(value, { doc }) {
+        return validateSaleDate("saleStartsOn", value, { doc: externalSaleDocument(doc) });
+      },
+    },
+    {
+      name: "externalSaleEndsOn",
+      label: "External sale ends on",
+      type: "date",
+      showWhen: { field: "externalSalePriceEnabled", equals: true },
+      access: { read: STAFF_ROLES },
+      validate(value, { doc }) {
+        return validateSaleDate("saleEndsOn", value, { doc: externalSaleDocument(doc) });
       },
     },
     {
