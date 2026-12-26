@@ -171,6 +171,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         shopperAddresses: options.shopperAddresses,
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
         authorizeGlobalMarketplaceRecovery: options.authorizeGlobalMarketplaceRecovery,
+        abandonedCart: options.abandonedCart,
         guestOrderRecovery: options.guestOrderRecovery,
         orderWithdrawal: options.orderWithdrawal,
         reviewRequests: options.reviewRequests,
@@ -715,3 +716,6 @@ export type {
   WebhookEvent,
   WebhookVerifyInput,
 } from "./payment-provider/types.ts";
+
+export { sendAbandonedCartReminders } from "./abandoned-cart.ts";
+export type { AbandonedCartOptions } from "./abandoned-cart.ts";

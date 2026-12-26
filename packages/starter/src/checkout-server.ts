@@ -7,7 +7,7 @@ import type { TanCommerceOptions } from "tancommerce";
 import { setMailAdapter } from "tancommerce";
 import type { MailAdapter } from "tancommerce";
 import { commerce, definition, theme } from "./cms.definition.ts";
-import { recoveryOptions, siteOrigin } from "./checkout-host.ts";
+import { abandonedCartOptions, recoveryOptions, siteOrigin } from "./checkout-host.ts";
 import { configureShopperIdentity, getShopperKind, getShopperOwner } from "./shopper-session.ts";
 import { staffCheckoutDefinition } from "./staff-checkout.definition.ts";
 import { configureProviderWebhooks } from "./provider-webhooks.server.ts";
@@ -141,6 +141,7 @@ export function createStorefrontCms(options: {
                 : null),
             }
           : undefined,
+        abandonedCart: abandonedCartOptions(),
         guestOrderRecovery: recoveryOptions(),
         reviewRequests: origin
           ? {

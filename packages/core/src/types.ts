@@ -1,3 +1,4 @@
+import type { AbandonedCartOptions } from "./abandoned-cart.ts";
 /** Shared commerce entity types (scaffold surface; expand per phase). */
 
 import type { TaxPriceBasis } from "./tax.ts";
@@ -797,6 +798,7 @@ export type OrderRefundConfig = {
 };
 
 export type TanCommerceOptions = {
+  abandonedCart?: AbandonedCartOptions;
   validationExtensions?: Array<CommerceValidationExtension>;
   marketplace?: MarketplaceCheckoutConfig;
   marketplaceAudit?: MarketplaceAuditConfig;

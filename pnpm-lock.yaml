@@ -214,7 +214,7 @@ catalogs:
       specifier: 1.171.0
       version: 1.171.0
     '@tanstack/react-start':
-      specifier: ^1.170.1
+      specifier: 1.170.1
       version: 1.170.1
     '@tanstack/react-table':
       specifier: ^9.3.1

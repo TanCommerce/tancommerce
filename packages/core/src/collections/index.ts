@@ -3596,10 +3596,22 @@ export const abandonedCartReminderCollection = defineCollection({
   name: "abandoned_cart_reminder",
   label: "Abandoned Cart Reminders",
   titleField: "cartId",
-  access: { ...staffOnlyAccess },
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Cart reminders must remain unpublished.");
+      }
+    },
+  },
   fields: [
     { name: "cartId", label: "Cart ID", type: "text", required: true },
-    { name: "sentAt", label: "Sent At", type: "datetime" },
+    { name: "storeId", label: "Store ID", type: "text", required: true },
+    { name: "dueAt", label: "Due At", type: "number" },
+    { name: "phase", label: "Phase", type: "text" },
+    { name: "tokenDigest", label: "Token Digest", type: "text" },
+    { name: "recovery", label: "Recovery Consent", type: "json" },
   ],
 });
 
