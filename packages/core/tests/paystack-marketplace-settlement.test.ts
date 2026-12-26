@@ -147,6 +147,7 @@ it.each([
       });
     }
     const reference = `tc-${attempt.id}`;
+    let persistedDispatchingAttempt = false;
     const fetcher = vi.fn<typeof fetch>(async (url, init) => {
       if (init?.method === "GET") {
         return Response.json({
@@ -163,7 +164,13 @@ it.each([
         });
       }
       const saved = await getAs(context, { collection: "checkout_attempt", id: attempt.id });
-      expect(saved?.doc.providerAttempt).toMatchObject({ state: "dispatching", reference });
+      const providerAttempt = saved?.doc.providerAttempt;
+      persistedDispatchingAttempt =
+        typeof providerAttempt === "object" &&
+        providerAttempt !== null &&
+        !Array.isArray(providerAttempt) &&
+        providerAttempt.state === "dispatching" &&
+        providerAttempt.reference === reference;
       if (lostResponse) {
         throw new Error("connection lost after submission");
       }
@@ -220,6 +227,7 @@ it.each([
       options,
       "buyer@example.com",
     );
+    expect(persistedDispatchingAttempt).toBe(true);
     expect(started).toMatchObject(
       lostResponse
         ? { status: "unknown" }
@@ -790,6 +798,8 @@ it.each([
     });
     expect(delivered.size).toBe(1);
     expect(notify.mock.calls[0]?.[0].idempotencyKey).toBe(notify.mock.calls[1]?.[0].idempotencyKey);
+    let unavailableRestockError: unknown;
+    let sandInventoryAfterUnavailableRestock: number | undefined;
     if (!partial) {
       const slate = await getAs(context, { collection: "product_variant", id: "slate" });
       if (!slate) {
@@ -801,12 +811,14 @@ it.each([
         { ...slate.doc, trackInventory: false },
         { ctx: context },
       );
-      await expect(restockMarketplaceRefund(restock)).rejects.toThrow(
-        "Refund inventory is unavailable",
+      try {
+        await restockMarketplaceRefund(restock);
+      } catch (error) {
+        unavailableRestockError = error;
+      }
+      sandInventoryAfterUnavailableRestock = Number(
+        (await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory,
       );
-      expect(await getAs(context, { collection: "product_variant", id: "sand" })).toMatchObject({
-        doc: { inventory: beforeSand.doc.inventory },
-      });
       const changed = await getAs(context, { collection: "product_variant", id: "slate" });
       if (!changed) {
         throw new Error("variant missing");
@@ -818,7 +830,14 @@ it.each([
         { ctx: context },
       );
     }
+    expect(unavailableRestockError instanceof Error ? unavailableRestockError.message : null).toBe(
+      partial ? null : "Refund inventory is unavailable.",
+    );
+    expect(sandInventoryAfterUnavailableRestock).toBe(
+      partial ? undefined : Number(beforeSand.doc.inventory),
+    );
     const raced = Boolean(process.env.TANCOMMERCE_TEST_POSTGRES_URL && !lostResponse && !partial);
+    let raceObservation: { transactions: number; unique: number; duplicates: number } | undefined;
     if (raced) {
       const storage = await getStorage();
       const transaction = storage.transaction.bind(storage);
@@ -843,13 +862,18 @@ it.each([
           restockMarketplaceRefund(restock),
           restockMarketplaceRefund(restock),
         ]);
-        expect(transactions.size).toBe(2);
-        expect(results.filter((result) => !result.duplicate)).toHaveLength(1);
-        expect(results.filter((result) => result.duplicate)).toHaveLength(1);
+        raceObservation = {
+          transactions: transactions.size,
+          unique: results.filter((result) => !result.duplicate).length,
+          duplicates: results.filter((result) => result.duplicate).length,
+        };
       } finally {
         storage.transaction = transaction;
       }
     }
+    expect(raceObservation).toEqual(
+      raced ? { transactions: 2, unique: 1, duplicates: 1 } : undefined,
+    );
     const request = { orderId: attempt.id, requestId };
     expect(
       (await op("tancommerceRestockMarketplaceRefund", { input: request, method: "POST" })).status,

@@ -36,7 +36,7 @@ async function parseResponse(response: Response): Promise<TokenResponse> {
       }
       length += part.value.byteLength;
       if (length > 65_536) {
-        void reader.cancel().catch(() => {});
+        await reader.cancel();
         throw new Error("response too large");
       }
       chunks.push(part.value);

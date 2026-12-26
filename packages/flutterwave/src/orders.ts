@@ -211,7 +211,7 @@ async function parseOrderResponse(response: Response): Promise<OrderResponse | n
       }
       length += part.value.byteLength;
       if (length > 1_048_576) {
-        void reader.cancel().catch(() => {});
+        await reader.cancel();
         return null;
       }
       chunks.push(part.value);

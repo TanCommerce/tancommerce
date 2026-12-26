@@ -53,7 +53,7 @@ export async function readPaystackResponse(response: Response): Promise<Paystack
       }
       length += part.value.byteLength;
       if (length > 1_048_576) {
-        void reader.cancel().catch(() => {});
+        await reader.cancel();
         throw new Error("Paystack response too large");
       }
       chunks.push(part.value);

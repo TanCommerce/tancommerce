@@ -73,14 +73,12 @@ it("keeps demo hosting tools out of generated starter dependencies", () => {
       expect(shopperOrders).toContain("on backorder");
       expect(staffOrders).toContain("backorderedQuantity");
       expect(staffOrders).toContain("on backorder");
-      if (template === "template-checkout") {
-        const guestRecovery = readFileSync(
-          join(root, template, "src/routes/checkout.recovery.order.tsx"),
-          "utf8",
-        );
-        expect(guestRecovery).toContain("backorderedQuantity");
-        expect(guestRecovery).toContain("on backorder");
-      }
+      const guestRecovery =
+        template === "template-checkout"
+          ? readFileSync(join(root, template, "src/routes/checkout.recovery.order.tsx"), "utf8")
+          : "";
+      expect(guestRecovery.includes("backorderedQuantity")).toBe(template === "template-checkout");
+      expect(guestRecovery.includes("on backorder")).toBe(template === "template-checkout");
       const manifest: { devDependencies: Record<string, string> } = JSON.parse(
         readFileSync(join(root, template, "package.json"), "utf8"),
       );
