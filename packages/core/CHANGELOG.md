@@ -1,5 +1,28 @@
 # tancommerce
 
+## 0.6.0
+
+### Minor Changes
+
+- 4cc467b: Add a catalog date and newest-first product sorting, with stable ordering for equal or missing dates.
+- 58eb8bf: Allow hosts to offer optional free trials when signed-in shoppers subscribe through Stripe Checkout.
+- 6f78880: Add host integration APIs for Stripe hosted subscription Checkout, billing webhook reconciliation, and payment failure email through the configured mail adapter.
+- fa7804e: Add opt-in abandoned cart reminders with expiring single-use restore links, opt-out, and checkout repricing.
+  The checkout generator also provides an empty start command and pins TanStack Start to the version tested with its Router.
+- 59440f3: Send Stripe subscription signup and paid renewal confirmations, and report gross monthly recurring revenue for the configured storefront.
+- bdfdf31: Rank catalog searches by title relevance and support multiple terms, quoted phrases and exclusions.
+- 23e963b: Add a Stripe-hosted customer portal for updating payment methods, viewing invoices, and cancelling subscriptions.
+- 411cf50: Preserve validated product slugs in CSV imports and exports for migration and reconciliation.
+- 8d2d3e9: Add opt-in Relay and Fez checkout rates, mixed-package offers, paid-order shipment booking and tracking, standalone weight rates, and pickup details with optional cross-zone availability.
+- e479a61: Add catalog popularity ordering based on recorded order quantities and expose it in the starter when supported.
+
+### Patch Changes
+
+- 3176586: Send customer email when an eligible single-store refund is recorded. Use the host mail adapter and CMS dispatch to deliver plain-text and HTML notices with a stable per-refund delivery key.
+  Order confirmation and completion emails also include an HTML alternative.
+- fde4d1d: Persist Stripe checkout attempts within the active CMS storage transaction so marketplace checkout does not start a nested transaction.
+- 2698f10: Use the latest verified hosted invoice URL for Stripe dunning emails when Stripe rotates the link between reads.
+
 ## 0.5.0
 
 ### Minor Changes
