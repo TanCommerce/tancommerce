@@ -58,6 +58,24 @@ def main():
 
     base = read(args.base_tree, "11.3.2")
     target = read(args.target_tree, "11.4.1")
+    review_dir = Path(__file__).resolve().parents[2] / "docs/woocommerce-parity"
+    reviews = {}
+    for review_path in sorted(review_dir.glob("woo-11-4-1-*-client-diff-review.csv")):
+        with review_path.open(newline="") as file:
+            for row in csv.DictReader(file):
+                if not all(row.get(key, "").strip() for key in ("path", "candidate", "rationale")):
+                    raise ValueError(f"Invalid runtime review: {row}")
+                if row["path"] in reviews:
+                    raise ValueError(f"Duplicate runtime review: {row['path']}")
+                reviews[row["path"]] = row
+    changed_runtime = {
+        path for path in base.keys() | target.keys()
+        if base.get(path) != target.get(path)
+        and not (path.startswith(("src/", "includes/")) and path.endswith(".php"))
+        and classify(path)[0] == "runtime"
+    }
+    if reviews.keys() - changed_runtime:
+        raise ValueError("Runtime reviews include unchanged or non-runtime paths")
     counts = Counter()
     writer = csv.writer(sys.stdout, lineterminator="\n")
     if not args.summary:
@@ -68,7 +86,11 @@ def main():
             continue
         kind, candidate = classify(path)
         counts[kind] += 1
-        status = "semantic-review-required" if kind == "runtime" else "context-review-only"
+        review = reviews.get(path)
+        if review:
+            candidate = review["candidate"]
+        status = ("diff-reviewed-caller-review-required" if review else
+                  "semantic-review-required" if kind == "runtime" else "context-review-only")
         if not args.summary:
             writer.writerow((path, "added" if not before else "removed" if not after else "modified",
                              before, after, kind, candidate, status))

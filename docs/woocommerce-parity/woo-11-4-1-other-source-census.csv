@@ -157,15 +157,15 @@ client/blocks/assets/js/base/components/button/index.tsx,modified,5f1d01029a71fb
 client/blocks/assets/js/base/components/button/style.scss,modified,a7edc128fcc39705a613d39b800cd5cb19fdb357,2920e0f753a7ddb50776fdc65b522a4f24b2a311,runtime,Unclassified,semantic-review-required
 client/blocks/assets/js/base/components/button/with-global-styles.tsx,added,,14b61d055e1326261a802dd4532d0604de9796c7,runtime,Unclassified,semantic-review-required
 client/blocks/assets/js/base/components/cart-checkout/address-autocomplete/style.scss,modified,84575621e9ccd2b6b4aeed3c174cccdc434d82c8,7be55df8296d70b9c962a90e04ce3848f02c0395,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/base/components/cart-checkout/form/compile-schema.ts,added,,cf3f8f0336135dc1ff80cf815c21d89e849c8be2,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/base/components/cart-checkout/form/compile-schema.ts,added,,cf3f8f0336135dc1ff80cf815c21d89e849c8be2,runtime,CAT-024,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/components/cart-checkout/form/test/compile-schema.test.ts,added,,96cb1f824a64180822816b44b3a42c66743a5c28,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/base/components/cart-checkout/form/use-form-fields.ts,modified,4a0cbbf930103ea4ac0955660dcb9d9ff70d3ee6,5bd4f84d9db8c55c6847cae57152799b8b7e052c,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/base/components/cart-checkout/form/use-form-validation.ts,modified,1b6902f2c588f66f56450751b4f3b417e8844b78,af140d61119a01782a6152da00b83f78bf604bb7,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/base/components/cart-checkout/order-summary/order-summary-item.tsx,modified,9b2d22f9033814b1dc1c48309f32c360219d78d9,3addaa5c515dcbb7f67dc32a38efbca28a13376b,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/base/components/cart-checkout/form/use-form-fields.ts,modified,4a0cbbf930103ea4ac0955660dcb9d9ff70d3ee6,5bd4f84d9db8c55c6847cae57152799b8b7e052c,runtime,CAT-024,diff-reviewed-caller-review-required
+client/blocks/assets/js/base/components/cart-checkout/form/use-form-validation.ts,modified,1b6902f2c588f66f56450751b4f3b417e8844b78,af140d61119a01782a6152da00b83f78bf604bb7,runtime,CAT-024,diff-reviewed-caller-review-required
+client/blocks/assets/js/base/components/cart-checkout/order-summary/order-summary-item.tsx,modified,9b2d22f9033814b1dc1c48309f32c360219d78d9,3addaa5c515dcbb7f67dc32a38efbca28a13376b,runtime,CAT-024,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/components/cart-checkout/order-summary/test/index.js,modified,c413b9ca03fe04cd3747f99942525f97b2df45db,cfc99788eb9777009df6d7f10bea0ba97a3dc386,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/base/components/cart-checkout/place-order-button/index.tsx,modified,644c6518c70cdcebc6b52c83c1dccd936b72c5f0,2f2123d354472eaca1cc1d989e529478f158a958,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/base/components/cart-checkout/place-order-button/index.tsx,modified,644c6518c70cdcebc6b52c83c1dccd936b72c5f0,2f2123d354472eaca1cc1d989e529478f158a958,runtime,PAY-020,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/components/cart-checkout/place-order-button/style.scss,modified,9077250f1919e98d4bb9a19ea29c7fceaf7a8a42,3dd169d135d55457f18d99fb980aad2842b02b62,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/base/components/cart-checkout/totals/coupon/index.tsx,modified,6021f0568a3bea03d286d6ac4f0a6266aa98e00d,4aaf95fae286beb9190d8940fb7e8e353be08ec6,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/base/components/cart-checkout/totals/coupon/index.tsx,modified,6021f0568a3bea03d286d6ac4f0a6266aa98e00d,4aaf95fae286beb9190d8940fb7e8e353be08ec6,runtime,CPN,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/components/cart-checkout/totals/coupon/stories/index.stories.tsx,modified,e57a2bb222c8af2dea3a9662eb0eb40182df3a4a,18098061d65389921c60f66eb71f7d31ab2cce89,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/base/components/cart-checkout/totals/coupon/style.scss,modified,833f77b457f55958f607caf9f022a3ba8a164c85,941c3ffe4051e2c676fef1a5ba45e65e41d9f8b7,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
 client/blocks/assets/js/base/components/cart-checkout/totals/coupon/test/index.tsx,modified,944ee5095ae7cbefd8119b63c4b471fd212dd5fa,2d31b347c3d54372e941231f0622216d24800ea8,test-or-example,Reference evidence,context-review-only
@@ -182,7 +182,7 @@ client/blocks/assets/js/base/context/hooks/cart/use-store-cart-coupons.ts,modifi
 client/blocks/assets/js/base/context/hooks/cart/use-store-cart-item-quantity.ts,modified,b9884d4f17d9ec3ebf207eb5a63f0b0168aeeef9,47965883296441304b02c5993a33d136d27a5ef7,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
 client/blocks/assets/js/base/context/hooks/test/use-checkout-submit.js,modified,0c8785b533b0d932234597a428fb475e4b466670,ab598a22940fa1faa2499bedfca6ea9bbceff980,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/base/context/hooks/use-checkout-submit.js,modified,b8701969a5e6a6f015d4db465d8922547a32b8c3,28aa974f1370f9d65a9e5938effe08027d168b8a,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/base/context/providers/cart-checkout/shipping/index.tsx,modified,89833efa07d921ced45711cb0f0c6427b143cc79,fc49a3a42ea56d36f169aa502203be147cdfe748,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/base/context/providers/cart-checkout/shipping/index.tsx,modified,89833efa07d921ced45711cb0f0c6427b143cc79,fc49a3a42ea56d36f169aa502203be147cdfe748,runtime,SHIP / CAT-024,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/context/providers/cart-checkout/shipping/test/index.tsx,added,,21a94ae12696af5cade018f6eb173cad88236c69,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/base/hooks/use-typography-props.ts,modified,0557f9a3c97520c393bc633824048be119054f3d,730161e3120801ff4ae0fcbfb325ed22c81e749d,runtime,Unclassified,semantic-review-required
 client/blocks/assets/js/base/stores/README.md,added,,e0acf871b416ab626e878769906a36b70880dc84,documentation,Documentation review,context-review-only
@@ -219,18 +219,18 @@ client/blocks/assets/js/blocks/add-to-cart-with-options/variation-selector/attri
 client/blocks/assets/js/blocks/add-to-cart-with-options/variation-selector/frontend.ts,modified,dfe5d0aa10c96eb47ff9b1b8f631c3c90f7b43d7,3fd73490c49b32a8b96d4aa3496819acfcd0acf6,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
 client/blocks/assets/js/blocks/add-to-cart-with-options/variation-selector/test/frontend.ts,modified,5e6927f6ce562fe0e1630573b3e1ec91c472aaa4,844c0a10364cc8946b1e9081d62ab5363746b8ee,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/blocks/add-to-wishlist-button/frontend.ts,modified,1c639be4d9a4aeb4e7e6fcc2f666532a49b32bf6,18cb20bba869d7b50c58242b0d7e57f0bcafe789,runtime,Unclassified,semantic-review-required
-client/blocks/assets/js/blocks/cart-checkout-shared/block-settings/index.tsx,modified,adeff2cfa6cc3a2f4a3f5b440afdffcb498e65f0,18ff7e819c480fe0108870cd26c4644449cf9083,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/blocks/cart-checkout-shared/block-settings/index.tsx,modified,adeff2cfa6cc3a2f4a3f5b440afdffcb498e65f0,18ff7e819c480fe0108870cd26c4644449cf9083,runtime,INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/cart-checkout-shared/block-settings/test/index.tsx,added,,7bfc79616e338c95282fac6235d1ef2cc7adff28,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/express-payment-methods.tsx,modified,bb8318ca610d673c20dcd6fa651d803affdeb1b3,3e6a5a6140085d4df9a7910c63d8dcc63def2d5c,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/express-payment-methods.tsx,modified,bb8318ca610d673c20dcd6fa651d803affdeb1b3,3e6a5a6140085d4df9a7910c63d8dcc63def2d5c,runtime,PAY-020,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/express-payment/style.scss,modified,b0cdb3ce7a840f7ce291107ab546c0c01b14d311,216aa23c145c57b3ef06e36dfddf3fce9e8e1ab1,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/payment-method-error-boundary.tsx,modified,08bf40d6753895e5ee739dba4b651208d83f5113,cd195a562d311b25178381fd0791c85037051f10,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/payment-method-required-error.tsx,added,,b54ab6a6e38d5f365606f330c517c4b603326fb5,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/payment-methods.tsx,modified,075e9c04986bf59f8b5bc1c144b7d85275d8ede9,deae75006da842998a81fb826806afef9b080ba3,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/payment-method-error-boundary.tsx,modified,08bf40d6753895e5ee739dba4b651208d83f5113,cd195a562d311b25178381fd0791c85037051f10,runtime,PAY-020,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/payment-method-required-error.tsx,added,,b54ab6a6e38d5f365606f330c517c4b603326fb5,runtime,PAY-020,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/payment-methods.tsx,modified,075e9c04986bf59f8b5bc1c144b7d85275d8ede9,deae75006da842998a81fb826806afef9b080ba3,runtime,PAY-020,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/style.scss,modified,dc5e546e520ecf9f3844390cbbd9012dc545737b,7ad03d7bec51420a9451a935e47e21b1a18d3c1b,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
 client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/test/express-payment-methods.tsx,modified,d84d22f93b389875397f46f30505de60ec12cd0e,2e2eadd804b54b3993ecf2713be302c4206f1304,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/test/payment-method-required.tsx,added,,185b9901fcc5ed3ee60d57999626037a677396dd,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/blocks/cart-checkout-shared/test/button-style-supports.ts,added,,70769bbbd16c44e31ddc2fb3807b7a76cb70e158,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/cart-checkout-shared/types.ts,modified,af521dc3f6730b1fed5022cfc1382309569ceba4,f5f157616ee719e03fa687621c3d4b64f7f4aaec,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/blocks/cart-checkout-shared/types.ts,modified,af521dc3f6730b1fed5022cfc1382309569ceba4,f5f157616ee719e03fa687621c3d4b64f7f4aaec,runtime,INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/cart/block.json,added,,65872ec45975681761a094f2a143a6f1662918dd,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
 client/blocks/assets/js/blocks/cart/edit.js,modified,836820d69f08f42ac452e2eabc5ec5345b525b93,26de3751ea5b0c25902ca6a0636331fc968c66df,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
 client/blocks/assets/js/blocks/cart/frontend.js,modified,551fc593faad38ce37f26e92fbadcc2dfed917a7,988027d64d0a91bb0b9ef99a4b30d5a1db86f7a2,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
@@ -482,16 +482,16 @@ client/legacy/js/admin/quick-edit.js,modified,d050f67674e9a726f90218030818117003
 client/legacy/js/admin/test/meta-boxes-order-restock.test.js,added,,5369aa3760d998c68e911fab6aaf6a7661f32269,test-or-example,Reference evidence,context-review-only
 client/legacy/js/admin/test/meta-boxes-product-sale-schedule.test.js,added,,974f4304f0ba9148dc8e13494646e0296772a47d,test-or-example,Reference evidence,context-review-only
 client/legacy/js/admin/wc-shipping-zone-methods.js,modified,466d92d643a1f49a8e30b59581c3b7db1217df14,0a98eafc8558dec80b357ab209edda5d1e04fe9f,runtime,SHIP,semantic-review-required
-client/legacy/js/frontend/add-to-cart-variation.js,modified,db0c61d297eb60752967f31bdabb842be2e2031c,4a71c6cb333ecf85abe44b2208f75a7ded3949f4,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/legacy/js/frontend/checkout.js,modified,3cb8662b87c58b04261fffc04c443725003a3129,d5a788c7e966775922a3328deb1fbeab74e7c3ad,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/legacy/js/frontend/order-attribution.js,modified,d307803d559c7892c1dbbbe9853a2306c3f7703d,9a3535db5ae4bd989ed0b043f8aac2c1b8166d76,runtime,ORD,semantic-review-required
-client/legacy/js/frontend/order-review.js,modified,852dd89affa91421df201d282ee1b78f9b5bba8b,476d1e2907f727a89d7047370e8f0649cbac840a,runtime,ORD,semantic-review-required
+client/legacy/js/frontend/add-to-cart-variation.js,modified,db0c61d297eb60752967f31bdabb842be2e2031c,4a71c6cb333ecf85abe44b2208f75a7ded3949f4,runtime,CAT-004 / CAT-029,diff-reviewed-caller-review-required
+client/legacy/js/frontend/checkout.js,modified,3cb8662b87c58b04261fffc04c443725003a3129,d5a788c7e966775922a3328deb1fbeab74e7c3ad,runtime,PAY-020,diff-reviewed-caller-review-required
+client/legacy/js/frontend/order-attribution.js,modified,d307803d559c7892c1dbbbe9853a2306c3f7703d,9a3535db5ae4bd989ed0b043f8aac2c1b8166d76,runtime,PRIV / ORD,diff-reviewed-caller-review-required
+client/legacy/js/frontend/order-review.js,modified,852dd89affa91421df201d282ee1b78f9b5bba8b,476d1e2907f727a89d7047370e8f0649cbac840a,runtime,CAT-024,diff-reviewed-caller-review-required
 client/legacy/js/frontend/test/add-to-cart-variation.js,added,,0d4469cddcf17dff1039019e5f8780711384eddd,test-or-example,Reference evidence,context-review-only
 client/legacy/js/frontend/test/checkout-payment-methods.js,added,,fba4169a49533613573d89f91312bc4f27770e32,test-or-example,Reference evidence,context-review-only
 client/legacy/js/frontend/test/order-attribution.js,modified,3c4c4834b66138a96c0db493d8f44bf39a528135,84384f069c1bd1faed5b8d28865724e427c1ae3f,test-or-example,Reference evidence,context-review-only
 client/legacy/js/frontend/test/order-review.js,modified,45954498c01b015447c78a0e230641207e2793d4,9c710b08714406dbf8d9031d4d7d6d65f40c9e58,test-or-example,Reference evidence,context-review-only
 client/legacy/js/frontend/test/woocommerce.js,modified,4bd87c1a0f381819530c1b389ed75e9af04bfacb,ffa355ed9a02f20a8582ec3b177df32962e06e1b,test-or-example,Reference evidence,context-review-only
-client/legacy/js/frontend/woocommerce.js,modified,50f55eff6777ce45b79247fd2644afa9a18a8048,260b151005c47b6fbc983d03d76180c2fb4d6453,runtime,Unclassified,semantic-review-required
+client/legacy/js/frontend/woocommerce.js,modified,50f55eff6777ce45b79247fd2644afa9a18a8048,260b151005c47b6fbc983d03d76180c2fb4d6453,runtime,CAT-027,diff-reviewed-caller-review-required
 client/legacy/package.json,modified,cfea8827cebfb0b071b17c36136e61095d63b40a,8bb652f3fb0c2eb46bfda367df6f00075cb1e75b,build-or-configuration,Dependency and build review,context-review-only
 composer.json,modified,5af24e42166a6b0e94dcae2c234ad152909824d9,74cd975d13a2156979b90c336c787ca14585986c,build-or-configuration,Dependency and build review,context-review-only
 composer.lock,modified,0323d40344af2cecb7b66961e128c24ec83d51a9,5fc4833dcfdb816040778de6049b0cfd11e68c71,build-or-configuration,Dependency and build review,context-review-only
@@ -510,11 +510,11 @@ src/Internal/AgentReadiness/README.md,added,,9789211077058a6381e8dfac8421563aa8c
 src/Internal/AgentReadiness/rules.json,added,,9a2ef16d4720b0b3d0921013a64cdf1712d1f384,runtime,Unclassified,semantic-review-required
 src/Internal/PushNotifications/ROADMAP.md,modified,908283b007a04251af80c6cb15c93fcb314d1d18,07bc1399f592f49396396d04140c328bc1d223d9,documentation,Documentation review,context-review-only
 src/Internal/RestApi/README.md,modified,831260d4331e9e832c39437668903fda61e6dccc,854436bd60487adb69acb973b332a4feac5fd86c,documentation,Documentation review,context-review-only
-templates/cart/cart.php,modified,c80c1fd4341d26c740dbbf68288ea33c08573d31,2d8642a8cfbe1170285f590d7aa7774ab361a9de,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-templates/cart/mini-cart.php,modified,c218ff71b2e48b4ab2d4b066757fba81171b5384,73649a1b08f0367d7cc53d3d63880f2eb8f3bd3a,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-templates/checkout/form-pay.php,modified,6795b3f2f8334ffd6c6f2ed8a94478796aebf2de,bca090883479d1cc1b894b5e810c35d879905a52,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-templates/checkout/payment.php,modified,a02a2512e17f8ed0426caca9d8343a69c31ae118,64f4b82376c3a22c2aeb9a96735d0cadef458217,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-templates/checkout/review-order.php,modified,68526fdbebad41aa1cddf3c85afc21208768acc2,e03fb5ffbb63a87b4604ad8dd9ddde5bdfbbb836,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+templates/cart/cart.php,modified,c80c1fd4341d26c740dbbf68288ea33c08573d31,2d8642a8cfbe1170285f590d7aa7774ab361a9de,runtime,CAT-022,diff-reviewed-caller-review-required
+templates/cart/mini-cart.php,modified,c218ff71b2e48b4ab2d4b066757fba81171b5384,73649a1b08f0367d7cc53d3d63880f2eb8f3bd3a,runtime,CAT-022,diff-reviewed-caller-review-required
+templates/checkout/form-pay.php,modified,6795b3f2f8334ffd6c6f2ed8a94478796aebf2de,bca090883479d1cc1b894b5e810c35d879905a52,runtime,PAY-020,diff-reviewed-caller-review-required
+templates/checkout/payment.php,modified,a02a2512e17f8ed0426caca9d8343a69c31ae118,64f4b82376c3a22c2aeb9a96735d0cadef458217,runtime,PAY-020,diff-reviewed-caller-review-required
+templates/checkout/review-order.php,modified,68526fdbebad41aa1cddf3c85afc21208768acc2,e03fb5ffbb63a87b4604ad8dd9ddde5bdfbbb836,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
 templates/coming-soon/coming-soon-entire-site.php,added,,7d4ffdf101c0898ed64dea0e55e3c3ca7caac79e,runtime,Unclassified,semantic-review-required
 templates/coming-soon/coming-soon-store-only.php,added,,1a2ce771e5ebd6f68e024e81bb496ad93daa21c8,runtime,Unclassified,semantic-review-required
 templates/emails/block/customer-fulfillment-created.php,modified,854f0ac87c2f515148dfbf0833143fdb30a5589f,53b25d5dd0c7c043054c55a3723d8b1fffbd69ad,runtime,ORD,semantic-review-required
