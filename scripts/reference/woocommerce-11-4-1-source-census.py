@@ -120,6 +120,9 @@ def main():
     args = parser.parse_args()
     base = read_tree(args.base_tree, TAGS[0])
     target = read_tree(args.target_tree, TAGS[1])
+    review_path = Path(__file__).resolve().parents[2] / "docs/woocommerce-parity/woo-11-4-1-admin-diff-review.csv"
+    with review_path.open(newline="") as file:
+        reviews = {row["path"]: row for row in csv.DictReader(file)}
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(("path", "change", "base_blob", "target_blob", "candidate", "review"))
     for path in sorted(base.keys() | target.keys()):
@@ -127,7 +130,10 @@ def main():
         if before == after:
             continue
         change = "added" if not before else "removed" if not after else "modified"
-        writer.writerow((path, change, before, after, candidate(path), "semantic-review-required"))
+        review = reviews.get(path)
+        hint = review["candidate"] if review else candidate(path)
+        status = "diff-reviewed-caller-review-required" if review else "semantic-review-required"
+        writer.writerow((path, change, before, after, hint, status))
 
 
 if __name__ == "__main__":
