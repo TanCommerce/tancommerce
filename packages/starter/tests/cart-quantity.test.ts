@@ -40,3 +40,49 @@ it("sets the shopper's requested quantity and rejects invalid quantities", async
   const removed = await cmsOperation("tancommerceGetCart", {}, cookie);
   expect(await removed.json()).toMatchObject({ result: { items: [] } });
 });
+
+const postGroup = (entries: Array<[string, string]>, cookie = "", requestOrigin = origin) =>
+  addToCart(
+    new Request(origin + "/checkout/cart", {
+      method: "POST",
+      headers: { origin: requestOrigin, cookie },
+      body: new URLSearchParams(entries),
+    }),
+  );
+
+it("posts grouped quantities together and rejects malformed or cross-origin forms", async () => {
+  await commitDocument("product", "group-starter", {
+    title: "Mug group",
+    productType: "grouped",
+    groupedProducts: ["mug"],
+    published: true,
+  });
+  const entries: Array<[string, string]> = [
+    ["groupId", "group-starter"],
+    ["groupQuantity:sand", "1"],
+  ];
+  expect((await postGroup(entries, "", "https://other.example")).status).toBe(403);
+  expect(
+    (
+      await postGroup([
+        ["groupId", "group-starter"],
+        ["groupQuantity:sand", "-1"],
+      ])
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await postGroup([
+        ["groupId", "group-starter"],
+        ["groupQuantity:sand", "0"],
+      ])
+    ).status,
+  ).toBe(400);
+  expect((await postGroup([...entries, ["groupQuantity:sand", "1"]])).status).toBe(400);
+  const added = await postGroup(entries);
+  expect(added.status).toBe(303);
+  const cookie = z.string().parse(added.headers.get("set-cookie")).split(";")[0];
+  expect(await (await cmsOperation("tancommerceGetCart", {}, cookie)).json()).toMatchObject({
+    result: { items: [{ variantId: "sand", quantity: 1 }] },
+  });
+});
