@@ -1,3 +1,4 @@
+import { isProductGalleryMeta, ProductGalleryMeta } from "../product-gallery-meta.tsx";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { createServerFn, useServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
@@ -91,7 +92,7 @@ export const Route = createFileRoute("/products/$productId")({
   head: ({ loaderData }) => ({
     meta: [
       { title: `${loaderData?.product.title ?? "Product"} · TanCommerce` },
-      ...(loaderData?.socialPreview ?? []),
+      ...(loaderData?.socialPreview ?? []).filter((tag) => !isProductGalleryMeta(tag)),
     ],
   }),
   component: ProductDetail,
@@ -106,10 +107,12 @@ function ProductDetail() {
     taxDisplayMessage,
     reviews,
     stockNotificationsEnabled,
+    socialPreview,
   } = Route.useLoaderData();
   const loadReviews = useServerFn(loadProductReviews);
   return (
     <StoreShell products={[product]} taxDisplayMessage={taxDisplayMessage}>
+      <ProductGalleryMeta tags={socialPreview} />
       <div className="py-10">
         <div className="grid gap-8 md:grid-cols-2 md:gap-12">
           {product.image ? (

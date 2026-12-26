@@ -46,6 +46,8 @@ export interface CatalogProduct {
   title: string;
   description: string;
   image: string | null;
+  /** Additional public product images, in merchant-defined order. */
+  galleryImages?: Array<string>;
   /** Product-level manufacturer part number, when configured. */
   mpn?: string;
   variants: Array<CatalogVariant>;
@@ -720,6 +722,19 @@ async function readCatalogSelection(
     }
     const variants = variantsByProduct.get(id);
     const protectedDoc = productLinks?.get(id);
+    const galleryImages =
+      productId === id && Array.isArray(doc.galleryImages)
+        ? doc.galleryImages.flatMap((entry: unknown) =>
+            entry &&
+            typeof entry === "object" &&
+            "image" in entry &&
+            typeof entry.image === "string" &&
+            entry.image.trim()
+              ? [entry.image]
+              : [],
+          )
+        : [];
+    const galleryProjection = galleryImages.length ? { galleryImages } : {};
     if (
       productId === undefined &&
       stockSettings.hideOutOfStock &&
@@ -779,6 +794,7 @@ async function readCatalogSelection(
           ...(typeof doc.mpn === "string" && doc.mpn ? { mpn: doc.mpn } : null),
           variants: [],
           ...reviewAvailability,
+          ...galleryProjection,
           external: {
             url: safeExternalUrl(protectedDoc.externalUrl),
             label:
@@ -834,6 +850,7 @@ async function readCatalogSelection(
           ...(typeof doc.mpn === "string" && doc.mpn ? { mpn: doc.mpn } : null),
           variants: [],
           ...reviewAvailability,
+          ...galleryProjection,
           groupedChildren,
         },
       ];
@@ -849,6 +866,7 @@ async function readCatalogSelection(
             ...(typeof doc.mpn === "string" && doc.mpn ? { mpn: doc.mpn } : null),
             variants,
             ...reviewAvailability,
+            ...galleryProjection,
           },
         ]
       : [];

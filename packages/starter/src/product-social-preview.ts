@@ -35,11 +35,13 @@ export function productSocialPreview(
     .trim()
     .slice(0, 200);
   const page = origin ? `${origin}/products/${encodeURIComponent(product.id)}` : undefined;
-  const image = product.image && page ? webUrl(product.image, page)?.href : undefined;
+  const hasImage = [product.image, ...(product.galleryImages ?? [])].some(
+    (candidate) => candidate && page && webUrl(candidate, page),
+  );
   const tags: Array<SocialMeta> = [
     property("og:type", "product"),
     property("og:title", title),
-    { name: "twitter:card", content: image ? "summary_large_image" : "summary" },
+    { name: "twitter:card", content: hasImage ? "summary_large_image" : "summary" },
   ];
   if (page) {
     tags.push(property("og:url", page));
@@ -47,8 +49,16 @@ export function productSocialPreview(
   if (description) {
     tags.push(property("og:description", description));
   }
-  if (image) {
-    tags.push(property("og:image", image), property("og:image:alt", title));
+  const images = new Set<string>();
+  for (const candidate of [product.image, ...(product.galleryImages ?? [])]) {
+    const url = candidate && page ? webUrl(candidate, page)?.href : undefined;
+    if (url && !images.has(url)) {
+      images.add(url);
+      tags.push(property("og:image", url), property("og:image:alt", title));
+      if (images.size === 6) {
+        break;
+      }
+    }
   }
   if (priceMetadataAvailable && product.productType === "simple" && product.variants.length === 1) {
     const variant = product.variants[0];

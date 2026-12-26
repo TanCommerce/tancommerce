@@ -1,3 +1,6 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { createElement } from "react";
+import { ProductGalleryMeta } from "../src/product-gallery-meta.tsx";
 import type { CatalogProduct } from "tancommerce/catalog";
 import { expect, it } from "vite-plus/test";
 import { productSocialPreview } from "../src/product-social-preview.ts";
@@ -145,4 +148,37 @@ it("rejects non-web origins and credential-bearing images", () => {
     ),
   );
   expect(credentials).not.toHaveProperty("og:image");
+});
+
+it("limits gallery previews to six unique safe image URLs in order", () => {
+  const tags = productSocialPreview(
+    {
+      ...product,
+      galleryImages: [
+        "/media/cup.jpg",
+        "javascript:alert(1)",
+        "https://user:pass@cdn.example/x",
+        ...Array.from({ length: 8 }, (_, index) => `/media/${index}.jpg`),
+      ],
+    },
+    "https://shop.example",
+  );
+  const images = tags.flatMap((tag) =>
+    "property" in tag && tag.property === "og:image" ? [tag.content] : [],
+  );
+  expect(images).toEqual([
+    "https://shop.example/media/cup.jpg",
+    ...Array.from({ length: 5 }, (_, index) => `https://shop.example/media/${index}.jpg`),
+  ]);
+});
+
+it("renders repeated gallery properties into the server-rendered head", () => {
+  const tags = productSocialPreview(
+    { ...product, galleryImages: ["/second.jpg"] },
+    "https://shop.example",
+  );
+  const html = renderToStaticMarkup(createElement(ProductGalleryMeta, { tags }));
+  expect(html).toContain('property="og:image" content="https://shop.example/media/cup.jpg"');
+  expect(html).toContain('property="og:image" content="https://shop.example/second.jpg"');
+  expect(html.match(/property="og:image"/g)).toHaveLength(2);
 });

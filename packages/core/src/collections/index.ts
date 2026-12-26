@@ -235,6 +235,13 @@ export const productCollection = defineCollection({
     { name: "description", label: "Description", type: "textarea" },
     { name: "image", label: "Product image", type: "image" },
     {
+      name: "galleryImages",
+      label: "Product gallery",
+      type: "array",
+      defaultValue: [],
+      fields: [{ name: "image", label: "Gallery image", type: "image", required: true }],
+    },
+    {
       name: "catalogDate",
       label: "Catalog date",
       description: "Date used for newest sorting. Set this when importing older products.",
