@@ -76,6 +76,38 @@ it("accepts and forwards the WooCommerce low-to-high price order", async () => {
   });
 });
 
+it("forwards newest sorting and reports an unsupported older core", async () => {
+  expect(catalogSearchSchema.parse({ order: "date-desc" })).toMatchObject({ order: "date-desc" });
+  const browseCatalog = vi.fn(async () => ({
+    items: [mug],
+    total: 1,
+    page: 1,
+    pageSize: 12,
+    pageCount: 1,
+  }));
+  const view = await readCatalogView(
+    { readCatalog: async () => [mug], browseCatalog },
+    { q: "mug", category: "", order: "date-desc" },
+  );
+  expect(browseCatalog).toHaveBeenCalledWith({
+    page: 1,
+    pageSize: 12,
+    order: "date-desc",
+    search: "mug",
+  });
+  expect(view.products).toEqual([mug]);
+  const oldCore = await readCatalogView(
+    {
+      readCatalog: async () => [mug],
+      browseCatalog: async () => {
+        throw new TypeError("Unsupported catalog ordering");
+      },
+    },
+    { q: "", category: "", order: "date-desc" },
+  );
+  expect(oldCore).toMatchObject({ products: [], pagination: null, unavailable: true });
+});
+
 it("forwards rating sorting and fails closed when the installed core does not support it", async () => {
   const browseCatalog = vi.fn(async () => ({
     items: [mug],
