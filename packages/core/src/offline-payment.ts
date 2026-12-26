@@ -458,6 +458,7 @@ export async function createOfflineOrder(
       fulfillmentStatus: "ready",
       ...(reservation.shopperKind ? { shopperKind: reservation.shopperKind } : null),
       ...(customerEmail ? { customerEmail } : null),
+      ...(reservation.customerNote ? { customerNote: reservation.customerNote } : null),
       published: false,
     };
     const writeContext = systemContext("create order for an eligible offline checkout");
