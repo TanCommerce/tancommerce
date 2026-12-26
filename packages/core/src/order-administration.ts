@@ -1,3 +1,4 @@
+import { storedCheckoutNoteSchema } from "./checkout-note.ts";
 import { readOrderFulfillmentLedger } from "./order-fulfillment.ts";
 import type { OrderFulfillmentRecord } from "./order-fulfillment.ts";
 import { readOrderShipmentPackages } from "./order-shipping.ts";
@@ -110,6 +111,7 @@ export type StoreOrderDetail = StoreOrderSummary & {
   fulfillments?: Array<OrderFulfillmentRecord>;
   refundMethod: z.infer<typeof refundMethodSchema>;
   customerEmail?: string;
+  customerNote?: string;
   costTotal: number | null;
   refundedCostTotal: number | null;
   items: Array<
@@ -194,6 +196,7 @@ function readOrderFields(
       _revision: revisionSchema.optional(),
       merchantReference: z.string().max(120).optional(),
       orderNumber: z.string().trim().min(1).max(256),
+      customerNote: storedCheckoutNoteSchema,
       customerEmail: z.preprocess(
         (email) => (email === "" ? undefined : email),
         z.email().max(254).optional(),
@@ -249,6 +252,7 @@ function readOrderFields(
     costTotal: costSummary?.costTotal ?? null,
     refundedCostTotal: costSummary?.refundedCostTotal ?? null,
     ...(parsed.data.customerEmail ? { customerEmail: parsed.data.customerEmail } : null),
+    ...(parsed.data.customerNote ? { customerNote: parsed.data.customerNote } : null),
     ...(refundComponents ? { refundComponents } : null),
     items: parsed.data.items.map((item) => ({
       variantId: item.variantId,

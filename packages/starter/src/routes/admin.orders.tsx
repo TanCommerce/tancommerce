@@ -102,6 +102,7 @@ const orderDetail = orderSummary.extend({
     .enum(["manual_offline", "stripe", "marketplace", "unsupported"])
     .default("unsupported"),
   customerEmail: z.email().optional(),
+  customerNote: z.string().max(1000).optional(),
   revision: z.int().positive().optional(),
   merchantReference: z.string().max(120).optional(),
   costTotal: z.int().nonnegative().nullable().default(null),
@@ -1239,6 +1240,9 @@ function AdminOrders() {
                 canRefresh={canRefundOrders}
               />
               {result.detail.customerEmail && <p>Customer {result.detail.customerEmail}</p>}
+              {result.detail.customerNote && (
+                <p className="whitespace-pre-wrap">Checkout note: {result.detail.customerNote}</p>
+              )}
               <AdminOrderReference
                 key={result.detail.orderId}
                 orderId={result.detail.orderId}
