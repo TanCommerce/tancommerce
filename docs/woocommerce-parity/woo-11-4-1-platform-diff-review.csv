@@ -1,0 +1,5 @@
+path,candidate,disposition,rationale
+src/Blocks/BlockTypesLazyController.php,INT-13,exclude-wp,Defers WordPress block registration and asset initialization. TanStack CMS owns its component registration.
+src/Internal/OrderCouponDataMigrator.php,CPN / INT-10,exclude-internal,Removes the legacy coupon_data to coupon_info batch migration tool. Review legacy data only for a supported migration source.
+src/Internal/Orders/TexturizeExclusions.php,ORD-011,map-candidate,Prevents WordPress texturization from changing customer address text on order pages. Verify exact customer data rendering.
+src/Internal/Utilities/DatabaseTransaction.php,INT-10 / CAT-024,map-candidate,Adds owned transaction and savepoint handling with lost-write detection. Review supported CMS transaction behavior and checkout failure evidence independently.
