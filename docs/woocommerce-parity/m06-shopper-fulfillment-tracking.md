@@ -15,5 +15,10 @@ remain private.
 
 This uses the existing shopper delivery display and ownership checks.
 It does not send notification emails or cancel shipments. The local CMS
-ownership test is in `packages/core/tests/shopper-order-history.test.ts`.
+ownership tests are in `packages/core/tests/shopper-order-history.test.ts` and
+`packages/core/tests/guest-order-recovery.test.ts`. After building, run
+`cd packages/starter && node scripts/verify-fulfillment-host.mjs` to verify
+tracking and void visibility through the built CMS HTTP handler. The fixture
+uses local PGlite and test identity adapters. Independent host and released
+artifact verification remain open.
 See the [fulfillment lifecycle comparison](./m06-void-fulfillment.md).
