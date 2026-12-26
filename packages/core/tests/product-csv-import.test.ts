@@ -172,3 +172,16 @@ it("validates explicit TanCommerce slugs and rejects duplicates", () => {
   );
   expect(duplicate.errors.some(({ field }) => field === "TanCommerce slug")).toBe(true);
 });
+
+it("rejects ambiguous, self, store-local and escaped linked SKU references", () => {
+  const header = headers + ",Upsells\n";
+  const valid = parseProductCsvImport(header + 'simple,A,Item,1,10,USD,"B, C"');
+  expect(valid.errors).toEqual([]);
+  expect(valid.rows[0]?.upsells).toEqual(["B", "C"]);
+  for (const links of ["A", "id:42", "B,B", String.raw`B\,C`]) {
+    const quoted = '"' + links + '"';
+    expect(
+      parseProductCsvImport(header + "simple,A,Item,1,10,USD," + quoted).errors,
+    ).toContainEqual(expect.objectContaining({ field: "Upsells" }));
+  }
+});

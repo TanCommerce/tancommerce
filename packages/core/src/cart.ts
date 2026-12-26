@@ -1,9 +1,11 @@
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsSession } from "@tanstack/cms-core";
 import { z } from "zod";
+import { checkoutNoteSchema } from "./checkout-note.ts";
 import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import { STAFF_ROLES } from "./access.ts";
 import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from "./types.ts";
+import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 import { checkoutRecoveryOps } from "./checkout-recovery-ops.ts";
 import { marketplaceFulfillmentOps } from "./marketplace-fulfillment-ops.ts";
 import { marketplaceRefundOps } from "./marketplace-refund-ops.ts";
@@ -126,8 +128,9 @@ export function createCartOps(
       input: z.strictObject({
         variantId: z.string().min(1).max(200),
         quantity: z.int().nonnegative(),
+        attributeTermIds: variationTermIdsSchema.optional(),
       }),
-      async run({ variantId, quantity }, { request, actor, session }) {
+      async run({ variantId, quantity, attributeTermIds }, { request, actor, session }) {
         const { owner, request: shopperRequest } = await requireOwner(request, actor, session);
         const { setCartItem } = await import("./cart-store.ts");
         return setCartItem(
@@ -137,6 +140,7 @@ export function createCartOps(
           quantity,
           shopperRequest,
           options.validationExtensions,
+          attributeTermIds,
         );
       },
     }),
@@ -237,8 +241,12 @@ export function createCartOps(
               quoteVersion: z.hash("sha256"),
               requestId: z.uuid(),
               customerEmail: z.string().trim().max(254).pipe(z.email()).optional(),
+              customerNote: checkoutNoteSchema.optional(),
             }),
-            async run({ quoteVersion, requestId, customerEmail }, { request, actor, session }) {
+            async run(
+              { quoteVersion, requestId, customerEmail, customerNote },
+              { request, actor, session },
+            ) {
               const shopper = await requireOwner(request, actor, session);
               const { confirmCheckout } = await import("./checkout-store.ts");
               return confirmCheckout(
@@ -255,6 +263,7 @@ export function createCartOps(
                 },
                 await options.resolveShopperKind?.(shopper.request),
                 customerEmail,
+                customerNote,
               );
             },
           }),
