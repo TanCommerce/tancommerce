@@ -212,7 +212,7 @@ it("creates one unpaid bank-transfer order from the confirmed server quote", asy
     allowedShippingMethodIds: [],
   });
   expect((await setItem(owner, "offline-variant", 1)).status).toBe(200);
-  const checkout = await confirmShopper(owner);
+  const checkout = await confirmShopper(owner, undefined, "Call on arrival");
   const before = await getAs(systemContext("inspect stock before offline order creation"), {
     collection: "product_variant",
     id: "offline-variant",
@@ -242,6 +242,14 @@ it("creates one unpaid bank-transfer order from the confirmed server quote", asy
   });
   expect(retry.status).toBe(200);
   expect(await retry.json()).toEqual(createdBody);
+  expect(
+    (
+      await getAs(systemContext("inspect offline checkout note"), {
+        collection: "order",
+        id: checkout.id,
+      })
+    )?.doc.customerNote,
+  ).toBe("Call on arrival");
   const wrongMethodRetry = await operation("tancommerceCreateOfflineOrder", {
     token: owner,
     method: "POST",

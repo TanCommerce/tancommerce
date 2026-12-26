@@ -36,7 +36,9 @@ export function DeliveryStatus({ delivery }: { delivery: z.infer<typeof shopperD
           <ul>
             {delivery.shipments.map((shipment) => (
               <li key={shipment.id}>
-                {shipment.id} · {shipment.status}
+                {shipment.id.startsWith("manual-fulfillment:")
+                  ? shipment.status
+                  : `${shipment.id} · ${shipment.status}`}
                 {shipment.trackingUrl && (
                   <>
                     {" "}

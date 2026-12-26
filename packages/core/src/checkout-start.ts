@@ -3,6 +3,7 @@ import type { StorageAdapter } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { cartId } from "./cart-store.ts";
 import { assertCouponBillingEmail } from "./coupon.ts";
+import { requireReservedSellingCountry } from "./store-selling-countries.ts";
 import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
 import {
   cartCollection,
@@ -222,6 +223,7 @@ async function startCheckout(
   const cartKey = cartId(name, owner);
   const initial = ownedAttempt(await storage.getDocument(collection, id), cartKey);
   activeReservation(initial.doc, marketplaceConfig);
+  await requireReservedSellingCountry(initial.doc, storage);
   if (!options) {
     throw new CmsError("Stripe checkout is not configured.", "NOT_CONFIGURED");
   }
@@ -250,6 +252,7 @@ async function startCheckout(
       throw new CmsError("Marketplace payment routing is unavailable.", "NOT_CONFIGURED");
     }
     const reservation = activeReservation(row.doc, marketplaceConfig);
+    await requireReservedSellingCountry(row.doc, tx);
     await assertCouponBillingEmail(reservation.couponCodes, customerEmail, tx);
     const existing = readStripeRequest(row.doc);
     if (existing) {

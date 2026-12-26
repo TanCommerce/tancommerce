@@ -26,6 +26,7 @@ import { cartId } from "./cart-store.ts";
 import { allocateStock } from "./checkout-settlement.ts";
 import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
+import { requireReservedSellingCountry } from "./store-selling-countries.ts";
 import { loadCheckoutShippingMethodsForZone } from "./shipping-methods.ts";
 import { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
 import { attachOrderCostSnapshot } from "./cogs.ts";
@@ -379,6 +380,8 @@ export async function createOfflineOrder(
       });
     }
 
+    await requireReservedSellingCountry(attempt.doc, tx);
+
     const eligibleMethods = await listOfflinePaymentMethods(storeKey, owner, checkoutId, tx);
     if (!eligibleMethods.some((candidate) => candidate.method === method)) {
       throw new CmsError("The selected offline payment method is unavailable.", "CONFLICT");
@@ -455,6 +458,7 @@ export async function createOfflineOrder(
       fulfillmentStatus: "ready",
       ...(reservation.shopperKind ? { shopperKind: reservation.shopperKind } : null),
       ...(customerEmail ? { customerEmail } : null),
+      ...(reservation.customerNote ? { customerNote: reservation.customerNote } : null),
       published: false,
     };
     const writeContext = systemContext("create order for an eligible offline checkout");
