@@ -8,4 +8,6 @@ Hosts must call `evaluateStoreVisibility` before serving storefront pages and th
 
 Keep authenticated administration, sign-in and verified provider callbacks available through separately authorized routes. Ensure caches cannot serve previously public responses after a policy change. Test direct API access, client navigation, preview authorization, invalid settings and cache invalidation in the deployed host.
 
-The starter and other hosts still need route-level enforcement and an administration screen. Saving the policy alone does not close storefront routes. No site-visibility parity claim is made until those host checks pass.
+The starter supplies a CMS-themed administration screen and TanStack Start request middleware. Its public routes are commerce routes, so both scopes restrict the same requests in this starter. Restricted requests require a verified CMS staff session, except signed provider callback routes, whose handlers still validate signatures. Preview responses are private and non-cacheable. Other hosts must install their own route and API enforcement.
+
+The built starter host check verifies public access, restricted page and direct API denial, cache headers, and callback routing against isolated storage. Authenticated preview requires a configured host identity provider and remains a host verification gate. CDN cache invalidation and client-side data already delivered before a policy change also require host review. Full site-visibility parity remains unclaimed.
