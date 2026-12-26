@@ -1,16 +1,15 @@
 import { getCmsConfig, runWithCmsConfig } from "@tanstack/cms-core";
 import { closeStore } from "@tanstack/cms-core/server";
-import { getMailAdapter, noopMailAdapter, sendAbandonedCartReminders } from "tancommerce";
+import { sendAbandonedCartReminders } from "tancommerce";
 import { abandonedCartOptions } from "../src/checkout-host.ts";
 import "../src/cms.server.ts";
 
 try {
   const options = abandonedCartOptions();
   if (!options) {
-    throw new Error("Enable TANCOMMERCE_ABANDONED_CART and configure an HTTPS site origin.");
-  }
-  if (getMailAdapter() === noopMailAdapter) {
-    throw new Error("Configure a server mail adapter before running cart reminders.");
+    throw new Error(
+      "Cart reminders require an HTTPS site origin, a server mail adapter, and an enabled reminder feature.",
+    );
   }
   const config = getCmsConfig();
   // The storefront drains the shared outbox. This short-lived command only
