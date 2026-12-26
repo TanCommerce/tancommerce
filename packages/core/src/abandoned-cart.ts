@@ -1,3 +1,4 @@
+import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
@@ -29,7 +30,13 @@ const consent = z.object({
   at: z.int().nonnegative(),
 });
 const lines = z
-  .array(z.object({ variantId: z.string().min(1), quantity: z.int().positive() }))
+  .array(
+    z.object({
+      variantId: z.string().min(1),
+      quantity: z.int().positive(),
+      attributeTermIds: variationTermIdsSchema.optional(),
+    }),
+  )
   .min(1)
   .max(500);
 const token = z.string().regex(/^[a-zA-Z0-9_-]{43}$/);
@@ -262,6 +269,7 @@ export function abandonedCartOperations(
             const quantities = new Map<string, number>();
             for (const line of source) {
               const current = await loadCatalogSelection(line.variantId, line.quantity, {
+                attributeTermIds: line.attributeTermIds,
                 transaction: tx,
               });
               const quantity =

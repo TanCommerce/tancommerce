@@ -4,6 +4,7 @@ import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
+import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 import { checkoutAttemptCollection, orderCollection } from "./collections/index.ts";
 import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
@@ -78,6 +79,7 @@ type RefundMethodOrderSource = {
 const orderLineSchema = z
   .object({
     variantId: idSchema,
+    attributeTermIds: variationTermIdsSchema.optional(),
     quantity: z.int().positive().safe(),
     backorderedQuantity: z.int().positive().safe().optional(),
     unitAmount: z.int().nonnegative().safe(),
@@ -243,6 +245,7 @@ function readOrderFields(
     ...(refundComponents ? { refundComponents } : null),
     items: parsed.data.items.map((item) => ({
       variantId: item.variantId,
+      ...(item.attributeTermIds ? { attributeTermIds: item.attributeTermIds } : null),
       quantity: item.quantity,
       ...(item.backorderedQuantity !== undefined
         ? { backorderedQuantity: item.backorderedQuantity }

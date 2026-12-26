@@ -1608,7 +1608,10 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
 
 export { loadStoreCatalogPageSize };
 
-function variationSelectionConstraints(doc: ReadResult["doc"], options: Array<CatalogAttribute>) {
+export function variationSelectionConstraints(
+  doc: ReadResult["doc"],
+  options: Array<CatalogAttribute>,
+) {
   const terms = doc.variationAttributeTerms;
   const any = doc.variationAnyAttributes ?? [];
   const order = doc.variationMenuOrder ?? 0;
