@@ -35,6 +35,9 @@ if (process.argv[2] === "--ready") {
       "./packages/*",
       "--filter",
       "!tancommerce",
+      ...(process.env.TANCOMMERCE_SKIP_STARTER_TESTS === "1"
+        ? ["--filter", "!@tancommerce/starter"]
+        : []),
       "--concurrency-limit",
       "1",
       "test",
