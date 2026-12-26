@@ -6,9 +6,6 @@ Paystack `PaymentProvider` for `tancommerce`.
 
 First follow the [core installation guide](https://github.com/TanCommerce/tancommerce/blob/main/docs/core-usage-reference.md#add-tancommerce-to-an-existing-cms-app), which builds the
 compatible TanStack CMS peer packages locally and installs the matching TanCommerce 0.x release.
-The adapter is published on npm, but a registry-only install into an empty project cannot resolve
-the required `@tanstack/cms-core@0.1.0` peer because TanStack CMS has not published that package.
-Prepare the CMS peer from source through the linked guide first.
 Then install this adapter:
 
 ```sh
