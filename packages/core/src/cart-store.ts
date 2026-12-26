@@ -443,6 +443,132 @@ export async function updateCartCoupons(
   throw new CmsError("The cart changed. Retry the operation.", "CONFLICT");
 }
 
+/** Add selected simple children of a published group in one revision-checked cart write. */
+export async function addGroupedCartItems(
+  name: string,
+  owner: string,
+  groupId: string,
+  selections: ReadonlyArray<{ variantId: string; quantity: number }>,
+  request: Request,
+  extensions?: Array<CommerceValidationExtension>,
+) {
+  if (
+    !selections.length ||
+    selections.length > 100 ||
+    new Set(selections.map(({ variantId }) => variantId)).size !== selections.length ||
+    selections.some(({ quantity }) => !Number.isSafeInteger(quantity) || quantity < 1)
+  ) {
+    throw new CmsError("Choose distinct products with positive quantities.", "CONFLICT");
+  }
+  const id = cartId(name, owner);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const group = await getAs(
+      systemContext("Verify published grouped product membership", { mode: "live" }),
+      {
+        collection: productCollection.name,
+        id: groupId,
+        populate: false,
+      },
+    );
+    const members = group?.doc.groupedProducts;
+    if (
+      group?.doc.published !== true ||
+      group.doc.productType !== "grouped" ||
+      !Array.isArray(members) ||
+      !members.every((member): member is string => typeof member === "string")
+    ) {
+      throw new CmsError("Grouped product not found.", "NOT_FOUND");
+    }
+    const current = await readCart(id);
+    const items = [...current.items];
+    for (const selection of selections) {
+      const index = items.findIndex((line) => line.variantId === selection.variantId);
+      const quantity = (index < 0 ? 0 : items[index].quantity) + selection.quantity;
+      if (!Number.isSafeInteger(quantity)) {
+        throw new CmsError("Invalid quantity.", "CONFLICT");
+      }
+      const resolved = await loadCatalogSelection(selection.variantId, quantity);
+      const child = await getAs(
+        systemContext("Verify grouped child product type", { mode: "live" }),
+        {
+          collection: productCollection.name,
+          id: resolved.item.productId,
+          populate: false,
+        },
+      );
+      if (
+        !members.includes(resolved.item.productId) ||
+        child?.doc.published !== true ||
+        (child.doc.productType !== undefined && child.doc.productType !== "simple")
+      ) {
+        throw new CmsError("This product is not available in the group.", "NOT_FOUND");
+      }
+      if (items.some((line) => line.currency !== resolved.item.currency)) {
+        throw new CmsError("A cart can only contain one currency.", "CONFLICT");
+      }
+      if (
+        resolved.soldIndividually &&
+        items
+          .filter(
+            (line) =>
+              line.productId === resolved.item.productId && line.variantId !== selection.variantId,
+          )
+          .reduce((sum, line) => sum + line.quantity, quantity) > 1
+      ) {
+        throw new CmsError("This product can only be purchased once per order.", "CONFLICT", {
+          reason: "SOLD_INDIVIDUALLY",
+        });
+      }
+      if (index < 0) {
+        items.push(resolved.item);
+      } else {
+        items[index] = resolved.item;
+      }
+    }
+    await validateCommerce(extensions, "cart", items, request);
+    try {
+      await commitDocument(
+        cartCollection.name,
+        id,
+        {
+          items,
+          ...(current.couponCodes.length > 0
+            ? { couponCode: current.couponCodes[0], couponCodes: current.couponCodes }
+            : null),
+          ...(current.billingDestination
+            ? { billingDestination: current.billingDestination }
+            : null),
+          ...(current.checkoutDestination
+            ? { checkoutDestination: current.checkoutDestination }
+            : null),
+          ...(current.shippingMethodId ? { shippingMethodId: current.shippingMethodId } : null),
+          published: false,
+        },
+        {
+          actor: "tancommerce-cart",
+          expectedRevision: current.revision,
+          expectedPendingVersion: 0,
+          ctx: context,
+        },
+      );
+      return await cartView(
+        name,
+        owner,
+        items,
+        current.couponCodes,
+        current.checkoutDestination,
+        current.shippingMethodId,
+        current.billingDestination,
+      );
+    } catch (error) {
+      if (!isCmsError(error) || error.code !== "CONFLICT") {
+        throw error;
+      }
+    }
+  }
+  throw new CmsError("The cart changed. Retry the operation.", "CONFLICT");
+}
+
 export async function setCartItem(
   name: string,
   owner: string,
