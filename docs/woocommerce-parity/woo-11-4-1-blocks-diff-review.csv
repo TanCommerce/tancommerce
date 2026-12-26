@@ -1,0 +1,70 @@
+path,candidate,disposition,rationale
+src/Blocks/BlockTypes/AbstractBlock.php,INT-13,map-candidate,Registers block types with the WordPress host. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/AbstractProductGrid.php,CAT-027,map-candidate,Provides shared product grid behavior. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/AddToCartWithOptions/AddToCartWithOptions.php,CAT-004 / CAT-018,map-candidate,Renders variation and grouped purchase controls. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/AddToCartWithOptions/GroupedProductItem.php,CAT-004 / CAT-018,map-candidate,Renders a grouped product line. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/AddToCartWithOptions/GroupedProductItemLabel.php,CAT-004 / CAT-018,map-candidate,Labels a grouped product line. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/AddToCartWithOptions/GroupedProductItemSelector.php,CAT-004 / CAT-018,map-candidate,Selects grouped product quantities. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/AddToCartWithOptions/GroupedProductSelector.php,CAT-004 / CAT-018,map-candidate,Coordinates grouped product selections. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/AddToCartWithOptions/QuantitySelector.php,CAT-004 / CAT-018,map-candidate,Renders a quantity selector. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/AddToCartWithOptions/VariationDescription.php,CAT-004 / CAT-018,map-candidate,Displays selected variation description. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/AddToCartWithOptions/VariationSelector.php,CAT-004 / CAT-018,map-candidate,Coordinates variation attribute selection. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/AddToCartWithOptions/VariationSelectorAttribute.php,CAT-004 / CAT-018,map-candidate,Adds list-item semantics to variation attributes. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/AddToCartWithOptions/VariationSelectorAttributeName.php,CAT-004 / CAT-018,map-candidate,Labels a variation attribute. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/AllReviews.php,REV,map-candidate,Renders all reviews. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/Breadcrumbs.php,CAT-029,map-candidate,Renders breadcrumb styling. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/Cart.php,CAT-022 / CAT-024 / PAY-020,map-candidate,Composes cart blocks and their styles. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/Checkout.php,CAT-022 / CAT-024 / PAY-020,map-candidate,Composes checkout blocks and their styles. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/CheckoutActionsBlock.php,CAT-022 / CAT-024 / PAY-020,map-candidate,Registers checkout action styles. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/CheckoutTermsBlock.php,CAT-022 / CAT-024 / PAY-020,map-candidate,Renders checkout terms. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/CustomerAccount.php,ORD / INT-13,map-candidate,Configures the customer account block. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/Dropdown.php,INT-13,map-candidate,Resolves host style attributes for dropdowns. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/MiniCart.php,CAT-022 / CAT-024 / PAY-020,map-candidate,Renders the mini-cart entry point. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/MiniCartContents.php,CAT-022 / CAT-024 / PAY-020,map-candidate,Renders the mini-cart drawer close control. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/MiniCartFooterBlock.php,CAT-022 / CAT-024 / PAY-020,map-candidate,Formats mini-cart totals labels. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/OrderConfirmation/AdditionalFields.php,ORD / INT-13,map-candidate,Renders additional order fields. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/OrderConfirmation/AdditionalFieldsWrapper.php,ORD / INT-13,map-candidate,Wraps additional order fields. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/OrderConfirmation/AdditionalInformation.php,ORD / INT-13,map-candidate,Renders additional order information. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/OrderConfirmation/BillingAddress.php,ORD / INT-13,map-candidate,Renders billing address on confirmation. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/OrderConfirmation/BillingWrapper.php,ORD / INT-13,map-candidate,Wraps billing address content. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/OrderConfirmation/CreateAccount.php,ORD / INT-13,map-candidate,Offers account creation on confirmation. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/OrderConfirmation/Downloads.php,ORD / INT-13,map-candidate,Renders order download links. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/OrderConfirmation/DownloadsWrapper.php,ORD / INT-13,map-candidate,Wraps order downloads. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/OrderConfirmation/ShippingAddress.php,ORD / INT-13,map-candidate,Renders shipping address on confirmation. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/OrderConfirmation/ShippingWrapper.php,ORD / INT-13,map-candidate,Wraps shipping address content. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/OrderConfirmation/Status.php,ORD / INT-13,map-candidate,Updates confirmation email wording. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/OrderConfirmation/Summary.php,ORD / INT-13,map-candidate,Includes the billing email in the order summary. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/OrderConfirmation/Totals.php,ORD / INT-13,map-candidate,Renders confirmation totals. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/OrderConfirmation/TotalsWrapper.php,ORD / INT-13,map-candidate,Wraps confirmation totals. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductAverageRating.php,REV,map-candidate,Renders average product rating. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductButton.php,CAT-004 / CAT-018,map-candidate,Resolves the catalog add-to-cart control. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductCollection/Controller.php,CAT-027,map-candidate,Controls product collection pagination. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductCollection/NoResults.php,CAT-027,map-candidate,Renders empty collection results. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductCollection/QueryBuilder.php,CAT-027,map-candidate,Uses local collection filter parameters for rating and other queries. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductCollection/Renderer.php,CAT-027,map-candidate,Renders the product collection. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductCollection/Utils.php,CAT-027,map-candidate,Provides collection block utilities. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductDescription.php,CAT-029,map-candidate,Renders product description. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductFilterActive.php,CAT-027,map-candidate,Renders active filter removals. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductFilterAttribute.php,CAT-027,map-candidate,Renders attribute filter choices. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductFilterChips.php,CAT-027,map-candidate,Renders selected filter chips. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductFilterPrice.php,CAT-027,map-candidate,Renders price range filters. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductFilterRating.php,CAT-027,map-candidate,Renders rating filter choices. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductFilterStatus.php,CAT-027,map-candidate,Renders stock status filters. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductFilterTaxonomy.php,CAT-027,map-candidate,Renders taxonomy filter choices. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductFilters.php,CAT-027,map-candidate,Coordinates product filter context. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductImage.php,CAT-029,map-candidate,Renders the product image. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductImageGallery.php,CAT-029,map-candidate,Renders the product gallery. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductMeta.php,CAT-029,map-candidate,Renders product metadata. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductPrice.php,CAT-029,map-candidate,Uses the selected variation price for tax-dependent suffixes. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductRating.php,REV,map-candidate,Renders the product rating. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductRatingCounter.php,REV,map-candidate,Renders the review count. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductRatingStars.php,REV,map-candidate,Renders rating stars. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductResultsCount.php,CAT-027,map-candidate,Announces the result count. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductSKU.php,CAT-029,map-candidate,Renders the product SKU. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductSaleBadge.php,CAT-029,map-candidate,Renders sale status. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductSpecifications.php,CAT-029,map-candidate,Renders product specifications. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductSummary.php,CAT-029,map-candidate,Renders product summary. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductTemplate.php,CAT-027,map-candidate,Renders collection layout and product image context. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ProductTitle.php,CAT-029,map-candidate,Renders product title. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ReviewsByCategory.php,REV,map-candidate,Renders category reviews. Verify equivalent host behavior without adopting WordPress block architecture.
+src/Blocks/BlockTypes/ReviewsByProduct.php,REV,map-candidate,Renders product reviews. Verify equivalent host behavior without adopting WordPress block architecture.

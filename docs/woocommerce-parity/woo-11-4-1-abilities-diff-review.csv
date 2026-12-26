@@ -1,0 +1,65 @@
+path,candidate,disposition,rationale
+src/Internal/Abilities/AbilitiesCategories.php,INT-17,map-candidate,Updates ability category registration. Verify categories are discoverable. Integration ownership remains open.
+src/Internal/Abilities/AbilitiesLoader.php,INT-17,map-candidate,Registers domain abilities. Verify enabled abilities and permissions. Integration ownership remains open.
+src/Internal/Abilities/AbilitiesRegistry.php,INT-17,map-candidate,Removes the prior internal registry. Verify extension registration uses the loader. Integration ownership remains open.
+src/Internal/Abilities/AbilitiesTracking.php,INT-17,map-candidate,Records ability usage events. Host telemetry consent and ownership remain open. Integration ownership remains open.
+src/Internal/Abilities/Ability.php,INT-17,map-candidate,Normalizes inputs for ability callbacks. Verify validation and authorization before writes. Integration ownership remains open.
+src/Internal/Abilities/Domain/CouponCreate.php,CPN / INT-17,map-candidate,Creates a coupon through the ability write path. Verify permission and duplicate codes. Integration ownership remains open.
+src/Internal/Abilities/Domain/CouponUpdate.php,CPN / INT-17,map-candidate,Updates supplied coupon fields. Verify untouched values and permissions. Integration ownership remains open.
+src/Internal/Abilities/Domain/CouponsQuery.php,CPN / INT-17,map-candidate,Queries coupons. Verify authorization and pagination. Integration ownership remains open.
+src/Internal/Abilities/Domain/CustomerLookup.php,CUS / INT-17,map-candidate,Looks up customers by analytics identity including guests. Verify identity mapping and private fields. Integration ownership remains open.
+src/Internal/Abilities/Domain/CustomerUpdate.php,CUS / INT-17,map-candidate,Updates customer fields. Verify private address authorization. Integration ownership remains open.
+src/Internal/Abilities/Domain/CustomersQuery.php,CUS / INT-17,map-candidate,Queries customer records. Verify access and bounded results. Integration ownership remains open.
+src/Internal/Abilities/Domain/OrderAddNote.php,ORD-010 / INT-17,map-candidate,Adds an order note through the ability. Verify private versus customer-visible notes. Integration ownership remains open.
+src/Internal/Abilities/Domain/OrderCreate.php,ORD / INT-17,map-candidate,Creates an order with validated addresses and lines. Verify server-derived totals and permissions. Integration ownership remains open.
+src/Internal/Abilities/Domain/OrderDelete.php,ORD / INT-17,map-candidate,Deletes an order through the write pipeline. Verify authorization and deletion consequences. Integration ownership remains open.
+src/Internal/Abilities/Domain/OrderNotesQuery.php,ORD-010 / INT-17,map-candidate,Queries order notes. Verify private note access. Integration ownership remains open.
+src/Internal/Abilities/Domain/OrderRefundCreate.php,REF / INT-17,map-candidate,Creates a refund and returns positive amounts. Verify bounds and provider outcomes. Integration ownership remains open.
+src/Internal/Abilities/Domain/OrderRefundsQuery.php,REF / INT-17,map-candidate,Queries order refunds. Verify order access and refund amounts. Integration ownership remains open.
+src/Internal/Abilities/Domain/OrderSendEmail.php,MAIL / INT-17,map-candidate,Sends an order email through an ability. Verify recipient authorization and repeat behavior. Integration ownership remains open.
+src/Internal/Abilities/Domain/OrderUpdate.php,ORD / INT-17,map-candidate,Updates allowed order fields and lines. Verify partial updates and permissions. Integration ownership remains open.
+src/Internal/Abilities/Domain/OrderUpdateStatus.php,ORD / INT-17,map-candidate,Changes order status through the order update pipeline. Verify transition side effects. Integration ownership remains open.
+src/Internal/Abilities/Domain/OrdersQuery.php,ORD / INT-17,map-candidate,Queries orders. Verify authorized scope and pagination. Integration ownership remains open.
+src/Internal/Abilities/Domain/PaymentGatewayUpdate.php,PAY / INT-17,map-candidate,Changes supported gateway settings. Verify secrets cannot be supplied or returned inadvertently. Integration ownership remains open.
+src/Internal/Abilities/Domain/PaymentGatewaysQuery.php,PAY / INT-17,map-candidate,Lists public gateway properties without private settings. Verify secret exclusion. Integration ownership remains open.
+src/Internal/Abilities/Domain/ProductAttributeCreate.php,CAT-015 / INT-17,map-candidate,Creates global product attributes. Verify uniqueness and authorization. Integration ownership remains open.
+src/Internal/Abilities/Domain/ProductAttributesQuery.php,CAT-015 / INT-17,map-candidate,Queries global attributes and terms. Verify public versus staff visibility. Integration ownership remains open.
+src/Internal/Abilities/Domain/ProductCreate.php,CAT / INT-17,map-candidate,Creates products and variations with field validation. Verify restricted extension fields. Integration ownership remains open.
+src/Internal/Abilities/Domain/ProductDelete.php,CAT / INT-17,map-candidate,Deletes products through the write pipeline. Verify permissions and deletion behavior. Integration ownership remains open.
+src/Internal/Abilities/Domain/ProductReviewReply.php,REV / INT-17,map-candidate,Replies to approved reviews only. Verify held review refusal and staff authorization. Integration ownership remains open.
+src/Internal/Abilities/Domain/ProductReviewUpdate.php,REV / INT-17,map-candidate,Updates review moderation fields. Verify permissions and valid transitions. Integration ownership remains open.
+src/Internal/Abilities/Domain/ProductReviewsQuery.php,REV / INT-17,map-candidate,Queries reviews and rating aggregates without reviewer identity. Verify private fields are absent. Integration ownership remains open.
+src/Internal/Abilities/Domain/ProductTermCreate.php,CAT / INT-17,map-candidate,Creates product taxonomy terms. Verify taxonomy access and validation. Integration ownership remains open.
+src/Internal/Abilities/Domain/ProductTermUpdate.php,CAT / INT-17,map-candidate,Updates product taxonomy terms. Verify allowed taxonomy and partial edits. Integration ownership remains open.
+src/Internal/Abilities/Domain/ProductTermsQuery.php,CAT / INT-17,map-candidate,Queries product taxonomy terms. Verify visibility and pagination. Integration ownership remains open.
+src/Internal/Abilities/Domain/ProductUpdate.php,CAT / INT-17,map-candidate,Updates product and variation fields. Verify unsupported fields and authorization. Integration ownership remains open.
+src/Internal/Abilities/Domain/ProductsQuery.php,CAT / INT-17,map-candidate,Queries products with type and term filters. Verify visibility and bounded results. Integration ownership remains open.
+src/Internal/Abilities/Domain/SettingsGroupsQuery.php,ORD-017 / INT-17,map-candidate,Discovers settings groups without reading values. Verify access boundaries. Integration ownership remains open.
+src/Internal/Abilities/Domain/SettingsQuery.php,ORD-017 / INT-17,map-candidate,Reads opted-in settings while excluding passwords. Verify secrets are never loaded. Integration ownership remains open.
+src/Internal/Abilities/Domain/SettingsUpdate.php,ORD-017 / INT-17,map-candidate,Writes settings opted into ability reads and writes. Verify disallowed settings are refused. Integration ownership remains open.
+src/Internal/Abilities/Domain/ShippingZoneCreate.php,SHIP / INT-17,map-candidate,Creates a shipping zone without methods. Verify location validation. Integration ownership remains open.
+src/Internal/Abilities/Domain/ShippingZoneMethodCreate.php,SHIP / INT-17,map-candidate,Adds supported shipping methods. Verify unsupported methods are refused. Integration ownership remains open.
+src/Internal/Abilities/Domain/ShippingZoneMethodUpdate.php,SHIP / INT-17,map-candidate,Updates supported shipping methods and refuses extension methods. Verify allowlist. Integration ownership remains open.
+src/Internal/Abilities/Domain/ShippingZonesQuery.php,SHIP / INT-17,map-candidate,"Lists zones, locations and methods. Verify authorization and no private settings. Integration ownership remains open."
+src/Internal/Abilities/Domain/StoreSettingsGet.php,ORD-017 / INT-17,map-candidate,Reads store configuration. Verify sensitive settings are excluded. Integration ownership remains open.
+src/Internal/Abilities/Domain/SystemStatusGet.php,INT-13 / INT-17,map-candidate,Reads system status. Host diagnostics and disclosure boundaries need review. Integration ownership remains open.
+src/Internal/Abilities/Domain/SystemStatusToolRun.php,INT-13 / INT-17,map-candidate,Runs allowlisted cache or derived-data tools. Verify destructive tools are refused. Integration ownership remains open.
+src/Internal/Abilities/Domain/SystemStatusToolsQuery.php,INT-13 / INT-17,map-candidate,Lists status tools without running them. Verify extension tool visibility. Integration ownership remains open.
+src/Internal/Abilities/Domain/TaxRateCreate.php,TAX / INT-17,map-candidate,Creates tax rates. Verify rate validation and staff authorization. Integration ownership remains open.
+src/Internal/Abilities/Domain/TaxRateDelete.php,TAX / INT-17,map-candidate,Permanently deletes tax rates. Verify authorization and stale requests. Integration ownership remains open.
+src/Internal/Abilities/Domain/TaxRateUpdate.php,TAX / INT-17,map-candidate,Updates only supplied rate fields. Verify preserved fields and validation. Integration ownership remains open.
+src/Internal/Abilities/Domain/TaxRatesQuery.php,TAX / INT-17,map-candidate,Lists tax table rows. Verify filters and authorization. Integration ownership remains open.
+src/Internal/Abilities/Domain/Traits/AddressInputTrait.php,ORD / CUS / INT-17,map-candidate,Shares address input validation for orders and customers. Verify private fields. Integration ownership remains open.
+src/Internal/Abilities/Domain/Traits/CouponAbilityTrait.php,CPN / INT-17,map-candidate,Shares coupon input and response handling. Verify normalization and restrictions. Integration ownership remains open.
+src/Internal/Abilities/Domain/Traits/DomainAbilityHelpers.php,INT-17,map-candidate,Formats dates and shared domain values. Verify store and UTC offsets. Integration ownership remains open.
+src/Internal/Abilities/Domain/Traits/OrderAbilityTrait.php,ORD / INT-17,map-candidate,Shares order ability rules. Verify allowed fields and authorization. Integration ownership remains open.
+src/Internal/Abilities/Domain/Traits/OrderEditTrait.php,ORD / INT-17,map-candidate,Validates addresses and lines for order edits. Verify partial edits and totals. Integration ownership remains open.
+src/Internal/Abilities/Domain/Traits/OrderRefundAbilityTrait.php,REF / INT-17,map-candidate,Formats positive refund amounts from stored negative lines. Verify tax and line breakdowns. Integration ownership remains open.
+src/Internal/Abilities/Domain/Traits/PaymentGatewayAbilityTrait.php,PAY / INT-17,map-candidate,Formats public gateway properties only. Verify credentials remain private. Integration ownership remains open.
+src/Internal/Abilities/Domain/Traits/ProductAbilityTrait.php,CAT / INT-17,map-candidate,Shares product field mapping. Verify visibility and write validation. Integration ownership remains open.
+src/Internal/Abilities/Domain/Traits/ProductAttributeAbilityTrait.php,CAT-015 / INT-17,map-candidate,Formats global attributes. Verify term identity and visibility. Integration ownership remains open.
+src/Internal/Abilities/Domain/Traits/ProductFieldRefusalsTrait.php,CAT / INT-17,map-candidate,Rejects unsupported extension fields in product writes. Verify explicit refusal. Integration ownership remains open.
+src/Internal/Abilities/Domain/Traits/ProductReviewAbilityTrait.php,REV / INT-17,map-candidate,Loads and formats reviews without reviewer identity. Verify permissions. Integration ownership remains open.
+src/Internal/Abilities/Domain/Traits/ProductTermAbilityTrait.php,CAT / INT-17,map-candidate,Validates taxonomy input and formats term output. Verify taxonomy access. Integration ownership remains open.
+src/Internal/Abilities/Domain/Traits/ShippingZoneAbilityTrait.php,SHIP / INT-17,map-candidate,Formats zones and writes supported methods. Verify method allowlists. Integration ownership remains open.
+src/Internal/Abilities/Domain/Traits/TaxRateAbilityTrait.php,TAX / INT-17,map-candidate,Reads and writes tax rates. Verify rounding and field validation. Integration ownership remains open.
