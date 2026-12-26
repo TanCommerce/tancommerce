@@ -7,6 +7,7 @@ import type { CmsOpContext, CmsSession } from "@tanstack/cms-core";
 import { z } from "zod";
 import type { OrderAdministrationConfig, OrderStatus } from "./types.ts";
 import { STAFF_ROLES } from "./access.ts";
+import { bulkOrderFulfillmentInput, runBulkOrderFulfillment } from "./bulk-order-fulfillment.ts";
 import {
   markAuthorizedStoreOrderFulfilled,
   orderReferenceInput,
@@ -3759,6 +3760,23 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           authorize: ({ transaction, orderId }) =>
             config.authorize({ ...staff, transaction, orderId }),
         });
+      },
+    }),
+    defineOp({
+      name: "tancommerceBulkFulfillAdminOrders",
+      method: "POST",
+      access: "public",
+      description: "Fulfill up to 25 individually authorized single-store orders.",
+      input: bulkOrderFulfillmentInput,
+      async run(input, context) {
+        const staff = requireStaffOrderFulfillmentAccess(context);
+        return runBulkOrderFulfillment(bulkOrderFulfillmentInput.parse(input), (orderId) =>
+          markAuthorizedStoreOrderFulfilled({
+            orderId,
+            authorize: ({ transaction, orderId: authorizedOrderId }) =>
+              config.authorize({ ...staff, transaction, orderId: authorizedOrderId }),
+          }),
+        );
       },
     }),
   ] as const;
