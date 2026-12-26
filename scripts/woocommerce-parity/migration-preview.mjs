@@ -22,8 +22,8 @@ function dataFor(entity, row) {
   return entity === "variations" || entity === "refunds" ? row?.data : row;
 }
 
-function minorUnits(value, decimals) {
-  if (typeof value !== "string" || !/^\d+(?:\.\d+)?$/.test(value)) {
+export function minorUnits(value, decimals) {
+  if (typeof value !== "string" || value.length > 32 || !/^\d+(?:\.\d+)?$/.test(value)) {
     return null;
   }
   const [whole, fraction = ""] = value.split(".");
