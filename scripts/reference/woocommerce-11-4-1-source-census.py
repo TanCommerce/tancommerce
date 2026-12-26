@@ -125,9 +125,18 @@ def main():
     for review_path in sorted(review_dir.glob("woo-11-4-1-*-diff-review.csv")):
         with review_path.open(newline="") as file:
             for row in csv.DictReader(file):
+                if (
+                    not all(row.get(key, "").strip() for key in ("path", "candidate", "disposition", "rationale"))
+                    or row["disposition"] not in {"map-candidate", "exclude-wp", "exclude-scope", "exclude-internal"}
+                ):
+                    raise ValueError(f"Invalid source review in {review_path}: {row}")
                 if row["path"] in reviews:
                     raise ValueError(f"Duplicate source review: {row['path']}")
                 reviews[row["path"]] = row
+    changed = {path for path in base.keys() | target.keys() if base.get(path) != target.get(path)}
+    stale = reviews.keys() - changed
+    if stale:
+        raise ValueError(f"Source reviews do not match changed paths: {sorted(stale)}")
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(("path", "change", "base_blob", "target_blob", "candidate", "review"))
     for path in sorted(base.keys() | target.keys()):
