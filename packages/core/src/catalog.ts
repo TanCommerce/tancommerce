@@ -2,6 +2,7 @@ import type { ReadResult } from "@tanstack/cms-core";
 import { getAs, listAs, publicContext, systemContext } from "@tanstack/cms-core/server";
 import { parseCatalogVariant } from "./catalog-variant.ts";
 import { catalogDateTimestamp } from "./catalog-date.ts";
+import { readCatalogPopularity } from "./catalog-popularity.ts";
 import { loadStoreCatalogPageSize } from "./catalog-page-size.ts";
 import {
   catalogCurrencies,
@@ -931,10 +932,12 @@ export interface CatalogBrowseOptions extends CatalogTaxonomyOptions {
     | "price-asc"
     | "price-desc"
     | "rating"
-    | "date-desc";
+    | "date-desc"
+    | "popularity";
 }
 
 export const catalogSortVersion = 1;
+export const catalogPopularityVersion = 1;
 
 export type CatalogAvailabilityStatus = "in-stock" | "out-of-stock" | "on-backorder";
 
@@ -1202,7 +1205,8 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
     order !== "price-asc" &&
     order !== "price-desc" &&
     order !== "rating" &&
-    order !== "date-desc"
+    order !== "date-desc" &&
+    order !== "popularity"
   ) {
     throw new TypeError("Unsupported catalog ordering");
   }
@@ -1222,6 +1226,8 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
   const items = selection.catalog.filter((product) =>
     matchesCatalogFilters(product, options.filters),
   );
+  const popularity =
+    order === "popularity" ? await readCatalogPopularity(items.map(({ id }) => id)) : null;
   const priceByProductId = new Map<string, Money | undefined>();
   if (order === "price-asc" || order === "price-desc") {
     const currencies = new Set<string>();
@@ -1245,6 +1251,11 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
     }
   }
   items.sort((left, right) => {
+    if (popularity) {
+      const a = popularity.get(left.id) ?? 0n;
+      const b = popularity.get(right.id) ?? 0n;
+      return a === b ? compareCatalogIdsDescending(left.id, right.id) : a > b ? -1 : 1;
+    }
     if (order === "date-desc") {
       const leftDate = catalogDateByProductId?.get(left.id);
       const rightDate = catalogDateByProductId?.get(right.id);
