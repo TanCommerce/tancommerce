@@ -52,13 +52,13 @@ The starter's default remains single-tenant, platform-owned checkout. The worksp
 
 ## Marketplace payments milestone
 
-The workspace implements seller-scoped quote allocations, policy and onboarding operations, Stripe marketplace transfers, Paystack payment-time split routing, Flutterwave v4 hosted checkout and a gated two-seller fulfillment-transfer path, provider webhooks, refunds, and durable recovery. Hosts must provide server-owned provider scopes, seller identity and eligibility evidence, authorization callbacks, and background recovery scheduling. Provider capabilities fail closed when required evidence or configuration is absent. The marketplace APIs are included in published `tancommerce@0.1.0-alpha.11`, `@tancommerce/paystack@0.1.0-alpha.5`, and `@tancommerce/flutterwave@0.1.0-alpha.5`. The same GitHub Actions release published `@tancommerce/create@0.1.0-alpha.6` and `@tancommerce/min-max-quantity@0.1.0-alpha.4` in run [49927720275](https://github.com/TanCommerce/tancommerce/actions/runs/49927720275). npm Trusted Publishing is configured for these five packages through `.github/workflows/release.yml`, and only its publish job receives the OIDC token. npm metadata confirms SLSA provenance attestations for all five releases. The published Paystack and Flutterwave alpha.5 tarballs were checked and both READMEs install their matching alpha.5 versions. Their npm `alpha` tags now point to alpha.5. The core, Create, and Min-Max Quantity `alpha` tags point to alpha.11, alpha.6, and alpha.4. The `latest` tags remain on older prereleases, so use `@alpha` or pin compatible versions explicitly. Earlier core alpha.8 and adapter alpha.2 artifacts were published through the local npm CLI without provenance. Provider-account evidence remains open for Paystack split settlement and Flutterwave v4 seller transfers.
+The workspace implements seller-scoped quote allocations, policy and onboarding operations, Stripe marketplace transfers, Paystack payment-time split routing, Flutterwave v4 hosted checkout and a gated two-seller fulfillment-transfer path, provider webhooks, refunds, and durable recovery. Hosts must provide server-owned provider scopes, seller identity and eligibility evidence, authorization callbacks, and background recovery scheduling. Provider capabilities fail closed when required evidence or configuration is absent. Registry checks on 2026-12-26 found `tancommerce@latest` at `0.4.0`, `@tancommerce/paystack@latest` and `@tancommerce/flutterwave@latest` at `0.1.4`, with both adapters requiring `tancommerce@0.4.0`. The npm `alpha` tags point to core `0.1.0-alpha.15` and adapter `0.1.0-alpha.9`. A registry-only npm install fails because `@tanstack/cms-core@0.1.0` is not on npm. A clean npm consumer install of the published core and both adapters passed when the compatible CMS peer packages were locally packed from the documented source revision. The stable adapter READMEs use `pnpm add @tancommerce/paystack@latest` and `pnpm add @tancommerce/flutterwave@latest` after the core installation guide prepares the CMS peer. Workspace manifests on `origin/main` are ahead of the current registry versions. Changesets PR #348 proposes core `0.6.0` and adapter `0.1.6` versions and remains unmerged. Provider-account evidence remains open for Paystack split settlement and Flutterwave v4 seller transfers. See the dated [provider account and package observations](./docs/woocommerce-parity/m09-provider-account-observation-2026-12-26.md).
 
-Stripe's local test-mode acceptance passed on 14 December 2026: a USD 100.00 two-seller checkout, an authentic signed completion event, two USD 45.00 transfers, and a full USD 100.00 refund confirmed by Stripe readback. The durable refund state remained `observed` and required manual seller recovery for both allocations; the transfer records were not reversed. This is test-mode evidence only and does not prove bank settlement, production behavior, or seller identity beyond the synthetic test bindings.
+Stripe's local test-mode acceptance on 2026-12-24 covered a USD 100.00 two-seller checkout, an authentic signed completion event, two USD 45.00 transfers, and full and partial refund readbacks. Seller recovery remained `manual_review_required`; transfer reversal and seller repayment were not established. The recorded run used a locally built CMS storage artifact from an unmerged dispatch-deferral change and does not prove behavior on a released or unmodified pinned CMS host. See the [Stripe sandbox evidence](./docs/woocommerce-parity/stripe-two-seller-refund-sandbox-2026-12-24.md). A separate 2026-12-26 run selected two eligible test recipients and opened a US$100.00 hosted Checkout session, then timed out after ten minutes without a completed payment. The process exited and did not produce payment, transfer, or refund acceptance. Current account observations are recorded in the [provider evidence update](./docs/woocommerce-parity/m09-provider-account-observation-2026-12-26.md).
 
-Paystack's adapter and webhook flow are implemented. A previous test recorded a single-item NGN 100.00 checkout and signed webhook. On 14 December 2026, the configured test key passed read-only account list and detail checks (HTTP 200) and returned two active NGN test subaccounts; both report `verified=false`. No two-seller checkout, split settlement, refund, or recovery acceptance has been established for these accounts. Keep seller split acceptance gated until two eligible test sellers pass the same-account checkout, notification, settlement, refund, and recovery scenarios.
+Paystack's adapter and webhook flow are implemented. A 2026-12-14 single-item NGN 100.00 checkout and signed webhook establish only the single-merchant path. Read-only checks on 2026-12-26 returned two active NGN test subaccounts, both with `is_verified=false`. Keep marketplace split routing disabled until two eligible test sellers pass same-account checkout, signed notification, settlement, refund, and recovery scenarios. See the [current provider account observations](./docs/woocommerce-parity/m09-provider-account-observation-2026-12-26.md).
 
-Flutterwave support targets v4 OAuth. The available `FLUTTERWAVE_SECRET_KEY` is v3-only; no v4 OAuth pair is configured and no v4 request was made with that credential. Keep Flutterwave seller transfers disabled until one v4 sandbox account proves seller ownership, sender funding, two-seller fulfillment payouts, notification, refund, and recovery behavior. The provider-backed acceptance gates for Paystack and Flutterwave remain open.
+Flutterwave support targets v4 OAuth. The available `FLUTTERWAVE_SECRET_KEY` is v3-only; no v4 OAuth pair is configured and no v4 request was made with that credential. Keep Flutterwave seller transfers disabled until one v4 sandbox account proves seller ownership, sender funding, two-seller fulfillment payouts, notification, refund, and recovery behavior. The provider-backed acceptance gates for Paystack and Flutterwave remain open. See the [current provider account observations](./docs/woocommerce-parity/m09-provider-account-observation-2026-12-26.md).
 
 A focused static security review of checkout, provider, webhook, marketplace, and staff/seller access code found no confirmed reachable vulnerability. It did not assess deployed configuration; the managed diff scanner could not start in the current worktree. Keep authorization, raw-body signature verification, replay protection, durable provider-call recovery, and manual review of uncertain seller recovery as release requirements.
 
@@ -66,28 +66,28 @@ The create CLI can build a checkout candidate using an explicitly selected local
 
 ## Progress snapshot
 
-| Phase                                                             | State                                                                                                  |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| 1 Scaffold (monorepo, core shell, stubs, money, payment registry) | **done**                                                                                               |
-| 2 Catalog                                                         | alpha                                                                                                  |
-| 3 Cart ops                                                        | private cart and optional quantity rules                                                               |
-| 4 Pricing pipeline (coupons / shipping / tax)                     | trusted adjustment hook; complete pipeline pending                                                     |
-| 5 Checkout + Stripe + raw-body webhooks + inventory decrement     | workspace checkout; test-mode marketplace also verified                                                |
-| 6 Customers + portal                                              | todo                                                                                                   |
-| 7 Subscriptions + dunning                                         | todo                                                                                                   |
-| 8 Digital downloads                                               | todo                                                                                                   |
-| 9 Reviews                                                         | todo                                                                                                   |
-| 10 Stripe Connect                                                 | experimental marketplace transfers; test-mode verified                                                 |
-| 11 Abandoned cart                                                 | todo; paid guest order recovery implemented separately                                                 |
-| 12 Admin UI (`adminRoutes` + primitives)                          | todo                                                                                                   |
-| 13 Storefront Start components                                    | todo                                                                                                   |
-| 14 Transactional email (injected mail adapter)                    | todo                                                                                                   |
-| 15 Reports                                                        | todo                                                                                                   |
-| 16 Install / seed DX                                              | catalog preview                                                                                        |
-| 17 Tests (expand seam suite)                                      | workspace, package consumer and PostgreSQL coverage                                                    |
-| 18 Create CLI + starter app                                       | published catalog CLI; local checkout candidate                                                        |
-| 19 Gateway packages (Paystack / Flutterwave)                      | adapter alpha.5 published through GitHub; published install guides verified; provider evidence pending |
-| 20 Marketplace payments                                           | experimental core alpha; provider acceptance open                                                      |
+| Phase                                                             | State                                                                                                       |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 1 Scaffold (monorepo, core shell, stubs, money, payment registry) | **done**                                                                                                    |
+| 2 Catalog                                                         | alpha                                                                                                       |
+| 3 Cart ops                                                        | private cart and optional quantity rules                                                                    |
+| 4 Pricing pipeline (coupons / shipping / tax)                     | trusted adjustment hook; complete pipeline pending                                                          |
+| 5 Checkout + Stripe + raw-body webhooks + inventory decrement     | workspace checkout; test-mode marketplace also verified                                                     |
+| 6 Customers + portal                                              | todo                                                                                                        |
+| 7 Subscriptions + dunning                                         | todo                                                                                                        |
+| 8 Digital downloads                                               | todo                                                                                                        |
+| 9 Reviews                                                         | todo                                                                                                        |
+| 10 Stripe Connect                                                 | experimental marketplace transfers; test-mode verified                                                      |
+| 11 Abandoned cart                                                 | todo; paid guest order recovery implemented separately                                                      |
+| 12 Admin UI (`adminRoutes` + primitives)                          | todo                                                                                                        |
+| 13 Storefront Start components                                    | todo                                                                                                        |
+| 14 Transactional email (injected mail adapter)                    | todo                                                                                                        |
+| 15 Reports                                                        | todo                                                                                                        |
+| 16 Install / seed DX                                              | catalog preview                                                                                             |
+| 17 Tests (expand seam suite)                                      | workspace, package consumer and PostgreSQL coverage                                                         |
+| 18 Create CLI + starter app                                       | published catalog CLI; local checkout candidate                                                             |
+| 19 Gateway packages (Paystack / Flutterwave)                      | stable adapter 0.1.4 install verified with core 0.4.0 and source-built CMS peers; provider evidence pending |
+| 20 Marketplace payments                                           | experimental workspace support; provider acceptance open                                                    |
 
 The quantity extension validates product and variant minimums, maximums and purchase multiples. Checkout confirmation coordinates with CMS rule edits using PostgreSQL transaction and collection locks; unsupported storage fails closed. The published `@tancommerce/min-max-quantity@0.1.0-alpha.4` requires `tancommerce >=0.1.0-alpha.11`. The core npm `latest` tag remains on alpha.2, so select the `alpha` tag or pin a compatible version explicitly. See the [extension guide](./packages/min-max-quantity/README.md).
 
@@ -105,14 +105,14 @@ The quantity extension validates product and variant minimums, maximums and purc
 
 ## Packages
 
-| Package                         | Role                                                |
-| ------------------------------- | --------------------------------------------------- |
-| `tancommerce`                   | Catalog and private checkout runtime                |
-| `@tancommerce/create`           | Published catalog scaffold and local candidate CLI  |
-| `@tancommerce/starter`          | Private reference storefront with checkout          |
-| `@tancommerce/min-max-quantity` | Optional product and variant quantity rules         |
-| `@tancommerce/paystack`         | Published Paystack adapter on the `alpha` tag       |
-| `@tancommerce/flutterwave`      | Published Flutterwave v4 adapter on the `alpha` tag |
+| Package                         | Role                                                                 |
+| ------------------------------- | -------------------------------------------------------------------- |
+| `tancommerce`                   | Catalog and private checkout runtime                                 |
+| `@tancommerce/create`           | Published catalog scaffold and local candidate CLI                   |
+| `@tancommerce/starter`          | Private reference storefront with checkout                           |
+| `@tancommerce/min-max-quantity` | Optional product and variant quantity rules                          |
+| `@tancommerce/paystack`         | Published Paystack adapter on stable `latest` and `alpha` tags       |
+| `@tancommerce/flutterwave`      | Published Flutterwave v4 adapter on stable `latest` and `alpha` tags |
 
 ## Host install (target DX)
 
