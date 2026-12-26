@@ -57,18 +57,18 @@ export async function subscriptionPage(request: Request, signup?: string) {
   }
   // A recorded signup is already bound to the authenticated owner. Its status
   // remains readable if the host stops offering new Checkout sessions.
-  const status = signup ? await config.billing.status(identity.owner, signup) : null;
-  if (status) {
+  const details = signup ? await config.billing.details(identity.owner, signup) : null;
+  if (details) {
     const customer = await config.resolveCustomer(identity.owner);
     const renewal =
-      signup && customer && status !== "pending"
+      signup && customer && details.status !== "pending"
         ? await config.billing
             .renewal({ owner: identity.owner, customerId: customer.customerId, signupId: signup })
             .catch(() => null)
         : null;
     return {
       kind: "subscription" as const,
-      status,
+      ...details,
       signup,
       providers,
       portalAvailable: config.billing.portalEnabled && Boolean(customer),

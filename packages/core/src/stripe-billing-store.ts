@@ -41,6 +41,16 @@ async function getRow(id: string) {
   return storage.getDocument(collection, id);
 }
 
+const billingTimestamp = z.int().positive().max(253_402_300_799).optional();
+const billingDetailsSchema = z.object({
+  status: z.string(),
+  trialEnd: billingTimestamp,
+  periodEnd: billingTimestamp,
+  cancelAt: billingTimestamp,
+  cancelAtPeriodEnd: z.boolean().optional(),
+  collectionPaused: z.boolean().optional(),
+});
+
 type BillingState =
   | Signup
   | {
@@ -50,6 +60,10 @@ type BillingState =
       stripePriceId: string;
       status: Stripe.Subscription.Status;
       cancelAtPeriodEnd: boolean;
+      trialEnd?: number;
+      periodEnd?: number;
+      cancelAt?: number;
+      collectionPaused: boolean;
     }
   | {
       stripeSubscriptionId: string;
@@ -221,6 +235,10 @@ export function createStripeBillingReconciler(
       stripePriceId: signup.data.priceId,
       status: current.status,
       cancelAtPeriodEnd: current.cancel_at_period_end,
+      trialEnd: billingTimestamp.safeParse(current.trial_end).data,
+      periodEnd: billingTimestamp.safeParse(current.items.data[0]?.current_period_end).data,
+      cancelAt: billingTimestamp.safeParse(current.cancel_at).data,
+      collectionPaused: Boolean(current.pause_collection),
     };
     if (!signup.data.subscriptionId) {
       await save(
@@ -309,6 +327,27 @@ export function createStorefrontStripeBilling(options: {
     const account = await stripe.accounts.retrieveCurrent();
     return { account: account.id, livemode };
   }
+  async function details(
+    owner: string,
+    requestId: string,
+  ): Promise<z.infer<typeof billingDetailsSchema> | null> {
+    const account = await scope();
+    const row = await getRow(key(account, "signup", z.uuid().parse(requestId)));
+    const signup = signupSchema.safeParse(row?.doc.data);
+    if (!row || row.deletedAt || !signup.success || signup.data.owner !== owner) {
+      return null;
+    }
+    if (!signup.data.subscriptionId) {
+      return { status: "pending" };
+    }
+    const subscription = await getRow(key(account, "subscription", signup.data.subscriptionId));
+    const state = z
+      .object({ owner: z.string(), ...billingDetailsSchema.shape })
+      .safeParse(subscription?.doc.data);
+    return subscription && !subscription.deletedAt && state.success && state.data.owner === owner
+      ? billingDetailsSchema.parse(state.data)
+      : { status: "pending" };
+  }
   return {
     portalEnabled: Boolean(portalConfigurationId),
     trialDays,
@@ -346,23 +385,9 @@ export function createStorefrontStripeBilling(options: {
         trialDays,
       });
     },
+    details,
     async status(owner: string, requestId: string) {
-      const account = await scope();
-      const row = await getRow(key(account, "signup", z.uuid().parse(requestId)));
-      const signup = signupSchema.safeParse(row?.doc.data);
-      if (!row || row.deletedAt || !signup.success || signup.data.owner !== owner) {
-        return null;
-      }
-      if (!signup.data.subscriptionId) {
-        return "pending";
-      }
-      const subscription = await getRow(key(account, "subscription", signup.data.subscriptionId));
-      const state = z
-        .object({ owner: z.string(), status: z.string() })
-        .safeParse(subscription?.doc.data);
-      return subscription && !subscription.deletedAt && state.success && state.data.owner === owner
-        ? state.data.status
-        : "pending";
+      return (await details(owner, requestId))?.status ?? null;
     },
     async renewal(input: { owner: string; customerId: string; signupId: string }) {
       const subscription = await readStorefrontStripeRenewal(stripe, await scope(), input);

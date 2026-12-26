@@ -23,10 +23,21 @@ export const Route = createFileRoute("/account/subscription")({
   component: SubscriptionPage,
 });
 
+function BillingDate({ timestamp }: { timestamp: number }) {
+  const date = new Date(timestamp * 1000);
+  return (
+    <time dateTime={date.toISOString()}>
+      {new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(date)}
+    </time>
+  );
+}
+
 function SubscriptionPage() {
   const page = Route.useLoaderData();
   const router = useRouter();
   const providers = "providers" in page ? page.providers : undefined;
+  const cancellationDate =
+    page.kind === "subscription" ? (page.cancelAt ?? page.periodEnd) : undefined;
   const pending = page.kind === "subscription" && page.status === "pending";
 
   useEffect(() => {
@@ -50,6 +61,33 @@ function SubscriptionPage() {
             ? "Waiting for Stripe to confirm your subscription."
             : `Subscription status: ${page.status.replaceAll("_", " ")}.`}
         </p>
+      )}
+      {page.kind === "subscription" && (page.status === "active" || page.status === "trialing") && (
+        <>
+          {page.status === "trialing" && page.trialEnd && (
+            <p>
+              Trial ends <BillingDate timestamp={page.trialEnd} /> (UTC).
+            </p>
+          )}
+          {page.cancelAt || page.cancelAtPeriodEnd ? (
+            <p>
+              Cancellation scheduled
+              {cancellationDate && (
+                <>
+                  {" "}
+                  for <BillingDate timestamp={cancellationDate} /> (UTC)
+                </>
+              )}
+              .
+            </p>
+          ) : page.collectionPaused ? (
+            <p>Payment collection is paused.</p>
+          ) : page.status === "active" && page.periodEnd ? (
+            <p>
+              Current billing period ends <BillingDate timestamp={page.periodEnd} /> (UTC).
+            </p>
+          ) : null}
+        </>
       )}
       {pending && (
         <button type="button" onClick={() => void router.invalidate()}>
