@@ -82,7 +82,7 @@ export function CatalogSearch({
   const query = [
     category && `category=${encodeURIComponent(category)}`,
     tag && `tag=${encodeURIComponent(tag)}`,
-    order && `order=${order}`,
+    order && order !== "menu-order" && `order=${order}`,
     ...catalogFilterQuery(filters),
     ...catalogTaxonomyQuery({ categoryIds, tagIds }),
   ]
