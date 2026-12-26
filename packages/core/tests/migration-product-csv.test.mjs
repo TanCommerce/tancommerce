@@ -117,14 +117,14 @@ it("rejects duplicate identities, custom slugs, unrepresentable stock and sale s
   input.products.push({
     ...input.products[0],
     id: 2,
-    slug: "custom",
+    slug: "Custom Slug",
     stock_status: "onbackorder",
     date_on_sale_from: "2026-12-24T12:00:00",
   });
   const report = planWooProductCsv(input, options);
   assert.equal(report.csv, null);
   assert.ok(report.diagnostics[0].errors.includes("missing_or_duplicate_sku"));
-  assert.ok(report.diagnostics[1].errors.includes("custom_slug"));
+  assert.ok(report.diagnostics[1].errors.includes("invalid_or_duplicate_slug"));
   assert.ok(report.diagnostics[1].errors.includes("unsupported_stock"));
   assert.ok(report.diagnostics[1].errors.includes("unsupported_field:date_on_sale_from"));
 });

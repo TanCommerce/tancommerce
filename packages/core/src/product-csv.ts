@@ -59,7 +59,7 @@ export function productCsvHeaders(
 ) {
   const headers: Array<string> = [...productCsvColumnNames];
   headers.splice(20, 0, `Weight (${weightUnit})`);
-  headers.push("TanCommerce currency");
+  headers.push("TanCommerce currency", "TanCommerce slug");
   const seen = new Set<string>();
   for (const column of customMetaColumns) {
     if (!/^Meta: [A-Za-z0-9_-]{1,120}$/.test(column) || seen.has(column)) {

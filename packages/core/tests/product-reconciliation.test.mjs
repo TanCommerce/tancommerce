@@ -10,8 +10,8 @@ import { op, staff, viewer } from "./checkout-fixture.ts";
 
 it("reconciles an authorized CMS export after a staff product import", async () => {
   const csv =
-    "Type,SKU,Name,Published,Regular price,Sale price,TanCommerce currency,MPN,Visibility in catalog,Description,Tax status,Tax class,Stock,In stock?,Backorders allowed?,Low stock amount,Sold individually?,Allow customer reviews?,Position\n" +
-    "simple,MIG-REC-1,Reconciled mug,1,12.34,9.50,USD,00042,visible,Blue,taxable,,3,1,notify,2,0,1,4\n";
+    "Type,SKU,Name,Published,Regular price,Sale price,TanCommerce currency,MPN,Visibility in catalog,Description,Tax status,Tax class,Stock,In stock?,Backorders allowed?,Low stock amount,Sold individually?,Allow customer reviews?,Position,TanCommerce slug\n" +
+    "simple,MIG-REC-1,Reconciled mug,1,12.34,9.50,USD,00042,visible,Blue,taxable,,3,1,notify,2,0,1,4,original-mug\n";
   const imported = await op("tancommerceImportProductsCsv", {
     token: staff,
     method: "POST",
