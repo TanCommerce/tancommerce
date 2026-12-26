@@ -1608,6 +1608,34 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
 
 export { loadStoreCatalogPageSize };
 
+function variationSelectionConstraints(doc: ReadResult["doc"], options: Array<CatalogAttribute>) {
+  const terms = doc.variationAttributeTerms;
+  const any = doc.variationAnyAttributes ?? [];
+  const order = doc.variationMenuOrder ?? 0;
+  if (
+    !Array.isArray(terms) ||
+    !Array.isArray(any) ||
+    !terms.every((id): id is string => typeof id === "string") ||
+    !any.every((id): id is string => typeof id === "string") ||
+    new Set(terms).size !== terms.length ||
+    new Set(any).size !== any.length ||
+    typeof order !== "number" ||
+    !Number.isSafeInteger(order) ||
+    terms.length + any.length !== options.length ||
+    !any.every((id) => options.some((option) => option.id === id)) ||
+    !terms.every((id) => options.some((option) => option.terms.some((term) => term.id === id))) ||
+    !options.every(
+      (option) =>
+        option.terms.filter((term) => terms.includes(term.id)).length +
+          Number(any.includes(option.id)) ===
+        1,
+    )
+  ) {
+    return null;
+  }
+  return { terms, order };
+}
+
 /**
  * Read the published attribute choices assigned to a variable product.
  * Invalid or private assignments are not exposed as selectable values.
@@ -1646,16 +1674,13 @@ export async function readCatalogVariationOptions(
     return [];
   }
   const variants = await listPublished(productVariantCollection.name, true, [productId]);
-  return variants.some(({ doc, ...row }) => {
-    const terms = doc.variationAttributeTerms;
+  return variants.some((row) => {
+    const { doc } = row;
     return (
       doc.published === true &&
       doc.product === productId &&
-      Array.isArray(terms) &&
-      terms.length === options.length &&
-      new Set(terms).size === terms.length &&
-      options.every((option) => option.terms.filter(({ id }) => terms.includes(id)).length === 1) &&
-      parseCatalogVariant({ doc, ...row }) !== null
+      variationSelectionConstraints(doc, options) !== null &&
+      parseCatalogVariant(row) !== null
     );
   })
     ? options
@@ -1663,14 +1688,15 @@ export async function readCatalogVariationOptions(
 }
 
 /**
- * Resolve an exact, published variation from one term per assigned attribute.
- * Ambiguous, incomplete and foreign selections fail closed. Cart writes still
+ * Resolve a published variation from one term per assigned attribute.
+ * Explicit wildcard attributes match any assigned term. Ties, incomplete and
+ * foreign selections fail closed. Cart writes still
  * resolve price and stock independently from the returned variant ID.
  */
 export async function resolveCatalogVariation(
   productId: string,
   selectedTermIds: ReadonlyArray<string>,
-): Promise<{ id: string; sku: string } | null> {
+): Promise<{ id: string; sku: string; requiresSelection?: true } | null> {
   if (
     !Array.isArray(selectedTermIds) ||
     selectedTermIds.length === 0 ||
@@ -1690,20 +1716,33 @@ export async function resolveCatalogVariation(
   }
   const variants = await listPublished(productVariantCollection.name, true, [productId]);
   const matches = variants
-    .filter(({ doc }) => {
-      const terms = doc.variationAttributeTerms;
-      return (
-        doc.published === true &&
-        doc.product === productId &&
-        Array.isArray(terms) &&
-        terms.length === selected.size &&
-        new Set(terms).size === selected.size &&
-        terms.every((id) => typeof id === "string" && selected.has(id))
-      );
-    })
     .flatMap((row) => {
+      if (row.doc.published !== true || row.doc.product !== productId) {
+        return [];
+      }
+      const constraints = variationSelectionConstraints(row.doc, options);
+      if (!constraints || !constraints.terms.every((id) => selected.has(id))) {
+        return [];
+      }
       const variant = parseCatalogVariant(row);
-      return variant ? [{ id: variant.id, sku: variant.sku }] : [];
-    });
-  return matches.length === 1 ? matches[0] : null;
+      return variant
+        ? [
+            {
+              id: variant.id,
+              sku: variant.sku,
+              order: constraints.order,
+              wildcard: constraints.terms.length < options.length,
+            },
+          ]
+        : [];
+    })
+    .sort((a, b) => a.order - b.order);
+  if (!matches.length || (matches.length > 1 && matches[0].order === matches[1].order)) {
+    return null;
+  }
+  return {
+    id: matches[0].id,
+    sku: matches[0].sku,
+    ...(matches[0].wildcard ? { requiresSelection: true as const } : null),
+  };
 }
