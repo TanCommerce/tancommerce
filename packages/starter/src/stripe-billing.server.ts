@@ -8,6 +8,8 @@ export type StorefrontStripeBillingOptions = Parameters<typeof createStorefrontS
   planLabel: string;
   /** Return the Stripe customer and verified billing email belonging to this host account. */
   resolveCustomer: (owner: string) => Promise<{ customerId: string; email: string } | null>;
+  /** Provide the host sign-in URL and preserve the local subscription return path. */
+  signInUrl?: (returnTo: string) => string;
 };
 
 let configured:
@@ -15,6 +17,7 @@ let configured:
       billing: ReturnType<typeof createStorefrontStripeBilling>;
       planLabel: string;
       resolveCustomer: StorefrontStripeBillingOptions["resolveCustomer"];
+      signInUrl?: StorefrontStripeBillingOptions["signInUrl"];
     }
   | undefined;
 
@@ -24,23 +27,33 @@ export function configureStripeBilling(options?: StorefrontStripeBillingOptions)
         billing: createStorefrontStripeBilling(options),
         planLabel: options.planLabel,
         resolveCustomer: options.resolveCustomer,
+        signInUrl: options.signInUrl,
       }
     : undefined;
 }
 
-export async function subscriptionPage(request: Request) {
+export async function subscriptionPage(request: Request, signup?: string) {
   const config = configured;
   const identity = await getShopperIdentity(request);
-  if (!config || !siteOrigin()?.startsWith("https://") || identity?.kind !== "account") {
-    return null;
+  if (identity?.kind !== "account") {
+    const returnTo = signup ? `/account/subscription?signup=${signup}` : "/account/subscription";
+    const configuredSignIn = config?.signInUrl?.(returnTo);
+    const url = configuredSignIn ? URL.parse(configuredSignIn, siteOrigin() ?? request.url) : null;
+    return { kind: "sign-in" as const, signInUrl: url?.protocol === "https:" ? url.href : null };
+  }
+  if (!config || !siteOrigin()?.startsWith("https://")) {
+    return { kind: "unavailable" as const };
+  }
+  // A recorded signup is already bound to the authenticated owner. Its status
+  // remains readable if the host stops offering new Checkout sessions.
+  const status = signup ? await config.billing.status(identity.owner, signup) : null;
+  if (status) {
+    return { kind: "subscription" as const, status };
   }
   const customer = await config.resolveCustomer(identity.owner);
-  if (!customer) {
-    return null;
-  }
-  const signup = z.uuid().safeParse(new URL(request.url).searchParams.get("signup"));
-  const status = signup.success ? await config.billing.status(identity.owner, signup.data) : null;
-  return { planLabel: config.planLabel, requestId: randomUUID(), status };
+  return customer
+    ? { kind: "signup" as const, planLabel: config.planLabel, requestId: randomUUID() }
+    : { kind: "unavailable" as const };
 }
 
 export async function submitSubscription(request: Request) {
