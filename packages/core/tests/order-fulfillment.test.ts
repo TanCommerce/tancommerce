@@ -184,3 +184,51 @@ it("rejects foreign variants, duplicate lines and mismatched checkout snapshots"
   const stored = await (await getStorage()).getDocument("order", orderId);
   expect(stored?.doc.fulfillmentLedger).toEqual({});
 });
+
+it("voids a local fulfillment once and restores only its recorded quantity", async () => {
+  const orderId = "void-fulfillment";
+  await seed(orderId);
+  const input = { orderId, requestId: first, lines: [{ variantId: "mug-blue", quantity: 2 }] };
+  await expect(record().run(input, staff())).resolves.toMatchObject({ complete: true });
+  const op = operations().find(({ name }) => name === "tancommerceVoidAdminOrderFulfillment");
+  if (!op || op.name !== "tancommerceVoidAdminOrderFulfillment") {
+    throw new Error("Missing void operation");
+  }
+  const request = { orderId, fulfillmentId: first, requestId: second };
+  await expect(op.run(request, staff())).resolves.toMatchObject({
+    status: "voided",
+    record: { voided: { requestId: second } },
+  });
+  await expect(op.run(request, staff())).resolves.toMatchObject({ status: "voided" });
+  await expect(record().run(input, staff())).rejects.toThrow("voided");
+  const stored = await (await getStorage()).getDocument("order", orderId);
+  expect(stored?.doc.status).toBe("processing");
+  await expect(
+    record().run({ ...input, requestId: "00000000-0000-4000-8000-000000000003" }, staff()),
+  ).resolves.toMatchObject({ complete: true });
+});
+
+const findVoid = (allow: boolean) => {
+  const op = operations(allow).find(({ name }) => name === "tancommerceVoidAdminOrderFulfillment");
+  if (!op || op.name !== "tancommerceVoidAdminOrderFulfillment") {
+    throw new Error("Missing void operation");
+  }
+  return op;
+};
+
+it("denies voids without the order grant and rejects reused request identities", async () => {
+  const orderId = "void-denied";
+  await seed(orderId);
+  await record().run(
+    { orderId, requestId: first, lines: [{ variantId: "mug-blue", quantity: 1 }] },
+    staff(),
+  );
+  const request = { orderId, fulfillmentId: first, requestId: second };
+  await expect(findVoid(false).run(request, staff())).rejects.toThrow("not found");
+  await expect(findVoid(true).run({ ...request, requestId: first }, staff())).rejects.toThrow(
+    "reused",
+  );
+  const viewer = staff();
+  viewer.session.permissions = ["content.read"];
+  await expect(findVoid(true).run(request, viewer)).rejects.toThrow("publish permission");
+});
