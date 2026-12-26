@@ -25,6 +25,7 @@ export function StoreShell({
           aria-label="Main navigation"
         >
           <a href="/#shop">Shop</a>
+          <a href="/collections">Collections</a>
           <a href="/account/orders">Your orders</a>
           <a href="/account/addresses">Your addresses</a>
           <a href="/checkout/recovery">Find an order</a>

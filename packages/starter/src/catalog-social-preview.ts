@@ -13,6 +13,7 @@ type CatalogSocialPreviewInput = {
     tag?: string;
     categoryIds?: ReadonlyArray<string>;
     tagIds?: ReadonlyArray<string>;
+    attributeTermIds?: ReadonlyArray<string>;
     currency?: string;
     minPrice?: string;
     maxPrice?: string;
@@ -137,6 +138,9 @@ export function catalogSocialPreview(input: CatalogSocialPreviewInput): CatalogS
   }
   for (const id of input.search.tagIds ?? []) {
     params.append("tagIds", id);
+  }
+  for (const id of input.search.attributeTermIds ?? []) {
+    params.append("attributeTermIds", id);
   }
   if (page) {
     page.search = input.canonicalPath ? "" : params.toString();
