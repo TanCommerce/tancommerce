@@ -1,5 +1,4 @@
 import { CmsError } from "@tanstack/cms-core";
-import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import type { StorageAdapter } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { cartId } from "./cart-store.ts";
@@ -30,8 +29,8 @@ import {
   assertStripeEventIdentity,
   assertStripeEventMatches,
 } from "./payment-provider/stripe-event-identity.ts";
+import { putTransactionalDocument } from "./transactional-document.ts";
 
-const context = systemContext("settle a verified Stripe checkout");
 const attempts = checkoutAttemptCollection.name;
 const events = paymentConfirmationCollection.name;
 const orders = orderCollection.name;
@@ -41,10 +40,6 @@ const fulfillmentState = z.enum(["ready", "exception"]);
 const marketplaceId = z.object({ scope: z.object({ marketplace: z.string() }) });
 type Transaction = Parameters<Parameters<StorageAdapter["transaction"]>[0]>[0];
 type Reservation = ReturnType<typeof readReservation>;
-
-function writeOptions(expectedRevision: number) {
-  return { ctx: context, actor: "tancommerce-stripe", expectedRevision, expectedPendingVersion: 0 };
-}
 
 export async function allocateStock(
   tx: Transaction,
@@ -117,12 +112,15 @@ export async function allocateStock(
     }
   }
   for (const { row, inventory } of changes) {
-    await commitDocument(
-      variants,
-      row.id,
-      { ...row.doc, inventory },
-      writeOptions(revision.parse(row.doc._revision)),
-    );
+    await putTransactionalDocument({
+      tx,
+      collection: variants,
+      id: row.id,
+      title: typeof row.doc.sku === "string" ? row.doc.sku : row.id,
+      existing: row,
+      expectedRevision: revision.parse(row.doc._revision),
+      document: { ...row.doc, inventory },
+    });
   }
   return { allocatedVariants, backorderedQuantities };
 }
@@ -259,16 +257,29 @@ export async function settleStripeCheckout(
         if (reservation.shopperKind) {
           Object.assign(order, { shopperKind: reservation.shopperKind });
         }
-        await commitDocument(orders, attemptId, order, writeOptions(0));
+        const existingOrder = await tx.getDocument(orders, attemptId);
+        await putTransactionalDocument({
+          tx,
+          collection: orders,
+          id: attemptId,
+          title: attemptId,
+          existing: existingOrder,
+          expectedRevision: 0,
+          document: order,
+        });
         await issueDownloadGrants(tx, attemptId, reservation.downloadSnapshot ?? []);
         if (!allocated) {
           await recordPaidStockException(tx, { orderId: attemptId, provider: "stripe" });
         }
         const disposition = allocated ? {} : { releaseReason: "stock_unavailable" };
-        await commitDocument(
-          attempts,
-          attemptId,
-          {
+        await putTransactionalDocument({
+          tx,
+          collection: attempts,
+          id: attemptId,
+          title: typeof attempt.doc.cartKey === "string" ? attempt.doc.cartKey : attemptId,
+          existing: attempt,
+          expectedRevision: revision.parse(attempt.doc._revision),
+          document: {
             ...attempt.doc,
             ...disposition,
             paymentStatus: "paid",
@@ -282,24 +293,26 @@ export async function settleStripeCheckout(
                 : []),
             ],
           },
-          writeOptions(revision.parse(attempt.doc._revision)),
-        );
+        });
       } else if (
         evidence?.state === "verified" &&
         (outcome === "failed" || outcome === "expired")
       ) {
-        await commitDocument(
-          attempts,
-          attemptId,
-          {
+        await putTransactionalDocument({
+          tx,
+          collection: attempts,
+          id: attemptId,
+          title: typeof attempt.doc.cartKey === "string" ? attempt.doc.cartKey : attemptId,
+          existing: attempt,
+          expectedRevision: revision.parse(attempt.doc._revision),
+          document: {
             ...attempt.doc,
             paymentStatus: outcome,
             reservationState: "released",
             releaseReason: outcome === "failed" ? "definitive_failure" : "stripe_expiry",
             completedEffects: ["payment", "reservation"],
           },
-          writeOptions(revision.parse(attempt.doc._revision)),
-        );
+        });
       }
     }
     const updatedEvent = { ...event.doc, processingState: state };
@@ -309,12 +322,15 @@ export async function settleStripeCheckout(
     if (evidence && "diagnostic" in evidence) {
       Object.assign(updatedEvent, { diagnostic: evidence.diagnostic });
     }
-    await commitDocument(
-      events,
-      eventId,
-      updatedEvent,
-      writeOptions(revision.parse(event.doc._revision)),
-    );
+    await putTransactionalDocument({
+      tx,
+      collection: events,
+      id: eventId,
+      title: typeof event.doc.stripeEventId === "string" ? event.doc.stripeEventId : eventId,
+      existing: event,
+      expectedRevision: revision.parse(event.doc._revision),
+      document: updatedEvent,
+    });
     return state;
   });
 }
@@ -350,17 +366,24 @@ export async function retryFulfillment(id: string, recoveryGuard?: RecoveryGuard
     if (!allocated) {
       return state;
     }
-    await commitDocument(
-      orders,
+    await putTransactionalDocument({
+      tx,
+      collection: orders,
       id,
-      { ...order.doc, fulfillmentStatus: "ready" },
-      writeOptions(revision.parse(order.doc._revision)),
-    );
+      title: typeof order.doc.orderNumber === "string" ? order.doc.orderNumber : id,
+      existing: order,
+      expectedRevision: revision.parse(order.doc._revision),
+      document: { ...order.doc, fulfillmentStatus: "ready" },
+    });
     await resolvePaidStockException(tx, id);
-    await commitDocument(
-      attempts,
+    await putTransactionalDocument({
+      tx,
+      collection: attempts,
       id,
-      {
+      title: typeof attempt.doc.cartKey === "string" ? attempt.doc.cartKey : id,
+      existing: attempt,
+      expectedRevision: revision.parse(attempt.doc._revision),
+      document: {
         ...attempt.doc,
         reservationState: "consumed",
         completedEffects: [
@@ -370,8 +393,7 @@ export async function retryFulfillment(id: string, recoveryGuard?: RecoveryGuard
           ...allocated.allocatedVariants.map((variantId) => `inventory:${variantId}`),
         ],
       },
-      writeOptions(revision.parse(attempt.doc._revision)),
-    );
+    });
     return "ready" as const;
   });
 }

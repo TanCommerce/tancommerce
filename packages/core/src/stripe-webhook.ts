@@ -1,6 +1,5 @@
 import { readWebhookBody } from "./webhook-body.ts";
 import { CmsError, cmsLogger, isCmsError } from "@tanstack/cms-core";
-import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import type { StorageAdapter } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
@@ -15,12 +14,12 @@ import {
 import { assertStripeIdentity } from "./payment-provider/stripe-identity.ts";
 import { requireRecoveryGuard } from "./recovery-guard.ts";
 import type { RecoveryGuard } from "./recovery-guard.ts";
+import { putTransactionalDocument } from "./transactional-document.ts";
 import {
   assertStripeEventIdentity,
   stripeEventIds,
 } from "./payment-provider/stripe-event-identity.ts";
 
-const context = systemContext("record a verified Stripe checkout event");
 const attempts = checkoutAttemptCollection.name;
 const events = paymentConfirmationCollection.name;
 const sessionNotice = z.object({
@@ -140,7 +139,14 @@ function classify(attempt: StoredDocument, notice: Notice): ProcessingState {
   return "pending";
 }
 
-async function saveState(id: string, notice: Notice, state: ProcessingState, revision: number) {
+async function saveState(
+  tx: Parameters<Parameters<StorageAdapter["transaction"]>[0]>[0],
+  existing: NonNullable<Awaited<ReturnType<StorageAdapter["getDocument"]>>> | null,
+  id: string,
+  notice: Notice,
+  state: ProcessingState,
+  revision: number,
+) {
   const { amount, currency, stripePaymentIntentId, ...identity } = notice;
   const document = {
     ...identity,
@@ -162,11 +168,14 @@ async function saveState(id: string, notice: Notice, state: ProcessingState, rev
   if (stripePaymentIntentId !== undefined) {
     Object.assign(document, { stripePaymentIntentId });
   }
-  await commitDocument(events, id, document, {
-    actor: "tancommerce-stripe",
-    ctx: context,
+  await putTransactionalDocument({
+    tx,
+    collection: events,
+    id,
+    title: notice.stripeEventId,
+    existing,
     expectedRevision: revision,
-    expectedPendingVersion: 0,
+    document,
   });
 }
 
@@ -247,7 +256,14 @@ async function stageRecordedEvent(
       const nextState =
         attempt && !attempt.deletedAt ? classify(attempt.doc, notice) : "awaiting_attempt";
       if (nextState !== state) {
-        await saveState(id, notice, nextState, z.int().positive().parse(previous.doc._revision));
+        await saveState(
+          tx,
+          previous,
+          id,
+          notice,
+          nextState,
+          z.int().positive().parse(previous.doc._revision),
+        );
       }
       return nextState;
     }
@@ -259,7 +275,7 @@ async function stageRecordedEvent(
     }
     const state =
       attempt && !attempt.deletedAt ? classify(attempt.doc, delivery) : "awaiting_attempt";
-    await saveState(id, delivery, state, 0);
+    await saveState(tx, previous, id, delivery, state, 0);
     return state;
   });
 }
