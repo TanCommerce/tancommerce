@@ -46,12 +46,13 @@ export type StripeSubscriptionWebhookOptions = {
   /**
    * Persist the current snapshot and return the authorized billing email.
    * Bind against a server-owned Stripe customer and plan. Resolve null for an
-   * unrelated subscription and throw for transient persistence failures.
+   * unrelated subscription and throw for transient persistence failures. Return
+   * the current invoice URL when the callback re-reads the invoice.
    */
   reconcile: (
     subscription: Stripe.Subscription,
     invoice?: Stripe.Invoice,
-  ) => Promise<{ email: string } | null>;
+  ) => Promise<{ email: string; invoiceUrl?: string } | null>;
 };
 
 const lifecycleEvents = new Set([
@@ -139,7 +140,7 @@ async function reconcileInvoice(
     return;
   }
 
-  const url = URL.parse(invoice.hosted_invoice_url ?? "");
+  const url = URL.parse(billing.invoiceUrl ?? invoice.hosted_invoice_url ?? "");
   const email = z.email().safeParse(billing.email);
   if (url?.origin !== "https://invoice.stripe.com" || !email.success) {
     return;
