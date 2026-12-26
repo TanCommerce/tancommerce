@@ -16,6 +16,10 @@ path rules. Broad family hints such as `TAX` need a specific row decision.
 A path can affect multiple capabilities, and multiple paths can implement one
 capability. These counts do not change the 163 candidate capability count.
 
+The [platform diff review](./woo-11-4-1-platform-diff-review.csv) covers four additional added or removed platform files.
+
+The [storage and API diff review](./woo-11-4-1-storage-diff-review.csv) covers 24 additional paths including session handling, order storage and REST queries.
+
 The [admin diff review](./woo-11-4-1-admin-diff-review.csv) records a
 first-pass review of 25 previously unclassified admin paths. Each tagged
 file was fetched and checked against its Git blob hash. The review records
