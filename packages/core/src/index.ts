@@ -732,3 +732,6 @@ export {
   createStorefrontStripeBilling,
   startStorefrontStripeSubscription,
 } from "./stripe-billing-store.ts";
+
+export { evaluateStoreVisibility, loadStoreVisibility } from "./store-visibility.ts";
+export type { StoreVisibility } from "./store-visibility.ts";
