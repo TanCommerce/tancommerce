@@ -106,6 +106,78 @@ function customerId(customer: Stripe.Subscription["customer"]) {
   return typeof customer === "string" ? customer : customer.id;
 }
 
+/** Read the provider state only for a subscription bound to this host account. */
+export async function readStorefrontStripeRenewal(
+  stripe: Pick<Stripe, "subscriptions">,
+  scope: Scope,
+  input: { owner: string; customerId: string; signupId: string },
+) {
+  const signupId = z.uuid().parse(input.signupId);
+  const row = await getRow(key(scope, "signup", signupId));
+  const signup = signupSchema.safeParse(row?.doc.data);
+  if (
+    !row ||
+    row.deletedAt ||
+    !signup.success ||
+    signup.data.owner !== input.owner ||
+    signup.data.customerId !== input.customerId ||
+    !signup.data.subscriptionId
+  ) {
+    return null;
+  }
+  const subscription = await stripe.subscriptions.retrieve(signup.data.subscriptionId);
+  if (
+    subscription.id !== signup.data.subscriptionId ||
+    subscription.livemode !== scope.livemode ||
+    subscription.metadata.tancommerceSignup !== signupId ||
+    customerId(subscription.customer) !== signup.data.customerId ||
+    subscription.items.has_more ||
+    subscription.items.data.length !== 1 ||
+    subscription.items.data[0]?.price.id !== signup.data.priceId
+  ) {
+    throw new Error("Stripe subscription does not match its signup.");
+  }
+  return subscription;
+}
+
+/** Schedule cancellation or undo it while Stripe still considers the subscription active. */
+export async function setStorefrontStripeCancellation(
+  stripe: Pick<Stripe, "subscriptions">,
+  scope: Scope,
+  input: {
+    owner: string;
+    customerId: string;
+    signupId: string;
+    requestId: string;
+    cancel: boolean;
+  },
+) {
+  const requestId = z.uuid().parse(input.requestId);
+  const current = await readStorefrontStripeRenewal(stripe, scope, input);
+  if (
+    !current ||
+    !["active", "trialing"].includes(current.status) ||
+    current.schedule ||
+    current.pending_update ||
+    (current.cancel_at && !current.cancel_at_period_end)
+  ) {
+    return false;
+  }
+  if (current.cancel_at_period_end === input.cancel) {
+    return true;
+  }
+  await stripe.subscriptions.update(
+    current.id,
+    { cancel_at_period_end: input.cancel },
+    { idempotencyKey: `tancommerce-cancel-${current.id}-${requestId}-${input.cancel}` },
+  );
+  const confirmed = await readStorefrontStripeRenewal(stripe, scope, input);
+  if (!confirmed || confirmed.cancel_at_period_end !== input.cancel) {
+    throw new Error("Stripe cancellation change could not be confirmed.");
+  }
+  return true;
+}
+
 /** Read Stripe again after taking the CMS revision used for the conditional write. */
 export function createStripeBillingReconciler(
   stripe: Pick<Stripe, "subscriptions" | "invoices">,
@@ -291,6 +363,28 @@ export function createStorefrontStripeBilling(options: {
       return subscription && !subscription.deletedAt && state.success && state.data.owner === owner
         ? state.data.status
         : "pending";
+    },
+    async renewal(input: { owner: string; customerId: string; signupId: string }) {
+      const subscription = await readStorefrontStripeRenewal(stripe, await scope(), input);
+      if (
+        !subscription ||
+        !["active", "trialing"].includes(subscription.status) ||
+        subscription.schedule ||
+        subscription.pending_update ||
+        (subscription.cancel_at && !subscription.cancel_at_period_end)
+      ) {
+        return null;
+      }
+      return { cancelAtPeriodEnd: subscription.cancel_at_period_end };
+    },
+    async setCancellation(input: {
+      owner: string;
+      customerId: string;
+      signupId: string;
+      requestId: string;
+      cancel: boolean;
+    }) {
+      return setStorefrontStripeCancellation(stripe, await scope(), input);
     },
     async recurringRevenue() {
       const account = await scope();
