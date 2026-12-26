@@ -41,3 +41,25 @@ it("does nothing for an older catalog product without an external projection", (
   const { container } = render(createElement(ExternalProductAction, { product: { variants: [] } }));
   expect(container.childElementCount).toBe(0);
 });
+
+it("shows the regular and sale prices without adding a checkout action", () => {
+  render(
+    createElement(ExternalProductAction, {
+      priceDisplaySuffix: "incl. tax",
+      product: {
+        variants: [],
+        external: {
+          url: "https://seller.example/item",
+          label: "Visit",
+          price: { currency: "USD", amount: 900 },
+          regularPrice: { currency: "USD", amount: 1200 },
+          onSale: true,
+        },
+      },
+    }),
+  );
+  expect(screen.getByText("$12.00").tagName).toBe("DEL");
+  expect(screen.getByText("$9.00").tagName).toBe("INS");
+  expect(screen.getByText("incl. tax")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /add to cart/i })).toBeNull();
+});

@@ -6,6 +6,7 @@ import { catalogSocialPreview } from "../catalog-social-preview.ts";
 import { resolveTaxonomyPage, taxonomyPagePath } from "../catalog-taxonomy-page.ts";
 import { readCatalogView } from "../catalog-view.ts";
 import { loadCatalogTaxPricePresentation } from "../catalog-tax-display.server.ts";
+import { ExternalProductAction } from "../external-product-action.tsx";
 import { ProductImage } from "../product-image.tsx";
 import { SalePrice } from "../sale-price.tsx";
 import { StoreShell } from "../store-shell.tsx";
@@ -110,6 +111,7 @@ function TaxonomyPage() {
                   {product.image ? <ProductImage src={product.image} alt={product.title} /> : null}
                   <h2>{product.title}</h2>
                 </a>
+                <ExternalProductAction product={product} priceDisplaySuffix={priceDisplaySuffix} />
                 {product.variants.map((variant) => (
                   <div key={variant.id}>
                     <SalePrice
