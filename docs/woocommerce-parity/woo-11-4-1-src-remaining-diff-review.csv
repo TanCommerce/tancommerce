@@ -1,0 +1,112 @@
+path,candidate,disposition,rationale
+src/Abilities/ActionableAbility.php,INT-17,map-candidate,"Changes ability base class, field validation and transactional save and rollback handling."
+src/Abilities/ExtensibleAbilities.php,INT-17,map-candidate,"Adds extension field schema, synchronization and priming helpers with validation and error reporting."
+src/Admin/Features/Blueprint/RestApi.php,INT-09,map-candidate,Requires import permission before allowing blueprint imports.
+src/Admin/Features/Fulfillments/FulfillmentsController.php,ORD-003,map-candidate,Registers fulfillment import and privacy services and cleanup hooks.
+src/Admin/Features/Fulfillments/FulfillmentsManager.php,MAIL / ORD-003,map-candidate,Conditionally suppresses completion email when fulfillment notifications handle delivery.
+src/Admin/Features/Fulfillments/FulfillmentsPrivacy.php,PRIV / ORD-003,map-candidate,Adds export and erasure of fulfillment personal data.
+src/Admin/Features/Fulfillments/FulfillmentsRenderer.php,ORD-003,map-candidate,Filters orders by fulfillment shipping provider while preserving existing restrictions.
+src/Admin/Features/Fulfillments/Importer/FulfillmentsCsvImporter.php,ORD-003 / INT-09,map-candidate,"Parses bounded fulfillment CSV records, normalizes encodings and validates required columns."
+src/Admin/Features/Fulfillments/Importer/FulfillmentsImporterRestController.php,ORD-003 / INT-09,map-candidate,Stages fulfillment CSV uploads behind management permission checks and cleans up failed uploads.
+src/Admin/Features/Fulfillments/Importer/ImportSession.php,ORD-003 / INT-09,map-candidate,"Tracks per-user import sessions, staged file identity, progress and scheduled cleanup."
+src/Admin/PageController.php,INT-01,exclude-wp,Changes diagnostics for WordPress current-screen lifecycle.
+src/Admin/PluginsHelper.php,INT-10,exclude-wp,Uses the scheduler store interface to inspect WordPress actions.
+src/Admin/RemoteInboxNotifications/RemoteInboxNotificationsEngine.php,INT-10,exclude-scope,Changes scheduling for WooCommerce remote inbox notifications.
+src/Admin/RemoteSpecs/RuleProcessors/StoredStateSetupForProducts.php,INT-10,exclude-scope,Changes scheduling of remote WooCommerce product setup notices.
+src/Admin/ReportCSVEmail.php,REP,map-candidate,Extends report CSV email labels and export handling.
+src/Admin/ReportCSVExporter.php,REP,map-candidate,Updates report CSV controller selection including stock notification reports.
+src/Admin/ReportsSync.php,REP,map-candidate,Invalidates report caches when excluded order statuses or week settings change.
+src/Admin/Schedulers/SchedulerTraits.php,INT-10,exclude-wp,Uses the scheduler store interface to cancel grouped actions.
+src/Admin/Settings/SettingsSectionRegistry.php,ORD-015,exclude-wp,Changes WordPress settings section registration diagnostics.
+src/Admin/WCAdminHelper.php,INT-13,exclude-wp,Filters invalid page IDs before priming WordPress page caches.
+src/Blocks/Assets/Api.php,INT-01,exclude-wp,Changes block asset version lookup and script translation registration.
+src/Blocks/Assets/AssetDataRegistry.php,ORD-008,map-candidate,Uses shared currency symbol and position formatting in block data.
+src/Blocks/AssetsController.php,INT-01,exclude-wp,Changes WordPress script module path resolution and dependency group checks.
+src/Blocks/BlockPatterns.php,INT-01,exclude-wp,Checks the WordPress block pattern registry exists.
+src/Blocks/BlockTemplatesController.php,INT-01,exclude-wp,Adds WordPress template part rendering compatibility hooks.
+src/Blocks/BlockTemplatesRegistry.php,INT-01,exclude-wp,Centralizes archive and single product WordPress template compatibility initialization.
+src/Blocks/BlockTypesController.php,INT-01,exclude-wp,Lazily initializes WordPress block types and changes editor style registration.
+src/Blocks/DependencyDetection.php,INT-01,exclude-wp,Caches the WordPress plugin URL when detecting asset dependencies.
+src/Blocks/Integrations/IntegrationRegistry.php,INT-01,exclude-wp,Changes block integration registry diagnostics.
+src/Blocks/Patterns/PTKPatternsStore.php,INT-10,exclude-scope,Waits for scheduler readiness before removing remote pattern actions.
+src/Blocks/Patterns/PatternRegistry.php,INT-01,exclude-wp,Changes WordPress block pattern registration diagnostics.
+src/Blocks/SharedStores/ProductsStore.php,CAT,map-candidate,Removes image fields from shared product store results. Verify response shape and consumers.
+src/Blocks/Templates/AbstractTemplateCompatibility.php,INT-01,exclude-wp,Changes WordPress template compatibility class initialization.
+src/Blocks/Templates/ProductAttributeTemplate.php,INT-01,exclude-wp,Delegates attribute archive template compatibility initialization to the registry.
+src/Blocks/Templates/ProductBrandTemplate.php,INT-01,exclude-wp,Delegates brand archive template compatibility initialization to the registry.
+src/Blocks/Templates/ProductCatalogTemplate.php,INT-01,exclude-wp,Delegates catalog template compatibility initialization to the registry.
+src/Blocks/Templates/ProductCategoryTemplate.php,INT-01,exclude-wp,Delegates category archive template compatibility initialization to the registry.
+src/Blocks/Templates/ProductSearchResultsTemplate.php,INT-01,exclude-wp,Delegates search template compatibility initialization to the registry.
+src/Blocks/Templates/ProductTagTemplate.php,INT-01,exclude-wp,Delegates tag archive template compatibility initialization to the registry.
+src/Blocks/Templates/SingleProductTemplate.php,INT-01,exclude-wp,Delegates single product template compatibility initialization to the registry.
+src/Blocks/Utils/BlockHooksTrait.php,INT-01,exclude-wp,Adjusts WordPress block hook placement version checks.
+src/Blocks/Utils/BlockTemplateUtils.php,INT-01,exclude-wp,Changes WordPress hooked block traversal and template serialization.
+src/Blocks/Utils/BlocksSharedState.php,ORD-008,map-candidate,Uses shared currency formatting for block state.
+src/Blocks/Utils/ProductGalleryUtils.php,CAT,exclude-wp,Changes diagnostic translation for invalid block gallery products.
+src/Blocks/Utils/StyleAttributesUtils.php,INT-01,exclude-wp,Caches WordPress global styles by theme and site and resets on theme changes.
+src/Caches/OrderCountCacheService.php,REP,exclude-wp,Uses the scheduler utility for recurring order count cache refresh.
+src/Caches/ProductCountCacheService.php,CAT,exclude-wp,Uses the scheduler utility for recurring product count cache refresh.
+src/Enums/ActionSchedulerFeature.php,INT-10,exclude-wp,Defines WordPress scheduler capability identifiers.
+src/Gateways/PayPal/Constants.php,PAY,exclude-scope,Changes PayPal gateway constants. PayPal is outside the selected payment providers.
+src/Gateways/PayPal/TransactAccountManager.php,PAY,exclude-scope,Allows forced PayPal Transact onboarding registration.
+src/Internal/Admin/ImportExport/HposOrderExportHandler.php,ORD-016 / INT-09,map-candidate,Adds bounded HPOS order export with cache and memory controls.
+src/Internal/Admin/ImportExport/Product/CsvExporter.php,INT-09,map-candidate,Tracks exported rows across pages for product CSV export.
+src/Internal/Admin/ImportExport/Product/ImportPlaceholders.php,INT-09,map-candidate,Cleans up claimed import placeholders in bounded batches.
+src/Internal/Admin/ImportExport/Product/ProductExporter.php,INT-09,map-candidate,Exports product CSV using guarded temporary files and memory controls.
+src/Internal/Admin/Screens/AdminScreens.php,INT-01,exclude-wp,Registers experimental WordPress admin screens behind a feature flag.
+src/Internal/Admin/Screens/Settings/ChequeSettings.php,PAY,exclude-scope,Registers the WooCommerce cheque settings screen through WordPress entity fields.
+src/Internal/Admin/Screens/Settings/SettingsScreen.php,ORD-015,exclude-wp,Registers experimental WordPress settings screen routes and views.
+src/Internal/BatchProcessing/BatchProcessingController.php,INT-10,exclude-wp,Uses scheduler utility for batch processing actions.
+src/Internal/CLI/ImportExport/Product/ExportCommand.php,INT-09,map-candidate,Adds product CSV export command options and batch processing through WP CLI.
+src/Internal/CLI/ImportExport/Product/Runner.php,INT-09,exclude-wp,Registers product import and export commands with WP CLI.
+src/Internal/CLI/Migrator/Core/WooCommerceProductImporter.php,CAT / INT-09,map-candidate,Sanitizes imported attribute taxonomy names with the WooCommerce helper.
+src/Internal/ComingSoon/ComingSoonRequestHandler.php,INT-13,map-candidate,Changes coming-soon template guards and visibility handling. Host routing owns the presentation.
+src/Internal/DownloadPermissionsAdjuster.php,DIG,map-candidate,Adjusts download permissions when product download definitions change.
+src/Internal/Features/BlockEditorUnifiedAssets.php,INT-01,exclude-wp,Caches the unified WordPress block editor asset feature flag.
+src/Internal/Features/FeaturesController.php,INT-13,map-candidate,Supports per-feature compatibility initialization and definition lookup.
+src/Internal/Integrations/WPPostsImporter.php,CAT / INT-09,exclude-wp,Changes WordPress product taxonomy registration in the posts importer.
+src/Internal/Jetpack/JetpackConnection.php,INT-13,exclude-scope,Adds forced registration to Jetpack authorization.
+src/Internal/LlmsTxt/LlmsTxt.php,INT-21,map-candidate,Adds public store discovery output for enabled shopping features. Ownership and visibility remain open.
+src/Internal/Logging/RemoteLogger.php,INT-10,map-candidate,Bounds recursive remote log sanitization before forwarding tags and context.
+src/Internal/MCP/McpAdapterVersionNotice.php,INT-17,exclude-scope,Adds an admin notice for unsupported MCP adapter versions.
+src/Internal/MCP/McpEndpointRemoval.php,INT-17,exclude-wp,Changes diagnostics for removed WooCommerce MCP endpoints.
+src/Internal/Orders/OrderAttributionController.php,INT-22,map-candidate,Filters order attribution cookie fields and validates their types. Consent policy remains open.
+src/Internal/ProductAttributes/VisualAttributeTermAdmin.php,CAT,exclude-wp,Registers visual attribute taxonomies for the WordPress editor.
+src/Internal/ProductAttributesLookup/Filterer.php,CAT-027,map-candidate,Changes attribute filter count queries for AND and OR selections.
+src/Internal/ProductDownloads/ApprovedDirectories/Admin/UI.php,DIG,exclude-wp,Changes type check spelling in approved download directory administration.
+src/Internal/ProductFeed/Integrations/POSCatalog/AsyncGenerator.php,INT-18,map-candidate,Uses scheduler utility for asynchronous POS catalog feed generation.
+src/Internal/ProductFeed/Mapping/UcpProductMapper.php,INT-21 / CAT,map-candidate,Adds price bounds to UCP product mapping and response handling. Integration ownership remains open.
+src/Internal/ProductFilters/FilterData.php,CAT-027,map-candidate,Changes ordering for product filter count queries.
+src/Internal/ProductFilters/Params.php,CAT-027,map-candidate,Reads namespaced product filter parameters from the request URL.
+src/Internal/RestApi/OrderLineItemValidationTrait.php,ORD-021,map-candidate,Validates custom order line items without product references using name and total.
+src/Internal/RestApi/ProductImageUploadCleanupTrait.php,CAT / INT-07,map-candidate,Cleans up uploaded product images on failed REST updates.
+src/Internal/SearchEngineVisibility.php,INT-15,map-candidate,Controls robots and sitemap visibility for restricted pages.
+src/Internal/Traits/OrderAttributionMeta.php,INT-22,map-candidate,Adds AI shopper attribution labels and handles empty attribution values.
+src/Internal/Ucp/UcpDiscovery.php,INT-21,map-candidate,Reports discovery serving status and changes rewrite rule updates for UCP.
+src/Internal/Utilities/ActionSchedulerUtil.php,INT-10,map-candidate,Probes scheduler capabilities for unique actions and priority handling. Host scheduling is unresolved.
+src/Internal/Utilities/FilesystemUtil.php,INT-09,map-candidate,Resolves upload paths and validates filesystem access. Verify traversal and stream handling.
+src/Internal/Utilities/HtmlSanitizer.php,INT-10,exclude-wp,Changes WordPress HTML sanitizer callback diagnostics.
+src/Internal/Utilities/PostcodeValidation.php,SHIP / TAX,map-candidate,Updates postcode validation handling for address inputs.
+src/Internal/Utilities/ProductUtil.php,CAT-010,map-candidate,Resolves catalog add-to-cart quantity from the product and its URL.
+src/Packages.php,INT-13,exclude-wp,Primes WordPress options and changes package installation diagnostics.
+src/StoreApi/Authentication.php,INT-21 / PAY,map-candidate,Adds UCP rate limiting and checkout endpoint opt-in checks.
+src/StoreApi/Formatters/CurrencyFormatter.php,ORD-008,map-candidate,Uses shared currency symbol and position formatting in Store API responses.
+src/StoreApi/Routes/V1/CartApplyCoupon.php,CPN,map-candidate,Removes redundant coupon code unslashing before normalization.
+src/StoreApi/Routes/V1/CartCoupons.php,CPN,exclude-wp,Adjusts Store API coupon route documentation and annotations.
+src/StoreApi/Routes/V1/Products.php,CAT / CAT-027,map-candidate,Corrects product price filter validation patterns. Verify empty and decimal inputs.
+src/StoreApi/RoutesController.php,INT-21,map-candidate,Registers UCP cart and checkout routes when enabled.
+src/StoreApi/SchemaController.php,INT-21,map-candidate,"Registers UCP cart, item and checkout schemas."
+src/StoreApi/Schemas/V1/CartItemSchema.php,CAT / CAT-011,map-candidate,Formats cart item descriptions with a recursion guard.
+src/StoreApi/Schemas/V1/OrderItemSchema.php,ORD / CAT,map-candidate,Formats order item descriptions with a recursion guard.
+src/StoreApi/Schemas/V1/ProductSchema.php,CAT,map-candidate,Exposes global product identifiers and primes hierarchical taxonomy caches.
+src/StoreApi/SessionHandler.php,CAT-022,map-candidate,Tracks loaded session snapshots and replaces stored session data on save. Concurrency needs review.
+src/StoreApi/Utilities/CartController.php,CAT-018 / CAT-011,map-candidate,Validates variation precedence and minimum add-to-cart quantity in Store API cart requests.
+src/StoreApi/Utilities/CartTokenUtils.php,CAT-022,map-candidate,Allows explicit expiration when generating a cart token.
+src/StoreApi/Utilities/DraftOrderTrait.php,ORD / CPN,map-candidate,Retains zero-total draft orders when cart hash and counted coupons still match.
+src/StoreApi/Utilities/OrderController.php,ORD / PAY,map-candidate,Resolves checkout payment method and billing-derived shipping address under specific conditions.
+src/StoreApi/Utilities/ProductItemTrait.php,CAT-018,map-candidate,Decodes variation attribute values in product item handling.
+src/StoreApi/Utilities/ProductQuery.php,CAT-027,map-candidate,Converts variation taxonomy filters to metadata queries with distinct taxonomy keys.
+src/StoreApi/Utilities/ProductQueryFilters.php,CAT-027,map-candidate,Adjusts stock status filter options for hidden out-of-stock products.
+src/StoreApi/Utilities/UcpUtils.php,INT-21,map-candidate,Declares UCP capability names and feature enablement checks.
+src/Utilities/CallbackUtil.php,INT-17,exclude-wp,Changes PHP closure identity formatting for callback comparison.
+src/Utilities/FeaturesUtil.php,INT-13,exclude-wp,Caches feature controller lookup and deprecated feature diagnostics.
