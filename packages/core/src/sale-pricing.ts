@@ -96,6 +96,37 @@ export function storeCalendarDateRange({
   };
 }
 
+function saleDateAtom(instant: number) {
+  return new Date(instant).toISOString().replace(".000Z", "+00:00");
+}
+
+/** Convert store-local sale dates to second-precision UTC timestamps for public metadata. */
+export function saleMetadataDates({
+  startsOn,
+  endsOn,
+  timeZone,
+}: {
+  startsOn?: unknown;
+  endsOn?: unknown;
+  timeZone: string;
+}): { start?: string; end?: string } {
+  const dates: { start?: string; end?: string } = {};
+  if (typeof startsOn === "string") {
+    const start = firstInstantOnOrAfterLocalDate(startsOn, timeZone);
+    if (start !== null) {
+      dates.start = saleDateAtom(start);
+    }
+  }
+  if (typeof endsOn === "string" && saleDateSchema.safeParse(endsOn).success) {
+    const following = nextDate(endsOn);
+    const end = following ? firstInstantOnOrAfterLocalDate(following, timeZone) : null;
+    if (end !== null) {
+      dates.end = saleDateAtom(end - 1000);
+    }
+  }
+  return dates;
+}
+
 function saleWindowContainsNow({
   startsOn,
   endsOn,
