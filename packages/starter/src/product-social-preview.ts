@@ -68,6 +68,15 @@ export function productSocialPreview(
   if (brand) {
     tags.push(property("product:brand", brand), property("og:brand", brand));
   }
+  if (priceMetadataAvailable && product.productType === "external" && product.external?.price) {
+    const price = product.external.price;
+    tags.push(
+      property("product:price:amount", priceAmount(price.amount)),
+      property("product:price:currency", price.currency),
+      property("og:price:amount", priceAmount(price.amount)),
+      property("og:price:currency", price.currency),
+    );
+  }
   if (priceMetadataAvailable && product.productType === "simple" && product.variants.length === 1) {
     const variant = product.variants[0];
     if (variant) {

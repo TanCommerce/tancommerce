@@ -197,3 +197,37 @@ it("emits a sanitized single published brand when supplied by the catalog", () =
     properties(productSocialPreview({ ...product, brand: " " }, "https://shop.example")),
   ).not.toHaveProperty("og:brand");
 });
+
+it("emits external listed price only when the displayed price is available", () => {
+  const external: CatalogProduct = {
+    ...product,
+    productType: "external",
+    variants: [],
+    external: {
+      url: "https://seller.example/item",
+      label: "Visit",
+      price: { currency: "USD", amount: 1250 },
+    },
+  };
+  expect(
+    properties(productSocialPreview(external, "https://shop.example", undefined, true)),
+  ).toMatchObject({
+    "product:price:amount": "12.50",
+    "product:price:currency": "USD",
+    "og:price:amount": "12.50",
+    "og:price:currency": "USD",
+  });
+  expect(
+    properties(productSocialPreview(external, "https://shop.example", undefined, false)),
+  ).not.toHaveProperty("product:price:amount");
+  expect(
+    properties(
+      productSocialPreview(
+        { ...external, external: { url: null, label: "Visit" } },
+        "https://shop.example",
+        undefined,
+        true,
+      ),
+    ),
+  ).not.toHaveProperty("product:price:amount");
+});
