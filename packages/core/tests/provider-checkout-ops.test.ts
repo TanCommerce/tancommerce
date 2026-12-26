@@ -106,7 +106,7 @@ it("starts and settles a provider payment using the server-selected account and 
     { ctx: context, expectedRevision: z.int().positive().parse(product.doc._revision) },
   );
   await setItem(owner, "sand", 1);
-  const checkout = await confirmShopper(owner);
+  const checkout = await confirmShopper(owner, "Handle with care");
   const input = { checkoutId: checkout.id, customerEmail: "buyer@example.com" };
   const first = await typedClient(owner).call("tancommerceStartProviderCheckout", input);
   expect(first).toMatchObject({
@@ -137,6 +137,7 @@ it("starts and settles a provider payment using the server-selected account and 
   expect(order?.doc).toMatchObject({
     amount: 2300,
     currency: "USD",
+    customerNote: "Handle with care",
     paymentStatus: "paid",
     items: [{ variantId: "sand", unitCostAmount: 450 }],
     providerPaymentIdentity: {
