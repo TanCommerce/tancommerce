@@ -193,7 +193,9 @@ it("offers billing location entry when billing tax policy blocks checkout", asyn
     billingDestinationInputEnabled: true,
   });
 
-  expect(screen.getByRole("heading", { name: "Billing location required for tax" })).toBeTruthy();
+  expect(
+    screen.getByRole("heading", { name: "Billing location required for checkout" }),
+  ).toBeTruthy();
   expect(screen.getByLabelText("Billing country code")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Save billing location" })).toBeTruthy();
 });

@@ -7,12 +7,13 @@ covers every other changed blob in the WooCommerce plugin tree between
 and [11.4.1](https://github.com/woocommerce/woocommerce/tree/11.4.1/plugins/woocommerce).
 The trees were fetched on 2026-12-26 without truncation.
 
-| Classification                                       | Changed paths |
-| ---------------------------------------------------- | ------------- |
-| Runtime, including templates, client code and assets | 375           |
-| Tests and examples                                   | 908           |
-| Documentation                                        | 43            |
-| Build or configuration                               | 24            |
+| Classification                               | Changed paths |
+| -------------------------------------------- | ------------- |
+| Runtime, including templates and client code | 374           |
+| Reference assets                             | 1             |
+| Tests and examples                           | 908           |
+| Documentation                                | 43            |
+| Build or configuration                       | 24            |
 
 These classifications and candidate IDs are discovery hints. Runtime paths
 require semantic review of behavior, callers and tests. Build and configuration
@@ -44,3 +45,20 @@ adds first-pass mappings for cart mutation reconciliation, product filters,
 administration, account and notification presentation. These mappings record
 candidate ownership and caller checks still needed. They do not establish
 host behavior. Remaining runtime entries retain their semantic-review status.
+
+The [admin client diff review](./woo-11-4-1-admin-client-diff-review.csv)
+covers settings, reporting, onboarding, fulfillment imports and readiness
+screens. WordPress-specific screens and services require host integration
+decisions. The candidate mappings do not establish merchant or provider
+verification.
+
+The [storefront client diff review](./woo-11-4-1-storefront-client-diff-review.csv)
+covers block configuration, catalog filters, checkout synchronization, account
+and notification templates. The remaining image is a reference asset and has
+no proposed runtime ownership. Caller and host checks remain open for mapped
+paths.
+
+To check first-pass runtime mapping coverage, run
+`python3 scripts/reference/woocommerce-11-4-1-runtime-census.py --require-runtime-review --summary`.
+This gate checks mapping presence and uniqueness. It does not verify caller
+behavior, host integration, or parity.

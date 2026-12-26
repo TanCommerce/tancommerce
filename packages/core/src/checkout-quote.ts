@@ -24,6 +24,7 @@ import { createMarketplaceAllocation } from "./marketplace-allocation.ts";
 import { resolveMarketplaceGovernance } from "./marketplace-governance.ts";
 import { calculateCoupons } from "./coupon.ts";
 import { freeShippingMethodRuleSchema, isFreeShippingAvailable } from "./shipping-free.ts";
+import { loadSellingCountries, requireSellingCountry } from "./store-selling-countries.ts";
 import { loadStoreStockAlertSettings } from "./stock-alert-settings.ts";
 import { loadTaxClassRegistry } from "./tax-classes.server.ts";
 import { resolveCheckoutShippingTaxClass } from "./tax-checkout.ts";
@@ -443,12 +444,14 @@ export async function priceCheckoutCart(
   downloadSnapshot: Array<CheckoutDownloadSnapshot>;
   marketplaceAllocation?: ReturnType<typeof createMarketplaceAllocation>;
 }> {
+  requireSellingCountry(await loadSellingCountries(transaction), cart.billingDestination?.country);
   const stockSettings = await loadStoreStockAlertSettings(transaction);
   const selections = await Promise.all(
-    cart.items.map(({ variantId, quantity }) =>
+    cart.items.map(({ variantId, quantity, attributeTermIds }) =>
       loadCatalogSelection(variantId, quantity, {
         outOfStockThreshold: stockSettings.outOfStockThreshold,
         transaction,
+        attributeTermIds,
       }),
     ),
   );
