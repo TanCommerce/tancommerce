@@ -6,6 +6,23 @@ import { CatalogSearch } from "../src/catalog-search.tsx";
 
 afterEach(cleanup);
 
+it("offers newest sorting only when the installed catalog supports it", () => {
+  const { unmount } = render(createElement(CatalogSearch, { search: "", orderingAvailable: true }));
+  expect(screen.queryByRole("option", { name: "Newest first" })).toBeNull();
+  unmount();
+  render(
+    createElement(CatalogSearch, {
+      search: "",
+      orderingAvailable: true,
+      dateOrderingAvailable: true,
+      order: "date-desc",
+    }),
+  );
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Sort products" }).value).toBe(
+    "date-desc",
+  );
+});
+
 it("lets a shopper submit a product search and clear an existing search", () => {
   render(createElement(CatalogSearch, { search: "mug" }));
   const input = screen.getByRole("searchbox", { name: "Search products" });

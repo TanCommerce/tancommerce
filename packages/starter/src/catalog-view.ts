@@ -43,7 +43,15 @@ export const catalogSearchSchema = z
       .pipe(z.number().int().positive().max(Number.MAX_SAFE_INTEGER))
       .optional(),
     order: z
-      .enum(["menu-order", "title-asc", "title-desc", "price-asc", "price-desc", "rating"])
+      .enum([
+        "menu-order",
+        "title-asc",
+        "title-desc",
+        "price-asc",
+        "price-desc",
+        "rating",
+        "date-desc",
+      ])
       .optional(),
   })
   .superRefine((data, context) => {
@@ -66,7 +74,8 @@ export type CatalogOrder =
   | "title-desc"
   | "price-asc"
   | "price-desc"
-  | "rating";
+  | "rating"
+  | "date-desc";
 
 export function stockLabel(
   variant: Pick<CatalogVariant, "inStock" | "stockDisplay" | "onBackorder">,
@@ -265,7 +274,10 @@ export async function readCatalogView(
         };
       }
       if (
-        (!order?.startsWith("price-") && order !== "menu-order" && order !== "rating") ||
+        (!order?.startsWith("price-") &&
+          order !== "menu-order" &&
+          order !== "rating" &&
+          order !== "date-desc") ||
         !isUnsupportedCatalogOrdering(error)
       ) {
         throw error;

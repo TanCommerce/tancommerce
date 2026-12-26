@@ -1,4 +1,5 @@
 import { pickupDetailsSchema } from "../shipping-pickup.ts";
+import { catalogDateTimestamp } from "../catalog-date.ts";
 import { optionalWeightShippingRateSchema } from "../weight-shipping-rate.ts";
 import { parseStoreCatalogPageSize } from "../catalog-page-size-schema.ts";
 import { defineCollection } from "@tanstack/cms-core/definition";
@@ -214,6 +215,13 @@ export const productCollection = defineCollection({
   summaryField: "description",
   imageField: "image",
   access: { ...publicCatalogAccess },
+  hooks: {
+    preValidate({ doc, operation }) {
+      if (operation === "create" && !doc.catalogDate) {
+        return { catalogDate: new Date().toISOString() };
+      }
+    },
+  },
   fields: [
     { name: "title", label: "Title", type: "text", required: true },
     { name: "slug", label: "Slug", type: "slug", from: "title" },
@@ -226,6 +234,21 @@ export const productCollection = defineCollection({
     },
     { name: "description", label: "Description", type: "textarea" },
     { name: "image", label: "Product image", type: "image" },
+    {
+      name: "catalogDate",
+      label: "Catalog date",
+      description: "Date used for newest sorting. Set this when importing older products.",
+      type: "datetime",
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (value === undefined || value === null || value === "") {
+          return;
+        }
+        if (catalogDateTimestamp(value) === undefined) {
+          return "Enter an ISO date and time with a time zone.";
+        }
+      },
+    },
     {
       name: "costCents",
       label: "Default cost of goods (minor units)",

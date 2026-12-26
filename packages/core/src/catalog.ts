@@ -1,6 +1,7 @@
 import type { ReadResult } from "@tanstack/cms-core";
 import { getAs, listAs, publicContext, systemContext } from "@tanstack/cms-core/server";
 import { parseCatalogVariant } from "./catalog-variant.ts";
+import { catalogDateTimestamp } from "./catalog-date.ts";
 import { loadStoreCatalogPageSize } from "./catalog-page-size.ts";
 import {
   catalogCurrencies,
@@ -522,6 +523,7 @@ async function readCatalogSelection(
 ): Promise<{
   catalog: Array<CatalogProduct>;
   menuOrderByProductId: Map<string, number>;
+  catalogDateByProductId?: Map<string, number>;
 }> {
   const categoryIds = catalogTaxonomyIds(options.categoryId, options.categoryIds);
   const tagIds = catalogTaxonomyIds(options.tagId, options.tagIds);
@@ -873,6 +875,17 @@ async function readCatalogSelection(
   return {
     catalog: selectedCatalog,
     menuOrderByProductId,
+    ...(includeMenuOrder
+      ? {
+          catalogDateByProductId: new Map(
+            products.flatMap(({ id }) => {
+              const date = productLinks?.get(id)?.catalogDate;
+              const timestamp = catalogDateTimestamp(date);
+              return timestamp !== undefined ? [[id, timestamp] as const] : [];
+            }),
+          ),
+        }
+      : null),
   };
 }
 
@@ -911,8 +924,17 @@ export interface CatalogBrowseOptions extends CatalogTaxonomyOptions {
   filters?: CatalogFilters;
   page: number;
   pageSize?: number;
-  order?: "menu-order" | "title-asc" | "title-desc" | "price-asc" | "price-desc" | "rating";
+  order?:
+    | "menu-order"
+    | "title-asc"
+    | "title-desc"
+    | "price-asc"
+    | "price-desc"
+    | "rating"
+    | "date-desc";
 }
+
+export const catalogSortVersion = 1;
 
 export type CatalogAvailabilityStatus = "in-stock" | "out-of-stock" | "on-backorder";
 
@@ -1179,7 +1201,8 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
     order !== "title-desc" &&
     order !== "price-asc" &&
     order !== "price-desc" &&
-    order !== "rating"
+    order !== "rating" &&
+    order !== "date-desc"
   ) {
     throw new TypeError("Unsupported catalog ordering");
   }
@@ -1193,9 +1216,9 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
       includeRatings: order === "rating" || options.filters?.minRating !== undefined,
     },
     undefined,
-    order === "menu-order",
+    order === "menu-order" || order === "date-desc",
   );
-  const { menuOrderByProductId } = selection;
+  const { menuOrderByProductId, catalogDateByProductId } = selection;
   const items = selection.catalog.filter((product) =>
     matchesCatalogFilters(product, options.filters),
   );
@@ -1222,6 +1245,20 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
     }
   }
   items.sort((left, right) => {
+    if (order === "date-desc") {
+      const leftDate = catalogDateByProductId?.get(left.id);
+      const rightDate = catalogDateByProductId?.get(right.id);
+      if (leftDate !== rightDate) {
+        if (leftDate === undefined) {
+          return 1;
+        }
+        if (rightDate === undefined) {
+          return -1;
+        }
+        return rightDate - leftDate;
+      }
+      return compareCatalogIdsDescending(left.id, right.id);
+    }
     if (order === "menu-order") {
       const menuOrderDifference =
         (menuOrderByProductId.get(left.id) ?? 0) - (menuOrderByProductId.get(right.id) ?? 0);
