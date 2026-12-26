@@ -147,7 +147,7 @@ function ProductDetail() {
                 <p className="m-0 text-muted-foreground">{product.description}</p>
               )}
             </div>
-            <ExternalProductAction product={product} />
+            <ExternalProductAction product={product} priceDisplaySuffix={priceDisplaySuffix} />
             {product.groupedChildren && (
               <GroupedProductOptions product={product} priceDisplaySuffix={priceDisplaySuffix} />
             )}
