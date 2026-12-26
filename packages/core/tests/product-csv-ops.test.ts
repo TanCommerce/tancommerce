@@ -437,6 +437,26 @@ it("imports ordered linked SKUs atomically, including forward references and exp
     },
   });
   expect((await products()).some((row) => row.doc.title === "Unwritten")).toBe(false);
+  await commitDocument("product", "link-variable-target", {
+    title: "Variable target",
+    productType: "variable",
+    published: true,
+  });
+  await commitDocument("product_variant", "link-variable-target-v", {
+    product: "link-variable-target",
+    sku: "LINK-VARIABLE",
+    currency: "USD",
+    priceCents: 100,
+    published: true,
+  });
+  const nonSimple = await op("tancommercePreviewProductsCsvImport", {
+    token: staff,
+    method: "POST",
+    input: { csv: headers + "simple,LINK-NEW,Unwritten,1,10,USD,,LINK-VARIABLE\n" },
+  });
+  expect(await nonSimple.json()).toMatchObject({
+    result: { status: "invalid", errors: [expect.objectContaining({ field: "Cross-sells" })] },
+  });
 
   const clear = await op("tancommerceImportProductsCsv", {
     token: staff,

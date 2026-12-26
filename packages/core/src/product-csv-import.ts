@@ -812,7 +812,12 @@ export function parseProductCsvImport(
         links.length > 100 ||
         new Set(links).size !== links.length ||
         links.some(
-          (value) => !value || value === sku || /^id:/i.test(value) || /[\\\r\n]/.test(value),
+          (value) =>
+            !value ||
+            value.length > 200 ||
+            value === sku ||
+            /^id:/i.test(value) ||
+            /[\\\r\n]/.test(value),
         )
       ) {
         errors.push({
