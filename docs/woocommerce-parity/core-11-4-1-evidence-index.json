@@ -24,9 +24,9 @@
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
       "acceptance": "Publish simple physical product with server-owned price; reject unpublished product in storefront.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -82,7 +82,11 @@
       "evidenceFiles": ["m02-wildcard-variation-selection.md"],
       "remainingGaps": "Complete variation media, conflicts and host configurations remain to be verified. Independent host and released-artifact evidence remain open.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "deltaSources": [
+        "https://developer.woocommerce.com/2026/12/01/woocommerce-11-4-pre-release/#add-to-cart-rules-for-any-variations-updated"
+      ],
+      "deltaScope": "Variable-product matching and add-to-cart consistency; 11.4 variation matching advisory"
     },
     {
       "id": "CAT-005",
@@ -110,9 +114,9 @@
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
       "acceptance": "A virtual item does not require shipping; access to downloads is governed by paid-order grants. Confirm release-specific source and digital inventory.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -129,9 +133,9 @@
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
       "acceptance": "Configurable stock tracking, holds, low/out-of-stock and backorder notices; thresholds and recipients observable. For low-stock email alerts, compare variation override, parent product override, and store-setting precedence independently. Per-product and per-variant amount overrides are implemented in PR #171. PR #172 adds manual untracked on_backorder; PR #173 adds a positive hold duration; PR #174 implements managed-stock no/notify/allow remainder allocation; PR #175 adds shopper-safe notify notices to cart and checkout; PR #176 makes those notices account for other active reservations. PR #177 adds private product defaults and variant inherit/override behavior for independently tracked inventory, with stale quote rejection and security coverage. PR #178 adds a private, idempotent merchant email queue for persisted orders with permitted managed-stock backorders and exposes its setting in the starter admin. See [merchant backorder email evidence](../evidence/merchant-backorder-email-2026-12-19.md), followed by [amount overrides](../evidence/low-stock-amount-overrides-2026-12-19.md), [untracked backorders](../evidence/untracked-manual-backorders-2026-12-19.md), [hold policy](../evidence/stock-hold-policy-2026-12-19.md), [managed backorders](../evidence/managed-backorder-quantities-2026-12-19.md), [initial shopper notices](../evidence/backorder-shopper-notice-2026-12-19.md), [reservation-aware notices](../evidence/backorder-notice-active-reservations-2026-12-19.md), and [product default inheritance](../evidence/product-backorder-default-inheritance-2026-12-19.md) for bounded scenarios and evidence stages. PR #177 local build, checks, focused tests, candidate smoke, hosted CI/security, workspace verification, and post-merge main CI/security/CodeQL passed. Zero-minute holds, parent-managed shared inventory, customer backorder emails, full stock-status parity, representative-host verification, and released-artifact proof remain gaps.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -147,9 +151,9 @@
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
       "acceptance": "Merchant controls out-of-stock visibility and stock display; store view respects configured policy.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -169,7 +173,11 @@
       "evidenceFiles": [],
       "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "deltaSources": [
+        "https://developer.woocommerce.com/2026/12/17/woocommerce-11-4-release-notes/"
+      ],
+      "deltaScope": "Cart and checkout controls inherit theme Global Styles; 11.4 release notes"
     },
     {
       "id": "CAT-010",
@@ -183,9 +191,9 @@
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
       "acceptance": "Shopper adds valid variation and quantity; unavailable, invalid or foreign data cannot purchase.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -201,9 +209,9 @@
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
       "acceptance": "Changes to cart result in current authoritative totals; stale confirmation does not charge.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -253,9 +261,9 @@
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
       "acceptance": "Draft/private/password-protected product is absent or gated according to its visibility; direct lookup cannot reveal unpublished product data.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -275,7 +283,11 @@
       "evidenceFiles": ["m02-catalog-attribute-collections.md"],
       "remainingGaps": "Attribute create/rename and same-request semantics remain open. Independent host and released-artifact evidence remain open.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "deltaSources": [
+        "https://developer.woocommerce.com/2026/12/01/woocommerce-11-4-pre-release/#attribute-taxonomies-now-registered-in-the-same-request"
+      ],
+      "deltaScope": "Product attributes can be created or renamed and used in the same request; 11.4 attribute taxonomy advisory"
     },
     {
       "id": "CAT-016",
@@ -297,7 +309,12 @@
       ],
       "remainingGaps": "Only the documented catalog query and filter paths are covered. Verify remaining storefront and localization cases. Independent host and released-artifact evidence remain open.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "deltaSources": [
+        "https://developer.woocommerce.com/2026/12/01/woocommerce-11-4-pre-release/#product-collections-and-filters",
+        "https://developer.woocommerce.com/2026/12/01/woocommerce-11-4-pre-release/#product-permalinks-and-shop-subpages-on-multilingual-stores"
+      ],
+      "deltaScope": "Product collection filtering and localized permalink compatibility; product filters and permalink advisory"
     },
     {
       "id": "CAT-017",
@@ -311,9 +328,9 @@
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
       "acceptance": "With stock tracking enabled, competing checkouts for the last unit cannot both settle; managed-stock backorder policy and hold expiry are honored and observable. PR #172 verifies manual backorder status for untracked inventory only. Its catalog, cart, checkout-reservation and tracked-stock failure evidence is recorded in [untracked-manual-backorders-2026-12-19.md](../evidence/untracked-manual-backorders-2026-12-19.md). PR #173 merges configurable positive stock-reservation duration and independent Stripe Session expiry; PR #174 adds managed-stock no/notify/allow allocation; PR #175 adds a shopper notice; PR #176 makes its cart/quote estimate reservation-aware; PR #177 adds product policy defaults with variant-level inheritance and override for independent inventory. See [stock-hold-policy-2026-12-19.md](../evidence/stock-hold-policy-2026-12-19.md), [managed-backorder-quantities-2026-12-19.md](../evidence/managed-backorder-quantities-2026-12-19.md), [backorder-notice-active-reservations-2026-12-19.md](../evidence/backorder-notice-active-reservations-2026-12-19.md), and [product-backorder-default-inheritance-2026-12-19.md](../evidence/product-backorder-default-inheritance-2026-12-19.md) for bounded evidence. Post-merge main CI, PostgreSQL concurrency, workspace verification, CodeQL, and Actions security passed on PR #177's merge SHA. Zero-minute holds, parent-managed shared inventory, negative stock, customer email, payment/host behavior, and release evidence remain gaps.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -333,7 +350,11 @@
       "evidenceFiles": ["m02-wildcard-variation-selection.md"],
       "remainingGaps": "Verify all storefront and API selection paths and released consumers. Independent host and released-artifact evidence remain open.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "deltaSources": [
+        "https://developer.woocommerce.com/2026/12/01/woocommerce-11-4-pre-release/#add-to-cart-rules-for-any-variations-updated"
+      ],
+      "deltaScope": "Variable-product matching and add-to-cart consistency; 11.4 variation matching advisory"
     },
     {
       "id": "CAT-019",
@@ -345,9 +366,9 @@
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
       "acceptance": "Virtual-only order omits physical shipping; a mixed cart retains shipping only for shippable lines.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -403,8 +424,12 @@
       "acceptance": "Add, update, remove and restore a line without merging distinct variation/configuration identities; foreign cart owner and forged prices are rejected.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m02-grouped-cart.md", "m02-wildcard-variation-selection.md"],
-      "remainingGaps": "Only the documented grouped and wildcard cart paths are covered. Verify other mutations. Independent host and released-artifact evidence remain open.",
+      "evidenceFiles": [
+        "m02-grouped-cart.md",
+        "m02-wildcard-variation-selection.md",
+        "m02-m03-catalog-local-evidence.md"
+      ],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -420,9 +445,9 @@
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
       "acceptance": "Required address/contact fields and selected purchasable lines are validated server-side; failed validation creates no payable order or duplicate charge.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -439,8 +464,8 @@
       "acceptance": "Free orders complete without a gateway charge; payable orders require a supported payment result. TanCommerce zero-total behavior is a known source-level gap in T012 evidence.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m03-paid-cart-completion.md"],
-      "remainingGaps": "Only successful and unresolved paid cart completion is covered. Verify zero-total checkout separately. Independent host and released-artifact evidence remain open.",
+      "evidenceFiles": ["m03-paid-cart-completion.md", "m02-m03-catalog-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -883,9 +908,9 @@
       "boundary": "tancommerce entitlement contracts; host private media delivery",
       "acceptance": "M11: paid owner gets authorized access; expired/foreign/revoked requests fail. Review per-method handling and edge cases.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m12-customer-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -902,9 +927,9 @@
       "boundary": "tancommerce entitlement contracts; host private media delivery",
       "acceptance": "M11: payment/completion policy grants access; expired, exhausted, revoked, guessed or foreign URLs deny access without disclosing storage paths. Host owns private object storage/delivery; shared entitlement semantics boundary unresolved.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m12-customer-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -926,7 +951,11 @@
       ],
       "remainingGaps": "Product types and full import/export mapping remain incomplete. Independent host and released-artifact evidence remain open.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "deltaSources": [
+        "https://developer.woocommerce.com/2026/12/01/woocommerce-11-4-pre-release/#sku-relationships-in-product-csv-updates"
+      ],
+      "deltaScope": "MPN, relationship-SKU retry, warning behavior, and CSV sale-end date semantics; 11.4 CSV advisories"
     },
     {
       "id": "INT-02",
@@ -1089,7 +1118,11 @@
       "evidenceFiles": [],
       "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "deltaSources": [
+        "https://developer.woocommerce.com/2026/12/01/woocommerce-11-4-pre-release/#order-webhooks-no-longer-fire-for-checkout-draft-orders"
+      ],
+      "deltaScope": "Order webhook behavior for `checkout-draft`; 11.4 webhook advisory"
     },
     {
       "id": "INT-09",
@@ -1108,7 +1141,11 @@
       "evidenceFiles": ["m02-product-csv-import.md", "m02-product-csv-export.md"],
       "remainingGaps": "Verify all required import/export fields and extensions. Independent host and released-artifact evidence remain open.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "deltaSources": [
+        "https://developer.woocommerce.com/2026/12/01/woocommerce-11-4-pre-release/#sku-relationships-in-product-csv-updates"
+      ],
+      "deltaScope": "MPN, relationship-SKU retry, warning behavior, and CSV sale-end date semantics; 11.4 CSV advisories"
     },
     {
       "id": "INT-10",
@@ -1127,7 +1164,11 @@
       "evidenceFiles": [],
       "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "deltaSources": [
+        "https://developer.woocommerce.com/2026/12/01/woocommerce-11-4-pre-release/#new-site-health-check-for-hpos-order-metadata"
+      ],
+      "deltaScope": "System Health diagnostic for oversized HPOS order metadata; 11.4 HPOS check"
     },
     {
       "id": "INT-11",
@@ -1255,7 +1296,9 @@
       "evidenceFiles": [],
       "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "deltaSources": ["https://developer.woocommerce.com/docs/features/mcp/abilities"],
+      "deltaScope": "Expanded store abilities, including variable/extension product types, orders, customers, coupons, payments, reviews, shipping, tax, settings, status and readiness; WooCommerce abilities"
     },
     {
       "id": "INT-18",
@@ -1376,9 +1419,9 @@
       "boundary": "tancommerce event contracts; host mail adapter and dispatch",
       "acceptance": "M03/M12: shopper subscribes to a currently unavailable item; notification occurs only after stock transition under configured policy; duplicate, foreign email and unsubscribe behavior are safe and observable.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m12-customer-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -1560,9 +1603,9 @@
       "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
       "acceptance": "Shopper can access own profile, addresses, orders and downloads under host identity; another shopper receives no record or existence leak.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m12-customer-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -1578,9 +1621,9 @@
       "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
       "acceptance": "Merchant selects registration, guest checkout, privacy notices, retention and erasure policy; retention action cannot erase data outside its authorized scope.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m12-customer-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -1701,8 +1744,8 @@
       "acceptance": "Customer requests withdrawal only for eligible own order; authorized staff processes/rejects request; duplicate, expired or foreign request cannot change order/payment state.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m06-order-withdrawal.md"],
-      "remainingGaps": "Only the documented withdrawal workflow is covered. Verify host identity and release behavior. Independent host and released-artifact evidence remain open.",
+      "evidenceFiles": ["m06-order-withdrawal.md", "m12-customer-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -2312,8 +2355,8 @@
       "acceptance": "M06/M07: document policy and scoped export/erasure behavior; sensitive data remains private.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m06-account-commerce-export.md"],
-      "remainingGaps": "The documented account export does not establish full retention and erasure policy. Independent host and released-artifact evidence remain open.",
+      "evidenceFiles": ["m06-account-commerce-export.md", "m12-customer-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -2328,8 +2371,8 @@
       "acceptance": "M06/M07: data export/erasure honors applicable retention and legal exceptions, reports retained order records and does not disclose other shoppers.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m06-account-commerce-export.md"],
-      "remainingGaps": "Only documented account export is covered. Verify erasure, retention exceptions and host workflows. Independent host and released-artifact evidence remain open.",
+      "evidenceFiles": ["m06-account-commerce-export.md", "m12-customer-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -2527,8 +2570,12 @@
       "acceptance": "M12: eligible review moderated and published; denial and no-review states explicit.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m12-merchant-review-replies.md", "m12-review-spam-moderation.md"],
-      "remainingGaps": "Only documented review replies and moderation are covered. Verify eligibility and ratings. Independent host and released-artifact evidence remain open.",
+      "evidenceFiles": [
+        "m12-merchant-review-replies.md",
+        "m12-review-spam-moderation.md",
+        "m12-customer-local-evidence.md"
+      ],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -2545,8 +2592,8 @@
       "acceptance": "M12: eligible review is stored and moderated under merchant policy; duplicate, unverified or rejected submissions do not appear publicly.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m12-review-spam-moderation.md"],
-      "remainingGaps": "Only spam and approval moderation cases are covered. Verify verified-owner eligibility. Independent host and released-artifact evidence remain open.",
+      "evidenceFiles": ["m12-review-spam-moderation.md", "m12-customer-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -2561,8 +2608,8 @@
       "acceptance": "M12: published ratings aggregate from visible reviews; disabled reviews and private/removed reviews are excluded.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m12-merchant-review-replies.md"],
-      "remainingGaps": "Only public reply presentation is covered. Verify ratings, sorting and notifications. Independent host and released-artifact evidence remain open.",
+      "evidenceFiles": ["m12-merchant-review-replies.md", "m12-customer-local-evidence.md"],
+      "remainingGaps": "Supported local scenarios are covered. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },

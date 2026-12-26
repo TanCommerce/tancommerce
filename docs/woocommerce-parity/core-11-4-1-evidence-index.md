@@ -9,6 +9,7 @@ change independently of those tagged sources.
 
 ## Reading the evidence
 
+- `deltaSources` and `deltaScope` identify the 11.4.1 changes to inherited rows.
 - `historicalEvidenceLinks` identify earlier work. They do not establish
   current behavior or approval for 11.4.1.
 - `bounded_local_evidence` links to local evidence for a limited scenario.
