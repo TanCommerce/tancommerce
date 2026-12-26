@@ -1,0 +1,2643 @@
+{
+  "schemaVersion": 1,
+  "referenceVersion": "11.4.1",
+  "referenceCommit": "1a45846da638c3de37a684554d5331a704df73e1",
+  "inheritedBaseline": {
+    "version": "11.3.2",
+    "commit": "aada54f1a9169e352e1bb32be99a5949dbafe6d7",
+    "revision": "0.3"
+  },
+  "observedAt": "2026-12-26",
+  "targetRevision": "9f5e5186add1554e43d43242064c56ad4a59a115",
+  "claim": "blocked",
+  "denominator": "163 candidates; source reconciliation and independent review required",
+  "rows": [
+    {
+      "id": "CAT-001",
+      "reference": "Simple product",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-product-simple.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M02"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Publish simple physical product with server-owned price; reject unpublished product in storefront.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CAT-002",
+      "reference": "Grouped products",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-product-grouped.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M02"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "A grouping links purchasable child products and supports quantities; unavailable child is not silently purchased.",
+      "historicalEvidenceLinks": [],
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-grouped-cart.md"],
+      "remainingGaps": "Grouped cart selection is bounded to supported published child products. Independent host and released-artifact evidence remain open."
+    },
+    {
+      "id": "CAT-003",
+      "reference": "External/affiliate product",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-product-external.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M02"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Merchant configures external destination and shopper follows it; no internal charge assumed. Validate destination policy.",
+      "historicalEvidenceLinks": [],
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-external-price-preview.md", "m02-external-sale-pricing.md"],
+      "remainingGaps": "External destination and complete product workflow need further acceptance. Independent host and released-artifact evidence remain open."
+    },
+    {
+      "id": "CAT-004",
+      "reference": "Variable product",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-product-variable.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M02"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Attribute selections resolve to a unique published variation with its price and stock; invalid combination rejected. Existing 004 is authoritative.",
+      "historicalEvidenceLinks": [],
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-wildcard-variation-selection.md"],
+      "remainingGaps": "Complete variation media, conflicts and host configurations remain to be verified. Independent host and released-artifact evidence remain open."
+    },
+    {
+      "id": "CAT-005",
+      "reference": "Variation data",
+      "sourceUrls": ["https://woocommerce.com/document/variable-product/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M02"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Variation-specific SKU, price, media and inventory are selectable; reconcile documentation to tag.",
+      "historicalEvidenceLinks": [],
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-exact-variation-selection.md", "m02-wildcard-variation-selection.md"],
+      "remainingGaps": "Verify variation-specific media and all supported attribute configurations. Independent host and released-artifact evidence remain open."
+    },
+    {
+      "id": "CAT-006",
+      "reference": "Virtual and downloadable flags",
+      "sourceUrls": ["https://woocommerce.com/document/managing-products/product-editor-settings/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M02", "M11"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "A virtual item does not require shipping; access to downloads is governed by paid-order grants. Confirm release-specific source and digital inventory.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CAT-007",
+      "reference": "Product inventory settings, wc_get_low_stock_amount",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-products.php#L250-L375",
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/wc-stock-functions.php#L2120-L2162"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M03"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Configurable stock tracking, holds, low/out-of-stock and backorder notices; thresholds and recipients observable. For low-stock email alerts, compare variation override, parent product override, and store-setting precedence independently. Per-product and per-variant amount overrides are implemented in PR #171. PR #172 adds manual untracked on_backorder; PR #173 adds a positive hold duration; PR #174 implements managed-stock no/notify/allow remainder allocation; PR #175 adds shopper-safe notify notices to cart and checkout; PR #176 makes those notices account for other active reservations. PR #177 adds private product defaults and variant inherit/override behavior for independently tracked inventory, with stale quote rejection and security coverage. PR #178 adds a private, idempotent merchant email queue for persisted orders with permitted managed-stock backorders and exposes its setting in the starter admin. See [merchant backorder email evidence](../evidence/merchant-backorder-email-2026-12-19.md), followed by [amount overrides](../evidence/low-stock-amount-overrides-2026-12-19.md), [untracked backorders](../evidence/untracked-manual-backorders-2026-12-19.md), [hold policy](../evidence/stock-hold-policy-2026-12-19.md), [managed backorders](../evidence/managed-backorder-quantities-2026-12-19.md), [initial shopper notices](../evidence/backorder-shopper-notice-2026-12-19.md), [reservation-aware notices](../evidence/backorder-notice-active-reservations-2026-12-19.md), and [product default inheritance](../evidence/product-backorder-default-inheritance-2026-12-19.md) for bounded scenarios and evidence stages. PR #177 local build, checks, focused tests, candidate smoke, hosted CI/security, workspace verification, and post-merge main CI/security/CodeQL passed. Zero-minute holds, parent-managed shared inventory, customer backorder emails, full stock-status parity, representative-host verification, and released-artifact proof remain gaps.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CAT-008",
+      "reference": "Stock visibility and format",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-products.php#L342-L375"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M02", "M03"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Merchant controls out-of-stock visibility and stock display; store view respects configured policy.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CAT-009",
+      "reference": "Catalog units and display settings",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-products.php#L70-L170"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M02", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Merchant configures dimensions, weight, placeholder image and cart behavior; record storefront equivalence.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CAT-010",
+      "reference": "Add to cart and quantity validation",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-cart.php#L1192"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M03"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Shopper adds valid variation and quantity; unavailable, invalid or foreign data cannot purchase.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CAT-011",
+      "reference": "Cart totals",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-cart.php#L1613"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M03", "M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Changes to cart result in current authoritative totals; stale confirmation does not charge.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CAT-012",
+      "reference": "Checkout and registration",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-checkout.php#L225"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M03", "M06"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Merchant-configured guest/account rules produce correct permitted flows; denied identity cannot access another cart.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CAT-013",
+      "reference": "General store location, regions and currency",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-general.php#L125-L260"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M01", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Configure store, selling/shipping regions and currency; unsupported destination produces explicit outcome.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CAT-014",
+      "reference": "Catalog visibility and password visibility",
+      "sourceUrls": ["https://woocommerce.com/document/managing-products/product-editor-settings/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M02"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Draft/private/password-protected product is absent or gated according to its visibility; direct lookup cannot reveal unpublished product data.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CAT-015",
+      "reference": "Categories, tags and attributes",
+      "sourceUrls": [
+        "https://woocommerce.com/document/managing-products/product-categories-tags-and-attributes/"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M02"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Authorized staff assigns and edits taxonomy/attributes; storefront filtering uses published products only and cannot bypass visibility.",
+      "historicalEvidenceLinks": [],
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-catalog-attribute-collections.md"],
+      "remainingGaps": "Attribute create/rename and same-request semantics remain open. Independent host and released-artifact evidence remain open."
+    },
+    {
+      "id": "CAT-016",
+      "reference": "Product search and catalog navigation",
+      "sourceUrls": [
+        "https://woocommerce.com/document/woocommerce-store-editors/customizing-shop-page-catalog/"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M02"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Search, category navigation, sorting and pagination return stable published results; invalid filters do not expand access.",
+      "historicalEvidenceLinks": [],
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-catalog-multiselect.md", "m02-catalog-attribute-collections.md"],
+      "remainingGaps": "Independent collection controls, facets and host behavior remain open. Independent host and released-artifact evidence remain open."
+    },
+    {
+      "id": "CAT-017",
+      "reference": "Stock management, backorders and stock reservation",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/wc-stock-functions.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M03"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "With stock tracking enabled, competing checkouts for the last unit cannot both settle; managed-stock backorder policy and hold expiry are honored and observable. PR #172 verifies manual backorder status for untracked inventory only. Its catalog, cart, checkout-reservation and tracked-stock failure evidence is recorded in [untracked-manual-backorders-2026-12-19.md](../evidence/untracked-manual-backorders-2026-12-19.md). PR #173 merges configurable positive stock-reservation duration and independent Stripe Session expiry; PR #174 adds managed-stock no/notify/allow allocation; PR #175 adds a shopper notice; PR #176 makes its cart/quote estimate reservation-aware; PR #177 adds product policy defaults with variant-level inheritance and override for independent inventory. See [stock-hold-policy-2026-12-19.md](../evidence/stock-hold-policy-2026-12-19.md), [managed-backorder-quantities-2026-12-19.md](../evidence/managed-backorder-quantities-2026-12-19.md), [backorder-notice-active-reservations-2026-12-19.md](../evidence/backorder-notice-active-reservations-2026-12-19.md), and [product-backorder-default-inheritance-2026-12-19.md](../evidence/product-backorder-default-inheritance-2026-12-19.md) for bounded evidence. Post-merge main CI, PostgreSQL concurrency, workspace verification, CodeQL, and Actions security passed on PR #177's merge SHA. Zero-minute holds, parent-managed shared inventory, negative stock, customer email, payment/host behavior, and release evidence remain gaps.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CAT-018",
+      "reference": "Product lookup and variation resolution",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-product-data-store-cpt.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M02", "M03"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Resolve by stable identifier/SKU under configured visibility and variation rules; unknown, deleted or unpublished selections fail closed.",
+      "historicalEvidenceLinks": [],
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-wildcard-variation-selection.md"],
+      "remainingGaps": "Verify all storefront and API selection paths and released consumers. Independent host and released-artifact evidence remain open."
+    },
+    {
+      "id": "CAT-019",
+      "reference": "Virtual product shipping behavior",
+      "sourceUrls": ["https://woocommerce.com/document/virtual-downloadable/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M02", "M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Virtual-only order omits physical shipping; a mixed cart retains shipping only for shippable lines.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CAT-020",
+      "reference": "Catalog product CSV import/export",
+      "sourceUrls": ["https://woocommerce.com/document/product-csv-importer-exporter/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M02", "M15", "M16"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Import validates type, SKU, attributes and images; duplicate/invalid rows are reported without silently corrupting prior products. Detailed integration fields are indexed in INT-01.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CAT-021",
+      "reference": "Product editor inventory and stock status",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/meta-boxes/class-wc-meta-box-product-data.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M02", "M03"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Authorized staff edits stock, SKU, stock status and sold-individually fields; when sold individually is enabled, shopper cart quantity is at most one per product per order, including across variants; shoppers cannot mutate stock or policy through submitted line data.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CAT-022",
+      "reference": "Cart item identity and mutation",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-cart.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M03"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Add, update, remove and restore a line without merging distinct variation/configuration identities; foreign cart owner and forged prices are rejected.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CAT-023",
+      "reference": "Checkout field validation and order creation",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-checkout.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M03", "M06"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Required address/contact fields and selected purchasable lines are validated server-side; failed validation creates no payable order or duplicate charge.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CAT-024",
+      "reference": "Zero-total and payment-required order paths",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-order.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M03", "M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Free orders complete without a gateway charge; payable orders require a supported payment result. TanCommerce zero-total behavior is a known source-level gap in T012 evidence.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CAT-025",
+      "reference": "Shopper lists and saved products",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/Internal/ShopperLists"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M02", "M12"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Shopper creates, edits and removes own saved product list; foreign list and inaccessible product data are denied; saved list is not confused with a priced cart/order.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CAT-026",
+      "reference": "Product and variation manufacturer part number (MPN); 11.4 release notes and MPN advisory",
+      "sourceUrls": [
+        "https://developer.woocommerce.com/2026/12/17/woocommerce-11-4-release-notes/",
+        "https://developer.woocommerce.com/2026/12/01/mpn-in-woocommerce-11-4/"
+      ],
+      "sourceVersion": "11.4.1",
+      "milestones": ["M02"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Save and export product and variation MPNs with leading zeros intact; import them without coercion.",
+      "historicalEvidenceLinks": [],
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-product-mpn.md"],
+      "remainingGaps": "Verify variation CSV mapping and released consumer. Independent host and released-artifact evidence remain open."
+    },
+    {
+      "id": "CAT-027",
+      "reference": "Product Collection filters: multiple selections and separately scoped filters for multiple collections on one page; 11.4 release notes",
+      "sourceUrls": [
+        "https://developer.woocommerce.com/2026/12/17/woocommerce-11-4-release-notes/"
+      ],
+      "sourceVersion": "11.4.1",
+      "milestones": ["M02"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Select multiple values and independently filter two collections on one page without cross-filtering.",
+      "historicalEvidenceLinks": [],
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": [
+        "m02-catalog-multiselect.md",
+        "m02-stock-filter-multiselect.md",
+        "m02-catalog-attribute-collections.md"
+      ],
+      "remainingGaps": "Independent collection controls and facet behavior remain open. Independent host and released-artifact evidence remain open."
+    },
+    {
+      "id": "CAT-028",
+      "reference": "Merchant-configured default catalog page size; 11.4 developer notes",
+      "sourceUrls": [
+        "https://developer.woocommerce.com/2026/12/01/woocommerce-11-4-pre-release/#set-products-per-page-for-your-catalog"
+      ],
+      "sourceVersion": "11.4.1",
+      "milestones": ["M02"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Apply the merchant default page size and honor an explicit collection override without losing pagination.",
+      "historicalEvidenceLinks": [],
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-catalog-page-size.md"],
+      "remainingGaps": "Verify independent host and released consumer. Independent host and released-artifact evidence remain open."
+    },
+    {
+      "id": "CAT-029",
+      "reference": "Share previews for product, shop, category and search links; 11.4 developer notes",
+      "sourceUrls": [
+        "https://developer.woocommerce.com/2026/12/01/woocommerce-11-4-pre-release/#better-previews-for-shared-store-links"
+      ],
+      "sourceVersion": "11.4.1",
+      "milestones": ["M02"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
+      "acceptance": "Render share metadata for public store pages without exposing private products or search data.",
+      "historicalEvidenceLinks": [],
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": [
+        "m02-product-social-preview.md",
+        "m02-taxonomy-preview-pages.md",
+        "m02-brand-preview.md",
+        "m02-sale-date-preview.md",
+        "m02-gallery-preview.md"
+      ],
+      "remainingGaps": "Verify host metadata integration and released consumer. Independent host and released-artifact evidence remain open."
+    },
+    {
+      "id": "CPN-01",
+      "reference": "Percentage discount",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-discounts.php#L362"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce coupon and pricing contracts; CMS settings",
+      "acceptance": "A 10% coupon on a 6,000-minor-unit eligible subtotal discounts 600; an ineligible item is excluded.",
+      "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/109"],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CPN-02",
+      "reference": "Fixed product discount",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-discounts.php#L428"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce coupon and pricing contracts; CMS settings",
+      "acceptance": "Three eligible items at 2,000 each with 1,000 per-item discount yield 3,000 discount; an ineligible item receives none.",
+      "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/115"],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CPN-03",
+      "reference": "Fixed cart discount and remainder",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-discounts.php#L479"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce coupon and pricing contracts; CMS settings",
+      "acceptance": "A 1,000 discount on an eligible 6,000 cart gives 5,000 before tax/shipping; allocation reconciles and cannot reduce an item below its eligible amount.",
+      "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/109"],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CPN-04",
+      "reference": "Existence and expiration validator, expiry date input",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-discounts.php#L731-L742",
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-coupon.php#L646-L652"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce coupon and pricing contracts; CMS settings",
+      "acceptance": "A valid published code applies; an unknown or expired code does not change totals; expiry remains valid through its stored Unix second and is expired in the following second.",
+      "historicalEvidenceLinks": [
+        "https://github.com/TanCommerce/tancommerce/pull/116",
+        "https://github.com/TanCommerce/tancommerce/pull/120"
+      ],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CPN-05",
+      "reference": "Global usage limit, per-user limit",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-discounts.php#L595-L629",
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-discounts.php#L643-L665"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce coupon and pricing contracts; CMS settings",
+      "acceptance": "A remaining use is reserved once; simultaneous confirmations do not exceed the configured limit; a shopper over their limit is rejected; expired or cancelled holds release the use.",
+      "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/45"],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CPN-06",
+      "reference": "Minimum spend, maximum spend, subtotal basis",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-discounts.php#L697-L718",
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-discounts.php#L728-L749",
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-discounts.php#L1222-L1235"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce coupon and pricing contracts; CMS settings",
+      "acceptance": "A cart inside the inclusive configured range qualifies; below-minimum or above-maximum carts fail; invalid minimum/maximum configuration and threshold-currency mismatches are rejected.",
+      "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/44"],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CPN-07",
+      "reference": "Coupon product and variation selector, product and category inclusion validators, fixed-cart exclusion, per-product parent/variation matching",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/meta-boxes/class-wc-meta-box-coupon-data.php#L191-L209",
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-discounts.php#L820-L927",
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-discounts.php#L1046-L1097",
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-coupon.php#L1021-L1060"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce coupon and pricing contracts; CMS settings",
+      "acceptance": "A configured product or category inclusion group must match the cart; a parent product target includes its variations; a variation target includes only that variation; fixed-cart exclusions reject on any matching cart item; product discounts apply only to eligible lines.",
+      "historicalEvidenceLinks": [
+        "https://github.com/TanCommerce/tancommerce/pull/43",
+        "https://github.com/TanCommerce/tancommerce/pull/130"
+      ],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CPN-08",
+      "reference": "Sale-item validation, fixed-cart product exclusion, category exclusion, per-product exclusions",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-discounts.php#L929-L968",
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-discounts.php#L1046-L1097",
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-discounts.php#L1107-L1171",
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-coupon.php#L1021-L1060"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce coupon and pricing contracts; CMS settings",
+      "acceptance": "A non-excluded line may receive its product discount; a product/category exclusion is enforced; sale-item exclusion follows WooCommerce's product-versus-cart coupon rules.",
+      "historicalEvidenceLinks": [
+        "https://github.com/TanCommerce/tancommerce/pull/43",
+        "https://github.com/TanCommerce/tancommerce/pull/128"
+      ],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CPN-09",
+      "reference": "Allowed billing emails, official coupon guide",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-discounts.php#L1181",
+        "https://woocommerce.com/document/coupon-management/"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce coupon and pricing contracts; CMS settings",
+      "acceptance": "Exact and * wildcard billing-email patterns match case-insensitively; an invalid or missing email or a mismatch fails closed without exposing the allowlist, before a provider session is initialized.",
+      "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/114"],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CPN-10",
+      "reference": "Coupon ordering, sequential setting",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-cart-totals.php#L2636-L2752",
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-general.php#L1595-L1612"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce coupon and pricing contracts; CMS settings",
+      "acceptance": "Merchant selects independent or sequential policy; WooCommerce type and item-limit priorities determine calculation order, same-priority ties follow the selected policy, shopper order is retained in quote and reservation snapshots, and policy changes invalidate the reviewed quote. Invalid settings and unauthorized writes fail closed.",
+      "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/107"],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CPN-11",
+      "reference": "Individual-use and item limit; core pricing",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-coupon.php#L40",
+        "https://github.com/TanCommerce/tancommerce/pull/105",
+        "https://github.com/TanCommerce/tancommerce/pull/106",
+        "https://github.com/TanCommerce/tancommerce/pull/107",
+        "https://github.com/TanCommerce/tancommerce/pull/109"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce coupon and pricing contracts; CMS settings",
+      "acceptance": "A coupon configured for individual use cannot be combined with another; an item limit caps eligible quantities and rejects or excludes excess according to the frozen reference. PRs #105, #106, #107 and #109 implement bounded item-limit, conflict, ordering and rounding cases. Exact CMS-ID tie behavior, extension hooks, host/provider and release evidence remain open.",
+      "historicalEvidenceLinks": [
+        "https://github.com/TanCommerce/tancommerce/pull/105",
+        "https://github.com/TanCommerce/tancommerce/pull/106",
+        "https://github.com/TanCommerce/tancommerce/pull/107",
+        "https://github.com/TanCommerce/tancommerce/pull/109"
+      ],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CPN-12",
+      "reference": "Free-shipping coupon flag; core coupon + shipping contracts",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-coupon.php#L46"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce coupon and pricing contracts; CMS settings",
+      "acceptance": "A qualifying free-shipping coupon unlocks the configured method; the coupon alone does not invent an unavailable shipping method. Target behavior unverified.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CPN-13",
+      "reference": "Coupon mutual exclusion on cart; core pricing",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-cart.php#L2159"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce coupon and pricing contracts; CMS settings",
+      "acceptance": "An individual-use coupon is handled according to its combination rule, and adding an incompatible second coupon does not silently retain an invalid pair. Match reference conflict behavior in a worked fixture.",
+      "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/106"],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CPN-14",
+      "reference": "Item-limit applicability; core pricing",
+      "sourceUrls": [
+        "https://woocommerce.com/document/coupon-management/",
+        "https://github.com/TanCommerce/tancommerce/pull/105",
+        "https://github.com/TanCommerce/tancommerce/pull/107",
+        "https://github.com/TanCommerce/tancommerce/pull/109"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce coupon and pricing contracts; CMS settings",
+      "acceptance": "A limit of two applies a percentage or fixed-product discount to at most two eligible items; it does not limit a fixed-cart discount. PRs #105, #107 and #109 cover limits, order interactions and bounded reference rounding. The executable reference cases pass; CMS-ID ties, host/provider and release remain unverified. See [rounding evidence](../evidence/coupon-percent-rounding-2026-12-17.md).",
+      "historicalEvidenceLinks": [
+        "https://github.com/TanCommerce/tancommerce/pull/105",
+        "https://github.com/TanCommerce/tancommerce/pull/107",
+        "https://github.com/TanCommerce/tancommerce/pull/109"
+      ],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CPN-15",
+      "reference": "Coupon product-brand restrictions; core catalog + pricing",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-brands-coupons.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce coupon and pricing contracts; CMS settings",
+      "acceptance": "A permitted brand qualifies and an excluded brand does not; absence of an optional restriction does not erase product/category restrictions. Percentage and fixed-product coupons filter eligible lines. Fixed-cart coupons require a matching included brand, reject if any excluded brand is in the cart, and allocate across all cart lines. Merged PR #129 adds the CMS brand relation and checkout behavior. Host/provider and released-artifact proof remain open. Full WooCommerce Brands extension behavior is outside this row. See [coupon brand evidence](../evidence/coupon-brand-restrictions-2026-12-17.md).",
+      "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/129"],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "CPN-16",
+      "reference": "Store API coupon application, coupon enablement setting; core coupon rules + host transport",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/src/StoreApi/Routes/V1/CartApplyCoupon.php#L66",
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-general.php#L1575-L1593"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce coupon and pricing contracts; CMS settings",
+      "acceptance": "An enabled valid coupon can apply; when coupons are disabled application and checkout repricing are rejected, totals stay unchanged, and the shopper can remove an existing coupon.",
+      "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/108"],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "DIG-01",
+      "reference": "Download delivery method, login requirements and payment-triggered grants",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-products.php#L400-L500"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M11"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce entitlement contracts; host private media delivery",
+      "acceptance": "M11: paid owner gets authorized access; expired/foreign/revoked requests fail. Review per-method handling and edge cases.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "DIG-02",
+      "reference": "Grant timing, access restrictions, download limits/expiry and file handling",
+      "sourceUrls": [
+        "https://woocommerce.com/document/digital-downloadable-product-handling/",
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-product-download.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M11"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce entitlement contracts; host private media delivery",
+      "acceptance": "M11: payment/completion policy grants access; expired, exhausted, revoked, guessed or foreign URLs deny access without disclosing storage paths. Host owns private object storage/delivery; shared entitlement semantics boundary unresolved.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-01",
+      "reference": "Product CSV import/export including product types and attributes",
+      "sourceUrls": ["https://woocommerce.com/document/product-csv-importer-exporter/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M15", "M16"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Authorized merchant exports/imports representative supported catalog with explicit validation and mapping errors; verify exact 11.3.2 format.",
+      "historicalEvidenceLinks": [],
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": [
+        "m02-product-csv-import.md",
+        "m02-product-csv-export.md",
+        "m02-product-csv-links-import.md"
+      ],
+      "remainingGaps": "Product types and full import/export mapping remain incomplete. Independent host and released-artifact evidence remain open."
+    },
+    {
+      "id": "INT-02",
+      "reference": "Authenticated developer commerce operations and integration",
+      "sourceUrls": ["https://woocommerce.github.io/woocommerce-rest-api-docs/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M15", "M16"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Equivalent supported resource/action groups are enumerated in the [REST source crosswalk](./core-rest-controller-census.md#functional-resource-and-action-crosswalk), with authorization, validation, owner isolation and failure cases; host/CMS owns transport and credential lifecycle. WordPress wire compatibility and deprecated route-version clones are not presumed.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-021",
+      "reference": "UCP catalog search, cart and checkout handoff; official UCP API",
+      "sourceUrls": ["https://developer.woocommerce.com/docs/apis/store-api/ucp"],
+      "sourceVersion": "11.4.1",
+      "milestones": ["M15"],
+      "requiredForCoreClaim": true,
+      "boundary": "Ownership unresolved between tancommerce, TanStack CMS and host integration; decide before implementation.",
+      "acceptance": "Verify protocol discovery and checkout authorization and idempotency for the supported integration.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-022",
+      "reference": "Merchant AI-shopping readiness checks and setup policy; 11.4 release notes and MCP guide",
+      "sourceUrls": [
+        "https://developer.woocommerce.com/2026/12/17/woocommerce-11-4-release-notes/",
+        "https://developer.woocommerce.com/docs/features/mcp/"
+      ],
+      "sourceVersion": "11.4.1",
+      "milestones": ["M15"],
+      "requiredForCoreClaim": true,
+      "boundary": "Ownership unresolved between tancommerce, TanStack CMS and host integration; decide before implementation.",
+      "acceptance": "Verify readiness checks respect consent and do not disclose private store or customer information.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-03",
+      "reference": "Configurable integration settings",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-integrations.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M15", "M16"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Host configures optional integrations with private credentials and explicit unsupported outcomes.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-04",
+      "reference": "Advanced store pages and operational settings",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-advanced.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M15", "M16"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Map required merchant outcomes to host routes and CMS public operations; record which WordPress-specific mechanisms have equivalent behavior.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-05",
+      "reference": "Advanced store pages and configuration tools",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-advanced.php",
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/includes/cli",
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/Admin/Features/Blueprint"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M15", "M16"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Map merchant outcomes to host routes and CMS operations; authorized operator exports/imports supported setup without leaking secrets; WordPress page IDs excluded.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-06",
+      "reference": "Registered integrations supply their own admin options; host + optional extension + CMS UI",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-integrations.php#L80"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M15", "M16"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Authorized staff can configure a supported integration through its owner; an unknown or disabled integration is not presented as configured. Target behavior, source inventory and host evidence remain unverified. Required candidate for M15/M08; depends on host integration and public CMS boundaries.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-07",
+      "reference": "Authenticated REST resources and permission callbacks (REST API docs, tagged REST namespace)",
+      "sourceUrls": [
+        "https://woocommerce.github.io/woocommerce-rest-api-docs/",
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/includes/rest-api"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M15"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Authorized host credential reads/writes supported catalog/taxonomy, customer/download, order/note/refund, coupon, tax/shipping, payment-method/settings, report/status and webhook resource groups in the [REST action crosswalk](./core-rest-controller-census.md#functional-resource-and-action-crosswalk); revoked/missing/insufficient credentials, cross-store IDs and invalid transitions are denied. TanCommerce need not copy WP routes/auth or historical schema versions.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-08",
+      "reference": "Webhooks, signatures, topics and delivery attempts (webhook docs, tagged webhook implementation)",
+      "sourceUrls": [
+        "https://woocommerce.com/document/webhooks/",
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/includes/webhooks"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M15"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Receiver validates authenticity, deduplicates retries and records delivery failures; secrets are redacted and rotation invalidates old credentials. Host transport owns endpoint deployment.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-09",
+      "reference": "Core CSV product importer/exporter (product CSV docs, tagged importer)",
+      "sourceUrls": [
+        "https://woocommerce.com/document/product-csv-importer-exporter/",
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/includes/import"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M02", "M15", "M16"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Representative products round-trip declared fields; malformed rows and duplicate identifiers are reported, and retry cannot duplicate records. Extension metadata is outside core.",
+      "historicalEvidenceLinks": [],
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-product-csv-import.md", "m02-product-csv-export.md"],
+      "remainingGaps": "Verify all required import/export fields and extensions. Independent host and released-artifact evidence remain open."
+    },
+    {
+      "id": "INT-10",
+      "reference": "System status, logs and scheduled actions (status docs, tagged status source)",
+      "sourceUrls": [
+        "https://woocommerce.com/document/understanding-the-woocommerce-system-status-report/",
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/Internal"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M13", "M15"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Authorized operator inspects version/configuration and actionable failures with secrets redacted; stuck job can be found and retried without duplicate financial effects. TanCommerce visibility boundary unresolved.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-11",
+      "reference": "REST API authentication and application credentials (REST authentication)",
+      "sourceUrls": ["https://woocommerce.github.io/woocommerce-rest-api-docs/#authentication"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M15"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Issue, scope, rotate and revoke integration credentials; no anonymous access to private orders/customers and no credential leakage in exports/logs. CMS or host auth should supply this where sufficient.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-12",
+      "reference": "Data tools: cleanup, lookup regeneration and privacy tools (tagged admin source)",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/Admin"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M07", "M13", "M16"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Supported maintenance action reports affected records and failures; rerun is safe and operator authorization is checked. Exact tool coverage requires tag review.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-13",
+      "reference": "Setup, page/route assignment and API/webhook advanced settings (tagged advanced settings)",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-advanced.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M01", "M07", "M15"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Merchant configures supported public paths and integration surfaces; missing host route or unsupported assignment is explicit. WordPress page IDs are excluded.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-14",
+      "reference": "Point-of-sale settings and store receipt identity (tagged settings, official settings guide)",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-point-of-sale.php",
+        "https://woocommerce.com/document/configuring-woocommerce-settings/#point-of-sale-settings"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M07", "M08"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Authorized merchant configures physical store name/address/contact and receipt policy; values are isolated from public shopper profile. The in-person sales outcome is required separately in [POS-01–POS-07](./core-pos.md); host owns device client/hardware, while commerce state remains shared.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-15",
+      "reference": "Site visibility, launch/coming-soon mode and private preview access (tagged setting, runtime)",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-site-visibility.php",
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/Internal/ComingSoon"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M01", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Merchant sets store/site visibility; public routes show configured launch state while authorized/private preview remains protected; cache invalidation and direct-route access cannot bypass it. Host route/cache ownership needs mapping.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-16",
+      "reference": "Store API product, cart, checkout, order, payment and shopper-list routes (tagged routes)",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/StoreApi/Routes/V1"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M03", "M06", "M12", "M15"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Shopper transport provides browse/search, cart mutation, coupon, shipping/customer update, checkout/order, review and saved-list behaviors in the [Store API action crosswalk](./core-rest-controller-census.md#functional-resource-and-action-crosswalk), using the same authoritative pricing/authorization/effects as other surfaces; tampering, stale state, foreign order access and duplicate submission fail safely. Woo Store API wire compatibility is not assumed.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-17",
+      "reference": "Woo Abilities API, MCP and UCP integration surfaces (Abilities, MCP, UCP)",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/Abilities",
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/Internal/MCP",
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/Internal/Ucp"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M15"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Discoverable developer/agent action exposes only supported scoped capabilities; unauthorized, disabled or unverified money-moving action is absent/denied; result/errors match public operation contract. Internal Woo classes are not a CMS API design requirement.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-18",
+      "reference": "Core product feed generation and destination mappings (tagged module)",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/Internal/ProductFeed"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M15"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Authorized merchant configures supported feed; output contains eligible published product data only and reports stale/failed generation. External destinations remain optional integrations.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-19",
+      "reference": "POS staff presets and granular capability enforcement (tagged capabilities)",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/Internal/POS"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M06", "M07", "M15"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Cashier/manager/admin grants allow only configured POS actions; POS-only actor cannot access full admin or other host's records. Equivalent host grants, not WordPress roles, are the boundary.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "INT-20",
+      "reference": "CLI/blueprint setup export/import and operator recovery (CLI, Blueprint)",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/includes/cli",
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/Admin/Features/Blueprint"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M01", "M07", "M15", "M16"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
+      "acceptance": "Authorized operator exports/imports supported configuration; secrets/private data are excluded/redacted; invalid import is reported without partial corruption. Exact tool/API and migration scope need review.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "MAIL-01",
+      "reference": "Transactional email sender, reply-to and template presentation",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-emails.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M12"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce event contracts; host mail adapter and dispatch",
+      "acceptance": "M12: account/order status messages and retries; inventory every core event and host mail boundary.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "MAIL-02",
+      "reference": "Order lifecycle email event set",
+      "sourceUrls": ["https://woocommerce.com/document/configuring-woocommerce-settings/emails/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M12"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce event contracts; host mail adapter and dispatch",
+      "acceptance": "M12: configured order, refund, customer note, account and reset events route to the intended recipients; send failure is retryable and cannot change payment state.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "MAIL-03",
+      "reference": "Email content, sender, reply-to, enablement and preview/configuration",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-emails.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M12"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce event contracts; host mail adapter and dispatch",
+      "acceptance": "M12: authorized staff configures supported mail adapter fields and templates; secrets remain host-side; absent adapter yields explicit unsent state.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "MAIL-04",
+      "reference": "Back-in-stock notification registration and delivery",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/Internal/StockNotifications"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M12"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce event contracts; host mail adapter and dispatch",
+      "acceptance": "M03/M12: shopper subscribes to a currently unavailable item; notification occurs only after stock transition under configured policy; duplicate, foreign email and unsubscribe behavior are safe and observable.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-001",
+      "reference": "Orders overview",
+      "sourceUrls": ["https://woocommerce.com/document/managing-orders/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M06", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Authorized staff list, filter and inspect orders; ungranted actors cannot read them.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-002",
+      "reference": "Order create/edit",
+      "sourceUrls": ["https://woocommerce.com/document/managing-orders/view-edit-or-add-an-order/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M06"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Authorized staff create an order and modify permitted line items, fees and addresses; unauthorized or invalid state is rejected.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-003",
+      "reference": "Order states",
+      "sourceUrls": ["https://woocommerce.com/document/managing-orders/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M06"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Order state follows payment and fulfillment events; repeated or invalid transitions are visible and do not duplicate effects.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-004",
+      "reference": "Guest and checkout identity settings",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-accounts.php#L55-L140"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M06", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Configure guest, login and registration paths; a shopper accesses only their own order.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-005",
+      "reference": "Privacy and erasure settings",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-accounts.php#L140-L210"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M06", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Merchant can manage privacy notice and authorized erasure choices without exposing private records. Verify storage and legal policy separately.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-006",
+      "reference": "Retention choices",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-accounts.php#L210-L280"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M06", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Merchant configures retention and sees the selected policy applied; undefined or restricted operations fail safely.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-007",
+      "reference": "Store configuration",
+      "sourceUrls": ["https://woocommerce.com/document/configuring-woocommerce-settings/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M01", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Authorized merchant sets store, payments, shipping and taxation; host identity and secrets remain under host control.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-008",
+      "reference": "Currency display",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-general.php#L320-L390"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Merchant can configure currency presentation consistently across storefront and order; no automatic conversion.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-009",
+      "reference": "Order statuses and transitions",
+      "sourceUrls": ["https://woocommerce.com/document/managing-orders/order-statuses/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M06"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Payment and fulfillment transitions expose pending, processing, completed, on-hold, failed, cancelled and refunded outcomes; replay does not duplicate effects.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-010",
+      "reference": "Order notes and customer notes",
+      "sourceUrls": ["https://woocommerce.com/document/managing-orders/order-notes/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M06", "M12"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Staff-only note stays private; customer note is delivered to the correct order owner; unauthorized actors cannot add/read notes.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-011",
+      "reference": "Customer accounts and My Account",
+      "sourceUrls": ["https://woocommerce.com/document/woocommerce-account-pages/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M06"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Shopper can access own profile, addresses, orders and downloads under host identity; another shopper receives no record or existence leak.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-012",
+      "reference": "Customer account and privacy settings",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-accounts.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M06", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Merchant selects registration, guest checkout, privacy notices, retention and erasure policy; retention action cannot erase data outside its authorized scope.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-013",
+      "reference": "Order actions and bulk management",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/Internal/Admin/Orders"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M06", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Authorized staff can filter and apply supported actions; invalid bulk targets are skipped/reported and do not cross tenant boundaries.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-014",
+      "reference": "Order refunds",
+      "sourceUrls": ["https://woocommerce.com/document/woocommerce-refunds/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M05", "M06"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Full and partial refund amounts reconcile to line, shipping and tax; manual record-only refund is visibly distinct from provider-confirmed refund.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-015",
+      "reference": "Store settings areas",
+      "sourceUrls": ["https://woocommerce.com/document/configuring-woocommerce-settings/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M01", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Merchant can discover and configure supported general, product, tax, shipping, payment, account/privacy, email, integration and advanced areas; unsupported integrations are labeled unavailable.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-016",
+      "reference": "Order export and analytics access",
+      "sourceUrls": ["https://woocommerce.com/document/woocommerce-analytics/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M06", "M13", "M16"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Authorized staff export/filter the permitted order data; private customer fields remain protected and export totals reconcile.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-017",
+      "reference": "Store onboarding/setup",
+      "sourceUrls": ["https://woocommerce.com/document/woocommerce-setup-wizard/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M01", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "New merchant configures store identity, location, currency, tax/shipping/payment choices and can resume or safely correct setup; host secrets are never stored in public commerce documents.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-018",
+      "reference": "Admin capabilities and roles",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-install.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Least-privileged staff actor can perform only granted actions; shopper, seller and CMS staff identities remain distinct.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-019",
+      "reference": "Order withdrawal request lifecycle",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/Internal/OrderWithdrawal"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M06", "M12"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Customer requests withdrawal only for eligible own order; authorized staff processes/rejects request; duplicate, expired or foreign request cannot change order/payment state.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-020",
+      "reference": "Customer email verification",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/Internal/CustomerEmailVerification"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M06", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Configured policy verifies a shopper email before protected account action; expired, replayed or mismatched token is rejected and does not disclose account/order data.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "ORD-021",
+      "reference": "Preserve non-text extension line-item details during order edit; WooCommerce 11.4.1 release notes",
+      "sourceUrls": ["https://developer.woocommerce.com/2026/12/17/woocommerce-11-4-1/"],
+      "sourceVersion": "11.4.1",
+      "milestones": ["M06"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
+      "acceptance": "Edit an order while preserving non-text extension-owned line details and reject unsupported edits safely.",
+      "historicalEvidenceLinks": [],
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m06-order-reference-edit.md"],
+      "remainingGaps": "Only supported reference edits are covered. Verify extension-owned structured line details. Independent host and released-artifact evidence remain open."
+    },
+    {
+      "id": "PAY-020",
+      "reference": "Merchant policy for whether checkout starts with a selected payment method; 11.4 payment-method selection notes",
+      "sourceUrls": [
+        "https://developer.woocommerce.com/2026/12/01/woocommerce-11-4-pre-release/#stores-can-let-shoppers-choose-their-payment-method-themselves"
+      ],
+      "sourceVersion": "11.4.1",
+      "milestones": ["M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce payment contracts; provider adapters and host credentials",
+      "acceptance": "Exercise selected and unselected payment policies; reject invalid or unavailable methods on the server.",
+      "historicalEvidenceLinks": [],
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m05-checkout-payment-selection.md"],
+      "remainingGaps": "Verify all supported provider and host selection configurations. Independent host and released-artifact evidence remain open."
+    },
+    {
+      "id": "PAY-11",
+      "reference": "Available gateway validation",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-checkout.php#L1133"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce payment contracts; provider adapters and host credentials",
+      "acceptance": "A shopper chooses an available gateway and its required fields validate; a withdrawn or invalid gateway does not proceed to payment.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PAY-12",
+      "reference": "Gateway administration",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-payment-gateways.php#L113"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce payment contracts; provider adapters and host credentials",
+      "acceptance": "Authorized staff manage supported payment options; denied staff and absent provider credentials receive an actionable error without exposing secrets.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PAY-13",
+      "reference": "Bank transfer gateway",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/gateways/bacs/class-wc-gateway-bacs.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce payment contracts; provider adapters and host credentials",
+      "acceptance": "Merchant can provide bank-transfer instructions and mark an independently received payment; an unpaid order is not reported as paid.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PAY-14",
+      "reference": "Cheque gateway",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/gateways/cheque/class-wc-gateway-cheque.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce payment contracts; provider adapters and host credentials",
+      "acceptance": "Merchant provides cheque instructions and records verified receipt; selection alone is not payment.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PAY-15",
+      "reference": "Cash on delivery gateway",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/gateways/cod/class-wc-gateway-cod.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce payment contracts; provider adapters and host credentials",
+      "acceptance": "Eligible customer selects delivery-time payment; ineligible delivery methods are rejected and collection is separately recorded.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PAY-16",
+      "reference": "Bundled PayPal gateway",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/gateways/paypal/class-wc-gateway-paypal.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce payment contracts; provider adapters and host credentials",
+      "acceptance": "Classify merchant outcomes and availability in 11.3.2; a supported provider flow must report unavailable accounts/methods explicitly.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PAY-17",
+      "reference": "PayPal Standard loading policy; provider integration ownership unresolved",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/gateways/paypal/class-wc-gateway-paypal.php#L915"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce payment contracts; provider adapters and host credentials",
+      "acceptance": "Record that Woo loads its legacy gateway for enabled or existing-order stores; a newly unsupported configuration must receive a clear outcome. A functionally equivalent supported migration path needs a separate design; no TanCommerce PayPal provider is assumed.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PAY-18",
+      "reference": "No-payment checkout; core checkout/order",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-checkout.php#L1309"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce payment contracts; provider adapters and host credentials",
+      "acceptance": "A valid zero-total order completes without a provider charge; an invalid negative total is rejected. Current [TanCommerce quote](../../../packages/core/src/checkout-quote.ts#L104) rejects payable amounts at or below zero, so zero-total parity is a confirmed source-level gap.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PAY-19",
+      "reference": "Saved payment method filtering; host identity + provider contract",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/src/StoreApi/Utilities/PaymentUtils.php#L53"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce payment contracts; provider adapters and host credentials",
+      "acceptance": "An authenticated customer sees their eligible saved methods; another customer's token or a method from an unavailable gateway is not offered. Current target behavior is not established.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "POS-01",
+      "reference": "POS catalog, product visibility and search/scan; mobile guide",
+      "sourceUrls": [
+        "https://woocommerce.com/document/woo-mobile-app-point-of-sale-mode/#control-which-products-appear-in-pos"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M03", "M05", "M06", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce shared commerce contracts; host device and provider integration",
+      "acceptance": "Merchant hides an otherwise online-published product from POS; hidden, unpublished or deleted products cannot be sold through stale catalog data. Eligible product search and a supported scanner resolve the authoritative product/variation identity. Product type eligibility is explicit; reference docs conflict on virtual-product support and must be resolved against the pinned app artifact.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "POS-02",
+      "reference": "POS cart, coupons, tax and custom amount; checkout and custom amount guide",
+      "sourceUrls": [
+        "https://woocommerce.com/document/woo-mobile-app-point-of-sale-mode/#checking-out"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M03", "M05", "M06", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce shared commerce contracts; host device and provider integration",
+      "acceptance": "The host obtains the same server quote as online checkout. A cashier can add a permitted one-off amount; tax applicability, coupon exclusion for custom amounts, rounding and discount allocation follow server policy. Forged price/tax/coupon data, stale catalog and unauthorized custom charges fail before payment.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "POS-03",
+      "reference": "In-person cash and card tender; official overview and mobile guide",
+      "sourceUrls": [
+        "https://woocommerce.com/woocommerce-pos/",
+        "https://woocommerce.com/document/woo-mobile-app-point-of-sale-mode/#checking-out"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M03", "M05", "M06", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce shared commerce contracts; host device and provider integration",
+      "acceptance": "Cash tender records amount received/change and produces one paid order. Card uses only a provider/device configuration explicitly verified for the host's country; decline/disconnect permits safe retry or another method without duplicate charge/order. Unsupported provider, device or region is returned explicitly.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "POS-04",
+      "reference": "In-person order attribution and shared inventory; official overview and tagged POS behavior",
+      "sourceUrls": [
+        "https://woocommerce.com/woocommerce-pos/",
+        "https://woocommerce.com/document/configuring-woocommerce-settings/#point-of-sale-settings"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M03", "M05", "M06", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce shared commerce contracts; host device and provider integration",
+      "acceptance": "Successful POS sale appears with online orders, is attributed to the POS channel, and updates shared stock once. Concurrent online/POS purchase cannot oversell. Failed/unknown payment reconciles without a duplicate order or stock movement.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "POS-05",
+      "reference": "Shopper receipt by email or supported printer; mobile receipt guide",
+      "sourceUrls": [
+        "https://woocommerce.com/document/woo-mobile-app-point-of-sale-mode/#print-receipt"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M03", "M05", "M06", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce shared commerce contracts; host device and provider integration",
+      "acceptance": "Successful payment can send an authorized receipt; printer error is visible and retry or email fallback does not create another sale or disclose another customer's details. Unsupported printer/platform is stated before purchase where possible.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "POS-06",
+      "reference": "POS order history and eligible refunds; official overview and mobile guide",
+      "sourceUrls": [
+        "https://woocommerce.com/woocommerce-pos/",
+        "https://woocommerce.com/document/woo-mobile-app-point-of-sale-mode/#pos-order-history"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M03", "M05", "M06", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce shared commerce contracts; host device and provider integration",
+      "acceptance": "Authorized staff can find only orders permitted by their grant; refund amount, provider eligibility, restock and customer receipt follow core refund rules. Ineligible provider/order, partial refund conflict, replay and unauthorized staff action fail safely.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "POS-07",
+      "reference": "Device, region, currency and connectivity support matrix; mobile POS requirements, official iOS app record",
+      "sourceUrls": [
+        "https://woocommerce.com/document/woo-mobile-app-point-of-sale-mode/#requirements",
+        "https://apps.apple.com/us/app/woocommerce-store-pos/id1389130815"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M03", "M05", "M06", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce shared commerce contracts; host device and provider integration",
+      "acceptance": "For every published host/device/provider configuration, a supported device and region can complete an eligible transaction; unsupported OS, country, non-native currency or tender is rejected clearly before creating an order or taking payment. Resolve offline behavior against the pinned app: cached POS startup has shipped, while the Woo POS overview says in-person sales cannot transact offline; offline must never silently appear paid or bypass server stock/payment validation.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PRICE-001",
+      "reference": "Currency and display",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-general.php#L320-L390"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
+      "acceptance": "Configure supported currency and presentation; authoritative amount and charged amount match without implicit FX.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PRICE-002",
+      "reference": "Coupon enable and sequential calculation",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-general.php#L1575-L1612"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
+      "acceptance": "Merchant controls coupon enablement and calculation order; eligible same-priority coupons follow documented policy. TanCommerce has private enabled/disabled and independent/sequential settings. There is no starter merchant-facing settings control. See [coupon enablement evidence](../evidence/coupon-enable-2026-12-17.md) and [coupon-order evidence](../evidence/coupon-order-policy-2026-12-17.md).",
+      "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/108"],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PRICE-003",
+      "reference": "Coupon types and limits",
+      "sourceUrls": ["https://woocommerce.com/document/coupon-management/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
+      "acceptance": "Fixed-cart, fixed-product and percentage coupons yield independently calculated totals; expiry and usage constraints reject invalid use. Reconcile each documented restriction to tag.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PRICE-004",
+      "reference": "Tax policy",
+      "sourceUrls": ["https://woocommerce.com/document/setting-up-taxes-in-woocommerce/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
+      "acceptance": "Calculate configured rate by location/class with inclusive or exclusive prices and shipping taxation; verify rounding against worked examples.",
+      "historicalEvidenceLinks": [
+        "https://github.com/TanCommerce/tancommerce/pull/99",
+        "https://github.com/TanCommerce/tancommerce/pull/100"
+      ],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PRICE-005",
+      "reference": "Tax rounding option",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-tax.php#L40"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
+      "acceptance": "Supported rounding policy produces consistent quote, order and refund; document differences.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PRICE-006",
+      "reference": "Shipping zones",
+      "sourceUrls": ["https://woocommerce.com/document/setting-up-shipping-zones/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
+      "acceptance": "Select matching ordered geographical zone and valid method; no method yields explicit failure.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PRICE-007",
+      "reference": "Shipping configuration",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-shipping.php#L110-L170"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
+      "acceptance": "Configure calculator, address requirement, free-rate visibility and shipping destination; selected rate is revalidated.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PRICE-008",
+      "reference": "Payment settings",
+      "sourceUrls": ["https://woocommerce.com/document/configuring-woocommerce-settings/payments/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
+      "acceptance": "Merchant enables available payment methods and shopper selects a supported method; inaccessible credentials remain private.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PRICE-009",
+      "reference": "Manual and automatic refunds",
+      "sourceUrls": ["https://woocommerce.com/document/woocommerce-refunds/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
+      "acceptance": "Authorized full/partial refund records whether funds were actually returned; a manual record is not represented as a provider refund.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PRICE-010",
+      "reference": "Checkout order creation",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-checkout.php#L1484"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M03", "M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
+      "acceptance": "Reprice and validate before payment, then persist attributable order; unknown payment outcome reconciles without duplicate charge.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PRICE-011",
+      "reference": "Fee totals and tax; core pricing + trusted host extensions",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-cart-totals.php#L869"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
+      "acceptance": "A trusted configured fee is included with its applicable tax and preserved on the order; a client-submitted fee cannot alter the total. See [dated TanCommerce evidence](../evidence/checkout-fee-totals-2026-12-19.md) for implemented behavior and remaining host/provider, marketplace and release gaps.",
+      "historicalEvidenceLinks": [
+        "https://github.com/TanCommerce/tancommerce/pull/189",
+        "https://github.com/TanCommerce/tancommerce/pull/190"
+      ],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PRICE-012",
+      "reference": "Currency and formatting settings; core money + host presentation",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-general.php#L320"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
+      "acceptance": "Configured currency, symbol position, separators and decimal presentation are consistent with the actual charged currency; mixed-currency cart arithmetic is rejected. Target full formatting support unverified.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PRIV-01",
+      "reference": "Customer data retention and erasure",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-accounts.php#L140-L280"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M06", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce commerce-data contracts; CMS and host identity",
+      "acceptance": "M06/M07: document policy and scoped export/erasure behavior; sensitive data remains private.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "PRIV-02",
+      "reference": "Personal data export/erasure request workflows",
+      "sourceUrls": ["https://woocommerce.com/document/woocommerce-privacy/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M06", "M07"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce commerce-data contracts; CMS and host identity",
+      "acceptance": "M06/M07: data export/erasure honors applicable retention and legal exceptions, reports retained order records and does not disclose other shoppers.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "REF-01",
+      "reference": "Refund record and bounds",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/wc-order-functions.php#L570"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce refund contracts; provider adapters; host authorization",
+      "acceptance": "Authorized staff record a partial refund within the remaining amount; negative or excess amounts are rejected.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "REF-02",
+      "reference": "Automatic gateway refund",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/wc-order-functions.php#L785"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce refund contracts; provider adapters; host authorization",
+      "acceptance": "A supported provider confirms the refund; missing or unsupported gateway yields an error and does not imply funds returned.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "REF-03",
+      "reference": "Manual refund and optional restock",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/wc-order-functions.php#L570"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce refund contracts; provider adapters; host authorization",
+      "acceptance": "Manual refund records an external action separately from provider confirmation; optional restock occurs at most once.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "REF-04",
+      "reference": "Refund authorization, stale-total and restock flags; core refund operation + host staff authorization",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-ajax.php#L2915"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce refund contracts; provider adapters; host authorization",
+      "acceptance": "An authorized staff refund within the remaining amount can select restock; an unauthorized actor or stale prior-refunded amount cannot trigger a refund. Validate concurrency and at-most-once restock against TanCommerce's 003 contract.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "REF-05",
+      "reference": "Refund line-item, fee, shipping and tax allocation; core refund contract + provider",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/wc-order-functions.php#L608"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M05"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce refund contracts; provider adapters; host authorization",
+      "acceptance": "An authorized partial refund selects components and retains their tax breakdown, including zero-rate entries; an amount exceeding the remaining order is rejected. Existing 003 specifies marketplace allocation; actual target behavior remains unverified here.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "REP-01",
+      "reference": "Analytics reports, date filters and export",
+      "sourceUrls": ["https://woocommerce.com/document/woocommerce-analytics/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M13"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce reporting; CMS authorization; starter presentation",
+      "acceptance": "M13: fixture totals reconcile; authorized reports/export only. Verify exact 11.3.2 report inventory.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "REP-02",
+      "reference": "Analytics report families and date filters",
+      "sourceUrls": ["https://woocommerce.com/document/woocommerce-analytics/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M13"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce reporting; CMS authorization; starter presentation",
+      "acceptance": "M13: orders, revenue, products, categories, coupons, taxes, shipping, customers and stock reports apply stated date/status filters and reconcile to fixture ledgers. Verify exact report set at tag before freeze.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "REP-03",
+      "reference": "Analytics dashboard, export and role access",
+      "sourceUrls": ["https://woocommerce.com/document/woocommerce-analytics/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M13"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce reporting; CMS authorization; starter presentation",
+      "acceptance": "M13: only authorized staff see/export analytics; a repeated export is deterministic for the same source snapshot and declared filters.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "REP-04",
+      "reference": "Cost-of-goods inputs and profit reporting",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/Internal/CostOfGoodsSold"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M13"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce reporting; CMS authorization; starter presentation",
+      "acceptance": "M13: authorized staff records cost inputs and reconciles gross profit for declared order statuses/refunds; customer exports do not expose cost data; missing cost is reported distinctly from zero.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "REV-01",
+      "reference": "Reviews, verified-buyer labels/requirements and ratings",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-products.php#L180-L230"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M12"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce review contracts; CMS moderation; starter/host presentation",
+      "acceptance": "M12: eligible review moderated and published; denial and no-review states explicit.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "REV-02",
+      "reference": "Review moderation and verified-owner eligibility",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-products.php"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M12"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce review contracts; CMS moderation; starter/host presentation",
+      "acceptance": "M12: eligible review is stored and moderated under merchant policy; duplicate, unverified or rejected submissions do not appear publicly.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "REV-03",
+      "reference": "Ratings, sorting, display and review notifications",
+      "sourceUrls": ["https://woocommerce.com/document/product-reviews/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M12"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce review contracts; CMS moderation; starter/host presentation",
+      "acceptance": "M12: published ratings aggregate from visible reviews; disabled reviews and private/removed reviews are excluded.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "SHIP-11",
+      "reference": "Selected shipping method validation",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-checkout.php#L1120"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce shipping contracts; CMS settings; host carrier integrations",
+      "acceptance": "A selected available shipping method is accepted; missing address or unavailable selected method is rejected before payment. Existing 001 further requires stale equal-price method revalidation.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "SHIP-12",
+      "reference": "Flat rate",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/shipping/flat-rate/class-wc-shipping-flat-rate.php#L187"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce shipping contracts; CMS settings; host carrier integrations",
+      "acceptance": "Eligible destination receives configured flat rate; a zone without that method cannot select it.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "SHIP-13",
+      "reference": "Free shipping conditions",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/shipping/free-shipping/class-wc-shipping-free-shipping.php#L160"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce shipping contracts; CMS settings; host carrier integrations",
+      "acceptance": "A qualifying cart receives the free method; a cart failing its configured coupon/minimum condition does not.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "SHIP-14",
+      "reference": "Local pickup",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/shipping/local-pickup/class-wc-shipping-local-pickup.php#L74"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce shipping contracts; CMS settings; host carrier integrations",
+      "acceptance": "An eligible shopper can select the configured pickup method and sees its configured cost; unavailable pickup is not selectable.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "SHIP-15",
+      "reference": "Shipping-class costs; core shipping quote",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/shipping/flat-rate/class-wc-shipping-flat-rate.php#L216"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce shipping contracts; CMS settings; host carrier integrations",
+      "acceptance": "Merchant configures class and no-class charges and per-class versus per-order behavior; unknown class cannot silently use an invented rate. Target rules and worked examples unverified.",
+      "historicalEvidenceLinks": [
+        "https://github.com/TanCommerce/tancommerce/pull/82",
+        "https://github.com/TanCommerce/tancommerce/pull/85",
+        "https://github.com/TanCommerce/tancommerce/pull/90"
+      ],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "SHIP-16",
+      "reference": "Free-shipping threshold and coupon combinations; core shipping + pricing",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/shipping/free-shipping/class-wc-shipping-free-shipping.php#L160"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce shipping contracts; CMS settings; host carrier integrations",
+      "acceptance": "Eligibility follows the configured minimum, coupon, either/both and discount treatment; a failing cart cannot select the method. Target behavior unverified.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "SHIP-17",
+      "reference": "Zone selection by package; core shipping + host destination",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-shipping-zones.php#L395"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce shipping contracts; CMS settings; host carrier integrations",
+      "acceptance": "An address maps to its first matching zone and eligible methods; a destination with no available method cannot proceed with a fabricated rate.",
+      "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/102"],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "SHIP-18",
+      "reference": "Shipping calculator and destination settings; core shipping policy + host/starter display",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-shipping.php#L110"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce shipping contracts; CMS settings; host carrier integrations",
+      "acceptance": "Authorized staff configure calculator, address requirement and destination choice; unavailable rates or missing required address produce an explicit result.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "SHIP-19",
+      "reference": "Store API selected rate; core quote + host transport",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/src/StoreApi/Routes/V1/CartSelectShippingRate.php#L72"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce shipping contracts; CMS settings; host carrier integrations",
+      "acceptance": "Select a valid rate for the intended package; disabled shipping or an invalid rate is rejected without retaining an invalid selection.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "TAX-01",
+      "reference": "Tax-inclusive or exclusive entered prices",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/views/settings-tax.php#L23"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
+      "acceptance": "Merchant selects price basis; quote and order agree. Reject a client-supplied override.",
+      "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/133"],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "TAX-02",
+      "reference": "Tax calculation address basis",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/views/settings-tax.php#L35"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
+      "acceptance": "Billing, shipping or store basis yields the configured applicable rate; missing required address yields an explicit result.",
+      "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/133"],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "TAX-03",
+      "reference": "Shipping tax class",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/views/settings-tax.php#L49"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
+      "acceptance": "Shipping tax follows configured class; unmatched class is handled explicitly.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "TAX-04",
+      "reference": "Subtotal rounding",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/views/settings-tax.php#L61"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
+      "acceptance": "Merchant-selected rounding produces a reproducible total across quote and order; mixed currencies are rejected.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "TAX-05",
+      "reference": "Additional tax classes and product tax class assignment",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-tax.php#L154"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
+      "acceptance": "Authorized staff add/remove classes; products accept only configured classes, and a class creation or assignment error is visible without silently creating an incorrect rate. PR #66 implements product tax status/class metadata; PR #69 adds a staff-managed published class catalog and checkout rejection for missing or draft classes. The product editor still uses a text slug field; there is no dynamic picker or referenced-class delete guard. The approved inventory does not separately enumerate product tax status, so this row records related evidence only. Managed class removal and full tax/rate behavior remain incomplete; see [dated product-profile](../evidence/product-tax-profile-2026-12-16.md) and [class catalog evidence](../evidence/tax-class-catalog-2026-12-16.md).",
+      "historicalEvidenceLinks": [
+        "https://github.com/TanCommerce/tancommerce/pull/60",
+        "https://github.com/TanCommerce/tancommerce/pull/66",
+        "https://github.com/TanCommerce/tancommerce/pull/69"
+      ],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "TAX-06",
+      "reference": "Tax-rate editor",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-tax.php#L186"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
+      "acceptance": "Staff can maintain rates for a class and geography; unauthorized changes are denied. Rate matching and import/export require further source audit.",
+      "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/132"],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "TAX-07",
+      "reference": "Tax display in store and checkout",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/views/settings-tax.php#L80"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
+      "acceptance": "Configured inclusive/exclusive displays correspond to the same payable calculation; inconsistent client presentation cannot alter charge.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "TAX-08",
+      "reference": "Price suffix and tax-total display",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/views/settings-tax.php#L107"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
+      "acceptance": "Merchant-configured suffix and tax summary are shown for the supported host; unavailable computed values are not represented as valid totals.",
+      "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/134"],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "TAX-09",
+      "reference": "Rate lookup",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-tax.php#L238"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
+      "acceptance": "A configured rate matches the applicable address and class; an unconfigured destination receives the documented no-rate outcome rather than a fabricated rate.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "TAX-10",
+      "reference": "Inclusive and exclusive tax calculation",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-tax.php#L70"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
+      "acceptance": "At a single 10% rate, an exclusive 1,000 base yields 100 tax and 1,100 total; an inclusive 1,100 yields 100 tax and 1,000 net. For selected 10% regular + 5% compound rates, exclusive 1,000 and inclusive 1,155 both produce per-rate tax [100, 55]. Preserve fractional intermediate amounts before half-up currency rounding; reject invalid rates and unsafe results.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "TAX-11",
+      "reference": "Rate country, state, priority and compound fields; core tax rules + CMS admin",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-tax.php#L230"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
+      "acceptance": "Authorized merchant configures rate precedence and compounding; an invalid field is rejected. Independent examples for overlapping rates and rounding remain to be established.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "TAX-12",
+      "reference": "Rate postcodes and cities; core tax matching + host address",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-tax.php#L361"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
+      "acceptance": "Matching postcode/city applies the applicable configured rate; a non-matching location does not. Wildcard and precedence semantics require tagged-source verification.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "TAX-13",
+      "reference": "Matched rates: geography and one per priority; core tax policy",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-tax.php#L360"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
+      "acceptance": "For a matching location with two rates at the same priority and a third at another priority, choose the most specific applicable rate per priority and apply the next priority; an unmatched country returns no matching rates. Record the specific expected amount in the implementation fixture after independently checking compound semantics.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "TAX-14",
+      "reference": "Wildcard and ranged postcode matching; core tax policy",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-tax.php#L375"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
+      "acceptance": "A configured postcode pattern or range matches an eligible address, while an outside address does not. Test city and postcode combined, city alone and postcode alone.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "TAX-15",
+      "reference": "Tax CSV import; CMS/host admin + core tax records",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/importers/class-wc-tax-rate-importer.php#L136"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
+      "acceptance": "An authorized merchant imports the ten-column reference format and the rates retain geography, priority, compound, shipping and class; invalid header count or unauthorized access does not silently create rates. Preserve failed-row reporting and avoid treating current documentation alone as release-specific source.",
+      "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/132"],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "TAX-16",
+      "reference": "Tax CSV export; CMS/host admin + core tax records",
+      "sourceUrls": ["https://woocommerce.com/document/setting-up-taxes-in-woocommerce/"],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
+      "acceptance": "An authorized export round-trips the ten documented fields into a representative supported import; unauthorized access is denied. Tagged exporter implementation and byte-level format need separate source confirmation; living documentation may differ.",
+      "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/132"],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    },
+    {
+      "id": "TAX-17",
+      "reference": "Tax-exempt inclusive-price adjustment; core tax policy",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-cart-totals.php#L445"
+      ],
+      "sourceVersion": "11.3.2",
+      "milestones": ["M04"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
+      "acceptance": "For an eligible tax-exempt customer, remove applicable base tax according to the configured policy; an unverified exemption cannot alter payable tax. Native target exemption policy is unverified.",
+      "historicalEvidenceLinks": [],
+      "assessment": "assessment_pending",
+      "evidenceFiles": [],
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+    }
+  ]
+}

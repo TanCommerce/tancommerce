@@ -139,3 +139,5 @@ from a merge.
 The [PHP source change census](./woo-11-4-1-source-census.md) records the
 11.3.2 to 11.4.1 tree comparison and provisional row hints. Semantic review
 and non-PHP coverage remain open.
+
+See the [versioned evidence index](./core-11-4-1-evidence-index.md) for the inherited inventory, candidate rows and verification gaps.

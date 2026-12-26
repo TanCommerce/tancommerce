@@ -1,0 +1,36 @@
+# WooCommerce 11.4.1 evidence index
+
+The [machine-readable index](./core-11-4-1-evidence-index.json) supports the
+[11.4.1 delta](./core-11-4-1-delta.md). It records the inherited 11.3.2
+revision 0.3 inventory and the eight additional candidate rows from the delta.
+The snapshot describes TanCommerce at `9f5e5186add1554e43d43242064c56ad4a59a115`.
+The reference source commits are recorded in the index. Documentation links may
+change independently of those tagged sources.
+
+## Reading the evidence
+
+- `historicalEvidenceLinks` identify earlier work. They do not establish
+  current behavior or approval for 11.4.1.
+- `bounded_local_evidence` links to local evidence for a limited scenario.
+  Read the evidence file for the tested configurations and exclusions.
+- `assessment_pending` means the row still needs a current, row-specific
+  assessment. It does not establish that the feature is absent.
+- `remainingGaps` identifies the next verification work. Host, provider and
+  released-artifact evidence must be recorded separately where applicable.
+- `boundary` describes proposed ownership. Unresolved integration ownership
+  requires a decision before implementation.
+
+The 163 rows are a reconciliation working set, not an approved denominator.
+Review overlapping source capabilities, the tagged release delta and each
+row's acceptance criteria before freezing the 11.4.1 inventory. A core parity
+claim requires every required row to satisfy the claim gates in the delta.
+This index does not establish a release or a parity claim.
+
+## Selected extensions
+
+The [official listing snapshot](./extensions-current-listing.md) records
+Product Vendors 2.6.4, Subscriptions 9.5.1, Product Bundles 8.9.2,
+Product Add-Ons 8.8.1 and Min/Max Quantities 5.4.1 as candidates.
+Each has its own licensed artifact, inventory and independent approval gate.
+The listing is not an approved source artifact. Extension parity remains
+separate from the core claim.
