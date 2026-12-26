@@ -59,3 +59,6 @@ export function registerFlutterwaveProvider(): void {
 }
 
 registerFlutterwaveProvider();
+
+export { createFlutterwaveV3PlanSubscriptionClient } from "./payment-plan-subscriptions.ts";
+export type { FlutterwavePlanSubscriptionBinding } from "./payment-plan-subscriptions.ts";

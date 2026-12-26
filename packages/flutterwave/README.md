@@ -220,3 +220,7 @@ Its `findByReference` method can recover a known reference without a charge ID: 
 unambiguous list result and a matching independent charge retrieval. A missing result stays
 unresolved and must not be used to justify another payment attempt. Account binding and actual
 v4 sandbox verification are still required.
+
+### Payment Plan subscription management
+
+Use `createFlutterwaveV3PlanSubscriptionClient` for an existing Flutterwave Payment Plan subscription. The client reads status and verifies the subscription, plan and customer against the authenticated shopper's server-owned binding before requesting cancellation. It uses a separate v3 bearer secret. The v4 checkout adapter keeps its existing OAuth configuration. Enrollment, customer payment-method replacement, invoice history, and dunning remain separate integration work.

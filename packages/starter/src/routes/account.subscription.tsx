@@ -14,7 +14,8 @@ const loadSubscription = createServerFn({ method: "GET" })
   .handler(({ data }) => subscriptionPage(getRequest(), data.signup));
 
 export const Route = createFileRoute("/account/subscription")({
-  headers: () => privateHeaders,
+  // Keep the browser Origin on same-site form posts for the server’s CSRF check.
+  headers: () => ({ ...privateHeaders, "referrer-policy": "same-origin" }),
   validateSearch: searchSchema,
   loaderDeps: ({ search }) => search,
   loader: ({ deps }) => loadSubscription({ data: deps }),
@@ -25,6 +26,7 @@ export const Route = createFileRoute("/account/subscription")({
 function SubscriptionPage() {
   const page = Route.useLoaderData();
   const router = useRouter();
+  const providers = "providers" in page ? page.providers : undefined;
   const pending = page.kind === "subscription" && page.status === "pending";
 
   useEffect(() => {
@@ -76,7 +78,45 @@ function SubscriptionPage() {
           <button type="submit">Manage billing on Stripe</button>
         </form>
       )}
-      {page.kind === "unavailable" && <p>Subscription signup is unavailable for this account.</p>}
+      {page.kind === "unavailable" && !providers?.paystack && !providers?.flutterwave && (
+        <p>Subscription signup is unavailable for this account.</p>
+      )}
+      {providers?.paystack && (
+        <section>
+          <h2>Paystack subscription</h2>
+          {providers.paystack.status ? (
+            <form method="post" action="/account/subscription">
+              <p>Status: {providers.paystack.status.replaceAll("_", " ")}.</p>
+              <button name="intent" value="paystack-manage" type="submit">
+                Manage subscription on Paystack
+              </button>
+            </form>
+          ) : (
+            <p>Paystack subscription details are temporarily unavailable.</p>
+          )}
+        </section>
+      )}
+      {providers?.flutterwave && (
+        <section>
+          <h2>Flutterwave subscription</h2>
+          {providers.flutterwave.status ? (
+            <p>Status: {providers.flutterwave.status}.</p>
+          ) : (
+            <p>Flutterwave subscription details are temporarily unavailable.</p>
+          )}
+          {providers.flutterwave.status === "active" && (
+            <details>
+              <summary>Cancel Flutterwave subscription</summary>
+              <form method="post" action="/account/subscription">
+                <p>Cancel future payments for this subscription.</p>
+                <button name="intent" value="flutterwave-cancel" type="submit">
+                  Confirm cancellation
+                </button>
+              </form>
+            </details>
+          )}
+        </section>
+      )}
     </StoreShell>
   );
 }
