@@ -1,0 +1,26 @@
+path,candidate,disposition,rationale
+src/Internal/EmailEditor/EmailApiController.php,MAIL-03,map-candidate,Exposes email configuration including unpaid-timeout sending and recipient fields. Verify staff access and secret handling.
+src/Internal/EmailEditor/Integration.php,MAIL-03,map-candidate,Registers email reset actions where supported. Verify host editor integration and authorization.
+src/Internal/EmailEditor/PersonalizationTags/OrderTagsProvider.php,MAIL-03,map-candidate,Adds fulfillment-specific personalization tags. Verify other emails omit them.
+src/Internal/EmailEditor/PersonalizationTags/SiteTagsProvider.php,MAIL-03,map-candidate,Decodes site name entities for personalization. Verify escaping at output.
+src/Internal/EmailEditor/WCTransactionalEmails/WCEmailPostsCleanup.php,MAIL-03,map-candidate,Cleans up transactional email posts with changed trash handling. Verify reset and deletion boundaries.
+src/Internal/EmailEditor/WCTransactionalEmails/WCEmailTemplateAutoApplier.php,MAIL-03,map-candidate,Schedules template auto-application asynchronously. Verify retries and duplicate execution.
+src/Internal/OrderReviews/Endpoint.php,REV-03 / INT-17,map-candidate,Returns customers to the order review after sign-in. Verify guest keys and registered ownership.
+src/Internal/OrderReviews/Meta.php,REV-03 / INT-17,map-candidate,Formats order review context with a localized separator. Verify safe display of order details.
+src/Internal/OrderReviews/SubmissionHandler.php,REV-03 / INT-17,map-candidate,Enforces order ownership and registration policy on submissions. Verify one failed row does not block others.
+src/Internal/PushNotifications/DataStores/PushTokensDataStore.php,MAIL-04 / INT-13,map-candidate,Finds and removes stale registered tokens. Verify recently refreshed tokens survive cleanup.
+src/Internal/PushNotifications/Enums/CleanupOutcome.php,MAIL-04 / INT-13,map-candidate,Represents cleanup outcomes. Verify incomplete work is reported.
+src/Internal/PushNotifications/PushNotifications.php,MAIL-04 / INT-13,map-candidate,Registers cleanup and tracks enablement. Verify disabling stops scheduled work.
+src/Internal/PushNotifications/Services/NotificationRetryHandler.php,MAIL-04 / INT-13,map-candidate,Schedules notification retries. Verify duplicate and failed scheduling behavior.
+src/Internal/PushNotifications/Services/NotificationStepLogger.php,MAIL-04 / INT-13,map-candidate,Logs maintenance outcomes separately from notification steps. Verify private token values are not logged.
+src/Internal/PushNotifications/Services/PendingNotificationStore.php,MAIL-04 / INT-13,map-candidate,Schedules pending notifications. Verify unique scheduling and recovery.
+src/Internal/PushNotifications/Services/StaleTokenCleanupService.php,MAIL-04 / INT-13,map-candidate,Runs periodic stale token cleanup with enablement safeguards. Verify refresh races and retry limits.
+src/Internal/PushNotifications/Triggers/NewOrderNotificationTrigger.php,MAIL-04 / INT-13,map-candidate,Marks when an order becomes notifiable. Verify repeat status transitions and disabled behavior.
+src/Internal/StockNotifications/Admin/NotificationEditPage.php,MAIL-04,map-candidate,Handles manual notification delivery and save errors. Verify failed sends remain retryable.
+src/Internal/StockNotifications/AsyncTasks/NotificationsProcessor.php,MAIL-04,map-candidate,Continues processing after delivery or persistence failures. Verify each outcome is recorded.
+src/Internal/StockNotifications/Emails/CustomerStockNotificationEmail.php,MAIL-04,map-candidate,Links notification recipients to account management when available. Verify guest registration settings.
+src/Internal/StockNotifications/Emails/CustomerStockNotificationVerifiedEmail.php,MAIL-04,map-candidate,Includes account links for verified signups when reachable. Verify guest and account cases.
+src/Internal/StockNotifications/Emails/EmailManager.php,MAIL-04,map-candidate,Provides a delivery integration path. Verify adapter failures and sent status.
+src/Internal/StockNotifications/Frontend/ProductPageIntegration.php,MAIL-04,map-candidate,Renders the notification form outside the variation block form. Verify selected variation and no nested forms.
+src/Internal/StockNotifications/Privacy/PrivacyEraser.php,MAIL-04,map-candidate,Exports and erases stock notification personal data in pages. Verify identity scope and deletion.
+src/Internal/StockNotifications/StockNotifications.php,MAIL-04,map-candidate,Checks feature enablement before initialization. Verify disabled features expose no routes or data stores.

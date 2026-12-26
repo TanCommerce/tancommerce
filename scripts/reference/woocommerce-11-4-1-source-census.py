@@ -117,6 +117,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-tree", help="Local recursive Git tree array for 11.3.2")
     parser.add_argument("--target-tree", help="Local recursive Git tree array for 11.4.1")
+    parser.add_argument("--require-review", action="store_true", help="Fail when a changed PHP path lacks a first-pass mapping")
     args = parser.parse_args()
     base = read_tree(args.base_tree, TAGS[0])
     target = read_tree(args.target_tree, TAGS[1])
@@ -137,6 +138,8 @@ def main():
     stale = reviews.keys() - changed
     if stale:
         raise ValueError(f"Source reviews do not match changed paths: {sorted(stale)}")
+    if args.require_review and changed - reviews.keys():
+        raise ValueError(f"PHP paths without first-pass mappings: {sorted(changed - reviews.keys())}")
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(("path", "change", "base_blob", "target_blob", "candidate", "review"))
     for path in sorted(base.keys() | target.keys()):
