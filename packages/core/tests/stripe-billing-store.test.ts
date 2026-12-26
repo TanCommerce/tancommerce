@@ -37,13 +37,18 @@ it("persists hosted signup, failed renewal and paid recovery in private CMS reco
     amount_paid: 0,
     hosted_invoice_url: "https://invoice.stripe.com/i/fixture",
   };
+  let invoiceReads = 0;
   const fetch = vi.fn<typeof globalThis.fetch>(async (request) => {
     const path = new URL(String(request)).pathname;
     if (path.startsWith("/v1/subscriptions/")) {
       return Response.json(subscription);
     }
     if (path.startsWith("/v1/invoices/")) {
-      return Response.json(invoice);
+      invoiceReads += 1;
+      return Response.json({
+        ...invoice,
+        hosted_invoice_url: `${invoice.hosted_invoice_url}-${invoiceReads}`,
+      });
     }
     if (path === "/v1/checkout/sessions") {
       return Response.json({
@@ -114,7 +119,12 @@ it("persists hosted signup, failed renewal and paid recovery in private CMS reco
   subscription.status = "past_due";
   expect((await deliver("invoice.payment_failed", "invoice", invoice.id)).status).toBe(204);
   expect(await record("invoice", invoice.id)).toMatchObject({ data: { status: "open" } });
-  expect(send).toHaveBeenCalledWith(expect.objectContaining({ to: "billing@example.test" }));
+  expect(send).toHaveBeenCalledWith(
+    expect.objectContaining({
+      to: "billing@example.test",
+      text: expect.stringContaining("https://invoice.stripe.com/i/fixture-2"),
+    }),
+  );
 
   subscription.status = "active";
   invoice.status = "paid";

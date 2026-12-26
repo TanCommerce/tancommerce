@@ -177,8 +177,8 @@ export function createStripeBillingReconciler(
           savedInvoice ? z.int().positive().parse(savedInvoice.doc._revision) : 0,
         );
         // The webhook's earlier read may be stale after a successful retry.
-        if (latest.status === "open" && latest.hosted_invoice_url === invoice.hosted_invoice_url) {
-          return { email: signup.data.email };
+        if (latest.status === "open" && latest.hosted_invoice_url) {
+          return { email: signup.data.email, invoiceUrl: latest.hosted_invoice_url };
         }
       }
     }
