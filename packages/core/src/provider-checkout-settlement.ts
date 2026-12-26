@@ -6,6 +6,7 @@ import { issueDownloadGrants } from "./download-grants.ts";
 import { attachOrderCostSnapshot } from "./cogs.ts";
 import { recordPaidStockException } from "./payment-exception.ts";
 import { allocateStock } from "./checkout-settlement.ts";
+import { clearConfirmedCart } from "./checkout-cart-completion.ts";
 import {
   addBackorderedQuantities,
   getCheckoutStorage,
@@ -308,6 +309,9 @@ export async function reconcileProviderCheckout(input: Input): Promise<"paid" | 
       expectedPendingVersion: 0,
     });
     await issueDownloadGrants(tx, checkoutId, state.downloadSnapshot ?? []);
+    if (allocated) {
+      await clearConfirmedCart(tx, row.doc);
+    }
     if (!allocated) {
       await recordPaidStockException(tx, { orderId: checkoutId, provider: providerId });
     }
