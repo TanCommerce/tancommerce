@@ -8,6 +8,7 @@ import type { FormEvent } from "react";
 import { z } from "zod";
 import { formatMoney } from "tancommerce/money";
 import { AdminDataTable } from "../admin-data-table.tsx";
+import { AdminOrderReference } from "../admin-order-reference.tsx";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
 import "../admin-commerce.css";
@@ -84,6 +85,8 @@ const orderDetail = orderSummary.extend({
     .enum(["manual_offline", "stripe", "marketplace", "unsupported"])
     .default("unsupported"),
   customerEmail: z.email().optional(),
+  revision: z.int().positive().optional(),
+  merchantReference: z.string().max(120).optional(),
   costTotal: z.int().nonnegative().nullable().default(null),
   refundedCostTotal: z.int().nonnegative().nullable().default(null),
   items: z.array(
@@ -1219,6 +1222,17 @@ function AdminOrders() {
                 canRefresh={canRefundOrders}
               />
               {result.detail.customerEmail && <p>Customer {result.detail.customerEmail}</p>}
+              <AdminOrderReference
+                key={result.detail.orderId}
+                orderId={result.detail.orderId}
+                reference={result.detail.merchantReference}
+                revision={result.detail.revision}
+                canEdit={
+                  canRefundOrders &&
+                  hasPermission(session, "content.write") &&
+                  (session.isAdmin || session.role === "editor")
+                }
+              />
               <p>
                 {result.detail.status} · {result.detail.paymentStatus} ·{" "}
                 {result.detail.fulfillmentStatus}

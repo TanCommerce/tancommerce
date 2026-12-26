@@ -2468,6 +2468,24 @@ export const orderCollection = defineCollection({
       required: true,
       unique: true,
     },
+    {
+      name: "merchantReference",
+      label: "Merchant Reference",
+      type: "text",
+      access: { read: [], write: [] },
+    },
+    {
+      name: "merchantReferenceUpdatedAt",
+      label: "Reference Updated At",
+      type: "text",
+      access: { read: [], write: [] },
+    },
+    {
+      name: "merchantReferenceUpdatedBy",
+      label: "Reference Updated By",
+      type: "text",
+      access: { read: [], write: [] },
+    },
     { name: "amount", label: "Total (minor units)", type: "number", required: true },
     {
       name: "carrierShipmentReferences",
