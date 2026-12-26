@@ -721,3 +721,9 @@ export type {
 export { handleShipmentWebhook } from "./order-shipping.ts";
 export { sendAbandonedCartReminders } from "./abandoned-cart.ts";
 export type { AbandonedCartOptions } from "./abandoned-cart.ts";
+
+export {
+  startStripeSubscription,
+  handleStripeSubscriptionWebhook,
+} from "./stripe-subscriptions.ts";
+export type { StripeSubscriptionWebhookOptions } from "./stripe-subscriptions.ts";

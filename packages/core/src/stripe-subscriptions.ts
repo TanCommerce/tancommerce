@@ -1,0 +1,155 @@
+import type Stripe from "stripe";
+import { z } from "zod";
+import { getMailAdapter, noopMailAdapter } from "./mail.ts";
+import { verifyStripeEvent } from "./payment-provider/stripe-provider.ts";
+import { readWebhookBody } from "./webhook-body.ts";
+
+const stripePrice = z.string().regex(/^price_[a-zA-Z0-9]+$/);
+const stripeCustomer = z.string().regex(/^cus_[a-zA-Z0-9]+$/);
+const stripeSubscription = z.string().regex(/^sub_[a-zA-Z0-9]+$/);
+const stripeInvoice = z.string().regex(/^in_[a-zA-Z0-9]+$/);
+const httpsUrl = z.url({ protocol: /^https$/ });
+
+/** Call after authorizing the shopper and resolving a recurring Price on the server. */
+export async function startStripeSubscription(
+  stripe: Pick<Stripe, "checkout">,
+  input: {
+    priceId: string;
+    customerId: string;
+    successUrl: string;
+    cancelUrl: string;
+    requestId: string;
+  },
+) {
+  const price = stripePrice.parse(input.priceId);
+  const customer = stripeCustomer.parse(input.customerId);
+  const requestId = z.uuid().parse(input.requestId);
+  const session = await stripe.checkout.sessions.create(
+    {
+      mode: "subscription",
+      customer,
+      line_items: [{ price, quantity: 1 }],
+      success_url: httpsUrl.parse(input.successUrl),
+      cancel_url: httpsUrl.parse(input.cancelUrl),
+    },
+    { idempotencyKey: `tancommerce-subscription-${requestId}` },
+  );
+  return { id: session.id, url: httpsUrl.parse(session.url) };
+}
+
+export type StripeSubscriptionWebhookOptions = {
+  stripe: Pick<Stripe, "subscriptions" | "invoices">;
+  webhookSecret: string;
+  livemode: boolean;
+  /**
+   * Persist the current snapshot and return the authorized billing email.
+   * Bind against a server-owned Stripe customer and plan. Resolve null for an
+   * unrelated subscription and throw for transient persistence failures.
+   */
+  reconcile: (
+    subscription: Stripe.Subscription,
+    invoice?: Stripe.Invoice,
+  ) => Promise<{ email: string } | null>;
+};
+
+const lifecycleEvents = new Set([
+  "customer.subscription.created",
+  "customer.subscription.updated",
+  "customer.subscription.deleted",
+  "customer.subscription.paused",
+  "customer.subscription.resumed",
+]);
+
+function objectId(object: string | { id: string } | null | undefined) {
+  return typeof object === "string" ? object : object?.id;
+}
+
+/** Mount on a Stripe Billing webhook endpoint for a single Stripe account. */
+export async function handleStripeSubscriptionWebhook(
+  request: Request,
+  options: StripeSubscriptionWebhookOptions,
+): Promise<Response> {
+  if (request.method !== "POST") {
+    return new Response(null, { status: 405, headers: { allow: "POST" } });
+  }
+  if (!options.webhookSecret.trim()) {
+    return new Response(null, { status: 503 });
+  }
+  const body = await readWebhookBody(request);
+  if (body.kind !== "ok") {
+    return new Response(null, { status: body.kind === "too_large" ? 413 : 400 });
+  }
+  const event = await verifyStripeEvent({
+    rawBody: body.bytes,
+    signatureHeader: request.headers.get("stripe-signature"),
+    secret: options.webhookSecret,
+  });
+  if (!event) {
+    return new Response(null, { status: 400 });
+  }
+  if (event.account || event.livemode !== options.livemode) {
+    return new Response(null, { status: 204 });
+  }
+
+  try {
+    const object = event.data.object;
+    if (lifecycleEvents.has(event.type) && object.object === "subscription") {
+      const id = stripeSubscription.parse(object.id);
+      const subscription = await options.stripe.subscriptions.retrieve(id);
+      if (subscription.id === id && subscription.livemode === options.livemode) {
+        await options.reconcile(subscription);
+      }
+    } else if (
+      (event.type === "invoice.payment_failed" || event.type === "invoice.paid") &&
+      object.object === "invoice"
+    ) {
+      await reconcileInvoice(stripeInvoice.parse(object.id), event.type, options);
+    }
+    return new Response(null, { status: 204 });
+  } catch {
+    return new Response(null, { status: 503 });
+  }
+}
+
+async function reconcileInvoice(
+  id: string,
+  eventType: "invoice.payment_failed" | "invoice.paid",
+  options: StripeSubscriptionWebhookOptions,
+) {
+  const invoice = await options.stripe.invoices.retrieve(id);
+  const subscriptionId = stripeSubscription.safeParse(
+    objectId(invoice.parent?.subscription_details?.subscription),
+  );
+  if (invoice.id !== id || invoice.livemode !== options.livemode || !subscriptionId.success) {
+    return;
+  }
+  const subscription = await options.stripe.subscriptions.retrieve(subscriptionId.data);
+  if (
+    subscription.id !== subscriptionId.data ||
+    subscription.livemode !== options.livemode ||
+    !invoice.customer ||
+    objectId(invoice.customer) !== objectId(subscription.customer)
+  ) {
+    return;
+  }
+  const billing = await options.reconcile(subscription, invoice);
+  if (eventType !== "invoice.payment_failed" || !billing || invoice.status !== "open") {
+    return;
+  }
+
+  const url = URL.parse(invoice.hosted_invoice_url ?? "");
+  const email = z.email().safeParse(billing.email);
+  if (url?.origin !== "https://invoice.stripe.com" || !email.success) {
+    return;
+  }
+  const adapter = getMailAdapter();
+  if (adapter === noopMailAdapter) {
+    throw new Error("Subscription mail adapter is unavailable.");
+  }
+  await adapter.send({
+    to: email.data,
+    subject: "Your subscription payment needs attention",
+    text: `Update your payment details or pay your invoice securely on Stripe: ${url.href}`,
+    idempotencyKey: `tancommerce-subscription-dunning-${id}`,
+  });
+}
