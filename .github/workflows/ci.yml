@@ -123,7 +123,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1", "2"]
+        shard: ["1", "2", "3"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -158,9 +158,9 @@ jobs:
           restore-keys: |
             vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-
       - run: vp run --cache --filter tancommerce build
-      - name: Run core test shard ${{ matrix.shard }} of 2
+      - name: Run core test shard ${{ matrix.shard }} of 3
         working-directory: packages/core
-        run: vp test --maxWorkers=2 --shard=${{ matrix.shard }}/2
+        run: vp test --maxWorkers=2 --shard=${{ matrix.shard }}/3
       - name: Save Vite Task cache
         if: success() && matrix.shard == '1'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
