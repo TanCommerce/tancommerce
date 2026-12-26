@@ -24,3 +24,16 @@ requiring manual review. The built workspace passed before the run.
 This verifies the merged transactional-write changes in the local sandbox
 configuration. Automatic dispatch, a successful payout, seller repayment,
 independent hosting and a released consumer remain unverified.
+
+## Sandbox payout attempts
+
+On 2026-12-26, two authorized USD 1.00 test-mode payouts were created on the
+connected accounts identified by the matching TanCommerce checkout transfer
+group. Both initially returned `pending`. Subsequent Stripe readback returned
+`failed` with `debit_not_authorized` for one account and `insufficient_funds`
+for the other. Test-mode status, amount and currency were checked on readback.
+
+These are direct Stripe payout observations. Connected-account balances are
+fungible, so the payout amounts cannot be attributed to the checkout transfers.
+The attempts do not establish successful payouts, seller recovery, or an
+end-to-end TanCommerce payout workflow. No live payouts were submitted.
