@@ -1,5 +1,28 @@
 # @tancommerce/flutterwave
 
+## 0.2.0
+
+### Minor Changes
+
+- b5a874a: Add customer-bound Paystack subscription management links and Flutterwave v3 Payment Plan subscription readback and cancellation. Show their status and management controls in configured checkout storefronts.
+
+### Patch Changes
+
+- Updated dependencies [4cc467b]
+- Updated dependencies [3176586]
+- Updated dependencies [58eb8bf]
+- Updated dependencies [6f78880]
+- Updated dependencies [fa7804e]
+- Updated dependencies [59440f3]
+- Updated dependencies [bdfdf31]
+- Updated dependencies [fde4d1d]
+- Updated dependencies [23e963b]
+- Updated dependencies [411cf50]
+- Updated dependencies [8d2d3e9]
+- Updated dependencies [e479a61]
+- Updated dependencies [2698f10]
+  - tancommerce@0.6.0
+
 ## 0.1.5
 
 ### Patch Changes
