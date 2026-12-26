@@ -159,3 +159,16 @@ it("requires a fallback currency and enforces byte and row limits", () => {
   expect(tooLarge.errors[0]?.message).toContain("byte");
   expect(tooManyRows.errors[0]?.message).toContain("row");
 });
+
+it("validates explicit TanCommerce slugs and rejects duplicates", () => {
+  const header = "Type,SKU,Name,Published,Regular price,TanCommerce currency,TanCommerce slug\n";
+  const valid = parseProductCsvImport(header + "simple,A,Mug,1,1.00,USD,old-mug");
+  expect(valid.errors).toEqual([]);
+  expect(valid.rows[0]?.slug).toBe("old-mug");
+  const invalid = parseProductCsvImport(header + "simple,A,Mug,1,1.00,USD,Bad Slug");
+  expect(invalid.errors.some(({ field }) => field === "TanCommerce slug")).toBe(true);
+  const duplicate = parseProductCsvImport(
+    header + "simple,A,Mug,1,1.00,USD,old-mug\nsimple,B,Cup,1,1.00,USD,old-mug",
+  );
+  expect(duplicate.errors.some(({ field }) => field === "TanCommerce slug")).toBe(true);
+});

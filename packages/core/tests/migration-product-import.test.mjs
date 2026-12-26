@@ -13,7 +13,7 @@ it("imports a converted Woo product through the authorized CMS operation", async
         type: "simple",
         sku: "MIGRATION-MUG",
         name: "Migration mug",
-        slug: "migration-mug",
+        slug: "original-coffee-cup",
         status: "publish",
         regular_price: "12.34",
         sale_price: "9.50",
@@ -70,7 +70,7 @@ it("imports a converted Woo product through the authorized CMS operation", async
   const product = products.items.find((item) => item.doc.title === "Migration mug");
   const variant = variants.items.find((item) => item.doc.sku === "MIGRATION-MUG");
   expect(product?.doc).toMatchObject({
-    slug: "migration-mug",
+    slug: "original-coffee-cup",
     mpn: "00042",
     description: "Blue glaze",
     backorders: "notify",
@@ -90,4 +90,14 @@ it("imports a converted Woo product through the authorized CMS operation", async
   });
   const replay = await op("tancommerceImportProductsCsv", { token: staff, method: "POST", input });
   expect(await replay.json()).toMatchObject({ result: { imported: 0, updated: 0, skipped: 1 } });
+  const collision = await op("tancommercePreviewProductsCsvImport", {
+    token: staff,
+    method: "POST",
+    input: {
+      csv: "Type,SKU,Name,Published,Regular price,TanCommerce currency,TanCommerce slug\nsimple,OTHER,Other,1,1.00,USD,original-coffee-cup",
+    },
+  });
+  expect(await collision.json()).toMatchObject({
+    result: { status: "invalid", errors: [{ field: "TanCommerce slug" }] },
+  });
 });

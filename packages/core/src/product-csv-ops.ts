@@ -33,6 +33,7 @@ const exportInput = z.strictObject({
 const productSchema = z
   .object({
     title: z.string().trim().min(1),
+    slug: z.string().default(""),
     mpn: z.string().default(""),
     productType: z
       .enum(["simple", "variable", "subscription", "digital", "bundle", "external", "grouped"])
@@ -276,6 +277,7 @@ function productRow(input: {
       SKU: variantDoc.sku,
       MPN: doc.mpn,
       Name: doc.title,
+      "TanCommerce slug": doc.slug,
       Published: product.published ? "1" : "-1",
       "Visibility in catalog": doc.catalogVisibility,
       Description: doc.description
