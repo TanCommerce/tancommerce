@@ -112,7 +112,7 @@ function ProductDetail() {
   const loadReviews = useServerFn(loadProductReviews);
   return (
     <StoreShell products={[product]} taxDisplayMessage={taxDisplayMessage}>
-      <ProductGalleryMeta tags={socialPreview} />
+      <ProductGalleryMeta tags={socialPreview ?? []} />
       <div className="py-10">
         <div className="grid gap-8 md:grid-cols-2 md:gap-12">
           {product.image ? (
