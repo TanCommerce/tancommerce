@@ -71,7 +71,7 @@ export const catalogSearchSchema = z
     }
   });
 
-type Category = { id: string; name: string };
+type Category = { id: string; name: string; slug?: string | null };
 export type CatalogOrder =
   | "menu-order"
   | "title-asc"

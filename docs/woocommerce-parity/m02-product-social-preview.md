@@ -84,3 +84,7 @@ the catalog projection tests passed (9 tests), product-preview tests passed
 (7 tests), and the built starter returned HTTP 200 with `product:price:amount`
 and `og:price:amount` equal to `32.00` for the seeded simple coffee dripper.
 Independent host and released-artifact verification remain outstanding.
+
+The later [category and tag page slice](./m02-taxonomy-preview-pages.md) adds
+dedicated starter routes and isolated server-render verification. The earlier
+query-filter observations above remain scoped to those routes.
