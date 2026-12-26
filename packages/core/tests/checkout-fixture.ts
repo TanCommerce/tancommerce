@@ -233,8 +233,16 @@ export function checkoutStatus(token: string | undefined, checkoutId: string) {
   return op("tancommerceGetCheckoutStatus", { token, input: { checkoutId } });
 }
 
-export async function confirmShopper(token: string) {
-  const response = await confirm(token, await getQuoteVersion(token), randomUUID());
+export async function confirmShopper(token: string, customerNote?: string) {
+  const response = await op("tancommerceConfirmCheckout", {
+    token,
+    method: "POST",
+    input: {
+      quoteVersion: await getQuoteVersion(token),
+      requestId: randomUUID(),
+      ...(customerNote ? { customerNote } : null),
+    },
+  });
   expect(response.status).toBe(200);
   return confirmedCheckoutSchema.parse(await response.json()).result;
 }

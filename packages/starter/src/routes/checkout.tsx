@@ -773,6 +773,7 @@ function Checkout() {
   const router = useRouter();
   const saveShippingMethod = useServerFn(saveCheckoutShippingMethod);
   const retry = useRef<ReturnType<typeof readCheckoutBookmark>>(undefined);
+  const noteSubmitted = useRef(false);
   const [busy, setBusy] = useState(false);
   const [couponBusy, setCouponBusy] = useState(false);
   const [updating, setUpdating] = useState(false);
@@ -793,6 +794,7 @@ function Checkout() {
   const [notice, setNotice] = useState("");
   const [confirmedId, setConfirmedId] = useState<string>();
   const [email, setEmail] = useState("");
+  const [customerNote, setCustomerNote] = useState("");
   const [paymentChoices, setPaymentChoices] = useState<Array<CheckoutPaymentChoice>>([]);
   const [paymentChoicesReady, setPaymentChoicesReady] = useState(false);
   const [selectedPaymentChoice, setSelectedPaymentChoice] = useState("");
@@ -1034,12 +1036,15 @@ function Checkout() {
           : { version: review.version, requestId: crypto.randomUUID() };
       retry.current = request;
       saveCheckoutBookmark(request);
+      const sendNote = noteSubmitted.current || Boolean(customerNote.trim());
+      noteSubmitted.current = sendNote;
       const confirmation = await checkoutCommand(
         "tancommerceConfirmCheckout",
         {
           quoteVersion: review.version,
           requestId: request.requestId,
           ...(email.trim() ? { customerEmail: email.trim() } : null),
+          ...(sendNote ? { customerNote: customerNote.trim() } : null),
         },
         z.object({ id: z.string(), status: z.enum(["reserved", "completed"]) }),
       );
@@ -1474,6 +1479,22 @@ function Checkout() {
               <FieldDescription id="checkout-email-description">
                 This email is checked against coupon restrictions, prefilled for secure payment, and
                 saved with a completed order.
+              </FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="checkout-note">Order notes (optional)</FieldLabel>
+              <textarea
+                id="checkout-note"
+                name="customerNote"
+                maxLength={1000}
+                disabled={Boolean(confirmedId)}
+                value={customerNote}
+                onChange={(event) => setCustomerNote(event.currentTarget.value)}
+                aria-describedby="checkout-note-description"
+                className="min-h-20 rounded-md border border-input bg-background p-2"
+              />
+              <FieldDescription id="checkout-note-description">
+                Add instructions for the store about this order before confirming checkout.
               </FieldDescription>
             </Field>
             {paymentChoicesReady && paymentChoices.length > 0 && (
