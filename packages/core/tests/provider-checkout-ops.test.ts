@@ -1,6 +1,6 @@
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
 import { createCmsClient } from "@tanstack/cms-client";
-import { commitDocument, getAs, publicContext } from "@tanstack/cms-core/server";
+import { commitDocument, getAs, listAs, publicContext } from "@tanstack/cms-core/server";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -130,6 +130,9 @@ it("starts and settles a provider payment using the server-selected account and 
   });
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ result: { status: "paid" } });
+  expect((await listAs(context, { collection: "cart" })).items).toMatchObject([
+    { doc: { items: [] } },
+  ]);
   const order = await getAs(context, { collection: "order", id: checkout.id });
   expect(order?.doc).toMatchObject({
     amount: 2300,

@@ -504,6 +504,7 @@ export async function confirmCheckout(
     const attempt = {
       storeId: name,
       cartKey,
+      cartRevision: cart.revision,
       placedAt: new Date(now).toISOString(),
       ...(customerEmail ? { customerEmail } : null),
       expiresAt,

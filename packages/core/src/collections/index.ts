@@ -2063,6 +2063,12 @@ export const checkoutAttemptCollection = defineCollection({
     },
     { name: "cartKey", label: "Cart Key", type: "text", required: true, index: true },
     {
+      name: "cartRevision",
+      label: "Private Confirmed Cart Revision",
+      type: "number",
+      access: { read: [], write: [] },
+    },
+    {
       name: "placedAt",
       label: "Order Placement Time",
       type: "text",
