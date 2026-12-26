@@ -4,8 +4,10 @@ import { commitDocument, getStorage, systemContext } from "@tanstack/cms-core/se
 import type { StorageAdapter } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
+import { storedCheckoutNoteSchema } from "./checkout-note.ts";
 import { cartId, readOwnedCart } from "./cart-store.ts";
 import { checkoutAdjustmentsSchema, priceCheckoutCart } from "./checkout-quote.ts";
+import { requireReservedSellingCountry } from "./store-selling-countries.ts";
 import type { CheckoutPricing } from "./checkout-quote.ts";
 import {
   cartCollection,
@@ -19,6 +21,7 @@ import type { CheckoutQuote, ConfirmedCheckout } from "./types.ts";
 import { loadStoreStockHoldSettings } from "./stock-hold-settings.ts";
 import { canRepresentStockHoldExpiry } from "./stock-hold-schema.ts";
 import { checkoutDownloadSnapshotSchema } from "./download-settings.ts";
+import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 import { issueDownloadGrants } from "./download-grants.ts";
 import {
   attachOrderCostSnapshot,
@@ -37,6 +40,7 @@ const emptyJsonObject = (value: unknown) =>
   Object.keys(value).length === 0;
 const reservationSchema = z.object({
   cartKey: z.string(),
+  customerNote: storedCheckoutNoteSchema,
   placedAt: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.iso.datetime().optional(),
@@ -88,7 +92,13 @@ const reservationSchema = z.object({
     version: z.hash("sha256"),
     currency: z.enum(catalogCurrencies),
     subtotal: z.int().nonnegative(),
-    items: z.array(z.object({ variantId: z.string(), quantity: z.int().positive() })),
+    items: z.array(
+      z.object({
+        variantId: z.string(),
+        quantity: z.int().positive(),
+        attributeTermIds: variationTermIdsSchema.optional(),
+      }),
+    ),
     adjustments: checkoutAdjustmentsSchema.optional(),
     payableAmount: z.int().nonnegative().optional(),
     coupon: z
@@ -323,6 +333,7 @@ export async function confirmCheckout(
   pricing: CheckoutPricing,
   shopperKind?: "guest" | "account",
   customerEmail?: string,
+  customerNote?: string,
 ): Promise<ConfirmedCheckout> {
   const storage = await getCheckoutStorage();
   const cartKey = cartId(name, owner);
@@ -335,6 +346,11 @@ export async function confirmCheckout(
     const previous = await tx.getDocument(collection, id);
     if (previous) {
       const reservation = readReservation(previous.doc);
+      if (customerNote !== undefined && reservation.customerNote !== (customerNote || undefined)) {
+        throw new CmsError("Use a new request ID to change the checkout note.", "CONFLICT", {
+          reason: "REQUEST_ID_REUSED",
+        });
+      }
       if (reservation.quote.version !== quoteVersion) {
         throw new CmsError("Use a new request ID to confirm a different quote.", "CONFLICT", {
           reason: "REQUEST_ID_REUSED",
@@ -375,6 +391,7 @@ export async function confirmCheckout(
       if (reservation.reservationState !== "held") {
         throw new CmsError("This checkout has already finished.", "CONFLICT");
       }
+      await requireReservedSellingCountry(previous.doc, tx);
       return confirmation(id, reservation);
     }
 
@@ -505,8 +522,10 @@ export async function confirmCheckout(
       storeId: name,
       cartKey,
       cartRevision: cart.revision,
+      ...(cart.billingDestination ? { billingCountry: cart.billingDestination.country } : null),
       placedAt: new Date(now).toISOString(),
       ...(customerEmail ? { customerEmail } : null),
+      ...(customerNote ? { customerNote } : null),
       expiresAt,
       variantIds,
       quote,
@@ -611,6 +630,7 @@ export async function confirmCheckout(
           fulfillmentStatus: "ready",
           ...(shopperKind ? { shopperKind } : null),
           ...(customerEmail ? { customerEmail } : null),
+          ...(customerNote ? { customerNote } : null),
           published: false,
         },
         {

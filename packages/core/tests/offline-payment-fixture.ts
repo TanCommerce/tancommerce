@@ -163,7 +163,11 @@ export function setShippingMethod(tokenValue: string, shippingMethodId: string) 
   });
 }
 
-export async function confirmShopper(tokenValue: string, customerEmail?: string) {
+export async function confirmShopper(
+  tokenValue: string,
+  customerEmail?: string,
+  customerNote?: string,
+) {
   const quoteResponse = await operation("tancommerceGetCheckoutQuote", { token: tokenValue });
   const quote = z
     .object({ result: z.object({ version: z.hash("sha256") }) })
@@ -175,6 +179,7 @@ export async function confirmShopper(tokenValue: string, customerEmail?: string)
       quoteVersion: quote.result.version,
       requestId: randomUUID(),
       ...(customerEmail ? { customerEmail } : null),
+      ...(customerNote ? { customerNote } : null),
     },
   });
   return z

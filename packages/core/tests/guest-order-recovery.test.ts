@@ -71,7 +71,17 @@ it.each(["paid", "partially_refunded", "refunded"])(
     await commitDocument(
       "order",
       target.id,
-      { ...guestOrder.doc, paymentStatus },
+      {
+        ...guestOrder.doc,
+        paymentStatus,
+        fulfillmentLedger: [
+          {
+            actorId: "private-staff",
+            tracking: { carrier: "Parcel", number: "GUEST123" },
+          },
+          { tracking: { carrier: "Hidden", number: "VOID" }, voided: {} },
+        ],
+      },
       { ctx: context },
     );
     const mail = new Array<{ to: string | Array<string>; text: string }>();
@@ -110,11 +120,15 @@ it.each(["paid", "partially_refunded", "refunded"])(
         undefined,
         cookie.split(";")[0],
       );
-      expect(await viewed.json()).toMatchObject({
+      const view: unknown = await viewed.json();
+      expect(view).toMatchObject({
         orderReference: target.id,
         amount: 2300,
         fulfillmentStatus: "ready",
+        shipments: [{ id: "manual-fulfillment:0", status: "Fulfilled · Parcel GUEST123" }],
       });
+      expect(JSON.stringify(view)).not.toContain("private-staff");
+      expect(JSON.stringify(view)).not.toContain("VOID");
       const stored = (await listAs(context, { collection: "guest_order_recovery_request" })).items;
       expect(JSON.stringify(stored)).not.toContain("shopper@example.test");
       for (const collection of [

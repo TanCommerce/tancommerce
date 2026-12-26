@@ -1,0 +1,100 @@
+path,candidate,rationale
+admin-screens/.gitignore,INT-13,Updates WordPress build or lint exclusions. Review host build boundaries without importing WordPress tooling.
+admin-screens/eslint.config.mjs,INT-13,Updates WordPress build or lint exclusions. Review host build boundaries without importing WordPress tooling.
+admin-screens/packages/entity-fields/src/cheque/description/field.php,PAY,Defines cheque gateway settings fields and types. Verify offline payment instructions and merchant permissions.
+admin-screens/packages/entity-fields/src/cheque/enabled/field.php,PAY,Defines cheque gateway settings fields and types. Verify offline payment instructions and merchant permissions.
+admin-screens/packages/entity-fields/src/cheque/index.php,PAY,Defines cheque gateway settings fields and types. Verify offline payment instructions and merchant permissions.
+admin-screens/packages/entity-fields/src/cheque/index.ts,PAY,Defines cheque gateway settings fields and types. Verify offline payment instructions and merchant permissions.
+admin-screens/packages/entity-fields/src/cheque/instructions/field.php,PAY,Defines cheque gateway settings fields and types. Verify offline payment instructions and merchant permissions.
+admin-screens/packages/entity-fields/src/cheque/instructions/field.ts,PAY,Defines cheque gateway settings fields and types. Verify offline payment instructions and merchant permissions.
+admin-screens/packages/entity-fields/src/cheque/title/field.php,PAY,Defines cheque gateway settings fields and types. Verify offline payment instructions and merchant permissions.
+admin-screens/packages/entity-fields/src/cheque/types.ts,PAY,Defines cheque gateway settings fields and types. Verify offline payment instructions and merchant permissions.
+admin-screens/packages/entity-fields/src/types.ts,PAY,Defines cheque gateway settings fields and types. Verify offline payment instructions and merchant permissions.
+admin-screens/routes/payment-settings/stage.tsx,INT-13 / PAY,"Adds settings routing and entity editing. Verify authorized reads, failed saves and navigation."
+admin-screens/routes/settings/entities.ts,INT-13 / PAY,"Adds settings routing and entity editing. Verify authorized reads, failed saves and navigation."
+admin-screens/routes/settings/entity-fields.ts,INT-13 / PAY,"Adds settings routing and entity editing. Verify authorized reads, failed saves and navigation."
+admin-screens/routes/settings/route.tsx,INT-13 / PAY,"Adds settings routing and entity editing. Verify authorized reads, failed saves and navigation."
+admin-screens/routes/settings/stage.tsx,INT-13 / PAY,"Adds settings routing and entity editing. Verify authorized reads, failed saves and navigation."
+admin-screens/routes/settings/style.scss,INT-13,Changes settings presentation or TypeScript declarations. Verify host styling and build boundaries.
+admin-screens/routes/settings/types.ts,INT-13,Changes settings presentation or TypeScript declarations. Verify host styling and build boundaries.
+admin-screens/typings/monorepo-enhancements.d.ts,INT-13,Changes settings presentation or TypeScript declarations. Verify host styling and build boundaries.
+client/admin/client/analytics/components/report-table/style.scss,REP,Changes report table layout. Verify readable values on narrow screens.
+client/admin/client/analytics/report/stock-notifications/config.js,REP / MAIL-04,"Adds stock notification report configuration, chart and table registration. Verify date filters and notification counts."
+client/admin/client/analytics/report/stock-notifications/index.js,REP / MAIL-04,"Adds stock notification report configuration, chart and table registration. Verify date filters and notification counts."
+client/admin/client/analytics/report/stock-notifications/table.js,REP / MAIL-04,"Adds stock notification report configuration, chart and table registration. Verify date filters and notification counts."
+client/admin/client/analytics/report/use-reports.js,REP / MAIL-04,"Adds stock notification report configuration, chart and table registration. Verify date filters and notification counts."
+client/admin/client/blueprint/components/BlueprintUploadDropzone.tsx,INT-13,Clarifies live-site blueprint import restrictions. Verify imports require explicit host authorization.
+client/admin/client/core-profiler/index.tsx,INT-13,Changes external account connection redirects. Verify cancellation and safe return destinations.
+client/admin/client/core-profiler/pages/Plugins/components/plugin-terms-of-service/PluginsTermsOfService.tsx,INT-13,Updates external service terms or marketplace links. Verify displayed destination and consent ownership.
+client/admin/client/dashboard/components/connect/index.js,INT-13,Changes external account connection redirects. Verify cancellation and safe return destinations.
+client/admin/client/homescreen/style.scss,INT-13,Changes admin layout or navigation. Verify host navigation and responsive behavior.
+client/admin/client/layout/index.tsx,INT-13,Changes admin layout or navigation. Verify host navigation and responsive behavior.
+client/admin/client/marketplace/components/install-flow/install-new-product-modal.tsx,INT-13,Changes extension installation requirements and recovery notices. Verify permission failures and manual installation paths.
+client/admin/client/marketplace/components/my-subscriptions/table/actions/install.tsx,INT-13,Changes extension installation requirements and recovery notices. Verify permission failures and manual installation paths.
+client/admin/client/marketplace/components/products/products.tsx,INT-13,Updates external service terms or marketplace links. Verify displayed destination and consent ownership.
+client/admin/client/marketplace/components/woo-update-manager-plugin/install-woo-connect-modal.tsx,INT-13,Changes extension installation requirements and recovery notices. Verify permission failures and manual installation paths.
+client/admin/client/marketplace/components/woo-update-manager-plugin/plugin-install-notice.tsx,INT-13,Changes extension installation requirements and recovery notices. Verify permission failures and manual installation paths.
+client/admin/client/marketplace/contexts/marketplace-context.tsx,INT-13,Changes marketplace experiment assignment. Verify host feature flags and privacy policy.
+client/admin/client/marketplace/utils/functions.tsx,INT-13,Changes extension installation requirements and recovery notices. Verify permission failures and manual installation paths.
+client/admin/client/payments-welcome/strings.tsx,INT-13,Updates external service terms or marketplace links. Verify displayed destination and consent ownership.
+client/admin/client/sales-readiness/ai-shopping-dataviews-rtl.scss,INT-21 / INT-13,Adds readiness screen styling. Verify host theme support if this integration is selected.
+client/admin/client/sales-readiness/ai-shopping-dataviews.scss,INT-21 / INT-13,Adds readiness screen styling. Verify host theme support if this integration is selected.
+client/admin/client/sales-readiness/ai-shopping.scss,INT-21 / INT-13,Adds readiness screen styling. Verify host theme support if this integration is selected.
+client/admin/client/sales-readiness/ai-shopping.tsx,INT-21 / INT-13,"Adds agent readiness views and scan controls. Verify authorization, polling, failure and ownership before adoption."
+client/admin/client/sales-readiness/components/agent-connect.tsx,INT-21 / INT-13,Handles agent connection state or safe links. Verify rejected URLs and failed connection attempts.
+client/admin/client/sales-readiness/components/as-link.tsx,INT-21 / INT-13,Handles agent connection state or safe links. Verify rejected URLs and failed connection attempts.
+client/admin/client/sales-readiness/components/check-banner.tsx,INT-21 / INT-13,"Adds readiness presentation, status or reporting. Verify source data, safe output and host ownership before adoption."
+client/admin/client/sales-readiness/components/check-intro.tsx,INT-21 / INT-13,"Adds readiness presentation, status or reporting. Verify source data, safe output and host ownership before adoption."
+client/admin/client/sales-readiness/components/check-row.tsx,INT-21 / INT-13,"Adds readiness presentation, status or reporting. Verify source data, safe output and host ownership before adoption."
+client/admin/client/sales-readiness/components/checked-card.tsx,INT-21 / INT-13,"Adds readiness presentation, status or reporting. Verify source data, safe output and host ownership before adoption."
+client/admin/client/sales-readiness/components/coming-soon-notice.tsx,INT-21 / INT-13,"Adds readiness presentation, status or reporting. Verify source data, safe output and host ownership before adoption."
+client/admin/client/sales-readiness/components/connection-url.tsx,INT-21 / INT-13,Handles agent connection state or safe links. Verify rejected URLs and failed connection attempts.
+client/admin/client/sales-readiness/components/error-notice.tsx,INT-21 / INT-13,"Adds readiness presentation, status or reporting. Verify source data, safe output and host ownership before adoption."
+client/admin/client/sales-readiness/components/fix-first.tsx,INT-21 / INT-13,"Adds readiness presentation, status or reporting. Verify source data, safe output and host ownership before adoption."
+client/admin/client/sales-readiness/components/product-visibility.tsx,INT-21 / INT-13,"Adds readiness presentation, status or reporting. Verify source data, safe output and host ownership before adoption."
+client/admin/client/sales-readiness/components/run-status.tsx,INT-21 / INT-13,"Adds readiness presentation, status or reporting. Verify source data, safe output and host ownership before adoption."
+client/admin/client/sales-readiness/components/section-card.tsx,INT-21 / INT-13,"Adds readiness presentation, status or reporting. Verify source data, safe output and host ownership before adoption."
+client/admin/client/sales-readiness/components/settings-breadcrumbs.scss,INT-21 / INT-13,"Adds readiness presentation, status or reporting. Verify source data, safe output and host ownership before adoption."
+client/admin/client/sales-readiness/components/settings-breadcrumbs.tsx,INT-21 / INT-13,"Adds readiness presentation, status or reporting. Verify source data, safe output and host ownership before adoption."
+client/admin/client/sales-readiness/components/shopping-checklist.tsx,INT-21 / INT-13,"Adds readiness presentation, status or reporting. Verify source data, safe output and host ownership before adoption."
+client/admin/client/sales-readiness/components/support-download.tsx,INT-21 / INT-13,"Adds readiness presentation, status or reporting. Verify source data, safe output and host ownership before adoption."
+client/admin/client/sales-readiness/index.tsx,INT-21 / INT-13,"Adds agent readiness views and scan controls. Verify authorization, polling, failure and ownership before adoption."
+client/admin/client/sales-readiness/overview-fix-first.ts,INT-21 / INT-13,"Adds readiness presentation, status or reporting. Verify source data, safe output and host ownership before adoption."
+client/admin/client/sales-readiness/overview.tsx,INT-21 / INT-13,"Adds agent readiness views and scan controls. Verify authorization, polling, failure and ownership before adoption."
+client/admin/client/sales-readiness/safe-href.ts,INT-21 / INT-13,Handles agent connection state or safe links. Verify rejected URLs and failed connection attempts.
+client/admin/client/sales-readiness/sales-readiness.scss,INT-21 / INT-13,"Adds readiness presentation, status or reporting. Verify source data, safe output and host ownership before adoption."
+client/admin/client/sales-readiness/tracks.ts,INT-21 / INT-13,"Adds readiness presentation, status or reporting. Verify source data, safe output and host ownership before adoption."
+client/admin/client/sales-readiness/types.ts,INT-21 / INT-13,"Adds readiness presentation, status or reporting. Verify source data, safe output and host ownership before adoption."
+client/admin/client/sales-readiness/use-readiness-view.ts,INT-21 / INT-13,"Adds agent readiness views and scan controls. Verify authorization, polling, failure and ownership before adoption."
+client/admin/client/settings-email/settings-email-listing-listview.tsx,MAIL,"Changes email settings or editor integration. Verify enabled state, timeout policy and authorized edits."
+client/admin/client/settings-email/style.scss,MAIL,"Changes email settings or editor integration. Verify enabled state, timeout policy and authorized edits."
+client/admin/client/settings-payments/components/buttons/settings-button.tsx,PAY,Changes payment settings navigation or provider onboarding. Verify failed authorization and safe retry.
+client/admin/client/settings-payments/components/payment-gateway-list/payment-gateway-list.tsx,PAY,Changes payment settings navigation or provider onboarding. Verify failed authorization and safe retry.
+client/admin/client/settings-payments/index.tsx,PAY,Changes payment settings navigation or provider onboarding. Verify failed authorization and safe retry.
+client/admin/client/settings-payments/onboarding/providers/woopayments/steps/business-verification/strings.tsx,INT-13,Updates external service terms or marketplace links. Verify displayed destination and consent ownership.
+client/admin/client/settings-payments/onboarding/providers/woopayments/steps/wpcom-connection/index.tsx,PAY,Changes payment settings navigation or provider onboarding. Verify failed authorization and safe retry.
+client/admin/client/settings-payments/onboarding/types.ts,PAY,Changes payment settings navigation or provider onboarding. Verify failed authorization and safe retry.
+client/admin/client/task-lists/components/terms-of-service.js,INT-13,Updates external service terms or marketplace links. Verify displayed destination and consent ownership.
+client/admin/client/task-lists/fills/products/index.tsx,CAT-004 / INT-13,Changes product creation type selection and request state. Verify failed creation and back navigation.
+client/admin/client/task-lists/fills/products/stack.scss,CAT-004 / INT-13,Changes product creation type selection and request state. Verify failed creation and back navigation.
+client/admin/client/task-lists/fills/products/stack.tsx,CAT-004 / INT-13,Changes product creation type selection and request state. Verify failed creation and back navigation.
+client/admin/client/task-lists/fills/products/use-create-product-by-type.ts,CAT-004 / INT-13,Changes product creation type selection and request state. Verify failed creation and back navigation.
+client/admin/client/task-lists/fills/products/use-product-types-list-items.tsx,CAT-004 / INT-13,Changes product creation type selection and request state. Verify failed creation and back navigation.
+client/admin/client/wp-admin-scripts/email-editor-integration/global.d.ts,MAIL,"Changes email settings or editor integration. Verify enabled state, timeout policy and authorized edits."
+client/admin/client/wp-admin-scripts/email-editor-integration/index.ts,MAIL,"Changes email settings or editor integration. Verify enabled state, timeout policy and authorized edits."
+client/admin/client/wp-admin-scripts/email-editor-integration/sidebar_settings.tsx,MAIL,"Changes email settings or editor integration. Verify enabled state, timeout policy and authorized edits."
+client/admin/client/wp-admin-scripts/fulfillments-importer/components/steps/types.ts,ORD / INT-13,"Adds fulfillment import controls, request cancellation and CSV handling. Verify authorization, malformed rows and partial results."
+client/admin/client/wp-admin-scripts/fulfillments-importer/data/api.ts,ORD / INT-13,"Adds fulfillment import controls, request cancellation and CSV handling. Verify authorization, malformed rows and partial results."
+client/admin/client/wp-admin-scripts/fulfillments-importer/data/types.ts,ORD / INT-13,"Adds fulfillment import controls, request cancellation and CSV handling. Verify authorization, malformed rows and partial results."
+client/admin/client/wp-admin-scripts/fulfillments-importer/global.d.ts,ORD / INT-13,"Adds fulfillment import controls, request cancellation and CSV handling. Verify authorization, malformed rows and partial results."
+client/admin/client/wp-admin-scripts/fulfillments-importer/hooks/use-importer-state.ts,ORD / INT-13,"Adds fulfillment import controls, request cancellation and CSV handling. Verify authorization, malformed rows and partial results."
+client/admin/client/wp-admin-scripts/fulfillments-importer/index.tsx,ORD / INT-13,"Adds fulfillment import controls, request cancellation and CSV handling. Verify authorization, malformed rows and partial results."
+client/admin/client/wp-admin-scripts/fulfillments-importer/utils/csv.ts,ORD / INT-13,"Adds fulfillment import controls, request cancellation and CSV handling. Verify authorization, malformed rows and partial results."
+client/admin/client/wp-admin-scripts/print-shipping-label-banner/shipping-banner/index.js,SHIP,Handles shipping label banner failures. Verify unavailable label services leave orders usable.
+client/admin/client/wp-admin-scripts/settings-embed/index.tsx,INT-13,Embeds readiness views and parses dataset JSON. Verify malformed data falls back safely.
+client/admin/client/wp-admin-scripts/settings-embed/read-json-dataset.ts,INT-13,Embeds readiness views and parses dataset JSON. Verify malformed data falls back safely.
+client/admin/config/core.json,INT-13,"Changes WordPress feature flags, extension example or lint configuration. Verify integration boundaries in the host."
+client/admin/config/development.json,INT-13,"Changes WordPress feature flags, extension example or lint configuration. Verify integration boundaries in the host."
+client/admin/docs/examples/extensions/important-admin-notice/js/index.js,INT-13,"Changes WordPress feature flags, extension example or lint configuration. Verify integration boundaries in the host."
+client/admin/docs/examples/extensions/important-admin-notice/woocommerce-admin-important-admin-notice-example.php,INT-13,"Changes WordPress feature flags, extension example or lint configuration. Verify integration boundaries in the host."
+client/admin/eslint-suppressions.json,INT-13,"Changes WordPress feature flags, extension example or lint configuration. Verify integration boundaries in the host."
