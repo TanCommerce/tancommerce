@@ -1980,3 +1980,91 @@ it("prices a standalone weight method and offers opted-in pickup from a broader 
     });
   }
 }, 20_000);
+
+const addGrouped = (
+  token: string | undefined,
+  selections: Array<{ variantId: string; quantity: number }>,
+  groupId = "group-test",
+) =>
+  op("tancommerceAddGroupedCartItems", { token, method: "POST", input: { groupId, selections } });
+
+it("adds grouped children atomically using published membership and current quantities", async () => {
+  await commitDocument("product", "group-child", {
+    title: "Child",
+    productType: "simple",
+    published: true,
+  });
+  await commitDocument("product_variant", "group-child-v", {
+    product: "group-child",
+    sku: "GROUP-CHILD",
+    currency: "USD",
+    priceCents: 1200,
+    inventory: 3,
+    isActive: true,
+    published: true,
+  });
+  await commitDocument("product", "group-test", {
+    title: "Group",
+    productType: "grouped",
+    groupedProducts: ["mug", "group-child"],
+    published: true,
+  });
+  expect((await addGrouped(undefined, [{ variantId: "sand", quantity: 1 }])).status).toBe(401);
+  const first = await addGrouped(owner, [
+    { variantId: "sand", quantity: 1 },
+    { variantId: "group-child-v", quantity: 2 },
+  ]);
+  expect(first.status).toBe(200);
+  expect(await first.json()).toMatchObject({
+    result: {
+      items: [
+        { variantId: "sand", quantity: 1, unitAmount: 2300 },
+        { variantId: "group-child-v", quantity: 2, unitAmount: 1200 },
+      ],
+    },
+  });
+  const second = await addGrouped(owner, [{ variantId: "sand", quantity: 1 }]);
+  expect(second.status).toBe(200);
+  const before = await (await op("tancommerceGetCart", { token: owner })).json();
+  expect(before).toMatchObject({ result: { items: [{ quantity: 2 }, { quantity: 2 }] } });
+  expect(
+    (
+      await addGrouped(owner, [
+        { variantId: "sand", quantity: 1 },
+        { variantId: "group-child-v", quantity: 2 },
+      ])
+    ).status,
+  ).toBe(409);
+  expect(
+    (
+      await addGrouped(owner, [
+        { variantId: "sand", quantity: 1 },
+        { variantId: "sand", quantity: 1 },
+      ])
+    ).status,
+  ).toBe(409);
+  expect((await addGrouped(owner, [{ variantId: "sand", quantity: 1 }], "mug")).status).toBe(404);
+  await commitDocument("product", "other-group-test", {
+    title: "Other group",
+    productType: "grouped",
+    groupedProducts: ["group-child"],
+    published: true,
+  });
+  expect(
+    (await addGrouped(owner, [{ variantId: "sand", quantity: 1 }], "other-group-test")).status,
+  ).toBe(404);
+  await commitDocument("product", "draft-group-test", {
+    title: "Draft group",
+    productType: "grouped",
+    groupedProducts: ["mug"],
+    published: false,
+  });
+  expect(
+    (await addGrouped(owner, [{ variantId: "sand", quantity: 1 }], "draft-group-test")).status,
+  ).toBe(404);
+
+  expect(await (await op("tancommerceGetCart", { token: owner })).json()).toEqual(before);
+  expect(await (await op("tancommerceGetCart", { token: otherShopper })).json()).toEqual({
+    result: { items: [], currency: null },
+  });
+}, 30_000);
