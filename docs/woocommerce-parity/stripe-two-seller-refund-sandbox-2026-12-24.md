@@ -1,5 +1,7 @@
 # Stripe two-seller refund sandbox evidence
 
+The later [prepared-pin run with manual event dispatch](./stripe-pinned-host-manual-dispatch-2026-12-26.md) records the supported host configuration and its limitations.
+
 Observed 2026-12-24 against the TanCommerce local starter and Stripe test mode. The acceptance runner is [`stripe-marketplace-acceptance-local.mts`](../../packages/starter/scripts/stripe-marketplace-acceptance-local.mts). It rejects non-test Stripe keys and verifies the Checkout Session is not live; all provider reads and writes use that test key.
 
 ## Executed outcomes

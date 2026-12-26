@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
-import { closeStore, commitDocument } from "@tanstack/cms-core/server";
+import { closeStore, commitDocument, runEventDispatch } from "@tanstack/cms-core/server";
 import {
   handleStripeCheckoutWebhook,
   processStripeMarketplaceOrder,
@@ -411,6 +411,7 @@ try {
   createStorefrontCms({
     dataDir,
     dev: true,
+    events: { dispatch: "manual" },
     roles: { recovery: [] },
     marketplace,
     stripeMarketplace,
@@ -665,53 +666,79 @@ try {
     transfer_group: intent.transfer_group,
     limit: "100",
   });
-  const transfers = z
-    .object({
-      data: z.array(
-        z.object({
-          source_transaction: z.union([z.string(), z.object({ id: z.string() })]).nullable(),
-          destination: z.union([z.string(), z.object({ id: z.string() })]).nullable(),
-          currency: z.string(),
-          transfer_group: z.string().nullable(),
-          amount: z.number().int(),
-          amount_reversed: z.number().int(),
-          metadata: z.record(z.string(), z.string()),
-        }),
-      ),
-    })
-    .parse(await stripeRead(`/v1/transfers?${transferQuery.toString()}`));
-  const observed = transfers.data.filter((transfer) => {
-    const source =
-      typeof transfer.source_transaction === "string"
-        ? transfer.source_transaction
-        : transfer.source_transaction?.id;
-    return source === charge;
-  });
   const expectedRecipients = new Set(
     sellers.flatMap((seller) => {
       const recipientId = recipientIds.get(seller.id);
       return recipientId ? [recipientId] : [];
     }),
   );
-  const transferDestinations = observed.map((transfer) =>
-    typeof transfer.destination === "string" ? transfer.destination : transfer.destination?.id,
-  );
-  const validTransfers =
-    observed.length === 2 &&
-    new Set(transferDestinations).size === 2 &&
-    observed.every(
-      (transfer) =>
-        expectedRecipients.has(
-          typeof transfer.destination === "string"
-            ? transfer.destination
-            : (transfer.destination?.id ?? ""),
-        ) &&
-        transfer.currency === "usd" &&
-        transfer.transfer_group === intent.transfer_group &&
-        transfer.amount === 4500 &&
-        transfer.amount_reversed === 0 &&
-        typeof transfer.metadata?.tancommerceMovementId === "string",
+  let validTransfers = false;
+  for (let attempt = 0; attempt < 15; attempt++) {
+    const transfers = z
+      .object({
+        data: z.array(
+          z.object({
+            source_transaction: z.union([z.string(), z.object({ id: z.string() })]).nullable(),
+            destination: z.union([z.string(), z.object({ id: z.string() })]).nullable(),
+            currency: z.string(),
+            transfer_group: z.string().nullable(),
+            amount: z.number().int(),
+            amount_reversed: z.number().int(),
+            metadata: z.record(z.string(), z.string()),
+          }),
+        ),
+      })
+      .parse(await stripeRead(`/v1/transfers?${transferQuery.toString()}`));
+    const observed = transfers.data.filter((transfer) => {
+      const source =
+        typeof transfer.source_transaction === "string"
+          ? transfer.source_transaction
+          : transfer.source_transaction?.id;
+      return source === charge;
+    });
+    const transferDestinations = observed.map((transfer) =>
+      typeof transfer.destination === "string" ? transfer.destination : transfer.destination?.id,
     );
+    validTransfers =
+      observed.length === 2 &&
+      new Set(transferDestinations).size === 2 &&
+      observed.every(
+        (transfer) =>
+          expectedRecipients.has(
+            typeof transfer.destination === "string"
+              ? transfer.destination
+              : (transfer.destination?.id ?? ""),
+          ) &&
+          transfer.currency === "usd" &&
+          transfer.transfer_group === intent.transfer_group &&
+          transfer.amount === 4500 &&
+          transfer.amount_reversed === 0 &&
+          typeof transfer.metadata?.tancommerceMovementId === "string",
+      );
+    if (attempt === 14 && !validTransfers) {
+      process.stdout.write(
+        `stripe_transfer_readback=${JSON.stringify({
+          listed: transfers.data.length,
+          observed: observed.length,
+          distinctDestinations: new Set(transferDestinations).size,
+          matchingRecipients: transferDestinations.filter((id) => id && expectedRecipients.has(id))
+            .length,
+          matchingAmounts: observed.filter((transfer) => transfer.amount === 4500).length,
+          matchingCurrency: observed.filter((transfer) => transfer.currency === "usd").length,
+          matchingGroup: observed.filter(
+            (transfer) => transfer.transfer_group === intent.transfer_group,
+          ).length,
+          movementMetadata: observed.filter(
+            (transfer) => typeof transfer.metadata?.tancommerceMovementId === "string",
+          ).length,
+        })}\n`,
+      );
+    }
+    if (validTransfers) {
+      break;
+    }
+    await sleep(2000);
+  }
   if (!validTransfers) {
     throw new Error("Stripe transfer readback did not match the two seller allocations.");
   }
@@ -833,6 +860,10 @@ try {
   }
   recipientIds.clear();
 
+  const dispatch = await runEventDispatch();
+  if (dispatch.deadLettered || dispatch.retried) {
+    throw new Error("The local CMS event dispatch did not complete cleanly.");
+  }
   process.stdout.write(
     `stripe_sandbox_acceptance=passed\nstripe_payment=paid,amount=10000,currency=USD\nstripe_signed_webhook=delivered,http=${webhookStatus}\nstripe_seller_transfers=2,amount_each=4500,currency=USD\nstripe_marketplace_refund=observed,kind=${refundCase},amount=${expectedRefundAmount},currency=USD,provider_status=succeeded,seller_recovery=manual_review_required,seller_count=${expectedRecoveryCount}\nstripe_local_evidence_dir=${dataDir}\n`,
   );

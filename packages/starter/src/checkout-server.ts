@@ -53,6 +53,8 @@ export function createStorefrontCms(options: {
   /** Host admission control for public stock-notification sign-ups. */
   stockNotifications?: Pick<NonNullable<TanCommerceOptions["stockNotifications"]>, "admit">;
   dev?: boolean;
+  /** Host-owned CMS event dispatch configuration. Manual mode requires a dispatch worker. */
+  events?: CmsConfig["events"];
   roles?: CmsConfig["roles"];
   authorizeCheckoutRecovery?: TanCommerceOptions["authorizeCheckoutRecovery"];
   /** Optional server-only provider routes. Never populate this from shopper input. */
@@ -109,6 +111,7 @@ export function createStorefrontCms(options: {
     dataDir: options.dataDir,
     auth: options.auth,
     dev: options.dev,
+    events: options.events,
     roles: options.roles,
     security: origin ? { allowedOrigins: [origin] } : undefined,
     blockTypes: [],
