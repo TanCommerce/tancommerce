@@ -254,6 +254,17 @@ export async function loadCatalogSelection(
           populate: false,
         },
       );
+  if (
+    record &&
+    record.doc.variationAnyAttributes !== undefined &&
+    record.doc.variationAnyAttributes !== null &&
+    (!Array.isArray(record.doc.variationAnyAttributes) ||
+      record.doc.variationAnyAttributes.length > 0)
+  ) {
+    throw new CmsError("This variation requires saved attribute selections.", "CONFLICT", {
+      reason: "VARIATION_SELECTION_NOT_SUPPORTED",
+    });
+  }
   const [timeZone, stockSettings] = await Promise.all([
     record?.doc.salePriceEnabled === true ? loadStoreTimeZone() : "UTC",
     options.outOfStockThreshold === undefined && record
