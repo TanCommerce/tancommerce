@@ -15,7 +15,7 @@ const pendingSchema = z.object({
     .optional(),
 });
 type Pending = z.infer<typeof pendingSchema>;
-type Record = Omit<Pending, "orderId">;
+type Record = Omit<Pending, "orderId"> & { voided?: { requestId: string } };
 
 export function AdminOrderFulfillment(props: {
   orderId: string;
@@ -23,6 +23,7 @@ export function AdminOrderFulfillment(props: {
   items: Array<{ variantId: string; quantity: number; backorderedQuantity?: number }>;
   records?: Array<Record>;
   canRecord: boolean;
+  canVoid?: boolean;
   onRecorded: () => Promise<void>;
 }) {
   const key = props.userId
@@ -93,6 +94,7 @@ function FulfillmentForm(
       item.quantity -
       (item.backorderedQuantity ?? 0) -
       (props.records ?? [])
+        .filter((record) => !record.voided)
         .flatMap((record) => record.lines)
         .filter((line) => line.variantId === item.variantId)
         .reduce((sum, line) => sum + line.quantity, 0),
@@ -185,6 +187,16 @@ function FulfillmentForm(
             <li key={record.requestId}>
               {record.lines.map((line) => `${line.variantId} × ${line.quantity}`).join(", ")}
               {record.tracking ? ` · ${record.tracking.carrier} ${record.tracking.number}` : ""}
+              {record.voided ? (
+                " · Voided"
+              ) : props.canVoid && props.userId ? (
+                <VoidFulfillment
+                  orderId={props.orderId}
+                  userId={props.userId}
+                  fulfillmentId={record.requestId}
+                  onRecorded={props.onRecorded}
+                />
+              ) : null}
             </li>
           ))}
         </ul>
@@ -258,5 +270,80 @@ function FulfillmentForm(
         {message}
       </p>
     </section>
+  );
+}
+
+function VoidFulfillment(props: {
+  orderId: string;
+  userId: string;
+  fulfillmentId: string;
+  onRecorded: () => Promise<void>;
+}) {
+  const key = `tancommerce:fulfillment-void:${encodeURIComponent(props.userId)}:${encodeURIComponent(props.orderId)}:${props.fulfillmentId}`;
+  const snapshot = useSyncExternalStore(
+    subscribe,
+    () => {
+      try {
+        return sessionStorage.getItem(key);
+      } catch {
+        return false;
+      }
+    },
+    () => undefined,
+  );
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  async function submit() {
+    if (busy || snapshot === false || snapshot === undefined) {
+      return;
+    }
+    if (
+      !snapshot &&
+      !window.confirm("Void this local record? This will not cancel a carrier shipment.")
+    ) {
+      return;
+    }
+    try {
+      const requestId = snapshot ? z.uuid().parse(snapshot) : crypto.randomUUID();
+      sessionStorage.setItem(key, requestId);
+      window.dispatchEvent(new Event("tancommerce-fulfillment-storage"));
+      setBusy(true);
+      const response = await fetch("/api/cms/v1/ops/tancommerceVoidAdminOrderFulfillment", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          orderId: props.orderId,
+          fulfillmentId: props.fulfillmentId,
+          requestId,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error("Unconfirmed void");
+      }
+      const body: unknown = await response.json();
+      z.object({ result: z.object({ status: z.literal("voided") }) }).parse(body);
+      sessionStorage.removeItem(key);
+      window.dispatchEvent(new Event("tancommerce-fulfillment-storage"));
+      setMessage("Record voided.");
+      await props.onRecorded().catch(() => setMessage("Record voided. Refresh the order."));
+    } catch {
+      setMessage("The void is unconfirmed. Retry the same request to reconcile it.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <span>
+      {" "}
+      <button
+        type="button"
+        disabled={busy || snapshot === false || snapshot === undefined}
+        onClick={() => void submit()}
+      >
+        {snapshot ? "Retry void" : "Void local record"}
+      </button>
+      <span role="status">{message}</span>
+    </span>
   );
 }

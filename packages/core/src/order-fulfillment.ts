@@ -30,12 +30,23 @@ export const recordOrderFulfillmentInput = z.strictObject({
   lines,
   tracking: tracking.optional(),
 });
+const voidRecord = z.strictObject({
+  requestId: z.uuid(),
+  actorId: id,
+  recordedAt: z.iso.datetime(),
+});
+export const voidOrderFulfillmentInput = z.strictObject({
+  orderId: id,
+  requestId: z.uuid(),
+  fulfillmentId: z.uuid(),
+});
 const entry = z.strictObject({
   requestId: z.uuid(),
   actorId: id,
   lines,
   tracking: tracking.optional(),
   recordedAt: z.iso.datetime(),
+  voided: voidRecord.optional(),
 });
 const ledger = z.array(entry).max(1000);
 const orderLines = z
@@ -75,6 +86,13 @@ function readState(value: { items?: unknown; fulfillmentLedger?: unknown }) {
       throw new CmsError("Order fulfillment data is unavailable.", "CONFLICT");
     }
     requests.add(record.requestId);
+    if (record.voided) {
+      if (requests.has(record.voided.requestId)) {
+        throw new CmsError("Order fulfillment data is unavailable.", "CONFLICT");
+      }
+      requests.add(record.voided.requestId);
+      continue;
+    }
     for (const line of record.lines) {
       const quantity = remaining.get(line.variantId);
       if (quantity === undefined || quantity < line.quantity) {
@@ -130,8 +148,14 @@ export async function recordAuthorizedOrderFulfillment(value: {
       throw new CmsError("Marketplace fulfillment uses its seller workflow.", "CONFLICT");
     }
     const state = readState(order.doc);
+    if (state.records.some((record) => record.voided?.requestId === input.requestId)) {
+      throw new CmsError("Fulfillment request identity was reused.", "CONFLICT");
+    }
     const previous = state.records.find((record) => record.requestId === input.requestId);
     if (previous) {
+      if (previous.voided) {
+        throw new CmsError("This fulfillment record was voided.", "CONFLICT");
+      }
       if (
         canonical(previous) !== canonical({ actorId, lines: input.lines, tracking: input.tracking })
       ) {
@@ -217,4 +241,92 @@ export function readOrderFulfillmentLedger(value: {
   fulfillmentLedger?: unknown;
 }) {
   return readState(value).records;
+}
+
+/** Void a mistaken local record without cancelling a carrier shipment. */
+export async function voidAuthorizedOrderFulfillment(value: {
+  input: z.infer<typeof voidOrderFulfillmentInput>;
+  actorId: string;
+  authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
+}) {
+  const input = voidOrderFulfillmentInput.parse(value.input);
+  const actorId = id.parse(value.actorId);
+  const storage = await getCheckoutStorage();
+  return storage.transaction(async (tx) => {
+    const order = await tx.getDocument(orderCollection.name, input.orderId);
+    if (
+      !order ||
+      order.deletedAt ||
+      order.doc.published !== false ||
+      order.doc.checkoutAttemptId !== input.orderId
+    ) {
+      throw new CmsError("Order not found.", "NOT_FOUND");
+    }
+    let allowed: boolean;
+    try {
+      allowed = (await value.authorize({ transaction: tx, orderId: input.orderId })) === true;
+    } catch {
+      throw new CmsError("Order authorization is unavailable.", "INTERNAL");
+    }
+    if (!allowed) {
+      throw new CmsError("Order not found.", "NOT_FOUND");
+    }
+    const attempt = await tx.getDocument(checkoutAttemptCollection.name, input.orderId);
+    if (!attempt || attempt.deletedAt) {
+      throw new CmsError("Order not found.", "NOT_FOUND");
+    }
+    if (hasMarketplaceState(attempt.doc) || hasMarketplaceState(order.doc)) {
+      throw new CmsError("Marketplace fulfillment uses its seller workflow.", "CONFLICT");
+    }
+    const state = readState(order.doc);
+    const target = state.records.find((record) => record.requestId === input.fulfillmentId);
+    if (!target) {
+      throw new CmsError("Fulfillment record not found.", "NOT_FOUND");
+    }
+    if (target.voided?.requestId === input.requestId && target.voided.actorId === actorId) {
+      return { status: "voided" as const, record: target };
+    }
+    if (
+      target.voided ||
+      state.records.some(
+        (record) =>
+          record.requestId === input.requestId || record.voided?.requestId === input.requestId,
+      )
+    ) {
+      throw new CmsError("Fulfillment request identity was reused.", "CONFLICT");
+    }
+    let paymentStatus: string;
+    try {
+      paymentStatus = readReservation(attempt.doc).paymentStatus;
+    } catch {
+      throw new CmsError("Order data is unavailable.", "CONFLICT");
+    }
+    if (
+      !["paid", "no_payment_required"].includes(paymentStatus) ||
+      order.doc.paymentStatus !== paymentStatus ||
+      order.doc.fulfillmentStatus !== "ready" ||
+      !["processing", "paid", "fulfilled"].includes(String(order.doc.status))
+    ) {
+      throw new CmsError("Order is not eligible for fulfillment changes.", "CONFLICT");
+    }
+    const updated = {
+      ...target,
+      voided: { requestId: input.requestId, actorId, recordedAt: new Date().toISOString() },
+    };
+    await putTransactionalDocument({
+      tx,
+      collection: orderCollection.name,
+      id: input.orderId,
+      title: String(order.doc.orderNumber),
+      existing: order,
+      expectedRevision: z.int().positive().parse(order.doc._revision),
+      document: {
+        ...order.doc,
+        fulfillmentLedger: state.records.map((record) => (record === target ? updated : record)),
+        ...(order.doc.status === "fulfilled" ? { status: "processing" } : null),
+        published: false,
+      },
+    });
+    return { status: "voided" as const, record: updated };
+  });
 }
