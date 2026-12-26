@@ -32,6 +32,7 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     customer: "cus_fixture",
     parent: { subscription_details: { subscription: subscription.id } },
     status: "open",
+    billing_reason: "subscription_cycle",
     currency: "usd",
     amount_due: 1100,
     amount_paid: 0,
@@ -143,5 +144,35 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
   expect(await record("subscription", subscription.id)).toMatchObject({
     data: { status: "active" },
   });
-  expect(send).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      to: "billing@example.test",
+      subject: "Your subscription has renewed",
+      idempotencyKey: "tancommerce-subscription-renewal-in_fixture",
+    }),
+  );
+  expect((await deliver("invoice.paid", "invoice", invoice.id)).status).toBe(204);
+  expect(send).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      idempotencyKey: "tancommerce-subscription-renewal-in_fixture",
+    }),
+  );
+
+  invoice.id = "in_signup";
+  invoice.amount_paid = 0;
+  invoice.billing_reason = "subscription_create";
+  expect((await deliver("invoice.paid", "invoice", invoice.id)).status).toBe(204);
+  expect(send).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      to: "billing@example.test",
+      subject: "Your subscription has started",
+      idempotencyKey: "tancommerce-subscription-signup-in_signup",
+    }),
+  );
+
+  invoice.id = "in_zero";
+  invoice.billing_reason = "subscription_cycle";
+  expect((await deliver("invoice.paid", "invoice", invoice.id)).status).toBe(204);
+  expect(send).toHaveBeenCalledTimes(4);
 });

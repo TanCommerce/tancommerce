@@ -1,0 +1,61 @@
+import Stripe from "stripe";
+import { expect, it, vi } from "vite-plus/test";
+import { readStripeRecurringRevenue } from "../src/stripe-recurring-revenue.ts";
+
+function subscription(id: string, currency: string, interval: string, unitAmount: number) {
+  return {
+    id,
+    status: "active",
+    currency,
+    items: {
+      has_more: false,
+      data: [
+        {
+          quantity: 1,
+          price: {
+            currency,
+            billing_scheme: "per_unit",
+            unit_amount: unitAmount,
+            recurring: { interval, interval_count: 1, usage_type: "licensed" },
+          },
+        },
+      ],
+    },
+  };
+}
+
+it("normalizes fixed prices by currency across pages and excludes unrelated and non-active subscriptions", async () => {
+  const annual = subscription("sub_year", "usd", "year", 12_000);
+  const monthly = subscription("sub_month", "usd", "month", 1500);
+  const weekly = subscription("sub_week", "eur", "week", 300);
+  const other = subscription("sub_other", "usd", "month", 900);
+  const trial = { ...subscription("sub_trial", "usd", "month", 400), status: "trialing" };
+  const paused = { ...subscription("sub_paused", "usd", "month", 800), pause_collection: {} };
+  const unsupported = {
+    ...subscription("sub_multi", "usd", "month", 900),
+    items: { has_more: true, data: [] },
+  };
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ data: [annual, other], has_more: true }))
+    .mockResolvedValueOnce(
+      Response.json({
+        data: [monthly, weekly, trial, paused, unsupported],
+        has_more: false,
+      }),
+    );
+  const stripe = new Stripe("sk_test_fixture", { httpClient: Stripe.createFetchHttpClient(fetch) });
+
+  await expect(
+    readStripeRecurringRevenue(stripe, async ({ id }) => id !== other.id),
+  ).resolves.toEqual({
+    unsupported: 1,
+    byCurrency: [
+      { currency: "EUR", amount: 1300, subscriptions: 1 },
+      { currency: "USD", amount: 2500, subscriptions: 2 },
+    ],
+  });
+  expect(new URL(String(fetch.mock.calls[1]?.[0])).searchParams.get("starting_after")).toBe(
+    other.id,
+  );
+});
