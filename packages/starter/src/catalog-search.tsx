@@ -1,3 +1,4 @@
+import type { CatalogOrder } from "./catalog-view.ts";
 import type { CatalogProduct } from "tancommerce/catalog";
 import type { FormEvent } from "react";
 import {
@@ -10,7 +11,6 @@ import type { CatalogFilterSearch } from "./catalog-filter-state.ts";
 import { CatalogTaxonomySelect } from "./catalog-taxonomy-select.tsx";
 import { catalogTaxonomyQuery } from "./catalog-taxonomy-state.ts";
 import type { CatalogTaxonomySelection } from "./catalog-taxonomy-state.ts";
-import type { CatalogOrder } from "./catalog-view.ts";
 
 /** Keep generated starters compatible with the published catalog package. */
 export function searchProducts(products: Array<CatalogProduct>, query: string) {
@@ -54,9 +54,10 @@ export function CatalogSearch({
   categories,
   tag = "",
   tags,
-  order = "menu-order",
+  order,
   orderingAvailable = false,
   dateOrderingAvailable = false,
+  relevanceAvailable = false,
   filters = {},
   filtersAvailable = false,
   stockMultiSelectAvailable = false,
@@ -72,6 +73,7 @@ export function CatalogSearch({
   order?: CatalogOrder;
   orderingAvailable?: boolean;
   dateOrderingAvailable?: boolean;
+  relevanceAvailable?: boolean;
   filters?: CatalogFilterSearch;
   filtersAvailable?: boolean;
   stockMultiSelectAvailable?: boolean;
@@ -80,7 +82,7 @@ export function CatalogSearch({
   const query = [
     category && `category=${encodeURIComponent(category)}`,
     tag && `tag=${encodeURIComponent(tag)}`,
-    order !== "menu-order" && order && `order=${order}`,
+    order && `order=${order}`,
     ...catalogFilterQuery(filters),
     ...catalogTaxonomyQuery({ categoryIds, tagIds }),
   ]
@@ -237,8 +239,10 @@ export function CatalogSearch({
       {orderingAvailable && (
         <>
           <label htmlFor="catalog-order">Sort products</label>{" "}
-          <select id="catalog-order" name="order" defaultValue={order}>
-            <option value="menu-order">Default sorting</option>
+          <select id="catalog-order" name="order" defaultValue={order ?? ""}>
+            <option value="">Default sorting</option>
+            <option value="menu-order">Catalog order</option>
+            {relevanceAvailable && <option value="relevance">Relevance</option>}
             <option value="title-asc">Name: A to Z</option>
             <option value="title-desc">Name: Z to A</option>
             <option value="price-asc">Price: low to high</option>
