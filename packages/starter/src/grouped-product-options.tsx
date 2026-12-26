@@ -8,7 +8,10 @@ import {
   CardHeader,
   CardTitle,
 } from "./components/ui/card.tsx";
-import { CartAction } from "./routes/cart-actions.tsx";
+import { Button } from "./components/ui/button.tsx";
+import { Input } from "./components/ui/input.tsx";
+import { Field, FieldLabel } from "./components/ui/field.tsx";
+import { useState } from "react";
 import { stockLabel } from "./catalog-view.ts";
 
 /** Render grouped products as ordered, independently purchasable child lines. */
@@ -16,15 +19,41 @@ export function GroupedProductOptions({
   product,
   priceDisplaySuffix = "",
 }: {
-  product: Pick<CatalogProduct, "title" | "groupedChildren">;
+  product: Pick<CatalogProduct, "id" | "title" | "groupedChildren">;
   priceDisplaySuffix?: string;
 }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   if (!product.groupedChildren?.length) {
     return <p role="status">No products are currently available in this group.</p>;
   }
 
   return (
-    <section aria-label={`Products in ${product.title}`} className="flex flex-col gap-4">
+    <form
+      method="post"
+      action="/checkout/cart"
+      aria-label={`Products in ${product.title}`}
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        if (!document.querySelector("[data-cart-drawer]")) {
+          return;
+        }
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        setBusy(true);
+        setError("");
+        void fetch("/checkout/cart", { method: "POST", body: form })
+          .then((response) => {
+            if (!response.ok) {
+              throw new Error("Could not add grouped products.");
+            }
+            window.dispatchEvent(new Event("tancommerce-cart-added"));
+          })
+          .catch(() => setError("Could not add these products. Please try again."))
+          .finally(() => setBusy(false));
+      }}
+    >
+      <input type="hidden" name="groupId" value={product.id} />
       <h2 className="m-0 text-lg font-semibold">Choose from this group</h2>
       <ol className="flex list-none flex-col gap-4 p-0">
         {product.groupedChildren.map((child) => (
@@ -53,7 +82,20 @@ export function GroupedProductOptions({
                       </Badge>
                     </div>
                     {variant.inStock && (
-                      <CartAction variantId={variant.id} showQuantity initialQuantity={1} />
+                      <Field className="w-24">
+                        <FieldLabel htmlFor={`group-quantity-${product.id}-${variant.id}`}>
+                          Quantity
+                        </FieldLabel>
+                        <Input
+                          id={`group-quantity-${product.id}-${variant.id}`}
+                          name={`groupQuantity:${variant.id}`}
+                          type="number"
+                          min="0"
+                          step="1"
+                          defaultValue="0"
+                          required
+                        />
+                      </Field>
                     )}
                   </div>
                 ))}
@@ -62,6 +104,18 @@ export function GroupedProductOptions({
           </li>
         ))}
       </ol>
-    </section>
+      {product.groupedChildren.some((child) =>
+        child.variants.some((variant) => variant.inStock),
+      ) && (
+        <Button type="submit" disabled={busy}>
+          Add selected products to cart
+        </Button>
+      )}
+      {error && (
+        <p role="status" className="text-destructive">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }
