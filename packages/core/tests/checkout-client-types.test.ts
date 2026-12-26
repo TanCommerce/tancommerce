@@ -269,6 +269,7 @@ it("exposes compile-time checkout contracts through the CMS client registration"
     | "tancommerceRequestCategorySalesReportCsvExport"
     | "tancommerceGetCategorySalesReportCsvExportJob"
     | "tancommerceDownloadCategorySalesReportCsvExport"
+    | "tancommerceVoidAdminOrderFulfillment"
     | "tancommerceRecordAdminOrderFulfillment"
     | "tancommerceUpdateAdminOrderReference"
   >();

@@ -76,6 +76,7 @@ const orderDetail = orderSummary.extend({
     .array(
       z.object({
         requestId: z.uuid(),
+        voided: z.object({ requestId: z.uuid() }).optional(),
         lines: z.array(z.object({ variantId: z.string(), quantity: z.int().positive() })),
         tracking: z
           .object({
@@ -1733,6 +1734,13 @@ function AdminOrders() {
                   (result.detail.status === "processing" || result.detail.status === "paid") &&
                   (result.detail.paymentStatus === "paid" ||
                     result.detail.paymentStatus === "no_payment_required") &&
+                  result.detail.fulfillmentStatus === "ready"
+                }
+                canVoid={
+                  canCompleteOrders &&
+                  result.detail.refundMethod !== "marketplace" &&
+                  ["processing", "paid", "fulfilled"].includes(result.detail.status) &&
+                  ["paid", "no_payment_required"].includes(result.detail.paymentStatus) &&
                   result.detail.fulfillmentStatus === "ready"
                 }
                 onRecorded={async () => {

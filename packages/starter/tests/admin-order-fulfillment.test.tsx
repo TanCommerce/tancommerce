@@ -56,3 +56,31 @@ it("shows recorded quantities and hides the form without permission", () => {
   expect(screen.getByText("mug × 1")).toBeTruthy();
   expect(screen.queryByText("Record fulfillment")).toBeNull();
 });
+
+it("retries a void with the same identity after a lost response", async () => {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const fetchMock = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("Lost"))
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ result: { status: "voided" } }) });
+  vi.stubGlobal("fetch", fetchMock);
+  render(
+    <AdminOrderFulfillment
+      {...props}
+      canRecord={false}
+      canVoid
+      records={[
+        {
+          requestId: "00000000-0000-4000-8000-000000000001",
+          lines: [{ variantId: "mug", quantity: 1 }],
+        },
+      ]}
+    />,
+  );
+  fireEvent.click(screen.getByText("Void local record"));
+  await screen.findByText("Retry void");
+  fireEvent.click(screen.getByText("Retry void"));
+  await screen.findByText("Record voided.");
+  expect(fetchMock.mock.calls[0][1].body).toBe(fetchMock.mock.calls[1][1].body);
+  expect(confirm).toHaveBeenCalledTimes(1);
+});
