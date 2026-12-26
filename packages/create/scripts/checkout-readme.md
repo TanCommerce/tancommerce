@@ -31,7 +31,7 @@ Checkout offers a one-time email reminder for the current cart. Cart changes req
 
 Pass a server-only `stripeBilling` option to `createStorefrontCms` to enable `/account/subscription`. Configure the Stripe `secretKey`, a dedicated Billing `webhookSecret`, one recurring `priceId`, a `planLabel`, and a `resolveCustomer(owner)` callback. The callback returns the authenticated account's Stripe `customerId` and verified billing `email`. Configure an HTTPS origin, host shopper identity, and an idempotent mail adapter. To show a sign-in link to signed-out shoppers, supply `signInUrl(returnTo)` and preserve the provided local return path through the host sign-in flow.
 
-Send Stripe subscription lifecycle events, `invoice.payment_failed`, and `invoice.paid` to `/api/stripe/billing` for the same account and mode. Signup and billing state are stored in private CMS records, and dunning links to the hosted Stripe invoice. Stripe controls payment retry scheduling.
+Send Stripe subscription lifecycle events, `invoice.payment_failed`, and `invoice.paid` to `/api/stripe/billing` for the same account and mode. Signup and billing state are stored in private CMS records, and dunning links to the hosted Stripe invoice. Stripe controls payment retry scheduling. Set `portalConfigurationId` to a Stripe Customer Portal configuration in the same account and mode with payment method updates, invoice history, and subscription cancellation enabled. Signed-in shoppers mapped to a Stripe Customer then see **Manage billing on Stripe**. Stripe applies the cancellation timing configured in the portal and sends the resulting subscription update to the billing webhook.
 
 ### Carrier shipping
 

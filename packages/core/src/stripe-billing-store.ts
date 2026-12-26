@@ -191,12 +191,18 @@ export function createStorefrontStripeBilling(options: {
   secretKey: string;
   webhookSecret: string;
   priceId: string;
+  portalConfigurationId?: string;
 }) {
   const apiKey = z
     .string()
     .regex(/^(?:sk|rk)_(?:test|live)_[A-Za-z0-9]+$/)
     .parse(options.secretKey);
   const priceId = signupSchema.shape.priceId.parse(options.priceId);
+  const portalConfigurationId = z
+    .string()
+    .regex(/^bpc_[a-zA-Z0-9]+$/)
+    .optional()
+    .parse(options.portalConfigurationId);
   const webhookSecret = z.string().min(1).parse(options.webhookSecret.trim());
   const livemode = /^(?:sk|rk)_live_/.test(apiKey);
   const stripe = new Stripe(apiKey, {
@@ -208,6 +214,30 @@ export function createStorefrontStripeBilling(options: {
     return { account: account.id, livemode };
   }
   return {
+    portalEnabled: Boolean(portalConfigurationId),
+    async openPortal(customerId: string, returnUrl: string) {
+      if (!portalConfigurationId) {
+        throw new Error("Stripe customer portal is not configured.");
+      }
+      const customer = signupSchema.shape.customerId.parse(customerId);
+      const returnTo = signupSchema.shape.successUrl.parse(returnUrl);
+      const config = await stripe.billingPortal.configurations.retrieve(portalConfigurationId);
+      if (
+        !config.active ||
+        config.livemode !== livemode ||
+        !config.features.payment_method_update.enabled ||
+        !config.features.invoice_history.enabled ||
+        !config.features.subscription_cancel.enabled
+      ) {
+        throw new Error("Stripe customer portal configuration is incomplete.");
+      }
+      const session = await stripe.billingPortal.sessions.create({
+        customer,
+        configuration: portalConfigurationId,
+        return_url: returnTo,
+      });
+      return signupSchema.shape.successUrl.parse(session.url);
+    },
     async signup(
       input: Omit<Signup, "priceId" | "startedAt" | "subscriptionId"> & { requestId: string },
     ) {
