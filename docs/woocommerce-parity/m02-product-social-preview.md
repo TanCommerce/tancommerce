@@ -90,5 +90,6 @@ dedicated starter routes and isolated server-render verification. The earlier
 query-filter observations above remain scoped to those routes.
 
 The [sale-date preview increment](./m02-sale-date-preview.md) adds active
-store-local sale boundaries as UTC timestamps. Gallery and brand metadata
-remain open.
+store-local sale boundaries as UTC timestamps. The
+[brand preview increment](./m02-brand-preview.md) adds tags for a single
+published brand.
