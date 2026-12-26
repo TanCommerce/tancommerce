@@ -89,5 +89,7 @@ The later [category and tag page slice](./m02-taxonomy-preview-pages.md) adds
 dedicated starter routes and isolated server-render verification. The earlier
 query-filter observations above remain scoped to those routes.
 
-The [brand preview increment](./m02-brand-preview.md) adds tags for a single
-published brand. Gallery images remain open.
+The [sale-date preview increment](./m02-sale-date-preview.md) adds active
+store-local sale boundaries as UTC timestamps. The
+[brand preview increment](./m02-brand-preview.md) adds tags for a single
+published brand.

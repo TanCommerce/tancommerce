@@ -10,7 +10,7 @@ import { loadCatalogSelection } from "../src/cart-store.ts";
 import { readCatalogProduct } from "../src/catalog.ts";
 import { getCheckoutQuote } from "../src/checkout-quote.ts";
 import { setCartItem } from "../src/cart-store.ts";
-import { storeCalendarDateRange } from "../src/sale-pricing.ts";
+import { saleMetadataDates, storeCalendarDateRange } from "../src/sale-pricing.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 
 let dataDir: string | undefined;
@@ -118,6 +118,10 @@ it("shows the active sale price in the public catalog and server-priced cart sel
         price: { amount: 3500, currency: "USD" },
         regularPrice: { amount: 5000, currency: "USD" },
         onSale: true,
+        saleDates: {
+          start: "2026-12-17T05:00:00+00:00",
+          end: "2026-12-18T04:59:59+00:00",
+        },
       },
     ],
   });
@@ -259,3 +263,18 @@ it("rejects unsupported store time zones rather than silently pricing in a diffe
     }),
   ).rejects.toThrow();
 }, 15_000);
+
+it("maps optional sale metadata boundaries across DST and rejects invalid dates", () => {
+  expect(
+    saleMetadataDates({
+      startsOn: "2026-03-08",
+      endsOn: "2026-03-08",
+      timeZone: "America/New_York",
+    }),
+  ).toEqual({
+    start: "2026-03-08T05:00:00+00:00",
+    end: "2026-03-09T03:59:59+00:00",
+  });
+  expect(saleMetadataDates({ startsOn: "2026-02-30", timeZone: "UTC" })).toEqual({});
+  expect(saleMetadataDates({ endsOn: "2026-12-17", timeZone: "invalid" })).toEqual({});
+});
