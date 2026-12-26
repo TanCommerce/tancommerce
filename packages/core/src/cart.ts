@@ -253,8 +253,12 @@ export function createCartOps(
             input: z.strictObject({
               checkoutId: z.string().regex(/^checkout-[a-f0-9]{64}$/),
               customerEmail: z.string().trim().max(254).pipe(z.email()).optional(),
+              paymentMethodSelected: z.literal(true).optional(),
             }),
-            async run({ checkoutId, customerEmail }, { request, actor, session }) {
+            async run(
+              { checkoutId, customerEmail, paymentMethodSelected },
+              { request, actor, session },
+            ) {
               if (
                 !request ||
                 !["api", "human"].includes(actor) ||
@@ -264,6 +268,9 @@ export function createCartOps(
                 throw new CmsError("A shopper session is required.", "UNAUTHORIZED");
               }
               const { owner } = await requireOwner(request, actor, session);
+              const { assertCheckoutPaymentSelection } =
+                await import("./payment-selection-settings.ts");
+              await assertCheckoutPaymentSelection(paymentMethodSelected === true);
               const { startConfiguredCheckout } = await import("./checkout-start.ts");
               return startConfiguredCheckout(
                 name,
