@@ -654,3 +654,85 @@ it("claims a paid package once and reconciles an ambiguous booking without resen
     { carrier: "fez-delivery", shipment: { status: "delivered" } },
   ]);
 }, 20_000);
+
+it("notifies the saved customer when a refund is recorded and skips subsequent ledger edits", async () => {
+  const orderId = await createOrder({ paymentStatus: "paid", email: "shopper@example.test" });
+  const attempts: Array<MailMessage> = [];
+  const accepted = new Set<string>();
+  setMailAdapter({
+    async send(message) {
+      if (message.subject.startsWith("Refund")) {
+        attempts.push(message);
+        const key = message.idempotencyKey ?? "missing-key";
+        if (!accepted.has(key)) {
+          accepted.add(key);
+          throw new Error("provider accepted the message but the response was lost");
+        }
+      }
+      return {};
+    },
+  });
+  await runEventDispatch();
+  const storage = await getStorage();
+  const order = await storage.getDocument(orderCollection.name, orderId);
+  if (!order) {
+    throw new Error("The order is missing.");
+  }
+  const refund = {
+    requestId: randomUUID(),
+    digest: "a".repeat(64),
+    actor: "staff",
+    amount: 100,
+    currency: "USD",
+    method: "stripe",
+    status: "provider_pending",
+    providerStatus: "pending",
+    createdAt: Date.now(),
+  };
+  const writeRefund = async (entry: typeof refund) => {
+    const current = await storage.getDocument(orderCollection.name, orderId);
+    if (!current) {
+      throw new Error("The order is missing.");
+    }
+    await commitDocument(
+      orderCollection.name,
+      orderId,
+      {
+        ...current.doc,
+        orderNumber: "R<&>",
+        ...(entry.status === "recorded"
+          ? { paymentStatus: "partially_refunded", refundedAmount: entry.amount }
+          : null),
+        refundLedger: { orderId, entries: [entry] },
+      },
+      {
+        ctx: context,
+        expectedRevision: z.int().positive().parse(current.doc._revision),
+        expectedPendingVersion: 0,
+      },
+    );
+    return runEventDispatch();
+  };
+  await writeRefund(refund);
+  expect(attempts).toHaveLength(0);
+
+  const recorded = {
+    ...refund,
+    status: "recorded",
+    providerStatus: "succeeded",
+    externalReference: "re_test",
+  };
+  expect((await writeRefund(recorded)).retried).toBe(1);
+  await runEventDispatch({ now: new Date(Date.now() + 60_000).toISOString() });
+  const edited = { ...recorded, reason: "Internal note" };
+  await writeRefund(edited);
+  expect(attempts).toHaveLength(2);
+  expect(attempts[0]).toMatchObject({
+    to: "shopper@example.test",
+    text: expect.stringContaining("R<&>"),
+    html: expect.stringContaining("R&lt;&amp;&gt;"),
+    idempotencyKey: expect.stringMatching(/^tancommerce-order-refund-/),
+  });
+  expect(attempts[1]).toEqual(attempts[0]);
+  expect(accepted.size).toBe(1);
+}, 20_000);

@@ -20,6 +20,7 @@ import { productReviewRequestEventHandlers } from "../review-request.ts";
 import { productStockNotificationEventHandlers } from "../stock-notification.ts";
 import { customerBackorderEmailEventHandlers } from "../customer-backorder-email.ts";
 import { customerOrderConfirmationEventHandlers } from "../customer-order-confirmation.ts";
+import { customerOrderRefundEventHandler } from "../customer-order-refund-email.ts";
 import { customerOrderCompletedEventHandlers } from "../customer-order-completed-email.ts";
 import { productSalesReportCsvExportEventHandlers } from "../order-administration-ops.ts";
 import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from "../types.ts";
@@ -148,6 +149,7 @@ export function createTancommerceRuntime(
         ? productSalesReportCsvExportEventHandlers(cart.name, cart.orderAdministration)
         : []),
       ...(cart && !cart.marketplace ? customerOrderConfirmationEventHandlers(cart.name) : []),
+      ...(cart?.checkout && !cart.marketplace ? [customerOrderRefundEventHandler(cart.name)] : []),
       ...(cart?.orderAdministration && !cart.marketplace
         ? customerOrderCompletedEventHandlers(cart.name)
         : []),
