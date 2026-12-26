@@ -532,6 +532,7 @@ beforeEach(async () => {
               resolveSellerSubjects: stripeMarketplaceSubjects,
               recoveryScheduled: true,
             },
+        abandonedCart: { origin, delayMinutes: 1 },
         orderAdministration: {
           listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
           authorize: async ({ session }) => session.user?.id === "staff",

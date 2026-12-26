@@ -80,7 +80,7 @@ if (directory === "--help" || directory === "-h") {
     }
 
     process.stdout.write(
-      `Created ${target}\n\nIn the new project, run:\n  node scripts/prepare-cms.mjs\n  pnpm install\n  pnpm run dev\n\nThe first development start seeds the demo catalog into a new local database.\n`,
+      `Created ${target}\n\nIn the new project, run:\n  node scripts/prepare-cms.mjs\n  pnpm install\n  pnpm run dev\n\nThe first development start seeds the demo catalog into a new local database. Run pnpm run dev:empty to start without sample products.\n`,
     );
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
