@@ -7,6 +7,7 @@ import { readCatalogPopularity } from "./catalog-popularity.ts";
 import { loadStoreCatalogPageSize } from "./catalog-page-size.ts";
 import {
   catalogCurrencies,
+  productBrandCollection,
   productCategoryCollection,
   productCatalogVisibilities,
   productCollection,
@@ -46,6 +47,8 @@ export interface CatalogProduct {
   title: string;
   description: string;
   image: string | null;
+  /** Published brand name when exactly one brand is assigned. */
+  brand?: string;
   /** Product-level manufacturer part number, when configured. */
   mpn?: string;
   variants: Array<CatalogVariant>;
@@ -235,7 +238,10 @@ export async function readCatalogProduct(id: string): Promise<CatalogProduct | n
   if (!id) {
     return null;
   }
-  return (await readCatalogSelection({ includeRatings: true }, id)).catalog[0] ?? null;
+  return (
+    (await readCatalogSelection({ includeRatings: true, includeBrand: true }, id)).catalog[0] ??
+    null
+  );
 }
 
 export interface CatalogProductLinks {
@@ -514,7 +520,7 @@ function catalogTaxonomyIds(id: string | undefined, ids: ReadonlyArray<string> |
 }
 
 async function readCatalogSelection(
-  options: CatalogTaxonomyOptions & { includeRatings?: boolean },
+  options: CatalogTaxonomyOptions & { includeRatings?: boolean; includeBrand?: boolean },
   productId?: string,
   includeMenuOrder = false,
 ): Promise<{
@@ -585,7 +591,7 @@ async function readCatalogSelection(
     : false;
   const needsRelations = selectedCategories || tagIds.size > 0;
   const protectedProducts =
-    needsRelations || includeMenuOrder || options.includeRatings
+    needsRelations || includeMenuOrder || options.includeRatings || options.includeBrand
       ? products
       : products.filter(
           ({ doc }) => doc.productType === "external" || doc.productType === "grouped",
@@ -706,6 +712,25 @@ async function readCatalogSelection(
     }
   }
 
+  const brands = new Map<string, string>();
+  if (options.includeBrand && productId) {
+    const ids = productLinks?.get(productId)?.brands;
+    if (Array.isArray(ids) && ids.length === 1 && typeof ids[0] === "string") {
+      const brand = await getAs(publicContext(), {
+        collection: productBrandCollection.name,
+        id: ids[0],
+        populate: false,
+      });
+      if (
+        brand?.doc.published === true &&
+        typeof brand.doc.name === "string" &&
+        brand.doc.name.trim()
+      ) {
+        brands.set(productId, brand.doc.name.trim());
+      }
+    }
+  }
+
   const catalog = products.flatMap<CatalogProduct>(({ id, doc }) => {
     const visibility = parseCatalogVisibility(doc.catalogVisibility);
     const searchRequested = typeof options.search === "string" && options.search.trim() !== "";
@@ -720,6 +745,8 @@ async function readCatalogSelection(
     }
     const variants = variantsByProduct.get(id);
     const protectedDoc = productLinks?.get(id);
+    const brand = brands.get(id);
+    const brandProjection = brand ? { brand } : {};
     if (
       productId === undefined &&
       stockSettings.hideOutOfStock &&
@@ -779,6 +806,7 @@ async function readCatalogSelection(
           ...(typeof doc.mpn === "string" && doc.mpn ? { mpn: doc.mpn } : null),
           variants: [],
           ...reviewAvailability,
+          ...brandProjection,
           external: {
             url: safeExternalUrl(protectedDoc.externalUrl),
             label:
@@ -834,6 +862,7 @@ async function readCatalogSelection(
           ...(typeof doc.mpn === "string" && doc.mpn ? { mpn: doc.mpn } : null),
           variants: [],
           ...reviewAvailability,
+          ...brandProjection,
           groupedChildren,
         },
       ];
@@ -849,6 +878,7 @@ async function readCatalogSelection(
             ...(typeof doc.mpn === "string" && doc.mpn ? { mpn: doc.mpn } : null),
             variants,
             ...reviewAvailability,
+            ...brandProjection,
           },
         ]
       : [];

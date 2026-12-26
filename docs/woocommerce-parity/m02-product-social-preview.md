@@ -88,3 +88,6 @@ Independent host and released-artifact verification remain outstanding.
 The later [category and tag page slice](./m02-taxonomy-preview-pages.md) adds
 dedicated starter routes and isolated server-render verification. The earlier
 query-filter observations above remain scoped to those routes.
+
+The [brand preview increment](./m02-brand-preview.md) adds tags for a single
+published brand. Gallery images remain open.
