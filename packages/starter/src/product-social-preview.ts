@@ -72,6 +72,15 @@ export function productSocialPreview(
           property("product:sale_price:currency", variant.price.currency),
           property("og:price:standard_amount", regularAmount),
         );
+        for (const boundary of ["start", "end"] as const) {
+          const date = variant.saleDates?.[boundary];
+          if (date && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$/.test(date)) {
+            tags.push(
+              property(`product:sale_price_dates:${boundary}`, date),
+              property(`og:price:${boundary}_date`, date),
+            );
+          }
+        }
       }
     }
   }

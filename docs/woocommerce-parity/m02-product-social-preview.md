@@ -88,3 +88,7 @@ Independent host and released-artifact verification remain outstanding.
 The later [category and tag page slice](./m02-taxonomy-preview-pages.md) adds
 dedicated starter routes and isolated server-render verification. The earlier
 query-filter observations above remain scoped to those routes.
+
+The [sale-date preview increment](./m02-sale-date-preview.md) adds active
+store-local sale boundaries as UTC timestamps. Gallery and brand metadata
+remain open.

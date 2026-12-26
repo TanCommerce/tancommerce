@@ -1,3 +1,4 @@
+import { saleMetadataDates } from "./sale-pricing.ts";
 import type { ReadResult } from "@tanstack/cms-core";
 import { getAs, listAs, publicContext, systemContext } from "@tanstack/cms-core/server";
 import { catalogSearchRank, catalogSearchTerms, matchesCatalogSearch } from "./catalog-search.ts";
@@ -32,6 +33,8 @@ export interface CatalogVariant {
   price: Money;
   regularPrice?: Money;
   onSale?: true;
+  /** Active sale boundaries as ISO 8601 timestamps, when configured. */
+  saleDates?: { start?: string; end?: string };
   inStock: boolean;
   /** Present for untracked products configured as available on backorder. */
   onBackorder?: true;
@@ -675,13 +678,20 @@ async function readCatalogSelection(
     }
 
     const { id, product, sku, amount, currency, inStock } = parsed;
+    const saleDates = parsed.onSale
+      ? saleMetadataDates({ startsOn: row.doc.saleStartsOn, endsOn: row.doc.saleEndsOn, timeZone })
+      : {};
     const variant = {
       id,
       sku,
       ...(typeof row.doc.mpn === "string" && row.doc.mpn ? { mpn: row.doc.mpn } : null),
       price: { currency, amount },
       ...(parsed.onSale
-        ? { regularPrice: { currency, amount: parsed.regularAmount }, onSale: true as const }
+        ? {
+            regularPrice: { currency, amount: parsed.regularAmount },
+            onSale: true as const,
+            ...(saleDates.start || saleDates.end ? { saleDates } : null),
+          }
         : null),
       inStock,
       ...(parsed.onBackorder ? { onBackorder: true as const } : null),
