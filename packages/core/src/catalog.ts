@@ -1,4 +1,4 @@
-import { saleMetadataDates } from "./sale-pricing.ts";
+import { activeSalePrice, saleMetadataDates } from "./sale-pricing.ts";
 import type { ReadResult } from "@tanstack/cms-core";
 import { getAs, listAs, publicContext, systemContext } from "@tanstack/cms-core/server";
 import { catalogSearchRank, catalogSearchTerms, matchesCatalogSearch } from "./catalog-search.ts";
@@ -70,7 +70,14 @@ export interface CatalogProduct {
     mpn?: string;
     variants: Array<CatalogVariant>;
   }>;
-  external?: { url: string | null; label: string; price?: Money };
+  external?: {
+    url: string | null;
+    label: string;
+    price?: Money;
+    regularPrice?: Money;
+    onSale?: true;
+    saleDates?: { start?: string; end?: string };
+  };
 }
 
 export interface CatalogTag {
@@ -737,7 +744,12 @@ async function readCatalogSelection(
     }
   }
 
-  const hasSalePrice = variants.some(({ doc }) => doc.salePriceEnabled === true);
+  const hasSalePrice =
+    variants.some(({ doc }) => doc.salePriceEnabled === true) ||
+    products.some(
+      ({ id, doc }) =>
+        doc.productType === "external" && productLinks?.get(id)?.externalSalePriceEnabled === true,
+    );
   const timeZone = hasSalePrice ? await loadStoreTimeZone() : "UTC";
   const now = Date.now();
   const variantsByProduct = new Map<string, Array<CatalogVariant>>();
@@ -895,7 +907,7 @@ async function readCatalogSelection(
       }
       const currency = catalogCurrencies.find((item) => item === protectedDoc.externalCurrency);
       const amount = protectedDoc.externalPriceCents;
-      const price =
+      const regularPrice =
         protectedDoc.externalPriceEnabled === true &&
         currency &&
         typeof amount === "number" &&
@@ -903,6 +915,27 @@ async function readCatalogSelection(
         amount >= 0
           ? { currency, amount }
           : undefined;
+      const salePrice = regularPrice
+        ? activeSalePrice({
+            regularPrice: regularPrice.amount,
+            enabled: protectedDoc.externalSalePriceEnabled === true,
+            salePrice: protectedDoc.externalSalePriceCents,
+            startsOn: protectedDoc.externalSaleStartsOn,
+            endsOn: protectedDoc.externalSaleEndsOn,
+            now,
+            timeZone,
+          })
+        : null;
+      const price =
+        regularPrice && salePrice !== null ? { ...regularPrice, amount: salePrice } : regularPrice;
+      const saleDates =
+        salePrice !== null
+          ? saleMetadataDates({
+              startsOn: protectedDoc.externalSaleStartsOn,
+              endsOn: protectedDoc.externalSaleEndsOn,
+              timeZone,
+            })
+          : {};
       return [
         {
           id,
@@ -923,6 +956,13 @@ async function readCatalogSelection(
                 ? protectedDoc.externalButtonText
                 : "Visit product",
             ...(price ? { price } : null),
+            ...(salePrice !== null && regularPrice
+              ? {
+                  regularPrice,
+                  onSale: true as const,
+                  ...(saleDates.start || saleDates.end ? { saleDates } : null),
+                }
+              : null),
           },
         },
       ];
