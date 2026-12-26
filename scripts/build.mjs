@@ -17,7 +17,11 @@ if (process.argv[2] === "--ready") {
   run("run", "test:hygiene");
   execFileSync(
     process.execPath,
-    ["--test", "scripts/woocommerce-parity/migration-preview.test.mjs"],
+    [
+      "--test",
+      "scripts/woocommerce-parity/migration-preview.test.mjs",
+      "scripts/woocommerce-parity/reconcile-orders.test.mjs",
+    ],
     {
       stdio: "inherit",
     },
