@@ -25,6 +25,7 @@
     "build": "vp build && vpx ../../.tanstack-cms/copy-pglite-assets.mjs",
     "dev": "vp dev --host 127.0.0.1",
     "cart:send-reminders": "vpx scripts/send-cart-reminders.ts",
+    "selling-countries:verify-host": "node scripts/verify-selling-countries-host.mjs",
     "seed:demo": "vpx scripts/seed-demo.ts",
     "test": "vp test --maxWorkers=2",
     "check": "vp check",

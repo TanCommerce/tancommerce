@@ -2127,6 +2127,12 @@ export const checkoutAttemptCollection = defineCollection({
       access: { read: [], write: [] },
     },
     {
+      name: "billingCountry",
+      label: "Private Confirmed Billing Country",
+      type: "text",
+      access: { read: [], write: [] },
+    },
+    {
       name: "placedAt",
       label: "Order Placement Time",
       type: "text",

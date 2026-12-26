@@ -25,6 +25,7 @@ import { cartId } from "./cart-store.ts";
 import { allocateStock } from "./checkout-settlement.ts";
 import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
+import { requireReservedSellingCountry } from "./store-selling-countries.ts";
 import { loadCheckoutShippingMethodsForZone } from "./shipping-methods.ts";
 import { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
 import { attachOrderCostSnapshot } from "./cogs.ts";
@@ -368,6 +369,8 @@ export async function createOfflineOrder(
         reason: "OFFLINE_MARKETPLACE_UNSUPPORTED",
       });
     }
+
+    await requireReservedSellingCountry(attempt.doc, tx);
 
     const eligibleMethods = await listOfflinePaymentMethods(storeKey, owner, checkoutId, tx);
     if (!eligibleMethods.some((candidate) => candidate.method === method)) {
