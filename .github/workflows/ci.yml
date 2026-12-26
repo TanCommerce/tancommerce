@@ -22,15 +22,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
         with:
-          node-version: 22
+          node-version: 26
           cache: true
           run-install: false
       - name: Check changesets against the pull request base
-        if: github.event_name == 'pull_request' && !(startsWith(github.head_ref, 'changeset-release/') && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'github-actions[bot]')
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !(startsWith(github.head_ref, 'changeset-release/') && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'github-actions[bot]'))
         env:
-          CHANGESET_BASE: ${{ github.event.pull_request.base.sha }}
+          CHANGESET_BASE: ${{ github.event.pull_request.base.sha || 'a378e4e37e61a523fcb6d81a14b414e462e3ce2b' }}
         run: pnpm dlx @changesets/cli@3.2.0 status --since "$CHANGESET_BASE"
   docs:
     runs-on: ubuntu-latest
@@ -41,7 +41,7 @@ jobs:
       - uses: voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2
         with:
           working-directory: docs-site
-          node-version: 22
+          node-version: 26
           cache: true
           run-install: false
       - name: Verify docs site
@@ -62,7 +62,7 @@ jobs:
           persist-credentials: false
       - uses: voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2
         with:
-          node-version: 22
+          node-version: 26
           cache: true
           run-install: false
       - name: Restore prepared CMS packages
@@ -77,7 +77,7 @@ jobs:
             .tanstack-cms/client
             .tanstack-cms/revision
             .tanstack-cms/copy-pglite-assets.mjs
-          key: cms-packages-node22-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/core/scripts/prepare-cms.mjs', 'packages/core/scripts/cms-ui-session.patch', 'package.json', 'pnpm-lock.yaml', '.node-version') }}
+          key: cms-packages-node26-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/core/scripts/prepare-cms.mjs', 'packages/core/scripts/cms-ui-session.patch', 'package.json', 'pnpm-lock.yaml', '.node-version') }}
       - name: Prepare workspace
         env:
           TANCOMMERCE_SKIP_CMS_PREPARE: ${{ steps.cms-packages-cache.outputs.cache-hit == 'true' }}
@@ -99,13 +99,13 @@ jobs:
             .tanstack-cms/copy-pglite-assets.mjs
           key: ${{ steps.cms-packages-cache.outputs.cache-primary-key }}
       - name: Restore Vite Task cache
-        id: vite-task-cache
+        id: vite-task-node26-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.vite/task-cache
-          key: vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ matrix.check.name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: vite-task-node26-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ matrix.check.name }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ matrix.check.name }}-
+            vite-task-node26-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ matrix.check.name }}-
       - name: Run ${{ matrix.check.name }}
         env:
           TANCOMMERCE_SKIP_CORE_TESTS: "1"
@@ -117,7 +117,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.vite/task-cache
-          key: ${{ steps.vite-task-cache.outputs.cache-primary-key }}
+          key: ${{ steps.vite-task-node26-cache.outputs.cache-primary-key }}
   core-tests:
     runs-on: ubuntu-latest
     strategy:
@@ -130,7 +130,7 @@ jobs:
           persist-credentials: false
       - uses: voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2
         with:
-          node-version: 22
+          node-version: 26
           cache: true
           run-install: false
       - name: Restore prepared CMS packages
@@ -145,18 +145,18 @@ jobs:
             .tanstack-cms/client
             .tanstack-cms/revision
             .tanstack-cms/copy-pglite-assets.mjs
-          key: cms-packages-node22-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/core/scripts/prepare-cms.mjs', 'packages/core/scripts/cms-ui-session.patch', 'package.json', 'pnpm-lock.yaml', '.node-version') }}
+          key: cms-packages-node26-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/core/scripts/prepare-cms.mjs', 'packages/core/scripts/cms-ui-session.patch', 'package.json', 'pnpm-lock.yaml', '.node-version') }}
       - run: vp run cms:prepare
         if: steps.cms-packages-cache.outputs.cache-hit != 'true'
       - run: vp install --frozen-lockfile
       - name: Restore Vite Task cache
-        id: vite-task-cache
+        id: vite-task-node26-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.vite/task-cache
-          key: vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: vite-task-node26-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-
+            vite-task-node26-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-
       - run: vp run --cache --filter tancommerce build
       - name: Run core test shard ${{ matrix.shard }} of 3
         working-directory: packages/core
@@ -166,7 +166,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.vite/task-cache
-          key: ${{ steps.vite-task-cache.outputs.cache-primary-key }}
+          key: ${{ steps.vite-task-node26-cache.outputs.cache-primary-key }}
   quantity-rule-concurrency:
     runs-on: ubuntu-latest
     services:
@@ -190,7 +190,7 @@ jobs:
           persist-credentials: false
       - uses: voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2
         with:
-          node-version: 22
+          node-version: 26
           cache: true
           run-install: false
       - name: Restore prepared CMS packages
@@ -205,18 +205,18 @@ jobs:
             .tanstack-cms/client
             .tanstack-cms/revision
             .tanstack-cms/copy-pglite-assets.mjs
-          key: cms-packages-node22-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/core/scripts/prepare-cms.mjs', 'packages/core/scripts/cms-ui-session.patch', 'package.json', 'pnpm-lock.yaml', '.node-version') }}
+          key: cms-packages-node26-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/core/scripts/prepare-cms.mjs', 'packages/core/scripts/cms-ui-session.patch', 'package.json', 'pnpm-lock.yaml', '.node-version') }}
       - run: vp run cms:prepare
         if: steps.cms-packages-cache.outputs.cache-hit != 'true'
       - run: vp install --frozen-lockfile
       - name: Restore Vite Task cache
-        id: vite-task-cache
+        id: vite-task-node26-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.vite/task-cache
-          key: vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: vite-task-node26-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-
+            vite-task-node26-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-
       - run: vp run --cache --filter tancommerce build
       - name: Verify concurrent rule edits against PostgreSQL
         working-directory: packages/core
@@ -263,7 +263,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.vite/task-cache
-          key: ${{ steps.vite-task-cache.outputs.cache-primary-key }}
+          key: ${{ steps.vite-task-node26-cache.outputs.cache-primary-key }}
   ready:
     if: always()
     needs: [changeset, docs, workspace-verify, core-tests, quantity-rule-concurrency]
