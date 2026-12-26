@@ -10,6 +10,7 @@ import type { CatalogFilterSearch } from "./catalog-filter-state.ts";
 import { CatalogTaxonomySelect } from "./catalog-taxonomy-select.tsx";
 import { catalogTaxonomyQuery } from "./catalog-taxonomy-state.ts";
 import type { CatalogTaxonomySelection } from "./catalog-taxonomy-state.ts";
+import type { CatalogOrder } from "./catalog-view.ts";
 
 /** Keep generated starters compatible with the published catalog package. */
 export function searchProducts(products: Array<CatalogProduct>, query: string) {
@@ -55,6 +56,7 @@ export function CatalogSearch({
   tags,
   order = "menu-order",
   orderingAvailable = false,
+  dateOrderingAvailable = false,
   filters = {},
   filtersAvailable = false,
   stockMultiSelectAvailable = false,
@@ -67,8 +69,9 @@ export function CatalogSearch({
   categories?: Array<{ id: string; name: string }>;
   tag?: string;
   tags?: Array<{ id: string; name: string }>;
-  order?: "menu-order" | "title-asc" | "title-desc" | "price-asc" | "price-desc" | "rating";
+  order?: CatalogOrder;
   orderingAvailable?: boolean;
+  dateOrderingAvailable?: boolean;
   filters?: CatalogFilterSearch;
   filtersAvailable?: boolean;
   stockMultiSelectAvailable?: boolean;
@@ -241,6 +244,7 @@ export function CatalogSearch({
             <option value="price-asc">Price: low to high</option>
             <option value="price-desc">Price: high to low</option>
             <option value="rating">Average rating</option>
+            {dateOrderingAvailable && <option value="date-desc">Newest first</option>}
           </select>{" "}
         </>
       )}

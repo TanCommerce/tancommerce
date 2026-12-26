@@ -587,6 +587,76 @@ it("rejects invalid page, page size and ordering rather than expanding the resul
   await expect(invalidOrder).rejects.toThrow();
 });
 
+it("orders published products by catalog date before pagination and puts undated products last", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-catalog-date-"));
+  const definition = createTancommerceDefinition();
+  defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
+    blockTypes: [],
+    dataDir,
+    storage: createPgliteStorage,
+    plugins: [tancommerce({ definition })],
+  });
+  for (const [id, catalogDate, published] of [
+    ["old", "2024-01-01T00:00:00Z", true],
+    ["2", "2025-01-01T01:00:00+01:00", true],
+    ["10", "2025-01-01T00:00:00Z", true],
+    ["undated", "", true],
+    ["draft", "2026-01-01T00:00:00Z", false],
+  ] as const) {
+    await commitDocument("product", id, { title: id, catalogDate, published });
+    if (id === "undated") {
+      await commitDocument("product", id, { title: id, catalogDate: "", published });
+    }
+    await commitDocument("product_variant", `${id}-variant`, {
+      product: id,
+      sku: id,
+      currency: "USD",
+      priceCents: 1000,
+      inventory: 1,
+      published: true,
+    });
+  }
+  const order = "date-desc" as const;
+  const first = await browseCatalog({ page: 1, pageSize: 2, order });
+  const second = await browseCatalog({ page: 2, pageSize: 2, order });
+  expect(first.items.map(({ id }) => id)).toEqual(["10", "2"]);
+  expect(second.items.map(({ id }) => id)).toEqual(["old", "undated"]);
+  expect(first.total).toBe(4);
+});
+
+it("records a date on product creation, preserves it on edits and rejects invalid dates", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-catalog-date-create-"));
+  const definition = createTancommerceDefinition();
+  defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
+    blockTypes: [],
+    dataDir,
+    storage: createPgliteStorage,
+    plugins: [tancommerce({ definition })],
+  });
+  const before = Date.now();
+  await commitDocument("product", "new", { title: "New", published: true });
+  const context = systemContext("Inspect catalog date in test", { mode: "live" });
+  const created = await getAs(context, { collection: "product", id: "new", populate: false });
+  const date = created?.doc.catalogDate;
+  expect(typeof date).toBe("string");
+  expect(Date.parse(String(date))).toBeGreaterThanOrEqual(before);
+  await saveAs(context, {
+    collection: "product",
+    id: "new",
+    doc: { title: "Edited" },
+    publish: true,
+  });
+  const edited = await getAs(context, { collection: "product", id: "new", populate: false });
+  expect(edited?.doc.catalogDate).toBe(date);
+  await expect(
+    commitDocument("product", "bad", {
+      title: "Bad",
+      published: true,
+      catalogDate: "yesterday",
+    }),
+  ).rejects.toThrow();
+});
+
 it("uses numeric order for decimal CMS IDs and a stable lexical order for opaque IDs", async () => {
   dataDir = await mkdtemp(join(tmpdir(), "tancommerce-catalog-id-order-"));
   const definition = createTancommerceDefinition();
