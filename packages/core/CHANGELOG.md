@@ -1,5 +1,16 @@
 # tancommerce
 
+## 0.5.0
+
+### Minor Changes
+
+- c418470: Add per-query multi-select catalog availability filters for in-stock, out-of-stock, and on-backorder products.
+- af4b459: Expose the public catalog product type and add tax-aware price metadata to simple-product social previews.
+
+### Patch Changes
+
+- c3a0fcb: Order decimal product IDs numerically for stable catalog sort ties, including IDs larger than JavaScript's safe integer range.
+
 ## 0.4.0
 
 ### Minor Changes
