@@ -18,6 +18,7 @@ export const catalogSearchSchema = z
   .object({
     categoryIds: taxonomySelection.optional(),
     tagIds: taxonomySelection.optional(),
+    attributeTermIds: taxonomySelection.refine((ids) => ids.length <= 100).optional(),
     currency: z.union([z.enum(catalogFilterCurrencies), z.literal("")]).optional(),
     minPrice: z.string().optional(),
     maxPrice: z.string().optional(),
@@ -109,6 +110,10 @@ type CatalogPage = {
   pageCount: number;
 };
 type CatalogApi = {
+  catalogAttributeVersion?: number;
+  readCatalogAttributes?: () => Promise<
+    Array<{ id: string; name: string; terms: Array<{ id: string; name: string }> }>
+  >;
   catalogRelevanceVersion?: number;
   catalogFilterVersion?: number;
   catalogTaxonomyVersion?: number;
@@ -127,6 +132,7 @@ type CatalogApi = {
     tagId?: string;
     categoryIds?: ReadonlyArray<string>;
     tagIds?: ReadonlyArray<string>;
+    attributeTermIds?: ReadonlyArray<string>;
     filters?: {
       price?: { currency: string; minAmount?: number; maxAmount?: number };
       availability?:
@@ -169,6 +175,7 @@ export async function readCatalogView(
     order,
     categoryIds,
     tagIds,
+    attributeTermIds,
     ...filterSearch
   }: {
     q: string;
@@ -182,6 +189,9 @@ export async function readCatalogView(
 ) {
   const multiSelectAvailable = api.catalogTaxonomyVersion === 1 && Boolean(api.browseCatalog);
   const hasMultiSelection = Boolean(categoryIds?.length || tagIds?.length);
+  const attributesAvailable =
+    api.catalogAttributeVersion === 1 && Boolean(api.readCatalogAttributes && api.browseCatalog);
+  const attributes = attributesAvailable ? ((await api.readCatalogAttributes?.()) ?? []) : [];
   const filtersAvailable =
     (api.catalogFilterVersion === 1 || api.catalogFilterVersion === 2) &&
     Boolean(api.browseCatalog);
@@ -211,6 +221,7 @@ export async function readCatalogView(
     (hasFilters && !filtersAvailable) ||
     (hasNewAvailability && !stockMultiSelectAvailable) ||
     (hasMultiSelection && !multiSelectAvailable) ||
+    (Boolean(attributeTermIds?.length) && !attributesAvailable) ||
     (tag && !tagsAvailable)
   ) {
     return {
@@ -219,6 +230,8 @@ export async function readCatalogView(
           ? await api.readCatalog()
           : [],
       categories,
+      attributes,
+      attributesAvailable,
       tags,
       tagsAvailable,
       filtersAvailable,
@@ -241,11 +254,14 @@ export async function readCatalogView(
         ...(tag ? { tagId: tag } : null),
         ...(categoryIds?.length ? { categoryIds } : null),
         ...(tagIds?.length ? { tagIds } : null),
+        ...(attributeTermIds?.length ? { attributeTermIds } : null),
         ...(hasFilters ? { filters } : null),
       });
       return {
         catalog: products,
         categories,
+        attributes,
+        attributesAvailable,
         tags,
         tagsAvailable,
         filtersAvailable,
@@ -266,11 +282,14 @@ export async function readCatalogView(
           ...(tag ? { tagId: tag } : null),
           ...(categoryIds?.length ? { categoryIds } : null),
           ...(tagIds?.length ? { tagIds } : null),
+          ...(attributeTermIds?.length ? { attributeTermIds } : null),
           ...(hasFilters ? { filters } : null),
         });
         return {
           catalog: products,
           categories,
+          attributes,
+          attributesAvailable,
           tags,
           tagsAvailable,
           filtersAvailable,
@@ -295,6 +314,8 @@ export async function readCatalogView(
       return {
         catalog: await api.readCatalog(),
         categories,
+        attributes,
+        attributesAvailable,
         tags,
         tagsAvailable,
         filtersAvailable,
@@ -311,6 +332,8 @@ export async function readCatalogView(
     return {
       catalog,
       categories,
+      attributes,
+      attributesAvailable,
       tags,
       tagsAvailable,
       filtersAvailable,
@@ -337,6 +360,8 @@ export async function readCatalogView(
   return {
     catalog,
     categories,
+    attributes,
+    attributesAvailable,
     tags,
     tagsAvailable,
     filtersAvailable,
