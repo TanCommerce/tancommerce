@@ -45,6 +45,10 @@ const deny = vi.fn(async () => false);
 const inputByName = {
   tancommerceGetCart: {},
   tancommerceSetCartItem: { variantId: "sku-a", quantity: 1 },
+  tancommerceAddGroupedCartItems: {
+    groupId: "group-missing",
+    selections: [{ variantId: "sku-a", quantity: 1 }],
+  },
   tancommerceSetCheckoutDestination: { destination: { country: "US", region: "CA" } },
   tancommerceSetCheckoutBillingDestination: { destination: { country: "CA", region: "ON" } },
   tancommerceSetCheckoutShippingMethod: { shippingMethodId: "standard" },
