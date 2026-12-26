@@ -569,3 +569,37 @@ it("uses relevance for default searches only when the installed catalog supports
   expect(browseCatalog).toHaveBeenLastCalledWith(expect.objectContaining({ order: "menu-order" }));
   expect(catalogSearchSchema.parse({ order: "" }).order).toBeUndefined();
 });
+
+it("requests facet counts with the collection filters when the core supports them", async () => {
+  const attributes = [{ id: "color", name: "Color", terms: [{ id: "red", name: "Red" }] }];
+  const readCatalogAttributeCounts = vi.fn(async () => [
+    { ...attributes[0], terms: [{ id: "red", name: "Red", count: 2 }] },
+  ]);
+  const api = {
+    catalogAttributeVersion: 1,
+    catalogAttributeCountVersion: 1,
+    readCatalogAttributes: async () => attributes,
+    readCatalogAttributeCounts,
+    readCatalog: async () => [mug],
+    browseCatalog: async () => ({ items: [mug], total: 1, page: 1, pageSize: 6, pageCount: 1 }),
+  };
+  const search = { q: "mug", category: "table", attributeTermIds: ["red"], rating: "4" } as const;
+  const view = await readCatalogView(api, search, 6, true);
+  expect(readCatalogAttributeCounts).toHaveBeenCalledWith({
+    search: "mug",
+    categoryId: "table",
+    attributeTermIds: ["red"],
+    filters: { minRating: 4 },
+  });
+  expect(view.attributes[0]?.terms[0]?.count).toBe(2);
+  const ordinary = await readCatalogView(api, search, 6);
+  expect(ordinary.attributes).toEqual(attributes);
+  expect(readCatalogAttributeCounts).toHaveBeenCalledTimes(1);
+  const older = await readCatalogView(
+    { ...api, catalogAttributeCountVersion: undefined },
+    search,
+    6,
+    true,
+  );
+  expect(older.attributes).toEqual(attributes);
+});
