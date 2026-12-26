@@ -1,3 +1,7 @@
+import {
+  recordAuthorizedOrderFulfillment,
+  recordOrderFulfillmentInput,
+} from "./order-fulfillment.ts";
 import { createHash } from "node:crypto";
 import { CmsError, defineEventHandler, defineOp } from "@tanstack/cms-core";
 import type { EventHandlerDefinition } from "@tanstack/cms-core";
@@ -3756,6 +3760,22 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
         return updateAuthorizedOrderReference({
           input,
           actorId: staff.session.user.id,
+          authorize: ({ transaction, orderId }) =>
+            config.authorize({ ...staff, transaction, orderId }),
+        });
+      },
+    }),
+    defineOp({
+      name: "tancommerceRecordAdminOrderFulfillment",
+      method: "POST",
+      access: "public",
+      description: "Record an authorized single-store order fulfillment.",
+      input: recordOrderFulfillmentInput,
+      async run(input, context) {
+        const staff = requireStaffOrderFulfillmentAccess(context);
+        return recordAuthorizedOrderFulfillment({
+          input,
+          actorId: staff.session.user!.id,
           authorize: ({ transaction, orderId }) =>
             config.authorize({ ...staff, transaction, orderId }),
         });
