@@ -87,6 +87,9 @@ export function StoreSetupContent() {
         <h2 id="store-setup-operations">Store operations</h2>
         <p>Set the store calendar, inventory display, and review policy.</p>
         <div className="cms-store-setup__actions">
+          <Button className="cms-store-setup__action" render={<Link to="/admin/store-profile" />}>
+            Configure store profile
+          </Button>
           <Button className="cms-store-setup__action" render={<Link to="/admin/store-calendar" />}>
             Configure store calendar
           </Button>
@@ -103,9 +106,9 @@ export function StoreSetupContent() {
         <h2 id="store-setup-host">Host configuration still required</h2>
         <ul className="cms-store-setup__limitations">
           <li>
-            Store name, storefront identity, default locale, and general currency presentation are
-            not configured by this starter. Product variants carry their own currency; no exchange
-            or global currency display preference is provided.
+            Default locale and general currency presentation are not configured by this starter.
+            Product variants carry their own currency; no exchange or global currency display
+            preference is provided.
           </li>
           <li>
             Shopper login, registration, account recovery, privacy retention, and address storage
@@ -122,8 +125,8 @@ export function StoreSetupContent() {
         <h2 id="store-setup-limitations">Not available in this starter</h2>
         <p>
           A resumable WooCommerce-style setup wizard, built-in customer registration and privacy
-          policy controls, and general store profile or currency display settings are not included.
-          Their absence does not prevent hosts from composing their own CMS routes and policies.
+          policy controls, and general currency display settings are not included. Their absence
+          does not prevent hosts from composing their own CMS routes and policies.
         </p>
       </section>
     </div>
