@@ -61,6 +61,7 @@ const loadCatalog = createServerFn({ method: "GET" })
     return {
       ...view,
       dateOrderingAvailable: api.catalogSortVersion === 1,
+      relevanceAvailable: api.catalogRelevanceVersion === 1,
       popularityOrderingAvailable: api.catalogPopularityVersion === 1,
       catalog: presentation.products,
       products: view.products.map((product) => presented.get(product.id) ?? product),
@@ -108,6 +109,7 @@ function Catalog() {
     multiSelectAvailable,
     pagination,
     dateOrderingAvailable,
+    relevanceAvailable,
     popularityOrderingAvailable,
     unavailable,
     priceDisplaySuffix,
@@ -204,6 +206,7 @@ function Catalog() {
             order={order}
             orderingAvailable={pagination !== null}
             dateOrderingAvailable={dateOrderingAvailable}
+            relevanceAvailable={relevanceAvailable}
             popularityOrderingAvailable={popularityOrderingAvailable}
             filters={filters}
             filtersAvailable={filtersAvailable}

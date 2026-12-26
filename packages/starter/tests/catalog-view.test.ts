@@ -545,3 +545,27 @@ it("preserves taxonomy IDs that resemble JSON values in URLs", () => {
     tagIds: ["null"],
   });
 });
+
+it("uses relevance for default searches only when the installed catalog supports it", async () => {
+  const browseCatalog = vi.fn(async () => ({
+    items: [],
+    total: 0,
+    page: 1,
+    pageSize: 12,
+    pageCount: 0,
+  }));
+  const readCatalog = vi.fn(async () => []);
+  const api = { readCatalog, browseCatalog, catalogRelevanceVersion: 1 };
+  await readCatalogView(api, { q: "blue mug", category: "" });
+  expect(browseCatalog).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      order: "relevance",
+      search: "blue mug",
+    }),
+  );
+  await readCatalogView(api, { q: "blue mug", category: "", order: "menu-order" });
+  expect(browseCatalog).toHaveBeenLastCalledWith(expect.objectContaining({ order: "menu-order" }));
+  await readCatalogView({ readCatalog, browseCatalog }, { q: "blue mug", category: "" });
+  expect(browseCatalog).toHaveBeenLastCalledWith(expect.objectContaining({ order: "menu-order" }));
+  expect(catalogSearchSchema.parse({ order: "" }).order).toBeUndefined();
+});
