@@ -20,6 +20,7 @@ import type { CheckoutQuote, ConfirmedCheckout } from "./types.ts";
 import { loadStoreStockHoldSettings } from "./stock-hold-settings.ts";
 import { canRepresentStockHoldExpiry } from "./stock-hold-schema.ts";
 import { checkoutDownloadSnapshotSchema } from "./download-settings.ts";
+import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 import { issueDownloadGrants } from "./download-grants.ts";
 import {
   attachOrderCostSnapshot,
@@ -89,7 +90,13 @@ const reservationSchema = z.object({
     version: z.hash("sha256"),
     currency: z.enum(catalogCurrencies),
     subtotal: z.int().nonnegative(),
-    items: z.array(z.object({ variantId: z.string(), quantity: z.int().positive() })),
+    items: z.array(
+      z.object({
+        variantId: z.string(),
+        quantity: z.int().positive(),
+        attributeTermIds: variationTermIdsSchema.optional(),
+      }),
+    ),
     adjustments: checkoutAdjustmentsSchema.optional(),
     payableAmount: z.int().nonnegative().optional(),
     coupon: z

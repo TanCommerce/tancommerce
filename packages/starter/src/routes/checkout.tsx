@@ -135,6 +135,7 @@ const quote = z.object({
     z.object({
       variantId: z.string(),
       productId: z.string().optional(),
+      attributeTermIds: z.array(z.string()).optional(),
       quantity: amount,
       unitAmount: amount,
       lineSubtotal: amount,
@@ -395,6 +396,14 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
     ...(result.adjustments.taxBreakdown ? { breakdown: result.adjustments.taxBreakdown } : null),
   });
   const api: CompatibleCatalogApi = await import("tancommerce/catalog");
+  const attributes = result.items.some((item) => item.attributeTermIds?.length)
+    ? ((await api.readCatalogAttributes?.().catch(() => [])) ?? [])
+    : [];
+  const attributeLabels = new Map(
+    attributes.flatMap((attribute) =>
+      attribute.terms.map((term) => [term.id, `${attribute.name}: ${term.name}`]),
+    ),
+  );
   let products;
   if (typeof api.readCatalogProduct === "function") {
     const lookup = api.readCatalogProduct;
@@ -457,6 +466,7 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
     unsupportedShippingMethodCount,
     items: result.items.map((item) => ({
       ...item,
+      attributeLabels: item.attributeTermIds?.map((id) => attributeLabels.get(id) ?? id) ?? [],
       displayAmount: taxPresentation.taxDisplayUnavailable
         ? null
         : (taxPresentation.displayOriginalLineAmounts[item.variantId] ?? null),
@@ -1205,6 +1215,11 @@ function Checkout() {
                             )}
                           </strong>
                         </div>
+                        {Boolean(item.attributeLabels?.length) && (
+                          <p className="text-sm text-muted-foreground">
+                            {item.attributeLabels.join(" · ")}
+                          </p>
+                        )}
                         {item.lineSubtotal !== item.unitAmount * item.quantity &&
                           afterCouponDisplayAmount !== null && (
                             <p className="text-sm text-muted-foreground">
