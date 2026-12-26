@@ -2065,6 +2065,11 @@ it("releases an unpaid hold after definitive failure and keeps pending payments 
     checkoutEvent("evt_pending", session, "checkout.session.completed", false),
   );
   expect(pending.status).toBe(204);
+  expect((await listAs(context, { collection: "cart" })).items.map(({ doc }) => doc.items)).toEqual(
+    expect.arrayContaining([
+      expect.arrayContaining([expect.objectContaining({ variantId: "sand", quantity: 1 })]),
+    ]),
+  );
   expect((await confirm(otherShopper, version, randomUUID())).status).toBe(409);
   session.status = "complete";
   const failure = checkoutEvent(
@@ -2077,6 +2082,11 @@ it("releases an unpaid hold after definitive failure and keeps pending payments 
   expect(await (await checkoutStatus(owner, checkout.id)).json()).toMatchObject({
     result: { paymentStatus: "failed", orderId: null, fulfillmentStatus: null },
   });
+  expect((await listAs(context, { collection: "cart" })).items.map(({ doc }) => doc.items)).toEqual(
+    expect.arrayContaining([
+      expect.arrayContaining([expect.objectContaining({ variantId: "sand", quantity: 1 })]),
+    ]),
+  );
   expect((await listAs(context, { collection: "order" })).items).toHaveLength(0);
   expect(
     (await getAs(context, { collection: "checkout_attempt", id: checkout.id }))?.doc,
