@@ -15,7 +15,7 @@ import {
 } from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
-import { browseCatalog, readCatalog } from "../src/catalog.ts";
+import { browseCatalog, readCatalog, readCatalogProduct } from "../src/catalog.ts";
 import {
   productCategoryCollection,
   productCollection,
@@ -562,3 +562,58 @@ it("does not project a draft external product or its destination", async () => {
     await getAs(publicContext(), { collection: "product", id: "private-external" }),
   ).toBeNull();
 }, 30_000);
+
+it("publishes external sale prices only within the store-local window", async () => {
+  const staff = await setupStaff();
+  const doc = {
+    title: "Sale mug",
+    productType: "external",
+    externalUrl: "https://seller.example/mug",
+    externalPriceEnabled: true,
+    externalPriceCents: 1250,
+    externalCurrency: "USD",
+    externalSalePriceEnabled: true,
+    externalSalePriceCents: "900",
+    externalSaleStartsOn: "2000-01-01",
+    externalSaleEndsOn: "2099-12-31",
+    published: true,
+  };
+  await saveAs(staff, { collection: "product", id: "sale", doc, publish: true });
+  expect((await readCatalogProduct("sale"))?.external).toMatchObject({
+    price: { currency: "USD", amount: 900 },
+    regularPrice: { currency: "USD", amount: 1250 },
+    onSale: true,
+    saleDates: { start: "2000-01-01T00:00:00+00:00", end: "2099-12-31T23:59:59+00:00" },
+  });
+  await saveAs(staff, {
+    collection: "product",
+    id: "expired",
+    doc: { ...doc, externalSaleEndsOn: "2001-01-01" },
+    publish: true,
+  });
+  const expired = (await readCatalogProduct("expired"))?.external;
+  expect(expired?.price).toEqual({ currency: "USD", amount: 1250 });
+  expect(expired?.onSale).toBeUndefined();
+  for (const invalid of [
+    { externalSalePriceCents: "1250" },
+    { externalSalePriceCents: "-1" },
+    { externalSaleStartsOn: "2099-12-31", externalSaleEndsOn: "2000-01-01" },
+  ]) {
+    await expect(
+      saveAs(staff, {
+        collection: "product",
+        id: "invalid",
+        doc: { ...doc, ...invalid },
+        publish: true,
+      }),
+    ).rejects.toThrow();
+  }
+  await expect(
+    saveAs(staff, {
+      collection: "product",
+      id: "sale",
+      doc: { externalPriceCents: 800 },
+      publish: true,
+    }),
+  ).rejects.toThrow();
+}, 45_000);
