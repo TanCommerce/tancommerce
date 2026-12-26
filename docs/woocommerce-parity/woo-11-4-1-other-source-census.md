@@ -32,3 +32,15 @@ Git tree arrays and `--summary` for counts. The PHP census's GitHub helper rejec
 truncated trees. Both inventories cover changed files only. Unchanged callers,
 external dependencies, generated distribution behavior and extension artifacts
 still require independent review.
+
+The [checkout client diff review](./woo-11-4-1-checkout-client-diff-review.csv)
+records first-pass reviews of 23 hash-verified tagged files. Form validation,
+payment selection, shipping holds, coupon errors, accessible controls and
+templates need caller and host acceptance review. WordPress block and template
+architecture is not a proposed TanCommerce dependency.
+
+The [runtime client diff review](./woo-11-4-1-runtime-client-diff-review.csv)
+adds first-pass mappings for cart mutation reconciliation, product filters,
+administration, account and notification presentation. These mappings record
+candidate ownership and caller checks still needed. They do not establish
+host behavior. Remaining runtime entries retain their semantic-review status.

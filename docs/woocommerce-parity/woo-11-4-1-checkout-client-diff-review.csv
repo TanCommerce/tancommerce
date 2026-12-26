@@ -1,0 +1,24 @@
+path,candidate,rationale
+client/blocks/assets/js/base/components/cart-checkout/form/compile-schema.ts,CAT-024,Isolates browser schema compilation errors. Verify unsupported patterns still reach server validation.
+client/blocks/assets/js/base/components/cart-checkout/form/use-form-fields.ts,CAT-024,Handles conditional field validation failures individually. Verify dependent fields remain usable.
+client/blocks/assets/js/base/components/cart-checkout/form/use-form-validation.ts,CAT-024,Omits uncompilable browser patterns without disabling other validation. Verify server rejects invalid input.
+client/blocks/assets/js/base/components/cart-checkout/order-summary/order-summary-item.tsx,CAT-024,Strips HTML and decodes item names for accessibility. Verify escaped names match visible text.
+client/blocks/assets/js/base/components/cart-checkout/place-order-button/index.tsx,PAY-020,Passes button style properties into the place-order control. Verify host styling and disabled states.
+client/blocks/assets/js/base/components/cart-checkout/totals/coupon/index.tsx,CPN,Handles asynchronous coupon submission and displays errors. Verify rejected coupons remain editable.
+client/blocks/assets/js/base/context/providers/cart-checkout/shipping/index.tsx,SHIP / CAT-024,Balances calculation holds while shipping rates load. Verify overlapping requests and cleanup.
+client/blocks/assets/js/blocks/cart-checkout-shared/block-settings/index.tsx,INT-13,Limits checkout-only step numbering controls to checkout. Verify block settings ownership.
+client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/express-payment-methods.tsx,PAY-020,Isolates errors in each express payment method. Verify other methods remain usable.
+client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/payment-method-error-boundary.tsx,PAY-020,Accepts a custom fallback for failed payment UI. Verify failure does not expose provider details.
+client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/payment-method-required-error.tsx,PAY-020,Shows a required-payment error when no method is selected. Verify no-payment orders separately.
+client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/payment-methods.tsx,PAY-020,Wraps payment options with required-selection feedback. Verify eligibility and selection policy.
+client/blocks/assets/js/blocks/cart-checkout-shared/types.ts,INT-13,Defines shared button style attributes for cart and checkout blocks. Verify host presentation boundaries.
+client/legacy/js/frontend/add-to-cart-variation.js,CAT-004 / CAT-029,Avoids replacing an unchanged variation gallery. Verify changing and resetting variations.
+client/legacy/js/frontend/checkout.js,PAY-020,Preserves the server decision to leave payment unselected. Verify refresh does not select an ineligible method.
+client/legacy/js/frontend/order-attribution.js,PRIV / ORD,Limits stored attribution fields and preserves setter behavior. Verify consent and field allowlists.
+client/legacy/js/frontend/order-review.js,CAT-024,Adds accessible status and submit hints to order review. Verify dynamic updates and keyboard use.
+client/legacy/js/frontend/woocommerce.js,CAT-027,Avoids rewriting live result counts managed by interactive blocks. Verify navigation announcements.
+templates/cart/cart.php,CAT-022,Updates accessible cart removal labels. Verify item-specific removal and keyboard access.
+templates/cart/mini-cart.php,CAT-022,Updates accessible mini-cart removal labels. Verify item identity and action.
+templates/checkout/form-pay.php,PAY-020,Signals server payment selection to the pay form. Verify intentionally unselected methods remain unselected.
+templates/checkout/payment.php,PAY-020,Signals server payment selection to checkout. Verify fallback for older template callers.
+templates/checkout/review-order.php,CAT-024 / INT-13,Adds a cart-item rendering hook in the checkout review. Verify host extension points and safe output.
