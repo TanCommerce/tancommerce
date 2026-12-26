@@ -60,6 +60,14 @@ export function productSocialPreview(
       }
     }
   }
+  const brand = product.brand
+    ?.replaceAll(/<[^>]*>/g, " ")
+    .replaceAll(/\s+/g, " ")
+    .trim()
+    .slice(0, 200);
+  if (brand) {
+    tags.push(property("product:brand", brand), property("og:brand", brand));
+  }
   if (priceMetadataAvailable && product.productType === "simple" && product.variants.length === 1) {
     const variant = product.variants[0];
     if (variant) {

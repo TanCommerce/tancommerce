@@ -182,3 +182,13 @@ it("renders repeated gallery properties into the server-rendered head", () => {
   expect(html).toContain('property="og:image" content="https://shop.example/second.jpg"');
   expect(html.match(/property="og:image"/g)).toHaveLength(2);
 });
+
+it("emits a sanitized single published brand when supplied by the catalog", () => {
+  const tags = properties(
+    productSocialPreview({ ...product, brand: "<b>Acme</b> Studio" }, "https://shop.example"),
+  );
+  expect(tags).toMatchObject({ "product:brand": "Acme Studio", "og:brand": "Acme Studio" });
+  expect(
+    properties(productSocialPreview({ ...product, brand: " " }, "https://shop.example")),
+  ).not.toHaveProperty("og:brand");
+});
