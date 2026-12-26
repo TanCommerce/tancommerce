@@ -6,4 +6,8 @@ The run bound two active US/USD test recipients through TanCommerce onboarding, 
 
 The default automatic dispatch configuration failed in a separate run with overlapping nested CMS transactions during onboarding. The host can pass `events: { dispatch: "manual" }` to `createStorefrontCms` and must schedule `runEventDispatch()` in a trusted worker or cron. The runner drains it explicitly. This workaround does not verify automatic dispatch or a deployed host. The CMS transaction issue remains an upstream integration concern.
 
-No payout, automatic seller recovery, live payment or released-consumer behavior was verified. The earlier [sandbox record](./stripe-two-seller-refund-sandbox-2026-12-24.md) used a locally modified CMS artifact and remains historical evidence.
+## Payout observations
+
+On 2026-12-26, read-only Stripe test-mode balance and payout-list requests succeeded for both recipient accounts. Each list contained one older failed USD payout, with failure codes `debit_not_authorized` and `insufficient_funds`. Both payouts predated the checkout transfers. They establish account-level observations only. No payout was created or linked to the checkout.
+
+No successful payout, automatic seller recovery, live payment or released-consumer behavior was verified. The earlier [sandbox record](./stripe-two-seller-refund-sandbox-2026-12-24.md) used a locally modified CMS artifact and remains historical evidence.
