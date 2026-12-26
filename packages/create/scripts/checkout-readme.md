@@ -33,6 +33,15 @@ Pass a server-only `stripeBilling` option to `createStorefrontCms` to enable `/a
 
 Send Stripe subscription lifecycle events, `invoice.payment_failed`, and `invoice.paid` to `/api/stripe/billing` for the same account and mode. Signup and billing state are stored in private CMS records, and dunning links to the hosted Stripe invoice. Stripe controls payment retry scheduling. Set `portalConfigurationId` to a Stripe Customer Portal configuration in the same account and mode with payment method updates, invoice history, and subscription cancellation enabled. Signed-in shoppers mapped to a Stripe Customer then see **Manage billing on Stripe**. Stripe applies the cancellation timing configured in the portal and sends the resulting subscription update to the billing webhook.
 
+### Paystack and Flutterwave subscriptions
+
+A checkout storefront can display and manage an existing provider subscription from `/account/subscription`. Pass `providerSubscriptions` to `createStorefrontCms` and configure an HTTPS site origin and authenticated shopper identities. Each enabled provider takes a `client` and a `resolveBinding(owner)` function that returns the shopper's verified billing record. Use the optional `signInUrl(returnTo)` callback to link the host sign-in flow.
+
+- **Paystack** uses `createPaystackSubscriptionClient` from `@tancommerce/paystack`. Resolve the existing subscription, customer and plan codes. The storefront redirects the shopper to Paystack's hosted management page for payment method updates or cancellation.
+- **Flutterwave** uses `createFlutterwaveV3PlanSubscriptionClient` from `@tancommerce/flutterwave`. Resolve the existing subscription ID, customer ID, plan ID and verified billing email. The storefront displays provider status and asks for confirmation before cancelling. Configure a separate v3 secret for Payment Plans.
+
+The host retains ownership of provider enrollment and the bindings for existing subscriptions.
+
 ### Carrier shipping
 
 With a core version that exports `tancommerce/shipping-providers`, pass the composed carrier resolver to `createStorefrontCms` as `resolveCheckoutAdjustments`, and configure `orderShipping` for authorized staff to book and refresh tracking from the paid order. Configure private shipping zones and method IDs in the CMS. The host must supply validated addresses, recipient contact details, package rules and provider credentials. Verify both providers with sandbox accounts before enabling the services on a hosted storefront.
