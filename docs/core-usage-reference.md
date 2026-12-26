@@ -522,3 +522,7 @@ to recheck store-wide staff access. The starter accepts the same option in
 `/withdraw-order` from the storefront when enabled. Staff can review requests
 at `/admin/order-withdrawals`. Marketplace checkout is unsupported for this
 flow. See [the scope and acceptance evidence](./woocommerce-parity/m06-order-withdrawal.md).
+
+### Catalog attribute counts
+
+Import `readCatalogAttributeCounts` from `tancommerce/catalog` to obtain published attribute values with distinct public product counts. Pass the same search, category, tag, attribute and browse filters used for the catalog. Each attribute's counts omit its own selection and retain the other selections. Unknown or unpublished selected values return no facets. Zero-count values are included. See [the reference and limitations](./woocommerce-parity/m02-catalog-attribute-counts.md).
