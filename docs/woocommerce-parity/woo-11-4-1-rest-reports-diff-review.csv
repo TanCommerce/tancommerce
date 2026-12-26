@@ -1,0 +1,58 @@
+path,candidate,disposition,rationale
+includes/rest-api/Controllers/Version1/class-wc-rest-coupons-v1-controller.php,CPN,map-candidate,Sanitizes coupon descriptions on write. Verify allowed markup.
+includes/rest-api/Controllers/Version1/class-wc-rest-orders-v1-controller.php,ORD / REF,map-candidate,Validates new line products before writes. Verify foreign line IDs and tax location ordering.
+includes/rest-api/Controllers/Version1/class-wc-rest-product-attributes-v1-controller.php,CAT,map-candidate,Filters global attributes by requested slugs. Verify unknown slugs and pagination.
+includes/rest-api/Controllers/Version1/class-wc-rest-product-categories-v1-controller.php,CAT,map-candidate,Tracks newly uploaded category images for cleanup. Verify failed writes remove new uploads only.
+includes/rest-api/Controllers/Version1/class-wc-rest-product-reviews-v1-controller.php,REV,map-candidate,Validates ratings or updates review aggregates. Verify invalid ratings and moderation changes.
+includes/rest-api/Controllers/Version1/class-wc-rest-products-v1-controller.php,CAT,map-candidate,Validates and sanitizes product fields and cleans up new image uploads on failure. Verify partial writes and media ownership.
+includes/rest-api/Controllers/Version1/class-wc-rest-report-sales-v1-controller.php,REP,map-candidate,Includes registrations on the final report day. Verify end-of-day boundaries.
+includes/rest-api/Controllers/Version2/class-wc-rest-coupons-v2-controller.php,CPN,map-candidate,Sanitizes coupon descriptions on write. Verify allowed markup.
+includes/rest-api/Controllers/Version2/class-wc-rest-order-notes-v2-controller.php,ORD / REF,map-candidate,Paginates notes when page parameters are supplied. Verify total headers and legacy unpaginated calls.
+includes/rest-api/Controllers/Version2/class-wc-rest-orders-v2-controller.php,ORD / REF,map-candidate,Validates new line products before writes. Verify foreign line IDs and tax location ordering.
+includes/rest-api/Controllers/Version2/class-wc-rest-product-variations-v2-controller.php,CAT,map-candidate,Checks variation identity and exposes MPN. Verify foreign IDs and published fields.
+includes/rest-api/Controllers/Version2/class-wc-rest-products-v2-controller.php,CAT,map-candidate,Validates and sanitizes product fields and cleans up new image uploads on failure. Verify partial writes and media ownership.
+includes/rest-api/Controllers/Version2/class-wc-rest-setting-options-v2-controller.php,INT-13,map-candidate,Omits values from settings lists. Verify secrets cannot be read through collection responses.
+includes/rest-api/Controllers/Version2/class-wc-rest-system-status-tools-v2-controller.php,INT-13,map-candidate,Invalidates report caches after maintenance. Verify authorized tool execution.
+includes/rest-api/Controllers/Version2/class-wc-rest-system-status-v2-controller.php,INT-13,map-candidate,Reports scheduler diagnostics. Verify host diagnostics disclosure.
+includes/rest-api/Controllers/Version3/class-wc-rest-crud-controller.php,INT-13,map-candidate,Normalizes offset dates for GMT query columns. Verify offset and local date boundaries.
+includes/rest-api/Controllers/Version3/class-wc-rest-order-refunds-controller.php,ORD / REF,map-candidate,Shares refund calculation and preview schema. Verify tax and quantity bounds.
+includes/rest-api/Controllers/Version3/class-wc-rest-orders-controller.php,ORD / REF,map-candidate,Validates new line products before writes. Verify foreign line IDs and tax location ordering.
+includes/rest-api/Controllers/Version3/class-wc-rest-product-attributes-controller.php,CAT,map-candidate,Filters global attributes by requested slugs. Verify unknown slugs and pagination.
+includes/rest-api/Controllers/Version3/class-wc-rest-product-categories-controller.php,CAT,map-candidate,Tracks newly uploaded category images for cleanup. Verify failed writes remove new uploads only.
+includes/rest-api/Controllers/Version3/class-wc-rest-product-reviews-controller.php,REV,map-candidate,Validates ratings or updates review aggregates. Verify invalid ratings and moderation changes.
+includes/rest-api/Controllers/Version3/class-wc-rest-product-variations-controller.php,CAT,map-candidate,Checks variation identity and exposes MPN. Verify foreign IDs and published fields.
+includes/rest-api/Controllers/Version3/class-wc-rest-products-controller.php,CAT,map-candidate,Validates and sanitizes product fields and cleans up new image uploads on failure. Verify partial writes and media ownership.
+includes/rest-api/Controllers/Version3/class-wc-rest-setting-options-controller.php,INT-13,map-candidate,Omits values from settings lists. Verify secrets cannot be read through collection responses.
+src/Admin/API/Init.php,INT-13,map-candidate,Registers stock notification reports only when enabled. Verify disabled routes.
+src/Admin/API/Notice.php,INT-13,map-candidate,Returns unauthorized for invalid admin nonces. Verify rejection.
+src/Admin/API/OnboardingPlugins.php,ORD-017 / INT-13,map-candidate,Allows explicit connection retries. Host connection ownership remains open.
+src/Admin/API/OnboardingProfile.php,ORD-017,map-candidate,Handles failed remote profile lookups. Verify missing optional email.
+src/Admin/API/ProductAttributeTerms.php,CAT-015,map-candidate,Returns permission errors for unauthorized term access. Verify denied requests.
+src/Admin/API/ProductAttributes.php,CAT-015,map-candidate,Filters global attributes by search and requested taxonomies. Verify visibility and pagination.
+src/Admin/API/Reports/Categories/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
+src/Admin/API/Reports/Controller.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
+src/Admin/API/Reports/Coupons/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
+src/Admin/API/Reports/Coupons/Stats/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
+src/Admin/API/Reports/Customers/Controller.php,REP-03 / PRIV,map-candidate,Adds username to customer report fields. Verify staff-only disclosure.
+src/Admin/API/Reports/Customers/DataStore.php,REP-03 / PRIV,map-candidate,Includes username in report data. Verify authorized output.
+src/Admin/API/Reports/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
+src/Admin/API/Reports/Downloads/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
+src/Admin/API/Reports/Downloads/Stats/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
+src/Admin/API/Reports/Export/Controller.php,REP,map-candidate,Narrows report export route type matching. Verify invalid route types.
+src/Admin/API/Reports/GenericQuery.php,REP,map-candidate,Initializes the parent query constructor. Verify query defaults.
+src/Admin/API/Reports/Orders/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
+src/Admin/API/Reports/Orders/Stats/DataStore.php,REP-01 / ORD,map-candidate,Rechecks excluded orders before import. Verify skipped and failed imports.
+src/Admin/API/Reports/Products/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
+src/Admin/API/Reports/Products/Stats/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
+src/Admin/API/Reports/Segmenter.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
+src/Admin/API/Reports/StatsDataStoreTrait.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
+src/Admin/API/Reports/StockNotifications/Controller.php,MAIL-04 / REP,map-candidate,Exposes stock notification report routes. Verify feature and staff access.
+src/Admin/API/Reports/StockNotifications/DataStore.php,MAIL-04 / REP,map-candidate,Aggregates notification report records. Verify filters and private data boundaries.
+src/Admin/API/Reports/StockNotifications/Stats/Controller.php,MAIL-04 / REP,map-candidate,Exposes notification report intervals. Verify authorization.
+src/Admin/API/Reports/StockNotifications/Stats/DataStore.php,MAIL-04 / REP,map-candidate,Aggregates notification statistics by interval. Verify empty periods.
+src/Admin/API/Reports/Taxes/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
+src/Admin/API/Reports/Taxes/Stats/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
+src/Admin/API/Reports/TimeInterval.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
+src/Admin/API/Reports/Variations/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
+src/Admin/API/Reports/Variations/Stats/Controller.php,REP-02 / CAT,map-candidate,Adds a product filter to variation statistics. Verify parent scope.
+src/Admin/API/Reports/Variations/Stats/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.

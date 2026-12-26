@@ -46,3 +46,66 @@ python3 scripts/reference/woocommerce-11-4-1-source-census.py
 
 The script also accepts `--base-tree` and `--target-tree` paths to locally
 saved recursive Git tree arrays. The script rejects truncated API responses.
+
+The [catalog and order diff review](./woo-11-4-1-catalog-diff-review.csv)
+records 20 first-pass reviews of hash-verified tagged files covering variation
+matching, session writes, order sales, refund previews, social metadata and
+currency formatting. Candidate mappings require caller and acceptance review.
+
+The [UCP diff review](./woo-11-4-1-ucp-diff-review.csv) records 23 first-pass
+reviews of hash-verified tagged files covering catalog, cart, checkout,
+response schemas and request claims. Protocol ownership remains unresolved.
+The review does not establish a supported UCP integration.
+
+The [agent readiness diff review](./woo-11-4-1-agent-readiness-diff-review.csv)
+records 36 first-pass reviews of hash-verified tagged files. Product checks,
+public output, scheduled scans, permissions, telemetry and UCP settings need
+separate ownership and acceptance decisions. These candidates do not establish
+a supported AI shopping integration.
+
+The [abilities diff review](./woo-11-4-1-abilities-diff-review.csv) records
+first-pass reviews of 64 hash-verified tagged files. Domain operations,
+authorization, private fields and destructive actions require separate
+acceptance and integration ownership decisions. These reviews do not
+establish a supported agent interface.
+
+The [notifications diff review](./woo-11-4-1-notifications-diff-review.csv)
+records 25 first-pass reviews of hash-verified tagged files covering email
+editing, order reviews, push maintenance and stock notifications. Host delivery,
+privacy and consent boundaries need separate acceptance.
+
+The [REST and reports diff review](./woo-11-4-1-rest-reports-diff-review.csv)
+records 57 first-pass reviews of hash-verified tagged files. It separates
+report type annotations from changes to data, access, filters and imports.
+Caller and host acceptance remain open.
+
+The [block diff review](./woo-11-4-1-blocks-diff-review.csv) records first-pass
+reviews of 69 hash-verified tagged files. The mappings identify underlying
+commerce outcomes. WordPress block registration and styling remain host
+integration concerns. Caller and visual acceptance remain open.
+
+The [admin settings and editor diff review](./woo-11-4-1-admin-settings-diff-review.csv)
+records first-pass reviews of 52 additional hash-verified tagged files. It
+separates WordPress and vendor integration details from candidate commerce
+behavior. Settings permissions, import cleanup, editor state and tax notices
+still require caller and host verification.
+
+The [commerce includes diff review](./woo-11-4-1-commerce-includes-diff-review.csv)
+records 53 additional first-pass reviews covering cart, order, product,
+privacy, import and email behavior. Candidate mappings require caller review,
+including refund limits, variation selection and deferred downloads.
+
+The [include utilities diff review](./woo-11-4-1-includes-utilities-diff-review.csv)
+records 26 additional first-pass reviews of catalog, order, import, scheduling
+and webhook utilities. Host-specific lifecycle and authorization remain open.
+
+The [remaining source diff review](./woo-11-4-1-src-remaining-diff-review.csv)
+records 111 first-pass reviews of the remaining PHP paths. All 614 changed PHP
+paths now have a candidate mapping or stated exclusion. This completes first-pass
+path classification only. Caller review, capability reconciliation, independent
+acceptance, and host verification remain open.
+
+To require first-pass mappings for all changed PHP paths, run
+`python3 scripts/reference/woocommerce-11-4-1-source-census.py --require-review`.
+The gate checks mapping coverage and uniqueness. Caller behavior, host tests
+and parity evidence remain separate.
