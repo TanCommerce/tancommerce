@@ -116,3 +116,7 @@ extension parity.
 - [WooCommerce MCP and Abilities](https://developer.woocommerce.com/docs/features/mcp/), [Abilities catalog](https://developer.woocommerce.com/docs/features/mcp/abilities)
 - [TanCommerce M02 product MPN evidence](./m02-product-mpn.md)
 - TanStack CMS public [collections and fields](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/schema/collections-and-fields.md), [operations registry](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/mcp/operations-registry.md), [actors](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/actors.md), and [routes in a package](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/routes-in-a-package.md)
+
+The [PHP source change census](./woo-11-4-1-source-census.md) records the
+11.3.2 to 11.4.1 tree comparison and provisional row hints. Semantic review
+and non-PHP coverage remain open.
