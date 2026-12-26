@@ -8,6 +8,7 @@ import type {
 /** The targeted lookup is optional in previously released catalog packages. */
 export type CompatibleCatalogApi = {
   readCatalog: () => Promise<Array<CatalogProduct>>;
+  readCatalogAttributes?: () => Promise<Array<CatalogAttribute>>;
   readCatalogVariationOptions?: (id: string) => Promise<Array<CatalogAttribute>>;
   resolveCatalogVariation?: (
     id: string,

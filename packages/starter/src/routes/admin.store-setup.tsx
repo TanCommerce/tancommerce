@@ -87,6 +87,12 @@ export function StoreSetupContent() {
         <h2 id="store-setup-operations">Store operations</h2>
         <p>Set the store calendar, inventory display, and review policy.</p>
         <div className="cms-store-setup__actions">
+          <Button
+            className="cms-store-setup__action"
+            render={<Link to="/admin/selling-countries" />}
+          >
+            Configure selling countries
+          </Button>
           <Button className="cms-store-setup__action" render={<Link to="/admin/store-profile" />}>
             Configure store profile
           </Button>

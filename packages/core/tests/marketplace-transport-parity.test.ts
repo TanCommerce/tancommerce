@@ -140,6 +140,7 @@ const inputByName = {
   tancommerceGetStockHoldSettings: {},
   tancommerceGetStockReport: { filter: "all" },
   tancommerceGetStoreCalendarSettings: {},
+  tancommerceGetSellingCountriesSettings: {},
   tancommerceGetStoreProfile: {},
   tancommerceGetStoreProfileSettings: {},
   tancommerceGetStoreCatalogSettings: {},
@@ -151,6 +152,10 @@ const inputByName = {
   },
   tancommerceSaveStockHoldSettings: { holdStockMinutes: 60, expectedRevision: 0 },
   tancommerceSaveStoreCalendarSettings: { weekStartsOn: 1, expectedVersion: "0" },
+  tancommerceSaveSellingCountriesSettings: {
+    policy: { mode: "include", countries: ["US"] },
+    expectedVersion: "0",
+  },
   tancommerceSaveStoreProfileSettings: { name: "Test store", expectedVersion: "0" },
   tancommerceSaveStoreCatalogSettings: { pageSize: 12, expectedVersion: "0" },
   tancommerceRestockMarketplaceRefund: { orderId: "order-missing", requestId },

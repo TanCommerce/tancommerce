@@ -38,6 +38,8 @@ export type SubscriptionStatus =
 export type CartItem = {
   variantId: string;
   productId: string;
+  /** Published attribute term IDs selected for a wildcard variation. */
+  attributeTermIds?: Array<string>;
   quantity: number;
   /** Snapshot unit price in minor units at add-to-cart; re-priced at checkout. */
   unitAmount: number;
@@ -181,7 +183,8 @@ export type OfflinePaymentStaffAction =
   | "read_order"
   | "record_receipt"
   | "record_collection"
-  | "request_refund";
+  | "request_refund"
+  | "cancel_order";
 
 export type OfflinePaymentStaffAuthorizationInput = {
   action: OfflinePaymentStaffAction;
