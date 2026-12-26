@@ -7,8 +7,7 @@ import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { parseCatalogVariant } from "./catalog-variant.ts";
 import { checkoutDestinationSchema } from "./checkout-destination.ts";
-import { loadShippingMethodsForZone } from "./shipping-methods.ts";
-import { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
+import { loadShippingMethodsForDestination } from "./shipping-methods.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
 import {
@@ -676,9 +675,7 @@ export async function updateCheckoutShippingMethod(
           reason: "SHIPPING_DESTINATION_REQUIRED",
         });
       }
-      const zones = await loadShippingZones();
-      const zone = resolveShippingZone({ zones, destination: current.checkoutDestination });
-      const methods = zone ? await loadShippingMethodsForZone(zone.id) : [];
+      const methods = await loadShippingMethodsForDestination(current.checkoutDestination);
       if (!methods.some((method) => method.id === shippingMethodId)) {
         throw new CmsError("The selected shipping method is unavailable.", "CONFLICT", {
           reason: "SHIPPING_METHOD_UNAVAILABLE",

@@ -1,3 +1,5 @@
+import type { PickupDetails } from "./shipping-pickup.ts";
+import type { OrderShippingConfig } from "./order-shipping.ts";
 /** Shared commerce entity types (scaffold surface; expand per phase). */
 
 import type { TaxPriceBasis } from "./tax.ts";
@@ -289,10 +291,23 @@ export type CheckoutAdjustments = {
   /** Trusted host-resolved fees. Client input is never used to determine these values. */
   fees?: Array<CheckoutFee>;
   shippingMethodId?: string;
+  shippingPackages?: Array<{
+    id: string;
+    amount: number;
+    carrier?: "chowdeck-relay" | "fez-delivery";
+  }>;
+  pickup?: PickupDetails;
 };
 
 /** Additional trusted inputs used to evaluate free-shipping thresholds. */
 export type CheckoutAdjustmentResolution = CheckoutAdjustments & {
+  /** Fresh server offers for configured host-resolved shipping methods. */
+  shippingOffers?: ReadonlyArray<{
+    methodId: string;
+    amount: number;
+    revision: string;
+    packages?: Array<{ id: string; amount: number; carrier?: "chowdeck-relay" | "fez-delivery" }>;
+  }>;
   /** Opaque server policy revision included in the quote version, never returned to shoppers. */
   adjustmentVersion?: string;
   /** Required when a selected free-shipping method has a minimum amount rule. */
@@ -586,6 +601,10 @@ export type StripeCheckoutOptions = {
     shippingMethodId?: string;
     /** Tax status from the private selected method record. Older methods default to taxable. */
     shippingMethodTaxStatus?: "taxable" | "none";
+    /** Enabled host-resolved methods in the shopper destination zone. */
+    availableHostShippingMethodIds?: ReadonlyArray<string>;
+    /** Core-computed amount for a selected built-in weight or pickup method. */
+    configuredShippingAmount?: number;
     /** Server-loaded store policy for shipping tax. Method-level `none` still takes precedence. */
     shippingTaxClass: CheckoutShippingTaxClass;
     /** Present only after core has validated the coupon against current server rules. */
@@ -663,7 +682,13 @@ export type CheckoutQuote = {
   /** True until the shopper chooses an enabled method in the matched zone. */
   shippingMethodRequired?: boolean;
   /** Eligible flat-rate and free-shipping choices for this cart and matched destination. */
-  shippingMethods?: Array<{ id: string; name: string; amount: number; currency: string }>;
+  shippingMethods?: Array<{
+    id: string;
+    name: string;
+    amount: number;
+    currency: string;
+    pickup?: PickupDetails;
+  }>;
   /** Enabled methods that need host-specific selection or pricing behavior. */
   unsupportedShippingMethodCount?: number;
   /** Validated coupons in cart application order. */
@@ -797,6 +822,7 @@ export type OrderRefundConfig = {
 };
 
 export type TanCommerceOptions = {
+  orderShipping?: OrderShippingConfig;
   validationExtensions?: Array<CommerceValidationExtension>;
   marketplace?: MarketplaceCheckoutConfig;
   marketplaceAudit?: MarketplaceAuditConfig;

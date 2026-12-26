@@ -103,6 +103,11 @@ const checkoutDestination = z
     ...(postcode ? { postcode } : null),
     ...(city ? { city } : null),
   }));
+const pickupDetails = z.object({
+  location: z.string().optional(),
+  instructions: z.string().optional(),
+  hours: z.string().optional(),
+});
 const quote = z.object({
   version: z.string(),
   currency: z.string(),
@@ -111,7 +116,15 @@ const quote = z.object({
   shippingRequired: z.boolean(),
   shippingMethodRequired: z.boolean().optional(),
   shippingMethods: z
-    .array(z.object({ id: z.string(), name: z.string(), amount, currency: z.string() }))
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        amount,
+        currency: z.string(),
+        pickup: pickupDetails.optional(),
+      }),
+    )
     .optional(),
   unsupportedShippingMethodCount: amount.optional(),
   items: z.array(
@@ -131,6 +144,7 @@ const quote = z.object({
     fees: z.array(checkoutFee).optional(),
     taxBreakdown: taxBreakdownForDisplay.optional(),
     shippingMethodId: z.string().optional(),
+    shippingPackages: z.array(z.object({ id: z.string(), amount })).optional(),
   }),
   coupon: z
     .object({
@@ -167,6 +181,7 @@ const availableShippingMethod = z.object({
   name: z.string(),
   amount,
   currency: z.string(),
+  pickup: pickupDetails.optional(),
 });
 const saveCheckoutDestination = createServerFn({ method: "POST" })
   .validator(z.strictObject({ destination: checkoutDestination.nullable() }))
@@ -1239,8 +1254,8 @@ function Checkout() {
                   Shipping method
                 </h2>
                 <p className="m-0 text-sm text-muted-foreground">
-                  Choose a configured flat-rate or eligible free-shipping method for this
-                  destination. The store rechecks its availability and price before payment.
+                  Choose a delivery or pickup method for this destination. The store rechecks its
+                  availability and price before payment.
                 </p>
                 {review.shippingMethods.length > 0 ? (
                   <fieldset className="flex flex-col gap-3 border-0 p-0">
@@ -1261,7 +1276,18 @@ function Checkout() {
                             disabled={shippingMethodBusy || destinationBusy || busy}
                             onChange={() => void updateShippingMethod(method.id)}
                           />
-                          <span>{method.name}</span>
+                          <span>
+                            {method.name}
+                            {method.pickup?.location && (
+                              <span className="block">{method.pickup.location}</span>
+                            )}
+                            {method.pickup?.hours && (
+                              <span className="block">{method.pickup.hours}</span>
+                            )}
+                            {method.pickup?.instructions && (
+                              <span className="block">{method.pickup.instructions}</span>
+                            )}
+                          </span>
                         </span>
                         <span>{money(method.amount, method.currency)}</span>
                       </label>
@@ -1298,6 +1324,17 @@ function Checkout() {
                       : review.taxDisplayUnavailable
                         ? "Unavailable"
                         : money(review.displayShippingAmount ?? review.adjustments.shipping)}
+                    {review.adjustments.shippingPackages && (
+                      <ul aria-label="Shipping packages">
+                        {review.adjustments.shippingPackages.map(
+                          ({ id, amount: packageAmount }) => (
+                            <li key={id}>
+                              {id} · {money(packageAmount, review.currency)}
+                            </li>
+                          ),
+                        )}
+                      </ul>
+                    )}
                   </dd>
                 </>
               )}

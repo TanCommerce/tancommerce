@@ -1,3 +1,4 @@
+import { configureShipmentWebhooks } from "./shipment-webhooks.server.ts";
 import { defineCms, definePlugin, hasPermission } from "@tanstack/cms-core";
 import type { CmsAuthConfig, CmsConfig } from "@tanstack/cms-core";
 import { createPostgresStorage } from "@tanstack/cms-store-postgres";
@@ -79,6 +80,8 @@ export function createStorefrontCms(options: {
   marketplaceSellerView?: TanCommerceOptions["marketplaceSellerView"];
   /** Optional host tenant filter and order-level staff grant for staff order operations. */
   orderAdministration?: TanCommerceOptions["orderAdministration"];
+  orderShipping?: TanCommerceOptions["orderShipping"];
+  shipmentWebhookSecrets?: Partial<Record<"chowdeck-relay" | "fez-delivery", string>>;
   /** Optional host admission and staff grants for single-store withdrawal intake. */
   orderWithdrawal?: TanCommerceOptions["orderWithdrawal"];
   /** Host grant for single-store manual and Stripe refunds, rechecked in storage transactions. */
@@ -89,6 +92,7 @@ export function createStorefrontCms(options: {
 }) {
   configureShopperIdentity(options.resolveShopperOwner);
   configureProviderWebhooks(options.providerWebhooks);
+  configureShipmentWebhooks(options.orderShipping, options.shipmentWebhookSecrets);
   if (options.mailAdapter) {
     setMailAdapter(options.mailAdapter);
   }
@@ -122,6 +126,7 @@ export function createStorefrontCms(options: {
         marketplaceRecovery: options.marketplaceRecovery,
         marketplaceSellerView: options.marketplaceSellerView,
         orderAdministration: options.orderAdministration,
+        orderShipping: options.orderShipping,
         orderWithdrawal: options.orderWithdrawal,
         orderRefunds: options.orderRefunds,
         stripeMarketplace: options.stripeMarketplace,

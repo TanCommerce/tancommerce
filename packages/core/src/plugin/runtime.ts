@@ -1,3 +1,4 @@
+import { orderShippingOps } from "../order-shipping.ts";
 import { withdrawalEventHandler } from "../order-withdrawal.ts";
 import { defineEventHandler } from "@tanstack/cms-core";
 import type { CmsPluginRuntime } from "@tanstack/cms-core";
@@ -48,6 +49,7 @@ export function createTancommerceRuntime(
     marketplaceRecovery?: TanCommerceOptions["marketplaceRecovery"];
     marketplaceSellerView?: TanCommerceOptions["marketplaceSellerView"];
     orderAdministration?: TanCommerceOptions["orderAdministration"];
+    orderShipping?: TanCommerceOptions["orderShipping"];
     orderRefunds?: TanCommerceOptions["orderRefunds"];
     marketplaceOnboarding?: TanCommerceOptions["marketplaceOnboarding"];
     stripeMarketplace?: TanCommerceOptions["stripeMarketplace"];
@@ -79,6 +81,9 @@ export function createTancommerceRuntime(
             }),
             ...stockDisplaySettingsOps(),
           ]
+        : []),
+      ...(cart?.checkout && cart.orderShipping
+        ? orderShippingOps(cart.name, cart.orderShipping)
         : []),
       ...(cart || reviewSettings ? storeCatalogPageSizeOps() : []),
       ...(cart

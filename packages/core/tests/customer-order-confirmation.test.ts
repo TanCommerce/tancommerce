@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+import { handleShipmentWebhook } from "../src/order-shipping.ts";
 import { randomUUID } from "node:crypto";
 import { commitDocument, getAs, getStorage, runEventDispatch } from "@tanstack/cms-core/server";
 import { afterEach, expect, it } from "vite-plus/test";
@@ -15,6 +17,9 @@ import {
   staff,
   setAdjustments,
   setItem,
+  shippingBook,
+  marketplaceShippingGrant,
+  shippingLookup,
 } from "./checkout-fixture.ts";
 
 afterEach(() => {
@@ -505,3 +510,147 @@ it("does not deliver without a saved email or matching payment evidence", async 
     (await storage.getDocument(orderCollection.name, mismatchedOrderId))?.doc.paymentStatus,
   ).toBe("paid");
 });
+
+it("claims a paid package once and reconciles an ambiguous booking without resending", async () => {
+  const orderId = await createOrder({ paymentStatus: "paid" });
+  const storage = await getStorage();
+  const order = await storage.getDocument(orderCollection.name, orderId);
+  if (!order) {
+    throw new Error("The order is missing.");
+  }
+  await commitDocument(
+    orderCollection.name,
+    orderId,
+    {
+      ...order.doc,
+      pricingSnapshot: {
+        currency: "USD",
+        adjustments: {
+          shippingPackages: [
+            { id: "relay", amount: 800, carrier: "chowdeck-relay" },
+            { id: "fez", amount: 200, carrier: "fez-delivery" },
+          ],
+        },
+      },
+    },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(order.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  shippingBook.mockResolvedValue(null);
+  shippingLookup.mockResolvedValue({ reference: "carrier-123", status: "in_transit" });
+  const book = (token: string, packageId: string) =>
+    op("tancommerceBookOrderShipment", {
+      token,
+      method: "POST",
+      input: { orderId, packageId },
+    });
+  expect((await book(owner, "relay")).status).toBe(403);
+  expect((await book(staff, "outside-order")).status).toBe(409);
+  const responses = await Promise.all([book(staff, "relay"), book(staff, "relay")]);
+  expect(
+    responses.some(({ status }) => status === 200),
+    (await Promise.all(responses.map((response) => response.clone().text()))).join("\n"),
+  ).toBe(true);
+  expect(shippingBook).toHaveBeenCalledTimes(1);
+  expect((await book(staff, "relay")).status).toBe(200);
+  expect(shippingBook).toHaveBeenCalledTimes(1);
+  const refreshed = await op("tancommerceRefreshOrderShipment", {
+    token: staff,
+    method: "POST",
+    input: { orderId, packageId: "relay" },
+  });
+  expect(refreshed.status).toBe(200);
+  expect(shippingLookup.mock.calls[0]?.[0]).toBe(shippingBook.mock.calls[0]?.[0]);
+  expect(await refreshed.json()).toMatchObject({
+    result: {
+      carrier: "chowdeck-relay",
+      shipment: { reference: "carrier-123", status: "in_transit" },
+    },
+  });
+  const attempt = await storage.getDocument(checkoutAttemptCollection.name, orderId);
+  if (!attempt) {
+    throw new Error("Missing checkout.");
+  }
+  await commitDocument(
+    checkoutAttemptCollection.name,
+    orderId,
+    { ...attempt.doc, marketplaceEnabled: true },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(attempt.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  expect((await book(staff, "fez")).status).toBe(403);
+  expect(shippingBook).toHaveBeenCalledTimes(1);
+  marketplaceShippingGrant.mockReturnValue(true);
+  shippingBook.mockResolvedValueOnce({ reference: "FEZ1", status: "booked" });
+  expect((await book(staff, "fez")).status).toBe(200);
+  expect(shippingBook).toHaveBeenCalledTimes(2);
+  const secret = "fixture-webhook-secret";
+  const shipping = {
+    authorize: () => false,
+    resolvePackage: ({ carrier }: { carrier: "chowdeck-relay" | "fez-delivery" }) => ({
+      carrier,
+      book: shippingBook,
+      reconcile: shippingLookup,
+      track: shippingLookup,
+    }),
+  };
+  const relayBody = JSON.stringify({ payload: { reference: "carrier-123", status: "rejected" } });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const fezBody = JSON.stringify({ orderNumber: "FEZ1", status: "Pending" });
+  const hmac = (value: string) => createHmac("sha256", secret).update(value).digest("hex");
+  for (const [carrier, body, headers, reference] of [
+    ["chowdeck-relay", relayBody, { "x-chowdeck-signature": hmac(relayBody) }, "carrier-123"],
+    [
+      "fez-delivery",
+      fezBody,
+      { "x-timestamp": timestamp, "x-signature": hmac("FEZ1Pending" + timestamp) },
+      "FEZ1",
+    ],
+  ] as const) {
+    shippingLookup.mockResolvedValue({ reference, status: "delivered" });
+    const notify = () =>
+      handleShipmentWebhook(
+        new Request("https://shop.example/webhook", {
+          method: "POST",
+          body,
+          headers,
+        }),
+        { carrier, secret, shipping },
+      );
+    expect((await notify()).status).toBe(200);
+    expect((await notify()).status).toBe(200);
+    expect(shippingLookup).toHaveBeenLastCalledWith(reference);
+  }
+  const priorLookupCount = shippingLookup.mock.calls.length;
+  const altered = await handleShipmentWebhook(
+    new Request("https://shop.example/webhook", {
+      method: "POST",
+      body: relayBody + " ",
+      headers: { "x-chowdeck-signature": hmac(relayBody) },
+    }),
+    { carrier: "chowdeck-relay", secret, shipping },
+  );
+  expect(altered.status).toBe(401);
+  const expired = String(Number(timestamp) - 301);
+  const replay = await handleShipmentWebhook(
+    new Request("https://shop.example/webhook", {
+      method: "POST",
+      body: fezBody,
+      headers: { "x-timestamp": expired, "x-signature": hmac("FEZ1Pending" + expired) },
+    }),
+    { carrier: "fez-delivery", secret, shipping },
+  );
+  expect(replay.status).toBe(401);
+  expect(shippingLookup).toHaveBeenCalledTimes(priorLookupCount);
+  const tracked = await storage.getDocument(orderCollection.name, orderId);
+  expect(tracked?.doc.carrierShipments).toMatchObject([
+    { carrier: "chowdeck-relay", shipment: { status: "delivered" } },
+    { carrier: "fez-delivery", shipment: { status: "delivered" } },
+  ]);
+}, 20_000);

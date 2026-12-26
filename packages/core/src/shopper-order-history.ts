@@ -1,3 +1,4 @@
+import { readShopperDelivery } from "./order-shipping.ts";
 import { CmsError } from "@tanstack/cms-core";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
@@ -49,6 +50,8 @@ const orderFieldsSchema = z.object({
   amount: z.int().nonnegative().safe(),
   currency: z.string().regex(/^[A-Z]{3}$/),
   items: z.array(orderLineSchema).max(500),
+  pricingSnapshot: z.unknown().optional(),
+  carrierShipments: z.unknown().optional(),
 });
 
 export type ShopperOrderSummary = {
@@ -62,9 +65,10 @@ export type ShopperOrderSummary = {
   itemCount: number;
 };
 
-export type ShopperOrderDetail = ShopperOrderSummary & {
-  items: Array<z.infer<typeof orderLineSchema>>;
-};
+export type ShopperOrderDetail = ShopperOrderSummary &
+  ReturnType<typeof readShopperDelivery> & {
+    items: Array<z.infer<typeof orderLineSchema>>;
+  };
 
 function parseOrder(orderId: string, value: unknown): ShopperOrderDetail {
   const parsed = orderFieldsSchema.safeParse(value);
@@ -82,6 +86,7 @@ function parseOrder(orderId: string, value: unknown): ShopperOrderDetail {
     currency: data.currency,
     itemCount: data.items.length,
     items: data.items.map((item) => ({ ...item })),
+    ...readShopperDelivery(data),
   };
 }
 

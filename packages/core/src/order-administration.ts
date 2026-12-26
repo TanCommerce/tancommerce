@@ -1,3 +1,5 @@
+import { readOrderShipmentPackages } from "./order-shipping.ts";
+import type { OrderShipmentPackageView } from "./order-shipping.ts";
 import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
@@ -80,6 +82,7 @@ export type StoreOrderSummary = {
 };
 
 export type StoreOrderDetail = StoreOrderSummary & {
+  shipmentPackages?: Array<OrderShipmentPackageView>;
   refundMethod: z.infer<typeof refundMethodSchema>;
   customerEmail?: string;
   costTotal: number | null;
@@ -176,6 +179,8 @@ function readOrderFields(
       currency: z.string().regex(/^[A-Z]{3}$/),
       items: z.array(orderLineSchema).max(500),
       refundLedger: z.unknown().optional(),
+      pricingSnapshot: z.unknown().optional(),
+      carrierShipments: z.unknown().optional(),
     })
     .safeParse(value);
   if (!parsed.success) {
@@ -192,6 +197,7 @@ function readOrderFields(
     // Cost reporting is optional for legacy and corrupted historical records.
     costSummary = undefined;
   }
+  const shipmentPackages = readOrderShipmentPackages(parsed.data);
   const costsByVariant = new Map(costSummary?.items.map((item) => [item.variantId, item]));
   return {
     orderId,
@@ -204,6 +210,7 @@ function readOrderFields(
     currency: parsed.data.currency,
     itemCount: parsed.data.items.length,
     refundMethod,
+    ...(shipmentPackages.length ? { shipmentPackages } : null),
     costTotal: costSummary?.costTotal ?? null,
     refundedCostTotal: costSummary?.refundedCostTotal ?? null,
     ...(parsed.data.customerEmail ? { customerEmail: parsed.data.customerEmail } : null),

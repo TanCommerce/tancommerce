@@ -1,3 +1,4 @@
+import { DeliveryStatus, shopperDeliverySchema } from "../shopper-delivery.tsx";
 import { StoreShell } from "../store-shell.tsx";
 import { Card, CardContent } from "../components/ui/card.tsx";
 import "./storefront.css";
@@ -20,6 +21,7 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
   return z
     .object({
       orderReference: z.string(),
+      ...shopperDeliverySchema.shape,
       currency: z.string(),
       amount: z.int(),
       fulfillmentStatus: z.string(),
@@ -69,6 +71,7 @@ function RecoveredOrder() {
                   </li>
                 ))}
               </ul>
+              <DeliveryStatus delivery={order} />
               <p>Total paid {formatMoney({ amount: order.amount, currency: order.currency })}</p>
               <p>
                 {order.fulfillmentStatus === "ready"
