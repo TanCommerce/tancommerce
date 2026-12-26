@@ -1607,3 +1607,103 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
 }
 
 export { loadStoreCatalogPageSize };
+
+/**
+ * Read the published attribute choices assigned to a variable product.
+ * Invalid or private assignments are not exposed as selectable values.
+ */
+export async function readCatalogVariationOptions(
+  productId: string,
+): Promise<Array<CatalogAttribute>> {
+  if (typeof productId !== "string" || productId.length === 0) {
+    return [];
+  }
+  const product = await getAs(publicContext(), {
+    collection: productCollection.name,
+    id: productId,
+    populate: false,
+  });
+  if (!product || product.doc.published !== true || product.doc.productType !== "variable") {
+    return [];
+  }
+  const fields = (await readProtectedCatalogFields(productCollection.name, [product])).get(
+    productId,
+  );
+  const assigned = fields?.attributeTerms;
+  if (!Array.isArray(assigned) || !assigned.every((id) => typeof id === "string")) {
+    return [];
+  }
+  const ids = new Set<string>(assigned);
+  const attributes = await readCatalogAttributes();
+  const options = attributes
+    .map((attribute) => ({ ...attribute, terms: attribute.terms.filter(({ id }) => ids.has(id)) }))
+    .filter(({ terms }) => terms.length > 0);
+  // A missing or unpublished term makes the product configuration incomplete.
+  if (
+    options.reduce((count, { terms }) => count + terms.length, 0) !== ids.size ||
+    !options.length
+  ) {
+    return [];
+  }
+  const variants = await listPublished(productVariantCollection.name, true, [productId]);
+  return variants.some(({ doc, ...row }) => {
+    const terms = doc.variationAttributeTerms;
+    return (
+      doc.published === true &&
+      doc.product === productId &&
+      Array.isArray(terms) &&
+      terms.length === options.length &&
+      new Set(terms).size === terms.length &&
+      options.every((option) => option.terms.filter(({ id }) => terms.includes(id)).length === 1) &&
+      parseCatalogVariant({ doc, ...row }) !== null
+    );
+  })
+    ? options
+    : [];
+}
+
+/**
+ * Resolve an exact, published variation from one term per assigned attribute.
+ * Ambiguous, incomplete and foreign selections fail closed. Cart writes still
+ * resolve price and stock independently from the returned variant ID.
+ */
+export async function resolveCatalogVariation(
+  productId: string,
+  selectedTermIds: ReadonlyArray<string>,
+): Promise<{ id: string; sku: string } | null> {
+  if (
+    !Array.isArray(selectedTermIds) ||
+    selectedTermIds.length === 0 ||
+    selectedTermIds.length > 100 ||
+    !selectedTermIds.every((id) => typeof id === "string" && id.length > 0) ||
+    new Set(selectedTermIds).size !== selectedTermIds.length
+  ) {
+    return null;
+  }
+  const options = await readCatalogVariationOptions(productId);
+  const selected = new Set(selectedTermIds);
+  if (
+    options.length !== selected.size ||
+    !options.every(({ terms }) => terms.filter(({ id }) => selected.has(id)).length === 1)
+  ) {
+    return null;
+  }
+  const variants = await listPublished(productVariantCollection.name, true, [productId]);
+  const matches = variants
+    .filter(({ doc }) => {
+      const terms = doc.variationAttributeTerms;
+      return (
+        doc.published === true &&
+        doc.product === productId &&
+        Array.isArray(terms) &&
+        terms.length === selected.size &&
+        new Set(terms).size === selected.size &&
+        terms.every((id) => typeof id === "string" && selected.has(id))
+      );
+    })
+    .flatMap((row) => {
+      const variant = parseCatalogVariant(row);
+      return variant ? [{ id: variant.id, sku: variant.sku }] : [];
+    });
+  return matches.length === 1 ? matches[0] : null;
+}
