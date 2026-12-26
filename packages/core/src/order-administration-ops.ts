@@ -7,6 +7,7 @@ import type { CmsOpContext, CmsSession } from "@tanstack/cms-core";
 import { z } from "zod";
 import type { OrderAdministrationConfig, OrderStatus } from "./types.ts";
 import { STAFF_ROLES } from "./access.ts";
+import { serializeOrderSummariesCsv } from "./order-summary-csv.ts";
 import {
   markAuthorizedStoreOrderFulfilled,
   orderReferenceInput,
@@ -3759,6 +3760,32 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           authorize: ({ transaction, orderId }) =>
             config.authorize({ ...staff, transaction, orderId }),
         });
+      },
+    }),
+    defineOp({
+      name: "tancommerceExportAdminOrderSummaries",
+      method: "POST",
+      access: "public",
+      description: "Export up to 50 individually authorized order summaries as CSV.",
+      input: z.strictObject({
+        orderIds: z
+          .array(idSchema)
+          .min(1)
+          .max(50)
+          .refine((ids) => new Set(ids).size === ids.length),
+      }),
+      async run(input, context) {
+        const staff = requireStaffOrderAccess(context);
+        const summaries = [];
+        for (const orderId of input.orderIds) {
+          const detail = await readAuthorizedStoreOrder({
+            orderId,
+            authorize: ({ transaction, orderId: authorizedOrderId }) =>
+              config.authorize({ ...staff, transaction, orderId: authorizedOrderId }),
+          });
+          summaries.push(storeOrderSummary(detail));
+        }
+        return { csv: serializeOrderSummariesCsv(summaries), count: summaries.length };
       },
     }),
   ] as const;

@@ -9,6 +9,7 @@ import { z } from "zod";
 import { formatMoney } from "tancommerce/money";
 import { AdminDataTable } from "../admin-data-table.tsx";
 import { AdminOrderReference } from "../admin-order-reference.tsx";
+import { AdminOrderSummaryExport } from "../admin-order-summary-export.tsx";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
 import "../admin-commerce.css";
@@ -1155,6 +1156,9 @@ function AdminOrders() {
               </div>
             ) : null}
           </section>
+          {canRead && result.page.items.length > 0 && (
+            <AdminOrderSummaryExport orderIds={result.page.items.map(({ orderId }) => orderId)} />
+          )}
           {result.page.items.length ? (
             <AdminDataTable
               caption="Authorized store orders"
