@@ -20,7 +20,10 @@ change independently of those tagged sources.
 - `boundary` describes proposed ownership. Unresolved integration ownership
   requires a decision before implementation.
 
-The 163 rows are a reconciliation working set, not an approved denominator.
+The 163 source rows include 14 overview rows and 149 candidate capabilities.
+Overview rows retain their source links and point to detailed rows through
+`coveredBy`. They are excluded from the candidate count following the
+historical pricing inventory reconciliation. The counts are a reconciliation working set, not an approved denominator.
 Review overlapping source capabilities, the tagged release delta and each
 row's acceptance criteria before freezing the 11.4.1 inventory. A core parity
 claim requires every required row to satisfy the claim gates in the delta.

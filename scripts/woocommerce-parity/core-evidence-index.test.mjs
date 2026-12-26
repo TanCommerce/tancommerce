@@ -15,6 +15,7 @@ void test("records the versioned candidate inventory without claiming parity", (
   assert.match(index.targetRevision, /^[a-f0-9]{40}$/);
   assert.equal(index.claim, "blocked");
   assert.equal(index.rows.length, 163);
+  assert.equal(index.rows.filter((row) => row.countingRole === "overview").length, 14);
   assert.equal(new Set(index.rows.map((row) => row.id)).size, 163);
   assert.equal(index.rows.filter((row) => row.sourceVersion === "11.3.2").length, 155);
   assert.deepEqual(
@@ -33,7 +34,17 @@ void test("every row has traceable sources, acceptance and bounded evidence", ()
       /^(CAT|PRICE|CPN|TAX|SHIP|PAY|REF|ORD|DIG|REV|MAIL|REP|PRIV|INT|POS)-\d+$/,
     );
     assert.ok(row.reference && row.boundary && row.acceptance && row.remainingGaps, row.id);
-    assert.equal(row.requiredForCoreClaim, true, row.id);
+    assert.equal(row.requiredForCoreClaim, row.countingRole === "capability", row.id);
+    assert.ok(["overview", "capability"].includes(row.countingRole), row.id);
+    assert.equal(row.coveredBy.length > 0, row.countingRole === "overview", row.id);
+    for (const child of row.coveredBy) {
+      assert.ok(
+        index.rows.some(
+          (candidate) => candidate.id === child && candidate.countingRole === "capability",
+        ),
+        row.id + ": " + child,
+      );
+    }
     assert.ok(
       row.milestones.length && row.milestones.every((value) => /^M\d{2}$/.test(value)),
       row.id,

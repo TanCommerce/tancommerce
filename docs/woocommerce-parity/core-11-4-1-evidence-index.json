@@ -10,7 +10,7 @@
   "observedAt": "2026-12-26",
   "targetRevision": "9f5e5186add1554e43d43242064c56ad4a59a115",
   "claim": "blocked",
-  "denominator": "163 candidates; source reconciliation and independent review required",
+  "denominator": "163 source rows, including 14 overview rows and 149 candidate capabilities; source reconciliation and independent review required",
   "rows": [
     {
       "id": "CAT-001",
@@ -26,7 +26,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-002",
@@ -42,7 +44,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m02-grouped-cart.md"],
-      "remainingGaps": "Grouped cart selection is bounded to supported published child products. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Grouped cart selection is bounded to supported published child products. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-003",
@@ -58,7 +62,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m02-external-price-preview.md", "m02-external-sale-pricing.md"],
-      "remainingGaps": "External destination and complete product workflow need further acceptance. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "External destination and complete product workflow need further acceptance. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-004",
@@ -74,7 +80,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m02-wildcard-variation-selection.md"],
-      "remainingGaps": "Complete variation media, conflicts and host configurations remain to be verified. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Complete variation media, conflicts and host configurations remain to be verified. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-005",
@@ -88,7 +96,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m02-exact-variation-selection.md", "m02-wildcard-variation-selection.md"],
-      "remainingGaps": "Verify variation-specific media and all supported attribute configurations. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Verify variation-specific media and all supported attribute configurations. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-006",
@@ -102,7 +112,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-007",
@@ -119,7 +131,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-008",
@@ -135,7 +149,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-009",
@@ -151,7 +167,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-010",
@@ -167,7 +185,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-011",
@@ -183,7 +203,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-012",
@@ -199,7 +221,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-013",
@@ -215,7 +239,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-014",
@@ -229,7 +255,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-015",
@@ -245,7 +273,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m02-catalog-attribute-collections.md"],
-      "remainingGaps": "Attribute create/rename and same-request semantics remain open. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Attribute create/rename and same-request semantics remain open. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-016",
@@ -265,7 +295,9 @@
         "m02-search-relevance.md",
         "m02-catalog-multiselect.md"
       ],
-      "remainingGaps": "Only the documented catalog query and filter paths are covered. Verify remaining storefront and localization cases. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only the documented catalog query and filter paths are covered. Verify remaining storefront and localization cases. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-017",
@@ -281,7 +313,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-018",
@@ -297,7 +331,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m02-wildcard-variation-selection.md"],
-      "remainingGaps": "Verify all storefront and API selection paths and released consumers. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Verify all storefront and API selection paths and released consumers. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-019",
@@ -311,7 +347,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-020",
@@ -330,7 +368,9 @@
         "m02-product-csv-links-import.md",
         "m02-product-csv-links-export.md"
       ],
-      "remainingGaps": "Simple-product CSV paths are bounded; verify unsupported types, fields and migration mappings. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Simple-product CSV paths are bounded; verify unsupported types, fields and migration mappings. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-021",
@@ -346,7 +386,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-022",
@@ -362,7 +404,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m02-grouped-cart.md", "m02-wildcard-variation-selection.md"],
-      "remainingGaps": "Only the documented grouped and wildcard cart paths are covered. Verify other mutations. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only the documented grouped and wildcard cart paths are covered. Verify other mutations. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-023",
@@ -378,7 +422,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-024",
@@ -394,7 +440,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m03-paid-cart-completion.md"],
-      "remainingGaps": "Only successful and unresolved paid cart completion is covered. Verify zero-total checkout separately. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only successful and unresolved paid cart completion is covered. Verify zero-total checkout separately. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-025",
@@ -410,7 +458,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-026",
@@ -427,7 +477,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m02-product-mpn.md"],
-      "remainingGaps": "Verify variation CSV mapping and released consumer. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Verify variation CSV mapping and released consumer. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-027",
@@ -447,7 +499,9 @@
         "m02-stock-filter-multiselect.md",
         "m02-catalog-attribute-collections.md"
       ],
-      "remainingGaps": "Independent collection controls and facet behavior remain open. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Independent collection controls and facet behavior remain open. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-028",
@@ -463,7 +517,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m02-catalog-page-size.md"],
-      "remainingGaps": "Verify independent host and released consumer. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Verify independent host and released consumer. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CAT-029",
@@ -485,7 +541,9 @@
         "m02-sale-date-preview.md",
         "m02-gallery-preview.md"
       ],
-      "remainingGaps": "Verify host metadata integration and released consumer. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Verify host metadata integration and released consumer. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CPN-01",
@@ -501,7 +559,9 @@
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/109"],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CPN-02",
@@ -517,7 +577,9 @@
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/115"],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CPN-03",
@@ -533,7 +595,9 @@
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/109"],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CPN-04",
@@ -553,7 +617,9 @@
       ],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CPN-05",
@@ -570,7 +636,9 @@
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/45"],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CPN-06",
@@ -588,7 +656,9 @@
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/44"],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CPN-07",
@@ -610,7 +680,9 @@
       ],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CPN-08",
@@ -632,7 +704,9 @@
       ],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CPN-09",
@@ -649,7 +723,9 @@
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/114"],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CPN-10",
@@ -666,7 +742,9 @@
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/107"],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CPN-11",
@@ -680,7 +758,7 @@
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M04"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
       "boundary": "tancommerce coupon and pricing contracts; CMS settings",
       "acceptance": "A coupon configured for individual use cannot be combined with another; an item limit caps eligible quantities and rejects or excludes excess according to the frozen reference. PRs #105, #106, #107 and #109 implement bounded item-limit, conflict, ordering and rounding cases. Exact CMS-ID tie behavior, extension hooks, host/provider and release evidence remain open.",
       "historicalEvidenceLinks": [
@@ -691,7 +769,9 @@
       ],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Trace the detailed child rows and shared checkout prerequisites; this overview is not counted separately.",
+      "countingRole": "overview",
+      "coveredBy": ["CPN-13", "CPN-14"]
     },
     {
       "id": "CPN-12",
@@ -707,7 +787,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CPN-13",
@@ -723,7 +805,9 @@
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/106"],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CPN-14",
@@ -746,7 +830,9 @@
       ],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CPN-15",
@@ -762,7 +848,9 @@
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/129"],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "CPN-16",
@@ -779,7 +867,9 @@
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/108"],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "DIG-01",
@@ -795,7 +885,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "DIG-02",
@@ -812,7 +904,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-01",
@@ -830,7 +924,9 @@
         "m02-product-csv-export.md",
         "m02-product-csv-links-import.md"
       ],
-      "remainingGaps": "Product types and full import/export mapping remain incomplete. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Product types and full import/export mapping remain incomplete. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-02",
@@ -844,7 +940,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-021",
@@ -858,7 +956,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-022",
@@ -875,7 +975,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-03",
@@ -891,7 +993,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-04",
@@ -907,7 +1011,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-05",
@@ -925,7 +1031,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-06",
@@ -941,7 +1049,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-07",
@@ -958,7 +1068,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-08",
@@ -975,7 +1087,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-09",
@@ -992,7 +1106,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m02-product-csv-import.md", "m02-product-csv-export.md"],
-      "remainingGaps": "Verify all required import/export fields and extensions. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Verify all required import/export fields and extensions. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-10",
@@ -1009,7 +1125,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-11",
@@ -1023,7 +1141,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-12",
@@ -1039,7 +1159,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-13",
@@ -1055,7 +1177,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-14",
@@ -1072,7 +1196,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-15",
@@ -1089,7 +1215,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-16",
@@ -1105,7 +1233,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-17",
@@ -1123,7 +1253,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-18",
@@ -1139,7 +1271,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-19",
@@ -1155,7 +1289,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "INT-20",
@@ -1172,7 +1308,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "MAIL-01",
@@ -1188,7 +1326,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "MAIL-02",
@@ -1202,7 +1342,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "MAIL-03",
@@ -1218,7 +1360,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "MAIL-04",
@@ -1234,7 +1378,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-001",
@@ -1248,7 +1394,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-002",
@@ -1262,7 +1410,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-003",
@@ -1276,7 +1426,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-004",
@@ -1292,7 +1444,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-005",
@@ -1308,7 +1462,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-006",
@@ -1324,7 +1480,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-007",
@@ -1338,7 +1496,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-008",
@@ -1354,7 +1514,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-009",
@@ -1368,7 +1530,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-010",
@@ -1382,7 +1546,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-011",
@@ -1396,7 +1562,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-012",
@@ -1412,7 +1580,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-013",
@@ -1428,7 +1598,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m06-order-reference-edit.md", "m05-refund-admin.md"],
-      "remainingGaps": "Only individual order actions are covered in these files. Bulk workflows require separate evidence. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only individual order actions are covered in these files. Bulk workflows require separate evidence. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-014",
@@ -1446,7 +1618,9 @@
         "m05-single-store-stripe-refunds.md",
         "m05-partial-line-quantity-refunds.md"
       ],
-      "remainingGaps": "Only documented single-store refund paths are covered. Verify marketplace and other providers. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only documented single-store refund paths are covered. Verify marketplace and other providers. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-015",
@@ -1460,7 +1634,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-016",
@@ -1474,7 +1650,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-017",
@@ -1488,7 +1666,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m07-store-setup-index.md", "m07-store-profile.md"],
-      "remainingGaps": "Only documented setup navigation and store profile are covered. Verify full onboarding. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only documented setup navigation and store profile are covered. Verify full onboarding. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-018",
@@ -1504,7 +1684,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-019",
@@ -1520,7 +1702,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m06-order-withdrawal.md"],
-      "remainingGaps": "Only the documented withdrawal workflow is covered. Verify host identity and release behavior. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only the documented withdrawal workflow is covered. Verify host identity and release behavior. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-020",
@@ -1536,7 +1720,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "ORD-021",
@@ -1550,7 +1736,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m06-order-reference-edit.md"],
-      "remainingGaps": "Only supported reference edits are covered. Verify extension-owned structured line details. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only supported reference edits are covered. Verify extension-owned structured line details. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "PAY-020",
@@ -1566,7 +1754,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m05-checkout-payment-selection.md"],
-      "remainingGaps": "Verify all supported provider and host selection configurations. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Verify all supported provider and host selection configurations. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "PAY-11",
@@ -1582,7 +1772,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m05-offline-payment-methods.md"],
-      "remainingGaps": "Offline gateway validation is bounded. Verify all configured providers and host settings. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Offline gateway validation is bounded. Verify all configured providers and host settings. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "PAY-12",
@@ -1598,7 +1790,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m05-offline-payment-methods.md", "m05-checkout-payment-selection.md"],
-      "remainingGaps": "Only documented gateway settings and selection are covered. Verify other gateway administration. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only documented gateway settings and selection are covered. Verify other gateway administration. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "PAY-13",
@@ -1614,7 +1808,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m05-offline-payment-methods.md"],
-      "remainingGaps": "Bank transfer records a manual payment workflow. Verify host configuration and reconciliation. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Bank transfer records a manual payment workflow. Verify host configuration and reconciliation. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "PAY-14",
@@ -1630,7 +1826,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m05-offline-payment-methods.md"],
-      "remainingGaps": "Cheque records a manual payment workflow. Verify host configuration and reconciliation. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Cheque records a manual payment workflow. Verify host configuration and reconciliation. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "PAY-15",
@@ -1646,7 +1844,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m05-offline-payment-methods.md"],
-      "remainingGaps": "Cash on delivery is bounded to the documented offline workflow. Verify host configuration. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Cash on delivery is bounded to the documented offline workflow. Verify host configuration. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "PAY-16",
@@ -1662,7 +1862,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "PAY-17",
@@ -1678,7 +1880,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "PAY-18",
@@ -1694,7 +1898,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "PAY-19",
@@ -1710,7 +1916,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m05-saved-payment-methods.md"],
-      "remainingGaps": "Only the documented single-store Stripe customer binding is covered. Verify other providers and host identity. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only the documented single-store Stripe customer binding is covered. Verify other providers and host identity. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "POS-01",
@@ -1726,7 +1934,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "POS-02",
@@ -1742,7 +1952,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "POS-03",
@@ -1759,7 +1971,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "POS-04",
@@ -1776,7 +1990,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "POS-05",
@@ -1792,7 +2008,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "POS-06",
@@ -1809,7 +2027,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "POS-07",
@@ -1826,7 +2046,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "PRICE-001",
@@ -1836,13 +2058,15 @@
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M04"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
       "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
       "acceptance": "Configure supported currency and presentation; authoritative amount and charged amount match without implicit FX.",
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Trace the detailed child rows and shared checkout prerequisites; this overview is not counted separately.",
+      "countingRole": "overview",
+      "coveredBy": ["PRICE-012"]
     },
     {
       "id": "PRICE-002",
@@ -1852,13 +2076,15 @@
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M04"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
       "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
       "acceptance": "Merchant controls coupon enablement and calculation order; eligible same-priority coupons follow documented policy. TanCommerce has private enabled/disabled and independent/sequential settings. There is no starter merchant-facing settings control. See [coupon enablement evidence](../evidence/coupon-enable-2026-12-17.md) and [coupon-order evidence](../evidence/coupon-order-policy-2026-12-17.md).",
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/108"],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Trace the detailed child rows and shared checkout prerequisites; this overview is not counted separately.",
+      "countingRole": "overview",
+      "coveredBy": ["CPN-10", "CPN-16"]
     },
     {
       "id": "PRICE-003",
@@ -1866,13 +2092,29 @@
       "sourceUrls": ["https://woocommerce.com/document/coupon-management/"],
       "sourceVersion": "11.3.2",
       "milestones": ["M04"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
       "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
       "acceptance": "Fixed-cart, fixed-product and percentage coupons yield independently calculated totals; expiry and usage constraints reject invalid use. Reconcile each documented restriction to tag.",
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Trace the detailed child rows and shared checkout prerequisites; this overview is not counted separately.",
+      "countingRole": "overview",
+      "coveredBy": [
+        "CPN-01",
+        "CPN-02",
+        "CPN-03",
+        "CPN-04",
+        "CPN-05",
+        "CPN-06",
+        "CPN-07",
+        "CPN-08",
+        "CPN-09",
+        "CPN-12",
+        "CPN-13",
+        "CPN-14",
+        "CPN-15"
+      ]
     },
     {
       "id": "PRICE-004",
@@ -1880,7 +2122,7 @@
       "sourceUrls": ["https://woocommerce.com/document/setting-up-taxes-in-woocommerce/"],
       "sourceVersion": "11.3.2",
       "milestones": ["M04"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
       "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
       "acceptance": "Calculate configured rate by location/class with inclusive or exclusive prices and shipping taxation; verify rounding against worked examples.",
       "historicalEvidenceLinks": [
@@ -1889,7 +2131,22 @@
       ],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m07-tax-settings-admin.md"],
-      "remainingGaps": "Only documented tax policy settings are covered. Verify all checkout tax calculations. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Trace the detailed child rows and shared checkout prerequisites; this overview is not counted separately.",
+      "countingRole": "overview",
+      "coveredBy": [
+        "TAX-01",
+        "TAX-02",
+        "TAX-03",
+        "TAX-05",
+        "TAX-10",
+        "TAX-11",
+        "TAX-12",
+        "TAX-13",
+        "TAX-14",
+        "TAX-15",
+        "TAX-16",
+        "TAX-17"
+      ]
     },
     {
       "id": "PRICE-005",
@@ -1899,13 +2156,15 @@
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M04"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
       "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
       "acceptance": "Supported rounding policy produces consistent quote, order and refund; document differences.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m07-tax-settings-admin.md"],
-      "remainingGaps": "Only documented rounding configuration is covered. Verify executable calculation examples. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Trace the detailed child rows and shared checkout prerequisites; this overview is not counted separately.",
+      "countingRole": "overview",
+      "coveredBy": ["TAX-04", "TAX-10"]
     },
     {
       "id": "PRICE-006",
@@ -1913,13 +2172,15 @@
       "sourceUrls": ["https://woocommerce.com/document/setting-up-shipping-zones/"],
       "sourceVersion": "11.3.2",
       "milestones": ["M04"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
       "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
       "acceptance": "Select matching ordered geographical zone and valid method; no method yields explicit failure.",
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Trace the detailed child rows and shared checkout prerequisites; this overview is not counted separately.",
+      "countingRole": "overview",
+      "coveredBy": ["SHIP-12", "SHIP-14", "SHIP-15", "SHIP-16", "SHIP-17"]
     },
     {
       "id": "PRICE-007",
@@ -1929,13 +2190,15 @@
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M04"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
       "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
       "acceptance": "Configure calculator, address requirement, free-rate visibility and shipping destination; selected rate is revalidated.",
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Trace the detailed child rows and shared checkout prerequisites; this overview is not counted separately.",
+      "countingRole": "overview",
+      "coveredBy": ["SHIP-11", "SHIP-14", "SHIP-15", "SHIP-16", "SHIP-18", "SHIP-19"]
     },
     {
       "id": "PRICE-008",
@@ -1943,13 +2206,25 @@
       "sourceUrls": ["https://woocommerce.com/document/configuring-woocommerce-settings/payments/"],
       "sourceVersion": "11.3.2",
       "milestones": ["M05"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
       "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
       "acceptance": "Merchant enables available payment methods and shopper selects a supported method; inaccessible credentials remain private.",
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Trace the detailed child rows and shared checkout prerequisites; this overview is not counted separately.",
+      "countingRole": "overview",
+      "coveredBy": [
+        "PAY-11",
+        "PAY-12",
+        "PAY-13",
+        "PAY-14",
+        "PAY-15",
+        "PAY-16",
+        "PAY-17",
+        "PAY-18",
+        "PAY-19"
+      ]
     },
     {
       "id": "PRICE-009",
@@ -1957,13 +2232,15 @@
       "sourceUrls": ["https://woocommerce.com/document/woocommerce-refunds/"],
       "sourceVersion": "11.3.2",
       "milestones": ["M05"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
       "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
       "acceptance": "Authorized full/partial refund records whether funds were actually returned; a manual record is not represented as a provider refund.",
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Trace the detailed child rows and shared checkout prerequisites; this overview is not counted separately.",
+      "countingRole": "overview",
+      "coveredBy": ["REF-01", "REF-02", "REF-03", "REF-04", "REF-05"]
     },
     {
       "id": "PRICE-010",
@@ -1973,13 +2250,15 @@
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M03", "M05"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
       "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
       "acceptance": "Reprice and validate before payment, then persist attributable order; unknown payment outcome reconciles without duplicate charge.",
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Trace the detailed child rows and shared checkout prerequisites; this overview is not counted separately.",
+      "countingRole": "overview",
+      "coveredBy": ["CAT-023", "CAT-024"]
     },
     {
       "id": "PRICE-011",
@@ -1998,7 +2277,9 @@
       ],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "PRICE-012",
@@ -2014,7 +2295,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "PRIV-01",
@@ -2030,7 +2313,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m06-account-commerce-export.md"],
-      "remainingGaps": "The documented account export does not establish full retention and erasure policy. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "The documented account export does not establish full retention and erasure policy. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "PRIV-02",
@@ -2044,7 +2329,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m06-account-commerce-export.md"],
-      "remainingGaps": "Only documented account export is covered. Verify erasure, retention exceptions and host workflows. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only documented account export is covered. Verify erasure, retention exceptions and host workflows. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "REF-01",
@@ -2064,7 +2351,9 @@
         "m05-single-store-stripe-refunds.md",
         "m05-manual-offline-refund-recording.md"
       ],
-      "remainingGaps": "Single-store refund recording is bounded. Verify remaining gateway and host cases. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Single-store refund recording is bounded. Verify remaining gateway and host cases. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "REF-02",
@@ -2080,7 +2369,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m05-single-store-stripe-refunds.md"],
-      "remainingGaps": "Only the documented Stripe Checkout refund path is covered. Verify other gateway behavior. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only the documented Stripe Checkout refund path is covered. Verify other gateway behavior. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "REF-03",
@@ -2099,7 +2390,9 @@
         "m05-manual-offline-refund-recording.md",
         "m05-partial-line-quantity-refunds.md"
       ],
-      "remainingGaps": "Manual recording and integer line quantities are bounded. Verify remaining restock configurations. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Manual recording and integer line quantities are bounded. Verify remaining restock configurations. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "REF-04",
@@ -2115,7 +2408,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m05-refund-admin.md", "m05-single-store-stripe-refunds.md"],
-      "remainingGaps": "Single-store authorization and refund bounds are covered in the documented cases. Verify host authorization. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Single-store authorization and refund bounds are covered in the documented cases. Verify host authorization. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "REF-05",
@@ -2131,7 +2426,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m05-partial-line-quantity-refunds.md"],
-      "remainingGaps": "Only documented integer line allocation is covered. Verify fees, shipping, fractional quantities and provider outcomes. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only documented integer line allocation is covered. Verify fees, shipping, fractional quantities and provider outcomes. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "REP-01",
@@ -2150,7 +2447,9 @@
         "m13-tax-report.md",
         "m13-stock-report.md"
       ],
-      "remainingGaps": "Only the documented report families and filters are covered. Verify the complete analytics inventory. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only the documented report families and filters are covered. Verify the complete analytics inventory. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "REP-02",
@@ -2173,7 +2472,9 @@
         "m13-customer-orders-report.md",
         "m13-stock-report.md"
       ],
-      "remainingGaps": "Report families have bounded local evidence. Verify cross-report reconciliation and date filters. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Report families have bounded local evidence. Verify cross-report reconciliation and date filters. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "REP-03",
@@ -2191,7 +2492,9 @@
         "m13-category-report-csv.md",
         "m13-downloads-report.md"
       ],
-      "remainingGaps": "Only documented staff exports are covered. Verify dashboard and all export authorization paths. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only documented staff exports are covered. Verify dashboard and all export authorization paths. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "REP-04",
@@ -2207,7 +2510,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m13-cogs-order-cost.md"],
-      "remainingGaps": "Only documented saved order cost inputs are covered. Verify profit reporting and missing costs. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only documented saved order cost inputs are covered. Verify profit reporting and missing costs. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "REV-01",
@@ -2223,7 +2528,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m12-merchant-review-replies.md", "m12-review-spam-moderation.md"],
-      "remainingGaps": "Only documented review replies and moderation are covered. Verify eligibility and ratings. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only documented review replies and moderation are covered. Verify eligibility and ratings. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "REV-02",
@@ -2239,7 +2546,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m12-review-spam-moderation.md"],
-      "remainingGaps": "Only spam and approval moderation cases are covered. Verify verified-owner eligibility. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only spam and approval moderation cases are covered. Verify verified-owner eligibility. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "REV-03",
@@ -2253,7 +2562,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m12-merchant-review-replies.md"],
-      "remainingGaps": "Only public reply presentation is covered. Verify ratings, sorting and notifications. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only public reply presentation is covered. Verify ratings, sorting and notifications. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "SHIP-11",
@@ -2269,7 +2580,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "SHIP-12",
@@ -2285,7 +2598,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "SHIP-13",
@@ -2295,13 +2610,15 @@
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M04"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
       "boundary": "tancommerce shipping contracts; CMS settings; host carrier integrations",
       "acceptance": "A qualifying cart receives the free method; a cart failing its configured coupon/minimum condition does not.",
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Trace the detailed child rows and shared checkout prerequisites; this overview is not counted separately.",
+      "countingRole": "overview",
+      "coveredBy": ["SHIP-16"]
     },
     {
       "id": "SHIP-14",
@@ -2317,7 +2634,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "SHIP-15",
@@ -2337,7 +2656,9 @@
       ],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "SHIP-16",
@@ -2353,7 +2674,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "SHIP-17",
@@ -2369,7 +2692,9 @@
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/102"],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "SHIP-18",
@@ -2385,7 +2710,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "SHIP-19",
@@ -2401,7 +2728,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "TAX-01",
@@ -2417,7 +2746,9 @@
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/133"],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m07-tax-settings-admin.md"],
-      "remainingGaps": "Only documented entered-price policy settings are covered. Verify calculations. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only documented entered-price policy settings are covered. Verify calculations. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "TAX-02",
@@ -2433,7 +2764,9 @@
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/133"],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m07-tax-settings-admin.md"],
-      "remainingGaps": "Only documented address-basis settings are covered. Verify all checkout address paths. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only documented address-basis settings are covered. Verify all checkout address paths. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "TAX-03",
@@ -2449,7 +2782,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "TAX-04",
@@ -2465,7 +2800,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m07-tax-settings-admin.md"],
-      "remainingGaps": "Only documented rounding configuration is covered. Verify executable calculation examples. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only documented rounding configuration is covered. Verify executable calculation examples. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "TAX-05",
@@ -2485,7 +2822,9 @@
       ],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "TAX-06",
@@ -2495,13 +2834,15 @@
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M04"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
       "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
       "acceptance": "Staff can maintain rates for a class and geography; unauthorized changes are denied. Rate matching and import/export require further source audit.",
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/132"],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Trace the detailed child rows and shared checkout prerequisites; this overview is not counted separately.",
+      "countingRole": "overview",
+      "coveredBy": ["TAX-05", "TAX-11", "TAX-12", "TAX-13", "TAX-14", "TAX-15", "TAX-16"]
     },
     {
       "id": "TAX-07",
@@ -2517,7 +2858,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m07-tax-settings-admin.md"],
-      "remainingGaps": "Only documented display configuration is covered. Verify host presentation. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Only documented display configuration is covered. Verify host presentation. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "TAX-08",
@@ -2533,7 +2876,9 @@
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/134"],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m07-tax-settings-admin.md"],
-      "remainingGaps": "Literal suffix and tax-total display settings are covered. Dynamic tokens remain unsupported. Independent host and released-artifact evidence remain open."
+      "remainingGaps": "Literal suffix and tax-total display settings are covered. Dynamic tokens remain unsupported. Independent host and released-artifact evidence remain open.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "TAX-09",
@@ -2543,13 +2888,15 @@
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M04"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
       "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
       "acceptance": "A configured rate matches the applicable address and class; an unconfigured destination receives the documented no-rate outcome rather than a fabricated rate.",
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Trace the detailed child rows and shared checkout prerequisites; this overview is not counted separately.",
+      "countingRole": "overview",
+      "coveredBy": ["TAX-13", "TAX-14"]
     },
     {
       "id": "TAX-10",
@@ -2565,7 +2912,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "TAX-11",
@@ -2581,7 +2930,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "TAX-12",
@@ -2597,7 +2948,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "TAX-13",
@@ -2613,7 +2966,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "TAX-14",
@@ -2629,7 +2984,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "TAX-15",
@@ -2643,9 +3000,11 @@
       "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
       "acceptance": "An authorized merchant imports the ten-column reference format and the rates retain geography, priority, compound, shipping and class; invalid header count or unauthorized access does not silently create rates. Preserve failed-row reporting and avoid treating current documentation alone as release-specific source.",
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/132"],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m07-tax-rate-csv.md"],
+      "remainingGaps": "Supported ten-column CSV is locally verified. Verify host atomic storage and released artifacts.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "TAX-16",
@@ -2657,9 +3016,11 @@
       "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
       "acceptance": "An authorized export round-trips the ten documented fields into a representative supported import; unauthorized access is denied. Tagged exporter implementation and byte-level format need separate source confirmation; living documentation may differ.",
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/132"],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m07-tax-rate-csv.md"],
+      "remainingGaps": "Supported ten-column CSV is locally verified. Verify host atomic storage and released artifacts.",
+      "countingRole": "capability",
+      "coveredBy": []
     },
     {
       "id": "TAX-17",
@@ -2675,7 +3036,9 @@
       "historicalEvidenceLinks": [],
       "assessment": "assessment_pending",
       "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "countingRole": "capability",
+      "coveredBy": []
     }
   ]
 }
