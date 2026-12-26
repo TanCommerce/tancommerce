@@ -565,13 +565,18 @@ function catalogTaxonomyIds(id: string | undefined, ids: ReadonlyArray<string> |
 }
 
 async function readCatalogSelection(
-  options: CatalogTaxonomyOptions & { includeRatings?: boolean; includeBrand?: boolean },
+  options: CatalogTaxonomyOptions & {
+    includeRatings?: boolean;
+    includeBrand?: boolean;
+    includeAttributeTerms?: boolean;
+  },
   productId?: string,
   includeMenuOrder = false,
 ): Promise<{
   catalog: Array<CatalogProduct>;
   menuOrderByProductId: Map<string, number>;
   catalogDateByProductId?: Map<string, number>;
+  attributeTermsByProductId?: Map<string, Set<string>>;
 }> {
   const categoryIds = catalogTaxonomyIds(options.categoryId, options.categoryIds);
   const tagIds = catalogTaxonomyIds(options.tagId, options.tagIds);
@@ -657,7 +662,11 @@ async function readCatalogSelection(
     : false;
   const needsRelations = selectedCategories || tagIds.size > 0 || selectedAttributeTerms.size > 0;
   const protectedProducts =
-    needsRelations || includeMenuOrder || options.includeRatings || options.includeBrand
+    needsRelations ||
+    includeMenuOrder ||
+    options.includeRatings ||
+    options.includeBrand ||
+    options.includeAttributeTerms
       ? products
       : products.filter(
           ({ doc }) => doc.productType === "external" || doc.productType === "grouped",
@@ -1003,6 +1012,23 @@ async function readCatalogSelection(
   return {
     catalog: selectedCatalog,
     menuOrderByProductId,
+    ...(options.includeAttributeTerms
+      ? {
+          attributeTermsByProductId: new Map(
+            selectedCatalog.map(({ id }) => {
+              const terms = productLinks?.get(id)?.attributeTerms;
+              return [
+                id,
+                new Set(
+                  Array.isArray(terms)
+                    ? terms.filter((term): term is string => typeof term === "string")
+                    : [],
+                ),
+              ] as const;
+            }),
+          ),
+        }
+      : null),
     ...(includeMenuOrder
       ? {
           catalogDateByProductId: new Map(
@@ -1082,6 +1108,73 @@ export interface CatalogFilters {
 }
 
 export const catalogFilterVersion = 2;
+
+export const catalogAttributeCountVersion = 1;
+
+export interface CatalogAttributeCounts {
+  id: string;
+  name: string;
+  terms: Array<{ id: string; name: string; count: number }>;
+}
+
+/**
+ * Count distinct public products per published attribute value before pagination.
+ * Each attribute is counted with its own selected values removed, retaining all
+ * other taxonomy, search and browse filters.
+ */
+export async function readCatalogAttributeCounts(
+  options: CatalogTaxonomyOptions & { filters?: CatalogFilters } = {},
+): Promise<Array<CatalogAttributeCounts>> {
+  validateCatalogFilters(options.filters);
+  if ((options.attributeTermIds?.length ?? 0) > 100) {
+    throw new RangeError("Select at most 100 catalog attribute values.");
+  }
+  const attributes = await readCatalogAttributes();
+  const termOwners = new Map(
+    attributes.flatMap(({ id, terms }) => terms.map((term) => [term.id, id] as const)),
+  );
+  const selected = new Map<string, Set<string>>();
+  for (const term of options.attributeTermIds ?? []) {
+    const owner = termOwners.get(term);
+    if (!owner) {
+      return [];
+    }
+    const values = selected.get(owner) ?? new Set<string>();
+    values.add(term);
+    selected.set(owner, values);
+  }
+  const { attributeTermIds: _attributeTermIds, filters, ...taxonomy } = options;
+  const selection = await readCatalogSelection({
+    ...taxonomy,
+    includeAttributeTerms: true,
+    includeRatings: filters?.minRating !== undefined,
+  });
+  const products = selection.catalog.filter((product) => matchesCatalogFilters(product, filters));
+  const termsByProduct = selection.attributeTermsByProductId ?? new Map<string, Set<string>>();
+  const counts = new Map<string, number>();
+  for (const { id } of products) {
+    const terms = termsByProduct.get(id);
+    if (!terms) {
+      continue;
+    }
+    const unmatched = [...selected].filter(
+      ([, values]) => ![...values].some((value) => terms.has(value)),
+    );
+    for (const term of terms) {
+      const owner = termOwners.get(term);
+      if (
+        owner &&
+        (unmatched.length === 0 || (unmatched.length === 1 && unmatched[0]?.[0] === owner))
+      ) {
+        counts.set(term, (counts.get(term) ?? 0) + 1);
+      }
+    }
+  }
+  return attributes.map((attribute) => ({
+    ...attribute,
+    terms: attribute.terms.map((term) => ({ ...term, count: counts.get(term.id) ?? 0 })),
+  }));
+}
 
 function validateCatalogFilters(filters: CatalogFilters | undefined) {
   if (!filters) {
