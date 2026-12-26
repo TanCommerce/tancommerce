@@ -58,12 +58,13 @@ it("groups one store-local day into 24 hourly buckets and fills quiet hours", ()
   });
 
   expect(chart).toMatchObject({ status: "ready", interval: "hour", maximum: 2 });
-  if (chart.status === "ready") {
-    expect(chart.dates).toEqual(
-      Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, "0")}:00`),
-    );
-    expect(chart.values).toEqual([0, 2, 0, 1, ...Array.from({ length: 20 }, () => 0)]);
+  if (chart.status !== "ready") {
+    throw new Error("Expected the hourly download chart to be ready");
   }
+  expect(chart.dates).toEqual(
+    Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, "0")}:00`),
+  );
+  expect(chart.values).toEqual([0, 2, 0, 1, ...Array.from({ length: 20 }, () => 0)]);
 });
 
 it("groups daily totals into Monday-start weeks and fills empty weeks", () => {

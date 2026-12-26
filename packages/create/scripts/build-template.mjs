@@ -85,6 +85,10 @@ for (const name of [
           "api.stripe.webhook.ts",
           "api.shipping.webhook.$carrier.ts",
           "shipment-webhooks.server.ts",
+          "cart.recover.tsx",
+          "cart.recover.redeem.ts",
+          "cart-reminder-consent.tsx",
+          "send-cart-reminders.ts",
           "admin.checkout-recovery.tsx",
         ].includes(file)
       );
@@ -167,6 +171,7 @@ const standalone = {
   scripts: {
     "seed:demo": seedDemo,
     dev: `vpx scripts/seed-if-fresh.mjs && ${dev}`,
+    "dev:empty": dev,
     build: "vp build && node .tanstack-cms/copy-pglite-assets.mjs",
     start,
     test,
@@ -212,6 +217,6 @@ cpSync(
 cpSync(join(import.meta.dirname, "checkout-readme.md"), join(checkoutOutput, "README.md"));
 writeFileSync(
   join(checkoutOutput, "package.json"),
-  `${JSON.stringify({ ...standalone, dependencies: { ...standalone.dependencies, tancommerce: "0.1.0" } }, null, 2)}\n`,
+  `${JSON.stringify({ ...standalone, scripts: { ...standalone.scripts, "cart:send-reminders": manifest.scripts["cart:send-reminders"] }, dependencies: { ...standalone.dependencies, tancommerce: "0.1.0" } }, null, 2)}\n`,
 );
 writeFileSync(join(checkoutOutput, "pnpm-workspace.yaml"), workspace);

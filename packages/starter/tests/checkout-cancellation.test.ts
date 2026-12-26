@@ -23,6 +23,11 @@ it("keeps a returning guest's checkout held and distinguishes explicit cancellat
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_starter");
   let status = "open";
   let paymentStatus = "unpaid";
+  const checkoutSessionRequests: Array<{
+    idempotencyKey: string | null;
+    successUrl: string | null;
+    cancelUrl: string | null;
+  }> = [];
   const stripe = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const { pathname } = new URL(request.url);
@@ -31,9 +36,11 @@ it("keeps a returning guest's checkout held and distinguishes explicit cancellat
     }
     if (pathname === "/v1/checkout/sessions") {
       const form = new URLSearchParams(await request.text());
-      expect(request.headers.get("idempotency-key")).toBeTruthy();
-      expect(form.get("success_url")).toContain(checkoutId);
-      expect(form.get("cancel_url")).toContain(checkoutId);
+      checkoutSessionRequests.push({
+        idempotencyKey: request.headers.get("idempotency-key"),
+        successUrl: form.get("success_url"),
+        cancelUrl: form.get("cancel_url"),
+      });
       return Response.json({
         id: "cs_test_starter",
         mode: "payment",
@@ -73,6 +80,10 @@ it("keeps a returning guest's checkout held and distinguishes explicit cancellat
   const read = () => cmsOperation("tancommerceGetCheckoutStatus", input, cookie);
   expect((await cancel(other)).status).toBe(404);
   expect((await start()).status).toBe(200);
+  expect(checkoutSessionRequests).toHaveLength(1);
+  expect(checkoutSessionRequests[0]?.idempotencyKey).toBeTruthy();
+  expect(checkoutSessionRequests[0]?.successUrl).toContain(checkoutId);
+  expect(checkoutSessionRequests[0]?.cancelUrl).toContain(checkoutId);
   for (const _return of ["first return", "reopened"]) {
     expect(await (await read()).json()).toMatchObject({ result: { paymentStatus: "pending" } });
   }
@@ -106,6 +117,11 @@ it("lets the host resolve an existing Stripe Customer for single-store checkout"
     return "cus_starter";
   });
   setStripeCustomerResolver(resolveStripeCustomerId);
+  const savedCustomerRequests: Array<{
+    customer: string | null;
+    customerEmail: string | null;
+    redisplayFilter: string | null;
+  }> = [];
   const stripe = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const { pathname } = new URL(request.url);
@@ -114,9 +130,11 @@ it("lets the host resolve an existing Stripe Customer for single-store checkout"
     }
     if (pathname === "/v1/checkout/sessions") {
       const form = new URLSearchParams(await request.text());
-      expect(form.get("customer")).toBe("cus_starter");
-      expect(form.get("customer_email")).toBeNull();
-      expect(form.get("saved_payment_method_options[allow_redisplay_filters][0]")).toBe("always");
+      savedCustomerRequests.push({
+        customer: form.get("customer"),
+        customerEmail: form.get("customer_email"),
+        redisplayFilter: form.get("saved_payment_method_options[allow_redisplay_filters][0]"),
+      });
       return Response.json({
         id: "cs_test_savedmethod",
         mode: "payment",
@@ -142,6 +160,9 @@ it("lets the host resolve an existing Stripe Customer for single-store checkout"
     "POST",
   );
   expect(response.status).toBe(200);
+  expect(savedCustomerRequests).toEqual([
+    { customer: "cus_starter", customerEmail: null, redisplayFilter: "always" },
+  ]);
   expect(resolveStripeCustomerId).toHaveBeenCalledWith(
     expect.objectContaining({
       request: expect.any(Request),

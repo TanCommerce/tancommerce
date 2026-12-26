@@ -352,13 +352,11 @@ it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL).each(["revoke", "claim"] a
       await secondWaiting;
       release?.();
       const results = await Promise.all([first, second]);
-      if (winner === "revoke") {
-        expect(results[0]).toMatchObject({ status: "revoked", reconciliationRequired: false });
-        expect(results[1]).toEqual({ status: "ineligible" });
-      } else {
-        expect(results[0]).toMatchObject({ status: "claimed" });
-        expect(results[1]).toMatchObject({ status: "revoked", reconciliationRequired: true });
-      }
+      const expectedResults =
+        winner === "revoke"
+          ? [{ status: "revoked", reconciliationRequired: false }, { status: "ineligible" }]
+          : [{ status: "claimed" }, { status: "revoked", reconciliationRequired: true }];
+      expect(results).toMatchObject(expectedResults);
       expect(entered).toBeGreaterThanOrEqual(2);
     } finally {
       release?.();

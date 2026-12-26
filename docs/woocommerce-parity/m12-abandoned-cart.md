@@ -1,0 +1,7 @@
+# Abandoned cart recovery
+
+DashCommerce uses scheduled scans, a durable send claim, and an expiring restore link. Adopt those patterns as an opt-in M12 extension. TanCommerce now supports a private, opt-in reminder for the current cart revision. An edit to the original cart, a completed purchase, or opt-out invalidates the saved reminder or its link. The shopper explicitly redeems a single-use link and the server validates current catalog pricing and stock. The starter also offers a link to turn off the reminder. Keep the existing paid guest order recovery flow independent of cart reminders. [DashCommerce recovery implementation](https://github.com/emdashCommerce/dashcommerce/blob/9ac5eb33160aa713e1402b03d6b9d6961c0910c1/packages/core/src/abandoned-cart/recover.ts)
+
+## Generated storefront acceptance
+
+Build the core and creator packages and run `node packages/create/scripts/smoke.mjs --candidate --abandoned-cart --tls-recovery`. Set `TANCOMMERCE_TEST_TLS_CERT`, `TANCOMMERCE_TEST_TLS_KEY`, and `NODE_EXTRA_CA_CERTS` to a local certificate and key with a loopback IP subject alternative name. Set `TANCOMMERCE_TEST_PLAYWRIGHT_MODULE` to the installed Playwright `index.mjs` and install its matching Chromium browser. The smoke runs the generated storefront over local HTTPS and captures reminder emails using a fixture transport. It opens both email actions in Chromium and verifies opt-out, the new checkout price, and replay rejection from another browser session.

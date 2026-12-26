@@ -561,6 +561,8 @@ it.each([
     expect(settings.status).toBe(200);
     const shopperCookie = await createCart();
     const otherShopperCookie = await createCart();
+    let destinationStatus: number | undefined;
+    let shippingMethodStatus: number | undefined;
     if (method === "cod") {
       setCheckoutAdjustmentsResolver(({ shippingMethodId }) => ({
         shipping: 0,
@@ -586,27 +588,25 @@ it.each([
         enabled: true,
         published: false,
       });
-      expect(
-        (
-          await cmsOperation(
-            "tancommerceSetCheckoutDestination",
-            { destination: { country: "US", region: "CA", city: "San Francisco" } },
-            shopperCookie,
-            "POST",
-          )
-        ).status,
-      ).toBe(200);
-      expect(
-        (
-          await cmsOperation(
-            "tancommerceSetCheckoutShippingMethod",
-            { shippingMethodId: "host-delivery" },
-            shopperCookie,
-            "POST",
-          )
-        ).status,
-      ).toBe(200);
+      destinationStatus = (
+        await cmsOperation(
+          "tancommerceSetCheckoutDestination",
+          { destination: { country: "US", region: "CA", city: "San Francisco" } },
+          shopperCookie,
+          "POST",
+        )
+      ).status;
+      shippingMethodStatus = (
+        await cmsOperation(
+          "tancommerceSetCheckoutShippingMethod",
+          { shippingMethodId: "host-delivery" },
+          shopperCookie,
+          "POST",
+        )
+      ).status;
     }
+    expect(destinationStatus).toBe(method === "cod" ? 200 : undefined);
+    expect(shippingMethodStatus).toBe(method === "cod" ? 200 : undefined);
     const checkoutId = await confirmCart(shopperCookie);
     const methods = await cmsOperation(
       "tancommerceListOfflinePaymentMethods",

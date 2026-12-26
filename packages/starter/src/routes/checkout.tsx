@@ -1,3 +1,4 @@
+import { CartReminderConsent } from "../cart-reminder-consent.tsx";
 import { StoreShell } from "../store-shell.tsx";
 import { Card, CardContent } from "../components/ui/card.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -17,6 +18,7 @@ import {
   saveCheckoutBookmark,
 } from "../checkout-client.ts";
 import {
+  abandonedCartOptions,
   cmsCheckoutRequest,
   setCheckoutBillingDestination,
   setCheckoutDestination,
@@ -425,6 +427,7 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       ...new Set(result.items.flatMap((item) => (item.productId ? [item.productId] : []))),
     ]),
     ...taxPresentation,
+    abandonedCartEnabled: Boolean(abandonedCartOptions()),
     checkoutDestinationInputEnabled,
     billingDestinationInputEnabled,
     ...(savedDestination ? { checkoutDestination: savedDestination } : null),
@@ -1235,6 +1238,7 @@ function Checkout() {
                 )}
               </div>
             </section>
+            {review.abandonedCartEnabled && <CartReminderConsent />}
             {review.checkoutDestinationInputEnabled && (
               <CheckoutDestinationForm
                 initialDestination={review.checkoutDestination}

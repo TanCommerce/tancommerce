@@ -47,6 +47,7 @@ export function createTaxClassInput(
     const [error, setError] = useState(false);
     const [selectedName, setSelectedName] = useState("");
     const [selectedNameSlug, setSelectedNameSlug] = useState("");
+    const [selectedNameError, setSelectedNameError] = useState(false);
     const [active, setActive] = useState(0);
     const request = useRef(0);
 
@@ -59,11 +60,13 @@ export function createTaxClassInput(
       if (!selectedSlug) {
         setSelectedName("");
         setSelectedNameSlug("");
+        setSelectedNameError(false);
         return () => {
           current = false;
         };
       }
 
+      setSelectedNameError(false);
       void loadOptions({ limit: TAX_CLASS_PAGE_SIZE, offset: 0, search: selectedSlug })
         .then((page) => {
           if (!current) {
@@ -73,7 +76,13 @@ export function createTaxClassInput(
           setSelectedName(selected?.name ?? "");
           setSelectedNameSlug(selected ? selectedSlug : "");
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (current) {
+            setSelectedName("");
+            setSelectedNameSlug("");
+            setSelectedNameError(true);
+          }
+        });
 
       return () => {
         current = false;
@@ -121,6 +130,7 @@ export function createTaxClassInput(
       setSelectedSlug(option.slug);
       setSelectedName(option.name);
       setSelectedNameSlug(option.slug);
+      setSelectedNameError(false);
       onChange(option.slug);
       setOpen(false);
       setQuery("");
@@ -261,6 +271,7 @@ export function createTaxClassInput(
                     setSelectedSlug("");
                     setSelectedName("");
                     setSelectedNameSlug("");
+                    setSelectedNameError(false);
                     onChange("");
                     setOpen(false);
                     setQuery("");
@@ -371,6 +382,9 @@ export function createTaxClassInput(
               "Cancel",
             ),
           ),
+      selectedNameError
+        ? createElement("p", { role: "status" }, "Could not load the saved tax class name.")
+        : null,
     );
   }
 

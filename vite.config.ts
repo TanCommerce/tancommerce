@@ -14,8 +14,15 @@ export default defineConfig({
     env: cloudflare.env,
     ignorePatterns: cloudflare.ignorePatterns,
     options: { typeCheck: true, typeAware: true },
-    jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
+    jsPlugins: [
+      { name: "vite-plus", specifier: "vite-plus/oxlint-plugin" },
+      { name: "landmines", specifier: "@interfere/landmines" },
+    ],
     rules: {
+      "landmines/no-conditional-expect": "error",
+      "landmines/no-flake-masking": "error",
+      "landmines/no-silent-catch": "error",
+      "landmines/strict-msw": "error",
       "no-console": ["error", { allow: ["error"] }],
       "typescript/no-non-null-assertion": "off",
       "vite-plus/prefer-vite-plus-imports": "error",

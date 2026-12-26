@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
 import { handleGuestOrderRecovery } from "tancommerce";
 import type { ShopperAddress, ShopperAddressKind } from "tancommerce";
@@ -11,6 +12,52 @@ export function recoveryOptions() {
   const origin = siteOrigin();
   const lookupKey = process.env.TANCOMMERCE_RECOVERY_KEY;
   return origin?.startsWith("https://") && lookupKey ? { origin, lookupKey } : undefined;
+}
+
+export function abandonedCartOptions() {
+  const origin = siteOrigin();
+  return origin?.startsWith("https://") && process.env.TANCOMMERCE_ABANDONED_CART === "true"
+    ? { origin }
+    : undefined;
+}
+
+export async function restoreAbandonedCart(request: Request) {
+  const config = abandonedCartOptions();
+  if (!config || request.headers.get("origin") !== config.origin) {
+    return new Response(null, { status: 403 });
+  }
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return new Response(null, { status: 400 });
+  }
+  const parsed = z
+    .strictObject({
+      token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+      optOut: z.boolean(),
+    })
+    .safeParse(body);
+  if (!parsed.success) {
+    return new Response(null, { status: 400 });
+  }
+  const identity = parsed.data.optOut ? null : await getShopperIdentity(request);
+  const cookie = !parsed.data.optOut && !identity ? createShopperCookie(request) : null;
+  if (!parsed.data.optOut && !identity && !cookie) {
+    return new Response(null, { status: 503 });
+  }
+  const result = await cmsCheckoutRequest(
+    request,
+    "tancommerceRedeemAbandonedCart",
+    parsed.data,
+    "POST",
+    cookie?.token,
+  );
+  const headers = new Headers({ "cache-control": "private, no-store" });
+  if (result.ok && cookie) {
+    headers.set("set-cookie", cookie.header);
+  }
+  return new Response(null, { status: result.ok ? 204 : result.status, headers });
 }
 
 type CheckoutDestinationInput = {

@@ -26,6 +26,7 @@
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
     "@cloudflare/oxlint-config": "^0.3.0",
+    "@interfere/landmines": "catalog:",
     "@types/node": "catalog:",
     "kiira": "catalog:",
     "knip": "catalog:",

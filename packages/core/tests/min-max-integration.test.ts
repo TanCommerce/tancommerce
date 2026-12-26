@@ -647,13 +647,11 @@ it("enforces order merchandise-value limits with server prices, currency, and pr
     { variantId: "shirt-variant", quantity: 1, unitAmount: 1, currency: "EUR" },
     "POST",
   );
-  expect([200, 400]).toContain(forgedPrice.status);
-  if (forgedPrice.status === 400) {
-    expect(
-      (await op("tancommerceSetCartItem", { variantId: "shirt-variant", quantity: 1 }, "POST"))
-        .status,
-    ).toBe(200);
-  }
+  expect(forgedPrice.status).toBe(400);
+  expect(
+    (await op("tancommerceSetCartItem", { variantId: "shirt-variant", quantity: 1 }, "POST"))
+      .status,
+  ).toBe(200);
   expect(
     (await op("tancommerceSetCartItem", { variantId: "gift-wrap-variant", quantity: 1 }, "POST"))
       .status,

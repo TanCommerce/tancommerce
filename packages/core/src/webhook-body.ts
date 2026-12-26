@@ -17,12 +17,12 @@ export async function readWebhookBody(
       }
       const value: unknown = result.value;
       if (!ArrayBuffer.isView(value)) {
-        void reader.cancel().catch(() => {});
+        await reader.cancel();
         return { kind: "invalid" };
       }
       length += value.byteLength;
       if (length > maxWebhookBodyBytes) {
-        void reader.cancel().catch(() => {});
+        await reader.cancel();
         return { kind: "too_large" };
       }
       chunks.push(new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice());

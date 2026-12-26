@@ -826,13 +826,14 @@ describe("hosted Stripe Checkout", () => {
 
   it("uses the bound credentials and returns a matching scoped Stripe session", async () => {
     const authorizations: Array<string | null> = [];
+    const idempotencyKeys: Array<string | null> = [];
     vi.stubGlobal("fetch", async (input: URL | Request | string, init?: RequestInit) => {
       const request = new Request(input, init);
       authorizations.push(request.headers.get("authorization"));
       if (new URL(request.url).pathname === "/v1/account") {
         return Response.json({ id: "acct_expected" });
       }
-      expect(request.headers.get("idempotency-key")).toBe("checkout-fixture");
+      idempotencyKeys.push(request.headers.get("idempotency-key"));
       return Response.json({
         id: "cs_test_1",
         url: "https://checkout.stripe.com/c/pay/cs_test_1",
@@ -861,6 +862,7 @@ describe("hosted Stripe Checkout", () => {
     });
     expect(result).toMatchObject({ provider: "stripe", sessionId: "cs_test_1" });
     expect(authorizations).toEqual(["Bearer sk_test_bound", "Bearer sk_test_bound"]);
+    expect(idempotencyKeys).toEqual(["checkout-fixture"]);
   });
 
   it("rejects a live-prefixed session returned to a test-scoped Stripe account", async () => {
