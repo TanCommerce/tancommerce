@@ -872,3 +872,35 @@ it("selects multiple published categories and tags independently before paginati
     ),
   ).toEqual(["a"]);
 }, 30_000);
+
+it("projects only a single published brand on the product detail", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-brand-preview-"));
+  const definition = createTancommerceDefinition();
+  defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
+    blockTypes: [],
+    dataDir,
+    storage: createPgliteStorage,
+    plugins: [tancommerce({ definition })],
+  });
+  await commitDocument("product_brand", "public-brand", { name: "Acme", published: true });
+  await commitDocument("product_brand", "private-brand", { name: "Secret", published: false });
+  for (const [id, brands] of [
+    ["single", ["public-brand"]],
+    ["multiple", ["public-brand", "private-brand"]],
+    ["private", ["private-brand"]],
+  ] as const) {
+    await commitDocument("product", id, { title: id, brands: [...brands], published: true });
+    await commitDocument("product_variant", id + "-variant", {
+      product: id,
+      sku: id,
+      currency: "USD",
+      priceCents: 100,
+      inventory: 1,
+      published: true,
+    });
+  }
+  expect((await readCatalogProduct("single"))?.brand).toBe("Acme");
+  expect((await readCatalogProduct("multiple"))?.brand).toBeUndefined();
+  expect((await readCatalogProduct("private"))?.brand).toBeUndefined();
+  expect((await readCatalog()).every((product) => product.brand === undefined)).toBe(true);
+});
