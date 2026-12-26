@@ -165,3 +165,7 @@ queue an initial staff alert and a 24-hour escalation through a host-provided no
 with retry, stable idempotency and staff acknowledgement. Without a configured channel, the alert
 worker returns a warning and sends nothing. Seller recovery remains unimplemented. Provider event
 shapes and account behavior still need sandbox confirmation.
+
+### Subscription management
+
+Use `createPaystackSubscriptionClient` on the server to read a Paystack subscription or generate its hosted payment-method and cancellation link. Pass the subscription, customer and plan codes from a verified billing record for the authenticated shopper. Treat the returned URL as a private, short-lived credential. Paystack handles the hosted management experience. This client leaves subscription enrollment, invoice persistence, and dunning to the host integration.
