@@ -120,9 +120,14 @@ def main():
     args = parser.parse_args()
     base = read_tree(args.base_tree, TAGS[0])
     target = read_tree(args.target_tree, TAGS[1])
-    review_path = Path(__file__).resolve().parents[2] / "docs/woocommerce-parity/woo-11-4-1-admin-diff-review.csv"
-    with review_path.open(newline="") as file:
-        reviews = {row["path"]: row for row in csv.DictReader(file)}
+    review_dir = Path(__file__).resolve().parents[2] / "docs/woocommerce-parity"
+    reviews = {}
+    for review_path in sorted(review_dir.glob("woo-11-4-1-*-diff-review.csv")):
+        with review_path.open(newline="") as file:
+            for row in csv.DictReader(file):
+                if row["path"] in reviews:
+                    raise ValueError(f"Duplicate source review: {row['path']}")
+                reviews[row["path"]] = row
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(("path", "change", "base_blob", "target_blob", "candidate", "review"))
     for path in sorted(base.keys() | target.keys()):
