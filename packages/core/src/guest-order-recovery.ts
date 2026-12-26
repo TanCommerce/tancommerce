@@ -1,3 +1,4 @@
+import { readShopperDelivery } from "./order-shipping.ts";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   commitDocument,
@@ -385,7 +386,7 @@ async function readOrder(request: Request, options: GuestOrderRecoveryOptions) {
       ),
     })
     .parse(order.doc);
-  return reply({ orderReference: order.id, ...view });
+  return reply({ orderReference: order.id, ...view, ...readShopperDelivery(order.doc) });
 }
 
 export async function handleGuestOrderRecovery(

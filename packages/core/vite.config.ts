@@ -17,6 +17,7 @@ export default defineConfig({
       definition: "src/definition.ts",
       admin: "src/admin.tsx",
       money: "src/money.ts",
+      "shipping-providers": "src/shipping-providers.ts",
       "shopper-address": "src/shopper-address.ts",
       "payment-provider/index": "src/payment-provider/index.ts",
     },

@@ -1,3 +1,9 @@
+import { loadShippingZones, matchingShippingZones } from "./shipping-zones.ts";
+import type { ShippingZoneDestination } from "./shipping-zones.ts";
+import { pickupDetailsSchema } from "./shipping-pickup.ts";
+import type { PickupDetails } from "./shipping-pickup.ts";
+import { optionalWeightShippingRateSchema } from "./weight-shipping-rate.ts";
+import type { WeightShippingRate } from "./weight-shipping-rate.ts";
 import { CmsError } from "@tanstack/cms-core";
 import { getStorage } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
@@ -24,6 +30,9 @@ const shippingMethodDocumentSchema = z
     flatRateAmountMinor: z.int().nonnegative().safe().default(0),
     flatRateCostExpression: optionalShippingCostExpressionSchema,
     flatRateCurrency: z.enum(catalogCurrencies).optional(),
+    weightRate: optionalWeightShippingRateSchema,
+    pickup: pickupDetailsSchema.nullish(),
+    pickupAcrossZones: z.boolean().default(false),
     pickupCostMinor: z.int().nonnegative().safe().default(0),
     pickupCurrency: z.enum(catalogCurrencies).optional(),
     flatRateNoClassAmountMinor: z.int().nonnegative().safe().default(0),
@@ -85,7 +94,10 @@ export type ShippingMethodCandidate = {
   flatRateAmountMinor?: number;
   flatRateCostExpression?: string;
   flatRateCurrency?: string;
+  weightRate?: WeightShippingRate;
   pickupCostMinor?: number;
+  pickup?: PickupDetails;
+  pickupAcrossZones?: boolean;
   pickupCurrency?: string;
   flatRateNoClassAmountMinor?: number;
   flatRateNoClassCostExpression?: string;
@@ -149,9 +161,13 @@ function shippingMethodCandidateFromParsedDocument(
             : null),
         }
       : null),
-    ...(doc.type === "pickup" && (doc.pickupCostMinor > 0 || doc.pickupCurrency)
+    ...(doc.type === "weight" && doc.weightRate ? { weightRate: doc.weightRate } : null),
+    ...(doc.type === "pickup" &&
+    (doc.pickupCostMinor > 0 || doc.pickupCurrency || doc.pickup || doc.pickupAcrossZones)
       ? {
           pickupCostMinor: doc.pickupCostMinor,
+          ...(doc.pickupAcrossZones ? { pickupAcrossZones: true } : null),
+          ...(doc.pickup && Object.keys(doc.pickup).length ? { pickup: doc.pickup } : null),
           ...(doc.pickupCurrency ? { pickupCurrency: doc.pickupCurrency } : null),
         }
       : null),
@@ -250,4 +266,24 @@ export async function loadShippingMethodsForZone(
 ): Promise<Array<ShippingMethodCandidate>> {
   const methods = await loadShippingMethodsWithRules(zoneId, storage);
   return methods.map(({ freeShippingRule: _freeShippingRule, ...method }) => method);
+}
+
+/** Primary-zone methods plus merchant-opted-in local pickup from broader matching zones. */
+export async function loadShippingMethodsForDestination(
+  destination: ShippingZoneDestination,
+  storage?: Pick<StorageOps, "queryDocuments">,
+) {
+  const zones = matchingShippingZones({ zones: await loadShippingZones(storage), destination });
+  const [first, ...broader] = zones;
+  if (!first) {
+    return [];
+  }
+  const primary = await loadShippingMethodsWithRules(first.id, storage);
+  const alternatives = await Promise.all(
+    broader.map(({ id }) => loadShippingMethodsWithRules(id, storage)),
+  );
+  return [
+    ...primary,
+    ...alternatives.flat().filter((method) => method.type === "pickup" && method.pickupAcrossZones),
+  ];
 }

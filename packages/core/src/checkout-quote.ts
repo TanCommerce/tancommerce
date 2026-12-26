@@ -1,3 +1,5 @@
+import { pickupDetailsSchema } from "./shipping-pickup.ts";
+import { optionalWeightShippingRateSchema, weightShippingAmount } from "./weight-shipping-rate.ts";
 import { createHash } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
 import { getStorage } from "@tanstack/cms-core/server";
@@ -26,8 +28,8 @@ import { loadStoreStockAlertSettings } from "./stock-alert-settings.ts";
 import { loadTaxClassRegistry } from "./tax-classes.server.ts";
 import { resolveCheckoutShippingTaxClass } from "./tax-checkout.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
-import { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
-import { loadCheckoutShippingMethodsForZone } from "./shipping-methods.ts";
+import { loadShippingZones, matchingShippingZones, resolveShippingZone } from "./shipping-zones.ts";
+import { loadShippingMethodsForDestination } from "./shipping-methods.ts";
 import { loadStoreWeightUnit } from "./shipping-weight.ts";
 import { loadStoreShippingTaxClassPolicy } from "./shipping-tax-class.server.ts";
 import type { CheckoutShippingTaxClass } from "./shipping-tax-class.ts";
@@ -91,10 +93,32 @@ export const checkoutAdjustmentsSchema = z.object({
   taxBreakdown: checkoutTaxBreakdownSchema.optional(),
   fees: z.array(checkoutFeeSchema).max(100).optional(),
   shippingMethodId: z.string().min(1).optional(),
+  pickup: pickupDetailsSchema.optional(),
+  shippingPackages: z
+    .array(
+      z.object({
+        id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+        amount: z.int().nonnegative().safe(),
+        carrier: z.enum(["chowdeck-relay", "fez-delivery"]).optional(),
+      }),
+    )
+    .max(20)
+    .optional(),
 });
 
 const checkoutAdjustmentResolutionSchema = checkoutAdjustmentsSchema.extend({
   adjustmentVersion: z.string().min(1).optional(),
+  shippingOffers: z
+    .array(
+      z.object({
+        methodId: z.string().min(1).max(200),
+        amount: z.int().nonnegative().safe(),
+        revision: z.string().min(1).max(256),
+        packages: checkoutAdjustmentsSchema.shape.shippingPackages,
+      }),
+    )
+    .max(100)
+    .optional(),
   freeShippingThreshold: z
     .object({
       displayedSubtotal: z.int().nonnegative().safe(),
@@ -112,6 +136,9 @@ const selectedShippingMethodSchema = z
     flatRateAmountMinor: safeMinorAmountSchema.default(0),
     flatRateCostExpression: optionalShippingCostExpressionSchema,
     flatRateCurrency: z.enum(catalogCurrencies).optional(),
+    weightRate: optionalWeightShippingRateSchema,
+    pickup: pickupDetailsSchema.nullish(),
+    pickupAcrossZones: z.boolean().default(false),
     pickupCostMinor: safeMinorAmountSchema.default(0),
     pickupCurrency: z.enum(catalogCurrencies).optional(),
     flatRateNoClassAmountMinor: safeMinorAmountSchema.default(0),
@@ -692,6 +719,23 @@ export async function priceCheckoutCart(
     preselectedMethod = parsedMethod.data;
     preselectedMethodRevision = revision.data;
   }
+  const availableMethods =
+    cart.checkoutDestination && shippingRequired
+      ? await loadShippingMethodsForDestination(cart.checkoutDestination, transaction).catch(() => {
+          throw unavailableShippingSelection();
+        })
+      : [];
+  const configuredShippingAmount =
+    preselectedMethod?.type === "pickup"
+      ? pickupShippingAmount(preselectedMethod, currency)
+      : preselectedMethod?.type === "weight" && preselectedMethod.weightRate
+        ? weightShippingAmount(
+            preselectedMethod.weightRate,
+            currency,
+            weightUnit,
+            shippingCostLines,
+          )
+        : null;
   const computed = resolveAdjustments
     ? await resolveAdjustments({
         request,
@@ -704,6 +748,10 @@ export async function priceCheckoutCart(
           ? { shippingMethodId: cart.shippingMethodId }
           : null),
         ...(preselectedMethod ? { shippingMethodTaxStatus: preselectedMethod.taxStatus } : null),
+        ...(configuredShippingAmount !== null ? { configuredShippingAmount } : null),
+        availableHostShippingMethodIds: availableMethods
+          .filter((method) => method.type === "weight" && !method.weightRate)
+          .map(({ id }) => id),
         shippingTaxClass:
           shippingTaxClassConfiguration?.policy ??
           ({ mode: "inherit", classOrder: [] } satisfies CheckoutShippingTaxClass),
@@ -816,8 +864,20 @@ export async function priceCheckoutCart(
       { reason: "MARKETPLACE_INCLUSIVE_TAX_UNSUPPORTED" },
     );
   }
-  const { freeShippingThreshold, adjustmentVersion, ...resolvedAdjustments } = parsed.data;
-  let adjustments = resolvedAdjustments;
+  const {
+    freeShippingThreshold,
+    adjustmentVersion,
+    shippingOffers,
+    shippingPackages: _untrustedPackages,
+    pickup: _untrustedPickup,
+    ...resolvedAdjustments
+  } = parsed.data;
+  const hostOffers = new Map(shippingOffers?.map((offer) => [offer.methodId, offer]));
+  if (shippingOffers && hostOffers.size !== shippingOffers.length) {
+    throw unavailableShippingSelection();
+  }
+  let selectedHostOfferRevision: string | undefined;
+  let adjustments: CheckoutQuote["adjustments"] = resolvedAdjustments;
   if (coupons.length > 0) {
     if (adjustments.discount !== 0) {
       throw new CmsError(
@@ -834,9 +894,7 @@ export async function priceCheckoutCart(
   if (cart.checkoutDestination && shippingRequired) {
     try {
       const storage = transaction ?? (await getStorage());
-      const zones = await loadShippingZones(storage);
-      const zone = resolveShippingZone({ zones, destination: cart.checkoutDestination });
-      const methods = zone ? await loadCheckoutShippingMethodsForZone(zone.id, storage) : [];
+      const methods = availableMethods;
       shippingMethodRequired = !cart.shippingMethodId && methods.length > 0;
       const flatRates = methods.filter((method) => method.type === "flat");
       if (
@@ -922,10 +980,35 @@ export async function priceCheckoutCart(
             name: method.name,
             amount,
             currency: method.pickupCurrency ?? currency,
+            ...(method.pickup ? { pickup: method.pickup } : null),
           });
           continue;
         }
-        unsupportedShippingMethodCount += 1;
+        if (method.type === "weight" && method.weightRate) {
+          const amount = weightShippingAmount(
+            method.weightRate,
+            currency,
+            weightUnit,
+            shippingCostLines,
+          );
+          if (amount === null) {
+            unsupportedShippingMethodCount += 1;
+          } else {
+            shippingMethods.push({ id: method.id, name: method.name, amount, currency });
+          }
+          continue;
+        }
+        const offer = method.type === "weight" ? hostOffers.get(method.id) : undefined;
+        if (offer) {
+          shippingMethods.push({
+            id: method.id,
+            name: method.name,
+            amount: offer.amount,
+            currency,
+          });
+        } else {
+          unsupportedShippingMethodCount += 1;
+        }
       }
     } catch {
       throw unavailableShippingSelection();
@@ -990,7 +1073,13 @@ export async function priceCheckoutCart(
     if (cart.checkoutDestination) {
       try {
         const matchedZone = resolveShippingZone({ zones, destination: cart.checkoutDestination });
-        if (!matchedZone || matchedZone.id !== method.zone) {
+        const alternative =
+          method.type === "pickup" &&
+          method.pickupAcrossZones &&
+          matchingShippingZones({ zones, destination: cart.checkoutDestination }).some(
+            ({ id }) => id === method.zone,
+          );
+        if ((!matchedZone || matchedZone.id !== method.zone) && !alternative) {
           throw unavailableShippingSelection();
         }
       } catch {
@@ -1043,6 +1132,35 @@ export async function priceCheckoutCart(
         adjustments = { ...adjustments, shipping: pickupAmount };
       } else if (adjustments.shipping !== pickupAmount) {
         throw unavailableShippingSelection();
+      }
+      if (method.pickup && Object.keys(method.pickup).length) {
+        adjustments = { ...adjustments, pickup: method.pickup };
+      }
+    } else if (method.type === "weight" && method.weightRate) {
+      const amount = weightShippingAmount(
+        method.weightRate,
+        currency,
+        weightUnit,
+        shippingCostLines,
+      );
+      if (amount === null || (resolveAdjustments && adjustments.shipping !== amount)) {
+        throw unavailableShippingSelection();
+      }
+      adjustments = { ...adjustments, shipping: amount };
+    } else if (method.type === "weight" && shippingOffers) {
+      const offer = hostOffers.get(adjustments.shippingMethodId);
+      if (!offer || offer.amount !== adjustments.shipping) {
+        throw unavailableShippingSelection();
+      }
+      selectedHostOfferRevision = offer.revision;
+      if (offer.packages) {
+        if (
+          new Set(offer.packages.map(({ id }) => id)).size !== offer.packages.length ||
+          safeSum(offer.packages.map(({ amount }) => amount)) !== offer.amount
+        ) {
+          throw unavailableShippingSelection();
+        }
+        adjustments = { ...adjustments, shippingPackages: offer.packages };
       }
     } else if (!resolveAdjustments && method.type !== "free") {
       throw new CmsError("This shipping method requires a host rate resolver.", "CONFLICT", {
@@ -1190,6 +1308,7 @@ export async function priceCheckoutCart(
         adjustments,
         payableAmount,
         ...(adjustmentVersion ? [adjustmentVersion] : []),
+        ...(selectedHostOfferRevision ? [selectedHostOfferRevision] : []),
         ...(freeShippingThreshold ? [freeShippingThreshold] : []),
         ...(shippingMethodRevision ? [shippingMethodRevision] : []),
         ...(shippingTaxClassConfiguration ? [shippingTaxClassConfiguration.version] : []),

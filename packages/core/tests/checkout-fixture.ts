@@ -117,6 +117,13 @@ export const providerCheckoutConfig: ProviderCheckoutOptions = {
   cancelUrl: "https://shop.example/cancel",
   verify: providerVerify,
 };
+export const marketplaceShippingGrant = vi.fn(() => false);
+export const shippingBook = vi.fn(
+  async (_reference: string) => null as { reference: string; status: string } | null,
+);
+export const shippingLookup = vi.fn(
+  async (_reference: string) => null as { reference: string; status: string } | null,
+);
 export const errors: typeof warn = vi.fn();
 export const refundGrant = vi.fn(
   async (_input: Parameters<MarketplaceRefundConfig["authorize"]>[0]) => false,
@@ -481,6 +488,9 @@ export function writeVariant(
 }
 
 beforeEach(async () => {
+  marketplaceShippingGrant.mockReset().mockReturnValue(false);
+  shippingBook.mockReset();
+  shippingLookup.mockReset();
   adjustments = noAdjustments;
   stripeCheckoutConfig.resolveAdjustments = (input) => resolveAdjustment(input);
   stripeCheckoutConfig.resolveStripeCustomerId = (input) => resolveStripeCustomerId(input);
@@ -532,6 +542,16 @@ beforeEach(async () => {
               resolveSellerSubjects: stripeMarketplaceSubjects,
               recoveryScheduled: true,
             },
+        orderShipping: {
+          authorizeMarketplace: marketplaceShippingGrant,
+          authorize: ({ request }) => session(request) === staff,
+          resolvePackage: ({ packageId }) => ({
+            carrier: packageId === "relay" ? "chowdeck-relay" : "fez-delivery",
+            book: shippingBook,
+            reconcile: shippingLookup,
+            track: shippingLookup,
+          }),
+        },
         abandonedCart: { origin, delayMinutes: 1 },
         orderAdministration: {
           listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),

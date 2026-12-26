@@ -9,7 +9,7 @@ import { z } from "zod";
 import { formatMoney } from "tancommerce/money";
 import { AdminDataTable } from "../admin-data-table.tsx";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
-import { privateHeaders } from "../checkout-client.ts";
+import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
 import "../admin-commerce.css";
 
 const orderStatuses = [
@@ -58,7 +58,28 @@ const orderSummary = z.object({
   currency: z.string().regex(/^[A-Z]{3}$/),
   itemCount: z.int().nonnegative(),
 });
+const carrierBooking = z.object({
+  packageId: z.string(),
+  carrier: z.enum(["chowdeck-relay", "fez-delivery"]),
+  shipment: z
+    .object({
+      reference: z.string(),
+      status: z.string(),
+      trackingUrl: z.url({ protocol: /^https$/ }).optional(),
+    })
+    .optional(),
+});
 const orderDetail = orderSummary.extend({
+  shipmentPackages: z
+    .array(
+      z.object({
+        id: z.string(),
+        amount: z.int().nonnegative(),
+        carrier: z.enum(["chowdeck-relay", "fez-delivery"]).optional(),
+        booking: carrierBooking.optional(),
+      }),
+    )
+    .optional(),
   refundMethod: z
     .enum(["manual_offline", "stripe", "marketplace", "unsupported"])
     .default("unsupported"),
@@ -531,6 +552,86 @@ export const Route = createFileRoute("/admin/orders")({
   head: () => ({ meta: [{ title: "Orders · Admin" }] }),
   component: AdminOrders,
 });
+
+function OrderShipments({
+  order,
+  canBook,
+  canRefresh,
+}: {
+  order: z.infer<typeof orderDetail>;
+  canBook: boolean;
+  canRefresh: boolean;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState<string>();
+  const [message, setMessage] = useState("");
+  const packages = order.shipmentPackages;
+  if (!packages?.length) {
+    return null;
+  }
+
+  async function update(packageId: string, booked: boolean) {
+    setBusy(packageId);
+    try {
+      const result = await checkoutCommand(
+        booked ? "tancommerceRefreshOrderShipment" : "tancommerceBookOrderShipment",
+        { orderId: order.orderId, packageId },
+        carrierBooking,
+      );
+      setMessage(
+        result.shipment
+          ? "Shipment status updated."
+          : "Booking outcome is pending. Refresh tracking to reconcile it.",
+      );
+      await router.invalidate();
+    } catch {
+      setMessage("The shipment could not be updated.");
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  return (
+    <section aria-labelledby="order-shipments-title">
+      <h3 id="order-shipments-title">Shipments</h3>
+      <p role="status">{message}</p>
+      <ul>
+        {packages.map(({ id, amount, booking, carrier }) => (
+          <li key={id}>
+            {id} · {formatMoney({ amount, currency: order.currency })} ·{" "}
+            {booking?.shipment?.status ??
+              (booking
+                ? "Awaiting carrier confirmation"
+                : carrier
+                  ? "Ready to book"
+                  : "Merchant fulfillment")}
+            {booking?.shipment?.trackingUrl && (
+              <>
+                {" "}
+                ·{" "}
+                <a href={booking.shipment.trackingUrl} rel="noreferrer">
+                  Track shipment
+                </a>
+              </>
+            )}
+            {((booking && canRefresh) || (!booking && canBook && carrier)) && (
+              <>
+                {" "}
+                <button
+                  type="button"
+                  disabled={busy !== undefined}
+                  onClick={() => void update(id, Boolean(booking))}
+                >
+                  {booking ? "Refresh tracking" : "Book shipment"}
+                </button>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 function AdminOrders() {
   const result = Route.useLoaderData();
@@ -1106,6 +1207,17 @@ function AdminOrders() {
           {result.detail && (
             <section aria-labelledby="order-detail-title">
               <h2 id="order-detail-title">Order {result.detail.orderNumber}</h2>
+              <OrderShipments
+                key={result.detail.orderId}
+                order={result.detail}
+                canBook={
+                  canRefundOrders &&
+                  result.detail.fulfillmentStatus === "ready" &&
+                  (result.detail.paymentStatus === "paid" ||
+                    result.detail.paymentStatus === "no_payment_required")
+                }
+                canRefresh={canRefundOrders}
+              />
               {result.detail.customerEmail && <p>Customer {result.detail.customerEmail}</p>}
               <p>
                 {result.detail.status} · {result.detail.paymentStatus} ·{" "}

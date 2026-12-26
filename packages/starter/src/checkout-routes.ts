@@ -19,6 +19,7 @@ export const checkoutRoutes = [
   route("/api/private-download-files", "./api.private-download-files.ts"),
   route("/api/downloads/$grantId", "./api.downloads.$grantId.ts"),
   route("/seller/orders", "./seller.orders.tsx"),
+  route("/api/shipping/webhook/$carrier", "./api.shipping.webhook.$carrier.ts"),
   route("/api/stripe/webhook", "./api.stripe.webhook.ts"),
   route("/api/paystack/webhook", "./api.paystack.webhook.ts"),
   route("/api/flutterwave/webhook", "./api.flutterwave.webhook.ts"),

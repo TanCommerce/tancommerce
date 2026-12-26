@@ -591,7 +591,7 @@ it("includes server adjustment policy revisions in quote versions without return
   expect(JSON.stringify(second)).not.toContain("private-policy-revision");
 }, 20_000);
 
-it("stores an owner-scoped shipping choice and passes it to server-side quote pricing", async () => {
+it("revalidates an owner-scoped shipping choice and its server-side offer revision", async () => {
   expect((await setItem(owner, "sand", 1)).status).toBe(200);
   await commitDocument("shipping_zone", "united-states", {
     name: "United States",
@@ -648,12 +648,23 @@ it("stores an owner-scoped shipping choice and passes it to server-side quote pr
     tax: 0,
     shippingMethodId: "standard",
   };
-  setAdjustments(expectedAdjustments);
+  setAdjustments({ ...expectedAdjustments, adjustmentVersion: "delivery-offer-1" });
   const review = await (await quote(owner)).json();
   expect(review).toMatchObject({ result: { adjustments: expectedAdjustments } });
   expect(resolveAdjustment).toHaveBeenLastCalledWith(
     expect.objectContaining({ shippingMethodId: "standard", billingDestination }),
   );
+
+  setAdjustments({ ...expectedAdjustments, adjustmentVersion: "delivery-offer-2" });
+  const stale = await confirm(owner, quoteVersion(review), randomUUID());
+  expect(stale.status).toBe(409);
+  expect(await stale.json()).toMatchObject({ error: { details: { reason: "QUOTE_CHANGED" } } });
+
+  const replacement = await getQuoteVersion(owner);
+  setAdjustments(null);
+  const unavailable = await confirm(owner, replacement, randomUUID());
+  expect(unavailable.status).toBe(409);
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
 
   const changedDestination = await op("tancommerceSetCheckoutDestination", {
     token: owner,
@@ -1799,3 +1810,173 @@ it("enforces sold-individually limits across product variants and rechecks stale
   });
   expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
 }, 30_000);
+
+it("discovers a configured mixed carrier offer and binds its packages to confirmation", async () => {
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  await commitDocument("shipping_zone", "mixed-zone", {
+    name: "Mixed",
+    order: 0,
+    locations: [{ type: "country", countryCode: "US" }],
+    postcodes: [],
+    published: false,
+  });
+  await commitDocument("shipping_method", "mixed-carrier", {
+    name: "Relay and Fez",
+    zone: "mixed-zone",
+    type: "weight",
+    order: 0,
+    enabled: true,
+    published: false,
+  });
+  expect(
+    (
+      await op("tancommerceSetCheckoutDestination", {
+        token: owner,
+        method: "POST",
+        input: { destination: { country: "US" } },
+      })
+    ).status,
+  ).toBe(200);
+  const offer = {
+    methodId: "mixed-carrier",
+    amount: 900,
+    revision: "first-offer",
+    packages: [
+      { id: "relay", amount: 500 },
+      { id: "fez", amount: 400 },
+    ],
+  };
+  setAdjustments({ ...noAdjustments, shippingOffers: [offer] });
+  expect(await (await quote(owner)).json()).toMatchObject({
+    result: {
+      shippingMethodRequired: true,
+      shippingMethods: [
+        { id: "mixed-carrier", name: "Relay and Fez", amount: 900, currency: "USD" },
+      ],
+    },
+  });
+  expect(
+    (
+      await op("tancommerceSetCheckoutShippingMethod", {
+        token: owner,
+        method: "POST",
+        input: { shippingMethodId: "mixed-carrier" },
+      })
+    ).status,
+  ).toBe(200);
+  setAdjustments({
+    ...noAdjustments,
+    shipping: 900,
+    shippingMethodId: "mixed-carrier",
+    shippingOffers: [offer],
+  });
+  const original = await (await quote(owner)).json();
+  expect(original).toMatchObject({ result: { adjustments: { shippingPackages: offer.packages } } });
+  expect(JSON.stringify(original)).not.toContain("first-offer");
+  setAdjustments({
+    ...noAdjustments,
+    shipping: 900,
+    shippingMethodId: "mixed-carrier",
+    shippingOffers: [{ ...offer, revision: "replacement-offer" }],
+  });
+  const stale = await confirm(owner, quoteVersion(original), randomUUID());
+  expect(stale.status).toBe(409);
+  expect(await stale.json()).toMatchObject({ error: { details: { reason: "QUOTE_CHANGED" } } });
+  const accepted = await confirm(owner, await getQuoteVersion(owner), randomUUID());
+  expect(accepted.status, await accepted.clone().text()).toBe(200);
+  const attempt = (await listAs(context, { collection: "checkout_attempt" })).items[0];
+  expect(attempt?.doc.quote).toMatchObject({ adjustments: { shippingPackages: offer.packages } });
+}, 20_000);
+
+it("prices a standalone weight method and offers opted-in pickup from a broader zone", async () => {
+  setCheckoutAdjustmentResolverEnabled(false);
+  const savedVariant = await getAs(context, { collection: "product_variant", id: "sand" });
+  if (!savedVariant) {
+    throw new Error("Missing sample variant.");
+  }
+  await commitDocument("product_variant", "sand", { ...savedVariant.doc, weight: "2" });
+  expect((await setItem(owner, "sand", 2)).status).toBe(200);
+  for (const [id, region, order] of [
+    ["local", "NY", 0],
+    ["country", undefined, 1],
+  ] as const) {
+    await commitDocument("shipping_zone", id, {
+      name: id,
+      order,
+      locations: [
+        region
+          ? { type: "region", countryCode: "US", regionCode: region }
+          : { type: "country", countryCode: "US" },
+      ],
+      postcodes: [],
+      published: false,
+    });
+  }
+  await commitDocument("shipping_method", "by-weight", {
+    name: "By weight",
+    zone: "local",
+    type: "weight",
+    order: 0,
+    enabled: true,
+    weightRate: { currency: "USD", baseMinor: 200, perGramMinor: 0.1 },
+    published: false,
+  });
+  const pickup = {
+    location: "Collection desk",
+    hours: "Mon to Fri",
+    instructions: "Bring your order number.",
+  };
+  await commitDocument("shipping_method", "collection", {
+    name: "Collection",
+    zone: "country",
+    type: "pickup",
+    order: 0,
+    enabled: true,
+    pickupAcrossZones: true,
+    pickup,
+    published: false,
+  });
+  await commitDocument("shipping_method", "country-flat", {
+    name: "Other delivery",
+    zone: "country",
+    type: "flat",
+    order: 1,
+    enabled: true,
+    published: false,
+  });
+  const destination = await op("tancommerceSetCheckoutDestination", {
+    token: owner,
+    method: "POST",
+    input: { destination: { country: "US", region: "NY" } },
+  });
+  expect(destination.status).toBe(200);
+  expect(await (await quote(owner)).json()).toMatchObject({
+    result: {
+      shippingMethods: [
+        { id: "by-weight", amount: 381, currency: "USD" },
+        { id: "collection", amount: 0, currency: "USD", pickup },
+      ],
+    },
+  });
+  for (const [shippingMethodId, shipping] of [
+    ["by-weight", 381],
+    ["collection", 0],
+  ] as const) {
+    const selected = await op("tancommerceSetCheckoutShippingMethod", {
+      token: owner,
+      method: "POST",
+      input: { shippingMethodId },
+    });
+    expect(selected.status, await selected.clone().text()).toBe(200);
+    const review = await (await quote(owner)).json();
+    expect(review).toMatchObject({
+      result: {
+        adjustments: {
+          shipping,
+          shippingMethodId,
+          ...(shippingMethodId === "collection" ? { pickup } : null),
+        },
+      },
+    });
+  }
+}, 20_000);

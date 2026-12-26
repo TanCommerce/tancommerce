@@ -1,3 +1,4 @@
+import { DeliveryStatus, shopperDeliverySchema } from "../shopper-delivery.tsx";
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
@@ -47,6 +48,7 @@ const orderSummary = z.object({
   itemCount: z.int().nonnegative(),
 });
 const orderDetail = orderSummary.extend({
+  ...shopperDeliverySchema.shape,
   items: z.array(
     z.object({
       productId: z.string(),
@@ -356,6 +358,7 @@ function ShopperOrders() {
                       currency: result.detail.currency,
                     })}
                   </p>
+                  <DeliveryStatus delivery={result.detail} />
                   <a href={listLink()}>Back to your orders</a>
                   <section aria-labelledby="customer-order-downloads-title">
                     <h3 id="customer-order-downloads-title">Digital downloads</h3>

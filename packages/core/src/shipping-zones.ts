@@ -129,10 +129,10 @@ function zoneMatches(zone: ShippingZoneCandidate, destination: ShippingZoneDesti
  * Rest-of-world fallback and is used only after configured zones fail to match. The destination
  * must already reflect the host's shipping-address policy.
  */
-export function resolveShippingZone(input: {
+export function matchingShippingZones(input: {
   zones: ReadonlyArray<ShippingZoneCandidate>;
   destination: ShippingZoneDestination;
-}): Pick<ShippingZoneCandidate, "id" | "name"> | null {
+}): Array<Pick<ShippingZoneCandidate, "id" | "name">> {
   if (!Array.isArray(input.zones)) {
     throw new TypeError("Shipping zones must be provided as an array");
   }
@@ -170,15 +170,15 @@ export function resolveShippingZone(input: {
     throw invalidShippingConfiguration();
   }
 
-  for (const zone of specific) {
-    if (zoneMatches(zone, input.destination)) {
-      return { id: zone.id, name: zone.name };
-    }
-  }
   const country = normalize(input.destination.country);
   if (!country || !/^[A-Z]{2}$/.test(country)) {
-    return null;
+    return [];
   }
-  const fallback = fallbackZones[0];
-  return fallback ? { id: fallback.id, name: fallback.name } : null;
+  return [...specific.filter((zone) => zoneMatches(zone, input.destination)), ...fallbackZones].map(
+    ({ id, name }) => ({ id, name }),
+  );
+}
+
+export function resolveShippingZone(input: Parameters<typeof matchingShippingZones>[0]) {
+  return matchingShippingZones(input)[0] ?? null;
 }

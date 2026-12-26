@@ -1,3 +1,5 @@
+import { pickupDetailsSchema } from "../shipping-pickup.ts";
+import { optionalWeightShippingRateSchema } from "../weight-shipping-rate.ts";
 import { parseStoreCatalogPageSize } from "../catalog-page-size-schema.ts";
 import { defineCollection } from "@tanstack/cms-core/definition";
 import type { Field, FieldAccess } from "@tanstack/cms-core/definition";
@@ -1254,6 +1256,40 @@ export const shippingMethodCollection = defineCollection({
       access: staffOnlyFieldAccess,
     },
     {
+      name: "pickupAcrossZones",
+      label: "Offer pickup in narrower matched zones",
+      description:
+        "Keep this collection point available when the shopper matches both this zone and a more specific zone.",
+      type: "boolean",
+      defaultValue: false,
+      access: staffOnlyFieldAccess,
+    },
+    {
+      name: "pickup",
+      label: "Pickup Details",
+      description: "Optional public location, instructions, and hours for local pickup.",
+      type: "json",
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        return pickupDetailsSchema.nullish().safeParse(value).success
+          ? undefined
+          : "Enter pickup location, instructions, and hours as text.";
+      },
+    },
+    {
+      name: "weightRate",
+      label: "Weight Rate",
+      description:
+        "Set currency, baseMinor and perGramMinor for a built-in weight method. Leave blank for a host-resolved carrier method.",
+      type: "json",
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        return optionalWeightShippingRateSchema.safeParse(value).success
+          ? undefined
+          : "Enter a currency, an integer baseMinor amount, and a non-negative perGramMinor rate.";
+      },
+    },
+    {
       name: "taxStatus",
       label: "Tax status",
       type: "select",
@@ -2410,6 +2446,18 @@ export const orderCollection = defineCollection({
       unique: true,
     },
     { name: "amount", label: "Total (minor units)", type: "number", required: true },
+    {
+      name: "carrierShipmentReferences",
+      label: "Carrier Shipment References",
+      type: "json",
+      access: { read: [], write: [] },
+    },
+    {
+      name: "carrierShipments",
+      label: "Carrier Shipments",
+      type: "json",
+      access: { read: [], write: [] },
+    },
     { name: "pricingSnapshot", label: "Confirmed Pricing Snapshot", type: "json" },
     {
       name: "refundedAmount",

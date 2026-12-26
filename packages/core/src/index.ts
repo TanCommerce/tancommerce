@@ -185,6 +185,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         marketplaceRecovery: options.marketplaceRecovery,
         marketplaceSellerView: options.marketplaceSellerView,
         orderAdministration: options.orderAdministration,
+        orderShipping: options.orderShipping,
         orderRefunds: options.orderRefunds,
         marketplaceOnboarding: options.marketplaceOnboarding,
         stripeMarketplace: options.stripeMarketplace,
@@ -717,5 +718,6 @@ export type {
   WebhookVerifyInput,
 } from "./payment-provider/types.ts";
 
+export { handleShipmentWebhook } from "./order-shipping.ts";
 export { sendAbandonedCartReminders } from "./abandoned-cart.ts";
 export type { AbandonedCartOptions } from "./abandoned-cart.ts";

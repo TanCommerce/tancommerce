@@ -112,6 +112,18 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
       costTotal: 500,
       refundedCostTotal: 500,
       refundMethod: "stripe",
+      shipmentPackages: [
+        { id: "relay", amount: 800, carrier: "chowdeck-relay" },
+        {
+          id: "fez",
+          amount: 700,
+          booking: {
+            packageId: "fez",
+            carrier: "fez-delivery",
+            shipment: { reference: "FEZ1", status: "Dispatched" },
+          },
+        },
+      ],
       items: [
         {
           variantId: "mug-blue",
@@ -216,6 +228,9 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
   expect(html).toContain("Skip to content");
   expect(html).toContain("Authorized store orders");
   expect(html).toContain("TC-100");
+  expect(html).toContain("Book shipment");
+  expect(html).toContain("Refresh tracking");
+  expect(html).toContain("Dispatched");
   expect(html).toContain("buyer@example.test");
   expect(html).toContain("mug-blue: 2 × $23.00");
   expect(html).toContain("Cost of goods after recorded item refunds $5.00");

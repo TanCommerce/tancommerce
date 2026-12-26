@@ -70,6 +70,7 @@ for (const name of [
             "private-download-files-input.tsx",
             "private-download.server.ts",
             "private-download-upload.server.ts",
+            "shopper-delivery.tsx",
           ].includes(file)
         ) &&
         ![
@@ -82,6 +83,8 @@ for (const name of [
           "demo-inventory.ts",
           "internal.demo.reset.ts",
           "api.stripe.webhook.ts",
+          "api.shipping.webhook.$carrier.ts",
+          "shipment-webhooks.server.ts",
           "cart.recover.tsx",
           "cart.recover.redeem.ts",
           "cart-reminder-consent.tsx",

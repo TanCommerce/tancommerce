@@ -52,7 +52,13 @@ function checkoutReview(checkoutDestinationInputEnabled: boolean) {
     checkoutDestinationInputEnabled,
     billingDestinationInputEnabled: false,
     shippingMethodSelectionEnabled: false,
-    shippingMethods: [] as Array<{ id: string; name: string; amount: number; currency: string }>,
+    shippingMethods: [] as Array<{
+      id: string;
+      name: string;
+      amount: number;
+      currency: string;
+      pickup?: { location?: string; hours?: string; instructions?: string };
+    }>,
     unsupportedShippingMethodCount: 0,
     shippingMethodRequired: false,
     checkoutDestination: { country: "US", region: "CA", postcode: "94103", city: "San Francisco" },
@@ -252,12 +258,21 @@ it("renders and saves a local-pickup choice with its configured cart-wide price"
   await renderCheckout(true, {
     ...checkoutReview(true),
     shippingMethodSelectionEnabled: true,
-    shippingMethods: [{ id: "pickup", name: "Collect from store", amount: 425, currency: "USD" }],
+    shippingMethods: [
+      {
+        id: "pickup",
+        name: "Collect from store",
+        amount: 425,
+        currency: "USD",
+        pickup: { location: "Collection desk", hours: "Mon to Fri" },
+      },
+    ],
     shippingMethodRequired: true,
   });
 
   const pickupOption = screen.getByRole("radio", { name: /Collect from store/ });
   expect(pickupOption.closest("label")?.textContent).toContain("$4.25");
+  expect(pickupOption.closest("label")?.textContent).toContain("Collection desk");
   fireEvent.click(pickupOption);
   await waitFor(() =>
     expect(
