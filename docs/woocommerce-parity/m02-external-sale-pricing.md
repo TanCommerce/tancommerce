@@ -15,3 +15,8 @@ sale-pricing tests cover store time zones and daylight-saving boundaries.
 External products remain outbound links and cannot be added to the cart.
 Starter sale presentation and metadata, independent host verification and
 released artifacts remain open.
+
+The starter presents both amounts on the same tax basis and emits sale metadata
+only when the displayed price is available. Local tests cover the outbound
+action, tax conversion and social metadata. Independent host verification and
+released artifacts remain open.

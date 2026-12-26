@@ -133,6 +133,14 @@ export function transformCatalogProductTaxDisplay(
               ...product.external.price,
               amount: convert(product.id, product.external.price.amount),
             },
+            ...(product.external.regularPrice
+              ? {
+                  regularPrice: {
+                    ...product.external.regularPrice,
+                    amount: convert(product.id, product.external.regularPrice.amount),
+                  },
+                }
+              : null),
           },
         }
       : null),

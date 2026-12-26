@@ -68,47 +68,48 @@ export function productSocialPreview(
   if (brand) {
     tags.push(property("product:brand", brand), property("og:brand", brand));
   }
-  if (priceMetadataAvailable && product.productType === "external" && product.external?.price) {
-    const price = product.external.price;
+  const addPrice = (
+    entry: Pick<
+      CatalogProduct["variants"][number],
+      "price" | "regularPrice" | "onSale" | "saleDates"
+    >,
+  ) => {
+    const onSale = entry.onSale === true && entry.regularPrice !== undefined;
     tags.push(
-      property("product:price:amount", priceAmount(price.amount)),
-      property("product:price:currency", price.currency),
-      property("og:price:amount", priceAmount(price.amount)),
-      property("og:price:currency", price.currency),
+      property("product:price:amount", priceAmount(entry.price.amount)),
+      property("product:price:currency", entry.price.currency),
+      property(
+        "og:price:amount",
+        priceAmount(
+          onSale ? (entry.regularPrice?.amount ?? entry.price.amount) : entry.price.amount,
+        ),
+      ),
+      property("og:price:currency", entry.price.currency),
     );
+    if (onSale && entry.regularPrice) {
+      tags.push(
+        property("product:sale_price:amount", priceAmount(entry.price.amount)),
+        property("product:sale_price:currency", entry.price.currency),
+        property("og:price:standard_amount", priceAmount(entry.regularPrice.amount)),
+      );
+      for (const boundary of ["start", "end"] as const) {
+        const date = entry.saleDates?.[boundary];
+        if (date && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$/.test(date)) {
+          tags.push(
+            property(`product:sale_price_dates:${boundary}`, date),
+            property(`og:price:${boundary}_date`, date),
+          );
+        }
+      }
+    }
+  };
+  if (priceMetadataAvailable && product.productType === "external" && product.external?.price) {
+    addPrice({ ...product.external, price: product.external.price });
   }
   if (priceMetadataAvailable && product.productType === "simple" && product.variants.length === 1) {
     const variant = product.variants[0];
     if (variant) {
-      const onSale = variant.onSale === true && variant.regularPrice !== undefined;
-      tags.push(
-        property("product:price:amount", priceAmount(variant.price.amount)),
-        property("product:price:currency", variant.price.currency),
-        property(
-          "og:price:amount",
-          priceAmount(
-            onSale ? (variant.regularPrice?.amount ?? variant.price.amount) : variant.price.amount,
-          ),
-        ),
-        property("og:price:currency", variant.price.currency),
-      );
-      if (onSale && variant.regularPrice) {
-        const regularAmount = priceAmount(variant.regularPrice.amount);
-        tags.push(
-          property("product:sale_price:amount", priceAmount(variant.price.amount)),
-          property("product:sale_price:currency", variant.price.currency),
-          property("og:price:standard_amount", regularAmount),
-        );
-        for (const boundary of ["start", "end"] as const) {
-          const date = variant.saleDates?.[boundary];
-          if (date && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$/.test(date)) {
-            tags.push(
-              property(`product:sale_price_dates:${boundary}`, date),
-              property(`og:price:${boundary}_date`, date),
-            );
-          }
-        }
-      }
+      addPrice(variant);
     }
   }
   if (product.variants.length > 0 && !product.groupedChildren && !product.external) {

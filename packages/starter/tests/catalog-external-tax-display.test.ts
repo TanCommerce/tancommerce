@@ -49,3 +49,36 @@ it("presents the external listed price on the configured tax basis", () => {
     ),
   ).toThrow();
 });
+
+it("converts both external sale and regular amounts on the same tax basis", () => {
+  const saleProduct: CatalogProduct = {
+    ...product,
+    external: {
+      ...product.external!,
+      regularPrice: { currency: "USD", amount: 2500 },
+      onSale: true,
+      saleDates: { end: "2026-12-31T23:59:59+00:00" },
+    },
+  };
+  const profiles = new Map([
+    ["external", { productId: "external", taxStatus: "taxable" as const, taxClass: "" }],
+  ]);
+  const result = transformCatalogProductTaxDisplay(
+    saleProduct,
+    profiles,
+    rates,
+    new Set(),
+    new Set(),
+    destination,
+    destination,
+    "exclusive",
+    "inclusive",
+  );
+  expect(result.external).toMatchObject({
+    price: { currency: "USD", amount: 2300 },
+    regularPrice: { currency: "USD", amount: 2800 },
+    onSale: true,
+    saleDates: { end: "2026-12-31T23:59:59+00:00" },
+  });
+  expect(saleProduct.external?.regularPrice?.amount).toBe(2500);
+});
