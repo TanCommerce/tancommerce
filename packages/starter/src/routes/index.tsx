@@ -17,6 +17,7 @@ import { TaxDisplayNotice } from "../tax-display.tsx";
 import { ProductRatingSummary } from "../product-rating-summary.tsx";
 import { catalogSearchSchema, readCatalogView, stockLabel } from "../catalog-view.ts";
 import { catalogSocialPreview } from "../catalog-social-preview.ts";
+import { taxonomyPageLinks } from "../catalog-taxonomy-page.ts";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import {
@@ -197,6 +198,16 @@ function Catalog() {
             </div>
             <p>Simple forms, made to be enjoyed.</p>
           </div>
+          <nav aria-label="Browse collections" className="mb-6 flex flex-wrap gap-4">
+            {(["category", "tag"] as const).flatMap((kind) => {
+              const entries = kind === "category" ? categories : tags;
+              return taxonomyPageLinks(kind, entries).map((entry) => (
+                <a key={kind + entry.id} href={entry.path}>
+                  {entry.name}
+                </a>
+              ));
+            })}
+          </nav>
           <CatalogSearch
             search={q}
             category={category}

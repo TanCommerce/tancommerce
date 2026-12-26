@@ -3,6 +3,7 @@ type SocialMeta = { property: string; content: string } | { name: string; conten
 type CatalogSocialPreviewInput = {
   requestUrl: string;
   configuredOrigin?: string;
+  canonicalPath?: string;
   storeName: string;
   storeDescription: string;
   image?: string;
@@ -104,6 +105,9 @@ export function catalogSocialPreview(input: CatalogSocialPreviewInput): CatalogS
         ? `Browse products tagged ${tagLabel} at ${storeName}.`
         : safeText(input.storeDescription, 200);
   const page = origin ? new URL("/", origin) : undefined;
+  if (page && input.canonicalPath?.startsWith("/") && !input.canonicalPath.startsWith("//")) {
+    page.pathname = input.canonicalPath;
+  }
   const params = new URLSearchParams();
   for (const [key, value] of [
     ["q", query],
@@ -135,7 +139,7 @@ export function catalogSocialPreview(input: CatalogSocialPreviewInput): CatalogS
     params.append("tagIds", id);
   }
   if (page) {
-    page.search = params.toString();
+    page.search = input.canonicalPath ? "" : params.toString();
   }
   const image = input.image && page ? webUrl(input.image, page.href)?.href : undefined;
   const cleanDescription = description.slice(0, 200);
