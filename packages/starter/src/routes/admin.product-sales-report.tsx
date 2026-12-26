@@ -7,7 +7,6 @@ import { formatMoney } from "tancommerce/money";
 import { useState } from "react";
 import { z } from "zod";
 import { AdminDataTable } from "../admin-data-table.tsx";
-import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { privateHeaders } from "../checkout-client.ts";
 import { getSalesReportComparisonDateRange } from "../sales-report-date-comparison.ts";
 import type {
@@ -470,8 +469,10 @@ type ProductSalesReportRequester = (
   input: ProductSalesReportRequestInput,
 ) => Promise<Response>;
 
-const requestProductSalesReport: ProductSalesReportRequester = (request, input) =>
-  cmsCheckoutRequest(request, "tancommerceGetProductSalesReport", input);
+const requestProductSalesReport: ProductSalesReportRequester = async (request, input) => {
+  const { cmsCheckoutRequest } = await import("../checkout-host.ts");
+  return cmsCheckoutRequest(request, "tancommerceGetProductSalesReport", input);
+};
 
 export async function loadProductSalesReport(
   request: Request,
@@ -580,6 +581,7 @@ export async function loadProductSalesReport(
   const pickerPromise = pickerRequested
     ? (async () => {
         try {
+          const { cmsCheckoutRequest } = await import("../checkout-host.ts");
           const response = await cmsCheckoutRequest(
             request,
             "tancommerceSearchProductSalesReportProducts",
@@ -610,6 +612,7 @@ export async function loadProductSalesReport(
   const categoryPickerPromise = categoryPickerRequested
     ? (async () => {
         try {
+          const { cmsCheckoutRequest } = await import("../checkout-host.ts");
           const response = await cmsCheckoutRequest(
             request,
             "tancommerceSearchCategorySalesReportCategories",
@@ -723,6 +726,7 @@ export async function loadProductSalesReport(
 
 async function loadProductSalesReportCsvExportJob(request: Request, jobId: string) {
   try {
+    const { cmsCheckoutRequest } = await import("../checkout-host.ts");
     const response = await cmsCheckoutRequest(
       request,
       "tancommerceGetProductSalesReportCsvExportJob",

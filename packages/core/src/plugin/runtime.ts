@@ -1,3 +1,4 @@
+import { abandonedCartOperations } from "../abandoned-cart.ts";
 import { withdrawalEventHandler } from "../order-withdrawal.ts";
 import { defineEventHandler } from "@tanstack/cms-core";
 import type { CmsPluginRuntime } from "@tanstack/cms-core";
@@ -37,6 +38,7 @@ export function createTancommerceRuntime(
     shopperAddresses?: TanCommerceOptions["shopperAddresses"];
     authorizeCheckoutRecovery?: TanCommerceOptions["authorizeCheckoutRecovery"];
     authorizeGlobalMarketplaceRecovery?: TanCommerceOptions["authorizeGlobalMarketplaceRecovery"];
+    abandonedCart?: TanCommerceOptions["abandonedCart"];
     guestOrderRecovery?: TanCommerceOptions["guestOrderRecovery"];
     orderWithdrawal?: TanCommerceOptions["orderWithdrawal"];
     validationExtensions?: TanCommerceOptions["validationExtensions"];
@@ -79,6 +81,14 @@ export function createTancommerceRuntime(
             }),
             ...stockDisplaySettingsOps(),
           ]
+        : []),
+      ...(cart?.checkout && cart.abandonedCart
+        ? abandonedCartOperations(
+            cart.name,
+            cart.abandonedCart,
+            cart.resolveOwner,
+            cart.validationExtensions,
+          )
         : []),
       ...(cart || reviewSettings ? storeCatalogPageSizeOps() : []),
       ...(cart
