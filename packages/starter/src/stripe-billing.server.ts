@@ -1,3 +1,4 @@
+import { requirePermission } from "@tanstack/cms-core/server";
 import { randomUUID } from "node:crypto";
 import { createStorefrontStripeBilling } from "tancommerce";
 import { z } from "zod";
@@ -146,4 +147,28 @@ export async function submitSubscription(request: Request) {
 
 export function stripeBillingWebhook(request: Request) {
   return configured?.billing.webhook(request) ?? new Response(null, { status: 503 });
+}
+
+export async function stripeRecurringRevenue(request: Request) {
+  try {
+    const session = await requirePermission("content.read", request);
+    if (
+      (!session.isAdmin && session.role !== "editor") ||
+      session.agent ||
+      session.scope?.apiKeyId ||
+      session.scope?.collections
+    ) {
+      return { kind: "forbidden" as const };
+    }
+  } catch {
+    return { kind: "forbidden" as const };
+  }
+  if (!configured) {
+    return { kind: "unconfigured" as const };
+  }
+  try {
+    return { kind: "report" as const, report: await configured.billing.recurringRevenue() };
+  } catch {
+    return { kind: "unavailable" as const };
+  }
 }
