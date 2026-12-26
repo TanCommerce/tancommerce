@@ -1,5 +1,6 @@
 import { CartReminderConsent } from "../cart-reminder-consent.tsx";
 import { checkoutPaymentSelection } from "../checkout-payment-selection.ts";
+import { createCheckoutUpdateLock } from "../checkout-update-lock.ts";
 import { StoreShell } from "../store-shell.tsx";
 import { Card, CardContent } from "../components/ui/card.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -473,9 +474,15 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
 function BillingLocationForm({
   initialDestination,
   required = false,
+  onStart,
+  onFinish,
+  disabled = false,
 }: {
   initialDestination?: z.infer<typeof checkoutDestination>;
   required?: boolean;
+  onStart?: () => boolean;
+  onFinish?: () => void;
+  disabled?: boolean;
 }) {
   const router = useRouter();
   const saveBillingDestination = useServerFn(saveCheckoutBillingDestination);
@@ -487,6 +494,9 @@ function BillingLocationForm({
   const [notice, setNotice] = useState("");
 
   async function update(destination: z.infer<typeof checkoutDestination> | null) {
+    if (onStart?.() === false) {
+      return;
+    }
     setBusy(true);
     setNotice("");
     try {
@@ -501,6 +511,7 @@ function BillingLocationForm({
       setNotice(error instanceof Error ? error.message : "Billing location could not be saved.");
     } finally {
       setBusy(false);
+      onFinish?.();
     }
   }
 
@@ -579,14 +590,14 @@ function BillingLocationForm({
           </Field>
         </FieldGroup>
         <div className="flex flex-wrap gap-3">
-          <Button type="submit" variant="outline" disabled={busy}>
+          <Button type="submit" variant="outline" disabled={busy || disabled}>
             {busy ? "Updating…" : "Save billing location"}
           </Button>
           {initialDestination && (
             <Button
               type="button"
               variant="ghost"
-              disabled={busy}
+              disabled={busy || disabled}
               onClick={() => {
                 setCountry("");
                 setRegion("");
@@ -609,11 +620,13 @@ function BillingLocationForm({
 
 function CheckoutDestinationForm({
   initialDestination,
-  onBusyChange,
+  onStart,
+  onFinish,
   disabled = false,
 }: {
   initialDestination?: z.infer<typeof checkoutDestination>;
-  onBusyChange?: (busy: boolean) => void;
+  onStart?: () => boolean;
+  onFinish?: () => void;
   disabled?: boolean;
 }) {
   const router = useRouter();
@@ -627,8 +640,10 @@ function CheckoutDestinationForm({
   const [notice, setNotice] = useState("");
 
   async function update(destination: z.infer<typeof checkoutDestination> | null) {
+    if (onStart?.() === false) {
+      return;
+    }
     setBusy(true);
-    onBusyChange?.(true);
     setNotice("");
     try {
       await saveDestination({ data: { destination } });
@@ -645,7 +660,7 @@ function CheckoutDestinationForm({
       );
     } finally {
       setBusy(false);
-      onBusyChange?.(false);
+      onFinish?.();
     }
   }
 
@@ -760,7 +775,19 @@ function Checkout() {
   const retry = useRef<ReturnType<typeof readCheckoutBookmark>>(undefined);
   const [busy, setBusy] = useState(false);
   const [couponBusy, setCouponBusy] = useState(false);
-  const [destinationBusy, setDestinationBusy] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const updateLock = useRef(createCheckoutUpdateLock());
+  function beginUpdate() {
+    if (!updateLock.current.tryAcquire()) {
+      return false;
+    }
+    setUpdating(true);
+    return true;
+  }
+  function finishUpdate() {
+    updateLock.current.release();
+    setUpdating(false);
+  }
   const [shippingMethodBusy, setShippingMethodBusy] = useState(false);
   const [couponCode, setCouponCode] = useState("");
   const [notice, setNotice] = useState("");
@@ -813,6 +840,9 @@ function Checkout() {
                         : undefined
                     }
                     required
+                    onStart={beginUpdate}
+                    onFinish={finishUpdate}
+                    disabled={updating}
                   />
                 ) : (
                   <p>
@@ -823,14 +853,15 @@ function Checkout() {
               {billingDestinationRequired && checkoutDestinationInputEnabled && (
                 <CheckoutDestinationForm
                   initialDestination={savedCheckoutDestination}
-                  onBusyChange={setDestinationBusy}
-                  disabled={busy}
+                  onStart={beginUpdate}
+                  onFinish={finishUpdate}
+                  disabled={updating}
                 />
               )}
               {couponUnavailable && (
                 <Button
                   variant="outline"
-                  disabled={couponBusy}
+                  disabled={updating || couponBusy}
                   onClick={() => void updateCoupon(null)}
                 >
                   {couponBusy ? "Removing…" : "Remove unavailable coupon"}
@@ -839,7 +870,7 @@ function Checkout() {
               {shippingMethodUnavailable && (
                 <Button
                   variant="outline"
-                  disabled={shippingMethodBusy}
+                  disabled={updating || shippingMethodBusy}
                   onClick={() => void clearUnavailableShippingMethod()}
                 >
                   {shippingMethodBusy ? "Clearing…" : "Clear unavailable shipping method"}
@@ -900,6 +931,9 @@ function Checkout() {
     );
   }
   async function updateCoupon(removeCode?: string | null) {
+    if (!beginUpdate()) {
+      return;
+    }
     const remove = removeCode !== undefined;
     setCouponBusy(true);
     setNotice("");
@@ -926,9 +960,13 @@ function Checkout() {
       setNotice(error instanceof Error ? error.message : "Coupon could not be updated.");
     } finally {
       setCouponBusy(false);
+      finishUpdate();
     }
   }
   async function updateShippingMethod(shippingMethodId: string) {
+    if (!beginUpdate()) {
+      return;
+    }
     setShippingMethodBusy(true);
     setNotice("");
     try {
@@ -939,9 +977,13 @@ function Checkout() {
       setNotice(error instanceof Error ? error.message : "Shipping method could not be saved.");
     } finally {
       setShippingMethodBusy(false);
+      finishUpdate();
     }
   }
   async function clearUnavailableShippingMethod() {
+    if (!beginUpdate()) {
+      return;
+    }
     setShippingMethodBusy(true);
     setNotice("");
     try {
@@ -952,6 +994,7 @@ function Checkout() {
       setNotice(error instanceof Error ? error.message : "Shipping method could not be cleared.");
     } finally {
       setShippingMethodBusy(false);
+      finishUpdate();
     }
   }
   async function submit() {
@@ -969,6 +1012,9 @@ function Checkout() {
     }
     if (review.shippingMethodRequired) {
       setNotice("Select an available shipping method before continuing.");
+      return;
+    }
+    if (!beginUpdate()) {
       return;
     }
     setBusy(true);
@@ -1086,6 +1132,7 @@ function Checkout() {
       setNotice(error instanceof Error ? error.message : "Checkout could not be started.");
     } finally {
       setBusy(false);
+      finishUpdate();
     }
   }
 
@@ -1223,7 +1270,7 @@ function Checkout() {
                   <Button
                     type="button"
                     variant="ghost"
-                    disabled={couponBusy}
+                    disabled={updating || couponBusy}
                     onClick={() => void updateCoupon(coupon.code)}
                   >
                     Remove {coupon.code}
@@ -1249,7 +1296,7 @@ function Checkout() {
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={couponBusy || !couponCode.trim()}
+                  disabled={updating || couponBusy || !couponCode.trim()}
                   onClick={() => void updateCoupon()}
                 >
                   {couponBusy ? "Checking…" : "Apply coupon"}
@@ -1258,7 +1305,7 @@ function Checkout() {
                   <Button
                     type="button"
                     variant="ghost"
-                    disabled={couponBusy}
+                    disabled={updating || couponBusy}
                     onClick={() => void updateCoupon(null)}
                   >
                     Remove all coupons
@@ -1270,12 +1317,18 @@ function Checkout() {
             {review.checkoutDestinationInputEnabled && (
               <CheckoutDestinationForm
                 initialDestination={review.checkoutDestination}
-                onBusyChange={setDestinationBusy}
-                disabled={busy}
+                onStart={beginUpdate}
+                onFinish={finishUpdate}
+                disabled={updating}
               />
             )}
             {review.billingDestinationInputEnabled && (
-              <BillingLocationForm initialDestination={review.billingDestination} />
+              <BillingLocationForm
+                initialDestination={review.billingDestination}
+                onStart={beginUpdate}
+                onFinish={finishUpdate}
+                disabled={updating}
+              />
             )}
             {review.shippingMethodSelectionEnabled && (
               <section
@@ -1305,7 +1358,7 @@ function Checkout() {
                             name="shippingMethodId"
                             value={method.id}
                             checked={review.selectedShippingMethodId === method.id}
-                            disabled={shippingMethodBusy || destinationBusy || busy}
+                            disabled={updating || shippingMethodBusy || busy}
                             onChange={() => void updateShippingMethod(method.id)}
                           />
                           <span>
@@ -1457,6 +1510,7 @@ function Checkout() {
               type="submit"
               disabled={
                 busy ||
+                updating ||
                 couponBusy ||
                 (paymentChoicesReady && !selectedPaymentChoice) ||
                 Boolean(review.shippingMethodRequired) ||
@@ -1481,7 +1535,7 @@ function Checkout() {
             <Button
               variant="outline"
               type="button"
-              disabled={busy || couponBusy}
+              disabled={updating || busy || couponBusy}
               onClick={() => void router.invalidate()}
             >
               Refresh prices

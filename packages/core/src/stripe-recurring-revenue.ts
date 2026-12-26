@@ -7,11 +7,37 @@ const periodsPerYear = new Map([
   ["year", 1],
 ]);
 
+type Ratio = { numerator: bigint; denominator: bigint };
+
+function greatestCommonDivisor(left: bigint, right: bigint): bigint {
+  while (right !== 0n) {
+    [left, right] = [right, left % right];
+  }
+  return left;
+}
+
+function addRatio(left: Ratio, right: Ratio): Ratio {
+  const common = greatestCommonDivisor(left.denominator, right.denominator);
+  const numerator =
+    left.numerator * (right.denominator / common) + right.numerator * (left.denominator / common);
+  const denominator = left.denominator * (right.denominator / common);
+  const divisor = greatestCommonDivisor(numerator, denominator);
+  return { numerator: numerator / divisor, denominator: denominator / divisor };
+}
+
+function roundedMinorAmount({ numerator, denominator }: Ratio): number {
+  const rounded = (numerator * 2n + denominator) / (denominator * 2n);
+  if (rounded > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error("Stripe recurring revenue exceeds the supported range.");
+  }
+  return Number(rounded);
+}
+
 export async function readStripeRecurringRevenue(
   stripe: Pick<Stripe, "subscriptions">,
   owns: (subscription: Stripe.Subscription) => Promise<boolean>,
 ) {
-  const totals = new Map<string, { monthlyAmount: number; subscriptions: number }>();
+  const totals = new Map<string, { monthlyAmount: Ratio; subscriptions: number }>();
   let unsupported = 0;
   let after: string | undefined;
   for (let page = 0; page < 10; page += 1) {
@@ -57,14 +83,17 @@ export async function readStripeRecurringRevenue(
         continue;
       }
       const currency = price.currency.toUpperCase();
-      const monthlyAmount =
-        price.unit_amount * item.quantity * (annualPeriods / (12 * interval.interval_count));
-      const existing = totals.get(currency) ?? { monthlyAmount: 0, subscriptions: 0 };
-      existing.monthlyAmount += monthlyAmount;
+      const monthlyAmount = {
+        numerator: BigInt(price.unit_amount) * BigInt(item.quantity) * BigInt(annualPeriods),
+        denominator: 12n * BigInt(interval.interval_count),
+      };
+      const existing = totals.get(currency) ?? {
+        monthlyAmount: { numerator: 0n, denominator: 1n },
+        subscriptions: 0,
+      };
+      existing.monthlyAmount = addRatio(existing.monthlyAmount, monthlyAmount);
       existing.subscriptions += 1;
-      if (!Number.isSafeInteger(Math.round(existing.monthlyAmount))) {
-        throw new Error("Stripe recurring revenue exceeds the supported range.");
-      }
+      roundedMinorAmount(existing.monthlyAmount);
       totals.set(currency, existing);
     }
     if (!result.has_more) {
@@ -74,7 +103,7 @@ export async function readStripeRecurringRevenue(
           .toSorted(([left], [right]) => left.localeCompare(right))
           .map(([currency, { monthlyAmount, subscriptions }]) => ({
             currency,
-            amount: Math.round(monthlyAmount),
+            amount: roundedMinorAmount(monthlyAmount),
             subscriptions,
           })),
       };
