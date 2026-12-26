@@ -1,3 +1,5 @@
+import { configureProviderSubscriptions } from "./provider-subscriptions.server.ts";
+import type { StorefrontProviderSubscriptions } from "./provider-subscriptions.server.ts";
 import { configureStripeBilling } from "./stripe-billing.server.ts";
 import type { StorefrontStripeBillingOptions } from "./stripe-billing.server.ts";
 import { configureShipmentWebhooks } from "./shipment-webhooks.server.ts";
@@ -92,10 +94,12 @@ export function createStorefrontCms(options: {
   paymentException?: TanCommerceOptions["paymentException"];
   providerWebhooks?: StarterProviderWebhooks;
   stripeBilling?: StorefrontStripeBillingOptions;
+  providerSubscriptions?: StorefrontProviderSubscriptions;
 }) {
   configureShopperIdentity(options.resolveShopperOwner);
   configureProviderWebhooks(options.providerWebhooks);
   configureStripeBilling(options.stripeBilling);
+  configureProviderSubscriptions(options.providerSubscriptions);
   configureShipmentWebhooks(options.orderShipping, options.shipmentWebhookSecrets);
   if (options.mailAdapter) {
     setMailAdapter(options.mailAdapter);

@@ -3,6 +3,11 @@ import { createStorefrontStripeBilling } from "tancommerce";
 import { z } from "zod";
 import { siteOrigin } from "./checkout-host.ts";
 import { getShopperIdentity } from "./shopper-session.ts";
+import {
+  manageProviderSubscription,
+  providerSubscriptionSignInUrl,
+  readProviderSubscriptions,
+} from "./provider-subscriptions.server.ts";
 
 export type StorefrontStripeBillingOptions = Parameters<typeof createStorefrontStripeBilling>[0] & {
   planLabel: string;
@@ -37,12 +42,17 @@ export async function subscriptionPage(request: Request, signup?: string) {
   const identity = await getShopperIdentity(request);
   if (identity?.kind !== "account") {
     const returnTo = signup ? `/account/subscription?signup=${signup}` : "/account/subscription";
-    const configuredSignIn = config?.signInUrl?.(returnTo);
+    const configuredSignIn =
+      config?.signInUrl?.(returnTo) ?? providerSubscriptionSignInUrl(returnTo);
     const url = configuredSignIn ? URL.parse(configuredSignIn, siteOrigin() ?? request.url) : null;
     return { kind: "sign-in" as const, signInUrl: url?.protocol === "https:" ? url.href : null };
   }
-  if (!config || !siteOrigin()?.startsWith("https://")) {
+  if (!siteOrigin()?.startsWith("https://")) {
     return { kind: "unavailable" as const };
+  }
+  const providers = await readProviderSubscriptions(identity.owner);
+  if (!config) {
+    return { kind: "unavailable" as const, providers };
   }
   // A recorded signup is already bound to the authenticated owner. Its status
   // remains readable if the host stops offering new Checkout sessions.
@@ -52,6 +62,7 @@ export async function subscriptionPage(request: Request, signup?: string) {
       kind: "subscription" as const,
       status,
       signup,
+      providers,
       portalAvailable:
         config.billing.portalEnabled && Boolean(await config.resolveCustomer(identity.owner)),
     };
@@ -63,14 +74,15 @@ export async function subscriptionPage(request: Request, signup?: string) {
         planLabel: config.planLabel,
         requestId: randomUUID(),
         portalAvailable: config.billing.portalEnabled,
+        providers,
       }
-    : { kind: "unavailable" as const };
+    : { kind: "unavailable" as const, providers };
 }
 
 export async function submitSubscription(request: Request) {
   const config = configured;
   const origin = siteOrigin();
-  if (!config || !origin?.startsWith("https://") || request.headers.get("origin") !== origin) {
+  if (!origin?.startsWith("https://") || request.headers.get("origin") !== origin) {
     return new Response(null, { status: 403 });
   }
   const identity = await getShopperIdentity(request);
@@ -79,12 +91,25 @@ export async function submitSubscription(request: Request) {
   }
   try {
     const body = new URLSearchParams(await request.text());
+    const intent = body.get("intent");
+    const url = new URL("/account/subscription", origin).href;
+    if (intent === "paystack-manage" || intent === "flutterwave-cancel") {
+      const location = await manageProviderSubscription(identity.owner, intent, url);
+      return location
+        ? new Response(null, {
+            status: 303,
+            headers: { location, "cache-control": "private, no-store" },
+          })
+        : new Response(null, { status: 403 });
+    }
+    if (!config) {
+      return new Response(null, { status: 403 });
+    }
     const customer = await config.resolveCustomer(identity.owner);
     if (!customer) {
       return new Response(null, { status: 403 });
     }
-    const url = new URL("/account/subscription", origin).href;
-    if (body.get("intent") === "portal") {
+    if (intent === "portal") {
       if (!config.billing.portalEnabled) {
         return new Response(null, { status: 403 });
       }

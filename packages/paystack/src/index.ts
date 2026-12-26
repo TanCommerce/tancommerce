@@ -54,3 +54,6 @@ export function registerPaystackProvider(): void {
 }
 
 registerPaystackProvider();
+
+export { createPaystackSubscriptionClient } from "./subscriptions.ts";
+export type { PaystackSubscriptionBinding } from "./subscriptions.ts";

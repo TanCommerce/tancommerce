@@ -86,6 +86,7 @@ for (const name of [
           "api.stripe.billing.ts",
           "account.subscription.tsx",
           "stripe-billing.server.ts",
+          "provider-subscriptions.server.ts",
           "api.shipping.webhook.$carrier.ts",
           "shipment-webhooks.server.ts",
           "cart.recover.tsx",
