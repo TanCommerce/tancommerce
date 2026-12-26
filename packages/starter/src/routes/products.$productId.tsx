@@ -25,6 +25,7 @@ import type { CompatibleCatalogApi } from "../catalog-api.ts";
 import { StockNotificationSignup } from "../stock-notification-signup.tsx";
 import { productSocialPreview } from "../product-social-preview.ts";
 import { LinkedProducts } from "../linked-products.tsx";
+import { VariationSelection } from "../variation-selection.tsx";
 import "./storefront.css";
 
 const loadProductReviews = createServerFn({ method: "GET" })
@@ -59,12 +60,14 @@ const loadProduct = createServerFn({ method: "GET" })
         ? null
         : ((await api.readCatalogProductReviews?.(data.id, { page: 1, pageSize: 10 })) ?? null);
     const { hasStorefrontStockNotifications } = await import("../checkout-server.ts");
-    const [links, related] = await Promise.all([
+    const [links, related, variationOptions] = await Promise.all([
       api.readCatalogProductLinks?.(product.id).catch(() => null),
       api.readCatalogRelatedProducts?.(product.id, 4).catch(() => []),
+      product.productType === "variable" ? api.readCatalogVariationOptions?.(product.id) : [],
     ]);
     return {
       product: presentation.products[0] ?? product,
+      variationOptions: variationOptions ?? [],
       socialPreview: productSocialPreview(
         presentation.products[0] ?? product,
         request.url,
@@ -101,6 +104,7 @@ export const Route = createFileRoute("/products/$productId")({
 function ProductDetail() {
   const {
     product,
+    variationOptions = [],
     upsells,
     related,
     priceDisplaySuffix,
@@ -146,6 +150,9 @@ function ProductDetail() {
             <ExternalProductAction product={product} priceDisplaySuffix={priceDisplaySuffix} />
             {product.groupedChildren && (
               <GroupedProductOptions product={product} priceDisplaySuffix={priceDisplaySuffix} />
+            )}
+            {variationOptions.length > 0 && (
+              <VariationSelection productId={product.id} attributes={variationOptions} />
             )}
             {product.variants.map((variant) => (
               <Card key={variant.id}>
