@@ -26,3 +26,16 @@ To repeat against an authorized test account, build the workspace, set
 Use an existing directory accessible only to the current user. The intent
 contains private challenge data. Reuse the same file for retries within its
 deadline. Reconcile expired or uncertain intents before creating replacements.
+
+### API verification attempt
+
+On 2026-12-26, the existing US/USD test recipient was retrieved again with
+transfer capability `restricted`. Stripe documents test identity values for
+Accounts v2, but the attempted identity update returned HTTP 403. Stripe
+reported that `identity.individual.id_numbers` could not be written, likely
+because the account had been onboarded through an Account Link or Account
+Session. No identity update was established. Hosted onboarding completion,
+active transfer capability, and a payout remain unverified.
+
+See [Stripe Connect testing](https://docs.stripe.com/connect/testing?accounts-namespace=v2)
+and [Accounts v2 update](https://docs.stripe.com/api/v2/core/accounts/update).
