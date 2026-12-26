@@ -37,7 +37,10 @@ export function authorizeStarterOfflinePayments({
   action,
 }: Parameters<NonNullable<TanCommerceOptions["offlinePayments"]>["authorize"]>[0]) {
   const changesPaymentState =
-    action === "record_receipt" || action === "record_collection" || action === "request_refund";
+    action === "record_receipt" ||
+    action === "record_collection" ||
+    action === "request_refund" ||
+    action === "cancel_order";
   return hasPermission(session, changesPaymentState ? "content.publish" : "content.write");
 }
 
