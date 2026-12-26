@@ -1,4 +1,5 @@
 import type {
+  CatalogAttribute,
   CatalogProduct,
   CatalogProductLinks,
   CatalogProductReviewPage,
@@ -7,6 +8,11 @@ import type {
 /** The targeted lookup is optional in previously released catalog packages. */
 export type CompatibleCatalogApi = {
   readCatalog: () => Promise<Array<CatalogProduct>>;
+  readCatalogVariationOptions?: (id: string) => Promise<Array<CatalogAttribute>>;
+  resolveCatalogVariation?: (
+    id: string,
+    terms: ReadonlyArray<string>,
+  ) => Promise<{ id: string; sku: string } | null>;
   readCatalogProduct?: (id: string) => Promise<CatalogProduct | null>;
   readCatalogProductLinks?: (id: string) => Promise<CatalogProductLinks>;
   readCatalogRelatedProducts?: (id: string, limit?: number) => Promise<Array<CatalogProduct>>;
