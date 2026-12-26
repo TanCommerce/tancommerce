@@ -44,6 +44,8 @@ const productSchema = z
     categories: z.array(z.string()).default([]),
     tags: z.array(z.string()).default([]),
     brands: z.array(z.string()).default([]),
+    upsells: z.array(z.string()).default([]),
+    crossSells: z.array(z.string()).default([]),
     image: z.unknown().optional(),
     reviewsEnabled: z.boolean().default(true),
     soldIndividually: z.boolean().default(false),
@@ -203,10 +205,20 @@ function productRow(input: {
   categories: Map<string, { name: string; parent?: string }>;
   tags: Map<string, string>;
   shippingClasses: Map<string, string>;
+  linkSkus: Map<string, string>;
   weightUnit: Awaited<ReturnType<typeof loadStoreWeightUnit>>;
 }): { row: Record<string, string>; omissions: Array<CsvOmission> } {
-  const { product, doc, variant, variantDoc, categories, tags, shippingClasses, weightUnit } =
-    input;
+  const {
+    product,
+    doc,
+    variant,
+    variantDoc,
+    categories,
+    tags,
+    shippingClasses,
+    linkSkus,
+    weightUnit,
+  } = input;
   if (product.published && variant.published === false) {
     throw new TypeError(
       "Published product has an unpublished variant and cannot be represented safely.",
@@ -270,6 +282,22 @@ function productRow(input: {
       reason: "Private TanCommerce asset IDs cannot be exported as WooCommerce download URLs.",
     });
   }
+  function linkedSkus(ids: ReadonlyArray<string>, field: string) {
+    const skus = ids.map((id) => linkSkus.get(id));
+    if (skus.some((sku) => !sku) || new Set(ids).size !== ids.length || ids.includes(product.id)) {
+      omissions.push({
+        productId: product.id,
+        title: doc.title,
+        field,
+        reason:
+          "A linked product lacks a unique, representable simple-product SKU. The entire field was omitted.",
+      });
+      return "";
+    }
+    return skus.join(", ");
+  }
+  const upsells = linkedSkus(doc.upsells, "Upsells");
+  const crossSells = linkedSkus(doc.crossSells, "Cross-sells");
   const type = ["simple", ...(doc.virtual || variantDoc.virtual ? ["virtual"] : [])].join(", ");
   return {
     row: {
@@ -307,6 +335,8 @@ function productRow(input: {
       "Regular price": formatProductCsvPrice(variantDoc.priceCents),
       Categories: categoryNames.join(", "),
       Tags: tagNames.join(", "),
+      Upsells: upsells,
+      "Cross-sells": crossSells,
       "Shipping class": shippingClass ?? "",
       "Download limit":
         doc.downloadFiles.length + variantDoc.downloadFiles.length > 0
@@ -410,6 +440,32 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
           }
         }
 
+        const skuCounts = new Map<string, number>();
+        for (const variant of variants) {
+          const sku = typeof variant.doc.sku === "string" ? variant.doc.sku.trim() : "";
+          if (sku) {
+            skuCounts.set(sku, (skuCounts.get(sku) ?? 0) + 1);
+          }
+        }
+        const linkSkus = new Map<string, string>();
+        for (const product of allProducts) {
+          const variantsForProduct = variantsByProduct.get(product.id) ?? [];
+          const sku = variantsForProduct[0]?.doc.sku;
+          if (
+            (product.doc.productType === undefined || product.doc.productType === "simple") &&
+            variantsForProduct.length === 1 &&
+            typeof sku === "string" &&
+            sku === sku.trim() &&
+            sku.length > 0 &&
+            !/[\\,\r\n]/.test(sku) &&
+            !/^id:/i.test(sku) &&
+            !/^[=+\-@]/.test(sku) &&
+            skuCounts.get(sku) === 1
+          ) {
+            linkSkus.set(product.id, sku);
+          }
+        }
+
         const rows: Array<{ productId: string; title: string; row: Record<string, string> }> = [];
         const unsupported: Array<CsvUnsupportedProduct> = [];
         const omissions: Array<CsvOmission> = [];
@@ -457,6 +513,7 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
               categories,
               tags,
               shippingClasses,
+              linkSkus,
               weightUnit,
             });
             rows.push({ productId: product.id, title, row: result.row });
