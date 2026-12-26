@@ -201,6 +201,7 @@ export async function addToCart(request: Request) {
     groupedInput = { groupId, selections };
   }
   let variantId = form.get("variantId");
+  let attributeTermIds: Array<string> | undefined;
   if (!groupedInput && variantId === null) {
     const productId = form.get("productId");
     const terms = form.getAll("attributeTermId");
@@ -222,9 +223,7 @@ export async function addToCart(request: Request) {
       return new Response("This variation is unavailable. Please choose again.", { status: 409 });
     }
     if (selection.requiresSelection) {
-      return new Response("This variation cannot yet be added with saved attribute selections.", {
-        status: 409,
-      });
+      attributeTermIds = terms;
     }
     variantId = selection.id;
   }
@@ -252,7 +251,11 @@ export async function addToCart(request: Request) {
   const response = await cmsCheckoutRequest(
     request,
     groupedInput ? "tancommerceAddGroupedCartItems" : "tancommerceSetCartItem",
-    groupedInput ?? { variantId: typeof variantId === "string" ? variantId : "", quantity },
+    groupedInput ?? {
+      variantId: typeof variantId === "string" ? variantId : "",
+      quantity,
+      ...(attributeTermIds ? { attributeTermIds } : null),
+    },
     "POST",
     cookie?.token,
   );

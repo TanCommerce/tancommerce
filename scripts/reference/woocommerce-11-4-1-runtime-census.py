@@ -13,6 +13,8 @@ php_census = runpy.run_path(str(Path(__file__).with_name("woocommerce-11-4-1-sou
 def classify(path):
     parts = path.split("/")
     name = parts[-1]
+    if parts[0] == "assets" and name.endswith((".jpg", ".jpeg", ".png", ".webp")):
+        return "reference-asset", "Reference asset"
     if parts[0] == "tests" or any(p in {"test", "tests", "__tests__", "stories", "__snapshots__"} for p in parts):
         return "test-or-example", "Reference evidence"
     if name.endswith((".md", ".txt")) or "changelog" in parts:
@@ -49,6 +51,7 @@ def main():
     parser.add_argument("--base-tree")
     parser.add_argument("--target-tree")
     parser.add_argument("--summary", action="store_true")
+    parser.add_argument("--require-runtime-review", action="store_true", help="Fail if a changed runtime path lacks a first-pass mapping")
     args = parser.parse_args()
 
     def read(path, tag):
@@ -76,6 +79,9 @@ def main():
     }
     if reviews.keys() - changed_runtime:
         raise ValueError("Runtime reviews include unchanged or non-runtime paths")
+    missing = changed_runtime - reviews.keys()
+    if args.require_runtime_review and missing:
+        raise ValueError(f"Runtime paths without first-pass mappings: {sorted(missing)}")
     counts = Counter()
     writer = csv.writer(sys.stdout, lineterminator="\n")
     if not args.summary:

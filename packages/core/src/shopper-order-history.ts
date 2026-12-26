@@ -1,7 +1,9 @@
+import { storedCheckoutNoteSchema } from "./checkout-note.ts";
 import { readShopperDelivery } from "./order-shipping.ts";
 import { CmsError } from "@tanstack/cms-core";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
+import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 import { checkoutAttemptCollection, orderCollection } from "./collections/index.ts";
 import { cartId } from "./cart-store.ts";
 import { getCheckoutStorage } from "./checkout-store.ts";
@@ -34,6 +36,7 @@ const orderLineSchema = z
   .object({
     productId: z.string().min(1).max(256),
     variantId: z.string().min(1).max(256),
+    attributeTermIds: variationTermIdsSchema.optional(),
     quantity: z.int().positive().safe(),
     backorderedQuantity: z.int().positive().safe().optional(),
     unitAmount: z.int().nonnegative().safe(),
@@ -52,6 +55,7 @@ const orderFieldsSchema = z.object({
   items: z.array(orderLineSchema).max(500),
   pricingSnapshot: z.unknown().optional(),
   carrierShipments: z.unknown().optional(),
+  fulfillmentLedger: z.unknown().optional(),
 });
 
 export type ShopperOrderSummary = {
@@ -236,6 +240,10 @@ export async function exportShopperOrder(name: string, owner: string, orderId: s
     }
     const email = order.doc.customerEmail;
     const parsedEmail = z.email().max(254).safeParse(email);
+    const note = storedCheckoutNoteSchema.safeParse(order.doc.customerNote);
+    if (!note.success) {
+      throw new CmsError("Order personal data is unavailable.", "CONFLICT");
+    }
     if (email && !parsedEmail.success) {
       throw new CmsError("Order personal data is unavailable.", "CONFLICT");
     }
@@ -244,6 +252,7 @@ export async function exportShopperOrder(name: string, owner: string, orderId: s
       order: {
         ...detail,
         customerEmail: parsedEmail.success ? parsedEmail.data : null,
+        customerNote: note.data ?? null,
         billingDestination: parseExportDestination(attempt.doc.billingDestination),
         shippingDestination: parseExportDestination(attempt.doc.checkoutDestination),
       },

@@ -140,6 +140,9 @@ const inputByName = {
   tancommerceGetStockHoldSettings: {},
   tancommerceGetStockReport: { filter: "all" },
   tancommerceGetStoreCalendarSettings: {},
+  tancommerceGetSellingCountriesSettings: {},
+  tancommerceGetStoreProfile: {},
+  tancommerceGetStoreProfileSettings: {},
   tancommerceGetStoreCatalogSettings: {},
   tancommerceSaveStockAlertSettings: {
     enabled: false,
@@ -149,6 +152,11 @@ const inputByName = {
   },
   tancommerceSaveStockHoldSettings: { holdStockMinutes: 60, expectedRevision: 0 },
   tancommerceSaveStoreCalendarSettings: { weekStartsOn: 1, expectedVersion: "0" },
+  tancommerceSaveSellingCountriesSettings: {
+    policy: { mode: "include", countries: ["US"] },
+    expectedVersion: "0",
+  },
+  tancommerceSaveStoreProfileSettings: { name: "Test store", expectedVersion: "0" },
   tancommerceSaveStoreCatalogSettings: { pageSize: 12, expectedVersion: "0" },
   tancommerceRestockMarketplaceRefund: { orderId: "order-missing", requestId },
   tancommerceRequestMarketplaceRefundNotice: { orderId: "order-missing", requestId },
@@ -497,7 +505,11 @@ it("derives every configured operation and matches HTTP and typed-client validat
       expect(httpInvalid.body.error, operation.name).toBeDefined();
       expect(await typedResult(operation.name, invalid), operation.name).toEqual(httpInvalid.body);
 
-      if (operation.name === "tancommerceGetCheckoutPaymentSelection") {
+      if (
+        ["tancommerceGetCheckoutPaymentSelection", "tancommerceGetStoreProfile"].includes(
+          operation.name,
+        )
+      ) {
         continue;
       }
       const httpDenied = await directResult(operation.name, method, baseInput);
