@@ -10,6 +10,7 @@ export const cartSchema: z.ZodType<Cart> = z.object({
     z.object({
       variantId: z.string(),
       productId: z.string(),
+      attributeTermIds: z.array(z.string()).optional(),
       quantity: z.int().positive(),
       unitAmount: z.int().nonnegative(),
       currency: z.string(),

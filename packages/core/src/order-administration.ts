@@ -1,10 +1,13 @@
 import { storedCheckoutNoteSchema } from "./checkout-note.ts";
+import { readOrderFulfillmentLedger } from "./order-fulfillment.ts";
+import type { OrderFulfillmentRecord } from "./order-fulfillment.ts";
 import { readOrderShipmentPackages } from "./order-shipping.ts";
 import type { OrderShipmentPackageView } from "./order-shipping.ts";
 import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
+import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 import { checkoutAttemptCollection, orderCollection } from "./collections/index.ts";
 import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
@@ -79,6 +82,7 @@ type RefundMethodOrderSource = {
 const orderLineSchema = z
   .object({
     variantId: idSchema,
+    attributeTermIds: variationTermIdsSchema.optional(),
     quantity: z.int().positive().safe(),
     backorderedQuantity: z.int().positive().safe().optional(),
     unitAmount: z.int().nonnegative().safe(),
@@ -104,6 +108,7 @@ export type StoreOrderDetail = StoreOrderSummary & {
   revision?: number;
   merchantReference?: string;
   shipmentPackages?: Array<OrderShipmentPackageView>;
+  fulfillments?: Array<OrderFulfillmentRecord>;
   refundMethod: z.infer<typeof refundMethodSchema>;
   customerEmail?: string;
   customerNote?: string;
@@ -206,6 +211,7 @@ function readOrderFields(
       refundLedger: z.unknown().optional(),
       pricingSnapshot: z.unknown().optional(),
       carrierShipments: z.unknown().optional(),
+      fulfillmentLedger: z.unknown().optional(),
     })
     .safeParse(value);
   if (!parsed.success) {
@@ -240,6 +246,9 @@ function readOrderFields(
     itemCount: parsed.data.items.length,
     refundMethod,
     ...(shipmentPackages.length ? { shipmentPackages } : null),
+    ...(Array.isArray(parsed.data.fulfillmentLedger) && parsed.data.fulfillmentLedger.length
+      ? { fulfillments: readOrderFulfillmentLedger(parsed.data) }
+      : null),
     costTotal: costSummary?.costTotal ?? null,
     refundedCostTotal: costSummary?.refundedCostTotal ?? null,
     ...(parsed.data.customerEmail ? { customerEmail: parsed.data.customerEmail } : null),
@@ -247,6 +256,7 @@ function readOrderFields(
     ...(refundComponents ? { refundComponents } : null),
     items: parsed.data.items.map((item) => ({
       variantId: item.variantId,
+      ...(item.attributeTermIds ? { attributeTermIds: item.attributeTermIds } : null),
       quantity: item.quantity,
       ...(item.backorderedQuantity !== undefined
         ? { backorderedQuantity: item.backorderedQuantity }
@@ -550,6 +560,17 @@ export async function markAuthorizedStoreOrderFulfilled(value: {
     }
     if (status.data === "fulfilled") {
       return { status: "already_fulfilled" as const };
+    }
+    if (
+      order.doc.fulfillmentLedger !== null &&
+      order.doc.fulfillmentLedger !== undefined &&
+      !z.strictObject({}).safeParse(order.doc.fulfillmentLedger).success &&
+      (!Array.isArray(order.doc.fulfillmentLedger) || order.doc.fulfillmentLedger.length > 0)
+    ) {
+      throw new CmsError(
+        "Record the remaining fulfillment quantities before completing this order.",
+        "CONFLICT",
+      );
     }
     if (status.data !== "processing" && status.data !== "paid") {
       throw new CmsError("Order is not eligible for completion.", "CONFLICT");

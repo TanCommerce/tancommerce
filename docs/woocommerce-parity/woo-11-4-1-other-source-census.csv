@@ -1,91 +1,91 @@
 path,change,base_blob,target_blob,kind,candidate,review
 .gitignore,modified,1fabac65a6ea3b601616e7d00db54e997245c350,1c5d46cf257d046f5b70a5abe8ae2ac4d37a186a,build-or-configuration,Dependency and build review,context-review-only
 .wp-env.e2e.json,modified,cfb265447528182605545e304cdc886c6982225a,0028b10ba99395fb6bb55e943544da01940afb00,build-or-configuration,Dependency and build review,context-review-only
-admin-screens/.gitignore,modified,8e2715c9a0d331404bb1bcebd60f543e5c9e5f1a,5d85719a82d92bcb3c88e3ec1ed4a0ee43835f9b,runtime,Unclassified,semantic-review-required
+admin-screens/.gitignore,modified,8e2715c9a0d331404bb1bcebd60f543e5c9e5f1a,5d85719a82d92bcb3c88e3ec1ed4a0ee43835f9b,runtime,INT-13,diff-reviewed-caller-review-required
 admin-screens/README.md,added,,aea97d6d5eeb203d51ffa5343590ea4ea8a3e486,documentation,Documentation review,context-review-only
 admin-screens/babel.config.js,added,,19c3ba4114a02ee63a0f045e5b971d591b387d6c,build-or-configuration,Dependency and build review,context-review-only
 admin-screens/changelog/shared-tooling-catalog,added,,9f893d8e5e9dbc24b0abbfe2031530e7e012fd36,documentation,Documentation review,context-review-only
-admin-screens/eslint.config.mjs,modified,e98e6062322837fd349ef8f4493bf6e7f8ae5d9a,301887a70209a6a6277bdaf4003cf3b52bb22d91,runtime,Unclassified,semantic-review-required
+admin-screens/eslint.config.mjs,modified,e98e6062322837fd349ef8f4493bf6e7f8ae5d9a,301887a70209a6a6277bdaf4003cf3b52bb22d91,runtime,INT-13,diff-reviewed-caller-review-required
 admin-screens/jest.config.js,added,,2ca4435f1eba49de0394db178cc9645ffc8ed0f1,build-or-configuration,Dependency and build review,context-review-only
 admin-screens/package.json,modified,48d4c20bedcc18b8ea9112b5cd84de9ab2e71ce3,b4bc25f07b53f08c29bc0aa1b4b9fa0c4e926235,build-or-configuration,Dependency and build review,context-review-only
 admin-screens/packages/entity-fields/package.json,added,,435c170b70a5f6595c843f4a7725decd93e8868c,build-or-configuration,Dependency and build review,context-review-only
-admin-screens/packages/entity-fields/src/cheque/description/field.php,added,,d6958bb79c1a59fd989ddc966d0d1daf282492d8,runtime,Unclassified,semantic-review-required
-admin-screens/packages/entity-fields/src/cheque/enabled/field.php,added,,33d6298b23138d4d301d9291a54322c2e523dc80,runtime,Unclassified,semantic-review-required
-admin-screens/packages/entity-fields/src/cheque/index.php,added,,d014b4579c2555ebfd2f5fae0f0b7a92174b01cc,runtime,Unclassified,semantic-review-required
-admin-screens/packages/entity-fields/src/cheque/index.ts,added,,2f0fcce6c1acfb8286bb2e9ee6708ada54853beb,runtime,Unclassified,semantic-review-required
-admin-screens/packages/entity-fields/src/cheque/instructions/field.php,added,,0b87b92aff168bad60c468ffd66bdb4f7f409391,runtime,Unclassified,semantic-review-required
-admin-screens/packages/entity-fields/src/cheque/instructions/field.ts,added,,b3a2303f224183cfbcf9bebcf94fc0c6d300e175,runtime,Unclassified,semantic-review-required
-admin-screens/packages/entity-fields/src/cheque/title/field.php,added,,025dbe86bed4e8993c6913f3babbc0ca6c04ec42,runtime,Unclassified,semantic-review-required
-admin-screens/packages/entity-fields/src/cheque/types.ts,added,,f9447f163cc75c5e56eb53dd1e0666d464952f8d,runtime,Unclassified,semantic-review-required
-admin-screens/packages/entity-fields/src/types.ts,added,,e29d442fc2d7b8c8b28d27329f2fbe06509f3fd4,runtime,Unclassified,semantic-review-required
+admin-screens/packages/entity-fields/src/cheque/description/field.php,added,,d6958bb79c1a59fd989ddc966d0d1daf282492d8,runtime,PAY,diff-reviewed-caller-review-required
+admin-screens/packages/entity-fields/src/cheque/enabled/field.php,added,,33d6298b23138d4d301d9291a54322c2e523dc80,runtime,PAY,diff-reviewed-caller-review-required
+admin-screens/packages/entity-fields/src/cheque/index.php,added,,d014b4579c2555ebfd2f5fae0f0b7a92174b01cc,runtime,PAY,diff-reviewed-caller-review-required
+admin-screens/packages/entity-fields/src/cheque/index.ts,added,,2f0fcce6c1acfb8286bb2e9ee6708ada54853beb,runtime,PAY,diff-reviewed-caller-review-required
+admin-screens/packages/entity-fields/src/cheque/instructions/field.php,added,,0b87b92aff168bad60c468ffd66bdb4f7f409391,runtime,PAY,diff-reviewed-caller-review-required
+admin-screens/packages/entity-fields/src/cheque/instructions/field.ts,added,,b3a2303f224183cfbcf9bebcf94fc0c6d300e175,runtime,PAY,diff-reviewed-caller-review-required
+admin-screens/packages/entity-fields/src/cheque/title/field.php,added,,025dbe86bed4e8993c6913f3babbc0ca6c04ec42,runtime,PAY,diff-reviewed-caller-review-required
+admin-screens/packages/entity-fields/src/cheque/types.ts,added,,f9447f163cc75c5e56eb53dd1e0666d464952f8d,runtime,PAY,diff-reviewed-caller-review-required
+admin-screens/packages/entity-fields/src/types.ts,added,,e29d442fc2d7b8c8b28d27329f2fbe06509f3fd4,runtime,PAY,diff-reviewed-caller-review-required
 admin-screens/routes/payment-settings/package.json,removed,1aac7873414e04a292ac9a499a9c02441d605b5b,,build-or-configuration,Dependency and build review,context-review-only
-admin-screens/routes/payment-settings/stage.tsx,removed,98c252079fa7ae019f2b7b2c6f2ef4f865e45416,,runtime,Unclassified,semantic-review-required
-admin-screens/routes/settings/entities.ts,added,,ed59d2bda82f30db8218109dbff19cf5b89748b9,runtime,Unclassified,semantic-review-required
-admin-screens/routes/settings/entity-fields.ts,added,,0cd3e34ee23802094de42e537d28a1efa6371141,runtime,Unclassified,semantic-review-required
+admin-screens/routes/payment-settings/stage.tsx,removed,98c252079fa7ae019f2b7b2c6f2ef4f865e45416,,runtime,INT-13 / PAY,diff-reviewed-caller-review-required
+admin-screens/routes/settings/entities.ts,added,,ed59d2bda82f30db8218109dbff19cf5b89748b9,runtime,INT-13 / PAY,diff-reviewed-caller-review-required
+admin-screens/routes/settings/entity-fields.ts,added,,0cd3e34ee23802094de42e537d28a1efa6371141,runtime,INT-13 / PAY,diff-reviewed-caller-review-required
 admin-screens/routes/settings/package.json,added,,0540dd283830ff31694cbfd08c673a4a5c22e2ff,build-or-configuration,Dependency and build review,context-review-only
-admin-screens/routes/settings/route.tsx,added,,e6e17dc9a37b101b5f937a31f843b4bb823f9103,runtime,Unclassified,semantic-review-required
-admin-screens/routes/settings/stage.tsx,added,,8ef0c595d143e4a8e2ae9ca92187c3d7584daa28,runtime,Unclassified,semantic-review-required
-admin-screens/routes/settings/style.scss,added,,523dea5a297e4eb41c0ea4506a34b0df8d2185d2,runtime,Unclassified,semantic-review-required
-admin-screens/routes/settings/types.ts,added,,4114bdecadc03d4cf604ff3c78cf770b23b831f7,runtime,Unclassified,semantic-review-required
+admin-screens/routes/settings/route.tsx,added,,e6e17dc9a37b101b5f937a31f843b4bb823f9103,runtime,INT-13 / PAY,diff-reviewed-caller-review-required
+admin-screens/routes/settings/stage.tsx,added,,8ef0c595d143e4a8e2ae9ca92187c3d7584daa28,runtime,INT-13 / PAY,diff-reviewed-caller-review-required
+admin-screens/routes/settings/style.scss,added,,523dea5a297e4eb41c0ea4506a34b0df8d2185d2,runtime,INT-13,diff-reviewed-caller-review-required
+admin-screens/routes/settings/types.ts,added,,4114bdecadc03d4cf604ff3c78cf770b23b831f7,runtime,INT-13,diff-reviewed-caller-review-required
 admin-screens/tsconfig.json,modified,6982764205e05ff2f37931202265ed7d5137e3f6,794440ca67e28900fe765a0007b6e8c9222ef195,build-or-configuration,Dependency and build review,context-review-only
-admin-screens/typings/monorepo-enhancements.d.ts,added,,c87fc2fb9414ce3f0d89bb6276546139b7223ea9,runtime,Unclassified,semantic-review-required
-assets/images/ai-shopping/sweater.jpg,added,,c8f002542591c7937fe30b7ce9c03ca865405efc,runtime,Unclassified,semantic-review-required
+admin-screens/typings/monorepo-enhancements.d.ts,added,,c87fc2fb9414ce3f0d89bb6276546139b7223ea9,runtime,INT-13,diff-reviewed-caller-review-required
+assets/images/ai-shopping/sweater.jpg,added,,c8f002542591c7937fe30b7ce9c03ca865405efc,reference-asset,Reference asset,context-review-only
 bin/eslint-branch.sh,modified,1b9cf4e73a44be4bf196b67886fde28513a7142c,fd62f7eba1bc7279bc706c6d0aca9b9c1548357f,build-or-configuration,Dependency and build review,context-review-only
 client/admin/CLAUDE.md,modified,838b167fdde316ff1ef7300a70f4f3bae9c1d89d,ed4846c22f65abfcec1a44091f4caa17e9909ba2,documentation,Documentation review,context-review-only
 client/admin/changelog/fix-lint-job-overlap,added,,eeb72925f5b1397ca27b8a71a16e9f4397605761,documentation,Documentation review,context-review-only
 client/admin/changelog/fix-sales-readiness-ci,added,,45470ee83501e0b99b1e00b1d99d97787fc74e06,documentation,Documentation review,context-review-only
 client/admin/changelog/shared-tooling-catalog,added,,9f893d8e5e9dbc24b0abbfe2031530e7e012fd36,documentation,Documentation review,context-review-only
-client/admin/client/analytics/components/report-table/style.scss,modified,6a77e8d3877db1d54d43a2ba3669d85a1f0a3c5f,479e63dbc38dd914de7f4b1cce11194237de6e2f,runtime,Unclassified,semantic-review-required
-client/admin/client/analytics/report/stock-notifications/config.js,added,,14f56a353a1147319993e32acd763a63f59db1f0,runtime,CAT-017 / MAIL-04,semantic-review-required
-client/admin/client/analytics/report/stock-notifications/index.js,added,,bcea5874fc269a1dfdb4fdd4635f57834bcbf64a,runtime,CAT-017 / MAIL-04,semantic-review-required
-client/admin/client/analytics/report/stock-notifications/table.js,added,,6f34859b55337dca287a2eb87e1119a35645081f,runtime,CAT-017 / MAIL-04,semantic-review-required
-client/admin/client/analytics/report/use-reports.js,modified,ef5ffff6741298ab36fafb9e9d510730e8182960,10156a0e1ae9b7fe06ef7ed88183b24793f22dcc,runtime,Unclassified,semantic-review-required
-client/admin/client/blueprint/components/BlueprintUploadDropzone.tsx,modified,ae12ea6963f66d2d158c96c6b92757ac399cf9a4,62879c01156f0a5ee6b192716b52f8194b2a1efd,runtime,Unclassified,semantic-review-required
-client/admin/client/core-profiler/index.tsx,modified,bd21e0d337147e8053b38c0f26c1edc8ce92df8b,dfed9dab142a981bb4af3c7569e3bd161bef28dd,runtime,Unclassified,semantic-review-required
-client/admin/client/core-profiler/pages/Plugins/components/plugin-terms-of-service/PluginsTermsOfService.tsx,modified,2f5e2bfafd414dfd591dbf45bbcadffd29abeb17,9d685816fc459fe6baf097320f1d8cd49d77a9dd,runtime,Unclassified,semantic-review-required
+client/admin/client/analytics/components/report-table/style.scss,modified,6a77e8d3877db1d54d43a2ba3669d85a1f0a3c5f,479e63dbc38dd914de7f4b1cce11194237de6e2f,runtime,REP,diff-reviewed-caller-review-required
+client/admin/client/analytics/report/stock-notifications/config.js,added,,14f56a353a1147319993e32acd763a63f59db1f0,runtime,REP / MAIL-04,diff-reviewed-caller-review-required
+client/admin/client/analytics/report/stock-notifications/index.js,added,,bcea5874fc269a1dfdb4fdd4635f57834bcbf64a,runtime,REP / MAIL-04,diff-reviewed-caller-review-required
+client/admin/client/analytics/report/stock-notifications/table.js,added,,6f34859b55337dca287a2eb87e1119a35645081f,runtime,REP / MAIL-04,diff-reviewed-caller-review-required
+client/admin/client/analytics/report/use-reports.js,modified,ef5ffff6741298ab36fafb9e9d510730e8182960,10156a0e1ae9b7fe06ef7ed88183b24793f22dcc,runtime,REP / MAIL-04,diff-reviewed-caller-review-required
+client/admin/client/blueprint/components/BlueprintUploadDropzone.tsx,modified,ae12ea6963f66d2d158c96c6b92757ac399cf9a4,62879c01156f0a5ee6b192716b52f8194b2a1efd,runtime,INT-13,diff-reviewed-caller-review-required
+client/admin/client/core-profiler/index.tsx,modified,bd21e0d337147e8053b38c0f26c1edc8ce92df8b,dfed9dab142a981bb4af3c7569e3bd161bef28dd,runtime,INT-13,diff-reviewed-caller-review-required
+client/admin/client/core-profiler/pages/Plugins/components/plugin-terms-of-service/PluginsTermsOfService.tsx,modified,2f5e2bfafd414dfd591dbf45bbcadffd29abeb17,9d685816fc459fe6baf097320f1d8cd49d77a9dd,runtime,INT-13,diff-reviewed-caller-review-required
 client/admin/client/core-profiler/pages/Plugins/components/plugin-terms-of-service/test/__snapshots__/index.tsx.snap,modified,d1d0f4a6a9e1f033551ff9899c3e6826cf6d8f1b,20bdd4e4e3a697e0d8b2f56bbecf5c4e9068af45,test-or-example,Reference evidence,context-review-only
 client/admin/client/core-profiler/test/skip-flow-rest-failures.test.ts,modified,900172bf40bf600ce4a10c713d754c6fe76e2da4,5b942bf917a50ea46c6feea4e6ada518ee2c9491,test-or-example,Reference evidence,context-review-only
-client/admin/client/dashboard/components/connect/index.js,modified,5321a19151744870c82370304f3468ef0ea85546,b9121c1bb77e6c4db19faa3b4bc5326f892f8c84,runtime,Unclassified,semantic-review-required
+client/admin/client/dashboard/components/connect/index.js,modified,5321a19151744870c82370304f3468ef0ea85546,b9121c1bb77e6c4db19faa3b4bc5326f892f8c84,runtime,INT-13,diff-reviewed-caller-review-required
 client/admin/client/dashboard/components/connect/test/index.js,modified,3e5e8a3269f83756d97a79b5057bd87673afd09f,814575064ff2fcacb9d35f74c9b7838b676fadea,test-or-example,Reference evidence,context-review-only
-client/admin/client/homescreen/style.scss,modified,665c7d1f58d54f31d9923a4f4cb6f47eebd2d04e,b68da0c319ac7d6245d90f444a090c30a9fa824a,runtime,Unclassified,semantic-review-required
-client/admin/client/layout/index.tsx,modified,d5395d411e75c6e1c60e4340c1d5c6834a05b875,c54bd1ddba9ea83b6f5a926d15512511a8532d55,runtime,Unclassified,semantic-review-required
+client/admin/client/homescreen/style.scss,modified,665c7d1f58d54f31d9923a4f4cb6f47eebd2d04e,b68da0c319ac7d6245d90f444a090c30a9fa824a,runtime,INT-13,diff-reviewed-caller-review-required
+client/admin/client/layout/index.tsx,modified,d5395d411e75c6e1c60e4340c1d5c6834a05b875,c54bd1ddba9ea83b6f5a926d15512511a8532d55,runtime,INT-13,diff-reviewed-caller-review-required
 client/admin/client/layout/test/index.test.js,modified,a392a5e8f03818fe81fe067f03cf73f3eb792747,f2d408b931310c3947ac403ffd0e916be5758f6b,test-or-example,Reference evidence,context-review-only
-client/admin/client/marketplace/components/install-flow/install-new-product-modal.tsx,modified,f60d67fc41381fa31af67a446f957c252529b4df,0db236ea52adb95f59868751dabe56e541076143,runtime,INT-13,semantic-review-required
-client/admin/client/marketplace/components/my-subscriptions/table/actions/install.tsx,modified,f84219d1e3a517340d2cb05f688ed018bf229932,d0514b34eaac1fb1be6b34fe03591c4a05cfde5e,runtime,INT-13,semantic-review-required
-client/admin/client/marketplace/components/products/products.tsx,modified,84891dd09cd9a1b88db6c9c4aee9a8c1e38e8c07,643d9f29a03018f5bb8a53ca03bda0ca8df95de6,runtime,INT-13,semantic-review-required
-client/admin/client/marketplace/components/woo-update-manager-plugin/install-woo-connect-modal.tsx,modified,b714d6eefb3046c73dfffe85640124bf9affb445,4091b082b152a11b8c81c903bb65c56171687f34,runtime,INT-13,semantic-review-required
-client/admin/client/marketplace/components/woo-update-manager-plugin/plugin-install-notice.tsx,modified,a1a8b90cc776b95408bde2e3c265e7dfc3c4ce46,5366d5e28aea17c64be92aa1fae67e25eaee72dd,runtime,INT-13,semantic-review-required
-client/admin/client/marketplace/contexts/marketplace-context.tsx,modified,7ce82a992d24e98b56dd7d88c1ce1038a45a1214,9d9c1731e39d36558011a5f5c49577a6489714ac,runtime,INT-13,semantic-review-required
+client/admin/client/marketplace/components/install-flow/install-new-product-modal.tsx,modified,f60d67fc41381fa31af67a446f957c252529b4df,0db236ea52adb95f59868751dabe56e541076143,runtime,INT-13,diff-reviewed-caller-review-required
+client/admin/client/marketplace/components/my-subscriptions/table/actions/install.tsx,modified,f84219d1e3a517340d2cb05f688ed018bf229932,d0514b34eaac1fb1be6b34fe03591c4a05cfde5e,runtime,INT-13,diff-reviewed-caller-review-required
+client/admin/client/marketplace/components/products/products.tsx,modified,84891dd09cd9a1b88db6c9c4aee9a8c1e38e8c07,643d9f29a03018f5bb8a53ca03bda0ca8df95de6,runtime,INT-13,diff-reviewed-caller-review-required
+client/admin/client/marketplace/components/woo-update-manager-plugin/install-woo-connect-modal.tsx,modified,b714d6eefb3046c73dfffe85640124bf9affb445,4091b082b152a11b8c81c903bb65c56171687f34,runtime,INT-13,diff-reviewed-caller-review-required
+client/admin/client/marketplace/components/woo-update-manager-plugin/plugin-install-notice.tsx,modified,a1a8b90cc776b95408bde2e3c265e7dfc3c4ce46,5366d5e28aea17c64be92aa1fae67e25eaee72dd,runtime,INT-13,diff-reviewed-caller-review-required
+client/admin/client/marketplace/contexts/marketplace-context.tsx,modified,7ce82a992d24e98b56dd7d88c1ce1038a45a1214,9d9c1731e39d36558011a5f5c49577a6489714ac,runtime,INT-13,diff-reviewed-caller-review-required
 client/admin/client/marketplace/contexts/test/marketplace-context.test.tsx,modified,3203b1071aa02cc4e2e1c83093766d7a3be0bf95,5880a3f00daa49e5e96db96f6cbd82b3fd730b5d,test-or-example,Reference evidence,context-review-only
-client/admin/client/marketplace/utils/functions.tsx,modified,b928fd46feb87cadb430c27b0ef71606918673d3,38b5a82ccaa8fc778f9668e8d923f6ac6d401aea,runtime,INT-13,semantic-review-required
+client/admin/client/marketplace/utils/functions.tsx,modified,b928fd46feb87cadb430c27b0ef71606918673d3,38b5a82ccaa8fc778f9668e8d923f6ac6d401aea,runtime,INT-13,diff-reviewed-caller-review-required
 client/admin/client/marketplace/utils/test/get-requirement-error-notice.test.ts,added,,0d5539edc254604318f3d43e141e73384e2165b3,test-or-example,Reference evidence,context-review-only
-client/admin/client/payments-welcome/strings.tsx,modified,3ffbde954e44822a9225a7124ed8a42b000224d1,cce3833c2953d0cc125df7677fc798c56968937a,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/ai-shopping-dataviews-rtl.scss,added,,1a9c9e2b87f01d651dff7f4e5077ee48804fa168,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/ai-shopping-dataviews.scss,added,,64224f1fc197e719e7048e848b24e45ef3e04695,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/ai-shopping.scss,added,,6408a90f149a57ff40328816f2f4dc9c0ddab967,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/ai-shopping.tsx,added,,19429aeb923922cd53b52b19f73dd0ed73593659,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/components/agent-connect.tsx,added,,9b2bae3b508ac4428bda12b24f161702b4100092,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/components/as-link.tsx,added,,0767e87eb62df4ff5d1ca607e8b1424d5057f9c6,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/components/check-banner.tsx,added,,18aaab2ae53fe6b79c0317a743c8fd29d8e8a73f,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/components/check-intro.tsx,added,,a72ebaed1100dc663d0ee18abe1282a0aa3d072c,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/components/check-row.tsx,added,,8acf46031424a8468f456d069d713b007c6cb87f,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/components/checked-card.tsx,added,,69758b5aa93c3a4f8b57103eb7600be558c6f0a1,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/components/coming-soon-notice.tsx,added,,5913baf9210f6dffd1fb64fd00118d2724cd51c1,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/components/connection-url.tsx,added,,3e31625448a2551b1b27a27313cde3bfcb17601a,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/components/error-notice.tsx,added,,b006a1c963daae296395071a6fec8503f4efde9c,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/components/fix-first.tsx,added,,d46a5925a62ea69e6117bd5dce72a2a850b8a8e9,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/components/product-visibility.tsx,added,,8ca3baf4249635616ced0e50f7b0c03991101c79,runtime,CAT,semantic-review-required
-client/admin/client/sales-readiness/components/run-status.tsx,added,,9ed68b0fac79abd24d6c8c3c5b9e9b8e75d22b0f,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/components/section-card.tsx,added,,653ec58303be6295a9bbf5afd146c6c3daf01847,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/components/settings-breadcrumbs.scss,added,,ca9033b5ca49defb5714cb317177d24cc3bcb1a9,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/components/settings-breadcrumbs.tsx,added,,3f3c3d86bad838009c747cee6163f928176b545d,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/components/shopping-checklist.tsx,added,,74ee19db1f1ee0739fa9b85eaf53442220cfa271,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/components/support-download.tsx,added,,4de254a5e92276f402294d00f37988e7cfea1d49,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/index.tsx,added,,5f611dd47d88be76c4f419920c9f3a91fc55c611,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/overview-fix-first.ts,added,,fe2f2e2f28a154980986a0bee0fc023c6e025c2c,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/overview.tsx,added,,6a5e09a508944b584d01abe46d1f1fc5572be09c,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/safe-href.ts,added,,685e2297226fc2c9531fa30a971f917e5b870ea9,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/sales-readiness.scss,added,,cf410f5b8083c241263e25d16683cf3ef3c37b43,runtime,Unclassified,semantic-review-required
+client/admin/client/payments-welcome/strings.tsx,modified,3ffbde954e44822a9225a7124ed8a42b000224d1,cce3833c2953d0cc125df7677fc798c56968937a,runtime,INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/ai-shopping-dataviews-rtl.scss,added,,1a9c9e2b87f01d651dff7f4e5077ee48804fa168,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/ai-shopping-dataviews.scss,added,,64224f1fc197e719e7048e848b24e45ef3e04695,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/ai-shopping.scss,added,,6408a90f149a57ff40328816f2f4dc9c0ddab967,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/ai-shopping.tsx,added,,19429aeb923922cd53b52b19f73dd0ed73593659,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/components/agent-connect.tsx,added,,9b2bae3b508ac4428bda12b24f161702b4100092,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/components/as-link.tsx,added,,0767e87eb62df4ff5d1ca607e8b1424d5057f9c6,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/components/check-banner.tsx,added,,18aaab2ae53fe6b79c0317a743c8fd29d8e8a73f,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/components/check-intro.tsx,added,,a72ebaed1100dc663d0ee18abe1282a0aa3d072c,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/components/check-row.tsx,added,,8acf46031424a8468f456d069d713b007c6cb87f,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/components/checked-card.tsx,added,,69758b5aa93c3a4f8b57103eb7600be558c6f0a1,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/components/coming-soon-notice.tsx,added,,5913baf9210f6dffd1fb64fd00118d2724cd51c1,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/components/connection-url.tsx,added,,3e31625448a2551b1b27a27313cde3bfcb17601a,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/components/error-notice.tsx,added,,b006a1c963daae296395071a6fec8503f4efde9c,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/components/fix-first.tsx,added,,d46a5925a62ea69e6117bd5dce72a2a850b8a8e9,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/components/product-visibility.tsx,added,,8ca3baf4249635616ced0e50f7b0c03991101c79,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/components/run-status.tsx,added,,9ed68b0fac79abd24d6c8c3c5b9e9b8e75d22b0f,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/components/section-card.tsx,added,,653ec58303be6295a9bbf5afd146c6c3daf01847,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/components/settings-breadcrumbs.scss,added,,ca9033b5ca49defb5714cb317177d24cc3bcb1a9,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/components/settings-breadcrumbs.tsx,added,,3f3c3d86bad838009c747cee6163f928176b545d,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/components/shopping-checklist.tsx,added,,74ee19db1f1ee0739fa9b85eaf53442220cfa271,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/components/support-download.tsx,added,,4de254a5e92276f402294d00f37988e7cfea1d49,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/index.tsx,added,,5f611dd47d88be76c4f419920c9f3a91fc55c611,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/overview-fix-first.ts,added,,fe2f2e2f28a154980986a0bee0fc023c6e025c2c,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/overview.tsx,added,,6a5e09a508944b584d01abe46d1f1fc5572be09c,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/safe-href.ts,added,,685e2297226fc2c9531fa30a971f917e5b870ea9,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/sales-readiness.scss,added,,cf410f5b8083c241263e25d16683cf3ef3c37b43,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
 client/admin/client/sales-readiness/test/agent-connect.test.tsx,added,,3a6f3b195d5fe0c3742a3bae4f60e1a0d23a97c5,test-or-example,Reference evidence,context-review-only
 client/admin/client/sales-readiness/test/ai-shopping.test.tsx,added,,6a2a99ee8000f58c0af56efb27c19084a7ce30d7,test-or-example,Reference evidence,context-review-only
 client/admin/client/sales-readiness/test/as-link.test.tsx,added,,dc13aba9c718e31a501d1a43c1286cef5dc1cb48,test-or-example,Reference evidence,context-review-only
@@ -98,65 +98,65 @@ client/admin/client/sales-readiness/test/section-card.test.tsx,added,,c8294f8d75
 client/admin/client/sales-readiness/test/support-download.test.tsx,added,,3809bb5cc33fa04c03deba82257035286dc18a0a,test-or-example,Reference evidence,context-review-only
 client/admin/client/sales-readiness/test/tracks.test.tsx,added,,7ae77b32102ca476e156e408c4af1a0e6484c0dd,test-or-example,Reference evidence,context-review-only
 client/admin/client/sales-readiness/test/use-readiness-view.test.tsx,added,,8a32eced250fec50354de13ded4da96d031510bc,test-or-example,Reference evidence,context-review-only
-client/admin/client/sales-readiness/tracks.ts,added,,c959da9bce54e8d94de4f05957ef9536047ca517,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/types.ts,added,,72360f949025489a419061f9fa858e9663c95f92,runtime,Unclassified,semantic-review-required
-client/admin/client/sales-readiness/use-readiness-view.ts,added,,e0eb4142d21e480c77d6a17e7ce2db62ec77a2a4,runtime,Unclassified,semantic-review-required
+client/admin/client/sales-readiness/tracks.ts,added,,c959da9bce54e8d94de4f05957ef9536047ca517,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/types.ts,added,,72360f949025489a419061f9fa858e9663c95f92,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/sales-readiness/use-readiness-view.ts,added,,e0eb4142d21e480c77d6a17e7ce2db62ec77a2a4,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
 client/admin/client/settings-email/__tests__/settings-email-color-palette-control.test.tsx,modified,c7d90d58862356c5a7d40e326d7c059ad894ddda,9d0733d53a8dadffa67e4e41fb6f06e17afcb28b,test-or-example,Reference evidence,context-review-only
 client/admin/client/settings-email/__tests__/settings-email-listing-listview.test.tsx,modified,62ecd083c8a5bfe0c2c7f917404f8164ffd2d3ac,a18b0a8c5c81b4eb4804068ea5c2b48f6b6fc56d,test-or-example,Reference evidence,context-review-only
-client/admin/client/settings-email/settings-email-listing-listview.tsx,modified,e852665b82bd30d17bd4b3db2c6ff5c31c694973,fbaf153e79606493e5e51a90103c8b44c5529dd3,runtime,MAIL,semantic-review-required
-client/admin/client/settings-email/style.scss,modified,0498fc72c10677be6f5b37c6b815e8ec0b846bfe,3916f73373c1089250298f296d66b2042fd5bd47,runtime,MAIL,semantic-review-required
-client/admin/client/settings-payments/components/buttons/settings-button.tsx,modified,5abdb44b6c252635924d2b2fa54da5b5cf5df212,886974cfa0b804c974cfc5871bdd8dc2124b1be3,runtime,Unclassified,semantic-review-required
-client/admin/client/settings-payments/components/payment-gateway-list/payment-gateway-list.tsx,modified,a6cbb0419ae228f3bdad9748ea32d90f03447427,ef13cf859e460387a5c39a15d2436412e4f0e87f,runtime,Unclassified,semantic-review-required
-client/admin/client/settings-payments/index.tsx,modified,cce739d4b8f3f0df235ade2998c34f513d20da4e,415fdf94d6852b2b016c8618441818cd25c97a7a,runtime,Unclassified,semantic-review-required
-client/admin/client/settings-payments/onboarding/providers/woopayments/steps/business-verification/strings.tsx,modified,16848625ba1fff7398ddc0b779400cab9caf1259,baf9eb3fd469393329685abe422d57a80fed82ff,runtime,Unclassified,semantic-review-required
-client/admin/client/settings-payments/onboarding/providers/woopayments/steps/wpcom-connection/index.tsx,modified,8ded3f320e97da436a645d17acc9243dbbef336e,04ded5981020519d7f749610a6eaab7c70cb8887,runtime,Unclassified,semantic-review-required
+client/admin/client/settings-email/settings-email-listing-listview.tsx,modified,e852665b82bd30d17bd4b3db2c6ff5c31c694973,fbaf153e79606493e5e51a90103c8b44c5529dd3,runtime,MAIL,diff-reviewed-caller-review-required
+client/admin/client/settings-email/style.scss,modified,0498fc72c10677be6f5b37c6b815e8ec0b846bfe,3916f73373c1089250298f296d66b2042fd5bd47,runtime,MAIL,diff-reviewed-caller-review-required
+client/admin/client/settings-payments/components/buttons/settings-button.tsx,modified,5abdb44b6c252635924d2b2fa54da5b5cf5df212,886974cfa0b804c974cfc5871bdd8dc2124b1be3,runtime,PAY,diff-reviewed-caller-review-required
+client/admin/client/settings-payments/components/payment-gateway-list/payment-gateway-list.tsx,modified,a6cbb0419ae228f3bdad9748ea32d90f03447427,ef13cf859e460387a5c39a15d2436412e4f0e87f,runtime,PAY,diff-reviewed-caller-review-required
+client/admin/client/settings-payments/index.tsx,modified,cce739d4b8f3f0df235ade2998c34f513d20da4e,415fdf94d6852b2b016c8618441818cd25c97a7a,runtime,PAY,diff-reviewed-caller-review-required
+client/admin/client/settings-payments/onboarding/providers/woopayments/steps/business-verification/strings.tsx,modified,16848625ba1fff7398ddc0b779400cab9caf1259,baf9eb3fd469393329685abe422d57a80fed82ff,runtime,INT-13,diff-reviewed-caller-review-required
+client/admin/client/settings-payments/onboarding/providers/woopayments/steps/wpcom-connection/index.tsx,modified,8ded3f320e97da436a645d17acc9243dbbef336e,04ded5981020519d7f749610a6eaab7c70cb8887,runtime,PAY,diff-reviewed-caller-review-required
 client/admin/client/settings-payments/onboarding/providers/woopayments/steps/wpcom-connection/test/index.test.tsx,added,,2ef896b65807f2bba981ad954f57bea3ee7e8c1f,test-or-example,Reference evidence,context-review-only
-client/admin/client/settings-payments/onboarding/types.ts,modified,bba7ca04af5b194128cf4c17530d6d4ad9fa21a9,c82edd56761149992931a4005bcfea7528b88fee,runtime,Unclassified,semantic-review-required
-client/admin/client/task-lists/components/terms-of-service.js,modified,095d2779b0cfc229b8a2ca597afd804bdcbc09d6,c139ed1e088996209f59e93241d809fd81ccd11e,runtime,Unclassified,semantic-review-required
-client/admin/client/task-lists/fills/products/index.tsx,modified,5653d30fabae6b520b4d60845b9e775037d7f0e9,cff8132bbd6e3472ee94d11e32e63b5786407f58,runtime,CAT,semantic-review-required
-client/admin/client/task-lists/fills/products/stack.scss,modified,653c16a40e06956ea8c95adce5e61ad28edf27dc,e7006119f8212a18783accc6699095007c6c93d8,runtime,CAT,semantic-review-required
-client/admin/client/task-lists/fills/products/stack.tsx,modified,1c0905d90150d2b93688dfda4ddf63544101a497,f07ee2dd014c07b954d2184b9d6bd29bbc7682bc,runtime,CAT,semantic-review-required
+client/admin/client/settings-payments/onboarding/types.ts,modified,bba7ca04af5b194128cf4c17530d6d4ad9fa21a9,c82edd56761149992931a4005bcfea7528b88fee,runtime,PAY,diff-reviewed-caller-review-required
+client/admin/client/task-lists/components/terms-of-service.js,modified,095d2779b0cfc229b8a2ca597afd804bdcbc09d6,c139ed1e088996209f59e93241d809fd81ccd11e,runtime,INT-13,diff-reviewed-caller-review-required
+client/admin/client/task-lists/fills/products/index.tsx,modified,5653d30fabae6b520b4d60845b9e775037d7f0e9,cff8132bbd6e3472ee94d11e32e63b5786407f58,runtime,CAT-004 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/task-lists/fills/products/stack.scss,modified,653c16a40e06956ea8c95adce5e61ad28edf27dc,e7006119f8212a18783accc6699095007c6c93d8,runtime,CAT-004 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/task-lists/fills/products/stack.tsx,modified,1c0905d90150d2b93688dfda4ddf63544101a497,f07ee2dd014c07b954d2184b9d6bd29bbc7682bc,runtime,CAT-004 / INT-13,diff-reviewed-caller-review-required
 client/admin/client/task-lists/fills/products/test/index.tsx,modified,0587de38a36b358035170860e44fe082fc9d487f,110b7ad6d24a83c864ccba2fe1337ae94808a8a7,test-or-example,Reference evidence,context-review-only
 client/admin/client/task-lists/fills/products/test/use-create-product-by-type.ts,added,,a1c2dc54ebfa91e5e6b6010c0a2d724581b19de8,test-or-example,Reference evidence,context-review-only
-client/admin/client/task-lists/fills/products/use-create-product-by-type.ts,modified,00633daf2b8deffa9ad1227d4168212eecc32c08,2cde9df9d1a5a72c1021d1cd5dbcfaead7a8fcd9,runtime,CAT,semantic-review-required
-client/admin/client/task-lists/fills/products/use-product-types-list-items.tsx,modified,260f232b2389e3ac76aa059e97c2e9128792aeff,231026f3ac0a929fb485cf68fde56a0d6a749b2b,runtime,CAT,semantic-review-required
+client/admin/client/task-lists/fills/products/use-create-product-by-type.ts,modified,00633daf2b8deffa9ad1227d4168212eecc32c08,2cde9df9d1a5a72c1021d1cd5dbcfaead7a8fcd9,runtime,CAT-004 / INT-13,diff-reviewed-caller-review-required
+client/admin/client/task-lists/fills/products/use-product-types-list-items.tsx,modified,260f232b2389e3ac76aa059e97c2e9128792aeff,231026f3ac0a929fb485cf68fde56a0d6a749b2b,runtime,CAT-004 / INT-13,diff-reviewed-caller-review-required
 client/admin/client/wp-admin-scripts/email-editor-integration/__tests__/sidebar-settings.test.tsx,modified,ad845ab57a9425d7e1cb2a86f86bc043841f1eaa,37dae56ff3b5e89f188018e65210ea9ab083ac7d,test-or-example,Reference evidence,context-review-only
-client/admin/client/wp-admin-scripts/email-editor-integration/global.d.ts,modified,46ef1b815ed75d287257b86bf10e4170c59b0567,dbfb4d6279a2d9623edab7dd066aa94c5052b8fd,runtime,MAIL,semantic-review-required
-client/admin/client/wp-admin-scripts/email-editor-integration/index.ts,modified,4dff15389571f6c62ef25d59e9427a2716468d8b,ecd49c0f598e02a74ceb76330d9bf7e8b7c92dfc,runtime,MAIL,semantic-review-required
-client/admin/client/wp-admin-scripts/email-editor-integration/sidebar_settings.tsx,modified,0fb96c9ce03ba9e57ba70978d799622624a3b8ec,c0d3b6f46dc5c85444aea250ff3c1783104222f2,runtime,MAIL,semantic-review-required
-client/admin/client/wp-admin-scripts/fulfillments-importer/components/steps/types.ts,added,,38f4b2d6be188c70db487b11f86520a53e67e298,runtime,ORD,semantic-review-required
-client/admin/client/wp-admin-scripts/fulfillments-importer/data/api.ts,added,,e9cdbb760c550d1b2e80b0087bb4e26504262b23,runtime,ORD,semantic-review-required
+client/admin/client/wp-admin-scripts/email-editor-integration/global.d.ts,modified,46ef1b815ed75d287257b86bf10e4170c59b0567,dbfb4d6279a2d9623edab7dd066aa94c5052b8fd,runtime,MAIL,diff-reviewed-caller-review-required
+client/admin/client/wp-admin-scripts/email-editor-integration/index.ts,modified,4dff15389571f6c62ef25d59e9427a2716468d8b,ecd49c0f598e02a74ceb76330d9bf7e8b7c92dfc,runtime,MAIL,diff-reviewed-caller-review-required
+client/admin/client/wp-admin-scripts/email-editor-integration/sidebar_settings.tsx,modified,0fb96c9ce03ba9e57ba70978d799622624a3b8ec,c0d3b6f46dc5c85444aea250ff3c1783104222f2,runtime,MAIL,diff-reviewed-caller-review-required
+client/admin/client/wp-admin-scripts/fulfillments-importer/components/steps/types.ts,added,,38f4b2d6be188c70db487b11f86520a53e67e298,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/admin/client/wp-admin-scripts/fulfillments-importer/data/api.ts,added,,e9cdbb760c550d1b2e80b0087bb4e26504262b23,runtime,ORD / INT-13,diff-reviewed-caller-review-required
 client/admin/client/wp-admin-scripts/fulfillments-importer/data/test/api.test.ts,added,,9a609c297411d14c74f1c9496ff8a1ccfb39483e,test-or-example,Reference evidence,context-review-only
-client/admin/client/wp-admin-scripts/fulfillments-importer/data/types.ts,added,,63066f840f24f598c31ba1d0794a5489d88726bc,runtime,ORD,semantic-review-required
-client/admin/client/wp-admin-scripts/fulfillments-importer/global.d.ts,added,,48e51337eb704b926faba9403f4aee9d0591374d,runtime,ORD,semantic-review-required
+client/admin/client/wp-admin-scripts/fulfillments-importer/data/types.ts,added,,63066f840f24f598c31ba1d0794a5489d88726bc,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/admin/client/wp-admin-scripts/fulfillments-importer/global.d.ts,added,,48e51337eb704b926faba9403f4aee9d0591374d,runtime,ORD / INT-13,diff-reviewed-caller-review-required
 client/admin/client/wp-admin-scripts/fulfillments-importer/hooks/test/use-importer-state.test.ts,added,,8133471f1048ed5b7b8544bce390c5d68379d9b4,test-or-example,Reference evidence,context-review-only
-client/admin/client/wp-admin-scripts/fulfillments-importer/hooks/use-importer-state.ts,added,,42c7604488d3bf86eebeed7b07efc342e19a858a,runtime,ORD,semantic-review-required
-client/admin/client/wp-admin-scripts/fulfillments-importer/index.tsx,added,,1e64440c5ab14bd4076fd37a86caa822b3b0e224,runtime,ORD,semantic-review-required
-client/admin/client/wp-admin-scripts/fulfillments-importer/utils/csv.ts,added,,45bc1b07792eb52e71319e14ccce314d2a5b7159,runtime,ORD,semantic-review-required
+client/admin/client/wp-admin-scripts/fulfillments-importer/hooks/use-importer-state.ts,added,,42c7604488d3bf86eebeed7b07efc342e19a858a,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/admin/client/wp-admin-scripts/fulfillments-importer/index.tsx,added,,1e64440c5ab14bd4076fd37a86caa822b3b0e224,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/admin/client/wp-admin-scripts/fulfillments-importer/utils/csv.ts,added,,45bc1b07792eb52e71319e14ccce314d2a5b7159,runtime,ORD / INT-13,diff-reviewed-caller-review-required
 client/admin/client/wp-admin-scripts/fulfillments-importer/utils/test/csv.test.ts,added,,02d9893b2fee339c92c37e5bd629d9a317758083,test-or-example,Reference evidence,context-review-only
-client/admin/client/wp-admin-scripts/print-shipping-label-banner/shipping-banner/index.js,modified,3631ab951d49d8fc9c2b1f591d81c21ba2deefad,2fa83dc2caaf36aba4e5e35e39f1a50a26f0909e,runtime,SHIP,semantic-review-required
+client/admin/client/wp-admin-scripts/print-shipping-label-banner/shipping-banner/index.js,modified,3631ab951d49d8fc9c2b1f591d81c21ba2deefad,2fa83dc2caaf36aba4e5e35e39f1a50a26f0909e,runtime,SHIP,diff-reviewed-caller-review-required
 client/admin/client/wp-admin-scripts/print-shipping-label-banner/shipping-banner/test/index.js,modified,07e3d58463f1540c4cb2216f40ba2c00d2381394,ecc09a9f689604ea75d08dcf0834ea9f6efa9bd2,test-or-example,Reference evidence,context-review-only
-client/admin/client/wp-admin-scripts/settings-embed/index.tsx,modified,4610ee8325c6ee3d98b2c2a1e3ec20c95e073545,ca22a00ad3d55b315434c646126a5e6331ba6ce8,runtime,Unclassified,semantic-review-required
-client/admin/client/wp-admin-scripts/settings-embed/read-json-dataset.ts,added,,e90a61c174b7c0f3decc9a46896472b6d29c93d6,runtime,Unclassified,semantic-review-required
+client/admin/client/wp-admin-scripts/settings-embed/index.tsx,modified,4610ee8325c6ee3d98b2c2a1e3ec20c95e073545,ca22a00ad3d55b315434c646126a5e6331ba6ce8,runtime,INT-13,diff-reviewed-caller-review-required
+client/admin/client/wp-admin-scripts/settings-embed/read-json-dataset.ts,added,,e90a61c174b7c0f3decc9a46896472b6d29c93d6,runtime,INT-13,diff-reviewed-caller-review-required
 client/admin/client/wp-admin-scripts/settings-embed/test/read-json-dataset.test.ts,added,,ece09808a8dcca1861fd6d9e6a6b93e36da06a81,test-or-example,Reference evidence,context-review-only
-client/admin/config/core.json,modified,d8cccacd8ee9d7f2671dc70f2f7c75dbc176a2e2,5dc251e1112a6e570505410089e61b14e447285c,runtime,Unclassified,semantic-review-required
-client/admin/config/development.json,modified,35f8ee9f838161c6daa26e880e9053bbb46d22b5,7aa016a2b764db490a676c707f7a7bf1892a423b,runtime,Unclassified,semantic-review-required
+client/admin/config/core.json,modified,d8cccacd8ee9d7f2671dc70f2f7c75dbc176a2e2,5dc251e1112a6e570505410089e61b14e447285c,runtime,INT-13,diff-reviewed-caller-review-required
+client/admin/config/development.json,modified,35f8ee9f838161c6daa26e880e9053bbb46d22b5,7aa016a2b764db490a676c707f7a7bf1892a423b,runtime,INT-13,diff-reviewed-caller-review-required
 client/admin/docs/examples/extensions/README.md,modified,de7931ea86cb788f0e85a03c805080f7e1e09a31,80d06ca4a5e11e539929489ce74297f9ceeae535,documentation,Documentation review,context-review-only
-client/admin/docs/examples/extensions/important-admin-notice/js/index.js,removed,f5d189292f825d7aa64e0cf08e2dac786f32ee08,,runtime,Unclassified,semantic-review-required
-client/admin/docs/examples/extensions/important-admin-notice/woocommerce-admin-important-admin-notice-example.php,removed,68b2a0ad44fd68e2248a017cad0dd8b8e70bbc37,,runtime,Unclassified,semantic-review-required
+client/admin/docs/examples/extensions/important-admin-notice/js/index.js,removed,f5d189292f825d7aa64e0cf08e2dac786f32ee08,,runtime,INT-13,diff-reviewed-caller-review-required
+client/admin/docs/examples/extensions/important-admin-notice/woocommerce-admin-important-admin-notice-example.php,removed,68b2a0ad44fd68e2248a017cad0dd8b8e70bbc37,,runtime,INT-13,diff-reviewed-caller-review-required
 client/admin/docs/features/core-profiler.md,modified,fc7d7925224f16ab167e1902d3f3d0b5f0e0c373,5e4644eec80a22a4b199bdce53d0834f28e0dda6,documentation,Documentation review,context-review-only
 client/admin/docs/features/fulfillments-hooks.md,removed,b3ea6d7b19e4f9af160d3494faf0af9156d38c3a,,documentation,Documentation review,context-review-only
 client/admin/docs/features/fulfillments-rest-api.md,removed,3f53c4162c26fe1fc0f4f3c365d6bd34552c2200,,documentation,Documentation review,context-review-only
 client/admin/docs/features/onboarding-tasks.md,modified,3f4373b2b26c6d6a67065150fdbccbcb8f103bba,1cdd5fe748009e11507f0efba80c070e42145ec9,documentation,Documentation review,context-review-only
 client/admin/docs/features/payment-gateway-suggestions.md,modified,dd15e4d594b51ed90546f9c2f6f4dc4b65f26808,5f925c1a7eeaf21dabd1941107a14d4375a59ba1,documentation,Documentation review,context-review-only
-client/admin/eslint-suppressions.json,added,,ce705652b251b42dafbc06e041335ba6a9eff0bf,runtime,Unclassified,semantic-review-required
+client/admin/eslint-suppressions.json,added,,ce705652b251b42dafbc06e041335ba6a9eff0bf,runtime,INT-13,diff-reviewed-caller-review-required
 client/admin/package.json,modified,0d89887650db7d2d72c6b438fb13ad30bf48182b,0304a4f2ae507a6442698797ad4bb7c4cbbce65a,build-or-configuration,Dependency and build review,context-review-only
 client/admin/webpack.config.js,modified,e9369435b91657222c93dde5577de755ad505d7a,d01b3f5b296f549758af29742491f90fef2ad01b,build-or-configuration,Dependency and build review,context-review-only
 client/blocks/CLAUDE.md,modified,9186df66a393555c7dcd562d4a7f09e6a4516980,c5ff58769e79f5092832312988f6bb01eb43138c,documentation,Documentation review,context-review-only
-client/blocks/assets/js/base/components/button/index.tsx,modified,5f1d01029a71fb45742a55c49423aac9e7f36961,3fd528a77c1e63ec1e97db4af2e58984f0b95b59,runtime,Unclassified,semantic-review-required
-client/blocks/assets/js/base/components/button/style.scss,modified,a7edc128fcc39705a613d39b800cd5cb19fdb357,2920e0f753a7ddb50776fdc65b522a4f24b2a311,runtime,Unclassified,semantic-review-required
-client/blocks/assets/js/base/components/button/with-global-styles.tsx,added,,14b61d055e1326261a802dd4532d0604de9796c7,runtime,Unclassified,semantic-review-required
-client/blocks/assets/js/base/components/cart-checkout/address-autocomplete/style.scss,modified,84575621e9ccd2b6b4aeed3c174cccdc434d82c8,7be55df8296d70b9c962a90e04ce3848f02c0395,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/base/components/button/index.tsx,modified,5f1d01029a71fb45742a55c49423aac9e7f36961,3fd528a77c1e63ec1e97db4af2e58984f0b95b59,runtime,INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/base/components/button/style.scss,modified,a7edc128fcc39705a613d39b800cd5cb19fdb357,2920e0f753a7ddb50776fdc65b522a4f24b2a311,runtime,INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/base/components/button/with-global-styles.tsx,added,,14b61d055e1326261a802dd4532d0604de9796c7,runtime,INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/base/components/cart-checkout/address-autocomplete/style.scss,modified,84575621e9ccd2b6b4aeed3c174cccdc434d82c8,7be55df8296d70b9c962a90e04ce3848f02c0395,runtime,INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/components/cart-checkout/form/compile-schema.ts,added,,cf3f8f0336135dc1ff80cf815c21d89e849c8be2,runtime,CAT-024,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/components/cart-checkout/form/test/compile-schema.test.ts,added,,96cb1f824a64180822816b44b3a42c66743a5c28,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/base/components/cart-checkout/form/use-form-fields.ts,modified,4a0cbbf930103ea4ac0955660dcb9d9ff70d3ee6,5bd4f84d9db8c55c6847cae57152799b8b7e052c,runtime,CAT-024,diff-reviewed-caller-review-required
@@ -164,17 +164,17 @@ client/blocks/assets/js/base/components/cart-checkout/form/use-form-validation.t
 client/blocks/assets/js/base/components/cart-checkout/order-summary/order-summary-item.tsx,modified,9b2d22f9033814b1dc1c48309f32c360219d78d9,3addaa5c515dcbb7f67dc32a38efbca28a13376b,runtime,CAT-024,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/components/cart-checkout/order-summary/test/index.js,modified,c413b9ca03fe04cd3747f99942525f97b2df45db,cfc99788eb9777009df6d7f10bea0ba97a3dc386,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/base/components/cart-checkout/place-order-button/index.tsx,modified,644c6518c70cdcebc6b52c83c1dccd936b72c5f0,2f2123d354472eaca1cc1d989e529478f158a958,runtime,PAY-020,diff-reviewed-caller-review-required
-client/blocks/assets/js/base/components/cart-checkout/place-order-button/style.scss,modified,9077250f1919e98d4bb9a19ea29c7fceaf7a8a42,3dd169d135d55457f18d99fb980aad2842b02b62,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/base/components/cart-checkout/place-order-button/style.scss,modified,9077250f1919e98d4bb9a19ea29c7fceaf7a8a42,3dd169d135d55457f18d99fb980aad2842b02b62,runtime,CAT-024,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/components/cart-checkout/totals/coupon/index.tsx,modified,6021f0568a3bea03d286d6ac4f0a6266aa98e00d,4aaf95fae286beb9190d8940fb7e8e353be08ec6,runtime,CPN,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/components/cart-checkout/totals/coupon/stories/index.stories.tsx,modified,e57a2bb222c8af2dea3a9662eb0eb40182df3a4a,18098061d65389921c60f66eb71f7d31ab2cce89,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/base/components/cart-checkout/totals/coupon/style.scss,modified,833f77b457f55958f607caf9f022a3ba8a164c85,941c3ffe4051e2c676fef1a5ba45e65e41d9f8b7,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/base/components/cart-checkout/totals/coupon/style.scss,modified,833f77b457f55958f607caf9f022a3ba8a164c85,941c3ffe4051e2c676fef1a5ba45e65e41d9f8b7,runtime,CAT-024,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/components/cart-checkout/totals/coupon/test/index.tsx,modified,944ee5095ae7cbefd8119b63c4b471fd212dd5fa,2d31b347c3d54372e941231f0622216d24800ea8,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/base/components/country-input/shipping-country-input.tsx,modified,5ab080dda45c80406e6eb7db0015651a87b99279,15a8107114c959dde3697f718b201b5ab59e2062,runtime,SHIP,semantic-review-required
+client/blocks/assets/js/base/components/country-input/shipping-country-input.tsx,modified,5ab080dda45c80406e6eb7db0015651a87b99279,15a8107114c959dde3697f718b201b5ab59e2062,runtime,INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/components/country-input/test/address-country-inputs.tsx,added,,27f8120aaba3c8a658b5992f85a25b26b085c981,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/base/components/notice-banner/index.tsx,modified,0f81847a9fa309e8d48ba459a22d3fe3ab95819f,7fec997e3336ea7b9e92d09474e1f5a9c56d2291,runtime,Unclassified,semantic-review-required
-client/blocks/assets/js/base/components/notice-banner/style.scss,modified,8ea922adb1f33e9c2cb6cfac0be9aaa9f697c96d,973be039abf87948e48856fbc96ea3db504e36f5,runtime,Unclassified,semantic-review-required
+client/blocks/assets/js/base/components/notice-banner/index.tsx,modified,0f81847a9fa309e8d48ba459a22d3fe3ab95819f,7fec997e3336ea7b9e92d09474e1f5a9c56d2291,runtime,CAT-024,diff-reviewed-caller-review-required
+client/blocks/assets/js/base/components/notice-banner/style.scss,modified,8ea922adb1f33e9c2cb6cfac0be9aaa9f697c96d,973be039abf87948e48856fbc96ea3db504e36f5,runtime,CAT-024,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/components/product-name/test/__snapshots__/index.js.snap,modified,5a8b46367773af8cd3a884affc337b5de02e56c0,b9cbecd10cacb1d705e5c8f788d186e3eb5dc683,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/base/components/state-input/state-input.tsx,modified,f6446162e136751594467a2d5f2c886b574679ec,ec1237b083e8d686a25aaabca8c71a5f561cff6b,runtime,Unclassified,semantic-review-required
+client/blocks/assets/js/base/components/state-input/state-input.tsx,modified,f6446162e136751594467a2d5f2c886b574679ec,ec1237b083e8d686a25aaabca8c71a5f561cff6b,runtime,CAT-024,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/components/summary/test/__snapshots__/index.tsx.snap,modified,9fe6931863b41c0e53c6da1921877f115aef0c86,dd5210a38a28eaab2a800f96920bc4ecab6b1e8e,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/base/context/hooks/cart/test/use-store-cart-coupons.tsx,modified,3fbbc471ecc809d26a1870bd7565654f18040a3f,198c70dc01681cb2cd8554df5c5ee05141a31b51,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/base/context/hooks/cart/test/use-store-cart-item-quantity.js,modified,f91d77e9ba48f790b7c12c7c95c678cfa6e90756,b5af0ecfc6c6cda986b10f1c46602f3b80aaa45c,test-or-example,Reference evidence,context-review-only
@@ -184,7 +184,7 @@ client/blocks/assets/js/base/context/hooks/test/use-checkout-submit.js,modified,
 client/blocks/assets/js/base/context/hooks/use-checkout-submit.js,modified,b8701969a5e6a6f015d4db465d8922547a32b8c3,28aa974f1370f9d65a9e5938effe08027d168b8a,runtime,CAT-024,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/context/providers/cart-checkout/shipping/index.tsx,modified,89833efa07d921ced45711cb0f0c6427b143cc79,fc49a3a42ea56d36f169aa502203be147cdfe748,runtime,SHIP / CAT-024,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/context/providers/cart-checkout/shipping/test/index.tsx,added,,21a94ae12696af5cade018f6eb173cad88236c69,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/base/hooks/use-typography-props.ts,modified,0557f9a3c97520c393bc633824048be119054f3d,730161e3120801ff4ae0fcbfb325ed22c81e749d,runtime,Unclassified,semantic-review-required
+client/blocks/assets/js/base/hooks/use-typography-props.ts,modified,0557f9a3c97520c393bc633824048be119054f3d,730161e3120801ff4ae0fcbfb325ed22c81e749d,runtime,INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/stores/README.md,added,,e0acf871b416ab626e878769906a36b70880dc84,documentation,Documentation review,context-review-only
 client/blocks/assets/js/base/stores/products.ts,added,,8cdc412bf1317760416f58e736ff97a174607d7e,runtime,CAT-004 / CAT-029,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/stores/shopper-lists.ts,added,,5304e08dbbeb95e5c8ca147d5e8b9a881e0b6965,runtime,CAT-022 / CAT-029,diff-reviewed-caller-review-required
@@ -199,15 +199,15 @@ client/blocks/assets/js/base/stores/woocommerce/cart/test/cart.ts,added,,a0e0c5f
 client/blocks/assets/js/base/stores/woocommerce/cart/test/mutation-batcher.test.ts,added,,cf20df2c4fc6b52fc891f5a8c9ed9fdca02c225d,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/base/stores/woocommerce/cart/types.ts,added,,e13d55656df23cd5dc76836defb442b4163f4b09,runtime,CAT-022,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/stores/woocommerce/cart/utils.ts,added,,d726c2b339d5e6ba927f3bd0a5742a14ad6d3e1c,runtime,CAT-022 / CAT-029,diff-reviewed-caller-review-required
-client/blocks/assets/js/base/stores/woocommerce/index.ts,modified,ebe93b67668e06c337618728ae0441240a05377b,c973be569c20248ccfdbc7399a93087d4ecea633,runtime,Unclassified,semantic-review-required
-client/blocks/assets/js/base/stores/woocommerce/legacy-events.ts,removed,85129c470855e24f60628c83b25a22a707488b4f,,runtime,Unclassified,semantic-review-required
-client/blocks/assets/js/base/stores/woocommerce/mutation-batcher.ts,removed,aead67154ec5d23c6231ae3d064ad29c8745af9c,,runtime,Unclassified,semantic-review-required
+client/blocks/assets/js/base/stores/woocommerce/index.ts,modified,ebe93b67668e06c337618728ae0441240a05377b,c973be569c20248ccfdbc7399a93087d4ecea633,runtime,CAT-022 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/base/stores/woocommerce/legacy-events.ts,removed,85129c470855e24f60628c83b25a22a707488b4f,,runtime,CAT-022 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/base/stores/woocommerce/mutation-batcher.ts,removed,aead67154ec5d23c6231ae3d064ad29c8745af9c,,runtime,CAT-022 / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/stores/woocommerce/products.ts,removed,8389a19e2860724723a21ec108e3859f2f595478,,runtime,CAT-004 / CAT-029,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/stores/woocommerce/shopper-lists.ts,removed,fbfd77e4b287c77572ad40d5d4a53f67e4768a01,,runtime,CAT-022 / CAT-029,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/stores/woocommerce/test/cart.ts,removed,b42f7f7cfff139465ee41c7c92ae587d1da7fafd,,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/base/stores/woocommerce/test/mutation-batcher.test.ts,removed,cf20df2c4fc6b52fc891f5a8c9ed9fdca02c225d,,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/base/stores/woocommerce/test/products.test.ts,removed,d2629ec5d6f8b2ddc363f02b8e19d4edfbc2f851,,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/base/stores/woocommerce/types.ts,added,,3d4f592d1a14f7c8c052e80967572b3bb88b59fb,runtime,Unclassified,semantic-review-required
+client/blocks/assets/js/base/stores/woocommerce/types.ts,added,,3d4f592d1a14f7c8c052e80967572b3bb88b59fb,runtime,CAT-022 / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/base/utils/variations/does-cart-item-match-attributes.ts,modified,8e4ba5622549ad7a16ea03e9218b1febc2efe709,43f06169e1e115bf963f45d494560be934515a17,runtime,CAT-022 / CAT-029,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/add-to-cart-with-options/back-in-stock-form/frontend.ts,added,,56e5d8d3f84b16ad0e205dcb4d58cec149ebb822,runtime,MAIL-04 / CAT-029,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/add-to-cart-with-options/back-in-stock-form/test/frontend.ts,added,,20a06ea7b17394117f0d7c8c5669d3a699e72ad3,test-or-example,Reference evidence,context-review-only
@@ -215,206 +215,206 @@ client/blocks/assets/js/blocks/add-to-cart-with-options/frontend.ts,modified,0ba
 client/blocks/assets/js/blocks/add-to-cart-with-options/grouped-product-selector/frontend.ts,modified,c31a23b6ba74aa5e41f0a4f594661c58176880b5,42c9d07b9c0f30f5f47b34c29bce0a26b083999e,runtime,CAT-022,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/add-to-cart-with-options/grouped-product-selector/test/frontend.ts,modified,b845d64550989e9a80402ca5ada6df80935f4e9f,8c93e1de7ca419f540d87ef3ea197ad22281bf89,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/blocks/add-to-cart-with-options/test/frontend.ts,modified,36cf254f1c0a613f3391998c9912e7d34196d831,fc273c9e9e7ea17fc08a77f025870f5b31ee1684,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/add-to-cart-with-options/variation-selector/attribute/style.scss,modified,bc3b19492fdc52dfd585c49d4b54b74685543cdf,34b0f5d607b6a1eb73bbe5a79393431f4e2812db,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/add-to-cart-with-options/variation-selector/frontend.ts,modified,dfe5d0aa10c96eb47ff9b1b8f631c3c90f7b43d7,3fd73490c49b32a8b96d4aa3496819acfcd0acf6,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/blocks/add-to-cart-with-options/variation-selector/attribute/style.scss,modified,bc3b19492fdc52dfd585c49d4b54b74685543cdf,34b0f5d607b6a1eb73bbe5a79393431f4e2812db,runtime,CAT-029 / CAT-022,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/add-to-cart-with-options/variation-selector/frontend.ts,modified,dfe5d0aa10c96eb47ff9b1b8f631c3c90f7b43d7,3fd73490c49b32a8b96d4aa3496819acfcd0acf6,runtime,CAT-029 / CAT-022,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/add-to-cart-with-options/variation-selector/test/frontend.ts,modified,5e6927f6ce562fe0e1630573b3e1ec91c472aaa4,844c0a10364cc8946b1e9081d62ab5363746b8ee,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/add-to-wishlist-button/frontend.ts,modified,1c639be4d9a4aeb4e7e6fcc2f666532a49b32bf6,18cb20bba869d7b50c58242b0d7e57f0bcafe789,runtime,Unclassified,semantic-review-required
+client/blocks/assets/js/blocks/add-to-wishlist-button/frontend.ts,modified,1c639be4d9a4aeb4e7e6fcc2f666532a49b32bf6,18cb20bba869d7b50c58242b0d7e57f0bcafe789,runtime,CAT-029 / CAT-022,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/cart-checkout-shared/block-settings/index.tsx,modified,adeff2cfa6cc3a2f4a3f5b440afdffcb498e65f0,18ff7e819c480fe0108870cd26c4644449cf9083,runtime,INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/cart-checkout-shared/block-settings/test/index.tsx,added,,7bfc79616e338c95282fac6235d1ef2cc7adff28,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/express-payment-methods.tsx,modified,bb8318ca610d673c20dcd6fa651d803affdeb1b3,3e6a5a6140085d4df9a7910c63d8dcc63def2d5c,runtime,PAY-020,diff-reviewed-caller-review-required
-client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/express-payment/style.scss,modified,b0cdb3ce7a840f7ce291107ab546c0c01b14d311,216aa23c145c57b3ef06e36dfddf3fce9e8e1ab1,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/express-payment/style.scss,modified,b0cdb3ce7a840f7ce291107ab546c0c01b14d311,216aa23c145c57b3ef06e36dfddf3fce9e8e1ab1,runtime,PAY-020,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/payment-method-error-boundary.tsx,modified,08bf40d6753895e5ee739dba4b651208d83f5113,cd195a562d311b25178381fd0791c85037051f10,runtime,PAY-020,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/payment-method-required-error.tsx,added,,b54ab6a6e38d5f365606f330c517c4b603326fb5,runtime,PAY-020,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/payment-methods.tsx,modified,075e9c04986bf59f8b5bc1c144b7d85275d8ede9,deae75006da842998a81fb826806afef9b080ba3,runtime,PAY-020,diff-reviewed-caller-review-required
-client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/style.scss,modified,dc5e546e520ecf9f3844390cbbd9012dc545737b,7ad03d7bec51420a9451a935e47e21b1a18d3c1b,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/style.scss,modified,dc5e546e520ecf9f3844390cbbd9012dc545737b,7ad03d7bec51420a9451a935e47e21b1a18d3c1b,runtime,PAY-020,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/test/express-payment-methods.tsx,modified,d84d22f93b389875397f46f30505de60ec12cd0e,2e2eadd804b54b3993ecf2713be302c4206f1304,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/blocks/cart-checkout-shared/payment-methods/test/payment-method-required.tsx,added,,185b9901fcc5ed3ee60d57999626037a677396dd,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/blocks/cart-checkout-shared/test/button-style-supports.ts,added,,70769bbbd16c44e31ddc2fb3807b7a76cb70e158,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/blocks/cart-checkout-shared/types.ts,modified,af521dc3f6730b1fed5022cfc1382309569ceba4,f5f157616ee719e03fa687621c3d4b64f7f4aaec,runtime,INT-13,diff-reviewed-caller-review-required
-client/blocks/assets/js/blocks/cart/block.json,added,,65872ec45975681761a094f2a143a6f1662918dd,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/cart/edit.js,modified,836820d69f08f42ac452e2eabc5ec5345b525b93,26de3751ea5b0c25902ca6a0636331fc968c66df,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/cart/frontend.js,modified,551fc593faad38ce37f26e92fbadcc2dfed917a7,988027d64d0a91bb0b9ef99a4b30d5a1db86f7a2,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/cart/index.js,modified,2e86cbd1c61c498d6b0821bc601d017eef4dd124,1bedb16230d058706875ba34f933d73b7753ef4c,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/blocks/cart/block.json,added,,65872ec45975681761a094f2a143a6f1662918dd,runtime,CAT-022 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/cart/edit.js,modified,836820d69f08f42ac452e2eabc5ec5345b525b93,26de3751ea5b0c25902ca6a0636331fc968c66df,runtime,CAT-022 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/cart/frontend.js,modified,551fc593faad38ce37f26e92fbadcc2dfed917a7,988027d64d0a91bb0b9ef99a4b30d5a1db86f7a2,runtime,CAT-022 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/cart/index.js,modified,2e86cbd1c61c498d6b0821bc601d017eef4dd124,1bedb16230d058706875ba34f933d73b7753ef4c,runtime,CAT-022 / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/cart/inner-blocks/cart-cross-sells-block/test/block.ts,modified,72702c5e3cd05f75e0b81b3639a18571fa503bcc,faff51c7bdd634e299479a7bfec8d7d21d00396f,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/cart/inner-blocks/proceed-to-checkout-block/block.json,modified,87b21e359c8cbc743ff6746fbb4c683cd533b08f,d278ecd8c8d919f6bb1668e30a1d24217d8fae8e,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/cart/inner-blocks/proceed-to-checkout-block/block.tsx,modified,7495be9834e6237b4bc784430dd0cd2ebc651de7,25e701775ca7d1a0d4db57de240c6f490f12fdfa,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/cart/inner-blocks/proceed-to-checkout-block/edit.tsx,modified,8a8165c38a777ba941cfb0d1f8ab061f38609807,2dbf3f852f2bd669c78c35fb4cd8953b7668bce9,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/blocks/cart/inner-blocks/proceed-to-checkout-block/block.json,modified,87b21e359c8cbc743ff6746fbb4c683cd533b08f,d278ecd8c8d919f6bb1668e30a1d24217d8fae8e,runtime,CAT-022 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/cart/inner-blocks/proceed-to-checkout-block/block.tsx,modified,7495be9834e6237b4bc784430dd0cd2ebc651de7,25e701775ca7d1a0d4db57de240c6f490f12fdfa,runtime,CAT-022 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/cart/inner-blocks/proceed-to-checkout-block/edit.tsx,modified,8a8165c38a777ba941cfb0d1f8ab061f38609807,2dbf3f852f2bd669c78c35fb4cd8953b7668bce9,runtime,CAT-022 / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/cart/inner-blocks/proceed-to-checkout-block/test/block.tsx,modified,94b1026c29c6bf778b9659586f2cd96e28c4bd0f,902b1703e774410028d051d5dddf5e8788b51946,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/cart/metadata.tsx,removed,40a5779973cb9ae46aeda75cef347214b8c60922,,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/catalog-sorting/style.scss,modified,8e53d26f03dda61b1b30ad7781114c03b8ac10a5,db9741f0b2b5c952435f47f25ad2d7aad1923db3,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/checkout/edit.tsx,modified,fd0145baf2ffe66e449e3e9a880879eb23109078,144cb0fa48d35cd334e147878bbcfca58914babc,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-actions-block/block.json,modified,e8c798c862b300c95cb4acef87788ae90376d3f5,99175be4f2f93bc3d6acedae10af2ff1c4c41136,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-actions-block/block.tsx,modified,4c7f2080a2d7f2e5e24726a6e0a45480cafe088e,8148d43d62bccf14133039aab7825049ae7c8170,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-actions-block/edit.tsx,modified,598629c9476cceba46e69d18feb9e6ccdf01422f,e416e67b6d074eda6ec271ba8abfcaaff75227f4,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-actions-block/style.scss,modified,a9e55331a2828847974f134498304e6d0de58245,08d1e912763c29aa2d7fa932d4304fff37b74752,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/blocks/cart/metadata.tsx,removed,40a5779973cb9ae46aeda75cef347214b8c60922,,runtime,CAT-022 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/catalog-sorting/style.scss,modified,8e53d26f03dda61b1b30ad7781114c03b8ac10a5,db9741f0b2b5c952435f47f25ad2d7aad1923db3,runtime,CAT-027,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/checkout/edit.tsx,modified,fd0145baf2ffe66e449e3e9a880879eb23109078,144cb0fa48d35cd334e147878bbcfca58914babc,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-actions-block/block.json,modified,e8c798c862b300c95cb4acef87788ae90376d3f5,99175be4f2f93bc3d6acedae10af2ff1c4c41136,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-actions-block/block.tsx,modified,4c7f2080a2d7f2e5e24726a6e0a45480cafe088e,8148d43d62bccf14133039aab7825049ae7c8170,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-actions-block/edit.tsx,modified,598629c9476cceba46e69d18feb9e6ccdf01422f,e416e67b6d074eda6ec271ba8abfcaaff75227f4,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-actions-block/style.scss,modified,a9e55331a2828847974f134498304e6d0de58245,08d1e912763c29aa2d7fa932d4304fff37b74752,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-actions-block/test/block.js,added,,88507f55f233358d90df2a7803fa154fee1183fc,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-actions-block/test/edit.js,added,,7fb71064b84917340d3887558f8b7c7f7f3747dc,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-actions-block/tests/block.js,removed,0ce8f8e30a6201bb5f73c90533c3adf2a613b688,,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-fields-block/edit.tsx,modified,2c132e084382d42c5b43d1701f7ced4e43c3134d,07562bb04673b1b6022d4463cad012612a397c3b,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-fields-block/style.scss,modified,280120fd9e297a119b83874b04e3829c07d2f482,d90a71f93109c4c7d1997e1a2d7d8d6e10078eb6,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-order-summary-block/style.scss,modified,16a2f35250ab387e4cfbdd42bf2fd4e6fb40d13d,260f65aca618eb5d4a8102fa13f1677815b20c6a,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-terms-block/block.json,modified,1aa46010191fee2bbaaca11c78366d3d474624d3,ef037812aea8b4d1bdcd67b1e2cc5dc769f1e2db,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-terms-block/edit.tsx,modified,b4bbbaf5c73745cbeed4850ef9ce317dd39b555e,2ef47af746e08c6c4e833378666e49b467a9a94a,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-terms-block/editor.scss,modified,ba402aa125f5cfd402a87a8d2cc995116ee3f48c,4e57bde1f060169eec1547de0dfd155874cf672d,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-terms-block/index.tsx,modified,ddc69b417a6f635efc803c3f01f59991b4e3c3c3,454b635960cb36bad6c052ec4fdc74f2f101732b,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-terms-block/switch-to-actions-terms.tsx,added,,21202e861d8a798f8e2b41ffb2ba526cf1fc0e10,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-fields-block/edit.tsx,modified,2c132e084382d42c5b43d1701f7ced4e43c3134d,07562bb04673b1b6022d4463cad012612a397c3b,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-fields-block/style.scss,modified,280120fd9e297a119b83874b04e3829c07d2f482,d90a71f93109c4c7d1997e1a2d7d8d6e10078eb6,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-order-summary-block/style.scss,modified,16a2f35250ab387e4cfbdd42bf2fd4e6fb40d13d,260f65aca618eb5d4a8102fa13f1677815b20c6a,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-terms-block/block.json,modified,1aa46010191fee2bbaaca11c78366d3d474624d3,ef037812aea8b4d1bdcd67b1e2cc5dc769f1e2db,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-terms-block/edit.tsx,modified,b4bbbaf5c73745cbeed4850ef9ce317dd39b555e,2ef47af746e08c6c4e833378666e49b467a9a94a,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-terms-block/editor.scss,modified,ba402aa125f5cfd402a87a8d2cc995116ee3f48c,4e57bde1f060169eec1547de0dfd155874cf672d,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-terms-block/index.tsx,modified,ddc69b417a6f635efc803c3f01f59991b4e3c3c3,454b635960cb36bad6c052ec4fdc74f2f101732b,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-terms-block/switch-to-actions-terms.tsx,added,,21202e861d8a798f8e2b41ffb2ba526cf1fc0e10,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-terms-block/test/edit.js,modified,2d5a39fa7d22bfa987e981b5371758bbdf554e96,da6a07a2a34c21ad2a7a85f4dbf834b129c3135e,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-totals-block/style.scss,modified,b2d4efebafe18d1a985453f337bf7b4d7347868c,b5dca8d320299bf573bd0d5133a3ff31376627a9,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/blocks/checkout/inner-blocks/checkout-totals-block/style.scss,modified,b2d4efebafe18d1a985453f337bf7b4d7347868c,b5dca8d320299bf573bd0d5133a3ff31376627a9,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/checkout/test/block.tsx,modified,05b59ee4a89480dcc56af3c1eb614bdcad00f5da,9443952bec3773e8847b16059c3676056c1505a8,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/blocks/checkout/test/deprecated.js,added,,9797cb7f09c64268a58a909d3be801a147226ca8,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/classic-template/single-product.ts,modified,f2f09a4e2225d32f923d629a3565e9d59d4b217b,f20f079834b16e1acf87d9c12b87c5d5b95eec93,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/dropdown/block.json,modified,53a661ef35c17a9fa10dbeacae0476a69f2580e3,f9e5252bde47731abbe51ac7a959a9a846c7c9e7,runtime,Unclassified,semantic-review-required
-client/blocks/assets/js/blocks/dropdown/edit.tsx,modified,0f60b1985f76e776634f5d59710f6fd9f0cdb37a,1ba4bfb2d97e41dadcf305cbb678f87326a11718,runtime,Unclassified,semantic-review-required
+client/blocks/assets/js/blocks/classic-template/single-product.ts,modified,f2f09a4e2225d32f923d629a3565e9d59d4b217b,f20f079834b16e1acf87d9c12b87c5d5b95eec93,runtime,CAT-004 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/dropdown/block.json,modified,53a661ef35c17a9fa10dbeacae0476a69f2580e3,f9e5252bde47731abbe51ac7a959a9a846c7c9e7,runtime,CAT-029 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/dropdown/edit.tsx,modified,0f60b1985f76e776634f5d59710f6fd9f0cdb37a,1ba4bfb2d97e41dadcf305cbb678f87326a11718,runtime,CAT-029 / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/dropdown/frontend.ts,modified,740d48a7ced6be6c400b1b1fff2e2e364bebddb1,2e4a78e9ad2b4c32c93080a5b3bbb2cea4186ad0,runtime,CAT-029,diff-reviewed-caller-review-required
-client/blocks/assets/js/blocks/dropdown/index.tsx,modified,fda89c64619b41ae730cb9e15cac4dc6833bb1cc,6ec701200b14f55e3e720b0a5348817a63323c41,runtime,Unclassified,semantic-review-required
-client/blocks/assets/js/blocks/dropdown/style.scss,modified,b959a272bed68189950aa5ec4f23d81217c597b3,277085c9563fd7d149f7fa4fd3a34d9e309e3d67,runtime,Unclassified,semantic-review-required
-client/blocks/assets/js/blocks/dropdown/utils.ts,added,,839be5ec27b48488ee999ba01ad1704c5cca456e,runtime,Unclassified,semantic-review-required
-client/blocks/assets/js/blocks/featured-items/constants.ts,modified,7e8af19238c55d9c97c4b4d3ba5b79dffef1d18c,c488d3f80918c4a8987f2ae0318b3c2e45df09c2,runtime,Unclassified,semantic-review-required
-client/blocks/assets/js/blocks/featured-items/featured-product/deprecated.tsx,modified,9293339721f254a0017ded8717a0aa1a83d3f552,6955392100fb36db1057a052bc86302e80aece57,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/migration-products-to-product-collection/migration-from-products-to-product-collection.ts,modified,c01d54e7a85f60bd96cd2c5d504dcd70f685c6aa,4903de73b6b6d7f007fcb0b4af98099cd44c4838,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/mini-cart/frontend.ts,modified,046c1c5edfb5ce89682a4d4937e65665a6182228,28cac9c051118836caee51979faaecdb11371148,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/blocks/dropdown/index.tsx,modified,fda89c64619b41ae730cb9e15cac4dc6833bb1cc,6ec701200b14f55e3e720b0a5348817a63323c41,runtime,CAT-029 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/dropdown/style.scss,modified,b959a272bed68189950aa5ec4f23d81217c597b3,277085c9563fd7d149f7fa4fd3a34d9e309e3d67,runtime,CAT-029 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/dropdown/utils.ts,added,,839be5ec27b48488ee999ba01ad1704c5cca456e,runtime,CAT-029 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/featured-items/constants.ts,modified,7e8af19238c55d9c97c4b4d3ba5b79dffef1d18c,c488d3f80918c4a8987f2ae0318b3c2e45df09c2,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/featured-items/featured-product/deprecated.tsx,modified,9293339721f254a0017ded8717a0aa1a83d3f552,6955392100fb36db1057a052bc86302e80aece57,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/migration-products-to-product-collection/migration-from-products-to-product-collection.ts,modified,c01d54e7a85f60bd96cd2c5d504dcd70f685c6aa,4903de73b6b6d7f007fcb0b4af98099cd44c4838,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/mini-cart/frontend.ts,modified,046c1c5edfb5ce89682a4d4937e65665a6182228,28cac9c051118836caee51979faaecdb11371148,runtime,CAT-022 / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/mini-cart/test/frontend.ts,modified,4f57409b2e6824c4aa5ba929dc1b87c44349aa73,44d53faabf1bd15896b802c3e63d47ca8a5d6c56,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/mini-cart/utils/item-data.ts,modified,fe61ba4b15f44e879cb5ca354161fe10a8d5f7c4,5aca9850137883a41e6496222723d1925444e822,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/assets/js/blocks/mini-cart/utils/item-data.ts,modified,fe61ba4b15f44e879cb5ca354161fe10a8d5f7c4,5aca9850137883a41e6496222723d1925444e822,runtime,CAT-022 / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/mini-cart/utils/test/item-data.ts,modified,e269e299254bf549cb5658316d67667354e6f39d,7cc42f0f5ef172d350961ef3a7cb3350b116eb06,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/order-confirmation/additional-fields-wrapper/block.json,modified,2f56d3b02ee3109a81b13c75b4e0e01a932de61f,3b466105cca092263d4848f2c697d07957b056ff,runtime,ORD,semantic-review-required
-client/blocks/assets/js/blocks/order-confirmation/additional-fields/block.json,modified,fde25a20b9e6608a08bd6f8e74cdbc622bc4eaff,9cc71dad2dc95facc7db2b651d5133aa6c17c209,runtime,ORD,semantic-review-required
-client/blocks/assets/js/blocks/order-confirmation/additional-information/block.json,modified,423d050b02fcdee3ab1b88f272ff09182a8caad1,8adc11fa99ebb8604a8322e1f96ae89b34448030,runtime,ORD,semantic-review-required
-client/blocks/assets/js/blocks/order-confirmation/billing-address/block.json,modified,9c1a8f5d558adb3f43a36b21ba2d04776483a768,791d2f7191b03833f809fc1811a4ff93ede545a2,runtime,ORD,semantic-review-required
-client/blocks/assets/js/blocks/order-confirmation/billing-wrapper/block.json,modified,3379ffefd6ccf140679e86af66df287425d3f4ff,b8b740f15848b3857cab91c86a6747b9b1908d8a,runtime,ORD,semantic-review-required
-client/blocks/assets/js/blocks/order-confirmation/create-account/edit.tsx,modified,f376367bf47291e686789f22702c75347585f9c6,89206b9b9a8400bfb3c13417f3faab4d1e7b6776,runtime,ORD,semantic-review-required
-client/blocks/assets/js/blocks/order-confirmation/downloads-wrapper/block.json,modified,9b4463edffbf83fc66636de944cbc4ee7a142b5b,95d6bfc64a2a786de146b7b5b6696f81b4724978,runtime,ORD,semantic-review-required
-client/blocks/assets/js/blocks/order-confirmation/downloads/block.json,modified,0a184159943cf5033428384b903f2fe0d800d8ed,aedcac10c768309868d1e3a750b3a71c097d245f,runtime,ORD,semantic-review-required
-client/blocks/assets/js/blocks/order-confirmation/shipping-address/block.json,modified,b15e8aeb91e1d34788cf5c6eeea87b0f8bf5d5c5,b8aa509f202b778681d2f56cd194cfcb08a9fc36,runtime,SHIP,semantic-review-required
-client/blocks/assets/js/blocks/order-confirmation/shipping-wrapper/block.json,modified,5baaacc7acab478b9592d71ed5320159c312c432,72d6e067a969761f6796b58389f953738194c454,runtime,SHIP,semantic-review-required
-client/blocks/assets/js/blocks/order-confirmation/status/block.json,modified,16fb445ecaddd5ad0865d6ec774f929ef016ebe8,d3a822a4f751e7fd33f9c4f917b644c5fae25f24,runtime,ORD,semantic-review-required
-client/blocks/assets/js/blocks/order-confirmation/summary/block.json,modified,70bb1bcd406f85233c3d60e64a90ed18750d5809,7a0e0742c496bdd03d068c4f62e0475cbe73110b,runtime,ORD,semantic-review-required
-client/blocks/assets/js/blocks/order-confirmation/summary/style.scss,modified,db9e9d444df17e9d0cbbaee88975f46ea78ec931,c02c83bb07ea4dafc7d11e05c892ffedb99ea555,runtime,ORD,semantic-review-required
-client/blocks/assets/js/blocks/order-confirmation/totals-wrapper/block.json,modified,4980f906859fdb5470c6c2773267f5b977340b05,ec0aa573cc4d708cd51bab6070461c6397d22d54,runtime,ORD,semantic-review-required
-client/blocks/assets/js/blocks/order-confirmation/totals/block.json,modified,d253717fe7b21179394e39878cb6a4db09dd367e,8b6237c7d5308e0e2e9fbdec6578420b56f3c432,runtime,ORD,semantic-review-required
-client/blocks/assets/js/blocks/product-categories/style.scss,modified,fccde4e27066b4cffed6c4aee72a31ecd9594dc9,a6497dc43e246552db1e58d12627cdff3a9f7bef,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/cart-reference-frontend.ts,modified,3b493e8a0d069405f9ab256cd6c577cf03a7fae3,e38b81f49a0fe977b14b14581c37d488bcb82276,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/collections/best-sellers.tsx,modified,95cab5cd23db2e77b9a37665578f002004c55db3,60968954b927277b9f1784ed5579993bec65e5c2,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/collections/by-brand.tsx,modified,2acabdfd5dad87307bb2f72c673651ab1eefd1df,e64dabea661a67c20982c3786159d0ed2e1bc734,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/collections/by-category.tsx,modified,5c36f36836f557d48a51f39a5b4ff9a70669c58c,eb3d3a98e97e9411d428b90efe2d085df6391d48,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/collections/by-tag.tsx,modified,612a0017c6dd1b81e62b2dcedce91a5702c69f9a,f308d1aaa4bd9e8ca429b80f77da335de78f8bb8,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/collections/cart-contents.tsx,modified,cb3a49c496a16174567fcbd08ad37f4642ea2478,1bb557519edc2792f8fc740e3e1175fc327c920b,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/collections/cross-sells.tsx,modified,4014ab85d5ac22edd770599306a53ae79788806e,a3495a0fe38133d6ae3fcede332cba06d16725b3,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/collections/featured.tsx,modified,a1c7d52d4067f43921f156f8b6b618b8dfe11714,a73fe841fba1edfa677509706a5980b28bb99c51,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/collections/hand-picked.tsx,modified,1b46c5fb7275d5ef70839079b35cf96a9686209c,6ccf5e3916c8d8e1fb5f602cffb17950794b6a2c,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/collections/new-arrivals.tsx,modified,5e2b84bc118323de30fe9f1bafe61bb1bf319232,a14ad30f027c8f0674c05e948a294566e62b3551,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/collections/on-sale.tsx,modified,c67f2ed84a02f2303d00fa5bb1eb2bce3e27aa0a,ea8860dea9e28b8a68b679359a6f836febedea8d,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/collections/top-rated.tsx,modified,5bc4590abe23bfb72703e7408a8b81e8931fdd32,b742913da50907b925b302117e734b309d9439ca,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/collections/upsells.tsx,modified,707aa51edfad8474024de9b0cb0f72cb207ffda0,1bd8efdc75cf53b868826a1e4fd6c2981e062a46,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/constants.ts,modified,87f10879ebcc36002f2c8ad2f0113d19848399fd,6ba6060f01440f5f57ae584bec8937df4eb7543d,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/columns-control.tsx,modified,bf18863f7136703429e680e2d459fea017485604,99f57d79c830287348843904d43577cda08a5324,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/default-query-products-per-page-control.tsx,added,,46b317d8cf5788d7e1654fe08c10b0b4c71b12e8,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/index.tsx,modified,9190fd49b0cede00d94a2fccbfd5b96450622d25,99e7de0c9fc563baacba3b0fcb1b41ecf383d1f7,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/layout-options-control.tsx,modified,4b63f3f3a8bd9bd3482b717c8d8c007699bd9e92,5e5805367e7f433e4f4069730857c15d7bbb24ba,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/taxonomy-controls/index.tsx,modified,06ec94aac8b743cc47340af8851820cbe37756b0,eb2a02f0f48e59aed793abdf84881b0051dad52f,runtime,TAX / PRICE / CPN,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/taxonomy-controls/use-taxonomies.ts,added,,a17baac34635a26d3d1dc895c7abcb798b8a963d,runtime,TAX / PRICE / CPN,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/taxonomy-controls/use-taxonomy-controls.tsx,modified,ea9207427c2b8536390a43b90b502d88d2563ae2,c2183ce5c697170ac400f522e379258f34195968,runtime,TAX / PRICE / CPN,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/use-email-column-adjustments.ts,modified,9f26638178b6cfcc63ff7865ea2ee44536148b84,7d11a5fa7cdbb541b37fee11347269c9df046af3,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/use-page-context-control.tsx,modified,7053fe6e7e56477b1c0be0c58e03d7b811dcd532,9f8a14a5e703a3c2c056e2a13f68d747448a100d,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/edit/product-collection-content.tsx,modified,5f8788102b30cc5f6907f63b4e21856eccb24353,4e7fc94bc3c9674e0ae8b0f0443b3d10931f7189,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/index.tsx,modified,c182d0a1dc3330b7256ff504d603aa0cf7b086ec,9851a08df3dd161e0e87f598480a9233a77caa0b,runtime,CAT,semantic-review-required
+client/blocks/assets/js/blocks/order-confirmation/additional-fields-wrapper/block.json,modified,2f56d3b02ee3109a81b13c75b4e0e01a932de61f,3b466105cca092263d4848f2c697d07957b056ff,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/order-confirmation/additional-fields/block.json,modified,fde25a20b9e6608a08bd6f8e74cdbc622bc4eaff,9cc71dad2dc95facc7db2b651d5133aa6c17c209,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/order-confirmation/additional-information/block.json,modified,423d050b02fcdee3ab1b88f272ff09182a8caad1,8adc11fa99ebb8604a8322e1f96ae89b34448030,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/order-confirmation/billing-address/block.json,modified,9c1a8f5d558adb3f43a36b21ba2d04776483a768,791d2f7191b03833f809fc1811a4ff93ede545a2,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/order-confirmation/billing-wrapper/block.json,modified,3379ffefd6ccf140679e86af66df287425d3f4ff,b8b740f15848b3857cab91c86a6747b9b1908d8a,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/order-confirmation/create-account/edit.tsx,modified,f376367bf47291e686789f22702c75347585f9c6,89206b9b9a8400bfb3c13417f3faab4d1e7b6776,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/order-confirmation/downloads-wrapper/block.json,modified,9b4463edffbf83fc66636de944cbc4ee7a142b5b,95d6bfc64a2a786de146b7b5b6696f81b4724978,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/order-confirmation/downloads/block.json,modified,0a184159943cf5033428384b903f2fe0d800d8ed,aedcac10c768309868d1e3a750b3a71c097d245f,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/order-confirmation/shipping-address/block.json,modified,b15e8aeb91e1d34788cf5c6eeea87b0f8bf5d5c5,b8aa509f202b778681d2f56cd194cfcb08a9fc36,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/order-confirmation/shipping-wrapper/block.json,modified,5baaacc7acab478b9592d71ed5320159c312c432,72d6e067a969761f6796b58389f953738194c454,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/order-confirmation/status/block.json,modified,16fb445ecaddd5ad0865d6ec774f929ef016ebe8,d3a822a4f751e7fd33f9c4f917b644c5fae25f24,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/order-confirmation/summary/block.json,modified,70bb1bcd406f85233c3d60e64a90ed18750d5809,7a0e0742c496bdd03d068c4f62e0475cbe73110b,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/order-confirmation/summary/style.scss,modified,db9e9d444df17e9d0cbbaee88975f46ea78ec931,c02c83bb07ea4dafc7d11e05c892ffedb99ea555,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/order-confirmation/totals-wrapper/block.json,modified,4980f906859fdb5470c6c2773267f5b977340b05,ec0aa573cc4d708cd51bab6070461c6397d22d54,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/order-confirmation/totals/block.json,modified,d253717fe7b21179394e39878cb6a4db09dd367e,8b6237c7d5308e0e2e9fbdec6578420b56f3c432,runtime,ORD / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-categories/style.scss,modified,fccde4e27066b4cffed6c4aee72a31ecd9594dc9,a6497dc43e246552db1e58d12627cdff3a9f7bef,runtime,CAT-027,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/cart-reference-frontend.ts,modified,3b493e8a0d069405f9ab256cd6c577cf03a7fae3,e38b81f49a0fe977b14b14581c37d488bcb82276,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/collections/best-sellers.tsx,modified,95cab5cd23db2e77b9a37665578f002004c55db3,60968954b927277b9f1784ed5579993bec65e5c2,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/collections/by-brand.tsx,modified,2acabdfd5dad87307bb2f72c673651ab1eefd1df,e64dabea661a67c20982c3786159d0ed2e1bc734,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/collections/by-category.tsx,modified,5c36f36836f557d48a51f39a5b4ff9a70669c58c,eb3d3a98e97e9411d428b90efe2d085df6391d48,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/collections/by-tag.tsx,modified,612a0017c6dd1b81e62b2dcedce91a5702c69f9a,f308d1aaa4bd9e8ca429b80f77da335de78f8bb8,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/collections/cart-contents.tsx,modified,cb3a49c496a16174567fcbd08ad37f4642ea2478,1bb557519edc2792f8fc740e3e1175fc327c920b,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/collections/cross-sells.tsx,modified,4014ab85d5ac22edd770599306a53ae79788806e,a3495a0fe38133d6ae3fcede332cba06d16725b3,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/collections/featured.tsx,modified,a1c7d52d4067f43921f156f8b6b618b8dfe11714,a73fe841fba1edfa677509706a5980b28bb99c51,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/collections/hand-picked.tsx,modified,1b46c5fb7275d5ef70839079b35cf96a9686209c,6ccf5e3916c8d8e1fb5f602cffb17950794b6a2c,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/collections/new-arrivals.tsx,modified,5e2b84bc118323de30fe9f1bafe61bb1bf319232,a14ad30f027c8f0674c05e948a294566e62b3551,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/collections/on-sale.tsx,modified,c67f2ed84a02f2303d00fa5bb1eb2bce3e27aa0a,ea8860dea9e28b8a68b679359a6f836febedea8d,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/collections/top-rated.tsx,modified,5bc4590abe23bfb72703e7408a8b81e8931fdd32,b742913da50907b925b302117e734b309d9439ca,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/collections/upsells.tsx,modified,707aa51edfad8474024de9b0cb0f72cb207ffda0,1bd8efdc75cf53b868826a1e4fd6c2981e062a46,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/constants.ts,modified,87f10879ebcc36002f2c8ad2f0113d19848399fd,6ba6060f01440f5f57ae584bec8937df4eb7543d,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/columns-control.tsx,modified,bf18863f7136703429e680e2d459fea017485604,99f57d79c830287348843904d43577cda08a5324,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/default-query-products-per-page-control.tsx,added,,46b317d8cf5788d7e1654fe08c10b0b4c71b12e8,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/index.tsx,modified,9190fd49b0cede00d94a2fccbfd5b96450622d25,99e7de0c9fc563baacba3b0fcb1b41ecf383d1f7,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/layout-options-control.tsx,modified,4b63f3f3a8bd9bd3482b717c8d8c007699bd9e92,5e5805367e7f433e4f4069730857c15d7bbb24ba,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/taxonomy-controls/index.tsx,modified,06ec94aac8b743cc47340af8851820cbe37756b0,eb2a02f0f48e59aed793abdf84881b0051dad52f,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/taxonomy-controls/use-taxonomies.ts,added,,a17baac34635a26d3d1dc895c7abcb798b8a963d,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/taxonomy-controls/use-taxonomy-controls.tsx,modified,ea9207427c2b8536390a43b90b502d88d2563ae2,c2183ce5c697170ac400f522e379258f34195968,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/use-email-column-adjustments.ts,modified,9f26638178b6cfcc63ff7865ea2ee44536148b84,7d11a5fa7cdbb541b37fee11347269c9df046af3,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/edit/inspector-controls/use-page-context-control.tsx,modified,7053fe6e7e56477b1c0be0c58e03d7b811dcd532,9f8a14a5e703a3c2c056e2a13f68d747448a100d,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/edit/product-collection-content.tsx,modified,5f8788102b30cc5f6907f63b4e21856eccb24353,4e7fc94bc3c9674e0ae8b0f0443b3d10931f7189,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/index.tsx,modified,c182d0a1dc3330b7256ff504d603aa0cf7b086ec,9851a08df3dd161e0e87f598480a9233a77caa0b,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/product-collection/test/cart-reference-frontend.ts,modified,9f815a0c8ea8ab88f9ea325d2a173b593684f471,bbc325411544caa6f1351b6281e6ceabec6ba7d1,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/blocks/product-collection/test/editor-contracts.tsx,modified,345553c2667917dc44a769e7fefcf0697483415b,71b045cf2f9888e72aa5a5adc39704614bfd1843,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/product-collection/tracks-utils.ts,modified,b583a7a3e8d4d6c18229e15ccd4834e492c35ff8,8c96852d5d63ae6df7995260398cd36ef19f8537,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/types.ts,modified,d4fdb2b4317c38e2c91c2e3397dc91f9a3353810,479fedf50482b10696a047e9977e043d2aed0cc3,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/utils.tsx,modified,1a440a559f79962cba00bb2eb5bda344265df009,3402ff63c27b14abc4867d012c6fa387b9ecd956,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/variations/elements/product-summary.tsx,removed,6695593ee03f5b0f56b9f1be9226c30d410cca28,,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/variations/elements/product-title.tsx,removed,12306b8f2dcbfe81683f00f9cbd4e87fa3fbf84b,,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/variations/elements/utils.tsx,removed,6e5b5aa44d188a914ba90557d4318fc315b735d6,,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-collection/variations/index.ts,removed,9bb2335e78300c9969103b7f614d622563136ce3,,runtime,CAT,semantic-review-required
+client/blocks/assets/js/blocks/product-collection/tracks-utils.ts,modified,b583a7a3e8d4d6c18229e15ccd4834e492c35ff8,8c96852d5d63ae6df7995260398cd36ef19f8537,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/types.ts,modified,d4fdb2b4317c38e2c91c2e3397dc91f9a3353810,479fedf50482b10696a047e9977e043d2aed0cc3,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/utils.tsx,modified,1a440a559f79962cba00bb2eb5bda344265df009,3402ff63c27b14abc4867d012c6fa387b9ecd956,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/variations/elements/product-summary.tsx,removed,6695593ee03f5b0f56b9f1be9226c30d410cca28,,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/variations/elements/product-title.tsx,removed,12306b8f2dcbfe81683f00f9cbd4e87fa3fbf84b,,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/variations/elements/utils.tsx,removed,6e5b5aa44d188a914ba90557d4318fc315b735d6,,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-collection/variations/index.ts,removed,9bb2335e78300c9969103b7f614d622563136ce3,,runtime,CAT / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/product-details/test/block.tsx,modified,faf68edc7ebf93e1fd672df9941b545b35e8ce24,0a26677e3b7576f67c1b14b390f97c4eaca215b9,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/product-elements-blocks/average-rating/block.json,modified,8ac9c4f6adeec8b80f44333b60a4a4e736fb5f18,536ebe34254f5016025234cc8028c22f79ff169b,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-elements-blocks/button/frontend.ts,modified,42fc432adaf556a9683c0b6661389d035a85329a,774ad1a0fcfcce0b68997d0bcf91fee11b37b3c8,runtime,CAT,semantic-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/average-rating/block.json,modified,8ac9c4f6adeec8b80f44333b60a4a4e736fb5f18,536ebe34254f5016025234cc8028c22f79ff169b,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/button/frontend.ts,modified,42fc432adaf556a9683c0b6661389d035a85329a,774ad1a0fcfcce0b68997d0bcf91fee11b37b3c8,runtime,CAT / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/product-elements-blocks/button/test/utils.test.ts,modified,d3c57cefc76d7b89473322ade3a43b36177aa52d,d9ce1d545b6bd8c5968f842074ca9d63a4e53a57,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/product-elements-blocks/button/utils.ts,modified,f13cf733edaeced8d4cc4849e619817398e5b107,f190b8c5966bb2820cd9e835d24c242f0104c5a6,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-elements-blocks/image/block.json,modified,31ae61b2642edc7964ace8c6ea3d99191b899a14,8ff760523ec8de9578bc1c78412b22ad3c331ff2,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-elements-blocks/product-image-gallery/block.json,modified,21d0e45ad731ad7a3d16ec282ee3055028630bef,119839085ede4e5e67206d4ae0e442799e0aa9dc,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-elements-blocks/rating-counter/block.json,modified,66032da43970dde0d66ffef25771f005df03d2d8,b6e8deef5489bed86c55e7b4a8cc5e9263324b64,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-elements-blocks/rating-stars/block.json,modified,444e3bee1473016d139efed49ab492d6802594b2,0147d9caa42d5c0685e467bc282a0100a64c856c,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-elements-blocks/rating/block.json,modified,255560aec5804c998a5199ea384920777312a531,f66f16e64eab7275be7610ff1b989ceb872572b4,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-elements-blocks/sale-badge/block.json,modified,d7a32671b5d0d6fa832222ef8435abab7a519b80,13a3a81dd390bc26c1142f6460e1680882b99210,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-elements-blocks/sku/block.json,modified,85955a0b42ff7fb4d6e168f462f29ce9b5c7a7b0,2765708eada6f49282c83013bd286dc2b1070024,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-elements-blocks/stock-indicator/block.json,modified,debb3e6dfe15ed248f2a87f420031771d5a8afe1,ba499b33a8018cec95f0816133e3f5b2f1b8c326,runtime,CAT-017 / MAIL-04,semantic-review-required
-client/blocks/assets/js/blocks/product-elements-blocks/summary/block.json,modified,7e4f9ba3d78f947eeb93d9d14aeccdc50b6dac28,6230dd3be15f8dedebe9309ac843dcdd00f66746,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-elements-blocks/summary/upgrade.tsx,modified,3d6c072fe465c312f586b831f80901c31091ac1d,9ca637e98fdb337bf7064589920615fd609f5812,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-elements-blocks/title/block.json,modified,555437b831286c37a24dca37e38720f4f7ec4d60,7a5a146e7ff2b6a629bf5fa62fe989567ba99324,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-elements-blocks/variations/constants.ts,added,,54cad55025d0c5704e002d40458aacb6f6799496,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-elements-blocks/variations/index.ts,added,,1ddf9a5d01c21ffa7a7fca572c93d34ae5434219,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-elements-blocks/variations/product-summary.tsx,added,,9b72934535866bf94d8880c694c00c750fe7b724,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-elements-blocks/variations/product-title.tsx,added,,350ace54be3d8f7e20ad2e13c00d3c57b1ddfc06,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-elements-blocks/variations/utils.tsx,added,,47788d3a4f1060ef0233383f32ad238d1af7bee3,runtime,CAT,semantic-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/button/utils.ts,modified,f13cf733edaeced8d4cc4849e619817398e5b107,f190b8c5966bb2820cd9e835d24c242f0104c5a6,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/image/block.json,modified,31ae61b2642edc7964ace8c6ea3d99191b899a14,8ff760523ec8de9578bc1c78412b22ad3c331ff2,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/product-image-gallery/block.json,modified,21d0e45ad731ad7a3d16ec282ee3055028630bef,119839085ede4e5e67206d4ae0e442799e0aa9dc,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/rating-counter/block.json,modified,66032da43970dde0d66ffef25771f005df03d2d8,b6e8deef5489bed86c55e7b4a8cc5e9263324b64,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/rating-stars/block.json,modified,444e3bee1473016d139efed49ab492d6802594b2,0147d9caa42d5c0685e467bc282a0100a64c856c,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/rating/block.json,modified,255560aec5804c998a5199ea384920777312a531,f66f16e64eab7275be7610ff1b989ceb872572b4,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/sale-badge/block.json,modified,d7a32671b5d0d6fa832222ef8435abab7a519b80,13a3a81dd390bc26c1142f6460e1680882b99210,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/sku/block.json,modified,85955a0b42ff7fb4d6e168f462f29ce9b5c7a7b0,2765708eada6f49282c83013bd286dc2b1070024,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/stock-indicator/block.json,modified,debb3e6dfe15ed248f2a87f420031771d5a8afe1,ba499b33a8018cec95f0816133e3f5b2f1b8c326,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/summary/block.json,modified,7e4f9ba3d78f947eeb93d9d14aeccdc50b6dac28,6230dd3be15f8dedebe9309ac843dcdd00f66746,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/summary/upgrade.tsx,modified,3d6c072fe465c312f586b831f80901c31091ac1d,9ca637e98fdb337bf7064589920615fd609f5812,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/title/block.json,modified,555437b831286c37a24dca37e38720f4f7ec4d60,7a5a146e7ff2b6a629bf5fa62fe989567ba99324,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/variations/constants.ts,added,,54cad55025d0c5704e002d40458aacb6f6799496,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/variations/index.ts,added,,1ddf9a5d01c21ffa7a7fca572c93d34ae5434219,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/variations/product-summary.tsx,added,,9b72934535866bf94d8880c694c00c750fe7b724,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/variations/product-title.tsx,added,,350ace54be3d8f7e20ad2e13c00d3c57b1ddfc06,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-elements-blocks/variations/utils.tsx,added,,47788d3a4f1060ef0233383f32ad238d1af7bee3,runtime,CAT / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/product-filters/__tests__/frontend.test.ts,modified,a8838296a4ea08758f9cf3e84882809bfc647005,47e884fc9c94de79862f127c0187ed38c32ceed4,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/product-filters/block.json,modified,c1aacb6e77d497902c17a863886ccd81b2b5b5f2,174812809cb4c532a9398f37c24d5c3d76bc9e1c,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-filters/edit.tsx,modified,7241f7af6941081e2e578f7987dd1459b1afd0d3,a001c9ed8ca749f70f8c92e5cb70bf4eb6920940,runtime,CAT,semantic-review-required
+client/blocks/assets/js/blocks/product-filters/block.json,modified,c1aacb6e77d497902c17a863886ccd81b2b5b5f2,174812809cb4c532a9398f37c24d5c3d76bc9e1c,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-filters/edit.tsx,modified,7241f7af6941081e2e578f7987dd1459b1afd0d3,a001c9ed8ca749f70f8c92e5cb70bf4eb6920940,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/product-filters/frontend.ts,modified,d8429c182a684dac4392deaa18583761a2140031,eed4cff6f493d617354bd128f4e9aa62dcdd05e8,runtime,CAT-027,diff-reviewed-caller-review-required
-client/blocks/assets/js/blocks/product-filters/inner-blocks/active-filters/block.json,modified,c2d55ca310fcd5baa697e87abeda655997c8b245,ecf844fe1ee02204053ef425c24acdcdcc64bcf0,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/block.json,modified,d319e4e041aa620af2e80d13c765b77b96f9d007,d91e9a00b48a21acb4f645ca625175437294fe72,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/deprecated.ts,added,,b58a063d2fa31cdca5433c208861bb1cf6b62ed9,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/edit.tsx,modified,b00214a0d5ca1f18cb03d12088fe0158c349d483,ed111ece5166a494d873cfbb9407e08b329c613c,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/index.tsx,modified,0e9ecac03bc54af07f43e339e45e26fe6d279078,588755a916f23567bd5eee7c0ca4d958cf056838,runtime,CAT,semantic-review-required
+client/blocks/assets/js/blocks/product-filters/inner-blocks/active-filters/block.json,modified,c2d55ca310fcd5baa697e87abeda655997c8b245,ecf844fe1ee02204053ef425c24acdcdcc64bcf0,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/block.json,modified,d319e4e041aa620af2e80d13c765b77b96f9d007,d91e9a00b48a21acb4f645ca625175437294fe72,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/deprecated.ts,added,,b58a063d2fa31cdca5433c208861bb1cf6b62ed9,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/edit.tsx,modified,b00214a0d5ca1f18cb03d12088fe0158c349d483,ed111ece5166a494d873cfbb9407e08b329c613c,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/index.tsx,modified,0e9ecac03bc54af07f43e339e45e26fe6d279078,588755a916f23567bd5eee7c0ca4d958cf056838,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/test/index.ts,added,,dc57a164b9b9d3003a49fbea7768010c55d2b457,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/types.ts,modified,23a67ff9cf45edb6df9dd66b91e8a7c1e0a5a4ae,8eb40eae8a515d5af698f0398d5ba98dd62181f9,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/utils.ts,modified,785a7dc7eefebe9c932bdfbf74c834be29b73f6c,4f3f62b1c09d50a64ddc776836e1e6d2ee3ca4d9,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-filters/inner-blocks/price-filter/block.json,modified,90018500cc631b06d1caf14b6857a9b52db3352b,653373cfdfa68fd5ef8b4946ea6a3b3b78528802,runtime,TAX / PRICE / CPN,semantic-review-required
-client/blocks/assets/js/blocks/product-filters/inner-blocks/price-slider/style.scss,modified,603e60c5ba3073f6ce0158a15db8da00c748134f,d2c03a4aa4596301d32bb42e1945b2c7ef47c316,runtime,TAX / PRICE / CPN,semantic-review-required
-client/blocks/assets/js/blocks/product-filters/inner-blocks/rating-filter/block.json,modified,a7732b69be1f4e97ee381cb229a16be02737adbb,9b9b7311b53ae56238fbba54631adbe58e56ea64,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-filters/inner-blocks/rating-filter/edit.tsx,modified,6ce977a663de9899e917c946af7223a8fe819099,2686add9e1bb4801ea0da94bb50a5b22042d1a37,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-filters/inner-blocks/rating-filter/types.ts,modified,a7229ef33e73c07c10da57d787144ac085e62b1e,edfc59d5d748491ac194c5c26ecd67dc993c4380,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-filters/inner-blocks/status-filter/block.json,modified,bbd621d79a545265a8749b1726b2617851800f6f,51f39c0b594c1d52a7f07a28ad9ca0a3320c785c,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-filters/inner-blocks/status-filter/types.ts,modified,1eafe00189abe90ef133a652a43bd2795ee0a94f,26eaa37b02b47ec8e74ea4d71e7e14f8f8c52dec,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-filters/inner-blocks/taxonomy-filter/block.json,modified,773a611913f2c071d4c5d7ea61a002b2e35b838d,4c0de5f8b52747369fcb346341635b30c405d994,runtime,TAX / PRICE / CPN,semantic-review-required
-client/blocks/assets/js/blocks/product-filters/inner-blocks/taxonomy-filter/edit.tsx,modified,3e398d55caa7b185931d05ce85d8b74f19d3a1e7,187117ed9f4f02f9f938ac7a6b5d453cd741a436,runtime,TAX / PRICE / CPN,semantic-review-required
+client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/types.ts,modified,23a67ff9cf45edb6df9dd66b91e8a7c1e0a5a4ae,8eb40eae8a515d5af698f0398d5ba98dd62181f9,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-filters/inner-blocks/attribute-filter/utils.ts,modified,785a7dc7eefebe9c932bdfbf74c834be29b73f6c,4f3f62b1c09d50a64ddc776836e1e6d2ee3ca4d9,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-filters/inner-blocks/price-filter/block.json,modified,90018500cc631b06d1caf14b6857a9b52db3352b,653373cfdfa68fd5ef8b4946ea6a3b3b78528802,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-filters/inner-blocks/price-slider/style.scss,modified,603e60c5ba3073f6ce0158a15db8da00c748134f,d2c03a4aa4596301d32bb42e1945b2c7ef47c316,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-filters/inner-blocks/rating-filter/block.json,modified,a7732b69be1f4e97ee381cb229a16be02737adbb,9b9b7311b53ae56238fbba54631adbe58e56ea64,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-filters/inner-blocks/rating-filter/edit.tsx,modified,6ce977a663de9899e917c946af7223a8fe819099,2686add9e1bb4801ea0da94bb50a5b22042d1a37,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-filters/inner-blocks/rating-filter/types.ts,modified,a7229ef33e73c07c10da57d787144ac085e62b1e,edfc59d5d748491ac194c5c26ecd67dc993c4380,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-filters/inner-blocks/status-filter/block.json,modified,bbd621d79a545265a8749b1726b2617851800f6f,51f39c0b594c1d52a7f07a28ad9ca0a3320c785c,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-filters/inner-blocks/status-filter/types.ts,modified,1eafe00189abe90ef133a652a43bd2795ee0a94f,26eaa37b02b47ec8e74ea4d71e7e14f8f8c52dec,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-filters/inner-blocks/taxonomy-filter/block.json,modified,773a611913f2c071d4c5d7ea61a002b2e35b838d,4c0de5f8b52747369fcb346341635b30c405d994,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-filters/inner-blocks/taxonomy-filter/edit.tsx,modified,3e398d55caa7b185931d05ce85d8b74f19d3a1e7,187117ed9f4f02f9f938ac7a6b5d453cd741a436,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/product-filters/inner-blocks/taxonomy-filter/test/block.ts,modified,4a1df0c205af91abcf06ecaaa75febd57eb2728d,f227951a77da30cc94224dfb9d576a151adedc73,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/product-filters/inner-blocks/taxonomy-filter/types.ts,modified,04b32f272679d4c322038adb7d3db89d173bf903,c37a5df6c40dcac38f992ddaf5a2dfc87c5f664f,runtime,TAX / PRICE / CPN,semantic-review-required
-client/blocks/assets/js/blocks/product-filters/types.ts,modified,3e26e516eea0c1cbb10d502be0eefb13add5e87d,ea1f6b2bd5617c693ff1d3aaca250f8713fe32a3,runtime,CAT,semantic-review-required
+client/blocks/assets/js/blocks/product-filters/inner-blocks/taxonomy-filter/types.ts,modified,04b32f272679d4c322038adb7d3db89d173bf903,c37a5df6c40dcac38f992ddaf5a2dfc87c5f664f,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-filters/types.ts,modified,3e26e516eea0c1cbb10d502be0eefb13add5e87d,ea1f6b2bd5617c693ff1d3aaca250f8713fe32a3,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/product-gallery/test/block.ts,modified,f9eade60479f98af22679955971a86a7e84db0a4,7d683d338ffefee9cfee7f4c1aac362c328dd68c,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/product-gallery/types.ts,modified,5c822416cc4339320d710fb01b00132d123871fd,9249053aa70247995efe4eacb270559d2336a5bd,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-query/constants.ts,modified,c579c76fedcd4fb403b272729287d09998723edd,5b5e25c358d62f43f6f999b43e879a8f511692c7,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-query/index.tsx,modified,03c59763e181fea8b03f91f26ed3518abc15bc8c,78e1fd4e33dd2de7724aca17ad65532458653883,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-query/variations/elements/product-summary.tsx,removed,315007c3c2efa0722131fde19fe559ba75ad7e2a,,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-query/variations/elements/product-title.tsx,removed,fc688de144d49fe6fd4614489a5e9348ab00fc63,,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-query/variations/related-products.tsx,modified,6752739398f2fbff1595e30ae85688310b6b6de9,65143038f90f1cc90431ed6a6bbb2762c1d18a6f,runtime,CAT,semantic-review-required
+client/blocks/assets/js/blocks/product-gallery/types.ts,modified,5c822416cc4339320d710fb01b00132d123871fd,9249053aa70247995efe4eacb270559d2336a5bd,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-query/constants.ts,modified,c579c76fedcd4fb403b272729287d09998723edd,5b5e25c358d62f43f6f999b43e879a8f511692c7,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-query/index.tsx,modified,03c59763e181fea8b03f91f26ed3518abc15bc8c,78e1fd4e33dd2de7724aca17ad65532458653883,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-query/variations/elements/product-summary.tsx,removed,315007c3c2efa0722131fde19fe559ba75ad7e2a,,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-query/variations/elements/product-title.tsx,removed,fc688de144d49fe6fd4614489a5e9348ab00fc63,,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-query/variations/related-products.tsx,modified,6752739398f2fbff1595e30ae85688310b6b6de9,65143038f90f1cc90431ed6a6bbb2762c1d18a6f,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/product-results-count/__tests__/frontend.test.ts,added,,b9006eefea6dfe03c042499a4b7b9984c5ecd09a,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/product-results-count/block.json,modified,b1c7b5b12ede5cd7d3ea30440e3583ef41b85685,0ed992fb1d35fb82e65fc1fcd037cb35d8577164,runtime,CAT,semantic-review-required
+client/blocks/assets/js/blocks/product-results-count/block.json,modified,b1c7b5b12ede5cd7d3ea30440e3583ef41b85685,0ed992fb1d35fb82e65fc1fcd037cb35d8577164,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/product-results-count/frontend.ts,added,,77c4252ed44ad2d0634400b0ad04c8bea658fdcd,runtime,CAT-027,diff-reviewed-caller-review-required
-client/blocks/assets/js/blocks/product-specifications/block.json,modified,6c3340b89155577968c7188f0c3ee3fb800b12b1,d74e26bf6744925855cd95d1d07737a819149d02,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/product-template/edit.tsx,modified,4b53a495a7e7e224f2b0f81574cf429481a26b6d,1693531df771a748fc439c97a71e13300546069c,runtime,CAT,semantic-review-required
-client/blocks/assets/js/blocks/saved-for-later/frontend.ts,modified,0035f4ca618bce6f06c3322a2d8c96696403b18f,01469d346ba1c1922ecf173c41222fad2bcaefa3,runtime,Unclassified,semantic-review-required
+client/blocks/assets/js/blocks/product-specifications/block.json,modified,6c3340b89155577968c7188f0c3ee3fb800b12b1,d74e26bf6744925855cd95d1d07737a819149d02,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/product-template/edit.tsx,modified,4b53a495a7e7e224f2b0f81574cf429481a26b6d,1693531df771a748fc439c97a71e13300546069c,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/blocks/saved-for-later/frontend.ts,modified,0035f4ca618bce6f06c3322a2d8c96696403b18f,01469d346ba1c1922ecf173c41222fad2bcaefa3,runtime,CAT-022 / CAT-029,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/saved-for-later/test/frontend.ts,modified,81c9ad590fe5f7ea04bf9ee43e6bbb329431ce50,939a737f5fb2b5f1727ef642f7aac027c26536d4,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/single-product/constants.tsx,modified,82f284c270c1c2b95869e5e7013ace4e41604cd9,e1f28dbc80efa07fecc8df8e1035b6563501fb8b,runtime,CAT,semantic-review-required
+client/blocks/assets/js/blocks/single-product/constants.tsx,modified,82f284c270c1c2b95869e5e7013ace4e41604cd9,e1f28dbc80efa07fecc8df8e1035b6563501fb8b,runtime,CAT-022 / CAT-029,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/stock-filter/test/__snapshots__/block.tsx.snap,modified,c0d9c7762edcb5ab8dbc4f38ec50068bfdb40729,0d00a32457f8c4b8aaa3e7f82b8384e9f3e7f68b,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/blocks/wishlist/frontend.ts,modified,9db6a280ec5097b04f5293d3e7e4df97ec7be900,d6f003fa77f85a54078bb7245a2188cec8d143b1,runtime,Unclassified,semantic-review-required
+client/blocks/assets/js/blocks/wishlist/frontend.ts,modified,9db6a280ec5097b04f5293d3e7e4df97ec7be900,d6f003fa77f85a54078bb7245a2188cec8d143b1,runtime,CAT-022 / CAT-029,diff-reviewed-caller-review-required
 client/blocks/assets/js/blocks/wishlist/test/frontend.ts,modified,2c6564e33f4bf11860e659fd5b4d1f1d47129939,ae440173f3b6a8bea5c16a8245f901df995c1fc4,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/editor-components/product-attribute-term-control/index.tsx,modified,09bd2f46e5cb9e8096b84a898c4084946373a356,b487b479a141f61e343232dbf212aa7e56a3d697,runtime,CAT,semantic-review-required
-client/blocks/assets/js/editor-components/product-attribute-term-control/style.scss,modified,aa3d6878de0cee3d2ada0f2673bb1ea83d5f5829,75292cf6e56f56c4c67900372cd5ead486068ceb,runtime,CAT,semantic-review-required
-client/blocks/assets/js/editor-components/product-brand-control/index.tsx,modified,be705fae75293ae395bd1a09a263f939df39b0eb,cced1523376d084750179a559c46408b6d324a1a,runtime,CAT,semantic-review-required
-client/blocks/assets/js/editor-components/product-brand-control/style.scss,removed,5800d2762cf74786bf7733fd2dc64e74fb824b2d,,runtime,CAT,semantic-review-required
-client/blocks/assets/js/editor-components/product-category-control/index.tsx,modified,dfc72f592bfa34e42d824af8fe0105b495bd5b95,81d1fc34bed2c8484ffa3317943b3d43957e6408,runtime,CAT,semantic-review-required
-client/blocks/assets/js/editor-components/product-category-control/style.scss,removed,e0516b1388ed1c52ba9f53cd2f2b61346bebb101,,runtime,CAT,semantic-review-required
-client/blocks/assets/js/editor-components/product-tag-control/index.tsx,modified,6b99d14538fd2362ae70228aa256e7216d397775,21010778ffa017461bd28c7fa6a092803b59e82a,runtime,CAT,semantic-review-required
-client/blocks/assets/js/editor-components/product-tag-control/product-tag-item.tsx,removed,2a6a9cbeff257ae2b12c6d83c2ffd957ad4f6388,,runtime,CAT,semantic-review-required
-client/blocks/assets/js/editor-components/product-tag-control/style.scss,removed,caf5fb397ac2dadc4d6201104cd93aa3301900f8,,runtime,CAT,semantic-review-required
-client/blocks/assets/js/editor-components/product-taxonomy-control/index.tsx,added,,8e0db43bb1c3230b451358dc7649a0173c625fd8,runtime,TAX / PRICE / CPN,semantic-review-required
-client/blocks/assets/js/editor-components/product-taxonomy-control/style.scss,added,,fb4671e3111ae0a9a8ac4dced8df4c66d05c8500,runtime,TAX / PRICE / CPN,semantic-review-required
+client/blocks/assets/js/editor-components/product-attribute-term-control/index.tsx,modified,09bd2f46e5cb9e8096b84a898c4084946373a356,b487b479a141f61e343232dbf212aa7e56a3d697,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/editor-components/product-attribute-term-control/style.scss,modified,aa3d6878de0cee3d2ada0f2673bb1ea83d5f5829,75292cf6e56f56c4c67900372cd5ead486068ceb,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/editor-components/product-brand-control/index.tsx,modified,be705fae75293ae395bd1a09a263f939df39b0eb,cced1523376d084750179a559c46408b6d324a1a,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/editor-components/product-brand-control/style.scss,removed,5800d2762cf74786bf7733fd2dc64e74fb824b2d,,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/editor-components/product-category-control/index.tsx,modified,dfc72f592bfa34e42d824af8fe0105b495bd5b95,81d1fc34bed2c8484ffa3317943b3d43957e6408,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/editor-components/product-category-control/style.scss,removed,e0516b1388ed1c52ba9f53cd2f2b61346bebb101,,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/editor-components/product-tag-control/index.tsx,modified,6b99d14538fd2362ae70228aa256e7216d397775,21010778ffa017461bd28c7fa6a092803b59e82a,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/editor-components/product-tag-control/product-tag-item.tsx,removed,2a6a9cbeff257ae2b12c6d83c2ffd957ad4f6388,,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/editor-components/product-tag-control/style.scss,removed,caf5fb397ac2dadc4d6201104cd93aa3301900f8,,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/editor-components/product-taxonomy-control/index.tsx,added,,8e0db43bb1c3230b451358dc7649a0173c625fd8,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/editor-components/product-taxonomy-control/style.scss,added,,fb4671e3111ae0a9a8ac4dced8df4c66d05c8500,runtime,CAT / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/editor-components/product-taxonomy-control/test/index.test.tsx,added,,182a6a835b9c34faaca7b7e0db19f6245fcf0773,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/editor-components/product-taxonomy-control/test/integration.test.tsx,added,,e4b3a0636b7b90841181b03c282c145de6f780f5,test-or-example,Reference evidence,context-review-only
 client/blocks/assets/js/editor-components/search-list-control/README.md,modified,7809c44c7dc8d7619e63497874a9af60e07f3adc,f515031feeb8bd43afd4fb568e11b0d639af4220,documentation,Documentation review,context-review-only
 client/blocks/assets/js/editor-components/search-list-control/test/__snapshots__/index.js.snap,modified,eba0794b04a2d09b9c4422853fdfc41429f5f247,eb644acf82d7e2a3a47a1449573bade187f2cef4,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/editor-components/search-list-control/types.ts,modified,b8134b7bd4a4ed56a80287fb95102458550b1903,98788d88ba03d380d0a4e2e0b84d3affaec4dddd,runtime,Unclassified,semantic-review-required
+client/blocks/assets/js/editor-components/search-list-control/types.ts,modified,b8134b7bd4a4ed56a80287fb95102458550b1903,98788d88ba03d380d0a4e2e0b84d3affaec4dddd,runtime,CAT / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/editor-components/tag/test/__snapshots__/index.js.snap,modified,d6f19816f3b9a84c761e9ed80f85f64c08ecb795,298d416242353e62e4ea103099b789524b503a36,test-or-example,Reference evidence,context-review-only
-client/blocks/assets/js/index.js,modified,f2e9c507c443975f47cc5c4f663e28a0cc3c27c9,9aeed7decf88635c3b28ae8695cb6f27384363ac,runtime,Unclassified,semantic-review-required
-client/blocks/assets/js/shared/stores/product-type-template-state/index.ts,modified,aa9e200d2321c71adebef98cc5eb7953da9323e1,fa48a77da5cf0c902c854e305750c330381ecb24,runtime,CAT,semantic-review-required
-client/blocks/assets/js/shared/stores/product-type-template-state/store.ts,added,,cb9c8ce7a5b2c88e61df3b12f5ac9615341587ce,runtime,CAT,semantic-review-required
-client/blocks/assets/js/shared/stores/product-type-template-state/use-product-type-selector.ts,modified,93a7c821dcb5d56f5eac283f265efc841f9b2dcd,6ada98a7df02deaf4a1607da44b519e2b39ddc80,runtime,CAT,semantic-review-required
-client/blocks/assets/js/utils/get-focusable-elements.ts,added,,41e3d9bea4335c061a48963c3a46a8cfbe45076d,runtime,Unclassified,semantic-review-required
-client/blocks/assets/js/utils/get-product-type-options.ts,modified,09bb7bb959ba482176a33861bc32d940bf4dc177,474df72ff69b13037b44932ae62c5aa1409e189f,runtime,CAT,semantic-review-required
-client/blocks/assets/js/utils/index.ts,modified,4776c081ceb0083a554837484f5dad6523920730,f376b595a3ec7a78a939c010f204e538fb675a38,runtime,Unclassified,semantic-review-required
+client/blocks/assets/js/index.js,modified,f2e9c507c443975f47cc5c4f663e28a0cc3c27c9,9aeed7decf88635c3b28ae8695cb6f27384363ac,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/shared/stores/product-type-template-state/index.ts,modified,aa9e200d2321c71adebef98cc5eb7953da9323e1,fa48a77da5cf0c902c854e305750c330381ecb24,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/shared/stores/product-type-template-state/store.ts,added,,cb9c8ce7a5b2c88e61df3b12f5ac9615341587ce,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/shared/stores/product-type-template-state/use-product-type-selector.ts,modified,93a7c821dcb5d56f5eac283f265efc841f9b2dcd,6ada98a7df02deaf4a1607da44b519e2b39ddc80,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/utils/get-focusable-elements.ts,added,,41e3d9bea4335c061a48963c3a46a8cfbe45076d,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/utils/get-product-type-options.ts,modified,09bb7bb959ba482176a33861bc32d940bf4dc177,474df72ff69b13037b44932ae62c5aa1409e189f,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/assets/js/utils/index.ts,modified,4776c081ceb0083a554837484f5dad6523920730,f376b595a3ec7a78a939c010f204e538fb675a38,runtime,CAT / INT-13,diff-reviewed-caller-review-required
 client/blocks/assets/js/utils/test/get-focusable-elements.ts,added,,ab38bececfc6b556c8a7939c371f091616d0f23b,test-or-example,Reference evidence,context-review-only
-client/blocks/bin/webpack-config-interactive-blocks.js,modified,2e5b4ce4bc2e20fda922ed501c9cfbe83a8894db,98456e5c7980d830028751e7c830a6cdc711b814,runtime,Unclassified,semantic-review-required
+client/blocks/bin/webpack-config-interactive-blocks.js,modified,2e5b4ce4bc2e20fda922ed501c9cfbe83a8894db,98456e5c7980d830028751e7c830a6cdc711b814,runtime,CAT / INT-13,diff-reviewed-caller-review-required
 client/blocks/changelog/70214-checkout-field-pattern-javascript,added,,4bc2ea37dd1635e639813ccd6d69f6cbe3706178,documentation,Documentation review,context-review-only
 client/blocks/changelog/add-product-collection-default-products-per-page,added,,25e4e03e3e09315df98038c3a8a1d6bf83fc11e9,documentation,Documentation review,context-review-only
 client/blocks/changelog/add-use-recommended-components-lint,added,,dffb566dc7bac8b943e650fe9cad82c314a59e02,documentation,Documentation review,context-review-only
@@ -428,38 +428,38 @@ client/blocks/docs/contributors/coding-guidelines.md,modified,930451748b0c6c2226
 client/blocks/docs/contributors/javascript-testing.md,modified,e79c49c5f509dd6d48412bbf56faae62fde607ef,6c75ff2ef4797d87048133eef9d9e743e967c395,documentation,Documentation review,context-review-only
 client/blocks/docs/internal-developers/blocks/stock-reservation.md,modified,7ebd3e26b0d4f15dea75158517083e412cafa87e,d121552debb22074dd6081f7b1557ad4d262df16,documentation,Documentation review,context-review-only
 client/blocks/docs/third-party-developers/extensibility/hooks/filters.md,modified,60f3eafeb8a787c8a072e0d4b057171285182329,498e6e97283f2cc0ac919c0d563d043ec9ddffb6,documentation,Documentation review,context-review-only
-client/blocks/eslint-suppressions.json,added,,f1293def646f9932f849746c611241b41355c16e,runtime,Unclassified,semantic-review-required
-client/blocks/eslint.config.mjs,modified,1411820e8b2d64724011c11bfebdf5ad818d2355,0482343d49aaac9e7ab46cc7987c7d599757d686,runtime,Unclassified,semantic-review-required
+client/blocks/eslint-suppressions.json,added,,f1293def646f9932f849746c611241b41355c16e,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+client/blocks/eslint.config.mjs,modified,1411820e8b2d64724011c11bfebdf5ad818d2355,0482343d49aaac9e7ab46cc7987c7d599757d686,runtime,CAT / INT-13,diff-reviewed-caller-review-required
 client/blocks/package.json,modified,1ca4a150909cf47290faf664e15827bb9600097b,517c5f512c4600623fb7ec5d86ee218d2088b610,build-or-configuration,Dependency and build review,context-review-only
-client/blocks/packages/public-api/block-data/cart/push-changes.ts,modified,74a6ab293787c6a93d3ceba0ef4699116e3300b5,c82fae8eecda11b5e1b0b1fdf0a497b9b51549f4,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/packages/public-api/block-data/cart/push-changes.ts,modified,74a6ab293787c6a93d3ceba0ef4699116e3300b5,c82fae8eecda11b5e1b0b1fdf0a497b9b51549f4,runtime,CAT-024 / PAY-020,diff-reviewed-caller-review-required
 client/blocks/packages/public-api/block-data/cart/test/push-changes.ts,modified,de01100dceee577240a7a08b49f8251812e405ec,418a9593d8089b14c077433395ca2ee276b48ae5,test-or-example,Reference evidence,context-review-only
-client/blocks/packages/public-api/block-data/checkout/push-changes.ts,modified,baf52a0cd05f4bda78db33e44e3640642e149297,bf018284aad89cb9e8a8af631569392553ad89f1,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
+client/blocks/packages/public-api/block-data/checkout/push-changes.ts,modified,baf52a0cd05f4bda78db33e44e3640642e149297,bf018284aad89cb9e8a8af631569392553ad89f1,runtime,CAT-024 / PAY-020,diff-reviewed-caller-review-required
 client/blocks/packages/public-api/block-data/checkout/test/push-changes.ts,added,,44439085b1927d1c46e5da1fc17000b6f961f5fd,test-or-example,Reference evidence,context-review-only
 client/blocks/packages/public-api/block-data/collections/resolvers.js,modified,df7b96c4876c429c22669d7ef5f8e7b8223dcc0c,3a4eb7e28609303baf68af968719df9f6dbd233e,runtime,CAT-027,diff-reviewed-caller-review-required
 client/blocks/packages/public-api/block-data/collections/test/resolvers.js,modified,b481e659805eb05a8dccc77e2a474198bf2cd966,585a83ef97f38b3bb0195b429cf2dba58875f8ee,test-or-example,Reference evidence,context-review-only
 client/blocks/packages/public-api/block-data/payment/test/set-default-payment-method.ts,modified,cf05d2d99f9440f2bd43c74454b3bd1195e8c4fb,6c047b0fc42d56bf32cf376ef45e77e9f7b43155,test-or-example,Reference evidence,context-review-only
-client/blocks/packages/public-api/block-data/payment/utils/set-default-payment-method.ts,modified,136a76fca48692707bb0b45c86d3f87acc74f14a,cb17e0e3f20ed4c73f2de4616e901a669c29c4f0,runtime,Unclassified,semantic-review-required
-client/blocks/packages/public-api/block-data/shared-controls.ts,modified,5093fbf4a2d5cff6bcdfc100aea76c848d4f8e7a,65907c9859b2e033cc4d5a45b06a74f7c212dccd,runtime,Unclassified,semantic-review-required
+client/blocks/packages/public-api/block-data/payment/utils/set-default-payment-method.ts,modified,136a76fca48692707bb0b45c86d3f87acc74f14a,cb17e0e3f20ed4c73f2de4616e901a669c29c4f0,runtime,CAT-024 / PAY-020,diff-reviewed-caller-review-required
+client/blocks/packages/public-api/block-data/shared-controls.ts,modified,5093fbf4a2d5cff6bcdfc100aea76c848d4f8e7a,65907c9859b2e033cc4d5a45b06a74f7c212dccd,runtime,CAT-022 / INT-13,diff-reviewed-caller-review-required
 client/blocks/packages/public-api/block-data/test/shared-controls.ts,added,,2c16710e957101312843bb77c0ec17088f1fee5c,test-or-example,Reference evidence,context-review-only
 client/blocks/packages/public-api/blocks-components/chip/test/__snapshots__/index.js.snap,modified,d761af527bd072a0a172ee654c719c57a51a45f3,7b2d1cb7d9fa865481b0a427ee33f2445c14a53f,test-or-example,Reference evidence,context-review-only
 client/blocks/packages/public-api/blocks-components/label/test/__snapshots__/index.js.snap,modified,d3e50b43aa7de5b2a4e7bc753e0bc80ea108676b,e68b64ecb07d7387ec742724479d0411ac454001,test-or-example,Reference evidence,context-review-only
-client/blocks/packages/public-api/blocks-components/radio-control/style.scss,modified,d9a658616a86158dc57fdb44501ada626130d5c5,c96d1706db89b6b9dc1bd50ef807253b7b2fa9ef,runtime,Unclassified,semantic-review-required
-client/blocks/packages/public-api/blocks-components/sort-select/style.scss,modified,2c65b4f2f24b96674259120a99d0f4aa6ab568bc,8acae812756b5dda83dfc9afc5a9cbbf528fd648,runtime,Unclassified,semantic-review-required
+client/blocks/packages/public-api/blocks-components/radio-control/style.scss,modified,d9a658616a86158dc57fdb44501ada626130d5c5,c96d1706db89b6b9dc1bd50ef807253b7b2fa9ef,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
+client/blocks/packages/public-api/blocks-components/sort-select/style.scss,modified,2c65b4f2f24b96674259120a99d0f4aa6ab568bc,8acae812756b5dda83dfc9afc5a9cbbf528fd648,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
 client/blocks/packages/public-api/blocks-components/text-input/validated-text-input.tsx,modified,780f5d63a92a77a094d5d07ccda14971cb23ef34,d92f632942d195baf069414e5e5ffe2fc93441cd,runtime,CAT-024,diff-reviewed-caller-review-required
-client/blocks/packages/public-api/blocks-components/textarea/index.tsx,modified,39f0b26f2757fb1b9c4ae5d16ee6e650b067f373,1e95e36cb22cbce00a90dd93ee12fc834812b52d,runtime,Unclassified,semantic-review-required
+client/blocks/packages/public-api/blocks-components/textarea/index.tsx,modified,39f0b26f2757fb1b9c4ae5d16ee6e650b067f373,1e95e36cb22cbce00a90dd93ee12fc834812b52d,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
 client/blocks/packages/public-api/blocks-components/textarea/stories/index.stories.tsx,modified,48bb560d4aee7d5855097462709f52ebdf5de086,b9d22485772591ffb2591ce231e227e7aab003b9,test-or-example,Reference evidence,context-review-only
 client/blocks/packages/public-api/blocks-components/textarea/test/index.tsx,added,,ba5959168bc2d054703db5fc63a7314d3601fdc4,test-or-example,Reference evidence,context-review-only
 client/blocks/packages/public-api/blocks-components/validation-input-error/index.tsx,modified,676797c1974e898a4347526a2ed003bd2bbde116,8f99c5b44a6223a96aa92b082978431c8409bb97,runtime,CAT-024,diff-reviewed-caller-review-required
 client/blocks/packages/public-api/blocks-components/validation-input-error/stories/index.stories.tsx,modified,bd85c2773bf012e1528b8d5a691ac77ecc7dc8a1,5de2a44bee8d9387eca8581bb976e4b9aceb8ae9,test-or-example,Reference evidence,context-review-only
 client/blocks/packages/public-api/blocks-components/validation-input-error/test/index.tsx,added,,d2a1dcf6d5f890df2fa855bff0bbacc849a6c576,test-or-example,Reference evidence,context-review-only
 client/blocks/packages/public-api/blocks-registry/product-collection/test/register-product-collection.tsx,modified,de780b009f41f9434b5530e7b4fc155222d685ff,12d3d976c246f4b5f6a489e9f1e78da5694b07dc,test-or-example,Reference evidence,context-review-only
-client/blocks/packages/public-api/types/type-defs/hooks.js,modified,72fc71ff0c196f13a13151dd2bac4a7471bb7f12,61a703c2e78d0489e3cf2044ea4d0191bdef0cb0,runtime,Unclassified,semantic-review-required
+client/blocks/packages/public-api/types/type-defs/hooks.js,modified,72fc71ff0c196f13a13151dd2bac4a7471bb7f12,61a703c2e78d0489e3cf2044ea4d0191bdef0cb0,runtime,INT-13,diff-reviewed-caller-review-required
 client/blocks/packages/public-api/types/type-defs/hooks.ts,modified,2b999e7b05501810f61253a46967f0f96ac38c7d,6f859402bc5e116813fda43f288b1f8fcde2597d,runtime,CPN,diff-reviewed-caller-review-required
 client/blocks/packages/public-api/types/type-defs/product-response.ts,modified,2847d20d4d8791be05f15c38c9667b119d6f5cb5,68fc609f1093ee679439dd8e7fe23a77c0cf1dc4,runtime,CAT-004,diff-reviewed-caller-review-required
-client/blocks/packages/public-api/types/type-guards/observers.ts,modified,38712d89d5131c5481415d93f086091417751c2a,b5278ecb557555238c4e57331a4687b2c9f5d580,runtime,Unclassified,semantic-review-required
+client/blocks/packages/public-api/types/type-guards/observers.ts,modified,38712d89d5131c5481415d93f086091417751c2a,b5278ecb557555238c4e57331a4687b2c9f5d580,runtime,INT-13,diff-reviewed-caller-review-required
 client/blocks/packages/public-api/types/type-guards/validation.ts,modified,6b92e3666779a17f451678cdf4dac465f457ba91,b8b8e91c8dd79e1b8dad7bbc66814233f281f6da,runtime,CAT-024,diff-reviewed-caller-review-required
 client/blocks/tests/js/jest.config.js,modified,a83e40346a0c0a945883a107e9be3889f0b04fb7,3e8fab394d9498533194a2edbed6bf1f38b4fb22,test-or-example,Reference evidence,context-review-only
-client/blocks/tsconfig.base.json,modified,dc54b3f16f23ab52ff3bb5592f4b222522d37104,90e8b715ae2397e83c8ec33a2220f9f6a51aa834,runtime,Unclassified,semantic-review-required
+client/blocks/tsconfig.base.json,modified,dc54b3f16f23ab52ff3bb5592f4b222522d37104,90e8b715ae2397e83c8ec33a2220f9f6a51aa834,runtime,INT-13,diff-reviewed-caller-review-required
 client/legacy/Gruntfile.js,modified,358256932e568bb9d1b248ce606566e6e1f13360,6d587258e07641a0599e8b8cf3e7100c32202c22,build-or-configuration,Dependency and build review,context-review-only
 client/legacy/changelog/62270-variation-sale-schedule-clear,added,,75425350b3ff43e03fc6d536a47b7a87d70f6f54,documentation,Documentation review,context-review-only
 client/legacy/changelog/fix-bulk-edit-taxonomy-removal,added,,67d85cde30f36dadf6e0dacbfb4704fcedc75caf,documentation,Documentation review,context-review-only
@@ -468,16 +468,16 @@ client/legacy/changelog/fix-reuse-unchanged-variation-gallery,added,,610cc503bc2
 client/legacy/changelog/fix-watch-initial-build,added,,c6584c694b2f7408beff83660521c21c0e2ea915,documentation,Documentation review,context-review-only
 client/legacy/changelog/fix-wooplug-3173-shipping-cell-widths,added,,282d5fa3471dd2b7728451b027edff5849791692,documentation,Documentation review,context-review-only
 client/legacy/changelog/shared-tooling-catalog,added,,9f893d8e5e9dbc24b0abbfe2031530e7e012fd36,documentation,Documentation review,context-review-only
-client/legacy/css/admin.scss,modified,0c8825a46f474e14969669625fb351390224fcce,a30a731fd5a1191a38f598150d3f105bce8ee771,runtime,Unclassified,semantic-review-required
-client/legacy/css/coming-soon-classic.scss,added,,16f0d6905cb18d4b7fa9b69f0d8229b0caa12909,runtime,Unclassified,semantic-review-required
-client/legacy/css/order-review.scss,modified,f6d2cd88f5143416d074e89c5767d7ba3ea82370,f1c68f8b255e0405ebeb9b1762589bc7a763d5f2,runtime,ORD,semantic-review-required
-client/legacy/css/photoswipe/default-skin/default-skin.css,modified,e23c7ebbc9cf0c2418dfffb702d348fe81d5bbb8,c11474ba938b1a774073ec7f3d48ca1975810e3e,runtime,Unclassified,semantic-review-required
-client/legacy/css/woocommerce-blocktheme.scss,modified,dea14f3d50dfb8b291fb2c30d1bb58a2a3e9245c,08dd7e16f3ecddae720b5d1b19634a470733be4d,runtime,Unclassified,semantic-review-required
-client/legacy/css/woocommerce.scss,modified,2fdedc469728d15c17ddcf63517e8196db07d493,81ba790009d009c1ca17b8873488d4d76104d117,runtime,Unclassified,semantic-review-required
-client/legacy/js/admin/backbone-modal.js,modified,6c3e54969652d01b93aa182f762e2f847e0227ae,5916e1d2c0119faf3ca0b107d7cb8194a7aa5e12,runtime,Unclassified,semantic-review-required
-client/legacy/js/admin/meta-boxes-order.js,modified,81e2f0afcceedd3972986313b5fb00ff1809c696,630128608d6618ce55f3649bcfd3f3eb0c012ef4,runtime,ORD,semantic-review-required
+client/legacy/css/admin.scss,modified,0c8825a46f474e14969669625fb351390224fcce,a30a731fd5a1191a38f598150d3f105bce8ee771,runtime,INT-13,diff-reviewed-caller-review-required
+client/legacy/css/coming-soon-classic.scss,added,,16f0d6905cb18d4b7fa9b69f0d8229b0caa12909,runtime,INT-13,diff-reviewed-caller-review-required
+client/legacy/css/order-review.scss,modified,f6d2cd88f5143416d074e89c5767d7ba3ea82370,f1c68f8b255e0405ebeb9b1762589bc7a763d5f2,runtime,INT-13,diff-reviewed-caller-review-required
+client/legacy/css/photoswipe/default-skin/default-skin.css,modified,e23c7ebbc9cf0c2418dfffb702d348fe81d5bbb8,c11474ba938b1a774073ec7f3d48ca1975810e3e,runtime,INT-13,diff-reviewed-caller-review-required
+client/legacy/css/woocommerce-blocktheme.scss,modified,dea14f3d50dfb8b291fb2c30d1bb58a2a3e9245c,08dd7e16f3ecddae720b5d1b19634a470733be4d,runtime,INT-13,diff-reviewed-caller-review-required
+client/legacy/css/woocommerce.scss,modified,2fdedc469728d15c17ddcf63517e8196db07d493,81ba790009d009c1ca17b8873488d4d76104d117,runtime,INT-13,diff-reviewed-caller-review-required
+client/legacy/js/admin/backbone-modal.js,modified,6c3e54969652d01b93aa182f762e2f847e0227ae,5916e1d2c0119faf3ca0b107d7cb8194a7aa5e12,runtime,INT-13,diff-reviewed-caller-review-required
+client/legacy/js/admin/meta-boxes-order.js,modified,81e2f0afcceedd3972986313b5fb00ff1809c696,630128608d6618ce55f3649bcfd3f3eb0c012ef4,runtime,ORD,diff-reviewed-caller-review-required
 client/legacy/js/admin/meta-boxes-product.js,modified,9d4177c639206e2e5d8145da0d15e0002b9d7055,f03ce06ead3d34c54d3b0738c84aa6eaa9258010,runtime,CAT-004 / CAT-029,diff-reviewed-caller-review-required
-client/legacy/js/admin/meta-boxes.js,modified,6291466912a854744b43a0307422cfbf2c2fd272,796685443bc4c7fd900b311a96676648a6b92082,runtime,Unclassified,semantic-review-required
+client/legacy/js/admin/meta-boxes.js,modified,6291466912a854744b43a0307422cfbf2c2fd272,796685443bc4c7fd900b311a96676648a6b92082,runtime,CAT-029,diff-reviewed-caller-review-required
 client/legacy/js/admin/quick-edit.js,modified,d050f67674e9a726f90218030818117003008293,bb57208f498df424398c154e1d2682b46c607f92,runtime,CAT-005,diff-reviewed-caller-review-required
 client/legacy/js/admin/test/meta-boxes-order-restock.test.js,added,,5369aa3760d998c68e911fab6aaf6a7661f32269,test-or-example,Reference evidence,context-review-only
 client/legacy/js/admin/test/meta-boxes-product-sale-schedule.test.js,added,,974f4304f0ba9148dc8e13494646e0296772a47d,test-or-example,Reference evidence,context-review-only
@@ -497,7 +497,7 @@ composer.json,modified,5af24e42166a6b0e94dcae2c234ad152909824d9,74cd975d13a21569
 composer.lock,modified,0323d40344af2cecb7b66961e128c24ec83d51a9,5fc4833dcfdb816040778de6049b0cfd11e68c71,build-or-configuration,Dependency and build review,context-review-only
 eslint.config.mjs,modified,d0677ff197ade887857628708e5d6dee8591af94,ea85e79b7918dd583b7fecca8ab4f78f706c31e9,build-or-configuration,Dependency and build review,context-review-only
 package.json,modified,fd0bf5ed4511f820dc649fa3eda23bdfc014b341,52ca2af5a98c9b90390bd86a44cd63d1348957e1,build-or-configuration,Dependency and build review,context-review-only
-patterns/related-products.php,modified,5bdef6a1178843a0405609a86d706a397dee8792,fa3a8919e9728692fe5f346a86faf79beae47e35,runtime,CAT,semantic-review-required
+patterns/related-products.php,modified,5bdef6a1178843a0405609a86d706a397dee8792,fa3a8919e9728692fe5f346a86faf79beae47e35,runtime,CAT-027 / INT-13,diff-reviewed-caller-review-required
 phpcs.xml,modified,4bddbc1c73c5ca69d8b3d4c642140a092df20ec5,6398838d27e268f081c24d449567eaa4667fa5a8,build-or-configuration,Dependency and build review,context-review-only
 phpstan-baseline.neon,modified,d7668db805d35b4205c68fd99cb9717ee746ecc7,e82a3bcc7cd97eef5e439072259e6547e828fb9e,build-or-configuration,Dependency and build review,context-review-only
 phpstan.neon,modified,f69c412bfcc385704e65a183bcf76d133d5764df,9dd8735e0559212d76b37440e81a28ac222f7c09,build-or-configuration,Dependency and build review,context-review-only
@@ -507,7 +507,7 @@ src/Enums/README.md,modified,f331ba30a6d5d3a2a14c6f6fcfbb09a23185c045,10f0905556
 src/Internal/Abilities/AGENTS.md,added,,fc3c36da5df203a570dd8088d9f0e3b2782ce7cd,documentation,Documentation review,context-review-only
 src/Internal/Abilities/CLAUDE.md,added,,43c994c2d3617f947bcb5adf1933e21dabe46bb5,documentation,Documentation review,context-review-only
 src/Internal/AgentReadiness/README.md,added,,9789211077058a6381e8dfac8421563aa8c5da59,documentation,Documentation review,context-review-only
-src/Internal/AgentReadiness/rules.json,added,,9a2ef16d4720b0b3d0921013a64cdf1712d1f384,runtime,Unclassified,semantic-review-required
+src/Internal/AgentReadiness/rules.json,added,,9a2ef16d4720b0b3d0921013a64cdf1712d1f384,runtime,INT-21 / INT-13,diff-reviewed-caller-review-required
 src/Internal/PushNotifications/ROADMAP.md,modified,908283b007a04251af80c6cb15c93fcb314d1d18,07bc1399f592f49396396d04140c328bc1d223d9,documentation,Documentation review,context-review-only
 src/Internal/RestApi/README.md,modified,831260d4331e9e832c39437668903fda61e6dccc,854436bd60487adb69acb973b332a4feac5fd86c,documentation,Documentation review,context-review-only
 templates/cart/cart.php,modified,c80c1fd4341d26c740dbbf68288ea33c08573d31,2d8642a8cfbe1170285f590d7aa7774ab361a9de,runtime,CAT-022,diff-reviewed-caller-review-required
@@ -515,31 +515,31 @@ templates/cart/mini-cart.php,modified,c218ff71b2e48b4ab2d4b066757fba81171b5384,7
 templates/checkout/form-pay.php,modified,6795b3f2f8334ffd6c6f2ed8a94478796aebf2de,bca090883479d1cc1b894b5e810c35d879905a52,runtime,PAY-020,diff-reviewed-caller-review-required
 templates/checkout/payment.php,modified,a02a2512e17f8ed0426caca9d8343a69c31ae118,64f4b82376c3a22c2aeb9a96735d0cadef458217,runtime,PAY-020,diff-reviewed-caller-review-required
 templates/checkout/review-order.php,modified,68526fdbebad41aa1cddf3c85afc21208768acc2,e03fb5ffbb63a87b4604ad8dd9ddde5bdfbbb836,runtime,CAT-024 / INT-13,diff-reviewed-caller-review-required
-templates/coming-soon/coming-soon-entire-site.php,added,,7d4ffdf101c0898ed64dea0e55e3c3ca7caac79e,runtime,Unclassified,semantic-review-required
-templates/coming-soon/coming-soon-store-only.php,added,,1a2ce771e5ebd6f68e024e81bb496ad93daa21c8,runtime,Unclassified,semantic-review-required
-templates/emails/block/customer-fulfillment-created.php,modified,854f0ac87c2f515148dfbf0833143fdb30a5589f,53b25d5dd0c7c043054c55a3723d8b1fffbd69ad,runtime,ORD,semantic-review-required
-templates/emails/customer-fulfillment-created.php,modified,6ec50e45647b5180a47dd17c8e042d479c2540aa,8c73873a4e065aa501794c28bd789e005ab638bd,runtime,ORD,semantic-review-required
-templates/emails/customer-stock-notification-verified.php,modified,202cb47d65e63dcfca67d3c80c81dea580e959a0,b93f67b2c2f40a4f84cf11f6ad02825876cc21ab,runtime,CAT-017 / MAIL-04,semantic-review-required
-templates/emails/customer-stock-notification.php,modified,a97c061c2bac2488d7c1873b0f7f13c92a71de75,53ac87a09e522ed582e4fd3fb6a22f0f1cf55337,runtime,CAT-017 / MAIL-04,semantic-review-required
+templates/coming-soon/coming-soon-entire-site.php,added,,7d4ffdf101c0898ed64dea0e55e3c3ca7caac79e,runtime,INT-13,diff-reviewed-caller-review-required
+templates/coming-soon/coming-soon-store-only.php,added,,1a2ce771e5ebd6f68e024e81bb496ad93daa21c8,runtime,INT-13,diff-reviewed-caller-review-required
+templates/emails/block/customer-fulfillment-created.php,modified,854f0ac87c2f515148dfbf0833143fdb30a5589f,53b25d5dd0c7c043054c55a3723d8b1fffbd69ad,runtime,MAIL / ORD,diff-reviewed-caller-review-required
+templates/emails/customer-fulfillment-created.php,modified,6ec50e45647b5180a47dd17c8e042d479c2540aa,8c73873a4e065aa501794c28bd789e005ab638bd,runtime,MAIL / ORD,diff-reviewed-caller-review-required
+templates/emails/customer-stock-notification-verified.php,modified,202cb47d65e63dcfca67d3c80c81dea580e959a0,b93f67b2c2f40a4f84cf11f6ad02825876cc21ab,runtime,MAIL-04,diff-reviewed-caller-review-required
+templates/emails/customer-stock-notification.php,modified,a97c061c2bac2488d7c1873b0f7f13c92a71de75,53ac87a09e522ed582e4fd3fb6a22f0f1cf55337,runtime,MAIL-04,diff-reviewed-caller-review-required
 templates/emails/email-fulfillment-details.php,modified,852e19a3458a473c0c3ba666ef18d5d842ab960c,d9b44a9e8461c5a5520ee9edeb9c4c1b0f99ce93,runtime,ORD,diff-reviewed-caller-review-required
-templates/emails/plain/customer-fulfillment-created.php,modified,c2d85ba02d058642280b616fd8668b7fbf325066,bdf418d451552b2310b6415dafa14522ea016f69,runtime,ORD,semantic-review-required
+templates/emails/plain/customer-fulfillment-created.php,modified,c2d85ba02d058642280b616fd8668b7fbf325066,bdf418d451552b2310b6415dafa14522ea016f69,runtime,MAIL / ORD,diff-reviewed-caller-review-required
 templates/emails/plain/customer-stock-notification-verified.php,modified,6132a99803dd710c168bd62fc772d63ef8fd97d7,6adfe5a642f046de2e930826798b114c95944366,runtime,MAIL-04,diff-reviewed-caller-review-required
-templates/emails/plain/customer-stock-notification-verify.php,modified,0616d7868289960526ed3dff0e3dd9ce5c78a5a7,3ed2fda8f74043ee118e11a7aa08ea600818c2a0,runtime,CAT-017 / MAIL-04,semantic-review-required
-templates/emails/plain/customer-stock-notification.php,modified,f9020f97959d2a706f8d6b06139ca8f633a82cd3,86825302e397cc16ae9b3f7a0b5852961d7164c3,runtime,CAT-017 / MAIL-04,semantic-review-required
-templates/emails/plain/email-fulfillment-details.php,modified,8a13dfca18c8193911dbe2789ad1a20c57a02d8b,661604d5c4fef98efe0b658d0629a3e9ce95d9c4,runtime,ORD,semantic-review-required
-templates/global/quantity-input.php,modified,0a397aa7929c2161b5a560d89dbdd5ec49a9357c,664b42d032df5562567db920e1d6e13d25da08c2,runtime,Unclassified,semantic-review-required
-templates/loop/add-to-cart.php,modified,b06497c6fbbd805f0f50637beeaf9533cd825890,97a535c5cf03b62e2133fa90c54e6abbf43eb29c,runtime,CAT-022 / CAT-024 / PAY,semantic-review-required
-templates/myaccount/my-address.php,modified,5bd5a9757ecd65829048abed11bbcdc337255e3a,2f64cae13c3c060dd771f44150e4cc8d2433b5dc,runtime,ACCT,diff-reviewed-caller-review-required
-templates/order/attribution-details.php,modified,fcd7cf674be1bdf40f0712903a65481239ff36cc,1e57b3dd2a7d75c305a1b13e9e73c456c1185965,runtime,ORD,semantic-review-required
+templates/emails/plain/customer-stock-notification-verify.php,modified,0616d7868289960526ed3dff0e3dd9ce5c78a5a7,3ed2fda8f74043ee118e11a7aa08ea600818c2a0,runtime,MAIL-04,diff-reviewed-caller-review-required
+templates/emails/plain/customer-stock-notification.php,modified,f9020f97959d2a706f8d6b06139ca8f633a82cd3,86825302e397cc16ae9b3f7a0b5852961d7164c3,runtime,MAIL-04,diff-reviewed-caller-review-required
+templates/emails/plain/email-fulfillment-details.php,modified,8a13dfca18c8193911dbe2789ad1a20c57a02d8b,661604d5c4fef98efe0b658d0629a3e9ce95d9c4,runtime,MAIL / ORD,diff-reviewed-caller-review-required
+templates/global/quantity-input.php,modified,0a397aa7929c2161b5a560d89dbdd5ec49a9357c,664b42d032df5562567db920e1d6e13d25da08c2,runtime,CAT-022 / INT-13,diff-reviewed-caller-review-required
+templates/loop/add-to-cart.php,modified,b06497c6fbbd805f0f50637beeaf9533cd825890,97a535c5cf03b62e2133fa90c54e6abbf43eb29c,runtime,CAT-022 / INT-13,diff-reviewed-caller-review-required
+templates/myaccount/my-address.php,modified,5bd5a9757ecd65829048abed11bbcdc337255e3a,2f64cae13c3c060dd771f44150e4cc8d2433b5dc,runtime,ORD / PRIV,diff-reviewed-caller-review-required
+templates/order/attribution-details.php,modified,fcd7cf674be1bdf40f0712903a65481239ff36cc,1e57b3dd2a7d75c305a1b13e9e73c456c1185965,runtime,PRIV / ORD,diff-reviewed-caller-review-required
 templates/order/customer-history.php,modified,7532b200be7db992d140d3314f8fe5ae70548f95,f3ae1456368d98d7c77fd0bd6ee58b59cc5bf09d,runtime,ORD,diff-reviewed-caller-review-required
-templates/order/customer-review-order-empty.php,modified,54cb128806f725b21784d800888ff740d8586743,ad5ea98866541edf1528105f069b591ccbb346c9,runtime,ORD,semantic-review-required
+templates/order/customer-review-order-empty.php,modified,54cb128806f725b21784d800888ff740d8586743,ad5ea98866541edf1528105f069b591ccbb346c9,runtime,REV / ORD,diff-reviewed-caller-review-required
 templates/order/customer-review-order-row.php,modified,b6a2927377ef2328959532ed6e59b904d0e45150,40f47a7517de0b91bc8568e6d1349c69d1780370,runtime,REV,diff-reviewed-caller-review-required
-templates/order/customer-review-order.php,modified,c25828516eee7ca6fa9d5ee715d63fb60844c27e,139c920f9440589f0ab42198dd8ed4cb044e62ba,runtime,ORD,semantic-review-required
-templates/order/star-rating.php,modified,a82d4cba042d7baf27337fa7d0c99498828efad8,5eedfbf96bfc9670f5ae022c7d7f0c42014b5036,runtime,ORD,semantic-review-required
-templates/templates/blockified/archive-product.html,modified,7f3d07e19d81bb4de9308ae8fdbbd75f5c1631ce,90c0c1f91feb69547ab302144f4f12f5b6f747d4,runtime,CAT,semantic-review-required
-templates/templates/blockified/product-search-results.html,modified,d77d935d5e3ccf296f565bb750ebc8331e62120d,1f83b85570767dac3bf29c0987fd82139bcc9aff,runtime,CAT,semantic-review-required
-templates/templates/blockified/single-product.html,modified,d448e93ca260ab2d95e4c1f93bd05d9fc1e73c73,f5f2989cb6b9b5b93645766cc9b62931cac5016c,runtime,CAT,semantic-review-required
-templates/templates/blockified/taxonomy-product_attribute.html,modified,d7907acdc4e41f92d24b16572eafa16de3209097,fd6255c65917fc8972b38f582e7b0672a174cffe,runtime,TAX / PRICE / CPN,semantic-review-required
+templates/order/customer-review-order.php,modified,c25828516eee7ca6fa9d5ee715d63fb60844c27e,139c920f9440589f0ab42198dd8ed4cb044e62ba,runtime,REV / ORD,diff-reviewed-caller-review-required
+templates/order/star-rating.php,modified,a82d4cba042d7baf27337fa7d0c99498828efad8,5eedfbf96bfc9670f5ae022c7d7f0c42014b5036,runtime,REV / ORD,diff-reviewed-caller-review-required
+templates/templates/blockified/archive-product.html,modified,7f3d07e19d81bb4de9308ae8fdbbd75f5c1631ce,90c0c1f91feb69547ab302144f4f12f5b6f747d4,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+templates/templates/blockified/product-search-results.html,modified,d77d935d5e3ccf296f565bb750ebc8331e62120d,1f83b85570767dac3bf29c0987fd82139bcc9aff,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+templates/templates/blockified/single-product.html,modified,d448e93ca260ab2d95e4c1f93bd05d9fc1e73c73,f5f2989cb6b9b5b93645766cc9b62931cac5016c,runtime,CAT / INT-13,diff-reviewed-caller-review-required
+templates/templates/blockified/taxonomy-product_attribute.html,modified,d7907acdc4e41f92d24b16572eafa16de3209097,fd6255c65917fc8972b38f582e7b0672a174cffe,runtime,CAT / INT-13,diff-reviewed-caller-review-required
 tests/README.md,modified,c37b5d6433af04754213cd130812a03c09cf7768,fb9dc1abdb3e599841dc14f04b8d559f49eac304,test-or-example,Reference evidence,context-review-only
 tests/Tools/phpcs/README.md,modified,66c0052363f7ba49933abb696ddb31d8ae8b35ca,00f70d2a3700baa61c1d55f40ba1e708f3edf673,test-or-example,Reference evidence,context-review-only
 tests/Tools/phpcs/WooCommerceInternal/Sniffs/I18n/DiagnosticMessageSniff.php,added,,78abbd5fa689ba6a422b22a7d3eb2aa0d85a4ea3,test-or-example,Reference evidence,context-review-only
@@ -1348,4 +1348,4 @@ tests/php/src/Utilities/RestApiUtilTest.php,modified,484bd9a61ff1599ffb67052dfab
 tests/php/src/Utilities/ShippingUtilTest.php,modified,f84ed24c232223a30e727cae6e510eb4727ff2de,42948bcd866cb9a5212b8848c91a9103c1a8ddf4,test-or-example,Reference evidence,context-review-only
 tests/php/templates/single-product/SingleProductMetaTemplateTest.php,modified,a52e86e69d30341b166f8c9395653fc4d2abd3d8,995493162fdc79b609d9e5475d503a1767956e16,test-or-example,Reference evidence,context-review-only
 tsconfig.json,modified,f0251618df4a18aa1ebc1406a95af11686f100e7,ed6e905f5d952418278a0cd1d7b48653983507f1,build-or-configuration,Dependency and build review,context-review-only
-woocommerce.php,modified,f196e701db2fe9ae76ad64673cee97fcfcb9008c,7c74bcbb63f65de391715317b984532f6101aa40,runtime,INT-13,semantic-review-required
+woocommerce.php,modified,f196e701db2fe9ae76ad64673cee97fcfcb9008c,7c74bcbb63f65de391715317b984532f6101aa40,runtime,INT-13,diff-reviewed-caller-review-required

@@ -3,6 +3,7 @@ import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
+import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 import {
   addBackorderedQuantities,
   getCheckoutStorage,
@@ -25,6 +26,7 @@ import { cartId } from "./cart-store.ts";
 import { allocateStock } from "./checkout-settlement.ts";
 import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
+import { requireReservedSellingCountry } from "./store-selling-countries.ts";
 import { loadCheckoutShippingMethodsForZone } from "./shipping-methods.ts";
 import { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
 import { attachOrderCostSnapshot } from "./cogs.ts";
@@ -269,20 +271,29 @@ function quoteItemsForOrder(value: unknown) {
     .parse(value);
 }
 
-function cartQuantities(items: Array<{ variantId: string; quantity: number }>) {
+function cartQuantities(
+  items: Array<{ variantId: string; quantity: number; attributeTermIds?: Array<string> }>,
+) {
   const result = new Map<string, number>();
   for (const item of items) {
-    result.set(item.variantId, (result.get(item.variantId) ?? 0) + item.quantity);
+    const key = JSON.stringify([item.variantId, [...(item.attributeTermIds ?? [])].sort()]);
+    result.set(key, (result.get(key) ?? 0) + item.quantity);
   }
   return result;
 }
 
 function sameReservedCartItems(
   cartItems: unknown,
-  reservedItems: Array<{ variantId: string; quantity: number }>,
+  reservedItems: Array<{ variantId: string; quantity: number; attributeTermIds?: Array<string> }>,
 ) {
   const cart = z
-    .array(z.object({ variantId: z.string(), quantity: z.int().positive() }))
+    .array(
+      z.object({
+        variantId: z.string(),
+        quantity: z.int().positive(),
+        attributeTermIds: variationTermIdsSchema.optional(),
+      }),
+    )
     .safeParse(cartItems);
   if (!cart.success) {
     return false;
@@ -368,6 +379,8 @@ export async function createOfflineOrder(
         reason: "OFFLINE_MARKETPLACE_UNSUPPORTED",
       });
     }
+
+    await requireReservedSellingCountry(attempt.doc, tx);
 
     const eligibleMethods = await listOfflinePaymentMethods(storeKey, owner, checkoutId, tx);
     if (!eligibleMethods.some((candidate) => candidate.method === method)) {

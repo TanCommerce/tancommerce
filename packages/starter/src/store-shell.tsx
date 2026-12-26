@@ -1,5 +1,7 @@
 import { ClientOnly } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
+import { z } from "zod";
 import type { CatalogProduct } from "tancommerce/catalog";
 import { CartDrawer } from "./cart-drawer.tsx";
 import { DemoBanner } from "./demo-banner.tsx";
@@ -13,12 +15,37 @@ export function StoreShell({
   products?: Array<CatalogProduct>;
   taxDisplayMessage?: string;
 }) {
+  const [storeName, setStoreName] = useState("TanCommerce");
+  useEffect(() => {
+    const controller = new AbortController();
+    const url = new URL("/api/cms/v1/ops/tancommerceGetStoreProfile", window.location.origin);
+    url.searchParams.set("input", "{}");
+    void fetch(url, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) {
+          return;
+        }
+        const body: unknown = await response.json();
+        const parsed = z
+          .object({ result: z.object({ name: z.string().min(1).max(120) }) })
+          .safeParse(body);
+        if (parsed.success && !controller.signal.aborted) {
+          setStoreName(parsed.data.result.name);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setStoreName("TanCommerce");
+        }
+      });
+    return () => controller.abort();
+  }, []);
   return (
     <div className="storefront mx-auto flex min-h-screen w-full max-w-7xl flex-col px-5 sm:px-8">
       <DemoBanner />
       <header className="flex min-h-16 items-center gap-6 border-b border-border">
         <a className="text-lg font-semibold tracking-tight text-foreground no-underline" href="/">
-          TanCommerce
+          {storeName}
         </a>
         <nav
           className="hidden flex-1 items-center gap-6 text-sm text-muted-foreground sm:flex"
@@ -49,7 +76,7 @@ export function StoreShell({
       </main>
       <footer className="mt-16 flex flex-wrap justify-between gap-8 border-t border-border py-10 text-sm">
         <div>
-          <strong>TanCommerce</strong>
+          <strong>{storeName}</strong>
           <p>A storefront built for your next great find.</p>
         </div>
         <nav className="flex flex-wrap gap-5" aria-label="Footer navigation">

@@ -5,6 +5,7 @@ import { checkoutNoteSchema } from "./checkout-note.ts";
 import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import { STAFF_ROLES } from "./access.ts";
 import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from "./types.ts";
+import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 import { checkoutRecoveryOps } from "./checkout-recovery-ops.ts";
 import { marketplaceFulfillmentOps } from "./marketplace-fulfillment-ops.ts";
 import { marketplaceRefundOps } from "./marketplace-refund-ops.ts";
@@ -127,8 +128,9 @@ export function createCartOps(
       input: z.strictObject({
         variantId: z.string().min(1).max(200),
         quantity: z.int().nonnegative(),
+        attributeTermIds: variationTermIdsSchema.optional(),
       }),
-      async run({ variantId, quantity }, { request, actor, session }) {
+      async run({ variantId, quantity, attributeTermIds }, { request, actor, session }) {
         const { owner, request: shopperRequest } = await requireOwner(request, actor, session);
         const { setCartItem } = await import("./cart-store.ts");
         return setCartItem(
@@ -138,6 +140,7 @@ export function createCartOps(
           quantity,
           shopperRequest,
           options.validationExtensions,
+          attributeTermIds,
         );
       },
     }),
