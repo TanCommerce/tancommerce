@@ -872,3 +872,29 @@ it("selects multiple published categories and tags independently before paginati
     ),
   ).toEqual(["a"]);
 }, 30_000);
+
+it("projects the published product gallery in merchant order", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-gallery-preview-"));
+  const definition = createTancommerceDefinition();
+  defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
+    blockTypes: [],
+    dataDir,
+    storage: createPgliteStorage,
+    plugins: [tancommerce({ definition })],
+  });
+  await commitDocument("product", "cup", {
+    title: "Cup",
+    published: true,
+    image: "/primary.jpg",
+    galleryImages: [{ image: "/first.jpg" }, { image: "/second.jpg" }],
+  });
+  await commitDocument("product_variant", "cup-variant", {
+    product: "cup",
+    sku: "CUP",
+    currency: "USD",
+    priceCents: 100,
+    inventory: 1,
+    published: true,
+  });
+  expect((await readCatalogProduct("cup"))?.galleryImages).toEqual(["/first.jpg", "/second.jpg"]);
+});
