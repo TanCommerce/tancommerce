@@ -1,5 +1,4 @@
 import { CmsError } from "@tanstack/cms-core";
-import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import type { StorageAdapter } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { cartId } from "./cart-store.ts";
@@ -26,7 +25,6 @@ import {
 import { inspectStripeRecipient } from "./payment-provider/stripe-recipient.ts";
 import type { StripeCheckoutOptions, StripeMarketplaceOptions } from "./types.ts";
 
-const context = systemContext("start the verified shopper's confirmed Stripe checkout");
 const collection = checkoutAttemptCollection.name;
 const sessionDurationSeconds = 45 * 60;
 const sessionIdSchema = z.string().regex(/^cs_(?:test|live)_[a-zA-Z0-9]+$/);
@@ -153,6 +151,7 @@ function readStripeRequest(doc: CheckoutDocument) {
 }
 
 async function saveAttempt(
+  tx: CheckoutTransaction,
   id: string,
   current: CheckoutDocument,
   changes: Partial<z.infer<typeof stripeRequestSchema>> & {
@@ -171,15 +170,28 @@ async function saveAttempt(
   if (typeof current._revision !== "number") {
     throw new CmsError("The checkout revision could not be read.", "INTERNAL");
   }
-  await commitDocument(
-    collection,
-    id,
-    { ...current, ...changes, published: false },
+  const pending = await tx.getPendingFor(collection, id);
+  if (pending) {
+    throw new CmsError("The checkout has a pending authoring change.", "CONFLICT");
+  }
+  const updatedAt = new Date().toISOString();
+  const doc = {
+    ...current,
+    ...changes,
+    published: false,
+    updatedAt,
+    _revision: current._revision + 1,
+  };
+  await tx.putDocument(
+    { collection, id, updatedAt, doc },
     {
-      ctx: context,
-      actor: "tancommerce-checkout",
-      expectedRevision: current._revision,
-      expectedPendingVersion: 0,
+      published: false,
+      locale: "en",
+      slug: null,
+      title: typeof current.cartKey === "string" ? current.cartKey : id,
+      publishAt: null,
+      unpublishAt: null,
+      deletedAt: null,
     },
   );
 }
@@ -308,13 +320,13 @@ async function startCheckout(
             account: existing.stripeAccountId,
             environment,
             reference: existing.stripeIdempotencyKey,
-            session: existing.stripeSessionId ?? undefined,
+            ...(existing.stripeSessionId ? { session: existing.stripeSessionId } : null),
           },
         };
         if (sessionKey) {
           changes.providerSessionKey = sessionKey;
         }
-        await saveAttempt(id, row.doc, changes);
+        await saveAttempt(tx, id, row.doc, changes);
       }
       return { ...existing, ...reservation };
     }
@@ -356,7 +368,7 @@ async function startCheckout(
       "stripeIdempotencyKey",
       checkout.stripeIdempotencyKey,
     );
-    await saveAttempt(id, row.doc, checkout);
+    await saveAttempt(tx, id, row.doc, checkout);
     return { ...reservation, ...checkout, stripeSessionId: undefined };
   });
 
@@ -421,7 +433,7 @@ async function startCheckout(
           "stripeSessionId",
           session.id,
         );
-        await saveAttempt(id, row.doc, {
+        await saveAttempt(tx, id, row.doc, {
           stripeSessionId: session.id,
           providerSessionKey: stripeIdentityKey(
             "session",

@@ -1,6 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
 import Stripe from "stripe";
-import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { getCheckoutStorage } from "./checkout-store.ts";
@@ -23,8 +22,8 @@ import type { PaymentProviderScope } from "./payment-provider/types.ts";
 import { assertStripeIdentity, hasProviderIdentity } from "./payment-provider/stripe-identity.ts";
 import { submitStripeTransferOnce } from "./payment-provider/stripe-transfer-submit.ts";
 import { findStripeTransfer } from "./payment-provider/stripe-transfer.ts";
+import { putTransactionalDocument } from "./transactional-document.ts";
 
-const context = systemContext("claim an authorized Stripe seller movement");
 const id = z
   .string()
   .min(1)
@@ -300,10 +299,14 @@ export async function claimStripeSellerMovement(value: {
       }
       const token = randomBytes(32).toString("hex");
       const now = Date.now();
-      await commitDocument(
-        marketplaceSellerMovementCollection.name,
-        movement,
-        {
+      await putTransactionalDocument({
+        tx,
+        collection: marketplaceSellerMovementCollection.name,
+        id: movement,
+        title: movement,
+        existing: null,
+        expectedRevision: 0,
+        document: {
           movement: {
             movementId: movement,
             orderId: orderId.data,
@@ -327,13 +330,7 @@ export async function claimStripeSellerMovement(value: {
           },
           published: false,
         },
-        {
-          ctx: context,
-          actor: "tancommerce-stripe-movement",
-          expectedRevision: 0,
-          expectedPendingVersion: 0,
-        },
-      );
+      });
       await appendMarketplaceAudit(
         tx,
         {
@@ -523,20 +520,18 @@ export async function dispatchClaimedStripeSellerMovement(value: {
       ) {
         return false;
       }
-      await commitDocument(
-        marketplaceSellerMovementCollection.name,
-        initial.movementId,
-        {
+      await putTransactionalDocument({
+        tx,
+        collection: marketplaceSellerMovementCollection.name,
+        id: initial.movementId,
+        title: initial.movementId,
+        existing: row,
+        expectedRevision: z.int().positive().parse(row.doc._revision),
+        document: {
           movement: { ...initial, state: "dispatching", sourceChargeId, updatedAt: Date.now() },
           published: false,
         },
-        {
-          ctx: context,
-          actor: "tancommerce-stripe-movement",
-          expectedRevision: z.int().positive().parse(row.doc._revision),
-          expectedPendingVersion: 0,
-        },
-      );
+      });
       return true;
     });
     if (!begun) {
@@ -576,20 +571,18 @@ export async function dispatchClaimedStripeSellerMovement(value: {
       if (result.status === "created") {
         updated.providerTransferId = result.transferId;
       }
-      await commitDocument(
-        marketplaceSellerMovementCollection.name,
-        initial.movementId,
-        {
+      await putTransactionalDocument({
+        tx,
+        collection: marketplaceSellerMovementCollection.name,
+        id: initial.movementId,
+        title: initial.movementId,
+        existing: row,
+        expectedRevision: z.int().positive().parse(row.doc._revision),
+        document: {
           movement: updated,
           published: false,
         },
-        {
-          ctx: context,
-          actor: "tancommerce-stripe-movement",
-          expectedRevision: z.int().positive().parse(row.doc._revision),
-          expectedPendingVersion: 0,
-        },
-      );
+      });
       await appendMarketplaceAudit(
         tx,
         {
@@ -682,20 +675,18 @@ export async function recoverStripeSellerMovementClaim(value: {
         updatedAt: Date.now(),
       };
       delete updated.sourceChargeId;
-      await commitDocument(
-        marketplaceSellerMovementCollection.name,
-        requestedId,
-        {
+      await putTransactionalDocument({
+        tx,
+        collection: marketplaceSellerMovementCollection.name,
+        id: requestedId,
+        title: requestedId,
+        existing: row,
+        expectedRevision: z.int().positive().parse(row.doc._revision),
+        document: {
           movement: updated,
           published: false,
         },
-        {
-          ctx: context,
-          actor: "tancommerce-stripe-movement",
-          expectedRevision: z.int().positive().parse(row.doc._revision),
-          expectedPendingVersion: 0,
-        },
-      );
+      });
       return { status: "recovered" as const, token };
     });
   } catch {
@@ -786,10 +777,14 @@ export async function reconcileStripeSellerMovement(value: {
         movement.observedReversedAmount !== observed.amountReversed
       ) {
         const now = Date.now();
-        await commitDocument(
-          marketplaceSellerMovementCollection.name,
-          movement.movementId,
-          {
+        await putTransactionalDocument({
+          tx,
+          collection: marketplaceSellerMovementCollection.name,
+          id: movement.movementId,
+          title: movement.movementId,
+          existing: currentRow,
+          expectedRevision: z.int().positive().parse(currentRow.doc._revision),
+          document: {
             movement: {
               ...movement,
               state: "submitted",
@@ -800,13 +795,7 @@ export async function reconcileStripeSellerMovement(value: {
             },
             published: false,
           },
-          {
-            ctx: context,
-            actor: "tancommerce-stripe-movement",
-            expectedRevision: z.int().positive().parse(currentRow.doc._revision),
-            expectedPendingVersion: 0,
-          },
-        );
+        });
       }
       return true;
     });

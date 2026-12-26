@@ -5,6 +5,7 @@ import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { getCheckoutStorage } from "./checkout-store.ts";
 import { orderCollection, paymentExceptionCollection } from "./collections/index.ts";
+import { putTransactionalDocument } from "./transactional-document.ts";
 
 const context = systemContext("record a payment fulfillment exception");
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -79,17 +80,15 @@ export async function recordPaidStockException(
     }
     return;
   }
-  await commitDocument(
-    paymentExceptionCollection.name,
+  await putTransactionalDocument({
+    tx,
+    collection: paymentExceptionCollection.name,
     id,
-    { exception: state, published: false },
-    {
-      ctx: context,
-      actor: "tancommerce-payment-exception",
-      expectedRevision: 0,
-      expectedPendingVersion: 0,
-    },
-  );
+    title: id,
+    existing: null,
+    expectedRevision: 0,
+    document: { exception: state, published: false },
+  });
 }
 
 /** Preserve the historical exception when an authorized retry allocates stock. */
@@ -106,17 +105,15 @@ export async function resolvePaidStockException(tx: StorageOps, orderId: string)
   if (state.status === "resolved") {
     return;
   }
-  await commitDocument(
-    paymentExceptionCollection.name,
+  await putTransactionalDocument({
+    tx,
+    collection: paymentExceptionCollection.name,
     id,
-    { ...row.doc, exception: { ...state, status: "resolved", resolvedAt: Date.now() } },
-    {
-      ctx: context,
-      actor: "tancommerce-payment-exception",
-      expectedRevision: z.int().positive().parse(row.doc._revision),
-      expectedPendingVersion: 0,
-    },
-  );
+    title: id,
+    existing: row,
+    expectedRevision: z.int().positive().parse(row.doc._revision),
+    document: { ...row.doc, exception: { ...state, status: "resolved", resolvedAt: Date.now() } },
+  });
 }
 
 /** Resolve permission against the order while holding the same transaction as the read. */
