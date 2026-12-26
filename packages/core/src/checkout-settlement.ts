@@ -30,6 +30,7 @@ import {
   assertStripeEventMatches,
 } from "./payment-provider/stripe-event-identity.ts";
 import { putTransactionalDocument } from "./transactional-document.ts";
+import { clearConfirmedCart } from "./checkout-cart-completion.ts";
 
 const attempts = checkoutAttemptCollection.name;
 const events = paymentConfirmationCollection.name;
@@ -268,6 +269,9 @@ export async function settleStripeCheckout(
           document: order,
         });
         await issueDownloadGrants(tx, attemptId, reservation.downloadSnapshot ?? []);
+        if (allocated) {
+          await clearConfirmedCart(tx, attempt.doc);
+        }
         if (!allocated) {
           await recordPaidStockException(tx, { orderId: attemptId, provider: "stripe" });
         }
