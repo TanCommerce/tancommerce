@@ -3,6 +3,7 @@ import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import Stripe from "stripe";
 import { z } from "zod";
 import { getCheckoutStorage } from "./checkout-store.ts";
+import { readStripeRecurringRevenue } from "./stripe-recurring-revenue.ts";
 import { stripeBillingRecordCollection } from "./collections/index.ts";
 import {
   handleStripeSubscriptionWebhook,
@@ -179,6 +180,24 @@ export function createStripeBillingReconciler(
           },
           savedInvoice ? z.int().positive().parse(savedInvoice.doc._revision) : 0,
         );
+        if (latest.status === "paid" && latest.billing_reason === "subscription_create") {
+          return {
+            email: signup.data.email,
+            invoiceUrl: latest.hosted_invoice_url ?? undefined,
+            paidInvoiceKind: "signup" as const,
+          };
+        }
+        if (
+          latest.status === "paid" &&
+          latest.billing_reason === "subscription_cycle" &&
+          latest.amount_paid > 0
+        ) {
+          return {
+            email: signup.data.email,
+            invoiceUrl: latest.hosted_invoice_url ?? undefined,
+            paidInvoiceKind: "renewal" as const,
+          };
+        }
         // The webhook's earlier read may be stale after a successful retry.
         if (latest.status === "open" && latest.hosted_invoice_url) {
           return { email: signup.data.email, invoiceUrl: latest.hosted_invoice_url };
@@ -272,6 +291,26 @@ export function createStorefrontStripeBilling(options: {
       return subscription && !subscription.deletedAt && state.success && state.data.owner === owner
         ? state.data.status
         : "pending";
+    },
+    async recurringRevenue() {
+      const account = await scope();
+      const report = await readStripeRecurringRevenue(stripe, async (subscription) => {
+        const requestId = z.uuid().safeParse(subscription.metadata.tancommerceSignup);
+        if (!requestId.success || subscription.livemode !== account.livemode) {
+          return false;
+        }
+        const row = await getRow(key(account, "signup", requestId.data));
+        const signup = signupSchema.safeParse(row?.doc.data);
+        return Boolean(
+          row &&
+          !row.deletedAt &&
+          signup.success &&
+          signup.data.subscriptionId === subscription.id &&
+          signup.data.customerId === customerId(subscription.customer) &&
+          signup.data.priceId === subscription.items.data[0]?.price.id,
+        );
+      });
+      return { ...report, livemode: account.livemode };
     },
     webhook(request: Request) {
       return handleStripeSubscriptionWebhook(request, {

@@ -60,7 +60,11 @@ export type StripeSubscriptionWebhookOptions = {
   reconcile: (
     subscription: Stripe.Subscription,
     invoice?: Stripe.Invoice,
-  ) => Promise<{ email: string; invoiceUrl?: string } | null>;
+  ) => Promise<{
+    email: string;
+    invoiceUrl?: string;
+    paidInvoiceKind?: "signup" | "renewal";
+  } | null>;
 };
 
 const lifecycleEvents = new Set([
@@ -144,7 +148,31 @@ async function reconcileInvoice(
     return;
   }
   const billing = await options.reconcile(subscription, invoice);
-  if (eventType !== "invoice.payment_failed" || !billing || invoice.status !== "open") {
+  if (eventType === "invoice.paid" && invoice.status === "paid" && billing?.paidInvoiceKind) {
+    const adapter = getMailAdapter();
+    const email = z.email().safeParse(billing.email);
+    if (adapter !== noopMailAdapter && email.success) {
+      const signup = billing.paidInvoiceKind === "signup";
+      const url = URL.parse(billing.invoiceUrl ?? "");
+      const text = signup ? "Your subscription has started." : "Your subscription has renewed.";
+      await adapter.send({
+        to: email.data,
+        subject: signup ? "Your subscription has started" : "Your subscription has renewed",
+        text:
+          url?.origin === "https://invoice.stripe.com"
+            ? `${text} View your invoice on Stripe: ${url.href}`
+            : text,
+        idempotencyKey: `tancommerce-subscription-${billing.paidInvoiceKind}-${id}`,
+      });
+    }
+    return;
+  }
+  if (
+    eventType !== "invoice.payment_failed" ||
+    !billing ||
+    billing.paidInvoiceKind ||
+    invoice.status !== "open"
+  ) {
     return;
   }
 
