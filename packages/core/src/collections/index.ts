@@ -197,6 +197,35 @@ export const productTagCollection = defineCollection({
   ],
 });
 
+export const productAttributeCollection = defineCollection({
+  name: "product_attribute",
+  label: "Product Attributes",
+  titleField: "name",
+  access: { ...publicCatalogAccess },
+  fields: [
+    { name: "name", label: "Name", type: "text", required: true },
+    { name: "slug", label: "Slug", type: "slug", from: "name" },
+  ],
+});
+
+export const productAttributeTermCollection = defineCollection({
+  name: "product_attribute_term",
+  label: "Product Attribute Values",
+  titleField: "name",
+  access: { ...publicCatalogAccess },
+  fields: [
+    { name: "name", label: "Name", type: "text", required: true },
+    {
+      name: "attribute",
+      label: "Attribute",
+      type: "relation",
+      collection: "product_attribute",
+      required: true,
+      access: { read: STAFF_ROLES },
+    },
+  ],
+});
+
 export const productBrandCollection = defineCollection({
   name: "product_brand",
   label: "Product Brands",
@@ -331,6 +360,15 @@ export const productCollection = defineCollection({
       label: "Brands",
       type: "relation",
       collection: "product_brand",
+      many: true,
+      required: false,
+      access: { read: STAFF_ROLES },
+    },
+    {
+      name: "attributeTerms",
+      label: "Attribute values",
+      type: "relation",
+      collection: "product_attribute_term",
       many: true,
       required: false,
       access: { read: STAFF_ROLES },
@@ -3920,6 +3958,8 @@ export const downloadDeliveryEventCollection = defineCollection({
 export const tancommerceCollections = [
   productCategoryCollection,
   productTagCollection,
+  productAttributeCollection,
+  productAttributeTermCollection,
   productBrandCollection,
   productCollection,
   productVariantCollection,

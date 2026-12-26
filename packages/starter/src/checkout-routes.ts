@@ -1,6 +1,7 @@
 import { route } from "@tanstack/virtual-file-routes";
 
 export const checkoutRoutes = [
+  route("/collections", "./collections.tsx"),
   route("/collections/$kind/$slug", "./collections.$kind.$slug.tsx"),
   route("/products/$productId", "./products.$productId.tsx"),
   route("/stock-notifications", "./stock-notifications.tsx"),

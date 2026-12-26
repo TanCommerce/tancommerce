@@ -4,7 +4,7 @@ export function CatalogTaxonomySelect({
   options,
   selected,
 }: {
-  name: "categoryIds" | "tagIds";
+  name: "categoryIds" | "tagIds" | "attributeTermIds";
   label: string;
   options: Array<{ id: string; name: string }>;
   selected: ReadonlyArray<string>;
