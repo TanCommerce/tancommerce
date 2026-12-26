@@ -9,6 +9,8 @@ import type { OrderAdministrationConfig, OrderStatus } from "./types.ts";
 import { STAFF_ROLES } from "./access.ts";
 import {
   markAuthorizedStoreOrderFulfilled,
+  orderReferenceInput,
+  updateAuthorizedOrderReference,
   readAuthorizedStoreOrder,
   readAuthorizedStoreOrderCustomerReport,
   readAuthorizedStoreOrderForReport,
@@ -3734,6 +3736,29 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           marketplaceOrdersExcluded,
           ...refundReport.finish(),
         };
+      },
+    }),
+    defineOp({
+      name: "tancommerceUpdateAdminOrderReference",
+      method: "POST",
+      access: "public",
+      description: "Update the merchant reference on an authorized order.",
+      input: orderReferenceInput,
+      async run(input, context) {
+        const staff = requireStaffOrderFulfillmentAccess(context);
+        if (
+          !STAFF_ROLES.some((role) => role === staff.session.role) ||
+          !staff.session.permissions.includes("content.write") ||
+          !staff.session.user?.id
+        ) {
+          throw new CmsError("Order editing requires CMS staff write permission.", "FORBIDDEN");
+        }
+        return updateAuthorizedOrderReference({
+          input,
+          actorId: staff.session.user.id,
+          authorize: ({ transaction, orderId }) =>
+            config.authorize({ ...staff, transaction, orderId }),
+        });
       },
     }),
   ] as const;
