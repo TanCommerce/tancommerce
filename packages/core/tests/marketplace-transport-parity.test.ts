@@ -51,6 +51,9 @@ const inputByName = {
   tancommerceApplyCoupon: { code: "SAVE10" },
   tancommerceRemoveCoupon: {},
   tancommerceGetCheckoutQuote: {},
+  tancommerceGetCheckoutPaymentSelection: {},
+  tancommerceGetPaymentSelectionSettings: {},
+  tancommerceSavePaymentSelectionSettings: { requireSelection: true, expectedVersion: "0" },
   tancommerceConfirmCheckout: { quoteVersion: "a".repeat(64), requestId },
   tancommerceStartCheckout: { checkoutId },
   tancommerceSubmitProductReview: { productId: "mug", rating: 5, body: "Would buy again." },
@@ -471,6 +474,13 @@ it("derives every configured operation and matches HTTP and typed-client validat
       },
     };
 
+    const publicSelection = await directResult("tancommerceGetCheckoutPaymentSelection", "GET", {});
+    expect(publicSelection.status).toBe(200);
+    expect(publicSelection.body.result).toEqual({ requireSelection: false });
+    expect(await typedResult("tancommerceGetCheckoutPaymentSelection", {})).toEqual(
+      publicSelection.body,
+    );
+
     for (const operation of operations) {
       if (!isInputName(operation.name)) {
         throw new Error(`Missing input example for ${operation.name}`);
@@ -483,6 +493,9 @@ it("derives every configured operation and matches HTTP and typed-client validat
       expect(httpInvalid.body.error, operation.name).toBeDefined();
       expect(await typedResult(operation.name, invalid), operation.name).toEqual(httpInvalid.body);
 
+      if (operation.name === "tancommerceGetCheckoutPaymentSelection") {
+        continue;
+      }
       const httpDenied = await directResult(operation.name, method, baseInput);
       expect(httpDenied.status, operation.name).toBeGreaterThanOrEqual(400);
       expect(httpDenied.status, operation.name).toBeLessThan(500);
