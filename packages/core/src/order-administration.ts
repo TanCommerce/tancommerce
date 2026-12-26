@@ -10,6 +10,7 @@ import { hasMarketplaceState } from "./marketplace-state.ts";
 import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
 import { readOrderRefundComponentOptions } from "./order-refund-components.ts";
 import { summarizeOrderCosts } from "./cogs.ts";
+import { putTransactionalDocument } from "./transactional-document.ts";
 
 const revisionSchema = z.int().positive().safe();
 const orderAdministrationContext = systemContext("complete an authorized single-store order");
@@ -19,6 +20,23 @@ const idSchema = z
   .min(1)
   .max(256)
   .refine((value) => value === value.trim());
+export const orderReferenceInput = z.strictObject({
+  orderId: idSchema,
+  expectedRevision: revisionSchema,
+  reference: z
+    .string()
+    .trim()
+    .max(120)
+    .refine((value) => {
+      for (const character of value) {
+        const code = character.codePointAt(0) ?? 0;
+        if (code < 32 || code === 127) {
+          return false;
+        }
+      }
+      return true;
+    }, "Reference must not contain control characters."),
+});
 const statusSchema = z.enum([
   "pending",
   "on-hold",
@@ -82,6 +100,8 @@ export type StoreOrderSummary = {
 };
 
 export type StoreOrderDetail = StoreOrderSummary & {
+  revision?: number;
+  merchantReference?: string;
   shipmentPackages?: Array<OrderShipmentPackageView>;
   refundMethod: z.infer<typeof refundMethodSchema>;
   customerEmail?: string;
@@ -166,6 +186,8 @@ function readOrderFields(
 ): StoreOrderDetail {
   const parsed = z
     .object({
+      _revision: revisionSchema.optional(),
+      merchantReference: z.string().max(120).optional(),
       orderNumber: z.string().trim().min(1).max(256),
       customerEmail: z.preprocess(
         (email) => (email === "" ? undefined : email),
@@ -201,6 +223,10 @@ function readOrderFields(
   const costsByVariant = new Map(costSummary?.items.map((item) => [item.variantId, item]));
   return {
     orderId,
+    ...(parsed.data._revision !== undefined ? { revision: parsed.data._revision } : null),
+    ...(parsed.data.merchantReference
+      ? { merchantReference: parsed.data.merchantReference }
+      : null),
     orderNumber: parsed.data.orderNumber,
     status: parsed.data.status,
     paymentStatus: parsed.data.paymentStatus,
@@ -411,6 +437,59 @@ export function storeOrderSummary(detail: StoreOrderDetail): StoreOrderSummary {
 }
 
 /** Mark a paid, single-store order complete without changing payment or inventory state. */
+/** Update only the merchant's reference, preserving the raw order and extension snapshots. */
+export async function updateAuthorizedOrderReference(value: {
+  input: z.infer<typeof orderReferenceInput>;
+  actorId: string;
+  authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
+}) {
+  const { orderId, expectedRevision, reference } = orderReferenceInput.parse(value.input);
+  const actorId = idSchema.parse(value.actorId);
+  const storage = await getCheckoutStorage();
+  return storage.transaction(async (transaction) => {
+    if (!transaction.lockCollection) {
+      throw new CmsError("Order editing requires collection locks.", "NOT_CONFIGURED");
+    }
+    await transaction.lockCollection(orderCollection.name);
+    const order = await transaction.getDocument(orderCollection.name, orderId);
+    if (
+      !order ||
+      order.deletedAt ||
+      order.doc.published === true ||
+      order.doc.checkoutAttemptId !== orderId
+    ) {
+      throw new CmsError("Order not found.", "NOT_FOUND");
+    }
+    let allowed: boolean;
+    try {
+      allowed = (await value.authorize({ transaction, orderId })) === true;
+    } catch {
+      throw new CmsError("Order authorization is unavailable.", "INTERNAL");
+    }
+    if (!allowed) {
+      throw new CmsError("Order not found.", "NOT_FOUND");
+    }
+    const title = z.string().min(1).max(256).safeParse(order.doc.orderNumber);
+    if (!title.success) {
+      throw new CmsError("Order data is unavailable.", "CONFLICT");
+    }
+    const next = await putTransactionalDocument({
+      tx: transaction,
+      collection: orderCollection.name,
+      id: orderId,
+      title: title.data,
+      existing: order,
+      expectedRevision,
+      document: {
+        merchantReference: reference,
+        merchantReferenceUpdatedAt: new Date().toISOString(),
+        merchantReferenceUpdatedBy: actorId,
+      },
+    });
+    return { reference, revision: revisionSchema.parse(next._revision) };
+  });
+}
+
 export async function markAuthorizedStoreOrderFulfilled(value: {
   orderId: string;
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;

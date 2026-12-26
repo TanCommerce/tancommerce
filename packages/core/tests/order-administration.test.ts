@@ -11,6 +11,7 @@ import {
   processDueProductSalesReportCsvExports,
 } from "../src/order-administration-ops.ts";
 import { orderRefundOps } from "../src/order-refund-ops.ts";
+import { orderReferenceInput } from "../src/order-administration.ts";
 import { setMailAdapter } from "../src/mail.ts";
 import {
   STORE_WEEK_START_SETTING_ID,
@@ -2073,6 +2074,7 @@ it("reads an order detail only after rechecking host authorization in its storag
 
   expect(result).toEqual({
     orderId: "order-owned",
+    revision: 1,
     orderNumber: "TC-order-owned",
     customerEmail: "order-owned@example.test",
     status: "processing",
@@ -5623,4 +5625,87 @@ it("reconciles a bounded migration plan with an authorized staff order read", as
     throw new Error("Order operation was not registered.");
   }
   await expect(denied.run({ orderId: "migration-order" }, staffContext())).rejects.toThrow();
+});
+
+it("preserves structured extension line details when staff edit the order reference", async () => {
+  const items = [
+    {
+      variantId: "mug-blue",
+      quantity: 2,
+      unitAmount: 2300,
+      extensionDetails: {
+        bundle: { components: ["cup", "lid"], quantity: 2 },
+        options: [false, 0],
+      },
+    },
+  ];
+  await order("reference-order", { checkoutAttemptId: "reference-order", items });
+  const storage = await getStorage();
+  const before = await storage.getDocument("order", "reference-order");
+  const revision = z.int().positive().parse(before?.doc._revision);
+  const authorize = vi.fn(async () => true);
+  const operation = orderAdministrationOps({
+    authorize,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  }).find(({ name }) => name === "tancommerceUpdateAdminOrderReference");
+  if (!operation || operation.name !== "tancommerceUpdateAdminOrderReference") {
+    throw new Error("Order reference operation is missing.");
+  }
+  const staff = staffContext();
+  const writer: CmsOpContext = {
+    ...staff,
+    session: {
+      ...staff.session,
+      permissions: ["content.read", "content.write", "content.publish"],
+    },
+  };
+  const input = { orderId: "reference-order", expectedRevision: revision, reference: "  PO-001  " };
+  await expect(operation.run(input, staff)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(
+    operation.run({ ...input, expectedRevision: revision + 1 }, writer),
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+  expect(await operation.run(input, writer)).toEqual({
+    reference: "PO-001",
+    revision: revision + 1,
+  });
+  const after = await storage.getDocument("order", "reference-order");
+  expect(after?.doc.items).toEqual(items);
+  expect(after?.doc).toMatchObject({
+    merchantReference: "PO-001",
+    merchantReferenceUpdatedBy: "staff-1",
+    amount: 4600,
+  });
+  await expect(operation.run(input, writer)).rejects.toMatchObject({ code: "CONFLICT" });
+  expect(authorize).toHaveBeenCalled();
+});
+
+it("rejects unauthorized and structured reference edits without changing the order", async () => {
+  await order("reference-denied", { checkoutAttemptId: "reference-denied" });
+  const storage = await getStorage();
+  const before = await storage.getDocument("order", "reference-denied");
+  const revision = z.int().positive().parse(before?.doc._revision);
+  const operation = orderAdministrationOps({
+    authorize: async () => false,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  }).find(({ name }) => name === "tancommerceUpdateAdminOrderReference");
+  if (!operation || operation.name !== "tancommerceUpdateAdminOrderReference") {
+    throw new Error("Order reference operation is missing.");
+  }
+  const staff = staffContext();
+  const writer: CmsOpContext = {
+    ...staff,
+    session: {
+      ...staff.session,
+      permissions: ["content.read", "content.write", "content.publish"],
+    },
+  };
+  const input = { orderId: "reference-denied", expectedRevision: revision, reference: "PO-2" };
+  await expect(operation.run(input, writer)).rejects.toMatchObject({ code: "NOT_FOUND" });
+  expect(
+    orderReferenceInput.safeParse({ ...input, items: [{ extensionDetails: {} }] }).success,
+  ).toBe(false);
+  expect(orderReferenceInput.safeParse({ ...input, reference: { text: "PO-2" } }).success).toBe(
+    false,
+  );
+  expect((await storage.getDocument("order", "reference-denied"))?.doc).toEqual(before?.doc);
 });
