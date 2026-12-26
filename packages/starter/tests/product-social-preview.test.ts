@@ -33,6 +33,7 @@ it("emits sale and standard prices from the tax-presented variant", () => {
         price: { currency: "USD", amount: 900 },
         regularPrice: { currency: "USD", amount: 1200 },
         onSale: true,
+        saleDates: { start: "2026-12-17T05:00:00+00:00", end: "2026-12-18T04:59:59+00:00" },
         inStock: true,
       },
     ],
@@ -46,6 +47,10 @@ it("emits sale and standard prices from the tax-presented variant", () => {
     "product:sale_price:currency": "USD",
     "og:price:amount": "12.00",
     "og:price:standard_amount": "12.00",
+    "product:sale_price_dates:start": "2026-12-17T05:00:00+00:00",
+    "product:sale_price_dates:end": "2026-12-18T04:59:59+00:00",
+    "og:price:start_date": "2026-12-17T05:00:00+00:00",
+    "og:price:end_date": "2026-12-18T04:59:59+00:00",
     "og:price:currency": "USD",
   });
 });
