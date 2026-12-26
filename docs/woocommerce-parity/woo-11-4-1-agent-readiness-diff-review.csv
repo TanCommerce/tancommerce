@@ -1,0 +1,37 @@
+path,candidate,disposition,rationale
+src/Internal/AgentReadiness/AgentReadiness.php,INT-022,map-candidate,Runs batched product checks and builds channel reports. Verify skipped products and stale report handling. Ownership and scope remain open.
+src/Internal/AgentReadiness/AgenticCommerceSettings.php,INT-022,map-candidate,Registers AI settings and connection actions. Host connection and consent ownership remain open. Ownership and scope remain open.
+src/Internal/AgentReadiness/AgenticCommerceSettingsPage.php,INT-022,map-candidate,"Renders AI shopping settings, setup and visibility controls. Verify staff access and save failures. Ownership and scope remain open."
+src/Internal/AgentReadiness/Checks/AbstractReadinessCheck.php,INT-022,map-candidate,Provides common variation and channel evaluation. Verify parent and variation results. Ownership and scope remain open.
+src/Internal/AgentReadiness/Checks/DuplicateGtinCheck.php,INT-022,map-candidate,Detects identifiers shared by published products. Verify duplicate scope and channel rules. Ownership and scope remain open.
+src/Internal/AgentReadiness/Checks/ImageTooSmallCheck.php,INT-022,map-candidate,Checks product and variation image dimensions. Verify missing dimensions and effective date rules. Ownership and scope remain open.
+src/Internal/AgentReadiness/Checks/MissingBrandCheck.php,INT-022,map-candidate,Checks brand data with exemptions for certain products. Verify channel-specific requirements. Ownership and scope remain open.
+src/Internal/AgentReadiness/Checks/MissingGtinCheck.php,INT-022,map-candidate,Checks each published variation for its own GTIN. Verify parent and variation distinctions. Ownership and scope remain open.
+src/Internal/AgentReadiness/Checks/MissingRegularPriceCheck.php,INT-022,map-candidate,Checks positive regular or active prices and whether variants can be listed. Verify zero and partial coverage. Ownership and scope remain open.
+src/Internal/AgentReadiness/Checks/SimpleCheck.php,INT-022,map-candidate,Defines data-driven product checks and variation tests. Verify each rule against its channel. Ownership and scope remain open.
+src/Internal/AgentReadiness/DeclaredToAgents.php,INT-022,map-candidate,Reports discovered protocol files without treating discovery as a pass or failure. Verify unreadable sites remain unknown. Ownership and scope remain open.
+src/Internal/AgentReadiness/FeedChannels.php,INT-022,map-candidate,Lists the channels whose product data specifications drive checks. Verify supported channel identities. Ownership and scope remain open.
+src/Internal/AgentReadiness/JsonLd.php,INT-022,map-candidate,Extracts structured data from rendered pages. Verify malformed JSON and nested types. Ownership and scope remain open.
+src/Internal/AgentReadiness/PageMarkup.php,INT-022,map-candidate,"Reads metadata, canonical links and page text. Verify output from the host and theme. Ownership and scope remain open."
+src/Internal/AgentReadiness/ProductFailures.php,INT-022,map-candidate,Stores per-product failure and channel status for filtering. Verify stale results are cleared on edits. Ownership and scope remain open.
+src/Internal/AgentReadiness/ProductFields.php,INT-022,map-candidate,Resolves product feed fields for checks. Verify missing and variation-specific values. Ownership and scope remain open.
+src/Internal/AgentReadiness/ProductSales.php,INT-022,map-candidate,Ranks affected products using recent net sales including variations. Verify refunds and parent aggregation. Ownership and scope remain open.
+src/Internal/AgentReadiness/ProductScan.php,INT-022,map-candidate,Scans published products in batches and limits large catalogs. Verify partial coverage and skipped products. Ownership and scope remain open.
+src/Internal/AgentReadiness/ProductsList.php,INT-022,map-candidate,Refreshes stored failures after product changes and filters the admin list. Verify stale filters. Ownership and scope remain open.
+src/Internal/AgentReadiness/ReadinessAbility.php,INT-022,map-candidate,Shares ability permission and channel schema. Verify authorization independently of UI. Ownership and scope remain open.
+src/Internal/AgentReadiness/ReadinessCheckPage.php,INT-022,map-candidate,Presents readiness findings and setup steps. Verify missing and pending reports. Ownership and scope remain open.
+src/Internal/AgentReadiness/ReadinessCopy.php,INT-022,map-candidate,Stores explanatory text and suggested fixes with scan results. Verify historical copy remains stable. Ownership and scope remain open.
+src/Internal/AgentReadiness/ReadinessMarkup.php,INT-022,map-candidate,Formats shared setup step actions. Verify links point to authorized settings. Ownership and scope remain open.
+src/Internal/AgentReadiness/ReadinessRestController.php,INT-022,map-candidate,Reads reports and queues scans or changes UCP settings. Verify permissions and pending states. Ownership and scope remain open.
+src/Internal/AgentReadiness/ReadinessRule.php,INT-022,map-candidate,Defines channel requirements and per-product rule results. Verify missing and exempt fields. Ownership and scope remain open.
+src/Internal/AgentReadiness/RemoteRules.php,INT-022,map-candidate,Refreshes and validates remote channel rules. Verify unknown rules and invalid responses. Ownership and scope remain open.
+src/Internal/AgentReadiness/ReportAbility.php,INT-022,map-candidate,Exposes a report read ability with output schema. Verify caller permissions. Ownership and scope remain open.
+src/Internal/AgentReadiness/RobotsTxt.php,INT-022,map-candidate,Reads sitemap declarations without judging crawler rules. Verify host and CDN differences. Ownership and scope remain open.
+src/Internal/AgentReadiness/RunCheckAbility.php,INT-022,map-candidate,Exposes product rechecks and queued scans. Verify permissions and duplicate requests. Ownership and scope remain open.
+src/Internal/AgentReadiness/ScheduledScan.php,INT-022,map-candidate,Queues background scans and refreshes stored reports. Verify pending scans and retry behavior. Ownership and scope remain open.
+src/Internal/AgentReadiness/StoreConditions.php,INT-022,map-candidate,Checks store settings and protocol discovery. Verify disabled and missing setup states. Ownership and scope remain open.
+src/Internal/AgentReadiness/StoreOutputChecks.php,INT-022,map-candidate,Checks public page output and structured metadata. Verify inaccessible pages remain unknown. Ownership and scope remain open.
+src/Internal/AgentReadiness/StoreResponses.php,INT-022,map-candidate,Fetches visitor-visible pages and caches requests for the scan. Verify host restrictions and failed responses. Ownership and scope remain open.
+src/Internal/AgentReadiness/SupportReport.php,INT-022,map-candidate,"Exports stored findings without customer, order or key data. Verify private data exclusion. Ownership and scope remain open."
+src/Internal/AgentReadiness/Telemetry.php,INT-022,map-candidate,Adds readiness fields to tracker snapshots. Host consent and telemetry ownership require a decision. Ownership and scope remain open.
+src/Internal/AgentReadiness/UcpSwitch.php,INT-022,map-candidate,Controls UCP enablement and reports setup issues. Protocol ownership remains unresolved. Ownership and scope remain open.
