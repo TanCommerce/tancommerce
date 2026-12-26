@@ -10,6 +10,7 @@ import { formatMoney } from "tancommerce/money";
 import { AdminDataTable } from "../admin-data-table.tsx";
 import { AdminOrderFulfillment } from "../admin-order-fulfillment.tsx";
 import { AdminOrderReference } from "../admin-order-reference.tsx";
+import { AdminDownloadAccess, adminDownloadGrantsSchema } from "../admin-download-access.tsx";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
 import "../admin-commerce.css";
@@ -553,6 +554,15 @@ const load = createServerFn({ method: "GET" })
     const parsedCustomerNotes = z
       .object({ result: customerOrderNotePage })
       .safeParse(customerNotesBody);
+    const downloadResponse = await cmsCheckoutRequest(
+      getRequest(),
+      "tancommerceListAdminDownloadGrants",
+      { orderId: data.orderId },
+    );
+    const downloadBody: unknown = downloadResponse.ok
+      ? await downloadResponse.json().catch(() => null)
+      : null;
+    const parsedDownloads = z.object({ result: adminDownloadGrantsSchema }).safeParse(downloadBody);
     return {
       page: parsedPage.data.result,
       detail: parsedDetail.data.result,
@@ -561,6 +571,7 @@ const load = createServerFn({ method: "GET" })
       notesUnavailable: !parsedNotes.success,
       customerNotes: parsedCustomerNotes.success ? parsedCustomerNotes.data.result : null,
       customerNotesUnavailable: !parsedCustomerNotes.success,
+      downloadGrants: parsedDownloads.success ? parsedDownloads.data.result : null,
       ...reporting,
     };
   });
@@ -1424,6 +1435,16 @@ function AdminOrders() {
                   </li>
                 ))}
               </ul>
+              {"downloadGrants" in result &&
+                (result.downloadGrants ? (
+                  <AdminDownloadAccess
+                    orderId={result.detail.orderId}
+                    grants={result.downloadGrants}
+                    canEdit={canCompleteOrders}
+                  />
+                ) : (
+                  <p role="status">Download access details are unavailable.</p>
+                ))}
               <section aria-labelledby="order-notes-title">
                 <h3 id="order-notes-title">Internal notes</h3>
                 <p>Visible to authorized staff only. These notes are not sent to the customer.</p>
