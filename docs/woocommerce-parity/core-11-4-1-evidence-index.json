@@ -260,8 +260,12 @@
       "acceptance": "Search, category navigation, sorting and pagination return stable published results; invalid filters do not expand access.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m02-catalog-multiselect.md", "m02-catalog-attribute-collections.md"],
-      "remainingGaps": "Independent collection controls, facets and host behavior remain open. Independent host and released-artifact evidence remain open."
+      "evidenceFiles": [
+        "m02-catalog-query-filters.md",
+        "m02-search-relevance.md",
+        "m02-catalog-multiselect.md"
+      ],
+      "remainingGaps": "Only the documented catalog query and filter paths are covered. Verify remaining storefront and localization cases. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "CAT-017",
@@ -319,9 +323,14 @@
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
       "acceptance": "Import validates type, SKU, attributes and images; duplicate/invalid rows are reported without silently corrupting prior products. Detailed integration fields are indexed in INT-01.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": [
+        "m02-product-csv-import.md",
+        "m02-product-csv-export.md",
+        "m02-product-csv-links-import.md",
+        "m02-product-csv-links-export.md"
+      ],
+      "remainingGaps": "Simple-product CSV paths are bounded; verify unsupported types, fields and migration mappings. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "CAT-021",
@@ -351,9 +360,9 @@
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
       "acceptance": "Add, update, remove and restore a line without merging distinct variation/configuration identities; foreign cart owner and forged prices are rejected.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m02-grouped-cart.md", "m02-wildcard-variation-selection.md"],
+      "remainingGaps": "Only the documented grouped and wildcard cart paths are covered. Verify other mutations. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "CAT-023",
@@ -383,9 +392,9 @@
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
       "acceptance": "Free orders complete without a gateway charge; payable orders require a supported payment result. TanCommerce zero-total behavior is a known source-level gap in T012 evidence.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m03-paid-cart-completion.md"],
+      "remainingGaps": "Only successful and unresolved paid cart completion is covered. Verify zero-total checkout separately. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "CAT-025",
@@ -1417,9 +1426,9 @@
       "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
       "acceptance": "Authorized staff can filter and apply supported actions; invalid bulk targets are skipped/reported and do not cross tenant boundaries.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m06-order-reference-edit.md", "m05-refund-admin.md"],
+      "remainingGaps": "Only individual order actions are covered in these files. Bulk workflows require separate evidence. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "ORD-014",
@@ -1431,9 +1440,13 @@
       "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
       "acceptance": "Full and partial refund amounts reconcile to line, shipping and tax; manual record-only refund is visibly distinct from provider-confirmed refund.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": [
+        "m05-refund-admin.md",
+        "m05-single-store-stripe-refunds.md",
+        "m05-partial-line-quantity-refunds.md"
+      ],
+      "remainingGaps": "Only documented single-store refund paths are covered. Verify marketplace and other providers. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "ORD-015",
@@ -1473,9 +1486,9 @@
       "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
       "acceptance": "New merchant configures store identity, location, currency, tax/shipping/payment choices and can resume or safely correct setup; host secrets are never stored in public commerce documents.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m07-store-setup-index.md", "m07-store-profile.md"],
+      "remainingGaps": "Only documented setup navigation and store profile are covered. Verify full onboarding. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "ORD-018",
@@ -1505,9 +1518,9 @@
       "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
       "acceptance": "Customer requests withdrawal only for eligible own order; authorized staff processes/rejects request; duplicate, expired or foreign request cannot change order/payment state.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m06-order-withdrawal.md"],
+      "remainingGaps": "Only the documented withdrawal workflow is covered. Verify host identity and release behavior. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "ORD-020",
@@ -1567,9 +1580,9 @@
       "boundary": "tancommerce payment contracts; provider adapters and host credentials",
       "acceptance": "A shopper chooses an available gateway and its required fields validate; a withdrawn or invalid gateway does not proceed to payment.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m05-offline-payment-methods.md"],
+      "remainingGaps": "Offline gateway validation is bounded. Verify all configured providers and host settings. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "PAY-12",
@@ -1583,9 +1596,9 @@
       "boundary": "tancommerce payment contracts; provider adapters and host credentials",
       "acceptance": "Authorized staff manage supported payment options; denied staff and absent provider credentials receive an actionable error without exposing secrets.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m05-offline-payment-methods.md", "m05-checkout-payment-selection.md"],
+      "remainingGaps": "Only documented gateway settings and selection are covered. Verify other gateway administration. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "PAY-13",
@@ -1599,9 +1612,9 @@
       "boundary": "tancommerce payment contracts; provider adapters and host credentials",
       "acceptance": "Merchant can provide bank-transfer instructions and mark an independently received payment; an unpaid order is not reported as paid.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m05-offline-payment-methods.md"],
+      "remainingGaps": "Bank transfer records a manual payment workflow. Verify host configuration and reconciliation. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "PAY-14",
@@ -1615,9 +1628,9 @@
       "boundary": "tancommerce payment contracts; provider adapters and host credentials",
       "acceptance": "Merchant provides cheque instructions and records verified receipt; selection alone is not payment.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m05-offline-payment-methods.md"],
+      "remainingGaps": "Cheque records a manual payment workflow. Verify host configuration and reconciliation. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "PAY-15",
@@ -1631,9 +1644,9 @@
       "boundary": "tancommerce payment contracts; provider adapters and host credentials",
       "acceptance": "Eligible customer selects delivery-time payment; ineligible delivery methods are rejected and collection is separately recorded.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m05-offline-payment-methods.md"],
+      "remainingGaps": "Cash on delivery is bounded to the documented offline workflow. Verify host configuration. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "PAY-16",
@@ -1695,9 +1708,9 @@
       "boundary": "tancommerce payment contracts; provider adapters and host credentials",
       "acceptance": "An authenticated customer sees their eligible saved methods; another customer's token or a method from an unavailable gateway is not offered. Current target behavior is not established.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m05-saved-payment-methods.md"],
+      "remainingGaps": "Only the documented single-store Stripe customer binding is covered. Verify other providers and host identity. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "POS-01",
@@ -1874,9 +1887,9 @@
         "https://github.com/TanCommerce/tancommerce/pull/99",
         "https://github.com/TanCommerce/tancommerce/pull/100"
       ],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m07-tax-settings-admin.md"],
+      "remainingGaps": "Only documented tax policy settings are covered. Verify all checkout tax calculations. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "PRICE-005",
@@ -1890,9 +1903,9 @@
       "boundary": "tancommerce pricing and checkout; CMS settings; host configuration",
       "acceptance": "Supported rounding policy produces consistent quote, order and refund; document differences.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m07-tax-settings-admin.md"],
+      "remainingGaps": "Only documented rounding configuration is covered. Verify executable calculation examples. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "PRICE-006",
@@ -2015,9 +2028,9 @@
       "boundary": "tancommerce commerce-data contracts; CMS and host identity",
       "acceptance": "M06/M07: document policy and scoped export/erasure behavior; sensitive data remains private.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m06-account-commerce-export.md"],
+      "remainingGaps": "The documented account export does not establish full retention and erasure policy. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "PRIV-02",
@@ -2029,9 +2042,9 @@
       "boundary": "tancommerce commerce-data contracts; CMS and host identity",
       "acceptance": "M06/M07: data export/erasure honors applicable retention and legal exceptions, reports retained order records and does not disclose other shoppers.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m06-account-commerce-export.md"],
+      "remainingGaps": "Only documented account export is covered. Verify erasure, retention exceptions and host workflows. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "REF-01",
@@ -2045,9 +2058,13 @@
       "boundary": "tancommerce refund contracts; provider adapters; host authorization",
       "acceptance": "Authorized staff record a partial refund within the remaining amount; negative or excess amounts are rejected.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": [
+        "m05-refund-admin.md",
+        "m05-single-store-stripe-refunds.md",
+        "m05-manual-offline-refund-recording.md"
+      ],
+      "remainingGaps": "Single-store refund recording is bounded. Verify remaining gateway and host cases. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "REF-02",
@@ -2061,9 +2078,9 @@
       "boundary": "tancommerce refund contracts; provider adapters; host authorization",
       "acceptance": "A supported provider confirms the refund; missing or unsupported gateway yields an error and does not imply funds returned.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m05-single-store-stripe-refunds.md"],
+      "remainingGaps": "Only the documented Stripe Checkout refund path is covered. Verify other gateway behavior. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "REF-03",
@@ -2077,9 +2094,12 @@
       "boundary": "tancommerce refund contracts; provider adapters; host authorization",
       "acceptance": "Manual refund records an external action separately from provider confirmation; optional restock occurs at most once.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": [
+        "m05-manual-offline-refund-recording.md",
+        "m05-partial-line-quantity-refunds.md"
+      ],
+      "remainingGaps": "Manual recording and integer line quantities are bounded. Verify remaining restock configurations. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "REF-04",
@@ -2093,9 +2113,9 @@
       "boundary": "tancommerce refund contracts; provider adapters; host authorization",
       "acceptance": "An authorized staff refund within the remaining amount can select restock; an unauthorized actor or stale prior-refunded amount cannot trigger a refund. Validate concurrency and at-most-once restock against TanCommerce's 003 contract.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m05-refund-admin.md", "m05-single-store-stripe-refunds.md"],
+      "remainingGaps": "Single-store authorization and refund bounds are covered in the documented cases. Verify host authorization. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "REF-05",
@@ -2109,9 +2129,9 @@
       "boundary": "tancommerce refund contracts; provider adapters; host authorization",
       "acceptance": "An authorized partial refund selects components and retains their tax breakdown, including zero-rate entries; an amount exceeding the remaining order is rejected. Existing 003 specifies marketplace allocation; actual target behavior remains unverified here.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m05-partial-line-quantity-refunds.md"],
+      "remainingGaps": "Only documented integer line allocation is covered. Verify fees, shipping, fractional quantities and provider outcomes. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "REP-01",
@@ -2123,9 +2143,14 @@
       "boundary": "tancommerce reporting; CMS authorization; starter presentation",
       "acceptance": "M13: fixture totals reconcile; authorized reports/export only. Verify exact 11.3.2 report inventory.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": [
+        "m13-order-status-report.md",
+        "m13-product-sales-report.md",
+        "m13-tax-report.md",
+        "m13-stock-report.md"
+      ],
+      "remainingGaps": "Only the documented report families and filters are covered. Verify the complete analytics inventory. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "REP-02",
@@ -2137,9 +2162,18 @@
       "boundary": "tancommerce reporting; CMS authorization; starter presentation",
       "acceptance": "M13: orders, revenue, products, categories, coupons, taxes, shipping, customers and stock reports apply stated date/status filters and reconcile to fixture ledgers. Verify exact report set at tag before freeze.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": [
+        "m13-order-status-report.md",
+        "m13-product-sales-report.md",
+        "m13-category-sales-report.md",
+        "m13-coupon-sales-report.md",
+        "m13-tax-report.md",
+        "m13-shipping-revenue-component.md",
+        "m13-customer-orders-report.md",
+        "m13-stock-report.md"
+      ],
+      "remainingGaps": "Report families have bounded local evidence. Verify cross-report reconciliation and date filters. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "REP-03",
@@ -2151,9 +2185,13 @@
       "boundary": "tancommerce reporting; CMS authorization; starter presentation",
       "acceptance": "M13: only authorized staff see/export analytics; a repeated export is deterministic for the same source snapshot and declared filters.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": [
+        "m13-product-sales-csv.md",
+        "m13-category-report-csv.md",
+        "m13-downloads-report.md"
+      ],
+      "remainingGaps": "Only documented staff exports are covered. Verify dashboard and all export authorization paths. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "REP-04",
@@ -2167,9 +2205,9 @@
       "boundary": "tancommerce reporting; CMS authorization; starter presentation",
       "acceptance": "M13: authorized staff records cost inputs and reconciles gross profit for declared order statuses/refunds; customer exports do not expose cost data; missing cost is reported distinctly from zero.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m13-cogs-order-cost.md"],
+      "remainingGaps": "Only documented saved order cost inputs are covered. Verify profit reporting and missing costs. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "REV-01",
@@ -2183,9 +2221,9 @@
       "boundary": "tancommerce review contracts; CMS moderation; starter/host presentation",
       "acceptance": "M12: eligible review moderated and published; denial and no-review states explicit.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m12-merchant-review-replies.md", "m12-review-spam-moderation.md"],
+      "remainingGaps": "Only documented review replies and moderation are covered. Verify eligibility and ratings. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "REV-02",
@@ -2199,9 +2237,9 @@
       "boundary": "tancommerce review contracts; CMS moderation; starter/host presentation",
       "acceptance": "M12: eligible review is stored and moderated under merchant policy; duplicate, unverified or rejected submissions do not appear publicly.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m12-review-spam-moderation.md"],
+      "remainingGaps": "Only spam and approval moderation cases are covered. Verify verified-owner eligibility. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "REV-03",
@@ -2213,9 +2251,9 @@
       "boundary": "tancommerce review contracts; CMS moderation; starter/host presentation",
       "acceptance": "M12: published ratings aggregate from visible reviews; disabled reviews and private/removed reviews are excluded.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m12-merchant-review-replies.md"],
+      "remainingGaps": "Only public reply presentation is covered. Verify ratings, sorting and notifications. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "SHIP-11",
@@ -2377,9 +2415,9 @@
       "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
       "acceptance": "Merchant selects price basis; quote and order agree. Reject a client-supplied override.",
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/133"],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m07-tax-settings-admin.md"],
+      "remainingGaps": "Only documented entered-price policy settings are covered. Verify calculations. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "TAX-02",
@@ -2393,9 +2431,9 @@
       "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
       "acceptance": "Billing, shipping or store basis yields the configured applicable rate; missing required address yields an explicit result.",
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/133"],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m07-tax-settings-admin.md"],
+      "remainingGaps": "Only documented address-basis settings are covered. Verify all checkout address paths. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "TAX-03",
@@ -2425,9 +2463,9 @@
       "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
       "acceptance": "Merchant-selected rounding produces a reproducible total across quote and order; mixed currencies are rejected.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m07-tax-settings-admin.md"],
+      "remainingGaps": "Only documented rounding configuration is covered. Verify executable calculation examples. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "TAX-05",
@@ -2477,9 +2515,9 @@
       "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
       "acceptance": "Configured inclusive/exclusive displays correspond to the same payable calculation; inconsistent client presentation cannot alter charge.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m07-tax-settings-admin.md"],
+      "remainingGaps": "Only documented display configuration is covered. Verify host presentation. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "TAX-08",
@@ -2493,9 +2531,9 @@
       "boundary": "tancommerce tax calculation; CMS settings; host jurisdiction policy",
       "acceptance": "Merchant-configured suffix and tax summary are shown for the supported host; unavailable computed values are not represented as valid totals.",
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/134"],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment."
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m07-tax-settings-admin.md"],
+      "remainingGaps": "Literal suffix and tax-total display settings are covered. Dynamic tokens remain unsupported. Independent host and released-artifact evidence remain open."
     },
     {
       "id": "TAX-09",
