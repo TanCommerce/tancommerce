@@ -29,6 +29,8 @@ matrix. Callers, tests and host behavior still need review. The census marks
 these rows `diff-reviewed-caller-review-required` and retains the original
 614-path denominator.
 
+The [checkout and shipping diff review](./woo-11-4-1-checkout-diff-review.csv) covers twenty-four additional paths. It records candidate behavior and WordPress or internal exclusions.
+
 Review added and removed files first, then inspect modified files and their
 callers for changed behavior. Record each accepted mapping, exclusions and
 new capabilities in the versioned parity matrix before freezing the
