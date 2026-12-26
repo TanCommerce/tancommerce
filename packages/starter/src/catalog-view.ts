@@ -1,4 +1,10 @@
-import type { CatalogProduct, CatalogVariant } from "tancommerce/catalog";
+import type {
+  CatalogAttributeCounts,
+  CatalogFilters,
+  CatalogProduct,
+  CatalogTaxonomyOptions,
+  CatalogVariant,
+} from "tancommerce/catalog";
 import { z } from "zod";
 import { searchProducts } from "./catalog-search.tsx";
 import {
@@ -110,6 +116,10 @@ type CatalogPage = {
   pageCount: number;
 };
 type CatalogApi = {
+  catalogAttributeCountVersion?: number;
+  readCatalogAttributeCounts?: (
+    options: CatalogTaxonomyOptions & { filters?: CatalogFilters },
+  ) => Promise<Array<CatalogAttributeCounts>>;
   catalogAttributeVersion?: number;
   readCatalogAttributes?: () => Promise<
     Array<{ id: string; name: string; terms: Array<{ id: string; name: string }> }>
@@ -186,12 +196,12 @@ export async function readCatalogView(
   } & CatalogFilterSearch &
     CatalogTaxonomySelection,
   pageSize = 12,
+  includeAttributeCounts = false,
 ) {
   const multiSelectAvailable = api.catalogTaxonomyVersion === 1 && Boolean(api.browseCatalog);
   const hasMultiSelection = Boolean(categoryIds?.length || tagIds?.length);
   const attributesAvailable =
     api.catalogAttributeVersion === 1 && Boolean(api.readCatalogAttributes && api.browseCatalog);
-  const attributes = attributesAvailable ? ((await api.readCatalogAttributes?.()) ?? []) : [];
   const filtersAvailable =
     (api.catalogFilterVersion === 1 || api.catalogFilterVersion === 2) &&
     Boolean(api.browseCatalog);
@@ -206,6 +216,25 @@ export async function readCatalogView(
     ...(availability ? { availability } : null),
     ...(rating ? { minRating: Number(rating) } : null),
   };
+  const attributes: Array<{
+    id: string;
+    name: string;
+    terms: Array<{ id: string; name: string; count?: number }>;
+  }> = attributesAvailable
+    ? includeAttributeCounts &&
+      api.catalogAttributeCountVersion === 1 &&
+      api.readCatalogAttributeCounts
+      ? await api.readCatalogAttributeCounts({
+          search: q,
+          ...(category ? { categoryId: category } : null),
+          ...(tag ? { tagId: tag } : null),
+          ...(categoryIds?.length ? { categoryIds } : null),
+          ...(tagIds?.length ? { tagIds } : null),
+          ...(attributeTermIds?.length ? { attributeTermIds } : null),
+          ...(Object.keys(filters).length ? { filters } : null),
+        })
+      : ((await api.readCatalogAttributes?.()) ?? [])
+    : [];
   const hasFilters = Object.keys(filters).length > 0;
   const hasNewAvailability =
     Array.isArray(availability) ||

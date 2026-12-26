@@ -16,8 +16,8 @@ const load = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const api = await import("tancommerce/catalog");
     const [recent, all] = await Promise.all([
-      readCatalogView(api, { ...data.recent, order: "date-desc" }, 6),
-      readCatalogView(api, { ...data.all, order: "menu-order" }, 6),
+      readCatalogView(api, { ...data.recent, order: "date-desc" }, 6, true),
+      readCatalogView(api, { ...data.all, order: "menu-order" }, 6, true),
     ]);
     return { recent, all };
   });
@@ -121,7 +121,7 @@ function CollectionSection({
         {view.attributes.map((attribute) => (
           <fieldset key={attribute.id}>
             <legend>{attribute.name}</legend>
-            {attribute.terms.map(({ id, name }) => (
+            {attribute.terms.map(({ id, name, count }) => (
               <label key={id}>
                 <input
                   type="checkbox"
@@ -130,6 +130,7 @@ function CollectionSection({
                   defaultChecked={selected.has(id)}
                 />
                 {name}
+                {count !== undefined ? ` (${count})` : ""}
               </label>
             ))}
           </fieldset>
