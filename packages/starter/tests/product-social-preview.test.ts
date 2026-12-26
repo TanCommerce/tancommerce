@@ -231,3 +231,31 @@ it("emits external listed price only when the displayed price is available", () 
     ),
   ).not.toHaveProperty("product:price:amount");
 });
+
+it("emits external sale metadata only for an available displayed price", () => {
+  const external: CatalogProduct = {
+    ...product,
+    productType: "external",
+    variants: [],
+    external: {
+      url: "https://seller.example/item",
+      label: "Visit",
+      price: { currency: "USD", amount: 900 },
+      regularPrice: { currency: "USD", amount: 1200 },
+      onSale: true,
+      saleDates: { end: "2026-12-18T04:59:59+00:00", start: "invalid" },
+    },
+  };
+  const tags = properties(productSocialPreview(external, "https://shop.example", undefined, true));
+  expect(tags).toMatchObject({
+    "product:price:amount": "9.00",
+    "product:sale_price:amount": "9.00",
+    "og:price:amount": "12.00",
+    "og:price:standard_amount": "12.00",
+    "og:price:end_date": "2026-12-18T04:59:59+00:00",
+  });
+  expect(tags).not.toHaveProperty("og:price:start_date");
+  expect(
+    properties(productSocialPreview(external, "https://shop.example", undefined, false)),
+  ).not.toHaveProperty("product:sale_price:amount");
+});
