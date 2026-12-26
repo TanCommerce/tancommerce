@@ -75,7 +75,7 @@ function taxDestinationFromCart(
     .catch(() => shopTaxAddress);
 }
 
-function transformProduct(
+export function transformCatalogProductTaxDisplay(
   product: CatalogProduct,
   profiles: Awaited<ReturnType<typeof loadPublishedProductTaxProfiles>>,
   rates: Awaited<ReturnType<typeof loadPublishedTaxRateCandidates>>,
@@ -86,33 +86,37 @@ function transformProduct(
   priceBasis: "exclusive" | "inclusive",
   displayBasis: "exclusive" | "inclusive",
 ): CatalogProduct {
-  const displayVariant = (
-    productId: string,
-    variant: CatalogProduct["variants"][number],
-  ): CatalogProduct["variants"][number] => {
+  const convert = (productId: string, amount: number) => {
     const profile = profiles.get(productId);
     if (!profile) {
       throw new Error("A published catalog product tax profile is missing.");
     }
-    const convert = (amount: number) =>
-      displayCatalogTaxPrice({
-        amount,
-        taxStatus: profile.taxStatus,
-        taxClass: profile.taxClass,
-        priceBasis,
-        displayBasis,
-        destination,
-        baseDestination,
-        rates,
-        publishedTaxClasses,
-        removedTaxClasses,
-      });
+    return displayCatalogTaxPrice({
+      amount,
+      taxStatus: profile.taxStatus,
+      taxClass: profile.taxClass,
+      priceBasis,
+      displayBasis,
+      destination,
+      baseDestination,
+      rates,
+      publishedTaxClasses,
+      removedTaxClasses,
+    });
+  };
+  const displayVariant = (
+    productId: string,
+    variant: CatalogProduct["variants"][number],
+  ): CatalogProduct["variants"][number] => {
     return {
       ...variant,
-      price: { ...variant.price, amount: convert(variant.price.amount) },
+      price: { ...variant.price, amount: convert(productId, variant.price.amount) },
       ...(variant.regularPrice
         ? {
-            regularPrice: { ...variant.regularPrice, amount: convert(variant.regularPrice.amount) },
+            regularPrice: {
+              ...variant.regularPrice,
+              amount: convert(productId, variant.regularPrice.amount),
+            },
           }
         : null),
     };
@@ -121,6 +125,17 @@ function transformProduct(
   return {
     ...product,
     variants: product.variants.map((variant) => displayVariant(product.id, variant)),
+    ...(product.external?.price
+      ? {
+          external: {
+            ...product.external,
+            price: {
+              ...product.external.price,
+              amount: convert(product.id, product.external.price.amount),
+            },
+          },
+        }
+      : null),
     ...(product.groupedChildren
       ? {
           groupedChildren: product.groupedChildren.map((child) => ({
@@ -182,7 +197,7 @@ export async function loadCatalogTaxPricePresentation(
     return {
       ...unchanged,
       products: products.map((product) =>
-        transformProduct(
+        transformCatalogProductTaxDisplay(
           product,
           profiles,
           rates,
