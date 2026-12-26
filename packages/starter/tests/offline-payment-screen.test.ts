@@ -690,3 +690,72 @@ it.each([
     expect(providerInitialize).not.toHaveBeenCalled();
   },
 );
+
+it("requires explicit confirmation before cancelling an unpaid offline order", async () => {
+  const { Route } = await import("../src/routes/admin.offline-payments.tsx");
+  const session = normalizeSession({
+    id: "admin",
+    name: "Store Admin",
+    email: "admin@example.test",
+    role: "admin",
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  const order = {
+    orderId: "checkout-" + "a".repeat(64),
+    status: "on-hold",
+    paymentStatus: "unpaid",
+    amount: 2500,
+    currency: "USD",
+    receipt: null,
+    offlinePayment: {
+      method: "bank_transfer",
+      title: "Bank transfer",
+      description: "Transfer",
+      instructions: "Use the order number",
+      dueAmount: 2500,
+      currency: "USD",
+    },
+  };
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(
+      response({
+        method: "bank_transfer",
+        settings: {
+          enabled: true,
+          title: "Bank transfer",
+          description: "",
+          instructions: "",
+          allowedShippingMethodIds: [],
+          bankAccounts: [],
+          revision: 0,
+        },
+      }),
+    )
+    .mockResolvedValueOnce(response(order))
+    .mockResolvedValueOnce(response({ status: "cancelled" }))
+    .mockResolvedValueOnce(response({ ...order, status: "cancelled" }));
+  vi.stubGlobal("fetch", fetchMock);
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Offline payment administration route has no component");
+  }
+  await renderRouteComponent(Screen, session);
+  const id = await screen.findByLabelText("Known order ID");
+  fireEvent.change(id, { target: { value: order.orderId } });
+  fireEvent.click(screen.getByRole("button", { name: "Look up order" }));
+  const button = await screen.findByRole("button", { name: "Cancel unpaid order" });
+  expect(button).toHaveProperty("disabled", true);
+  fireEvent.click(
+    screen.getByLabelText(
+      "I verified that no funds were received and the order has not been fulfilled.",
+    ),
+  );
+  fireEvent.click(button);
+  await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Order cancelled"));
+  expect(JSON.parse(String(fetchMock.mock.calls[2]?.[1]?.body))).toEqual({
+    orderId: order.orderId,
+    confirmNoFundsReceived: true,
+  });
+  expect(screen.queryByRole("button", { name: "Cancel unpaid order" })).toBeNull();
+});
