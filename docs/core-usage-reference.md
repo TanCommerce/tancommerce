@@ -30,7 +30,7 @@ Follow the generated README and `.env.example`. Keep Stripe credentials and webh
 
 ## Add TanCommerce to an existing CMS app
 
-Use Node.js 22.18 or newer and a compatible TanStack CMS installation. TanCommerce declares `@tanstack/cms-core@0.1.0` as a peer dependency. That CMS package is not published to npm, so a registry-only install into an empty project cannot resolve the peer. The commands below prepare the matching CMS package from source for an existing host. Pack the stable 0.x package from npm:
+Use Node.js 22.18 or newer and a compatible TanStack CMS installation. TanCommerce declares `@tanstack/cms-core@0.1.0` as a peer dependency. That CMS package is not published to npm, so a registry-only install into an empty project cannot resolve the peer. The commands below pack the published TanCommerce 0.x package from npm, then use its preparation script to build the matching CMS peer from source for an existing host:
 
 ```bash
 build_dir=$(mktemp -d)
