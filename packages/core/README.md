@@ -57,4 +57,4 @@ For an owned subscription with an open failed invoice, the handler emails the St
 
 The generated checkout storefront wires the single-plan flow through the optional `stripeBilling` configuration on `createStorefrontCms`. The host supplies a recurring Price and resolves an existing Stripe Customer plus a verified billing email for each authenticated shopper. TanCommerce persists the signup binding, subscription state and invoices as private CMS documents. The account page starts hosted Checkout and reads back the verified subscription state after return.
 
-Portal, plan changes, trials, and entitlement fulfillment remain separate work.
+Set `portalConfigurationId` to enable Stripe-hosted payment method updates, invoice history, and cancellation for mapped customers. Plan changes, trials, and entitlement fulfillment remain separate work.

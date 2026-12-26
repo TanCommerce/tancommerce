@@ -48,11 +48,22 @@ export async function subscriptionPage(request: Request, signup?: string) {
   // remains readable if the host stops offering new Checkout sessions.
   const status = signup ? await config.billing.status(identity.owner, signup) : null;
   if (status) {
-    return { kind: "subscription" as const, status };
+    return {
+      kind: "subscription" as const,
+      status,
+      signup,
+      portalAvailable:
+        config.billing.portalEnabled && Boolean(await config.resolveCustomer(identity.owner)),
+    };
   }
   const customer = await config.resolveCustomer(identity.owner);
   return customer
-    ? { kind: "signup" as const, planLabel: config.planLabel, requestId: randomUUID() }
+    ? {
+        kind: "signup" as const,
+        planLabel: config.planLabel,
+        requestId: randomUUID(),
+        portalAvailable: config.billing.portalEnabled,
+      }
     : { kind: "unavailable" as const };
 }
 
@@ -68,15 +79,29 @@ export async function submitSubscription(request: Request) {
   }
   try {
     const body = new URLSearchParams(await request.text());
-    const id = z.uuid().safeParse(body.get("requestId"));
-    if (!id.success) {
-      return new Response(null, { status: 400 });
-    }
     const customer = await config.resolveCustomer(identity.owner);
     if (!customer) {
       return new Response(null, { status: 403 });
     }
     const url = new URL("/account/subscription", origin).href;
+    if (body.get("intent") === "portal") {
+      if (!config.billing.portalEnabled) {
+        return new Response(null, { status: 403 });
+      }
+      const signup = z.uuid().safeParse(body.get("signup"));
+      const ownsSignup =
+        signup.success && (await config.billing.status(identity.owner, signup.data));
+      const returnTo = signup.success && ownsSignup ? `${url}?signup=${signup.data}` : url;
+      const location = await config.billing.openPortal(customer.customerId, returnTo);
+      return new Response(null, {
+        status: 303,
+        headers: { location, "cache-control": "private, no-store" },
+      });
+    }
+    const id = z.uuid().safeParse(body.get("requestId"));
+    if (!id.success) {
+      return new Response(null, { status: 400 });
+    }
     const checkout = await config.billing.signup({
       ...customer,
       owner: identity.owner,
@@ -89,7 +114,7 @@ export async function submitSubscription(request: Request) {
       headers: { location: checkout.url, "cache-control": "private, no-store" },
     });
   } catch {
-    return new Response("Subscription checkout is temporarily unavailable.", { status: 503 });
+    return new Response("Subscription billing is temporarily unavailable.", { status: 503 });
   }
 }
 

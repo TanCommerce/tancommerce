@@ -67,6 +67,15 @@ function SubscriptionPage() {
           <button type="submit">Review subscription on Stripe</button>
         </form>
       )}
+      {(page.kind === "subscription" || page.kind === "signup") && page.portalAvailable && (
+        <form method="post" action="/account/subscription">
+          <input type="hidden" name="intent" value="portal" />
+          {page.kind === "subscription" && (
+            <input type="hidden" name="signup" value={page.signup} />
+          )}
+          <button type="submit">Manage billing on Stripe</button>
+        </form>
+      )}
       {page.kind === "unavailable" && <p>Subscription signup is unavailable for this account.</p>}
     </StoreShell>
   );
