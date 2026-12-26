@@ -58,6 +58,7 @@ export function CatalogSearch({
   orderingAvailable = false,
   dateOrderingAvailable = false,
   relevanceAvailable = false,
+  popularityOrderingAvailable = false,
   filters = {},
   filtersAvailable = false,
   stockMultiSelectAvailable = false,
@@ -74,6 +75,7 @@ export function CatalogSearch({
   orderingAvailable?: boolean;
   dateOrderingAvailable?: boolean;
   relevanceAvailable?: boolean;
+  popularityOrderingAvailable?: boolean;
   filters?: CatalogFilterSearch;
   filtersAvailable?: boolean;
   stockMultiSelectAvailable?: boolean;
@@ -249,6 +251,7 @@ export function CatalogSearch({
             <option value="price-desc">Price: high to low</option>
             <option value="rating">Average rating</option>
             {dateOrderingAvailable && <option value="date-desc">Newest first</option>}
+            {popularityOrderingAvailable && <option value="popularity">Popularity</option>}
           </select>{" "}
         </>
       )}

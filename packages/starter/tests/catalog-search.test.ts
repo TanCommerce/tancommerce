@@ -23,6 +23,23 @@ it("offers newest sorting only when the installed catalog supports it", () => {
   );
 });
 
+it("offers popularity sorting only when the installed catalog supports it", () => {
+  const { unmount } = render(createElement(CatalogSearch, { search: "", orderingAvailable: true }));
+  expect(screen.queryByRole("option", { name: "Popularity" })).toBeNull();
+  unmount();
+  render(
+    createElement(CatalogSearch, {
+      search: "",
+      orderingAvailable: true,
+      popularityOrderingAvailable: true,
+      order: "popularity",
+    }),
+  );
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Sort products" }).value).toBe(
+    "popularity",
+  );
+});
+
 it("lets a shopper submit a product search and clear an existing search", () => {
   render(createElement(CatalogSearch, { search: "mug" }));
   const input = screen.getByRole("searchbox", { name: "Search products" });
