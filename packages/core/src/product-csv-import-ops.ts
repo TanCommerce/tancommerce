@@ -277,6 +277,40 @@ async function checkImport(
     matches.set(row.sku, { product: existingProduct, variant: existingVariant });
   }
 
+  const incomingSkus = new Set(parsed.rows.map((row) => row.sku));
+  for (const row of parsed.rows) {
+    if (skipped.has(row.sku)) {
+      continue;
+    }
+    for (const [field, links] of [
+      ["Upsells", row.upsells],
+      ["Cross-sells", row.crossSells],
+    ] as const) {
+      for (const sku of links ?? []) {
+        const matches = skuIndex.get(sku) ?? [];
+        const productId = matches[0]?.doc.product;
+        const product = typeof productId === "string" ? products.get(productId) : undefined;
+        if (matches.length === 0 && incomingSkus.has(sku)) {
+          continue;
+        }
+        if (
+          matches.length !== 1 ||
+          !product ||
+          (product.doc.productType !== undefined && product.doc.productType !== "simple") ||
+          (variantsByProduct.get(product.id)?.length ?? 0) !== 1
+        ) {
+          errors.push(
+            issue(
+              row.row,
+              field,
+              `Linked SKU "${sku}" must identify one simple product in the store or import file.`,
+            ),
+          );
+        }
+      }
+    }
+  }
+
   for (const extension of extensions) {
     const extensionRows = parsed.rows.flatMap((row) => {
       const fields = extensionFieldsForRow(row, extension);
@@ -694,6 +728,7 @@ export function productCsvImportOps(extensions: ReadonlyArray<CommerceProductCsv
           const tagMap = new Map(tagRows.map((row) => [termName(row).toLocaleLowerCase(), row.id]));
           let imported = 0;
           let updated = 0;
+          const importedIds = new Map<string, string>();
           for (const row of checked.rows) {
             if (checked.skipped.has(row.sku)) {
               continue;
@@ -725,6 +760,7 @@ export function productCsvImportOps(extensions: ReadonlyArray<CommerceProductCsv
               ? shippingClassId(row.shippingClass, shippingRows)
               : undefined;
             if (existing) {
+              importedIds.set(row.sku, existing.product.id);
               const productDoc = mergeExistingProduct(
                 row,
                 existing.product,
@@ -764,6 +800,7 @@ export function productCsvImportOps(extensions: ReadonlyArray<CommerceProductCsv
             } else {
               const productId = `product-${crypto.randomUUID()}`;
               const variantId = `product-variant-${crypto.randomUUID()}`;
+              importedIds.set(row.sku, productId);
               const productDoc = newProduct(row, categories, tags, classId);
               const variantDoc = newVariant(row, productId);
               if (weightColumnPresent(row)) {
@@ -793,6 +830,55 @@ export function productCsvImportOps(extensions: ReadonlyArray<CommerceProductCsv
                 context,
               });
               imported += 1;
+            }
+          }
+          const linkedRows = checked.rows.filter(
+            (row) =>
+              !checked.skipped.has(row.sku) &&
+              (row.upsells !== undefined || row.crossSells !== undefined),
+          );
+          if (linkedRows.length) {
+            const [currentProducts, currentVariants] = await Promise.all([
+              readAll(transaction, productCollection.name),
+              readAll(transaction, productVariantCollection.name),
+            ]);
+            const currentById = new Map(currentProducts.map((product) => [product.id, product]));
+            const currentBySku = bySku(currentVariants);
+            function resolveLinks(skus: ReadonlyArray<string>) {
+              return skus.map((sku) => {
+                const candidates = currentBySku.get(sku) ?? [];
+                const id = candidates[0]?.doc.product;
+                if (candidates.length !== 1 || typeof id !== "string" || !currentById.has(id)) {
+                  throw new CmsError("A linked product changed during import.", "CONFLICT");
+                }
+                return id;
+              });
+            }
+            for (const row of linkedRows) {
+              const id = importedIds.get(row.sku);
+              const product = id ? currentById.get(id) : undefined;
+              if (!product) {
+                throw new CmsError("An imported product changed during import.", "CONFLICT");
+              }
+              await commitDocument(
+                productCollection.name,
+                product.id,
+                {
+                  ...product.doc,
+                  ...(row.upsells !== undefined ? { upsells: resolveLinks(row.upsells) } : null),
+                  ...(row.crossSells !== undefined
+                    ? { crossSells: resolveLinks(row.crossSells) }
+                    : null),
+                },
+                {
+                  actor: staff.actor,
+                  session: staff.session,
+                  ctx: context.access,
+                  expectedRevision: z.int().positive().parse(product.doc._revision),
+                  expectedPendingVersion: 0,
+                  summary: `Updated product links from CSV row ${row.row}.`,
+                },
+              );
             }
           }
           return {
