@@ -1,0 +1,25 @@
+path,candidate,disposition,rationale
+includes/abstracts/abstract-wc-data.php,ORD / CAT,map-candidate,Clones date objects independently while leaving metadata values shared. Review only where a host exposes mutable snapshots.
+includes/abstracts/abstract-wc-order.php,ORD / CPN,map-candidate,"Clones order items with cache identity and correct parent links, and adjusts coupon usage accounting around removal and status changes. Review concurrent deletion and usage counts."
+includes/abstracts/abstract-wc-product.php,CAT-029,map-candidate,Adds the MPN property and accessors and centralizes the global identifier character set. Verify product and variant public projections.
+includes/abstracts/abstract-wc-session.php,CAT-022,map-candidate,Tracks a loaded session snapshot and replacement intent for concurrent writes. Review with the session handler and cart revision behavior.
+src/Internal/DataStores/Orders/DataSynchronizer.php,ORD / INT-10,exclude-wp,"Changes HPOS synchronization scheduling, import conditions and error handling. CMS storage has no HPOS synchronization job."
+src/Internal/DataStores/Orders/OrdersTableDataStore.php,ORD / REF,map-candidate,Tracks order deletion during cleanup and changes metadata backfill ordering. Review refund deletion and extension metadata behavior. HPOS backfill itself is excluded.
+src/Internal/DataStores/Orders/OrdersTableQuery.php,ORD,map-candidate,"Normalizes status inputs, fails closed for unusable statuses and conditionally infers a complete first search page total. Verify status visibility and accurate pagination."
+src/Internal/DataStores/Orders/OrdersTableRefundDataStore.php,REF / ORD,map-candidate,Emits refund deletion only when a parent exists and is not being deleted. Review refund and order deletion effects.
+src/Internal/DataStores/Orders/OrdersTableStatusUnionQuery.php,ORD,map-candidate,Changes status-union ordering eligibility for date and ID ordering. Verify stable order pagination. The HPOS SQL plan is excluded.
+src/Internal/DataStores/PostDataSlashing.php,INT-07,exclude-wp,Adds escaping for WordPress post APIs that unslash input. CMS does not use those APIs.
+src/Internal/DataStores/StockNotifications/StockNotificationsDataStore.php,MAIL-04 / REP,map-candidate,Invalidates notification report caches on relevant mutations and adds customer ID or email filtering. Review report freshness and authorization.
+src/Internal/RestApi/Routes/V4/AbstractCollectionQuery.php,INT-07 / ORD,map-candidate,Converts offset-aware date bounds to UTC for GMT queries. Review date filters with explicit offsets and local dates.
+src/Internal/RestApi/Routes/V4/Fulfillments/Controller.php,INT-07 / ORD,exclude-wp,Changes translation wrappers in provider validation diagnostics. No fulfillment behavior changes in this diff.
+src/Internal/RestApi/Routes/V4/Orders/CollectionQuery.php,INT-07 / ORD,map-candidate,Uses UTC conversion for offset-aware GMT order date filters. Review before and after bounds with explicit offsets.
+src/Internal/RestApi/Routes/V4/Orders/Controller.php,INT-07 / ORD,map-candidate,Initializes the prices-including-tax flag for a newly created order. Review store tax settings and order snapshots.
+src/Internal/RestApi/Routes/V4/Orders/Schema/OrderSchema.php,INT-07 / REF,exclude-internal,Changes the refund helper import to its version-neutral namespace. Review the relocated implementation under its new path.
+src/Internal/RestApi/Routes/V4/Products/Controller.php,INT-07 / CAT-029,map-candidate,"Uses a shared image-upload cleanup trait, retains gallery order and sanitizes product text. Review failed upload cleanup and public gallery projection."
+src/Internal/RestApi/Routes/V4/Refunds/CollectionQuery.php,INT-07 / REF,map-candidate,Uses UTC conversion for offset-aware GMT refund date filters. Review date range boundaries.
+src/Internal/RestApi/Routes/V4/Refunds/Controller.php,INT-07 / REF,exclude-internal,Imports version-neutral refund helpers and preview schema. Review behavior at the destination paths.
+src/Internal/RestApi/Routes/V4/Refunds/DataUtils.php,INT-07 / REF,exclude-internal,Replaces the old class with a compatibility shim for the version-neutral implementation. Review the destination separately.
+src/Internal/RestApi/Routes/V4/Refunds/Schema/RefundPreviewSchema.php,INT-07 / REF,exclude-internal,Replaces the old schema with a compatibility shim. Review the version-neutral schema separately.
+includes/class-wc-session-handler.php,CAT-022,map-candidate,"Merges changes against the loaded session snapshot, explicitly replaces on identity changes and expires invalid cookies. Review cart concurrency and ownership."
+includes/class-wc-cart-session.php,CAT-022 / PAY,map-candidate,Clears payment recovery markers on cart reset and preserves literal percent escapes in custom variation values. Review recovery state and variation identity.
+includes/data-stores/class-wc-customer-data-store-session.php,CAT-022,exclude-internal,Changes translation handling for a missing session diagnostic. No session persistence behavior changes in this diff.
