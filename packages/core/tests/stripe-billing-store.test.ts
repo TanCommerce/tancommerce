@@ -13,7 +13,7 @@ import "./checkout-fixture.ts";
 
 afterEach(() => setMailAdapter(null));
 
-it("persists hosted signup, failed renewal and paid recovery in private CMS records", async () => {
+it("persists trial signup, failed renewal and paid recovery in private CMS records", async () => {
   const requestId = randomUUID();
   const scope = { account: "acct_fixture", livemode: false };
   const secret = "whsec_billing_store_fixture";
@@ -23,7 +23,7 @@ it("persists hosted signup, failed renewal and paid recovery in private CMS reco
     customer: "cus_fixture",
     metadata: { tancommerceSignup: requestId },
     items: { has_more: false, data: [{ price: { id: "price_fixture" } }] },
-    status: "active",
+    status: "trialing",
     cancel_at_period_end: false,
   };
   const invoice = {
@@ -72,17 +72,23 @@ it("persists hosted signup, failed renewal and paid recovery in private CMS reco
     owner: "shopper",
     customerId: subscription.customer,
     priceId: "price_fixture",
+    trialDays: 14,
     email: "billing@example.test",
     successUrl: "https://store.example.test/account/subscription",
     cancelUrl: "https://store.example.test/account/subscription",
   };
+  await expect(
+    startStorefrontStripeSubscription(stripe, scope, { ...signup, trialDays: 0 }),
+  ).rejects.toThrow();
   const checkout = await startStorefrontStripeSubscription(stripe, scope, signup);
   expect(checkout.id).toBe("cs_test_fixture");
-  expect(
-    new URLSearchParams(String(fetch.mock.calls[0]?.[1]?.body)).get(
-      "subscription_data[metadata][tancommerceSignup]",
-    ),
-  ).toBe(requestId);
+  const form = new URLSearchParams(String(fetch.mock.calls[0]?.[1]?.body));
+  expect(form.get("subscription_data[metadata][tancommerceSignup]")).toBe(requestId);
+  expect(form.get("subscription_data[trial_period_days]")).toBe("14");
+  expect(form.get("payment_method_collection")).toBe("always");
+  await expect(
+    startStorefrontStripeSubscription(stripe, scope, { ...signup, trialDays: 30 }),
+  ).rejects.toThrow("Subscription signup could not be reused");
   await expect(
     startStorefrontStripeSubscription(stripe, scope, { ...signup, owner: "other" }),
   ).rejects.toThrow();
@@ -113,7 +119,7 @@ it("persists hosted signup, failed renewal and paid recovery in private CMS reco
   ).toBe(204);
   expect(await record("subscription", subscription.id)).toMatchObject({
     published: false,
-    data: { owner: "shopper", status: "active" },
+    data: { owner: "shopper", status: "trialing" },
   });
 
   subscription.status = "past_due";

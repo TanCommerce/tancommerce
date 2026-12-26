@@ -7,6 +7,7 @@ import { stripeBillingRecordCollection } from "./collections/index.ts";
 import {
   handleStripeSubscriptionWebhook,
   startStripeSubscription,
+  stripeTrialDays,
 } from "./stripe-subscriptions.ts";
 
 const collection = stripeBillingRecordCollection.name;
@@ -15,6 +16,7 @@ const signupSchema = z.object({
   owner: z.string().min(1),
   customerId: z.string().regex(/^cus_[a-zA-Z0-9]+$/),
   priceId: z.string().regex(/^price_[a-zA-Z0-9]+$/),
+  trialDays: stripeTrialDays,
   email: z.email(),
   startedAt: z.number(),
   successUrl: z.url({ protocol: /^https$/ }),
@@ -85,6 +87,7 @@ export async function startStorefrontStripeSubscription(
     signup.owner !== proposed.owner ||
     signup.customerId !== proposed.customerId ||
     signup.priceId !== proposed.priceId ||
+    signup.trialDays !== proposed.trialDays ||
     signup.email !== proposed.email ||
     signup.successUrl !== proposed.successUrl ||
     signup.cancelUrl !== proposed.cancelUrl ||
@@ -192,12 +195,14 @@ export function createStorefrontStripeBilling(options: {
   webhookSecret: string;
   priceId: string;
   portalConfigurationId?: string;
+  trialDays?: number;
 }) {
   const apiKey = z
     .string()
     .regex(/^(?:sk|rk)_(?:test|live)_[A-Za-z0-9]+$/)
     .parse(options.secretKey);
   const priceId = signupSchema.shape.priceId.parse(options.priceId);
+  const trialDays = stripeTrialDays.parse(options.trialDays);
   const portalConfigurationId = z
     .string()
     .regex(/^bpc_[a-zA-Z0-9]+$/)
@@ -215,6 +220,7 @@ export function createStorefrontStripeBilling(options: {
   }
   return {
     portalEnabled: Boolean(portalConfigurationId),
+    trialDays,
     async openPortal(customerId: string, returnUrl: string) {
       if (!portalConfigurationId) {
         throw new Error("Stripe customer portal is not configured.");
@@ -239,9 +245,15 @@ export function createStorefrontStripeBilling(options: {
       return signupSchema.shape.successUrl.parse(session.url);
     },
     async signup(
-      input: Omit<Signup, "priceId" | "startedAt" | "subscriptionId"> & { requestId: string },
+      input: Omit<Signup, "priceId" | "trialDays" | "startedAt" | "subscriptionId"> & {
+        requestId: string;
+      },
     ) {
-      return startStorefrontStripeSubscription(stripe, await scope(), { ...input, priceId });
+      return startStorefrontStripeSubscription(stripe, await scope(), {
+        ...input,
+        priceId,
+        trialDays,
+      });
     },
     async status(owner: string, requestId: string) {
       const account = await scope();
