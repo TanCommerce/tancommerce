@@ -1,4 +1,5 @@
 import { CartReminderConsent } from "../cart-reminder-consent.tsx";
+import { checkoutPaymentSelection } from "../checkout-payment-selection.ts";
 import { StoreShell } from "../store-shell.tsx";
 import { Card, CardContent } from "../components/ui/card.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -421,8 +422,18 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       ),
     ),
   );
+  const selectionResponse = await cmsCheckoutRequest(
+    getRequest(),
+    "tancommerceGetCheckoutPaymentSelection",
+    {},
+  );
+  const selectionBody: unknown = selectionResponse.ok ? await selectionResponse.json() : null;
+  const requirePaymentSelection =
+    z.object({ result: z.object({ requireSelection: z.boolean() }) }).safeParse(selectionBody).data
+      ?.result.requireSelection ?? true;
   return {
     ...result,
+    requirePaymentSelection,
     crossSells: await checkoutCrossSells(api, [
       ...new Set(result.items.flatMap((item) => (item.productId ? [item.productId] : []))),
     ]),
@@ -851,26 +862,42 @@ function Checkout() {
   }
   const money = (amount: number, currency = review.currency) => formatMoney({ amount, currency });
   const selectedChoice = paymentChoices.find(({ id }) => id === selectedPaymentChoice);
-  async function startPayment(checkoutId: string, providerId?: string) {
+  async function startPayment(checkoutId: string, providerId?: string, explicitlySelected = false) {
     const payment = providerId
       ? await checkoutCommand(
           "tancommerceStartProviderCheckout",
-          { checkoutId, customerEmail: email.trim(), providerId },
+          {
+            checkoutId,
+            customerEmail: email.trim(),
+            ...(explicitlySelected ? { providerId } : null),
+          },
           z.object({ url: z.url() }),
         )
       : await checkoutCommand(
           "tancommerceStartCheckout",
-          { checkoutId, customerEmail: email.trim() },
+          {
+            checkoutId,
+            customerEmail: email.trim(),
+            ...(explicitlySelected ? { paymentMethodSelected: true as const } : null),
+          },
           z.object({ url: z.url() }),
         );
     window.location.assign(payment.url);
   }
-  async function continueWithPaymentChoice(checkoutId: string, choice: CheckoutPaymentChoice) {
+  async function continueWithPaymentChoice(
+    checkoutId: string,
+    choice: CheckoutPaymentChoice,
+    explicitlySelected = false,
+  ) {
     if (choice.kind === "offline") {
       await startOfflinePayment(checkoutId, choice.method);
       return;
     }
-    await startPayment(checkoutId, choice.kind === "provider" ? choice.providerId : undefined);
+    await startPayment(
+      checkoutId,
+      choice.kind === "provider" ? choice.providerId : undefined,
+      explicitlySelected,
+    );
   }
   async function updateCoupon(removeCode?: string | null) {
     const remove = removeCode !== undefined;
@@ -951,7 +978,7 @@ function Checkout() {
       if (existing?.version === review.version && existing.checkoutId && selectedPaymentChoice) {
         const choice = paymentChoices.find(({ id }) => id === selectedPaymentChoice);
         if (choice) {
-          await continueWithPaymentChoice(existing.checkoutId, choice);
+          await continueWithPaymentChoice(existing.checkoutId, choice, true);
           return;
         }
       }
@@ -1042,13 +1069,14 @@ function Checkout() {
       if (!choices.length) {
         throw new CheckoutRequestError("No payment method is available for this order.");
       }
-      if (offlineMethods.length === 0 && choices.length === 1) {
+      const selection = checkoutPaymentSelection(choices, review.requirePaymentSelection);
+      if (selection.autoStart) {
         await continueWithPaymentChoice(checkoutId, choices[0]);
         return;
       }
       setPaymentChoices(choices);
       setPaymentChoicesReady(true);
-      setSelectedPaymentChoice(choices[0].id);
+      setSelectedPaymentChoice(selection.selectedId);
       setNotice("Choose a payment method to continue.");
     } catch (error) {
       if (error instanceof CheckoutRequestError && error.reason === "RESERVATION_EXPIRED") {
@@ -1401,11 +1429,15 @@ function Checkout() {
                 <select
                   id="checkout-payment-choice"
                   name="paymentChoice"
+                  required
                   value={selectedPaymentChoice}
                   aria-describedby="checkout-payment-choice-description"
                   onChange={(event) => setSelectedPaymentChoice(event.currentTarget.value)}
                   className="min-h-10 rounded-md border border-input bg-background px-3"
                 >
+                  <option value="" disabled>
+                    Choose a payment method
+                  </option>
                   {paymentChoices.map((choice) => (
                     <option key={choice.id} value={choice.id}>
                       {choice.label}
