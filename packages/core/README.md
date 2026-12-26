@@ -44,3 +44,17 @@ The host app remains responsible for staff authentication, shopper identity, sto
 - [Min/Max Quantities guide](https://github.com/TanCommerce/tancommerce/blob/main/packages/min-max-quantity/README.md)
 
 TanCommerce is a pre-1.0 package. Use compatible stable 0.x releases and check each guide for its supported behavior and verification limits.
+
+## Stripe subscription integration
+
+Use `startStripeSubscription` from a server route after authorizing the shopper and looking up the Stripe customer and recurring Price in trusted store data. Pass the same request UUID when retrying the same checkout intent. Keep recurring purchases separate from one-time cart checkout.
+
+Mount `handleStripeSubscriptionWebhook` on a dedicated Stripe Billing event destination for the same Stripe account and mode. Subscribe to subscription created, updated, deleted, paused and resumed events, plus `invoice.paid` and `invoice.payment_failed`. Use a current Stripe event destination and API version with subscription invoices exposed through `invoice.parent.subscription_details`.
+
+The handler verifies the signed request and retrieves current Stripe records. Its required `reconcile` callback binds the subscription and recurring price to an authorized customer and persists the current snapshot idempotently. It receives the invoice when one triggered reconciliation. Return the billing email for a subscription the store owns, return null for an unrelated subscription, and throw for transient storage failures. Serialize updates or apply conditional writes in the host so overlapping deliveries cannot overwrite newer billing state.
+
+For an owned subscription with an open failed invoice, the handler emails the Stripe-hosted invoice through the configured mail adapter. Use an adapter that honors the per-invoice idempotency key. Stripe controls automatic charge retries. A paid invoice suppresses a delayed failure notice when the handler reads back the current status.
+
+The generated checkout storefront wires the single-plan flow through the optional `stripeBilling` configuration on `createStorefrontCms`. The host supplies a recurring Price and resolves an existing Stripe Customer plus a verified billing email for each authenticated shopper. TanCommerce persists the signup binding, subscription state and invoices as private CMS documents. The account page starts hosted Checkout and reads back the verified subscription state after return.
+
+Portal, plan changes, trials, and entitlement fulfillment remain separate work.

@@ -1,0 +1,131 @@
+import { createHash, randomUUID } from "node:crypto";
+import { getStorage } from "@tanstack/cms-core/server";
+import Stripe from "stripe";
+import { afterEach, expect, it, vi } from "vite-plus/test";
+import { setMailAdapter } from "../src/mail.ts";
+import { stripeBillingRecordCollection } from "../src/collections/index.ts";
+import {
+  createStripeBillingReconciler,
+  startStorefrontStripeSubscription,
+} from "../src/stripe-billing-store.ts";
+import { handleStripeSubscriptionWebhook } from "../src/stripe-subscriptions.ts";
+import "./checkout-fixture.ts";
+
+afterEach(() => setMailAdapter(null));
+
+it("persists hosted signup, failed renewal and paid recovery in private CMS records", async () => {
+  const requestId = randomUUID();
+  const scope = { account: "acct_fixture", livemode: false };
+  const secret = "whsec_billing_store_fixture";
+  const subscription = {
+    id: "sub_fixture",
+    livemode: false,
+    customer: "cus_fixture",
+    metadata: { tancommerceSignup: requestId },
+    items: { has_more: false, data: [{ price: { id: "price_fixture" } }] },
+    status: "active",
+    cancel_at_period_end: false,
+  };
+  const invoice = {
+    id: "in_fixture",
+    livemode: false,
+    customer: "cus_fixture",
+    parent: { subscription_details: { subscription: subscription.id } },
+    status: "open",
+    currency: "usd",
+    amount_due: 1100,
+    amount_paid: 0,
+    hosted_invoice_url: "https://invoice.stripe.com/i/fixture",
+  };
+  const fetch = vi.fn<typeof globalThis.fetch>(async (request) => {
+    const path = new URL(String(request)).pathname;
+    if (path.startsWith("/v1/subscriptions/")) {
+      return Response.json(subscription);
+    }
+    if (path.startsWith("/v1/invoices/")) {
+      return Response.json(invoice);
+    }
+    if (path === "/v1/checkout/sessions") {
+      return Response.json({
+        id: "cs_test_fixture",
+        url: "https://checkout.stripe.com/c/pay/fixture",
+      });
+    }
+    return Response.json({}, { status: 404 });
+  });
+  const stripe = new Stripe("sk_test_fixture", { httpClient: Stripe.createFetchHttpClient(fetch) });
+  const send = vi.fn(async () => ({}));
+  setMailAdapter({ send });
+  const options = {
+    stripe,
+    webhookSecret: secret,
+    livemode: false,
+    reconcile: createStripeBillingReconciler(stripe, scope),
+  };
+  const signup = {
+    requestId,
+    owner: "shopper",
+    customerId: subscription.customer,
+    priceId: "price_fixture",
+    email: "billing@example.test",
+    successUrl: "https://store.example.test/account/subscription",
+    cancelUrl: "https://store.example.test/account/subscription",
+  };
+  const checkout = await startStorefrontStripeSubscription(stripe, scope, signup);
+  expect(checkout.id).toBe("cs_test_fixture");
+  expect(
+    new URLSearchParams(String(fetch.mock.calls[0]?.[1]?.body)).get(
+      "subscription_data[metadata][tancommerceSignup]",
+    ),
+  ).toBe(requestId);
+  await expect(
+    startStorefrontStripeSubscription(stripe, scope, { ...signup, owner: "other" }),
+  ).rejects.toThrow();
+  expect(fetch).toHaveBeenCalledTimes(1);
+
+  const deliver = (type: string, object: string, id: string) => {
+    const payload = JSON.stringify({ type, livemode: false, data: { object: { object, id } } });
+    const signature = Stripe.webhooks.generateTestHeaderString({ payload, secret });
+    return handleStripeSubscriptionWebhook(
+      new Request("https://store.example.test/api/stripe/billing", {
+        method: "POST",
+        headers: { "stripe-signature": signature },
+        body: payload,
+      }),
+      options,
+    );
+  };
+  const storage = await getStorage();
+  const record = async (kind: string, id: string) => {
+    const digest = createHash("sha256")
+      .update(JSON.stringify([scope.account, scope.livemode, kind, id]))
+      .digest("hex");
+    return (await storage.getDocument(stripeBillingRecordCollection.name, digest))?.doc;
+  };
+
+  expect(
+    (await deliver("customer.subscription.created", "subscription", subscription.id)).status,
+  ).toBe(204);
+  expect(await record("subscription", subscription.id)).toMatchObject({
+    published: false,
+    data: { owner: "shopper", status: "active" },
+  });
+
+  subscription.status = "past_due";
+  expect((await deliver("invoice.payment_failed", "invoice", invoice.id)).status).toBe(204);
+  expect(await record("invoice", invoice.id)).toMatchObject({ data: { status: "open" } });
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({ to: "billing@example.test" }));
+
+  subscription.status = "active";
+  invoice.status = "paid";
+  invoice.amount_paid = 1100;
+  expect((await deliver("invoice.paid", "invoice", invoice.id)).status).toBe(204);
+  expect((await deliver("invoice.payment_failed", "invoice", invoice.id)).status).toBe(204);
+  expect(await record("invoice", invoice.id)).toMatchObject({
+    data: { status: "paid", amountPaid: 1100 },
+  });
+  expect(await record("subscription", subscription.id)).toMatchObject({
+    data: { status: "active" },
+  });
+  expect(send).toHaveBeenCalledTimes(1);
+});

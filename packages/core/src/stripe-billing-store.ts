@@ -1,0 +1,245 @@
+import { createHash } from "node:crypto";
+import { commitDocument, systemContext } from "@tanstack/cms-core/server";
+import Stripe from "stripe";
+import { z } from "zod";
+import { getCheckoutStorage } from "./checkout-store.ts";
+import { stripeBillingRecordCollection } from "./collections/index.ts";
+import {
+  handleStripeSubscriptionWebhook,
+  startStripeSubscription,
+} from "./stripe-subscriptions.ts";
+
+const collection = stripeBillingRecordCollection.name;
+const context = systemContext("persist Stripe storefront billing");
+const signupSchema = z.object({
+  owner: z.string().min(1),
+  customerId: z.string().regex(/^cus_[a-zA-Z0-9]+$/),
+  priceId: z.string().regex(/^price_[a-zA-Z0-9]+$/),
+  email: z.email(),
+  startedAt: z.number(),
+  successUrl: z.url({ protocol: /^https$/ }),
+  cancelUrl: z.url({ protocol: /^https$/ }),
+  subscriptionId: z
+    .string()
+    .regex(/^sub_[a-zA-Z0-9]+$/)
+    .optional(),
+});
+type Signup = z.infer<typeof signupSchema>;
+type Scope = { account: string; livemode: boolean };
+
+function key(scope: Scope, kind: string, id: string) {
+  return createHash("sha256")
+    .update(JSON.stringify([scope.account, scope.livemode, kind, id]))
+    .digest("hex");
+}
+
+async function getRow(id: string) {
+  const storage = await getCheckoutStorage();
+  return storage.getDocument(collection, id);
+}
+
+type BillingState =
+  | Signup
+  | {
+      owner: string;
+      stripeSubscriptionId: string;
+      stripeCustomerId: string;
+      stripePriceId: string;
+      status: Stripe.Subscription.Status;
+      cancelAtPeriodEnd: boolean;
+    }
+  | {
+      stripeSubscriptionId: string;
+      stripeInvoiceId: string;
+      status: Stripe.Invoice.Status | null;
+      currency: string;
+      amountDue: number;
+      amountPaid: number;
+    };
+
+async function save(id: string, data: BillingState, revision: number) {
+  await commitDocument(
+    collection,
+    id,
+    { published: false, recordKey: id, data },
+    {
+      ctx: context,
+      expectedRevision: revision,
+      expectedPendingVersion: 0,
+    },
+  );
+}
+
+export async function startStorefrontStripeSubscription(
+  stripe: Pick<Stripe, "checkout">,
+  scope: Scope,
+  input: Omit<Signup, "startedAt" | "subscriptionId"> & { requestId: string },
+) {
+  const requestId = z.uuid().parse(input.requestId);
+  const id = key(scope, "signup", requestId);
+  const saved = await getRow(id);
+  const proposed = signupSchema.parse({ ...input, startedAt: Date.now() });
+  const signup = saved ? signupSchema.parse(saved.doc.data) : proposed;
+  if (
+    signup.subscriptionId ||
+    signup.owner !== proposed.owner ||
+    signup.customerId !== proposed.customerId ||
+    signup.priceId !== proposed.priceId ||
+    signup.email !== proposed.email ||
+    signup.successUrl !== proposed.successUrl ||
+    signup.cancelUrl !== proposed.cancelUrl ||
+    Date.now() - signup.startedAt >= 23 * 60 * 60 * 1000
+  ) {
+    throw new Error("Subscription signup could not be reused.");
+  }
+  if (!saved) {
+    await save(id, signup, 0);
+  }
+  return startStripeSubscription(stripe, { ...signup, requestId });
+}
+
+function customerId(customer: Stripe.Subscription["customer"]) {
+  return typeof customer === "string" ? customer : customer.id;
+}
+
+/** Read Stripe again after taking the CMS revision used for the conditional write. */
+export function createStripeBillingReconciler(
+  stripe: Pick<Stripe, "subscriptions" | "invoices">,
+  scope: Scope,
+) {
+  return async (notice: Stripe.Subscription, invoice?: Stripe.Invoice) => {
+    const requestId = z.uuid().safeParse(notice.metadata.tancommerceSignup);
+    if (!requestId.success) {
+      return null;
+    }
+    const bindingId = key(scope, "signup", requestId.data);
+    const binding = await getRow(bindingId);
+    const signup = signupSchema.safeParse(binding?.doc.data);
+    if (!binding || binding.deletedAt || !signup.success) {
+      return null;
+    }
+
+    if (signup.data.subscriptionId && signup.data.subscriptionId !== notice.id) {
+      return null;
+    }
+    const id = key(scope, "subscription", notice.id);
+    const saved = await getRow(id);
+    const invoiceId = invoice ? key(scope, "invoice", invoice.id) : undefined;
+    const savedInvoice = invoiceId ? await getRow(invoiceId) : null;
+    const current = await stripe.subscriptions.retrieve(notice.id);
+    if (
+      current.id !== notice.id ||
+      current.livemode !== scope.livemode ||
+      current.metadata.tancommerceSignup !== requestId.data ||
+      customerId(current.customer) !== signup.data.customerId ||
+      current.items.has_more ||
+      current.items.data.length !== 1 ||
+      current.items.data[0]?.price.id !== signup.data.priceId
+    ) {
+      return null;
+    }
+    const state = {
+      owner: signup.data.owner,
+      stripeSubscriptionId: current.id,
+      stripeCustomerId: signup.data.customerId,
+      stripePriceId: signup.data.priceId,
+      status: current.status,
+      cancelAtPeriodEnd: current.cancel_at_period_end,
+    };
+    if (!signup.data.subscriptionId) {
+      await save(
+        bindingId,
+        { ...signup.data, subscriptionId: current.id },
+        z.int().positive().parse(binding.doc._revision),
+      );
+    }
+    await save(id, state, saved ? z.int().positive().parse(saved.doc._revision) : 0);
+    if (invoice && invoiceId) {
+      const latest = await stripe.invoices.retrieve(invoice.id);
+      const linked = latest.parent?.subscription_details?.subscription;
+      if (
+        latest.id === invoice.id &&
+        latest.livemode === scope.livemode &&
+        (typeof linked === "string" ? linked : linked?.id) === current.id &&
+        (typeof latest.customer === "string" ? latest.customer : latest.customer?.id) ===
+          signup.data.customerId
+      ) {
+        await save(
+          invoiceId,
+          {
+            stripeSubscriptionId: current.id,
+            stripeInvoiceId: latest.id,
+            status: latest.status,
+            currency: latest.currency,
+            amountDue: latest.amount_due,
+            amountPaid: latest.amount_paid,
+          },
+          savedInvoice ? z.int().positive().parse(savedInvoice.doc._revision) : 0,
+        );
+        // The webhook's earlier read may be stale after a successful retry.
+        if (latest.status === "open" && latest.hosted_invoice_url === invoice.hosted_invoice_url) {
+          return { email: signup.data.email };
+        }
+      }
+    }
+    return null;
+  };
+}
+
+/** Configure a single Stripe account and a server-owned recurring Price. */
+export function createStorefrontStripeBilling(options: {
+  secretKey: string;
+  webhookSecret: string;
+  priceId: string;
+}) {
+  const apiKey = z
+    .string()
+    .regex(/^(?:sk|rk)_(?:test|live)_[A-Za-z0-9]+$/)
+    .parse(options.secretKey);
+  const priceId = signupSchema.shape.priceId.parse(options.priceId);
+  const webhookSecret = z.string().min(1).parse(options.webhookSecret.trim());
+  const livemode = /^(?:sk|rk)_live_/.test(apiKey);
+  const stripe = new Stripe(apiKey, {
+    httpClient: Stripe.createFetchHttpClient(),
+    timeout: 10_000,
+  });
+  async function scope() {
+    const account = await stripe.accounts.retrieveCurrent();
+    return { account: account.id, livemode };
+  }
+  return {
+    async signup(
+      input: Omit<Signup, "priceId" | "startedAt" | "subscriptionId"> & { requestId: string },
+    ) {
+      return startStorefrontStripeSubscription(stripe, await scope(), { ...input, priceId });
+    },
+    async status(owner: string, requestId: string) {
+      const account = await scope();
+      const row = await getRow(key(account, "signup", z.uuid().parse(requestId)));
+      const signup = signupSchema.safeParse(row?.doc.data);
+      if (!row || row.deletedAt || !signup.success || signup.data.owner !== owner) {
+        return null;
+      }
+      if (!signup.data.subscriptionId) {
+        return "pending";
+      }
+      const subscription = await getRow(key(account, "subscription", signup.data.subscriptionId));
+      const state = z
+        .object({ owner: z.string(), status: z.string() })
+        .safeParse(subscription?.doc.data);
+      return subscription && !subscription.deletedAt && state.success && state.data.owner === owner
+        ? state.data.status
+        : "pending";
+    },
+    webhook(request: Request) {
+      return handleStripeSubscriptionWebhook(request, {
+        stripe,
+        webhookSecret,
+        livemode,
+        async reconcile(subscription, invoice) {
+          return createStripeBillingReconciler(stripe, await scope())(subscription, invoice);
+        },
+      });
+    },
+  };
+}

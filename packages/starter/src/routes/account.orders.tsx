@@ -281,6 +281,7 @@ function ShopperOrders() {
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 py-10 sm:py-16">
         <a href="/">Back to catalog</a>
         <h1 className="m-0 text-3xl font-semibold tracking-tight sm:text-4xl">Your orders</h1>
+        {result.identityAvailable && <a href="/account/subscription">Subscription</a>}
         {!result.identityAvailable ? (
           <Card>
             <CardContent className="flex flex-col gap-3">

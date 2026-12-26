@@ -3413,6 +3413,17 @@ export const customerAddressCollection = defineCollection({
   ],
 });
 
+export const stripeBillingRecordCollection = defineCollection({
+  name: "stripe_billing_record",
+  label: "Stripe Billing Records",
+  titleField: "recordKey",
+  access: { ...privateCommerceAccess },
+  fields: [
+    { name: "recordKey", label: "Record key", type: "text", required: true },
+    { name: "data", label: "Billing data", type: "json", required: true },
+  ],
+});
+
 export const subscriptionCollection = defineCollection({
   name: "subscription",
   label: "Subscriptions",
