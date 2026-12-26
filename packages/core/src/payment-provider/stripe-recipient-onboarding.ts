@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import Stripe from "stripe";
+import { z } from "zod";
 import { validatePaymentProviderScope } from "./registry.ts";
 import type { PaymentProviderScope } from "./types.ts";
 
@@ -11,6 +12,8 @@ export type StripeRecipientOnboardingInput = {
   secretKey: string;
   /** Opaque, host-verified seller identity; only its digest is sent to Stripe. */
   sellerSubject: string;
+  /** Host-verified contact address required by Stripe for recipient configuration. */
+  contactEmail: string;
   /** Single-use token returned by beginSellerOnboarding; only its digest is sent to Stripe. */
   challengeToken: string;
   /** Persisted UUID for this account-creation intent. Reuse only to reconcile that intent. */
@@ -26,14 +29,14 @@ export type StripeRecipientOnboardingInput = {
 
 export type StripeRecipientOnboardingEvidenceInput = Omit<
   StripeRecipientOnboardingInput,
-  "requestExpiresAt" | "dashboard" | "feesCollector" | "lossesCollector"
+  "requestExpiresAt" | "dashboard" | "feesCollector" | "lossesCollector" | "contactEmail"
 > & { recipientId: string };
 
 function digest(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
-function validInput(input: StripeRecipientOnboardingInput) {
+function validInput(input: Omit<StripeRecipientOnboardingInput, "contactEmail">) {
   let scope: PaymentProviderScope;
   try {
     scope = validatePaymentProviderScope(input.scope);
@@ -80,7 +83,10 @@ function stripeClient(secretKey: string) {
   });
 }
 
-function binding(input: StripeRecipientOnboardingInput, scope: PaymentProviderScope) {
+function binding(
+  input: Omit<StripeRecipientOnboardingInput, "contactEmail">,
+  scope: PaymentProviderScope,
+) {
   return digest([
     "tancommerce-stripe-recipient-onboarding-v1",
     scope.marketplace,
@@ -96,7 +102,7 @@ function binding(input: StripeRecipientOnboardingInput, scope: PaymentProviderSc
 
 function matchesRecipient(
   account: Stripe.V2.Core.Account,
-  input: StripeRecipientOnboardingInput,
+  input: Omit<StripeRecipientOnboardingInput, "contactEmail">,
   scope: PaymentProviderScope,
 ) {
   return (
@@ -132,7 +138,7 @@ export async function createStripeRecipientForOnboardingOnce(
 > {
   const input = { ...value, scope: { ...value.scope } };
   const scope = validInput(input);
-  if (!scope) {
+  if (!scope || !z.email().max(254).safeParse(input.contactEmail).success) {
     return { status: "not_started" };
   }
   const stripe = stripeClient(input.secretKey);
@@ -159,6 +165,7 @@ export async function createStripeRecipientForOnboardingOnce(
           },
         },
         dashboard: input.dashboard,
+        contact_email: input.contactEmail,
         defaults: {
           currency: input.currency.toLowerCase(),
           responsibilities: {

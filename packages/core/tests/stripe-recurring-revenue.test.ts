@@ -59,3 +59,31 @@ it("normalizes fixed prices by currency across pages and excludes unrelated and 
     other.id,
   );
 });
+
+it("rounds once per currency after summing fractional monthly amounts", async () => {
+  const data = Array.from({ length: 6 }, (_, index) =>
+    subscription(`sub_year${index}`, "usd", "year", 1),
+  );
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValue(Response.json({ data, has_more: false }));
+  const stripe = new Stripe("sk_test_fixture", { httpClient: Stripe.createFetchHttpClient(fetch) });
+  await expect(readStripeRecurringRevenue(stripe, async () => true)).resolves.toEqual({
+    unsupported: 0,
+    byCurrency: [{ currency: "USD", amount: 1, subscriptions: 6 }],
+  });
+});
+
+it("rejects a total outside the safe minor-unit range", async () => {
+  const data = [
+    subscription("sub_large", "usd", "month", Number.MAX_SAFE_INTEGER),
+    subscription("sub_extra", "usd", "month", 1),
+  ];
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValue(Response.json({ data, has_more: false }));
+  const stripe = new Stripe("sk_test_fixture", { httpClient: Stripe.createFetchHttpClient(fetch) });
+  await expect(readStripeRecurringRevenue(stripe, async () => true)).rejects.toThrow(
+    "Stripe recurring revenue exceeds the supported range.",
+  );
+});

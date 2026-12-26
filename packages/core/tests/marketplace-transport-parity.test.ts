@@ -45,6 +45,10 @@ const deny = vi.fn(async () => false);
 const inputByName = {
   tancommerceGetCart: {},
   tancommerceSetCartItem: { variantId: "sku-a", quantity: 1 },
+  tancommerceAddGroupedCartItems: {
+    groupId: "group-missing",
+    selections: [{ variantId: "sku-a", quantity: 1 }],
+  },
   tancommerceSetCheckoutDestination: { destination: { country: "US", region: "CA" } },
   tancommerceSetCheckoutBillingDestination: { destination: { country: "CA", region: "ON" } },
   tancommerceSetCheckoutShippingMethod: { shippingMethodId: "standard" },
@@ -136,6 +140,8 @@ const inputByName = {
   tancommerceGetStockHoldSettings: {},
   tancommerceGetStockReport: { filter: "all" },
   tancommerceGetStoreCalendarSettings: {},
+  tancommerceGetStoreProfile: {},
+  tancommerceGetStoreProfileSettings: {},
   tancommerceGetStoreCatalogSettings: {},
   tancommerceSaveStockAlertSettings: {
     enabled: false,
@@ -145,6 +151,7 @@ const inputByName = {
   },
   tancommerceSaveStockHoldSettings: { holdStockMinutes: 60, expectedRevision: 0 },
   tancommerceSaveStoreCalendarSettings: { weekStartsOn: 1, expectedVersion: "0" },
+  tancommerceSaveStoreProfileSettings: { name: "Test store", expectedVersion: "0" },
   tancommerceSaveStoreCatalogSettings: { pageSize: 12, expectedVersion: "0" },
   tancommerceRestockMarketplaceRefund: { orderId: "order-missing", requestId },
   tancommerceRequestMarketplaceRefundNotice: { orderId: "order-missing", requestId },
@@ -493,7 +500,11 @@ it("derives every configured operation and matches HTTP and typed-client validat
       expect(httpInvalid.body.error, operation.name).toBeDefined();
       expect(await typedResult(operation.name, invalid), operation.name).toEqual(httpInvalid.body);
 
-      if (operation.name === "tancommerceGetCheckoutPaymentSelection") {
+      if (
+        ["tancommerceGetCheckoutPaymentSelection", "tancommerceGetStoreProfile"].includes(
+          operation.name,
+        )
+      ) {
         continue;
       }
       const httpDenied = await directResult(operation.name, method, baseInput);

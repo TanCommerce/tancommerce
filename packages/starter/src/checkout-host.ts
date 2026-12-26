@@ -170,8 +170,39 @@ export async function addToCart(request: Request) {
     return new Response(null, { status: 403 });
   }
   const form = await request.formData();
+  const groupId = form.get("groupId");
+  let groupedInput:
+    | { groupId: string; selections: Array<{ variantId: string; quantity: number }> }
+    | undefined;
+  if (groupId !== null) {
+    const entries = [...form.entries()].filter(([key]) => key.startsWith("groupQuantity:"));
+    if (typeof groupId !== "string" || !groupId || groupId.length > 200 || entries.length > 100) {
+      return new Response("Invalid grouped selection.", { status: 400 });
+    }
+    const selections: Array<{ variantId: string; quantity: number }> = [];
+    for (const [key, value] of entries) {
+      const variantId = key.slice("groupQuantity:".length);
+      if (
+        !variantId ||
+        variantId.length > 200 ||
+        typeof value !== "string" ||
+        !/^\d+$/.test(value) ||
+        !Number.isSafeInteger(Number(value))
+      ) {
+        return new Response("Invalid grouped selection.", { status: 400 });
+      }
+      if (Number(value) > 0) {
+        selections.push({ variantId, quantity: Number(value) });
+      }
+    }
+    if (!selections.length || new Set(entries.map(([key]) => key)).size !== entries.length) {
+      return new Response("Choose at least one product.", { status: 400 });
+    }
+    groupedInput = { groupId, selections };
+  }
   let variantId = form.get("variantId");
-  if (variantId === null) {
+  let attributeTermIds: Array<string> | undefined;
+  if (!groupedInput && variantId === null) {
     const productId = form.get("productId");
     const terms = form.getAll("attributeTermId");
     if (
@@ -191,11 +222,14 @@ export async function addToCart(request: Request) {
     if (!selection) {
       return new Response("This variation is unavailable. Please choose again.", { status: 409 });
     }
+    if (selection.requiresSelection) {
+      attributeTermIds = terms;
+    }
     variantId = selection.id;
   }
   const rawQuantity = form.get("quantity");
   if (
-    typeof variantId !== "string" ||
+    (!groupedInput && typeof variantId !== "string") ||
     (rawQuantity !== null && (typeof rawQuantity !== "string" || !/^\d+$/.test(rawQuantity)))
   ) {
     return new Response(null, { status: 400 });
@@ -216,8 +250,12 @@ export async function addToCart(request: Request) {
   }
   const response = await cmsCheckoutRequest(
     request,
-    "tancommerceSetCartItem",
-    { variantId, quantity },
+    groupedInput ? "tancommerceAddGroupedCartItems" : "tancommerceSetCartItem",
+    groupedInput ?? {
+      variantId: typeof variantId === "string" ? variantId : "",
+      quantity,
+      ...(attributeTermIds ? { attributeTermIds } : null),
+    },
     "POST",
     cookie?.token,
   );

@@ -445,10 +445,11 @@ export async function priceCheckoutCart(
 }> {
   const stockSettings = await loadStoreStockAlertSettings(transaction);
   const selections = await Promise.all(
-    cart.items.map(({ variantId, quantity }) =>
+    cart.items.map(({ variantId, quantity, attributeTermIds }) =>
       loadCatalogSelection(variantId, quantity, {
         outOfStockThreshold: stockSettings.outOfStockThreshold,
         transaction,
+        attributeTermIds,
       }),
     ),
   );

@@ -19,6 +19,9 @@ import {
 import { loadStoreStockAlertSettings } from "./stock-alert-settings.ts";
 import type { Cart, CartItem, CheckoutDestination, ProductTaxStatus } from "./types.ts";
 import { parseDigitalDownloadSettings } from "./download-settings.ts";
+import { validCartVariationSelection } from "./variation-cart-selection.ts";
+import { variationTermIdsSchema } from "./variation-selection-schema.ts";
+import { resolveCatalogVariation } from "./catalog.ts";
 
 const context = systemContext("access the cart of a verified TanCommerce shopper");
 const cartItemsSchema = z.array(
@@ -28,6 +31,7 @@ const cartItemsSchema = z.array(
     quantity: z.int().positive(),
     unitAmount: z.int().nonnegative(),
     currency: z.enum(catalogCurrencies),
+    attributeTermIds: variationTermIdsSchema.optional(),
   }),
 );
 const productTaxProfileSchema = z.object({
@@ -218,7 +222,11 @@ async function cartView(
 export async function loadCatalogSelection(
   variantId: string,
   quantity: number,
-  options: { outOfStockThreshold?: number; transaction?: StorageOps } = {},
+  options: {
+    outOfStockThreshold?: number;
+    transaction?: StorageOps;
+    attributeTermIds?: Array<string>;
+  } = {},
 ): Promise<{
   item: CartItem;
   /** Server-derived sale eligibility, kept out of persisted and public cart shapes. */
@@ -298,6 +306,25 @@ export async function loadCatalogSelection(
   ) {
     throw new CmsError("Product variant not found.", "NOT_FOUND");
   }
+  const anyAttributes = record?.doc.variationAnyAttributes;
+  const needsSelection =
+    anyAttributes !== undefined &&
+    anyAttributes !== null &&
+    (!Array.isArray(anyAttributes) || anyAttributes.length > 0);
+  const attributeTermIds =
+    needsSelection && record && product
+      ? await validCartVariationSelection(
+          product,
+          record,
+          options.attributeTermIds,
+          options.transaction,
+        )
+      : null;
+  if (needsSelection && !attributeTermIds) {
+    throw new CmsError("This variation requires valid saved attribute selections.", "CONFLICT", {
+      reason: "VARIATION_SELECTION_REQUIRED",
+    });
+  }
   if (
     !resolvedVariant.inStock ||
     (resolvedVariant.trackInventory &&
@@ -343,6 +370,7 @@ export async function loadCatalogSelection(
       quantity,
       unitAmount: resolvedVariant.amount,
       currency: resolvedVariant.currency,
+      ...(attributeTermIds ? { attributeTermIds } : null),
     },
     onSale: resolvedVariant.onSale,
     taxProfile: taxProfile.data,
@@ -443,6 +471,132 @@ export async function updateCartCoupons(
   throw new CmsError("The cart changed. Retry the operation.", "CONFLICT");
 }
 
+/** Add selected simple children of a published group in one revision-checked cart write. */
+export async function addGroupedCartItems(
+  name: string,
+  owner: string,
+  groupId: string,
+  selections: ReadonlyArray<{ variantId: string; quantity: number }>,
+  request: Request,
+  extensions?: Array<CommerceValidationExtension>,
+) {
+  if (
+    !selections.length ||
+    selections.length > 100 ||
+    new Set(selections.map(({ variantId }) => variantId)).size !== selections.length ||
+    selections.some(({ quantity }) => !Number.isSafeInteger(quantity) || quantity < 1)
+  ) {
+    throw new CmsError("Choose distinct products with positive quantities.", "CONFLICT");
+  }
+  const id = cartId(name, owner);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const group = await getAs(
+      systemContext("Verify published grouped product membership", { mode: "live" }),
+      {
+        collection: productCollection.name,
+        id: groupId,
+        populate: false,
+      },
+    );
+    const members = group?.doc.groupedProducts;
+    if (
+      group?.doc.published !== true ||
+      group.doc.productType !== "grouped" ||
+      !Array.isArray(members) ||
+      !members.every((member): member is string => typeof member === "string")
+    ) {
+      throw new CmsError("Grouped product not found.", "NOT_FOUND");
+    }
+    const current = await readCart(id);
+    const items = [...current.items];
+    for (const selection of selections) {
+      const index = items.findIndex((line) => line.variantId === selection.variantId);
+      const quantity = (index < 0 ? 0 : items[index].quantity) + selection.quantity;
+      if (!Number.isSafeInteger(quantity)) {
+        throw new CmsError("Invalid quantity.", "CONFLICT");
+      }
+      const resolved = await loadCatalogSelection(selection.variantId, quantity);
+      const child = await getAs(
+        systemContext("Verify grouped child product type", { mode: "live" }),
+        {
+          collection: productCollection.name,
+          id: resolved.item.productId,
+          populate: false,
+        },
+      );
+      if (
+        !members.includes(resolved.item.productId) ||
+        child?.doc.published !== true ||
+        (child.doc.productType !== undefined && child.doc.productType !== "simple")
+      ) {
+        throw new CmsError("This product is not available in the group.", "NOT_FOUND");
+      }
+      if (items.some((line) => line.currency !== resolved.item.currency)) {
+        throw new CmsError("A cart can only contain one currency.", "CONFLICT");
+      }
+      if (
+        resolved.soldIndividually &&
+        items
+          .filter(
+            (line) =>
+              line.productId === resolved.item.productId && line.variantId !== selection.variantId,
+          )
+          .reduce((sum, line) => sum + line.quantity, quantity) > 1
+      ) {
+        throw new CmsError("This product can only be purchased once per order.", "CONFLICT", {
+          reason: "SOLD_INDIVIDUALLY",
+        });
+      }
+      if (index < 0) {
+        items.push(resolved.item);
+      } else {
+        items[index] = resolved.item;
+      }
+    }
+    await validateCommerce(extensions, "cart", items, request);
+    try {
+      await commitDocument(
+        cartCollection.name,
+        id,
+        {
+          items,
+          ...(current.couponCodes.length > 0
+            ? { couponCode: current.couponCodes[0], couponCodes: current.couponCodes }
+            : null),
+          ...(current.billingDestination
+            ? { billingDestination: current.billingDestination }
+            : null),
+          ...(current.checkoutDestination
+            ? { checkoutDestination: current.checkoutDestination }
+            : null),
+          ...(current.shippingMethodId ? { shippingMethodId: current.shippingMethodId } : null),
+          published: false,
+        },
+        {
+          actor: "tancommerce-cart",
+          expectedRevision: current.revision,
+          expectedPendingVersion: 0,
+          ctx: context,
+        },
+      );
+      return await cartView(
+        name,
+        owner,
+        items,
+        current.couponCodes,
+        current.checkoutDestination,
+        current.shippingMethodId,
+        current.billingDestination,
+      );
+    } catch (error) {
+      if (!isCmsError(error) || error.code !== "CONFLICT") {
+        throw error;
+      }
+    }
+  }
+  throw new CmsError("The cart changed. Retry the operation.", "CONFLICT");
+}
+
 export async function setCartItem(
   name: string,
   owner: string,
@@ -450,14 +604,55 @@ export async function setCartItem(
   quantity: number,
   request: Request,
   extensions?: Array<CommerceValidationExtension>,
+  requestedTermIds?: Array<string>,
 ) {
   const id = cartId(name, owner);
-  const selection = quantity === 0 ? null : await loadCatalogSelection(variantId, quantity);
-  const item = selection?.item ?? null;
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const current = await readCart(id);
     const existingIndex = current.items.findIndex((line) => line.variantId === variantId);
+    const existing = current.items[existingIndex];
+    if (requestedTermIds && quantity > 0) {
+      const parsed = variationTermIdsSchema.safeParse(requestedTermIds);
+      const resolved =
+        parsed.success && existing !== undefined
+          ? await resolveCatalogVariation(existing.productId, parsed.data)
+          : null;
+      if (
+        existing &&
+        (!resolved ||
+          resolved.id !== variantId ||
+          JSON.stringify(existing.attributeTermIds ?? []) !==
+            JSON.stringify([...requestedTermIds].sort()))
+      ) {
+        throw new CmsError(
+          "This variation already has a different selection in the cart.",
+          "CONFLICT",
+          {
+            reason: "VARIATION_SELECTION_CONFLICT",
+          },
+        );
+      }
+      if (!parsed.success) {
+        throw new CmsError("Invalid variation selection.", "CONFLICT");
+      }
+      if (!existing) {
+        const candidate = await loadCatalogSelection(variantId, quantity, {
+          attributeTermIds: parsed.data,
+        });
+        const match = await resolveCatalogVariation(candidate.item.productId, parsed.data);
+        if (!match || match.id !== variantId) {
+          throw new CmsError("Invalid variation selection.", "CONFLICT");
+        }
+      }
+    }
+    const selection =
+      quantity === 0
+        ? null
+        : await loadCatalogSelection(variantId, quantity, {
+            attributeTermIds: requestedTermIds ?? existing?.attributeTermIds,
+          });
+    const item = selection?.item ?? null;
     const items = current.items.filter((line) => line.variantId !== variantId);
     if (!item && items.length === current.items.length) {
       return await cartView(

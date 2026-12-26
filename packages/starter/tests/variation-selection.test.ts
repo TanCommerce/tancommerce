@@ -50,3 +50,35 @@ it("resolves exact selections on the server before adding a cart item", async ()
     result: { items: [{ variantId: "red-shirt", quantity: 2, unitAmount: 100 }] },
   });
 });
+
+it("saves wildcard selections with the server-resolved variant", async () => {
+  await commitDocument("product_attribute", "size", { name: "Size", published: true });
+  await commitDocument("product_attribute_term", "large", {
+    name: "Large",
+    attribute: "size",
+    published: true,
+  });
+  await commitDocument("product", "shirt", {
+    title: "Shirt",
+    productType: "variable",
+    attributeTerms: ["large"],
+    published: true,
+  });
+  await commitDocument("product_variant", "any-shirt", {
+    product: "shirt",
+    sku: "ANY",
+    variationAttributeTerms: [],
+    variationAnyAttributes: ["size"],
+    priceCents: 100,
+    currency: "USD",
+    inventory: 5,
+    published: true,
+  });
+  const response = await post(["large"]);
+  expect(response.status).toBe(303);
+  const cookie = response.headers.get("set-cookie")?.split(";")[0] ?? "";
+  const cart = await cmsOperation("tancommerceGetCart", {}, cookie);
+  expect(await cart.json()).toMatchObject({
+    result: { items: [{ variantId: "any-shirt", attributeTermIds: ["large"], quantity: 2 }] },
+  });
+});

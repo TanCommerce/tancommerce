@@ -8,11 +8,12 @@ import type {
 /** The targeted lookup is optional in previously released catalog packages. */
 export type CompatibleCatalogApi = {
   readCatalog: () => Promise<Array<CatalogProduct>>;
+  readCatalogAttributes?: () => Promise<Array<CatalogAttribute>>;
   readCatalogVariationOptions?: (id: string) => Promise<Array<CatalogAttribute>>;
   resolveCatalogVariation?: (
     id: string,
     terms: ReadonlyArray<string>,
-  ) => Promise<{ id: string; sku: string } | null>;
+  ) => Promise<{ id: string; sku: string; requiresSelection?: true } | null>;
   readCatalogProduct?: (id: string) => Promise<CatalogProduct | null>;
   readCatalogProductLinks?: (id: string) => Promise<CatalogProductLinks>;
   readCatalogRelatedProducts?: (id: string, limit?: number) => Promise<Array<CatalogProduct>>;
