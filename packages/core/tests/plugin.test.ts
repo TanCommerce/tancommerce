@@ -17,6 +17,8 @@ it("registers the catalog through the upstream definition and runtime APIs", () 
   expect(definition.collections().map(({ name }) => name)).toEqual([
     "product_category",
     "product_tag",
+    "product_attribute",
+    "product_attribute_term",
     "product_brand",
     "product",
     "product_variant",
