@@ -45,6 +45,7 @@ it("opens hosted subscription Checkout with a trusted recurring price and retry 
   const request = fetch.mock.calls[0]?.[1];
   const form = new URLSearchParams(String(request?.body));
   expect(form.get("mode")).toBe("subscription");
+  expect(form.has("subscription_data[trial_period_days]")).toBe(false);
   expect(form.get("customer")).toBe("cus_123");
   expect(form.get("line_items[0][price]")).toBe("price_123");
   expect(new Headers(request?.headers).get("idempotency-key")).toBe(

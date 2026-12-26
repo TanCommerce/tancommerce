@@ -72,6 +72,7 @@ export async function subscriptionPage(request: Request, signup?: string) {
     ? {
         kind: "signup" as const,
         planLabel: config.planLabel,
+        trialDays: config.billing.trialDays,
         requestId: randomUUID(),
         portalAvailable: config.billing.portalEnabled,
         providers,

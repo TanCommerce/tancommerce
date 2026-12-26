@@ -65,6 +65,9 @@ function SubscriptionPage() {
       {page.kind === "signup" && (
         <form method="post" action="/account/subscription">
           <p>{page.planLabel}</p>
+          {page.trialDays && (
+            <p>{page.trialDays}-day free trial. Stripe collects a payment method at signup.</p>
+          )}
           <input type="hidden" name="requestId" value={page.requestId} />
           <button type="submit">Review subscription on Stripe</button>
         </form>
