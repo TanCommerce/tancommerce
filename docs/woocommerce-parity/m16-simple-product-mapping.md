@@ -27,7 +27,8 @@ check the exit status before opening the file.
 ## Supported mapping
 
 - Simple and virtual simple products with unique, stable SKUs and distinct
-  CMS-generated slugs. A custom source slug blocks conversion.
+  valid lowercase slugs of up to 96 characters. Source slugs are preserved using the
+  TanCommerce slug column. A missing source slug uses a generated value.
 - Published or draft status, name, description, MPN, catalog visibility,
   regular and unscheduled sale prices, tax status and existing tax-class slug.
 - Explicit stock tracking, nonnegative quantity, in-stock or out-of-stock
@@ -39,7 +40,7 @@ images, extension metadata, dimensions, scheduled sales, downloads,
 relationships and product types outside the supported subset. Read-only REST
 fields are omitted. The converter also rejects duplicate IDs or SKUs,
 ambiguous generated slugs, invalid prices, unsupported stock states and
-spreadsheet formula prefixes. Source IDs are diagnostic only and do not
+spreadsheet formula prefixes. The importer rejects duplicate and conflicting target slugs. Source IDs are diagnostic only and do not
 identify target records.
 
 ## Import and evidence
@@ -60,6 +61,6 @@ and source-to-target reconciliation require separate host evidence.
 
 This slice does not map customers, orders, refunds, variations, source URLs,
 passwords, payment tokens or extension data. It does not preserve redirects
-or prove a restore, provider settlement or production cutover. M16 remains
+or prove a restore, provider settlement or production cutover. URL routing and redirects remain the host’s responsibility. M16 remains
 open until the complete supported mapping, rehearsal, reconciliation,
 permissions and applicable host/provider gates are verified.

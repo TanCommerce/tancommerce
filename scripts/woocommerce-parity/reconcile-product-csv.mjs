@@ -4,6 +4,7 @@ import { parseProductCsvImport } from "../../packages/core/src/product-csv-impor
 
 const fields = [
   "name",
+  "slug",
   "mpn",
   "published",
   "virtual",
@@ -156,6 +157,7 @@ export function reconcileProductCsv(expectedCsv, exportResponse) {
     addPrice(report.regularPriceMinorUnits.matchedTarget, match);
     const changed = fields.filter(
       (field) =>
+        (field !== "slug" || Boolean(row.slug)) &&
         JSON.stringify(normalized(row, field)) !== JSON.stringify(normalized(match, field)),
     );
     if (changed.length) {

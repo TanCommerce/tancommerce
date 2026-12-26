@@ -12,6 +12,7 @@ export type ProductCsvImportRow = Readonly<{
   row: number;
   sku: string;
   name: string;
+  slug?: string;
   mpn: string;
   published: boolean;
   virtual: boolean;
@@ -61,6 +62,7 @@ function isTaxStatus(value: string): value is NonNullable<ProductCsvImportRow["t
 }
 const HEADER_ALIASES = new Map<string, string>([
   ["name", "Name"],
+  ["tancommerce slug", "TanCommerce slug"],
   ["sku", "SKU"],
   ["type", "Type"],
   ["published", "Published"],
@@ -107,6 +109,7 @@ const HEADER_ALIASES = new Map<string, string>([
 
 const SUPPORTED_FIELDS = new Set([
   "Name",
+  "TanCommerce slug",
   "MPN",
   "SKU",
   "Type",
@@ -509,6 +512,7 @@ export function parseProductCsvImport(
 
   const rows: Array<ProductCsvImportRow> = [];
   const seenSkus = new Set<string>();
+  const seenSlugs = new Set<string>();
   for (const record of data) {
     if (record.cells.length !== header.cells.length) {
       errors.push({
@@ -557,6 +561,22 @@ export function parseProductCsvImport(
 
     const sku = get("SKU").trim();
     const name = get("Name").trim();
+    const slug = get("TanCommerce slug").trim();
+    if (slug && (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 96)) {
+      errors.push({
+        row: record.row,
+        field: "TanCommerce slug",
+        message: "Use a lowercase slug of at most 96 letters, digits and hyphens.",
+      });
+    } else if (slug && seenSlugs.has(slug)) {
+      errors.push({
+        row: record.row,
+        field: "TanCommerce slug",
+        message: "A slug may appear only once in an import file.",
+      });
+    } else if (slug) {
+      seenSlugs.add(slug);
+    }
     const published = parsePublished(get("Published"));
     const regularPriceCents = parseMoney(get("Regular price"));
     const costCell = get("Cost of goods").trim();
@@ -824,6 +844,7 @@ export function parseProductCsvImport(
         row: record.row,
         sku,
         name,
+        ...(slug ? { slug } : null),
         mpn: get("MPN"),
         published,
         virtual: productType.virtual,
