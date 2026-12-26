@@ -438,7 +438,8 @@ marketplace checkout or money movement.
 
 For Stripe Accounts v2, a trusted server may use `createStripeRecipientForOnboardingOnce` from
 `tancommerce/payment-provider` after it has authorized the seller and persisted an account-creation
-intent. It creates a recipient-only account, requests `stripe_transfers`, records a digest binding
+intent. Supply the host-verified seller `contactEmail` for Stripe’s required account contact field.
+It creates a recipient-only account, requests `stripe_transfers`, records a digest binding
 the Stripe platform, environment, marketplace, seller subject, active challenge, country, currency
 and request ID in provider metadata, and reads the account back before returning its ID. Pass dashboard access and
 fee/loss responsibilities explicitly; Stripe documents constraints for Express and Full dashboards
