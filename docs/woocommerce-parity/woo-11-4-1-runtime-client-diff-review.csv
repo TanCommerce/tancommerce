@@ -1,0 +1,36 @@
+path,candidate,rationale
+client/blocks/assets/js/base/context/hooks/cart/use-store-cart-coupons.ts,CPN,Resolves successful coupon application and throws decoded errors. Verify failed coupons leave the quote unchanged.
+client/blocks/assets/js/base/context/hooks/cart/use-store-cart-item-quantity.ts,CAT-022 / CAT-024,Balances calculation holds for quantity changes and deletion. Verify overlapping holds and unmount cleanup.
+client/blocks/assets/js/base/context/hooks/use-checkout-submit.js,CAT-024,Counts stale shipping rates as calculating during submission. Verify address changes block checkout until refreshed.
+client/blocks/assets/js/base/stores/products.ts,CAT-004 / CAT-029,Tracks product and variation lookup in the client store. Verify selected attributes identify the correct variation.
+client/blocks/assets/js/base/stores/shopper-lists.ts,CAT-022 / CAT-029,Moves shopper list state and item data into the shared store layout. Verify saved items preserve product identity.
+client/blocks/assets/js/base/stores/woocommerce/cart.ts,CAT-022,Moves cart store implementation into separate actions and state modules. Verify callers and optimistic reconciliation.
+client/blocks/assets/js/base/stores/woocommerce/cart/actions.ts,CAT-022,Extracts cart mutation actions and notices. Verify individual mutation errors and final server state.
+client/blocks/assets/js/base/stores/woocommerce/cart/legacy-events.ts,CAT-022 / INT-13,Moves legacy cart event dispatch and listener handling. Verify consumers receive successful changes once.
+client/blocks/assets/js/base/stores/woocommerce/cart/mutation-batcher.ts,CAT-022,"Queues mutation batches and reconciles partial successes. Verify serialized writes, rollback and individual failures."
+client/blocks/assets/js/base/stores/woocommerce/cart/notices.ts,CAT-022,Extracts error and informational cart notices. Verify duplicate notices and failed additions.
+client/blocks/assets/js/base/stores/woocommerce/cart/types.ts,CAT-022,Separates optimistic cart and mutation types. Verify server and provisional line identities.
+client/blocks/assets/js/base/stores/woocommerce/cart/utils.ts,CAT-022 / CAT-029,Matches cart lines using selected variation attributes. Verify distinct selections and missing keys.
+client/blocks/assets/js/base/stores/woocommerce/products.ts,CAT-004 / CAT-029,Moves product lookup state into the shared module. Verify variation lookup against selected attributes.
+client/blocks/assets/js/base/stores/woocommerce/shopper-lists.ts,CAT-022 / CAT-029,Moves shopper list state into the shared module. Verify list item identity and removal.
+client/blocks/assets/js/base/utils/variations/does-cart-item-match-attributes.ts,CAT-022 / CAT-029,Updates variation matching imports after cart module relocation. Verify selection matching callers.
+client/blocks/assets/js/blocks/add-to-cart-with-options/back-in-stock-form/frontend.ts,MAIL-04 / CAT-029,Updates back-in-stock form product lookup integration. Verify the selected variation is retained.
+client/blocks/assets/js/blocks/add-to-cart-with-options/frontend.ts,CAT-022,Updates add-to-cart imports for the new cart module. Verify add failures and successful updates.
+client/blocks/assets/js/blocks/add-to-cart-with-options/grouped-product-selector/frontend.ts,CAT-022,Updates grouped-product cart imports. Verify grouped quantities and partial failure behavior.
+client/blocks/assets/js/blocks/dropdown/frontend.ts,CAT-029,"Adds visual attribute handling in dropdown interactions. Verify selection, keyboard use and empty visual values."
+client/blocks/assets/js/blocks/product-filters/frontend.ts,CAT-027,Tracks pending filter navigation and history changes. Verify rapid filtering and browser back navigation.
+client/blocks/assets/js/blocks/product-results-count/frontend.ts,CAT-027,Announces changed product result counts with delayed updates. Verify navigation and duplicate announcements.
+client/blocks/packages/public-api/block-data/collections/resolvers.js,CAT-027,Invalidates collection data using a parsed modification timestamp. Verify absent or invalid headers.
+client/blocks/packages/public-api/blocks-components/text-input/validated-text-input.tsx,CAT-024,Revalidates inputs when required status changes. Verify conditional fields and error clearing.
+client/blocks/packages/public-api/blocks-components/validation-input-error/index.tsx,CAT-024,Allows explicit validation error element IDs. Verify fields reference their own error descriptions.
+client/blocks/packages/public-api/types/type-defs/hooks.ts,CPN,Narrows coupon success to true. Verify failed application rejects instead of returning success.
+client/blocks/packages/public-api/types/type-defs/product-response.ts,CAT-004,Adds optional global product identifier to the response type. Verify identifier exposure policy.
+client/blocks/packages/public-api/types/type-guards/validation.ts,CAT-024,Refactors validation status type guards. Verify malformed values cannot pass validation.
+client/legacy/js/admin/meta-boxes-product.js,CAT-004 / CAT-029,Adjusts product editor tab handling. Verify the first visible tab is selected.
+client/legacy/js/admin/quick-edit.js,CAT-005,Initializes bulk category and brand selection from checked products. Verify mixed selections and updates.
+client/legacy/js/admin/wc-shipping-zone-methods.js,SHIP,Locks shipping zone actions while saving and preserves newer edits. Verify failed saves and concurrent edits.
+templates/emails/email-fulfillment-details.php,ORD,Renders fulfillment tracking details with escaped links. Verify absent and unsafe tracking URLs.
+templates/emails/plain/customer-stock-notification-verified.php,MAIL-04,Separates guest unsubscribe and account management links. Verify both notification identities.
+templates/myaccount/my-address.php,ORD / PRIV,Preloads formatted addresses and offers copying between address types. Verify missing addresses and ownership.
+templates/order/customer-history.php,ORD,Separates customer order totals by currency. Verify mixed-currency orders are never summed together.
+templates/order/customer-review-order-row.php,REV,Adds per-item review error and status elements. Verify rating errors are associated with the focused control.
