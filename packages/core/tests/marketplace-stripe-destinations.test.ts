@@ -364,6 +364,7 @@ it.each([false, true])(
       status: "succeeded",
       metadata: { tancommerceRefundRequest: claim.requestKey },
     };
+    const refundRequests: Array<{ idempotencyKey: string | null; amount: string | null }> = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (value: string | Request | URL, init?: RequestInit) => {
@@ -401,8 +402,11 @@ it.each([false, true])(
         }
         if (url.pathname === "/v1/refunds" && init?.method === "POST") {
           posts++;
-          expect(new Headers(init.headers).get("idempotency-key")).toBe(claim.requestKey);
-          expect(new URLSearchParams(String(init.body)).get("amount")).toBe("2300");
+          const body = new URLSearchParams(String(init.body));
+          refundRequests.push({
+            idempotencyKey: new Headers(init.headers).get("idempotency-key"),
+            amount: body.get("amount"),
+          });
           if (lost) {
             throw new Error("response lost");
           }
@@ -425,6 +429,7 @@ it.each([false, true])(
       dispatchClaimedStripeMarketplaceRefund(args),
       dispatchClaimedStripeMarketplaceRefund(args),
     ]);
+    expect(refundRequests).toEqual([{ idempotencyKey: claim.requestKey, amount: "2300" }]);
     expect(outcomes).toContainEqual(
       lost
         ? { status: "unknown" }
@@ -1035,6 +1040,7 @@ it.each([false, true])(
       .parse(rows[0]?.doc.movement);
     let posts = 0;
     let reversedAmount = 0;
+    const transferIdempotencyKeys: Array<string | null> = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (value: string | Request | URL, init?: RequestInit) => {
@@ -1117,7 +1123,7 @@ it.each([false, true])(
         }
         if (url.pathname === "/v1/transfers" && init?.method === "POST") {
           posts++;
-          expect(new Headers(init.headers).get("idempotency-key")).toBe(claim.movementId);
+          transferIdempotencyKeys.push(new Headers(init.headers).get("idempotency-key"));
           if (lost) {
             throw new Error("response lost");
           }
@@ -1151,6 +1157,7 @@ it.each([false, true])(
       dispatchClaimedStripeSellerMovement(args),
       dispatchClaimedStripeSellerMovement(args),
     ]);
+    expect(transferIdempotencyKeys).toEqual([claim.movementId]);
     expect(outcomes).toContainEqual(
       lost ? { status: "unknown" } : { status: "submitted", transferId: "tr_123" },
     );

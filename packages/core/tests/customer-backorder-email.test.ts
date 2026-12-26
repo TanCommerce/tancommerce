@@ -318,16 +318,18 @@ it("marks a delivery failed after ten rejected adapter attempts", async () => {
   await runEventDispatch();
 
   let now = Date.now() + 1;
+  const deliveryResults = [];
   for (let attempt = 0; attempt < 10; attempt += 1) {
     const result = await processDueCustomerBackorderEmails(now);
+    deliveryResults.push(result);
     if (attempt < 9) {
-      expect(result.retried).toBe(1);
       const queued = (await deliveryRecords()).items[0];
       now = Number(queued?.doc.nextAttemptAt) + 1;
-    } else {
-      expect(result).toMatchObject({ failed: 1, retried: 0 });
     }
   }
+  expect(deliveryResults).toHaveLength(10);
+  expect(deliveryResults.slice(0, 9).map(({ retried }) => retried)).toEqual(Array(9).fill(1));
+  expect(deliveryResults.at(-1)).toMatchObject({ failed: 1, retried: 0 });
   expect(attempts).toBe(10);
   expect((await deliveryRecords()).items[0]?.doc).toMatchObject({
     status: "failed",

@@ -125,7 +125,7 @@ async function parse(response: Response): Promise<ProviderData> {
       }
       length += part.value.byteLength;
       if (length > 1_048_576) {
-        void reader.cancel().catch(() => {});
+        await reader.cancel();
         throw new Error("response too large");
       }
       chunks.push(part.value);

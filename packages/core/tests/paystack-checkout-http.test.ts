@@ -32,13 +32,14 @@ async function call(name: string, input: Record<string, string | number>, method
 
 it("starts and verifies a Paystack checkout through owner-scoped CMS operations", async () => {
   const scope = { marketplace: "store", account: "fixture-merchant", environment: "test" } as const;
+  const initializationBodies: Array<{ reference: string; amount: string; currency: string }> = [];
   const fetcher = vi.fn<typeof fetch>(async (value, init) => {
     const url = new URL(String(value));
     if (url.pathname.endsWith("/initialize")) {
       const body = z
         .object({ reference: z.string(), amount: z.string(), currency: z.string() })
         .parse(JSON.parse(String(init?.body)));
-      expect(body).toMatchObject({ amount: "1000", currency: "USD" });
+      initializationBodies.push(body);
       return Response.json({
         status: true,
         data: {
@@ -127,6 +128,8 @@ it("starts and verifies a Paystack checkout through owner-scoped CMS operations"
     expect(await started.json()).toMatchObject({
       result: { status: "ready", url: "https://checkout.paystack.com/fixture" },
     });
+    expect(initializationBodies).toHaveLength(1);
+    expect(initializationBodies[0]).toMatchObject({ amount: "1000", currency: "USD" });
     const paid = await call("tancommerceReconcileProviderCheckout", { checkoutId }, "POST");
     expect(await paid.json()).toMatchObject({ result: { status: "paid" } });
     const order = await getAs(systemContext("inspect synthetic Paystack order"), {

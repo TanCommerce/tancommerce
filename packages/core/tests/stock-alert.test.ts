@@ -669,17 +669,19 @@ it("marks an alert failed after ten rejected adapter attempts", async () => {
   await runEventDispatch();
 
   let now = Date.now() + 1;
+  const alertResults = [];
   for (let attempt = 0; attempt < 10; attempt += 1) {
     const result = await processDueStockAlerts(now);
+    alertResults.push(result);
     if (attempt < 9) {
-      expect(result.retried).toBe(1);
       const queued = (await alertRecords()).items[0];
       now = Number(queued?.doc.nextAttemptAt) + 1;
-    } else {
-      expect(result).toMatchObject({ failed: 1, retried: 0 });
     }
   }
 
+  expect(alertResults).toHaveLength(10);
+  expect(alertResults.slice(0, 9).map(({ retried }) => retried)).toEqual(Array(9).fill(1));
+  expect(alertResults.at(-1)).toMatchObject({ failed: 1, retried: 0 });
   expect(attempts).toBe(10);
   expect((await alertRecords()).items[0]?.doc).toMatchObject({ status: "failed", attempts: 10 });
   expect(await processDueStockAlerts(now + 60 * 60_000)).toMatchObject({ failed: 0, sent: 0 });
