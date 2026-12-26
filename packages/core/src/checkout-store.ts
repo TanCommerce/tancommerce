@@ -6,6 +6,7 @@ import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { cartId, readOwnedCart } from "./cart-store.ts";
 import { checkoutAdjustmentsSchema, priceCheckoutCart } from "./checkout-quote.ts";
+import { requireReservedSellingCountry } from "./store-selling-countries.ts";
 import type { CheckoutPricing } from "./checkout-quote.ts";
 import {
   cartCollection,
@@ -19,6 +20,7 @@ import type { CheckoutQuote, ConfirmedCheckout } from "./types.ts";
 import { loadStoreStockHoldSettings } from "./stock-hold-settings.ts";
 import { canRepresentStockHoldExpiry } from "./stock-hold-schema.ts";
 import { checkoutDownloadSnapshotSchema } from "./download-settings.ts";
+import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 import { issueDownloadGrants } from "./download-grants.ts";
 import {
   attachOrderCostSnapshot,
@@ -88,7 +90,13 @@ const reservationSchema = z.object({
     version: z.hash("sha256"),
     currency: z.enum(catalogCurrencies),
     subtotal: z.int().nonnegative(),
-    items: z.array(z.object({ variantId: z.string(), quantity: z.int().positive() })),
+    items: z.array(
+      z.object({
+        variantId: z.string(),
+        quantity: z.int().positive(),
+        attributeTermIds: variationTermIdsSchema.optional(),
+      }),
+    ),
     adjustments: checkoutAdjustmentsSchema.optional(),
     payableAmount: z.int().nonnegative().optional(),
     coupon: z
@@ -375,6 +383,7 @@ export async function confirmCheckout(
       if (reservation.reservationState !== "held") {
         throw new CmsError("This checkout has already finished.", "CONFLICT");
       }
+      await requireReservedSellingCountry(previous.doc, tx);
       return confirmation(id, reservation);
     }
 
@@ -505,6 +514,7 @@ export async function confirmCheckout(
       storeId: name,
       cartKey,
       cartRevision: cart.revision,
+      ...(cart.billingDestination ? { billingCountry: cart.billingDestination.country } : null),
       placedAt: new Date(now).toISOString(),
       ...(customerEmail ? { customerEmail } : null),
       expiresAt,

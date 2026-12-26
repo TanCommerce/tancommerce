@@ -19,6 +19,9 @@ import {
 import { loadStoreStockAlertSettings } from "./stock-alert-settings.ts";
 import type { Cart, CartItem, CheckoutDestination, ProductTaxStatus } from "./types.ts";
 import { parseDigitalDownloadSettings } from "./download-settings.ts";
+import { validCartVariationSelection } from "./variation-cart-selection.ts";
+import { variationTermIdsSchema } from "./variation-selection-schema.ts";
+import { resolveCatalogVariation } from "./catalog.ts";
 
 const context = systemContext("access the cart of a verified TanCommerce shopper");
 const cartItemsSchema = z.array(
@@ -28,6 +31,7 @@ const cartItemsSchema = z.array(
     quantity: z.int().positive(),
     unitAmount: z.int().nonnegative(),
     currency: z.enum(catalogCurrencies),
+    attributeTermIds: variationTermIdsSchema.optional(),
   }),
 );
 const productTaxProfileSchema = z.object({
@@ -218,7 +222,11 @@ async function cartView(
 export async function loadCatalogSelection(
   variantId: string,
   quantity: number,
-  options: { outOfStockThreshold?: number; transaction?: StorageOps } = {},
+  options: {
+    outOfStockThreshold?: number;
+    transaction?: StorageOps;
+    attributeTermIds?: Array<string>;
+  } = {},
 ): Promise<{
   item: CartItem;
   /** Server-derived sale eligibility, kept out of persisted and public cart shapes. */
@@ -254,17 +262,6 @@ export async function loadCatalogSelection(
           populate: false,
         },
       );
-  if (
-    record &&
-    record.doc.variationAnyAttributes !== undefined &&
-    record.doc.variationAnyAttributes !== null &&
-    (!Array.isArray(record.doc.variationAnyAttributes) ||
-      record.doc.variationAnyAttributes.length > 0)
-  ) {
-    throw new CmsError("This variation requires saved attribute selections.", "CONFLICT", {
-      reason: "VARIATION_SELECTION_NOT_SUPPORTED",
-    });
-  }
   const [timeZone, stockSettings] = await Promise.all([
     record?.doc.salePriceEnabled === true ? loadStoreTimeZone() : "UTC",
     options.outOfStockThreshold === undefined && record
@@ -308,6 +305,25 @@ export async function loadCatalogSelection(
     record?.doc.published !== true
   ) {
     throw new CmsError("Product variant not found.", "NOT_FOUND");
+  }
+  const anyAttributes = record?.doc.variationAnyAttributes;
+  const needsSelection =
+    anyAttributes !== undefined &&
+    anyAttributes !== null &&
+    (!Array.isArray(anyAttributes) || anyAttributes.length > 0);
+  const attributeTermIds =
+    needsSelection && record && product
+      ? await validCartVariationSelection(
+          product,
+          record,
+          options.attributeTermIds,
+          options.transaction,
+        )
+      : null;
+  if (needsSelection && !attributeTermIds) {
+    throw new CmsError("This variation requires valid saved attribute selections.", "CONFLICT", {
+      reason: "VARIATION_SELECTION_REQUIRED",
+    });
   }
   if (
     !resolvedVariant.inStock ||
@@ -354,6 +370,7 @@ export async function loadCatalogSelection(
       quantity,
       unitAmount: resolvedVariant.amount,
       currency: resolvedVariant.currency,
+      ...(attributeTermIds ? { attributeTermIds } : null),
     },
     onSale: resolvedVariant.onSale,
     taxProfile: taxProfile.data,
@@ -587,14 +604,55 @@ export async function setCartItem(
   quantity: number,
   request: Request,
   extensions?: Array<CommerceValidationExtension>,
+  requestedTermIds?: Array<string>,
 ) {
   const id = cartId(name, owner);
-  const selection = quantity === 0 ? null : await loadCatalogSelection(variantId, quantity);
-  const item = selection?.item ?? null;
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const current = await readCart(id);
     const existingIndex = current.items.findIndex((line) => line.variantId === variantId);
+    const existing = current.items[existingIndex];
+    if (requestedTermIds && quantity > 0) {
+      const parsed = variationTermIdsSchema.safeParse(requestedTermIds);
+      const resolved =
+        parsed.success && existing !== undefined
+          ? await resolveCatalogVariation(existing.productId, parsed.data)
+          : null;
+      if (
+        existing &&
+        (!resolved ||
+          resolved.id !== variantId ||
+          JSON.stringify(existing.attributeTermIds ?? []) !==
+            JSON.stringify([...requestedTermIds].sort()))
+      ) {
+        throw new CmsError(
+          "This variation already has a different selection in the cart.",
+          "CONFLICT",
+          {
+            reason: "VARIATION_SELECTION_CONFLICT",
+          },
+        );
+      }
+      if (!parsed.success) {
+        throw new CmsError("Invalid variation selection.", "CONFLICT");
+      }
+      if (!existing) {
+        const candidate = await loadCatalogSelection(variantId, quantity, {
+          attributeTermIds: parsed.data,
+        });
+        const match = await resolveCatalogVariation(candidate.item.productId, parsed.data);
+        if (!match || match.id !== variantId) {
+          throw new CmsError("Invalid variation selection.", "CONFLICT");
+        }
+      }
+    }
+    const selection =
+      quantity === 0
+        ? null
+        : await loadCatalogSelection(variantId, quantity, {
+            attributeTermIds: requestedTermIds ?? existing?.attributeTermIds,
+          });
+    const item = selection?.item ?? null;
     const items = current.items.filter((line) => line.variantId !== variantId);
     if (!item && items.length === current.items.length) {
       return await cartView(

@@ -135,6 +135,7 @@ const quote = z.object({
     z.object({
       variantId: z.string(),
       productId: z.string().optional(),
+      attributeTermIds: z.array(z.string()).optional(),
       quantity: amount,
       unitAmount: amount,
       lineSubtotal: amount,
@@ -275,8 +276,12 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       error: z.object({ details: z.object({ reason: z.string() }).optional() }),
     })
     .safeParse(body).data?.error;
-  if (error?.details?.reason === "TAX_BILLING_DESTINATION_REQUIRED") {
+  const sellingCountryRequired =
+    error?.details?.reason === "SELLING_COUNTRY_REQUIRED" ||
+    error?.details?.reason === "SELLING_COUNTRY_UNAVAILABLE";
+  if (error?.details?.reason === "TAX_BILLING_DESTINATION_REQUIRED" || sellingCountryRequired) {
     const billingDestinationInputEnabled =
+      sellingCountryRequired ||
       process.env.TANCOMMERCE_CHECKOUT_BILLING_DESTINATION_INPUT === "true";
     const checkoutDestinationInputEnabled =
       process.env.TANCOMMERCE_CHECKOUT_DESTINATION_INPUT === "true";
@@ -300,6 +305,7 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
     }
     return {
       billingDestinationRequired: true as const,
+      ...(sellingCountryRequired ? { sellingCountryRequired: true as const } : null),
       billingDestinationInputEnabled,
       checkoutDestinationInputEnabled,
       ...(savedDestination ? { checkoutDestination: savedDestination } : null),
@@ -390,6 +396,14 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
     ...(result.adjustments.taxBreakdown ? { breakdown: result.adjustments.taxBreakdown } : null),
   });
   const api: CompatibleCatalogApi = await import("tancommerce/catalog");
+  const attributes = result.items.some((item) => item.attributeTermIds?.length)
+    ? ((await api.readCatalogAttributes?.().catch(() => [])) ?? [])
+    : [];
+  const attributeLabels = new Map(
+    attributes.flatMap((attribute) =>
+      attribute.terms.map((term) => [term.id, `${attribute.name}: ${term.name}`]),
+    ),
+  );
   let products;
   if (typeof api.readCatalogProduct === "function") {
     const lookup = api.readCatalogProduct;
@@ -452,6 +466,7 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
     unsupportedShippingMethodCount,
     items: result.items.map((item) => ({
       ...item,
+      attributeLabels: item.attributeTermIds?.map((id) => attributeLabels.get(id) ?? id) ?? [],
       displayAmount: taxPresentation.taxDisplayUnavailable
         ? null
         : (taxPresentation.displayOriginalLineAmounts[item.variantId] ?? null),
@@ -531,11 +546,11 @@ function BillingLocationForm({
       className="flex flex-col gap-3 border-t border-border pt-4"
     >
       <h2 id="checkout-billing-location-heading" className="m-0 text-lg font-semibold">
-        Billing location{required ? " required for tax" : ""}
+        Billing location{required ? " required for checkout" : ""}
       </h2>
       <p className="m-0 text-sm text-muted-foreground">
-        Enter a country and optional region, postal code, and city. This location is used only when
-        store tax settings use the billing basis. It is not a full billing address.
+        Enter a country and optional region, postal code, and city. The store uses this location for
+        selling restrictions and applicable tax settings. It is not a full billing address.
       </p>
       <form className="flex flex-col gap-3" onSubmit={submit}>
         <FieldGroup>
@@ -805,6 +820,7 @@ function Checkout() {
     const couponUnavailable = Boolean(review && "couponUnavailable" in review);
     const shippingMethodUnavailable = Boolean(review && "shippingMethodUnavailable" in review);
     const billingDestinationRequired = Boolean(review && "billingDestinationRequired" in review);
+    const sellingCountryRequired = Boolean(review && "sellingCountryRequired" in review);
     const billingDestinationInputEnabled = Boolean(
       review && "billingDestinationInputEnabled" in review && review.billingDestinationInputEnabled,
     );
@@ -827,9 +843,11 @@ function Checkout() {
                   ? "The coupon on your cart is no longer available. Remove it to review your order."
                   : shippingMethodUnavailable
                     ? "The selected shipping method is no longer available. Clear it and choose an available method to review your order."
-                    : billingDestinationRequired
-                      ? "The store calculates tax from the billing location. Enter your billing location before reviewing totals."
-                      : "Your cart has no available quote. Browse the catalog or try again."}
+                    : sellingCountryRequired
+                      ? "Enter a billing country supported by this store to review your order."
+                      : billingDestinationRequired
+                        ? "The store calculates tax from the billing location. Enter your billing location before reviewing totals."
+                        : "Your cart has no available quote. Browse the catalog or try again."}
               </p>
               {billingDestinationRequired &&
                 (billingDestinationInputEnabled ? (
@@ -1197,6 +1215,11 @@ function Checkout() {
                             )}
                           </strong>
                         </div>
+                        {Boolean(item.attributeLabels?.length) && (
+                          <p className="text-sm text-muted-foreground">
+                            {item.attributeLabels.join(" · ")}
+                          </p>
+                        )}
                         {item.lineSubtotal !== item.unitAmount * item.quantity &&
                           afterCouponDisplayAmount !== null && (
                             <p className="text-sm text-muted-foreground">
