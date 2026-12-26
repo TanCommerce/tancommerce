@@ -1011,3 +1011,94 @@ it("lets staff correct an offline refund after a definitive conflict", async () 
   expect(requestIds).toHaveLength(2);
   expect(requestIds[0]).not.toBe(requestIds[1]);
 });
+
+it("selects eligible orders and reports individual bulk fulfillment outcomes", async () => {
+  const { Route } = await import("../src/routes/admin.orders.tsx");
+  const session = normalizeSession({
+    id: "staff-bulk",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read", "content.publish"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({});
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    page: {
+      items: [
+        {
+          orderId: "bulk-1",
+          orderNumber: "TC-1",
+          status: "processing",
+          paymentStatus: "paid",
+          fulfillmentStatus: "ready",
+          amount: 100,
+          refundedAmount: 0,
+          currency: "USD",
+          itemCount: 1,
+        },
+        {
+          orderId: "bulk-2",
+          orderNumber: "TC-2",
+          status: "paid",
+          paymentStatus: "paid",
+          fulfillmentStatus: "ready",
+          amount: 100,
+          refundedAmount: 0,
+          currency: "USD",
+          itemCount: 1,
+        },
+        {
+          orderId: "bulk-3",
+          orderNumber: "TC-3",
+          status: "pending",
+          paymentStatus: "unpaid",
+          fulfillmentStatus: "ready",
+          amount: 100,
+          refundedAmount: 0,
+          currency: "USD",
+          itemCount: 1,
+        },
+      ],
+      nextCursor: null,
+    },
+    detail: null,
+    report: null,
+    reportUnavailable: false,
+    withdrawalEnabled: false,
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Admin orders route has no component");
+  }
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        result: {
+          results: [
+            { orderId: "bulk-1", status: "fulfilled" },
+            { orderId: "bulk-2", status: "unconfirmed" },
+          ],
+        },
+      }),
+      { status: 200 },
+    ),
+  );
+  const router = renderInteractiveRoute(Screen, session);
+  const invalidate = vi.spyOn(router, "invalidate").mockResolvedValue(undefined);
+  expect(screen.queryByRole("checkbox", { name: "Select order TC-3" })).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select order TC-1" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select order TC-2" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fulfill selected orders" }));
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toContain("TC-2: unconfirmed"),
+  );
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/cms/v1/ops/tancommerceBulkFulfillAdminOrders",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ orderIds: ["bulk-1", "bulk-2"] }),
+    }),
+  );
+  expect(invalidate).toHaveBeenCalled();
+});

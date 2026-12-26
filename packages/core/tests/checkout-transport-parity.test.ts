@@ -501,3 +501,60 @@ it("exports only individually authorized order summaries through both transports
     ),
   ).toHaveProperty("error");
 });
+
+it("fulfills a bounded batch independently through HTTP and the typed client", async () => {
+  await seedFulfillableOrder("bulk-http");
+  await seedFulfillableOrder("bulk-client");
+  expect(
+    await result(
+      "tancommerceBulkFulfillAdminOrders",
+      "POST",
+      {
+        orderIds: ["bulk-http", "bulk-missing"],
+      },
+      staff,
+    ),
+  ).toEqual({
+    result: {
+      results: [
+        { orderId: "bulk-http", status: "fulfilled" },
+        { orderId: "bulk-missing", status: "not_found" },
+      ],
+    },
+  });
+  expect(
+    await clientResult(
+      "tancommerceBulkFulfillAdminOrders",
+      {
+        orderIds: ["bulk-client", "bulk-http"],
+      },
+      staff,
+    ),
+  ).toEqual({
+    result: {
+      results: [
+        { orderId: "bulk-client", status: "fulfilled" },
+        { orderId: "bulk-http", status: "already_fulfilled" },
+      ],
+    },
+  });
+  expect(
+    await result(
+      "tancommerceBulkFulfillAdminOrders",
+      "POST",
+      {
+        orderIds: ["bulk-http"],
+      },
+      viewer,
+    ),
+  ).toHaveProperty("error");
+  for (const orderIds of [
+    [],
+    ["bulk-http", "bulk-http"],
+    Array.from({ length: 26 }, (_, i) => String(i)),
+  ]) {
+    expect(
+      await result("tancommerceBulkFulfillAdminOrders", "POST", { orderIds }, staff),
+    ).toHaveProperty("error");
+  }
+});
