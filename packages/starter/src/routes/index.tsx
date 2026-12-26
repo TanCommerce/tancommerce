@@ -284,7 +284,10 @@ function Catalog() {
                       </CardHeader>
                       <CardContent>
                         <ProductRatingSummary summary={product.ratingSummary} />
-                        <ExternalProductAction product={product} />
+                        <ExternalProductAction
+                          product={product}
+                          priceDisplaySuffix={priceDisplaySuffix}
+                        />
                         {product.groupedChildren && (
                           <GroupedProductOptions
                             product={product}
