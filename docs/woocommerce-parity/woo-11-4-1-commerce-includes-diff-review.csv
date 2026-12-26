@@ -1,0 +1,54 @@
+path,candidate,disposition,rationale
+includes/class-wc-ajax.php,ORD / REF / TAX,map-candidate,"Paginates order notes, scopes editor tax location and rejects refund quantities above the remaining quantity."
+includes/class-wc-cache-helper.php,ORD-015,exclude-wp,Adds the refund policy page to cached WordPress page IDs and filters invalid IDs.
+includes/class-wc-cart.php,CAT-018 / CAT-011,map-candidate,"Orders variation keys, validates parent and checks earlier wildcard matches. Also checks billing-only checkout address fields."
+includes/class-wc-cli.php,INT-09,map-candidate,Registers product import and export commands through the WordPress CLI lifecycle.
+includes/class-wc-comments.php,REV / CAT,map-candidate,Updates product rating aggregates when comment counts change and adds approval handling.
+includes/class-wc-countries.php,TAX / SHIP,map-candidate,Updates address field definitions for Benin and Macao and decodes localized country and region names.
+includes/class-wc-discounts.php,CPN,map-candidate,Keeps order item keys when unsaved items have no ID during discount calculation.
+includes/class-wc-download-handler.php,DIG,map-candidate,Requires unique scheduled download actions and preserves the deferred delivery setting.
+includes/class-wc-emails.php,MAIL,exclude-wp,Adjusts deprecated clone diagnostics and equivalent PHP callback notation.
+includes/class-wc-form-handler.php,CAT-011 / ORD-011,map-candidate,"Changes cart removal redirects, address copying and postcode formatting. Verify safe redirects and invalid links."
+includes/class-wc-install.php,INT-13 / CAT,map-candidate,Adds update steps for MPN lookup storage and autoload options and initializes AI shopping for new installs.
+includes/class-wc-logger.php,INT-10,exclude-wp,Removes translation wrappers from logger diagnostics.
+includes/class-wc-order-factory.php,ORD,exclude-wp,Changes a PHP annotation in the order factory.
+includes/class-wc-order-item.php,ORD-002,map-candidate,Clones metadata before decoding display values to avoid mutating stored order item metadata.
+includes/class-wc-order.php,ORD,exclude-wp,Documents existing order payment and status hooks and method parameter types.
+includes/class-wc-payment-gateways.php,PAY,map-candidate,Changes shortcode payment method selection and removes translation wrappers from diagnostics.
+includes/class-wc-post-data.php,CAT,map-candidate,Uses the product cache group invalidation API on product changes.
+includes/class-wc-post-types.php,CAT / INT-13,map-candidate,Validates attribute taxonomy names before registering product attribute taxonomies.
+includes/class-wc-privacy-erasers.php,PRIV / CPN,map-candidate,Erases coupon usage identities from order metadata during privacy erasure.
+includes/class-wc-product-simple.php,CAT,map-candidate,Uses minimum purchase quantity for simple product add-to-cart links and handles feed or missing-page URLs.
+includes/class-wc-product-variable.php,CAT / TAX,map-candidate,Shows variation price when the tax display suffix depends on the individual variation.
+includes/class-wc-query.php,ORD-011 / CAT,map-candidate,Restricts order page titles to authorized viewers and changes catalog price filtering guards.
+includes/class-wc-regenerate-images.php,CAT,exclude-wp,Preserves existing attachment metadata when regenerating WordPress image sizes.
+includes/class-wc-register-wp-admin-settings.php,ORD-015,map-candidate,Preserves setting ability and fixed-value metadata in the admin settings adapter.
+includes/class-wc-structured-data.php,CAT-029,map-candidate,Changes product structured data generation and shipping destinations. Verify visibility and duplicate output.
+includes/class-wc-webhook.php,INT-07,map-candidate,Scopes queued webhook delivery to the originating site and checks removed customer membership.
+includes/class-woocommerce.php,INT,map-candidate,"Registers new services and update initialization for abilities, structured data and scheduled actions. Review each service separately."
+includes/data-stores/abstract-wc-order-data-store-cpt.php,ORD,map-candidate,Updates order deletion guards and modified timestamps in the legacy data store.
+includes/data-stores/class-wc-customer-download-data-store.php,DIG,exclude-wp,Removes translation wrappers from unsupported download query diagnostics.
+includes/data-stores/class-wc-order-data-store-cpt.php,ORD,map-candidate,Normalizes order status query values and filters for the legacy data store.
+includes/data-stores/class-wc-order-item-fee-data-store.php,ORD / TAX,map-candidate,Compares fee metadata before updating stored order item values.
+includes/data-stores/class-wc-order-refund-data-store-cpt.php,REF,map-candidate,Skips refund deletion notification when the parent order is being deleted.
+includes/data-stores/class-wc-product-data-store-cpt.php,CAT,map-candidate,Slashes product data at the WordPress storage boundary and includes MPN in lookup refresh.
+includes/data-stores/class-wc-product-variable-data-store-cpt.php,CAT-018,map-candidate,Tracks which variation owns attribute metadata while building available attribute values.
+includes/data-stores/class-wc-product-variation-data-store-cpt.php,CAT-018,map-candidate,Slashes variation data at the WordPress persistence boundary. Verify literal attribute values.
+includes/emails/class-wc-email-admin-payment-gateway-enabled.php,MAIL / PAY,map-candidate,Adds read and write ability metadata for payment gateway enabled notifications.
+includes/emails/class-wc-email-cancelled-order.php,MAIL / ORD,map-candidate,Controls cancellation email delivery separately for unpaid timeout cancellations.
+includes/emails/class-wc-email-customer-cancelled-order.php,MAIL / ORD,map-candidate,Adds read and write ability metadata for customer cancellation notifications.
+includes/emails/class-wc-email-customer-invoice.php,MAIL,map-candidate,Adds read and write ability metadata for invoice email settings.
+includes/emails/class-wc-email-customer-pos-completed-order.php,MAIL,map-candidate,Adds ability metadata for point-of-sale completion email settings.
+includes/emails/class-wc-email-customer-pos-refunded-order.php,MAIL / REF,map-candidate,Adds ability metadata for point-of-sale refund email settings.
+includes/emails/class-wc-email-customer-refunded-order.php,MAIL / REF,map-candidate,Adds ability metadata for customer refund email settings.
+includes/emails/class-wc-email-customer-review-request.php,MAIL / REV,map-candidate,Adds ability metadata for review request email settings.
+includes/emails/class-wc-email-failed-order.php,MAIL / PAY,map-candidate,Adds ability metadata for failed order notification settings.
+includes/emails/class-wc-email-new-order.php,MAIL / ORD,map-candidate,Adds ability metadata for new order notification settings.
+includes/emails/class-wc-email-order-withdrawal-requested.php,MAIL / ORD,map-candidate,Adds ability metadata for withdrawal request notifications.
+includes/emails/class-wc-email.php,MAIL,map-candidate,Changes plain-text alternative generation for block emails and identifies skipped timeout notifications.
+includes/export/class-wc-product-csv-exporter.php,INT-09 / CAT,map-candidate,Adds MPN to product CSV export columns.
+includes/gateways/paypal/class-wc-gateway-paypal.php,PAY,exclude-scope,Changes PayPal Transact onboarding behavior. This vendor integration is outside the selected providers.
+includes/import/abstract-wc-product-importer.php,INT-09 / CAT,map-candidate,Validates global identifiers and rejects IDs for the wrong product type during import.
+includes/import/class-wc-product-csv-importer.php,INT-09 / CAT,map-candidate,Resolves deferred product relationships during CSV import. Verify forward references and failed rows.
+includes/legacy/abstract-wc-legacy-product.php,CAT,exclude-wp,Removes translation wrappers from deprecated direct property access diagnostics.
+includes/log-handlers/class-wc-log-handler-file.php,INT-10,exclude-wp,Removes translation wrappers from log handler lifecycle diagnostics.

@@ -1,0 +1,27 @@
+path,candidate,disposition,rationale
+includes/queue/class-wc-queue.php,INT-10,exclude-wp,Removes translation wrappers from queue lifecycle diagnostics.
+includes/rest-api/Utilities/ImageAttachment.php,INT-07,map-candidate,Deletes newly uploaded attachments when REST image import cleanup is needed.
+includes/rest-api/Utilities/SingletonTrait.php,INT-07,exclude-wp,Changes singleton unserialization diagnostics.
+includes/shortcodes/class-wc-shortcode-my-account.php,ORD-011,map-candidate,Uses the selected source address when populating account address fields.
+includes/tracks/events/class-wc-admin-setup-wizard-tracking.php,INT-13,exclude-scope,Changes deprecated WooCommerce setup tracking diagnostics.
+includes/tracks/events/class-wc-extensions-tracking.php,INT-13,exclude-scope,Adds funnel identifiers to WooCommerce.com extension connection telemetry.
+includes/tracks/events/class-wc-importer-tracking.php,INT-09,map-candidate,Verifies importer tracking nonces before recording events.
+includes/wc-attribute-functions.php,CAT,map-candidate,Refreshes product attribute taxonomies and preserves registrations during renaming.
+includes/wc-conditional-functions.php,CAT-027,map-candidate,Checks parsed price filters and changes WordPress block theme style detection.
+includes/wc-core-functions.php,CAT / TAX,map-candidate,Uses the tax-inclusive price setting helper and database transaction support. Review locale and transaction callers.
+includes/wc-deprecated-functions.php,CAT-027,exclude-wp,Marks the legacy price meta query helper deprecated.
+includes/wc-formatting-functions.php,ORD-009,map-candidate,Checks scheduler readiness before rescheduling unpaid order cancellation.
+includes/wc-interactivity-api-functions.php,INT-13,exclude-wp,Changes translated diagnostics for WordPress interactivity initialization.
+includes/wc-notice-functions.php,INT-13,exclude-wp,Changes translated diagnostics for notice initialization.
+includes/wc-order-functions.php,ORD / CAT,map-candidate,Validates product existence when locating orders and changes unpaid timeout handling. Review cancellation markers.
+includes/wc-product-functions.php,CAT,map-candidate,"Validates product lookup lifecycle and adjusts placeholder, stock status and product helper behavior."
+includes/wc-rest-functions.php,INT-07,map-candidate,Deletes uploaded files when REST attachment creation fails.
+includes/wc-template-functions.php,CAT-029 / PAY,map-candidate,Changes catalog layout option persistence and payment method and search visibility template helpers.
+includes/wc-update-functions.php,INT-13,map-candidate,Adds migration steps for MPN lookup and option autoload and refreshes rating aggregates.
+includes/wc-user-functions.php,ORD-011 / DIG,map-candidate,Refreshes download permissions after customer changes and handles older WordPress translation support.
+includes/wc-webhook-functions.php,INT-07,map-candidate,Uses unique scheduled webhook delivery with bounded priority. Verify retry and duplicate delivery behavior.
+includes/wccom-site/class-wc-wccom-site.php,INT-13,exclude-scope,Removes the cron parameter when constructing WooCommerce.com request URLs.
+includes/wccom-site/installation/installation-steps/class-wc-wccom-site-installation-step-activate-product.php,INT-13,exclude-scope,Changes WooCommerce.com extension activation inventory lookup.
+includes/wccom-site/installation/installation-steps/class-wc-wccom-site-installation-step-move-product.php,INT-13,exclude-wp,Checks PHP and WordPress compatibility before installing WooCommerce.com packages.
+includes/wccom-site/rest-api/class-wc-rest-wccom-site-installer-error-codes.php,INT-13,exclude-scope,Adds WooCommerce.com installer error codes for incompatible runtimes.
+includes/widgets/class-wc-widget-price-filter.php,CAT-027,map-candidate,Uses parsed public price filters for range display and empty-result behavior.
