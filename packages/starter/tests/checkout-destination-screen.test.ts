@@ -294,3 +294,20 @@ it("lets the shopper clear a shipping method that became unavailable", async () 
   );
   expect(saveDestination).toHaveBeenCalledWith({ data: { shippingMethodId: null } });
 });
+
+it("blocks confirmation while a destination update is pending and unlocks after failure", async () => {
+  const pending: { reject?: (reason: Error) => void } = {};
+  saveDestination.mockReturnValue(
+    new Promise((_resolve, reject) => {
+      pending.reject = reject;
+    }),
+  );
+  await renderCheckout(true);
+  const confirm = screen.getByRole("button", { name: "Continue to secure payment" });
+  expect(confirm).toHaveProperty("disabled", false);
+  fireEvent.click(screen.getByRole("button", { name: "Update destination" }));
+  expect(confirm).toHaveProperty("disabled", true);
+  pending.reject?.(new Error("Destination unavailable"));
+  await waitFor(() => expect(screen.getByText("Destination unavailable")).toBeTruthy());
+  expect(confirm).toHaveProperty("disabled", false);
+});
