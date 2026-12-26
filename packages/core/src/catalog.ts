@@ -9,6 +9,8 @@ import {
   catalogCurrencies,
   productBrandCollection,
   productCategoryCollection,
+  productAttributeCollection,
+  productAttributeTermCollection,
   productCatalogVisibilities,
   productCollection,
   productTagCollection,
@@ -77,6 +79,42 @@ export interface CatalogCategory {
   name: string;
   slug: string | null;
   parentId: string | null;
+}
+
+export interface CatalogAttribute {
+  id: string;
+  name: string;
+  terms: Array<{ id: string; name: string }>;
+}
+
+export const catalogAttributeVersion = 1;
+
+function compareAttributeNames(a: { name: string; id: string }, b: { name: string; id: string }) {
+  return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+}
+
+/** Read published global attributes and their published values. */
+export async function readCatalogAttributes(): Promise<Array<CatalogAttribute>> {
+  const [attributes, terms] = await Promise.all([
+    listPublished(productAttributeCollection.name),
+    listPublished(productAttributeTermCollection.name),
+  ]);
+  const links = await readProtectedCatalogFields(productAttributeTermCollection.name, terms);
+  const values = new Map<string, Array<{ id: string; name: string }>>();
+  for (const { id, doc } of terms) {
+    const attribute = links.get(id)?.attribute;
+    if (typeof attribute !== "string" || typeof doc.name !== "string") {
+      continue;
+    }
+    values.set(attribute, [...(values.get(attribute) ?? []), { id, name: doc.name }]);
+  }
+  return attributes
+    .flatMap(({ id, doc }) =>
+      typeof doc.name === "string"
+        ? [{ id, name: doc.name, terms: (values.get(id) ?? []).sort(compareAttributeNames) }]
+        : [],
+    )
+    .sort(compareAttributeNames);
 }
 
 export interface CatalogProductReview {
@@ -224,6 +262,8 @@ export interface CatalogTaxonomyOptions {
   categoryIds?: ReadonlyArray<string>;
   tagId?: string;
   tagIds?: ReadonlyArray<string>;
+  /** Published values are ORed within an attribute and ANDed across attributes. */
+  attributeTermIds?: ReadonlyArray<string>;
 }
 
 /** Read the published catalog using the host application's registered CMS instance. */
@@ -530,6 +570,27 @@ async function readCatalogSelection(
 }> {
   const categoryIds = catalogTaxonomyIds(options.categoryId, options.categoryIds);
   const tagIds = catalogTaxonomyIds(options.tagId, options.tagIds);
+  const selectedAttributeTerms = new Map<string, Set<string>>();
+  if (options.attributeTermIds?.length) {
+    if (options.attributeTermIds.length > 100) {
+      throw new RangeError("Select at most 100 catalog attribute values.");
+    }
+    const requested = new Set(options.attributeTermIds);
+    for (const attribute of await readCatalogAttributes()) {
+      const selected = new Set(
+        attribute.terms.filter(({ id }) => requested.has(id)).map(({ id }) => id),
+      );
+      if (selected.size) {
+        selectedAttributeTerms.set(attribute.id, selected);
+        for (const id of selected) {
+          requested.delete(id);
+        }
+      }
+    }
+    if (requested.size) {
+      return { catalog: [], menuOrderByProductId: new Map() };
+    }
+  }
   let selectedCategories: Set<string> | undefined;
   if (categoryIds.size > 0) {
     const categories = await listPublished(productCategoryCollection.name);
@@ -589,7 +650,7 @@ async function readCatalogSelection(
   const storeReviewsEnabled = options.includeRatings
     ? (await loadStoreProductReviewSettings()).enabled
     : false;
-  const needsRelations = selectedCategories || tagIds.size > 0;
+  const needsRelations = selectedCategories || tagIds.size > 0 || selectedAttributeTerms.size > 0;
   const protectedProducts =
     needsRelations || includeMenuOrder || options.includeRatings || options.includeBrand
       ? products
@@ -745,6 +806,18 @@ async function readCatalogSelection(
     }
     const variants = variantsByProduct.get(id);
     const protectedDoc = productLinks?.get(id);
+    const attributeTerms = new Set(
+      Array.isArray(protectedDoc?.attributeTerms)
+        ? protectedDoc.attributeTerms.filter((value): value is string => typeof value === "string")
+        : [],
+    );
+    if (
+      [...selectedAttributeTerms.values()].some(
+        (selected) => ![...selected].some((term) => attributeTerms.has(term)),
+      )
+    ) {
+      return [];
+    }
     const brand = brands.get(id);
     const brandProjection = brand ? { brand } : {};
     if (
@@ -1220,7 +1293,7 @@ async function attachCatalogRatingSummaries(products: Array<CatalogProduct>) {
 
 /** Sort and paginate the public catalog after applying the requested filters. */
 export async function browseCatalog(options: CatalogBrowseOptions) {
-  const { page, search, categoryId, categoryIds, tagId, tagIds } = options;
+  const { page, search, categoryId, categoryIds, tagId, tagIds, attributeTermIds } = options;
   const pageSize = options.pageSize ?? (await loadStoreCatalogPageSize());
   validateCatalogFilters(options.filters);
   const searchTerms = catalogSearchTerms(search ?? "");
@@ -1251,6 +1324,7 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
       categoryIds,
       tagId,
       tagIds,
+      attributeTermIds,
       includeRatings: order === "rating" || options.filters?.minRating !== undefined,
     },
     undefined,

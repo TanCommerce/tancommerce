@@ -83,6 +83,7 @@ export const Route = createFileRoute("/")({
     rating: search.rating,
     categoryIds: search.categoryIds,
     tagIds: search.tagIds,
+    attributeTermIds: search.attributeTermIds,
     category: search.category,
     tag: search.tag,
     page: search.page,
@@ -104,6 +105,8 @@ function Catalog() {
     products,
     categories,
     tags,
+    attributes,
+    attributesAvailable,
     tagsAvailable,
     filtersAvailable,
     stockMultiSelectAvailable,
@@ -122,6 +125,7 @@ function Catalog() {
     tag,
     categoryIds,
     tagIds,
+    attributeTermIds,
     page: requestedPage,
     order: requestedOrder,
     currency,
@@ -147,6 +151,7 @@ function Catalog() {
     tag ||
     categoryIds?.length ||
     tagIds?.length ||
+    attributeTermIds?.length ||
     minPrice ||
     maxPrice ||
     availability ||
@@ -225,6 +230,8 @@ function Catalog() {
             multiSelectAvailable={multiSelectAvailable}
             categoryIds={categoryIds}
             tagIds={tagIds}
+            attributeTermIds={attributeTermIds}
+            attributes={attributesAvailable ? attributes : undefined}
           />
           <TaxDisplayNotice message={taxDisplayMessage} />
           {products.length === 0 ? (
@@ -325,6 +332,7 @@ function Catalog() {
               filters={filters}
               categoryIds={categoryIds}
               tagIds={tagIds}
+              attributeTermIds={attributeTermIds}
             />
           )}
         </section>
