@@ -1,6 +1,7 @@
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsSession } from "@tanstack/cms-core";
 import { z } from "zod";
+import { checkoutNoteSchema } from "./checkout-note.ts";
 import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import { STAFF_ROLES } from "./access.ts";
 import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from "./types.ts";
@@ -240,8 +241,12 @@ export function createCartOps(
               quoteVersion: z.hash("sha256"),
               requestId: z.uuid(),
               customerEmail: z.string().trim().max(254).pipe(z.email()).optional(),
+              customerNote: checkoutNoteSchema.optional(),
             }),
-            async run({ quoteVersion, requestId, customerEmail }, { request, actor, session }) {
+            async run(
+              { quoteVersion, requestId, customerEmail, customerNote },
+              { request, actor, session },
+            ) {
               const shopper = await requireOwner(request, actor, session);
               const { confirmCheckout } = await import("./checkout-store.ts");
               return confirmCheckout(
@@ -258,6 +263,7 @@ export function createCartOps(
                 },
                 await options.resolveShopperKind?.(shopper.request),
                 customerEmail,
+                customerNote,
               );
             },
           }),

@@ -34,6 +34,7 @@ it("retains the operation input and output types at the runtime boundary", () =>
     quoteVersion: string;
     requestId: string;
     customerEmail?: string | undefined;
+    customerNote?: string | undefined;
   }>();
   expectTypeOf<Awaited<ReturnType<StatusOperation["run"]>>>().toMatchTypeOf<{
     checkoutId: string;

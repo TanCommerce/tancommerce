@@ -107,9 +107,24 @@ export function readOrderShipmentPackages(value: {
   });
 }
 
+const manualTrackingProjection = z.object({
+  tracking: z
+    .object({
+      carrier: z.string().trim().min(1).max(100),
+      number: z.string().trim().min(1).max(200),
+      url: z
+        .url({ protocol: /^https$/ })
+        .max(2048)
+        .optional(),
+    })
+    .optional(),
+  voided: z.unknown().optional(),
+});
+
 export function readShopperDelivery(value: {
   pricingSnapshot?: unknown;
   carrierShipments?: unknown;
+  fulfillmentLedger?: unknown;
 }) {
   const pickup = z
     .object({
@@ -129,6 +144,21 @@ export function readShopperDelivery(value: {
         ]
       : [],
   );
+  const manual = z.array(z.unknown()).safeParse(value.fulfillmentLedger);
+  if (manual.success) {
+    for (const [index, entry] of manual.data.entries()) {
+      const parsed = manualTrackingProjection.safeParse(entry);
+      if (!parsed.success || !parsed.data.tracking || parsed.data.voided !== undefined) {
+        continue;
+      }
+      const { carrier, number, url } = parsed.data.tracking;
+      shipments.push({
+        id: `manual-fulfillment:${index}`,
+        status: `Fulfilled · ${carrier} ${number}`,
+        ...(url ? { trackingUrl: url } : null),
+      });
+    }
+  }
   return {
     ...(pickup ? { pickup } : null),
     ...(shipments.length ? { shipments } : null),
