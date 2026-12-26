@@ -2692,6 +2692,12 @@ export const orderCollection = defineCollection({
       type: "json",
       access: { read: [], write: [] },
     },
+    {
+      name: "fulfillmentLedger",
+      label: "Fulfillment Ledger",
+      type: "json",
+      access: { read: [], write: [] },
+    },
     { name: "pricingSnapshot", label: "Confirmed Pricing Snapshot", type: "json" },
     {
       name: "refundedAmount",
