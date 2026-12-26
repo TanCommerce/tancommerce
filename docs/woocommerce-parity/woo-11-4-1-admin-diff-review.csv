@@ -1,0 +1,26 @@
+path,candidate,disposition,rationale
+src/Internal/Admin/Analytics.php,REP,map-candidate,Limits hook registration by request context and adds a stock-notifications menu entry. Review reporting and notification integration separately.
+src/Internal/Admin/FeaturePlugin.php,INT-13,exclude-wp,Initializes the WordPress admin screen loader after hook registration. CMS owns screen registration.
+src/Internal/Admin/ImportExport/TempDirectoryGuard.php,INT-01 / INT-09,map-candidate,Checks whether import/export temporary directories resolve inside the web root. Hosts handling files need equivalent private storage checks.
+src/Internal/Admin/Logging/Settings.php,INT-10,exclude-wp,Changes WordPress option autoload for logging settings. Storage-specific configuration has no direct CMS equivalent.
+src/Internal/Admin/Notes/WooCommercePayments.php,PAY,exclude-scope,Changes the destination of a WooPayments terms link. This vendor-specific link has no TanCommerce provider equivalent.
+src/Internal/Admin/Orders/COTRedirectionController.php,ORD,exclude-wp,Adds a WordPress admin page-not-found hook for HPOS redirection. CMS routing owns its own missing-page behavior.
+src/Internal/Admin/Orders/ListTable.php,ORD,map-candidate,Adds an ID tie-break for date sorting and ignores null dates in range bounds. Verify stable ordering and date boundaries in order lists.
+src/Internal/Admin/Orders/MetaBoxes/CustomerHistory.php,ORD / REP,map-candidate,"Groups customer spend, counts and averages by order currency including refunds. Existing aggregate fields remain. Verify per-currency reporting without combining money."
+src/Internal/Admin/Orders/MetaBoxes/OrderAttribution.php,INT-022,map-candidate,Adds an AI shopper origin note when source_type is ai_shopper. Attribution policy and authenticated source recording remain open.
+src/Internal/Admin/Orders/PageController.php,ORD,exclude-wp,Changes translation and escaping functions for admin error messages. CMS screens own their output escaping.
+src/Internal/Admin/ProductReviews/Reviews.php,REV-01,map-candidate,Casts the parent post ID before comparing pending review replies. Verify reply association and moderation using CMS IDs.
+src/Internal/Admin/ProductReviews/ReviewsListTable.php,REV-01,map-candidate,Clamps displayed review ratings to the 0–5 range. Verify invalid stored ratings cannot produce invalid display values.
+src/Internal/Admin/ProductReviews/ReviewsUtil.php,REV-01,exclude-wp,Allows the WordPress comment query hook to receive no query and returns clauses unchanged in that case. CMS has no WP comment query hook.
+src/Internal/Admin/Reports/HposLegacyOrderReportQueryBuilder.php,REP,map-candidate,Maps currency columns and translates legacy currency SQL references for HPOS reports. Verify currency separation in reporting. WordPress SQL translation is excluded.
+src/Internal/Admin/Schedulers/OrdersScheduler.php,REP / INT-10,map-candidate,"Adds extension import conditions for orders and refunds, preserves held records and logs query failures. Review reporting import exclusions and retry evidence."
+src/Internal/Admin/Settings.php,ORD-015,exclude-internal,Clarifies comments about saving filtered status defaults. No executable behavior changes in this diff.
+src/Internal/Admin/Settings/PaymentSettingsScreen.php,PAY,exclude-wp,Removes the experimental WordPress payment settings screen loader. CMS owns its admin routing.
+src/Internal/Admin/Settings/PaymentsProviders.php,PAY,exclude-wp,Changes translation and escaping helpers in invalid provider diagnostics. Provider validation still requires independent tests.
+src/Internal/Admin/Settings/PaymentsProviders/WooPayments/WooPaymentsRestController.php,PAY,exclude-scope,Adds an explicit authorization endpoint for WooPayments WPCOM onboarding. TanCommerce provider onboarding is verified per provider.
+src/Internal/Admin/Settings/PaymentsProviders/WooPayments/WooPaymentsService.php,PAY,exclude-scope,Defers WPCOM registration until merchant authorization and constructs return URLs. WooPayments and Jetpack are not selected providers.
+src/Internal/Admin/Settings/SettingsUIRequestContext.php,INT-13,exclude-wp,Removes translation wrappers from settings UI error strings. Native CMS settings own error presentation.
+src/Internal/Admin/Settings/SettingsUISchema.php,INT-13,exclude-wp,Changes translation handling for settings schema compatibility diagnostics. CMS schema validation owns its diagnostics.
+src/Internal/Admin/SiteHealth.php,INT-10,map-candidate,Adds HPOS metadata row estimates and an unverified outcome when estimates fail. Assess applicable host storage diagnostics without copying HPOS thresholds.
+src/Internal/Admin/Suggestions/PaymentsExtensionSuggestions.php,PAY,exclude-scope,Reorders payment extension recommendations. Third-party WooCommerce extension promotion is outside the selected scope.
+src/Internal/Admin/Translations.php,INT-13,exclude-wp,Merges translation chunks under the available WordPress locale domain key. CMS localization integration needs separate evidence.

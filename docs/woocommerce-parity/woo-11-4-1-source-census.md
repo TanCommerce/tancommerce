@@ -10,11 +10,20 @@ recursive tree response was truncated.
 
 The census contains 159 added, 452 modified and 3 removed PHP paths.
 The blob IDs allow reviewers to inspect the exact versions. Candidate IDs are
-search hints for the existing capability inventory. Every row still requires
+search hints for the existing capability inventory. Most rows still require
 semantic review. `UNCLASSIFIED` means no candidate was identified by the
 path rules. Broad family hints such as `TAX` need a specific row decision.
 A path can affect multiple capabilities, and multiple paths can implement one
 capability. These counts do not change the 163 candidate capability count.
+
+The [admin diff review](./woo-11-4-1-admin-diff-review.csv) records a
+first-pass review of 25 previously unclassified admin paths. Each tagged
+file was fetched and checked against its Git blob hash. The review records
+candidate mappings and exclusions for WordPress, unselected vendors and
+internal-only changes. Its disposition is a proposal for the capability
+matrix. Callers, tests and host behavior still need review. The census marks
+these rows `diff-reviewed-caller-review-required` and retains the original
+614-path denominator.
 
 Review added and removed files first, then inspect modified files and their
 callers for changed behavior. Record each accepted mapping, exclusions and
