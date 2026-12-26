@@ -767,7 +767,7 @@ export const productVariantCollection = defineCollection({
       name: "variationAttributeTerms",
       label: "Variation attribute values",
       description:
-        "Choose one value per product attribute for exact variation selection. Leave blank for variants selected by ID.",
+        "Choose one value per fixed attribute. Configure any remaining attributes below.",
       type: "relation",
       collection: "product_attribute_term",
       many: true,
@@ -783,6 +783,41 @@ export const productVariantCollection = defineCollection({
           new Set(value).size !== value.length
         ) {
           return "Choose each variation attribute value only once.";
+        }
+      },
+    },
+    {
+      name: "variationAnyAttributes",
+      label: "Any variation attribute",
+      description: "Attributes for which this variation accepts any assigned value.",
+      type: "relation",
+      collection: "product_attribute",
+      many: true,
+      required: false,
+      access: variantFieldAccess,
+      validate(value) {
+        if (value === undefined || value === null) {
+          return;
+        }
+        if (
+          !Array.isArray(value) ||
+          !value.every((id) => typeof id === "string" && id.length > 0) ||
+          new Set(value).size !== value.length
+        ) {
+          return "Choose each wildcard attribute only once.";
+        }
+      },
+    },
+    {
+      name: "variationMenuOrder",
+      label: "Variation order",
+      description: "Lower numbers take precedence when several variations match.",
+      type: "number",
+      defaultValue: 0,
+      access: variantFieldAccess,
+      validate(value) {
+        if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+          return "Enter a whole-number variation order.";
         }
       },
     },
