@@ -69,6 +69,7 @@ export async function subscriptionPage(request: Request, signup?: string) {
     return {
       kind: "subscription" as const,
       ...details,
+      pauseEnabled: config.billing.pauseEnabled,
       signup,
       providers,
       portalAvailable: config.billing.portalEnabled && Boolean(customer),
@@ -118,6 +119,34 @@ export async function submitSubscription(request: Request) {
     const customer = await config.resolveCustomer(identity.owner);
     if (!customer) {
       return new Response(null, { status: 403 });
+    }
+    if (intent === "stripe-pause" || intent === "stripe-resume") {
+      const signup = z.uuid().safeParse(body.get("signup"));
+      if (!signup.success) {
+        return new Response(null, { status: 400 });
+      }
+      const result = await config.billing.setCollectionPaused(
+        identity.owner,
+        signup.data,
+        customer.customerId,
+        intent === "stripe-pause",
+      );
+      if (result === "forbidden") {
+        return new Response(null, { status: 403 });
+      }
+      if (result === "unavailable") {
+        return new Response("This subscription cannot be paused or resumed right now.", {
+          status: 409,
+          headers: { "cache-control": "private, no-store" },
+        });
+      }
+      return new Response(null, {
+        status: 303,
+        headers: {
+          location: `${url}?signup=${signup.data}`,
+          "cache-control": "private, no-store",
+        },
+      });
     }
     if (intent === "portal") {
       if (!config.billing.portalEnabled) {

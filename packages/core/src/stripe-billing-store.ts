@@ -49,6 +49,7 @@ const billingDetailsSchema = z.object({
   cancelAt: billingTimestamp,
   cancelAtPeriodEnd: z.boolean().optional(),
   collectionPaused: z.boolean().optional(),
+  selfServicePaused: z.boolean().optional(),
 });
 
 type BillingState =
@@ -64,6 +65,7 @@ type BillingState =
       periodEnd?: number;
       cancelAt?: number;
       collectionPaused: boolean;
+      selfServicePaused: boolean;
     }
   | {
       stripeSubscriptionId: string;
@@ -192,6 +194,14 @@ export async function setStorefrontStripeCancellation(
   return true;
 }
 
+function shopperPaused(subscription: Stripe.Subscription, requestId: string) {
+  return (
+    subscription.pause_collection?.behavior === "void" &&
+    subscription.pause_collection.resumes_at === null &&
+    subscription.metadata.tancommercePause === requestId
+  );
+}
+
 /** Read Stripe again after taking the CMS revision used for the conditional write. */
 export function createStripeBillingReconciler(
   stripe: Pick<Stripe, "subscriptions" | "invoices">,
@@ -239,6 +249,7 @@ export function createStripeBillingReconciler(
       periodEnd: billingTimestamp.safeParse(current.items.data[0]?.current_period_end).data,
       cancelAt: billingTimestamp.safeParse(current.cancel_at).data,
       collectionPaused: Boolean(current.pause_collection),
+      selfServicePaused: shopperPaused(current, requestId.data),
     };
     if (!signup.data.subscriptionId) {
       await save(
@@ -305,6 +316,7 @@ export function createStorefrontStripeBilling(options: {
   priceId: string;
   portalConfigurationId?: string;
   trialDays?: number;
+  allowSelfServicePause?: boolean;
 }) {
   const apiKey = z
     .string()
@@ -327,20 +339,26 @@ export function createStorefrontStripeBilling(options: {
     const account = await stripe.accounts.retrieveCurrent();
     return { account: account.id, livemode };
   }
+  async function ownedSignup(account: Scope, owner: string, requestId: string) {
+    const row = await getRow(key(account, "signup", z.uuid().parse(requestId)));
+    const signup = signupSchema.safeParse(row?.doc.data);
+    return row && !row.deletedAt && signup.success && signup.data.owner === owner
+      ? signup.data
+      : null;
+  }
   async function details(
     owner: string,
     requestId: string,
   ): Promise<z.infer<typeof billingDetailsSchema> | null> {
     const account = await scope();
-    const row = await getRow(key(account, "signup", z.uuid().parse(requestId)));
-    const signup = signupSchema.safeParse(row?.doc.data);
-    if (!row || row.deletedAt || !signup.success || signup.data.owner !== owner) {
+    const signup = await ownedSignup(account, owner, requestId);
+    if (!signup) {
       return null;
     }
-    if (!signup.data.subscriptionId) {
+    if (!signup.subscriptionId) {
       return { status: "pending" };
     }
-    const subscription = await getRow(key(account, "subscription", signup.data.subscriptionId));
+    const subscription = await getRow(key(account, "subscription", signup.subscriptionId));
     const state = z
       .object({ owner: z.string(), ...billingDetailsSchema.shape })
       .safeParse(subscription?.doc.data);
@@ -350,6 +368,7 @@ export function createStorefrontStripeBilling(options: {
   }
   return {
     portalEnabled: Boolean(portalConfigurationId),
+    pauseEnabled: options.allowSelfServicePause === true,
     trialDays,
     async openPortal(customerId: string, returnUrl: string) {
       if (!portalConfigurationId) {
@@ -410,6 +429,42 @@ export function createStorefrontStripeBilling(options: {
       cancel: boolean;
     }) {
       return setStorefrontStripeCancellation(stripe, await scope(), input);
+    },
+    async setCollectionPaused(owner: string, requestId: string, customer: string, paused: boolean) {
+      if (options.allowSelfServicePause !== true) {
+        return "forbidden";
+      }
+      const account = await scope();
+      const binding = { owner, customerId: customer, signupId: requestId };
+      const current = await readStorefrontStripeRenewal(stripe, account, binding);
+      if (!current) {
+        return "forbidden";
+      }
+      if (
+        current.status !== "active" ||
+        current.cancel_at ||
+        current.cancel_at_period_end ||
+        current.schedule ||
+        current.pending_update ||
+        (current.pause_collection && !shopperPaused(current, requestId))
+      ) {
+        return "unavailable";
+      }
+      if (Boolean(current.pause_collection) !== paused) {
+        await stripe.subscriptions.update(current.id, {
+          pause_collection: paused ? { behavior: "void" } : "",
+          metadata: { tancommercePause: paused ? requestId : "" },
+        });
+      }
+      const confirmed = await readStorefrontStripeRenewal(stripe, account, binding);
+      if (
+        !confirmed ||
+        (paused ? !shopperPaused(confirmed, requestId) : confirmed.pause_collection)
+      ) {
+        throw new Error("Stripe payment collection change could not be confirmed.");
+      }
+      await createStripeBillingReconciler(stripe, account)(confirmed);
+      return "updated";
     },
     async recurringRevenue() {
       const account = await scope();

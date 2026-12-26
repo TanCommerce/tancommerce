@@ -89,6 +89,33 @@ function SubscriptionPage() {
           ) : null}
         </>
       )}
+      {page.kind === "subscription" &&
+        page.pauseEnabled &&
+        page.status === "active" &&
+        !page.cancelAt &&
+        !page.cancelAtPeriodEnd &&
+        (!page.collectionPaused || page.selfServicePaused) && (
+          <details>
+            <summary>
+              {page.selfServicePaused ? "Resume payment collection" : "Pause payment collection"}
+            </summary>
+            <form method="post" action="/account/subscription">
+              <input type="hidden" name="signup" value={page.signup} />
+              <p>
+                {page.selfServicePaused
+                  ? "Regular billing resumes on the existing schedule. Invoices voided during the pause stay void."
+                  : "Future invoices are voided until you resume. Existing invoices remain payable. Pausing billing does not cancel the subscription."}
+              </p>
+              <button
+                type="submit"
+                name="intent"
+                value={page.selfServicePaused ? "stripe-resume" : "stripe-pause"}
+              >
+                {page.selfServicePaused ? "Confirm resume" : "Confirm pause"}
+              </button>
+            </form>
+          </details>
+        )}
       {pending && (
         <button type="button" onClick={() => void router.invalidate()}>
           Refresh subscription status
