@@ -1772,6 +1772,13 @@ export const storeSettingsCollection = defineCollection({
         if (value === "" && doc.key !== "shop_tax_address" && doc.key !== "price_display_suffix") {
           return "Value JSON is required.";
         }
+        if (
+          doc.key === "checkout_payment_selection_required" &&
+          value !== "yes" &&
+          value !== "no"
+        ) {
+          return "Choose yes or no for checkout payment selection.";
+        }
         if (doc.key === "catalog_page_size" && parseStoreCatalogPageSize(value) === null) {
           return "Choose a whole-number catalog page size from 1 to 100.";
         }
