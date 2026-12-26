@@ -7,6 +7,7 @@ import { GroupedProductOptions } from "../src/grouped-product-options.tsx";
 afterEach(cleanup);
 
 const groupedProduct = {
+  id: "breakfast",
   title: "Breakfast set",
   groupedChildren: [
     {
@@ -48,15 +49,18 @@ it("shows grouped children in order with selectable in-stock variants", () => {
     expect.stringContaining("Stoneware cup"),
     expect.stringContaining("Matching saucer"),
   ]);
-  expect(screen.getByRole("button", { name: "Add cup-sand to cart" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Add saucer-oos to cart" })).toBeNull();
+  expect(screen.getByRole("spinbutton", { name: "Quantity" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Add selected products to cart" })).toBeTruthy();
+  expect(within(children[1]).queryByRole("spinbutton")).toBeNull();
   expect(screen.getByText("$18.00")).toBeTruthy();
   expect(screen.getByText("$9.00")).toBeTruthy();
 });
 
 it("explains when no eligible children are available", () => {
   render(
-    createElement(GroupedProductOptions, { product: { title: "Empty", groupedChildren: [] } }),
+    createElement(GroupedProductOptions, {
+      product: { id: "empty", title: "Empty", groupedChildren: [] },
+    }),
   );
   expect(screen.getByRole("status").textContent).toContain("No products are currently available");
   expect(screen.queryByRole("button", { name: /Add .* to cart/ })).toBeNull();

@@ -88,6 +88,37 @@ export function createCartOps(
       },
     }),
     defineOp({
+      name: "tancommerceAddGroupedCartItems",
+      method: "POST",
+      access: "public",
+      description:
+        "Add selected simple products from a published group to the current shopper's cart.",
+      input: z.strictObject({
+        groupId: z.string().min(1).max(200),
+        selections: z
+          .array(
+            z.strictObject({
+              variantId: z.string().min(1).max(200),
+              quantity: z.int().positive(),
+            }),
+          )
+          .min(1)
+          .max(100),
+      }),
+      async run({ groupId, selections }, { request, actor, session }) {
+        const shopper = await requireOwner(request, actor, session);
+        const { addGroupedCartItems } = await import("./cart-store.ts");
+        return addGroupedCartItems(
+          name,
+          shopper.owner,
+          groupId,
+          selections,
+          shopper.request,
+          options.validationExtensions,
+        );
+      },
+    }),
+    defineOp({
       name: "tancommerceSetCartItem",
       method: "POST",
       access: "public",
