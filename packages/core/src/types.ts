@@ -38,6 +38,8 @@ export type SubscriptionStatus =
 export type CartItem = {
   variantId: string;
   productId: string;
+  /** Published attribute term IDs selected for a wildcard variation. */
+  attributeTermIds?: Array<string>;
   quantity: number;
   /** Snapshot unit price in minor units at add-to-cart; re-priced at checkout. */
   unitAmount: number;

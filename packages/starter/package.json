@@ -24,8 +24,10 @@
   "scripts": {
     "build": "vp build && vpx ../../.tanstack-cms/copy-pglite-assets.mjs",
     "dev": "vp dev --host 127.0.0.1",
+    "wildcard:verify-host": "node scripts/verify-wildcard-host.mjs",
     "cart:send-reminders": "vpx scripts/send-cart-reminders.ts",
     "seed:demo": "vpx scripts/seed-demo.ts",
+    "store-profile:verify-host": "node scripts/verify-store-profile-host.mjs",
     "test": "vp test --maxWorkers=2",
     "check": "vp check",
     "start": "node .output/server/index.mjs"
