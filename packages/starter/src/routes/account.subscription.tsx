@@ -14,7 +14,8 @@ const loadSubscription = createServerFn({ method: "GET" })
   .handler(({ data }) => subscriptionPage(getRequest(), data.signup));
 
 export const Route = createFileRoute("/account/subscription")({
-  headers: () => privateHeaders,
+  // Keep the browser Origin on same-site form posts for the server’s CSRF check.
+  headers: () => ({ ...privateHeaders, "referrer-policy": "same-origin" }),
   validateSearch: searchSchema,
   loaderDeps: ({ search }) => search,
   loader: ({ deps }) => loadSubscription({ data: deps }),
