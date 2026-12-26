@@ -43,6 +43,8 @@ it("exposes supported settings, records host-owned gaps, and lets an agent open 
     ["Manage tax rates", "/admin/tax-rates"],
     ["Configure offline payments", "/admin/offline-payments"],
     ["Check payment provider connections", "/admin/payment-providers"],
+    ["Configure selling countries", "/admin/selling-countries"],
+    ["Configure store profile", "/admin/store-profile"],
     ["Configure store calendar", "/admin/store-calendar"],
     ["Configure stock display", "/admin/stock-display"],
     ["Configure review policy", "/admin/review-settings"],

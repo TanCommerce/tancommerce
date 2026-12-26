@@ -252,6 +252,9 @@ export async function settleStripeCheckout(
           fulfillmentStatus: allocated ? "ready" : "exception",
           published: false,
         };
+        if (reservation.customerNote) {
+          Object.assign(order, { customerNote: reservation.customerNote });
+        }
         if (evidence.email) {
           Object.assign(order, { customerEmail: evidence.email });
         }

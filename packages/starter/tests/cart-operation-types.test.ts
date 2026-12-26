@@ -5,6 +5,7 @@ it("keeps the mini-cart bound to the registered CMS cart operation types", () =>
   expectTypeOf<RegisteredOpInput<"tancommerceSetCartItem">>().toEqualTypeOf<{
     variantId: string;
     quantity: number;
+    attributeTermIds?: Array<string> | undefined;
   }>();
   expectTypeOf<RegisteredOpOutput<"tancommerceGetCart">>().toMatchTypeOf<{
     items: Array<{
