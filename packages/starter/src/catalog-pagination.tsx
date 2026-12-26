@@ -49,6 +49,7 @@ export function CatalogPagination({
   filters = {},
   categoryIds,
   tagIds,
+  attributeTermIds,
 }: {
   page: number;
   pageCount: number;
@@ -59,7 +60,11 @@ export function CatalogPagination({
   filters?: CatalogFilterSearch;
 } & CatalogTaxonomySelection) {
   function pageUrl(target: number) {
-    return catalogUrl(q, category, tag, order, target, filters, { categoryIds, tagIds });
+    return catalogUrl(q, category, tag, order, target, filters, {
+      categoryIds,
+      tagIds,
+      attributeTermIds,
+    });
   }
   return (
     <nav className="shop-pagination" aria-label="Catalog pages">

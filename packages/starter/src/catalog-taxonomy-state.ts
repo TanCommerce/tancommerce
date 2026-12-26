@@ -3,12 +3,18 @@ import { defaultParseSearch } from "@tanstack/react-router";
 export type CatalogTaxonomySelection = {
   categoryIds?: ReadonlyArray<string>;
   tagIds?: ReadonlyArray<string>;
+  attributeTermIds?: ReadonlyArray<string>;
 };
 
-export function catalogTaxonomyQuery({ categoryIds, tagIds }: CatalogTaxonomySelection = {}) {
+export function catalogTaxonomyQuery({
+  categoryIds,
+  tagIds,
+  attributeTermIds,
+}: CatalogTaxonomySelection = {}) {
   return [
     ...(categoryIds ?? []).map((id) => `categoryIds=${encodeURIComponent(id)}`),
     ...(tagIds ?? []).map((id) => `tagIds=${encodeURIComponent(id)}`),
+    ...(attributeTermIds ?? []).map((id) => `attributeTermIds=${encodeURIComponent(id)}`),
   ];
 }
 
@@ -18,9 +24,11 @@ export function parseCatalogSearch(search: string) {
   const params = new URLSearchParams(search);
   const categoryIds = params.getAll("categoryIds");
   const tagIds = params.getAll("tagIds");
+  const attributeTermIds = params.getAll("attributeTermIds");
   return {
     ...parsed,
     ...(categoryIds.length ? { categoryIds } : null),
     ...(tagIds.length ? { tagIds } : null),
+    ...(attributeTermIds.length ? { attributeTermIds } : null),
   };
 }

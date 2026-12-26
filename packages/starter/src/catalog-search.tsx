@@ -65,6 +65,8 @@ export function CatalogSearch({
   multiSelectAvailable = false,
   categoryIds,
   tagIds,
+  attributeTermIds,
+  attributes,
 }: {
   search: string;
   category?: string;
@@ -80,13 +82,14 @@ export function CatalogSearch({
   filtersAvailable?: boolean;
   stockMultiSelectAvailable?: boolean;
   multiSelectAvailable?: boolean;
+  attributes?: Array<{ id: string; name: string; terms: Array<{ id: string; name: string }> }>;
 } & CatalogTaxonomySelection) {
   const query = [
     category && `category=${encodeURIComponent(category)}`,
     tag && `tag=${encodeURIComponent(tag)}`,
     order && order !== "menu-order" && `order=${order}`,
     ...catalogFilterQuery(filters),
-    ...catalogTaxonomyQuery({ categoryIds, tagIds }),
+    ...catalogTaxonomyQuery({ categoryIds, tagIds, attributeTermIds }),
   ]
     .filter(Boolean)
     .join("&");
@@ -126,6 +129,17 @@ export function CatalogSearch({
           selected={[...(tag ? [tag] : []), ...(tagIds ?? [])]}
         />
       )}
+      {attributes?.map((attribute) => (
+        <CatalogTaxonomySelect
+          key={attribute.id}
+          name="attributeTermIds"
+          label={attribute.name}
+          options={attribute.terms}
+          selected={(attributeTermIds ?? []).filter((id) =>
+            attribute.terms.some((term) => term.id === id),
+          )}
+        />
+      ))}
       {!multiSelectAvailable && categories && (categories.length > 0 || category) && (
         <>
           <label htmlFor="catalog-category">Category</label>{" "}
