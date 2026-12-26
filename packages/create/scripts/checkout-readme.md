@@ -27,6 +27,12 @@ With a core version that supports abandoned-cart recovery, set `TANCOMMERCE_ABAN
 
 Checkout offers a one-time email reminder for the current cart. Cart changes require a new opt-in. Opting out invalidates the link, and a completed checkout suppresses a reminder or restore. The email link requires a confirmation click. Recovery reloads current prices and stock and leaves a separate, nonempty cart intact. The claim is durable and sends with an uncertain outcome are left claimed to prevent duplicate email.
 
+### Stripe subscriptions
+
+Pass a server-only `stripeBilling` option to `createStorefrontCms` to enable `/account/subscription`. Configure the Stripe `secretKey`, a dedicated Billing `webhookSecret`, one recurring `priceId`, a `planLabel`, and a `resolveCustomer(owner)` callback. The callback returns the authenticated account's Stripe `customerId` and verified billing `email`. Configure an HTTPS origin, host shopper identity, and an idempotent mail adapter.
+
+Send Stripe subscription lifecycle events, `invoice.payment_failed`, and `invoice.paid` to `/api/stripe/billing` for the same account and mode. Signup and billing state are stored in private CMS records, and dunning links to the hosted Stripe invoice. Stripe controls payment retry scheduling.
+
 ### Carrier shipping
 
 With a core version that exports `tancommerce/shipping-providers`, pass the composed carrier resolver to `createStorefrontCms` as `resolveCheckoutAdjustments`, and configure `orderShipping` for authorized staff to book and refresh tracking from the paid order. Configure private shipping zones and method IDs in the CMS. The host must supply validated addresses, recipient contact details, package rules and provider credentials. Verify both providers with sandbox accounts before enabling the services on a hosted storefront.

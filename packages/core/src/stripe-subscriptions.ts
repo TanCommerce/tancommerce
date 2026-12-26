@@ -27,6 +27,8 @@ export async function startStripeSubscription(
   const session = await stripe.checkout.sessions.create(
     {
       mode: "subscription",
+      allowed_payment_method_types: ["card"],
+      subscription_data: { metadata: { tancommerceSignup: requestId } },
       customer,
       line_items: [{ price, quantity: 1 }],
       success_url: httpsUrl.parse(input.successUrl),

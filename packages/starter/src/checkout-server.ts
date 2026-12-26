@@ -1,3 +1,5 @@
+import { configureStripeBilling } from "./stripe-billing.server.ts";
+import type { StorefrontStripeBillingOptions } from "./stripe-billing.server.ts";
 import { configureShipmentWebhooks } from "./shipment-webhooks.server.ts";
 import { defineCms, definePlugin, hasPermission } from "@tanstack/cms-core";
 import type { CmsAuthConfig, CmsConfig } from "@tanstack/cms-core";
@@ -89,9 +91,11 @@ export function createStorefrontCms(options: {
   stripeMarketplace?: TanCommerceOptions["stripeMarketplace"];
   paymentException?: TanCommerceOptions["paymentException"];
   providerWebhooks?: StarterProviderWebhooks;
+  stripeBilling?: StorefrontStripeBillingOptions;
 }) {
   configureShopperIdentity(options.resolveShopperOwner);
   configureProviderWebhooks(options.providerWebhooks);
+  configureStripeBilling(options.stripeBilling);
   configureShipmentWebhooks(options.orderShipping, options.shipmentWebhookSecrets);
   if (options.mailAdapter) {
     setMailAdapter(options.mailAdapter);

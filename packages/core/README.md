@@ -55,4 +55,6 @@ The handler verifies the signed request and retrieves current Stripe records. It
 
 For an owned subscription with an open failed invoice, the handler emails the Stripe-hosted invoice through the configured mail adapter. Use an adapter that honors the per-invoice idempotency key. Stripe controls automatic charge retries. A paid invoice suppresses a delayed failure notice when the handler reads back the current status.
 
-The generated storefront still needs a server-owned recurring plan catalog, customer binding and subscription persistence to use these APIs. Portal, plan changes, trials, entitlement fulfillment and Stripe sandbox acceptance are separate work.
+The generated checkout storefront wires the single-plan flow through the optional `stripeBilling` configuration on `createStorefrontCms`. The host supplies a recurring Price and resolves an existing Stripe Customer plus a verified billing email for each authenticated shopper. TanCommerce persists the signup binding, subscription state and invoices as private CMS documents. The account page starts hosted Checkout and reads back the verified subscription state after return.
+
+Portal, plan changes, trials, and entitlement fulfillment remain separate work.
