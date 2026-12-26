@@ -4,6 +4,8 @@ export const checkoutRoutes = [
   route("/products/$productId", "./products.$productId.tsx"),
   route("/stock-notifications", "./stock-notifications.tsx"),
   route("/checkout", "./checkout.tsx"),
+  route("/cart/recover", "./cart.recover.tsx"),
+  route("/cart/recover/redeem", "./cart.recover.redeem.ts"),
   route("/checkout/cart", "./checkout.cart.ts"),
   route("/checkout/result", "./checkout.result.tsx"),
   route("/checkout/recovery", "./checkout.recovery.tsx"),

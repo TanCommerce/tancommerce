@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import {
@@ -32,14 +32,15 @@ const registryCheckoutRequested = process.argv.includes("--registry-checkout");
 const registryCheckout = !publishedCatalog && (publishedCreator || registryCheckoutRequested);
 const useCandidate = process.argv.includes("--candidate") || registryCheckout;
 const latePayment = process.argv.includes("--late-payment");
+const abandonedCart = process.argv.includes("--abandoned-cart");
 const guestRecovery = process.argv.includes("--guest-recovery");
 const tlsRecovery = process.argv.includes("--tls-recovery");
 const liveMail = process.argv.includes("--live-mail");
 const shopperEmail = process.env.TANCOMMERCE_SMOKE_EMAIL || "shopper@example.test";
 const verifyShutdown = process.argv.includes("--verify-shutdown");
 const transportParity = process.argv.includes("--transport-parity");
-if (tlsRecovery && !guestRecovery) {
-  throw new Error("--tls-recovery requires --guest-recovery");
+if (tlsRecovery && !guestRecovery && !abandonedCart) {
+  throw new Error("--tls-recovery requires a recovery profile");
 }
 if (
   liveMail &&
@@ -49,6 +50,9 @@ if (
     !process.env.TANCOMMERCE_SMOKE_INBOX_PROOF)
 ) {
   throw new Error("Live mail requires TLS, a sender, a test inbox, and an inbox proof file");
+}
+if (abandonedCart && (!process.argv.includes("--candidate") || !tlsRecovery || guestRecovery)) {
+  throw new Error("--abandoned-cart requires --candidate and --tls-recovery");
 }
 let tlsPort;
 if (tlsRecovery) {
@@ -81,7 +85,11 @@ function run(command, args, cwd = project) {
   execFileSync(command, args, { cwd, stdio: "inherit" });
 }
 
+const dispatchError =
+  /\[tanstack-cms\] event dispatch (?:failed|initialization failed)|Overlapping nested CMS transactions|CMS Postgres transaction is no longer active/;
+
 async function withServer(script, verify, overrides = {}) {
+  const checkDispatch = overrides.TANCOMMERCE_ABANDONED_CART === "true";
   const socket = createServer();
   socket.listen(0, "127.0.0.1");
   await once(socket, "listening");
@@ -90,16 +98,19 @@ async function withServer(script, verify, overrides = {}) {
     socket.close(done);
   });
 
-  const command = script === "dev" ? "pnpm" : process.execPath;
-  const args =
-    script === "dev"
-      ? ["run", script, "--port", String(port), "--strictPort"]
-      : [".output/server/index.mjs"];
+  const development = script !== "start";
+  const command = development ? "pnpm" : process.execPath;
+  const args = development
+    ? ["run", script, "--port", String(port), "--strictPort"]
+    : [".output/server/index.mjs"];
   const group = process.platform !== "win32";
   const upstreamOrigin = `http://127.0.0.1:${port}`;
-  const origin = tlsRecovery && script === "dev" ? recoveryOrigin : upstreamOrigin;
+  const useProxy =
+    tlsRecovery &&
+    ((guestRecovery && development) || overrides.TANCOMMERCE_ABANDONED_CART === "true");
+  const origin = useProxy ? recoveryOrigin : upstreamOrigin;
   let proxy;
-  if (tlsRecovery && script === "dev") {
+  if (useProxy) {
     proxy = createHttpsServer(
       {
         key: readFileSync(process.env.TANCOMMERCE_TEST_TLS_KEY),
@@ -148,7 +159,7 @@ async function withServer(script, verify, overrides = {}) {
   if (guestRecovery) {
     env.TANCOMMERCE_RECOVERY_KEY = "local-recovery-secret-not-for-production-1234";
     env.TANCOMMERCE_SMOKE_LIVE_MAIL = liveMail ? "1" : "";
-    if (script === "dev") {
+    if (development) {
       env.TANCOMMERCE_SMOKE_MAILBOX = mailbox;
       env.TANCOMMERCE_SMOKE_MAIL_FAIL = mailFailure;
       env.TANCOMMERCE_SMOKE_CLOCK = clock;
@@ -158,21 +169,31 @@ async function withServer(script, verify, overrides = {}) {
   const child = spawn(command, args, {
     cwd: project,
     detached: group,
-    stdio: "inherit",
+    stdio: checkDispatch ? ["ignore", "inherit", "pipe"] : "inherit",
     env,
+  });
+  let serverError = "";
+  child.stderr?.setEncoding("utf8");
+  child.stderr?.on("data", (chunk) => {
+    serverError += chunk;
+    process.stderr.write(chunk);
   });
   const exited = once(child, "exit");
   try {
+    let verified = false;
     const deadline = Date.now() + 60_000;
     while (Date.now() < deadline && child.exitCode === null) {
       const response = await fetch(origin, { signal: AbortSignal.timeout(4000) }).catch(() => null);
       if (response?.ok) {
         await verify(origin, await response.text());
-        return;
+        verified = true;
+        break;
       }
       await delay(350);
     }
-    throw new Error(`The scaffolded storefront did not respond during ${script}.`);
+    if (!verified) {
+      throw new Error(`The scaffolded storefront did not respond during ${script}.`);
+    }
   } finally {
     if (child.pid && child.exitCode === null && child.signalCode === null) {
       if (group) {
@@ -207,9 +228,12 @@ async function withServer(script, verify, overrides = {}) {
       process.stdout.write("Production server exited after SIGTERM without forced termination.\n");
     }
   }
+  if (checkDispatch) {
+    assert.doesNotMatch(serverError, dispatchError, "Generated storefront CMS dispatch failed");
+  }
 }
 
-try {
+async function smoke() {
   if (
     (registryCheckout && process.argv.includes("--candidate")) ||
     (publishedCatalog &&
@@ -398,10 +422,65 @@ try {
   } else {
     assert.equal(installedVersion, expectedVersion);
   }
+  if (abandonedCart) {
+    const { optIntoCartReminders, verifyEmailedCartLinks } =
+      await import("../tests/fixtures/abandoned-cart-browser.mjs");
+    for (const file of ["abandoned-cart-host.mjs", "abandoned-cart-reprice.mjs"]) {
+      cpSync(join(createPackage, "tests/fixtures", file), join(project, "scripts", file));
+    }
+    const server = join(project, "src/cms.server.ts");
+    const originalServer = readFileSync(server, "utf8");
+    writeFileSync(server, originalServer + '\nimport "../scripts/abandoned-cart-host.mjs";\n');
+    const env = {
+      TANCOMMERCE_SITE_ORIGIN: recoveryOrigin,
+      TANCOMMERCE_ABANDONED_CART: "true",
+      TANCOMMERCE_DATA_DIR: join(temp, "abandoned-cart-store"),
+      TANCOMMERCE_SMOKE_MAILBOX: mailbox,
+    };
+    const invoke = (command, args) => {
+      const result = spawnSync(command, args, {
+        cwd: project,
+        env: { ...process.env, ...env },
+        encoding: "utf8",
+      });
+      if (result.error) {
+        throw result.error;
+      }
+      process.stderr.write(result.stderr);
+      assert.equal(result.status, 0, `${command} ${args.join(" ")} failed`);
+      assert.doesNotMatch(result.stderr, dispatchError, `${args.join(" ")} CMS dispatch failed`);
+      return result.stdout;
+    };
+    invoke("pnpm", ["run", "seed:demo"]);
+    invoke("pnpm", ["run", "build"]);
+    await withServer("start", optIntoCartReminders, env);
+    const delivery = invoke("pnpm", ["run", "cart:send-reminders"]);
+    assert.match(delivery, /"sent":2,"failed":0/);
+    const repeat = invoke("pnpm", ["run", "cart:send-reminders"]);
+    assert.match(repeat, /"sent":0,"failed":0/);
+    invoke(process.execPath, ["scripts/abandoned-cart-reprice.mjs"]);
+    await withServer("start", (origin) => verifyEmailedCartLinks(origin, mailbox), env);
+    writeFileSync(server, originalServer);
+    process.stdout.write(
+      "Generated storefront abandoned cart passed: reminder command, browser opt-out, repricing, and single-use restore.\n",
+    );
+    return;
+  }
   if (!candidate) {
     run("pnpm", ["run", "test"]);
   }
   if (candidate) {
+    if (!publishedCreator && !guestRecovery) {
+      await withServer(
+        "dev:empty",
+        async (origin, catalog) => {
+          assert.doesNotMatch(catalog, /DEMO-MUG-SAND/);
+          const example = await fetch(`${origin}/products/demo-stoneware-mug`);
+          assert.equal(example.status, 404, "Empty start must not publish demo products");
+        },
+        { TANCOMMERCE_DATA_DIR: join(temp, "empty-catalog") },
+      );
+    }
     // Verify first-start initialization before adding private checkout fixtures.
     await withServer("dev", (_origin, catalog) => {
       for (const title of [
@@ -1244,6 +1323,10 @@ try {
       `Published catalog evidence: ${JSON.stringify(publishedCatalogEvidence)}\n`,
     );
   }
+}
+
+try {
+  await smoke();
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
