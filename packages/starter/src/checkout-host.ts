@@ -191,6 +191,11 @@ export async function addToCart(request: Request) {
     if (!selection) {
       return new Response("This variation is unavailable. Please choose again.", { status: 409 });
     }
+    if (selection.requiresSelection) {
+      return new Response("This variation cannot yet be added with saved attribute selections.", {
+        status: 409,
+      });
+    }
     variantId = selection.id;
   }
   const rawQuantity = form.get("quantity");
