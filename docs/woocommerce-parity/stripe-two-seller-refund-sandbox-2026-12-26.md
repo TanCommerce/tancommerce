@@ -42,14 +42,34 @@ bindings before starting checkout.
 - The runner cleared the temporary seller-binding metadata from both test
   recipients before exiting successfully.
 
+## Fresh checkout run — 2026-12-26
+
+The acceptance runner completed a further fresh browser checkout from TanCommerce
+workspace revision `55f98bd0787e6a27bd4a88d4b295637415ceb6e3`. The payment,
+marketplace, and runner files exercised by this test match `origin/main` at
+`b2fa5da2c75f77384be1ba62ea5154483b8d5f04`; the differences at the workspace
+revision are catalog sale-display changes. The runner reused two active US/USD
+test recipients and verified the separate seller bindings before checkout.
+
+- Stripe's hosted sandbox checkout completed for USD 100.00.
+- The signed completion webhook was accepted by the local endpoint with HTTP 204.
+- Stripe readback confirmed payment and two USD 45.00 seller transfers.
+- A full USD 100.00 marketplace refund was read back as succeeded.
+- The durable refund state continued to require `manual_review_required` for
+  recovery of both sellers.
+- The runner verified cleanup of temporary seller-binding metadata and completed
+  local event dispatch before reporting success.
+
 ## Limitations
 
-This proves the local test-mode marketplace flow on the stated source revision.
-It does not prove a live payment, a deployed host integration, or production
-scheduler behavior. During local startup, the pinned CMS background cron
-dispatcher repeatedly logged an overlapping nested-transaction error. The
-checkout, webhook settlement, transfers, and refund still completed, but
-scheduled recovery should be verified separately before relying on it.
+These runs prove the local test-mode marketplace flow on the stated source
+revisions. They do not prove a live payment, a deployed host integration, or
+production scheduler behavior. During local startup in earlier runs, the pinned
+CMS background cron dispatcher repeatedly logged an overlapping
+nested-transaction error. Checkout, webhook settlement, transfers, and refunds
+completed, but scheduled recovery should be verified separately before relying
+on it. Seller transfer reversal or repayment after a customer refund also
+remains unresolved and requires manual review.
 
 Paystack and Flutterwave provider-account acceptance remains open. Paystack's
 available sandbox subaccounts are not verified, and the available Flutterwave
