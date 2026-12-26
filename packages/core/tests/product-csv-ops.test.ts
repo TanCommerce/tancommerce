@@ -392,3 +392,50 @@ it("does not convert or update an existing non-simple product from a matching SK
     published: false,
   });
 });
+
+it("exports ordered product links by unique simple SKU and reports unrepresentable links", async () => {
+  for (const [id, sku, type] of [
+    ["link-a", "LINK-A", "simple"],
+    ["link-b", "LINK-B", "simple"],
+    ["link-variable", "LINK-VARIABLE", "variable"],
+  ] as const) {
+    await commitDocument("product", id, { title: id, productType: type, published: true });
+    await commitDocument("product_variant", id + "-variant", {
+      product: id,
+      sku,
+      currency: "USD",
+      priceCents: 100,
+      inventory: 3,
+      published: true,
+    });
+  }
+  await commitDocument("product", "link-source", {
+    title: "Linked source",
+    productType: "simple",
+    published: true,
+    upsells: ["link-b", "link-a"],
+    crossSells: ["link-a", "link-variable"],
+  });
+  await commitDocument("product_variant", "link-source-variant", {
+    product: "link-source",
+    sku: "LINK-SOURCE",
+    currency: "USD",
+    priceCents: 200,
+    inventory: 2,
+    published: true,
+  });
+  const response = await op("tancommerceExportProductsCsv", {
+    token: staff,
+    input: { skus: ["LINK-SOURCE"] },
+  });
+  expect(response.status, await response.clone().text()).toBe(200);
+  const result = exportResultSchema.parse(await response.json()).result;
+  expect(result.csv).toContain('"LINK-B, LINK-A"');
+  expect(result.csv).not.toContain("LINK-VARIABLE");
+  expect(result.omissions).toContainEqual(
+    expect.objectContaining({ productId: "link-source", field: "Cross-sells" }),
+  );
+  expect(result.omissions).not.toContainEqual(
+    expect.objectContaining({ productId: "link-source", field: "Upsells" }),
+  );
+}, 30_000);
