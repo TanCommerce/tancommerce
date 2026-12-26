@@ -106,6 +106,25 @@ The table records implementation and local verification only where linked
 evidence supports them. It does not establish M08 core parity or selected
 extension parity.
 
+## Second evidence refresh 2026-12-26
+
+This refresh inspects TanCommerce main `b107322`. It supersedes earlier
+status cells for the rows below. All linked local checks and merges apply to
+their stated bounded increments. Independent host and released-artifact
+verification remain separate gates.
+
+| Reference row     | Boundary                                  | Status and evidence                                                                                                                                                                                                                                                                                                                                                                                                   | Remaining gate                                                                                                                  |
+| ----------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| CAT-015           | Core attributes and CMS editor            | Partial, locally verified and merged in [#373](https://github.com/TanCommerce/tancommerce/pull/373). [Attribute collections](./m02-catalog-attribute-collections.md) cover published values and assignments.                                                                                                                                                                                                          | Verify create and rename in the same request, duplicate slugs and stale taxonomy behavior.                                      |
+| CAT-027 / CAT-016 | Core filter query and starter collections | Partial, locally verified and merged in [#373](https://github.com/TanCommerce/tancommerce/pull/373). Attribute selections use OR within an attribute and AND across attributes. The seeded starter renders independently scoped collections.                                                                                                                                                                          | Dynamic facet counts, variation-specific filtering and independent host verification remain open.                               |
+| CAT-029           | Core public catalog and starter metadata  | Partial, locally verified and merged. [Brand](./m02-brand-preview.md) in [#377](https://github.com/TanCommerce/tancommerce/pull/377), [sale dates](./m02-sale-date-preview.md) in [#376](https://github.com/TanCommerce/tancommerce/pull/376), and [gallery](./m02-gallery-preview.md) in [#378](https://github.com/TanCommerce/tancommerce/pull/378). A built local page rendered repeated gallery tags in its head. | Per-asset image details, media sources, independent host and released-artifact verification remain open.                        |
+| PAY-020           | Core payment policy and starter checkout  | Partial, locally verified and merged in [#372](https://github.com/TanCommerce/tancommerce/pull/372). [Selection policy](./m05-checkout-payment-selection.md) covers the staff setting and rejection of implicit or ineligible selections when required.                                                                                                                                                               | Provider sandbox and independent host verification remain open. Client acknowledgment does not prove a human selected a method. |
+| ORD-021           | Core order administration and starter     | Partial, locally verified and merged in [#374](https://github.com/TanCommerce/tancommerce/pull/374). [Reference editing](./m06-order-reference-edit.md) preserves raw structured line details during an authorized reference update.                                                                                                                                                                                  | Line edits, extension-specific writes and independent host verification remain open.                                            |
+
+No row above closes M08. The candidate denominator remains subject to source
+reconciliation and review. No released package or independent host is inferred
+from a merge.
+
 ## References
 
 - [WooCommerce releases](https://developer.woocommerce.com/releases/)
