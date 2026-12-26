@@ -1,5 +1,6 @@
 import type { ReadResult } from "@tanstack/cms-core";
 import { getAs, listAs, publicContext, systemContext } from "@tanstack/cms-core/server";
+import { catalogSearchRank, catalogSearchTerms, matchesCatalogSearch } from "./catalog-search.ts";
 import { parseCatalogVariant } from "./catalog-variant.ts";
 import { catalogDateTimestamp } from "./catalog-date.ts";
 import { readCatalogPopularity } from "./catalog-popularity.ts";
@@ -110,13 +111,8 @@ export function searchCatalog(
   products: Array<CatalogProduct>,
   query: string,
 ): Array<CatalogProduct> {
-  const search = query.trim().toLowerCase();
-  return products.filter(
-    (product) =>
-      product.title.toLowerCase().includes(search) ||
-      product.description.toLowerCase().includes(search) ||
-      product.variants.some((variant) => variant.sku.toLowerCase().includes(search)),
-  );
+  const terms = catalogSearchTerms(query);
+  return products.filter((product) => matchesCatalogSearch(product, terms));
 }
 
 async function listPublished(
@@ -920,6 +916,8 @@ function productHasPublicStock(
   return variantsByProduct.get(productId)?.some(({ inStock }) => inStock) ?? false;
 }
 
+export const catalogRelevanceVersion = 1;
+
 export interface CatalogBrowseOptions extends CatalogTaxonomyOptions {
   /** Filters apply to this query only, before sorting and pagination. */
   filters?: CatalogFilters;
@@ -933,6 +931,7 @@ export interface CatalogBrowseOptions extends CatalogTaxonomyOptions {
     | "price-desc"
     | "rating"
     | "date-desc"
+    | "relevance"
     | "popularity";
 }
 
@@ -1194,7 +1193,11 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
   const { page, search, categoryId, categoryIds, tagId, tagIds } = options;
   const pageSize = options.pageSize ?? (await loadStoreCatalogPageSize());
   validateCatalogFilters(options.filters);
-  const order = options.order ?? "menu-order";
+  const searchTerms = catalogSearchTerms(search ?? "");
+  const hasPositiveSearch = searchTerms.some(({ excluded }) => !excluded);
+  const requestedOrder = options.order ?? (hasPositiveSearch ? "relevance" : "menu-order");
+  const order =
+    requestedOrder === "relevance" && !hasPositiveSearch ? "menu-order" : requestedOrder;
   if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1) {
     throw new RangeError("Catalog page and pageSize must be positive safe integers");
   }
@@ -1206,6 +1209,7 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
     order !== "price-desc" &&
     order !== "rating" &&
     order !== "date-desc" &&
+    order !== "relevance" &&
     order !== "popularity"
   ) {
     throw new TypeError("Unsupported catalog ordering");
@@ -1269,6 +1273,12 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
         return rightDate - leftDate;
       }
       return compareCatalogIdsDescending(left.id, right.id);
+    }
+    if (order === "relevance") {
+      const rankDifference =
+        catalogSearchRank(left, searchTerms, search ?? "") -
+        catalogSearchRank(right, searchTerms, search ?? "");
+      return rankDifference || compareCatalogIdsDescending(left.id, right.id);
     }
     if (order === "menu-order") {
       const menuOrderDifference =

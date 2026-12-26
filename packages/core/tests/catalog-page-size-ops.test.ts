@@ -59,7 +59,7 @@ it("applies the saved default after filtering while preserving explicit query si
     input: { pageSize: 1, expectedVersion: "0" },
   });
   expect(saved.status).toBe(200);
-  const page = await browseCatalog({ page: 2, search: "unique-cup" });
+  const page = await browseCatalog({ page: 2, search: "unique-cup", order: "menu-order" });
   expect(page).toMatchObject({ total: 2, pageSize: 1, pageCount: 2 });
   expect(page.items.map(({ id }) => id)).toEqual(["unique-cup-b"]);
   const explicit = await browseCatalog({ page: 1, pageSize: 3, search: "unique-cup" });

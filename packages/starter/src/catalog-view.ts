@@ -51,8 +51,11 @@ export const catalogSearchSchema = z
         "price-desc",
         "rating",
         "date-desc",
+        "relevance",
         "popularity",
+        "",
       ])
+      .transform((value) => value || undefined)
       .optional(),
   })
   .superRefine((data, context) => {
@@ -77,6 +80,7 @@ export type CatalogOrder =
   | "price-desc"
   | "rating"
   | "date-desc"
+  | "relevance"
   | "popularity";
 
 export function stockLabel(
@@ -105,6 +109,7 @@ type CatalogPage = {
   pageCount: number;
 };
 type CatalogApi = {
+  catalogRelevanceVersion?: number;
   catalogFilterVersion?: number;
   catalogTaxonomyVersion?: number;
   readCatalog: (options?: {
@@ -229,7 +234,8 @@ export async function readCatalogView(
       const { items: products, ...pagination } = await api.browseCatalog({
         page: page ?? 1,
         pageSize,
-        order: order ?? "menu-order",
+        order:
+          order ?? (q.trim() && api.catalogRelevanceVersion === 1 ? "relevance" : "menu-order"),
         search: q,
         ...(category ? { categoryId: category } : null),
         ...(tag ? { tagId: tag } : null),
@@ -280,6 +286,7 @@ export async function readCatalogView(
           order !== "menu-order" &&
           order !== "rating" &&
           order !== "date-desc" &&
+          order !== "relevance" &&
           order !== "popularity") ||
         !isUnsupportedCatalogOrdering(error)
       ) {
