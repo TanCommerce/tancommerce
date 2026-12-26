@@ -55,6 +55,7 @@ it("uses the WooCommerce 11.4.1 product export columns and appends TanCommerce c
     "Customs description",
     "Cost of goods",
     "TanCommerce currency",
+    "TanCommerce slug",
   ]);
   expect(productCsvHeaders("lbs")[20]).toBe("Weight (lbs)");
 });

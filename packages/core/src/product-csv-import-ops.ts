@@ -180,6 +180,14 @@ async function checkImport(
     loadPublishedTaxClassSlugs(storage),
   ]);
   const products = new Map(productRows.map((row) => [row.id, row]));
+  const productIdsBySlug = new Map<string, Set<string>>();
+  for (const product of productRows) {
+    if (typeof product.doc.slug === "string" && product.doc.slug) {
+      const ids = productIdsBySlug.get(product.doc.slug) ?? new Set<string>();
+      ids.add(product.id);
+      productIdsBySlug.set(product.doc.slug, ids);
+    }
+  }
   const variantsByProduct = new Map<string, Array<Document>>();
   for (const variant of variantRows) {
     const productId = typeof variant.doc.product === "string" ? variant.doc.product : "";
@@ -230,6 +238,16 @@ async function checkImport(
       continue;
     }
     const existingVariant = skuMatches[0];
+    const existingProductId =
+      typeof existingVariant?.doc.product === "string" ? existingVariant.doc.product : undefined;
+    if (row.slug && (!existingVariant || updateExisting)) {
+      const collisions = productIdsBySlug.get(row.slug);
+      if (collisions && [...collisions].some((id) => id !== existingProductId)) {
+        errors.push(
+          issue(row.row, "TanCommerce slug", "This slug belongs to another stored product."),
+        );
+      }
+    }
     if (!existingVariant) {
       continue;
     }
@@ -418,6 +436,9 @@ function mergeExistingProduct(
 ): ProductDocument {
   const doc: ProductDocument = { ...existing.doc, title: row.name, published: row.published };
   const present = new Set(row.present);
+  if (row.slug) {
+    doc.slug = row.slug;
+  }
   if (present.has("MPN")) {
     doc.mpn = row.mpn;
   }
@@ -543,6 +564,7 @@ function newProduct(
 ): ProductDocument {
   return {
     title: row.name,
+    ...(row.slug ? { slug: row.slug } : null),
     mpn: row.mpn,
     productType: "simple",
     published: row.published,

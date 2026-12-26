@@ -22,6 +22,7 @@ const headers = [
   "Sold individually?",
   "Allow customer reviews?",
   "Position",
+  "TanCommerce slug",
 ];
 const mapped = new Set([
   "id",
@@ -145,14 +146,16 @@ export function planWooProductCsv(snapshot, options = {}) {
   for (const product of products) {
     const id = product?.id;
     const sku = typeof product?.sku === "string" ? product.sku.trim() : "";
-    const slug = typeof product?.name === "string" ? generatedSlug(product.name.trim()) : "";
+    const slug =
+      product?.slug ??
+      (typeof product?.name === "string" ? generatedSlug(product.name.trim()) : "");
     if (Number.isSafeInteger(id) && id > 0) {
       idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
     }
     if (sku) {
       skuCounts.set(sku, (skuCounts.get(sku) ?? 0) + 1);
     }
-    if (slug) {
+    if (typeof slug === "string" && slug) {
       slugCounts.set(slug, (slugCounts.get(slug) ?? 0) + 1);
     }
   }
@@ -164,7 +167,7 @@ export function planWooProductCsv(snapshot, options = {}) {
     const id = Number.isSafeInteger(product?.id) && product.id > 0 ? product.id : null;
     const sku = typeof product?.sku === "string" ? product.sku.trim() : "";
     const name = typeof product?.name === "string" ? product.name.trim() : "";
-    const slug = generatedSlug(name);
+    const slug = product?.slug ?? generatedSlug(name);
     if (id === null || idCounts.get(id) !== 1) {
       errors.push("invalid_or_duplicate_id");
     }
@@ -174,11 +177,14 @@ export function planWooProductCsv(snapshot, options = {}) {
     if (sku && product.sku !== sku) {
       errors.push("sku_whitespace");
     }
-    if (!name || !slug || slugCounts.get(slug) !== 1) {
+    if (
+      !name ||
+      typeof slug !== "string" ||
+      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ||
+      slug.length > 96 ||
+      slugCounts.get(slug) !== 1
+    ) {
       errors.push("invalid_or_duplicate_slug");
-    }
-    if (product?.slug !== undefined && product.slug !== slug) {
-      errors.push("custom_slug");
     }
     if (product?.type !== "simple" || product?.downloadable === true) {
       errors.push("unsupported_type");
@@ -277,6 +283,7 @@ export function planWooProductCsv(snapshot, options = {}) {
       product?.sold_individually ? "1" : "0",
       product?.reviews_allowed ? "1" : "0",
       product?.menu_order ?? "",
+      slug,
     ];
     if (cells.some((cell) => /^[\s]*[=+\-@]/.test(String(cell)) && !/^-\d+$/.test(String(cell)))) {
       errors.push("spreadsheet_formula");
