@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
-import { handleGuestOrderRecovery } from "tancommerce";
+import { getMailAdapter, handleGuestOrderRecovery, noopMailAdapter } from "tancommerce";
 import type { ShopperAddress, ShopperAddressKind } from "tancommerce";
 import { createShopperCookie, getShopperIdentity } from "./shopper-session.ts";
 
@@ -16,7 +16,10 @@ export function recoveryOptions() {
 
 export function abandonedCartOptions() {
   const origin = siteOrigin();
-  return origin?.startsWith("https://") && process.env.TANCOMMERCE_ABANDONED_CART === "true"
+  const setting = process.env.TANCOMMERCE_ABANDONED_CART;
+  return origin?.startsWith("https://") &&
+    (setting === undefined || setting === "true") &&
+    getMailAdapter() !== noopMailAdapter
     ? { origin }
     : undefined;
 }

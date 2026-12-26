@@ -89,7 +89,7 @@ const dispatchError =
   /\[tanstack-cms\] event dispatch (?:failed|initialization failed)|Overlapping nested CMS transactions|CMS Postgres transaction is no longer active/;
 
 async function withServer(script, verify, overrides = {}) {
-  const checkDispatch = overrides.TANCOMMERCE_ABANDONED_CART === "true";
+  const checkDispatch = abandonedCart && Boolean(overrides.TANCOMMERCE_SMOKE_MAILBOX);
   const socket = createServer();
   socket.listen(0, "127.0.0.1");
   await once(socket, "listening");
@@ -105,9 +105,7 @@ async function withServer(script, verify, overrides = {}) {
     : [".output/server/index.mjs"];
   const group = process.platform !== "win32";
   const upstreamOrigin = `http://127.0.0.1:${port}`;
-  const useProxy =
-    tlsRecovery &&
-    ((guestRecovery && development) || overrides.TANCOMMERCE_ABANDONED_CART === "true");
+  const useProxy = tlsRecovery && ((guestRecovery && development) || checkDispatch);
   const origin = useProxy ? recoveryOrigin : upstreamOrigin;
   let proxy;
   if (useProxy) {
@@ -433,7 +431,6 @@ async function smoke() {
     writeFileSync(server, originalServer + '\nimport "../scripts/abandoned-cart-host.mjs";\n');
     const env = {
       TANCOMMERCE_SITE_ORIGIN: recoveryOrigin,
-      TANCOMMERCE_ABANDONED_CART: "true",
       TANCOMMERCE_DATA_DIR: join(temp, "abandoned-cart-store"),
       TANCOMMERCE_SMOKE_MAILBOX: mailbox,
     };

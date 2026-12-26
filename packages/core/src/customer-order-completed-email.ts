@@ -5,6 +5,7 @@ import { z } from "zod";
 import { checkoutAttemptCollection, orderCollection } from "./collections/index.ts";
 import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
+import { orderEmailBody, safeOrderNumber } from "./customer-order-email.ts";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
 
 const maxAttempts = 10;
@@ -104,21 +105,12 @@ export async function deliverCustomerOrderCompletedEmail(
   if (adapter === noopMailAdapter) {
     throw new Error("Customer order completion mail adapter is unavailable.");
   }
-  const parsedOrderNumber = z
-    .string()
-    .trim()
-    .min(1)
-    .max(200)
-    .refine((value) => !/[\r\n]/.test(value))
-    .safeParse(recipient.orderNumber);
-  const orderNumber = parsedOrderNumber.success
-    ? parsedOrderNumber.data
-    : orderId.replaceAll(/[\r\n]+/g, " ").slice(0, 200);
+  const orderNumber = safeOrderNumber(recipient.orderNumber, orderId);
   try {
     await adapter.send({
       to: recipient.email,
       subject: `Your order ${orderNumber} is complete`,
-      text: `Order ${orderNumber} has been completed. Thank you for shopping with us.`,
+      ...orderEmailBody(`Order ${orderNumber} has been completed. Thank you for shopping with us.`),
       idempotencyKey: deliveryKey(storeId, orderId),
     });
   } catch {

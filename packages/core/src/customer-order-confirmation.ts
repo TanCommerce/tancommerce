@@ -4,6 +4,7 @@ import type { CmsEventEnvelope, EventHandlerDefinition } from "@tanstack/cms-cor
 import { z } from "zod";
 import { checkoutAttemptCollection, orderCollection } from "./collections/index.ts";
 import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
+import { orderEmailBody, safeOrderNumber } from "./customer-order-email.ts";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
 
 const maxAttempts = 10;
@@ -13,17 +14,6 @@ function deliveryKey(storeId: string, orderId: string) {
     .update(JSON.stringify([storeId, orderId, "customer-order-confirmation"]))
     .digest("hex");
   return `tancommerce-order-confirmation-${digest}`;
-}
-
-function safeOrderNumber(value: unknown, orderId: string) {
-  const parsed = z
-    .string()
-    .trim()
-    .min(1)
-    .max(200)
-    .refine((candidate) => !/[\r\n]/.test(candidate))
-    .safeParse(value);
-  return parsed.success ? parsed.data : orderId.replaceAll(/[\r\n]+/g, " ").slice(0, 200);
 }
 
 function customerOrderConfirmationUpdate(event: CmsEventEnvelope) {
@@ -124,7 +114,7 @@ export async function deliverCustomerOrderConfirmation(
     await adapter.send({
       to: email.data,
       subject: `Order confirmation for ${orderNumber}`,
-      text,
+      ...orderEmailBody(text),
       idempotencyKey: deliveryKey(storeId, orderId),
     });
   } catch {
