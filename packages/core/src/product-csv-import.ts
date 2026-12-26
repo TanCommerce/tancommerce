@@ -36,6 +36,8 @@ export type ProductCsvImportRow = Readonly<{
   reviewsEnabled?: boolean;
   categories?: ReadonlyArray<ReadonlyArray<string>>;
   tags?: ReadonlyArray<string>;
+  upsells?: ReadonlyArray<string>;
+  crossSells?: ReadonlyArray<string>;
   shippingClass?: string;
   weight?: string;
   menuOrder?: number;
@@ -135,6 +137,8 @@ const SUPPORTED_FIELDS = new Set([
   "Shipping class",
   "Position",
   "ID",
+  "Upsells",
+  "Cross-sells",
 ]);
 
 const UNSUPPORTED_REFERENCE_COLUMNS = new Set([
@@ -148,8 +152,6 @@ const UNSUPPORTED_REFERENCE_COLUMNS = new Set([
   "Images",
   "Parent",
   "Grouped products",
-  "Upsells",
-  "Cross-sells",
   "External URL",
   "Button text",
   "Commodity code (HS code)",
@@ -797,6 +799,34 @@ export function parseProductCsvImport(
       });
     }
 
+    function linkSkus(field: "Upsells" | "Cross-sells") {
+      if (!values.has(field)) {
+        return undefined;
+      }
+      const text = get(field).trim();
+      if (!text) {
+        return [];
+      }
+      const links = text.split(",").map((value) => value.trim());
+      if (
+        links.length > 100 ||
+        new Set(links).size !== links.length ||
+        links.some(
+          (value) => !value || value === sku || /^id:/i.test(value) || /[\\\r\n]/.test(value),
+        )
+      ) {
+        errors.push({
+          row: record.row,
+          field,
+          message:
+            "Use up to 100 distinct linked SKUs without store-local IDs or escape sequences.",
+        });
+        return undefined;
+      }
+      return links;
+    }
+    const upsells = linkSkus("Upsells");
+    const crossSells = linkSkus("Cross-sells");
     const shippingClass = get("Shipping class").trim();
     const positionText = get("Position").trim();
     const menuOrder = positionText ? parseInteger(positionText) : undefined;
@@ -872,6 +902,8 @@ export function parseProductCsvImport(
         ...(reviewsEnabled !== undefined ? { reviewsEnabled } : null),
         ...(categories ? { categories } : null),
         ...(tags ? { tags } : null),
+        ...(upsells ? { upsells } : null),
+        ...(crossSells ? { crossSells } : null),
         ...(values.has("Shipping class") ? { shippingClass } : null),
         ...(weightColumnIndex >= 0 ? { weight } : null),
         ...(menuOrder !== undefined ? { menuOrder } : null),
