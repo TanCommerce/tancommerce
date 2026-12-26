@@ -1,3 +1,4 @@
+import type { CompatibleCatalogApi } from "./catalog-api.ts";
 import { z } from "zod";
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
 import { getMailAdapter, handleGuestOrderRecovery, noopMailAdapter } from "tancommerce";
@@ -169,7 +170,29 @@ export async function addToCart(request: Request) {
     return new Response(null, { status: 403 });
   }
   const form = await request.formData();
-  const variantId = form.get("variantId");
+  let variantId = form.get("variantId");
+  if (variantId === null) {
+    const productId = form.get("productId");
+    const terms = form.getAll("attributeTermId");
+    if (
+      typeof productId !== "string" ||
+      !productId ||
+      productId.length > 200 ||
+      !terms.length ||
+      terms.length > 100 ||
+      !terms.every(
+        (term): term is string => typeof term === "string" && term.length > 0 && term.length <= 200,
+      )
+    ) {
+      return new Response("Invalid variation selection.", { status: 400 });
+    }
+    const api: CompatibleCatalogApi = await import("tancommerce/catalog");
+    const selection = await api.resolveCatalogVariation?.(productId, terms);
+    if (!selection) {
+      return new Response("This variation is unavailable. Please choose again.", { status: 409 });
+    }
+    variantId = selection.id;
+  }
   const rawQuantity = form.get("quantity");
   if (
     typeof variantId !== "string" ||
