@@ -13,7 +13,11 @@ import {
 } from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
-import { browseCatalog, readCatalogAttributes } from "../src/catalog.ts";
+import {
+  browseCatalog,
+  readCatalogAttributeCounts,
+  readCatalogAttributes,
+} from "../src/catalog.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 
 let dataDir: string | undefined;
@@ -23,6 +27,13 @@ afterEach(async () => {
     await rm(dataDir, { recursive: true, force: true });
   }
 });
+
+const counts = async (attributeTermIds: Array<string>, search?: string) =>
+  Object.fromEntries(
+    (await readCatalogAttributeCounts({ attributeTermIds, search })).flatMap(({ terms }) =>
+      terms.map(({ id, count }) => [id, count]),
+    ),
+  );
 
 it("filters published products by any selected value per attribute and all attributes", async () => {
   dataDir = await mkdtemp(join(tmpdir(), "tancommerce-attributes-"));
@@ -76,6 +87,24 @@ it("filters published products by any selected value per attribute and all attri
     ["color", ["blue", "red"]],
     ["size", ["large", "small"]],
   ]);
+  expect(await counts([])).toEqual({ blue: 1, red: 2, large: 2, small: 1 });
+  expect(await counts(["red", "large"])).toEqual({ blue: 1, red: 1, large: 1, small: 1 });
+  expect(await counts(["red", "blue", "large"])).toEqual({ blue: 1, red: 1, large: 2, small: 1 });
+  expect(await counts(["red", "red", "large"], "a")).toEqual({
+    blue: 0,
+    red: 1,
+    large: 1,
+    small: 0,
+  });
+  for (const id of ["hidden", "secret-value", "unknown"]) {
+    expect(await counts([id])).toEqual({});
+  }
+  await expect(
+    readCatalogAttributeCounts({ attributeTermIds: Array(101).fill("red") }),
+  ).rejects.toThrow(RangeError);
+  await expect(readCatalogAttributeCounts({ filters: { minRating: 0 } })).rejects.toThrow(
+    RangeError,
+  );
   const options = { page: 1, pageSize: 1, order: "title-asc" } as const;
   const result = await browseCatalog({ ...options, attributeTermIds: ["red", "blue", "large"] });
   expect(result).toMatchObject({ total: 2, pageCount: 2 });
