@@ -2308,3 +2308,53 @@ it("replays and settles an already-confirmed checkout after its product becomes 
     3,
   );
 }, 30_000);
+
+it.each(["unchanged", "changed"] as const)(
+  "preserves the shopper's %s cart correctly after a captured payment",
+  async (change) => {
+    expect((await setItem(owner, "sand", 1)).status).toBe(200);
+    const checkout = await confirmShopper(owner);
+    const stripe = stripeFixture();
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+    expect((await start(owner, checkout.id)).status).toBe(200);
+    const [session] = stripe.created.values();
+    if (!session) {
+      throw new Error("Expected a checkout session.");
+    }
+    let editStatus = 200;
+    if (change === "changed") {
+      editStatus = (await setItem(owner, "slate", 1)).status;
+    }
+    expect(editStatus).toBe(200);
+    stripe.capture(session);
+    expect((await webhook(checkoutEvent("evt_cartcompletion", session))).status).toBe(204);
+    expect(
+      (await getAs(context, { collection: "order", id: checkout.id }))?.doc.paymentStatus,
+    ).toBe("paid");
+    const carts = (await listAs(context, { collection: "cart" })).items;
+    expect(carts).toHaveLength(1);
+    expect(carts[0]?.doc.items).toEqual(
+      change === "unchanged"
+        ? []
+        : expect.arrayContaining([
+            expect.objectContaining({ variantId: "sand", quantity: 1 }),
+            expect.objectContaining({ variantId: "slate", quantity: 1 }),
+          ]),
+    );
+    let nextCartStatus = 200;
+    if (change === "unchanged") {
+      nextCartStatus = (await setItem(owner, "slate", 1)).status;
+    }
+    expect(nextCartStatus).toBe(200);
+    expect((await webhook(checkoutEvent("evt_cartcompletion", session))).status).toBe(204);
+    expect((await listAs(context, { collection: "cart" })).items[0]?.doc.items).toMatchObject(
+      change === "unchanged"
+        ? [{ variantId: "slate", quantity: 1 }]
+        : [
+            { variantId: "sand", quantity: 1 },
+            { variantId: "slate", quantity: 1 },
+          ],
+    );
+  },
+  20_000,
+);
