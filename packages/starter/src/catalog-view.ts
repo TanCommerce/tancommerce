@@ -51,6 +51,7 @@ export const catalogSearchSchema = z
         "price-desc",
         "rating",
         "date-desc",
+        "popularity",
       ])
       .optional(),
   })
@@ -75,7 +76,8 @@ export type CatalogOrder =
   | "price-asc"
   | "price-desc"
   | "rating"
-  | "date-desc";
+  | "date-desc"
+  | "popularity";
 
 export function stockLabel(
   variant: Pick<CatalogVariant, "inStock" | "stockDisplay" | "onBackorder">,
@@ -277,7 +279,8 @@ export async function readCatalogView(
         (!order?.startsWith("price-") &&
           order !== "menu-order" &&
           order !== "rating" &&
-          order !== "date-desc") ||
+          order !== "date-desc" &&
+          order !== "popularity") ||
         !isUnsupportedCatalogOrdering(error)
       ) {
         throw error;
