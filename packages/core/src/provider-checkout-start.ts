@@ -5,6 +5,7 @@ import type { StorageAdapter } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { cartId } from "./cart-store.ts";
 import { assertCouponBillingEmail } from "./coupon.ts";
+import { requireReservedSellingCountry } from "./store-selling-countries.ts";
 import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
 import {
   cartCollection,
@@ -156,6 +157,7 @@ export async function startProviderCheckout(
   if (!initial || initial.deletedAt || initial.doc.cartKey !== key) {
     throw new CmsError("Checkout not found.", "NOT_FOUND");
   }
+  await requireReservedSellingCountry(initial.doc, storage);
   if (hasMarketplaceState(initial.doc)) {
     const marketplace = requirements.marketplace;
     if (
@@ -202,6 +204,7 @@ export async function startProviderCheckout(
     ) {
       throw new CmsError("Review and confirm an active checkout.", "CONFLICT");
     }
+    await requireReservedSellingCountry(row.doc, tx);
     await assertCouponBillingEmail(reservation.couponCodes, email, tx);
     let marketplace;
     if (hasMarketplaceState(row.doc)) {

@@ -1,3 +1,9 @@
+import {
+  recordAuthorizedOrderFulfillment,
+  recordOrderFulfillmentInput,
+  voidAuthorizedOrderFulfillment,
+  voidOrderFulfillmentInput,
+} from "./order-fulfillment.ts";
 import { createHash } from "node:crypto";
 import { CmsError, defineEventHandler, defineOp } from "@tanstack/cms-core";
 import type { EventHandlerDefinition } from "@tanstack/cms-core";
@@ -3786,6 +3792,38 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           summaries.push(storeOrderSummary(detail));
         }
         return { csv: serializeOrderSummariesCsv(summaries), count: summaries.length };
+      },
+    }),
+    defineOp({
+      name: "tancommerceVoidAdminOrderFulfillment",
+      method: "POST",
+      access: "public",
+      description: "Void an authorized local fulfillment record.",
+      input: voidOrderFulfillmentInput,
+      async run(input, context) {
+        const staff = requireStaffOrderFulfillmentAccess(context);
+        return voidAuthorizedOrderFulfillment({
+          input,
+          actorId: staff.session.user!.id,
+          authorize: ({ transaction, orderId }) =>
+            config.authorize({ ...staff, transaction, orderId }),
+        });
+      },
+    }),
+    defineOp({
+      name: "tancommerceRecordAdminOrderFulfillment",
+      method: "POST",
+      access: "public",
+      description: "Record an authorized single-store order fulfillment.",
+      input: recordOrderFulfillmentInput,
+      async run(input, context) {
+        const staff = requireStaffOrderFulfillmentAccess(context);
+        return recordAuthorizedOrderFulfillment({
+          input,
+          actorId: staff.session.user!.id,
+          authorize: ({ transaction, orderId }) =>
+            config.authorize({ ...staff, transaction, orderId }),
+        });
       },
     }),
   ] as const;

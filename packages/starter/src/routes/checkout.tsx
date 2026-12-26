@@ -276,8 +276,12 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       error: z.object({ details: z.object({ reason: z.string() }).optional() }),
     })
     .safeParse(body).data?.error;
-  if (error?.details?.reason === "TAX_BILLING_DESTINATION_REQUIRED") {
+  const sellingCountryRequired =
+    error?.details?.reason === "SELLING_COUNTRY_REQUIRED" ||
+    error?.details?.reason === "SELLING_COUNTRY_UNAVAILABLE";
+  if (error?.details?.reason === "TAX_BILLING_DESTINATION_REQUIRED" || sellingCountryRequired) {
     const billingDestinationInputEnabled =
+      sellingCountryRequired ||
       process.env.TANCOMMERCE_CHECKOUT_BILLING_DESTINATION_INPUT === "true";
     const checkoutDestinationInputEnabled =
       process.env.TANCOMMERCE_CHECKOUT_DESTINATION_INPUT === "true";
@@ -301,6 +305,7 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
     }
     return {
       billingDestinationRequired: true as const,
+      ...(sellingCountryRequired ? { sellingCountryRequired: true as const } : null),
       billingDestinationInputEnabled,
       checkoutDestinationInputEnabled,
       ...(savedDestination ? { checkoutDestination: savedDestination } : null),
@@ -541,11 +546,11 @@ function BillingLocationForm({
       className="flex flex-col gap-3 border-t border-border pt-4"
     >
       <h2 id="checkout-billing-location-heading" className="m-0 text-lg font-semibold">
-        Billing location{required ? " required for tax" : ""}
+        Billing location{required ? " required for checkout" : ""}
       </h2>
       <p className="m-0 text-sm text-muted-foreground">
-        Enter a country and optional region, postal code, and city. This location is used only when
-        store tax settings use the billing basis. It is not a full billing address.
+        Enter a country and optional region, postal code, and city. The store uses this location for
+        selling restrictions and applicable tax settings. It is not a full billing address.
       </p>
       <form className="flex flex-col gap-3" onSubmit={submit}>
         <FieldGroup>
@@ -783,6 +788,7 @@ function Checkout() {
   const router = useRouter();
   const saveShippingMethod = useServerFn(saveCheckoutShippingMethod);
   const retry = useRef<ReturnType<typeof readCheckoutBookmark>>(undefined);
+  const noteSubmitted = useRef(false);
   const [busy, setBusy] = useState(false);
   const [couponBusy, setCouponBusy] = useState(false);
   const [updating, setUpdating] = useState(false);
@@ -803,6 +809,7 @@ function Checkout() {
   const [notice, setNotice] = useState("");
   const [confirmedId, setConfirmedId] = useState<string>();
   const [email, setEmail] = useState("");
+  const [customerNote, setCustomerNote] = useState("");
   const [paymentChoices, setPaymentChoices] = useState<Array<CheckoutPaymentChoice>>([]);
   const [paymentChoicesReady, setPaymentChoicesReady] = useState(false);
   const [selectedPaymentChoice, setSelectedPaymentChoice] = useState("");
@@ -815,6 +822,7 @@ function Checkout() {
     const couponUnavailable = Boolean(review && "couponUnavailable" in review);
     const shippingMethodUnavailable = Boolean(review && "shippingMethodUnavailable" in review);
     const billingDestinationRequired = Boolean(review && "billingDestinationRequired" in review);
+    const sellingCountryRequired = Boolean(review && "sellingCountryRequired" in review);
     const billingDestinationInputEnabled = Boolean(
       review && "billingDestinationInputEnabled" in review && review.billingDestinationInputEnabled,
     );
@@ -837,9 +845,11 @@ function Checkout() {
                   ? "The coupon on your cart is no longer available. Remove it to review your order."
                   : shippingMethodUnavailable
                     ? "The selected shipping method is no longer available. Clear it and choose an available method to review your order."
-                    : billingDestinationRequired
-                      ? "The store calculates tax from the billing location. Enter your billing location before reviewing totals."
-                      : "Your cart has no available quote. Browse the catalog or try again."}
+                    : sellingCountryRequired
+                      ? "Enter a billing country supported by this store to review your order."
+                      : billingDestinationRequired
+                        ? "The store calculates tax from the billing location. Enter your billing location before reviewing totals."
+                        : "Your cart has no available quote. Browse the catalog or try again."}
               </p>
               {billingDestinationRequired &&
                 (billingDestinationInputEnabled ? (
@@ -1044,12 +1054,15 @@ function Checkout() {
           : { version: review.version, requestId: crypto.randomUUID() };
       retry.current = request;
       saveCheckoutBookmark(request);
+      const sendNote = noteSubmitted.current || Boolean(customerNote.trim());
+      noteSubmitted.current = sendNote;
       const confirmation = await checkoutCommand(
         "tancommerceConfirmCheckout",
         {
           quoteVersion: review.version,
           requestId: request.requestId,
           ...(email.trim() ? { customerEmail: email.trim() } : null),
+          ...(sendNote ? { customerNote: customerNote.trim() } : null),
         },
         z.object({ id: z.string(), status: z.enum(["reserved", "completed"]) }),
       );
@@ -1489,6 +1502,22 @@ function Checkout() {
               <FieldDescription id="checkout-email-description">
                 This email is checked against coupon restrictions, prefilled for secure payment, and
                 saved with a completed order.
+              </FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="checkout-note">Order notes (optional)</FieldLabel>
+              <textarea
+                id="checkout-note"
+                name="customerNote"
+                maxLength={1000}
+                disabled={Boolean(confirmedId)}
+                value={customerNote}
+                onChange={(event) => setCustomerNote(event.currentTarget.value)}
+                aria-describedby="checkout-note-description"
+                className="min-h-20 rounded-md border border-input bg-background p-2"
+              />
+              <FieldDescription id="checkout-note-description">
+                Add instructions for the store about this order before confirming checkout.
               </FieldDescription>
             </Field>
             {paymentChoicesReady && paymentChoices.length > 0 && (

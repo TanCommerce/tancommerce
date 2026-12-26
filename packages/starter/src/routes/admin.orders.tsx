@@ -8,6 +8,7 @@ import type { FormEvent } from "react";
 import { z } from "zod";
 import { formatMoney } from "tancommerce/money";
 import { AdminDataTable } from "../admin-data-table.tsx";
+import { AdminOrderFulfillment } from "../admin-order-fulfillment.tsx";
 import { AdminOrderReference } from "../admin-order-reference.tsx";
 import { AdminOrderSummaryExport } from "../admin-order-summary-export.tsx";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
@@ -72,6 +73,22 @@ const carrierBooking = z.object({
     .optional(),
 });
 const orderDetail = orderSummary.extend({
+  fulfillments: z
+    .array(
+      z.object({
+        requestId: z.uuid(),
+        voided: z.object({ requestId: z.uuid() }).optional(),
+        lines: z.array(z.object({ variantId: z.string(), quantity: z.int().positive() })),
+        tracking: z
+          .object({
+            carrier: z.string(),
+            number: z.string(),
+            url: z.url({ protocol: /^https$/ }).optional(),
+          })
+          .optional(),
+      }),
+    )
+    .optional(),
   shipmentPackages: z
     .array(
       z.object({
@@ -86,6 +103,7 @@ const orderDetail = orderSummary.extend({
     .enum(["manual_offline", "stripe", "marketplace", "unsupported"])
     .default("unsupported"),
   customerEmail: z.email().optional(),
+  customerNote: z.string().max(1000).optional(),
   revision: z.int().positive().optional(),
   merchantReference: z.string().max(120).optional(),
   costTotal: z.int().nonnegative().nullable().default(null),
@@ -1226,6 +1244,9 @@ function AdminOrders() {
                 canRefresh={canRefundOrders}
               />
               {result.detail.customerEmail && <p>Customer {result.detail.customerEmail}</p>}
+              {result.detail.customerNote && (
+                <p className="whitespace-pre-wrap">Checkout note: {result.detail.customerNote}</p>
+              )}
               <AdminOrderReference
                 key={result.detail.orderId}
                 orderId={result.detail.orderId}
@@ -1710,7 +1731,32 @@ function AdminOrders() {
                   )}
                 </section>
               )}
+              <AdminOrderFulfillment
+                key={result.detail.orderId}
+                orderId={result.detail.orderId}
+                userId={session.user?.id}
+                items={result.detail.items}
+                records={result.detail.fulfillments}
+                canRecord={
+                  canCompleteOrders &&
+                  (result.detail.status === "processing" || result.detail.status === "paid") &&
+                  (result.detail.paymentStatus === "paid" ||
+                    result.detail.paymentStatus === "no_payment_required") &&
+                  result.detail.fulfillmentStatus === "ready"
+                }
+                canVoid={
+                  canCompleteOrders &&
+                  result.detail.refundMethod !== "marketplace" &&
+                  ["processing", "paid", "fulfilled"].includes(result.detail.status) &&
+                  ["paid", "no_payment_required"].includes(result.detail.paymentStatus) &&
+                  result.detail.fulfillmentStatus === "ready"
+                }
+                onRecorded={async () => {
+                  await router.invalidate();
+                }}
+              />
               {canCompleteOrders &&
+              !result.detail.fulfillments?.length &&
               (result.detail.status === "processing" || result.detail.status === "paid") &&
               (result.detail.paymentStatus === "paid" ||
                 result.detail.paymentStatus === "no_payment_required") &&
