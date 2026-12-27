@@ -1,0 +1,147 @@
+import { CmsError, defineOp } from "@tanstack/cms-core";
+import type { CmsOpContext, ReadResult } from "@tanstack/cms-core";
+import { listAs, systemContext } from "@tanstack/cms-core/server";
+import { z } from "zod";
+import { STAFF_ROLES } from "./access.ts";
+import { parseCatalogVariant } from "./catalog-variant.ts";
+import { productCollection, productVariantCollection } from "./collections/index.ts";
+import { posBarcodeSchema } from "./pos-barcode.ts";
+import { loadStoreTimeZone } from "./store-time-zone.ts";
+
+const scanLimit = 5000;
+const searchInput = z.strictObject({
+  query: z.string().trim().min(1).max(100),
+  limit: z.int().min(1).max(50).default(25),
+});
+
+async function requireCatalogStaff(context: CmsOpContext) {
+  const { request, session } = context;
+  if (
+    !request ||
+    !["api", "human"].includes(context.actor) ||
+    session.agent ||
+    !session.isAuthenticated ||
+    !session.user?.id ||
+    !STAFF_ROLES.some((role) => role === session.role) ||
+    session.scope?.apiKeyId ||
+    session.scope?.collections
+  ) {
+    throw new CmsError("POS catalog access requires a CMS staff session.", "FORBIDDEN");
+  }
+  const { assertCollectionAccess } = await import("@tanstack/cms-core/server");
+  assertCollectionAccess(session, productCollection.name, "read");
+  assertCollectionAccess(session, productVariantCollection.name, "read");
+}
+
+async function publishedRecords(collection: string) {
+  const context = systemContext("Read published records for the authorized POS catalog", {
+    mode: "live",
+  });
+  const records: Array<ReadResult> = [];
+  let cursor: string | undefined;
+  do {
+    const page = await listAs(context, {
+      collection,
+      cursor,
+      limit: 100,
+      populate: false,
+      where: { published: true },
+    });
+    records.push(...page.items);
+    cursor = page.nextCursor;
+    if (records.length >= scanLimit && cursor) {
+      throw new CmsError("POS catalog exceeds the supported scan limit.", "CONFLICT");
+    }
+  } while (cursor);
+  return records;
+}
+
+async function readPosCatalog() {
+  const [products, variants, timeZone] = await Promise.all([
+    publishedRecords(productCollection.name),
+    publishedRecords(productVariantCollection.name),
+    loadStoreTimeZone(),
+  ]);
+  const eligible = new Map(
+    products.flatMap(({ id, doc }) =>
+      doc.published === true &&
+      (doc.posVisible === undefined || doc.posVisible === true) &&
+      typeof doc.title === "string" &&
+      (doc.productType === undefined ||
+        doc.productType === "simple" ||
+        doc.productType === "variable")
+        ? [[id, { title: doc.title, backorders: doc.backorders }] as const]
+        : [],
+    ),
+  );
+  const now = Date.now();
+  return variants
+    .flatMap((row) => {
+      if (row.doc.published !== true || typeof row.doc.product !== "string") {
+        return [];
+      }
+      const product = eligible.get(row.doc.product);
+      if (!product) {
+        return [];
+      }
+      const variant = parseCatalogVariant(row, {
+        now,
+        timeZone,
+        productBackorders: product.backorders,
+      });
+      if (!variant) {
+        return [];
+      }
+      const barcode = posBarcodeSchema.safeParse(row.doc.gtin);
+      return [
+        {
+          productId: variant.product,
+          variantId: variant.id,
+          title: product.title,
+          sku: variant.sku,
+          barcode: barcode.success ? barcode.data : null,
+          amount: variant.amount,
+          currency: variant.currency,
+          inStock: variant.inStock,
+        },
+      ];
+    })
+    .sort((a, b) => a.title.localeCompare(b.title) || a.variantId.localeCompare(b.variantId));
+}
+
+export function posCatalogOps() {
+  return [
+    defineOp({
+      name: "tancommerceSearchPosCatalog",
+      method: "GET",
+      access: "public",
+      description: "Search the published POS catalog as authorized CMS staff.",
+      input: searchInput,
+      async run(input, context) {
+        await requireCatalogStaff(context);
+        const query = input.query.toLocaleLowerCase();
+        const matches = (await readPosCatalog()).filter(
+          (item) =>
+            item.title.toLocaleLowerCase().includes(query) ||
+            item.sku.toLocaleLowerCase().includes(query),
+        );
+        return { items: matches.slice(0, input.limit), hasMore: matches.length > input.limit };
+      },
+    }),
+    defineOp({
+      name: "tancommerceScanPosBarcode",
+      method: "GET",
+      access: "public",
+      description: "Resolve an exact numeric GTIN in the authorized POS catalog.",
+      input: z.strictObject({ barcode: posBarcodeSchema }),
+      async run(input, context) {
+        await requireCatalogStaff(context);
+        const matches = (await readPosCatalog()).filter((item) => item.barcode === input.barcode);
+        if (matches.length !== 1) {
+          return { status: matches.length ? ("ambiguous" as const) : ("not_found" as const) };
+        }
+        return { status: "matched" as const, item: matches[0] };
+      },
+    }),
+  ] as const;
+}

@@ -174,6 +174,8 @@ const inputByName = {
   tancommerceSaveDimensionUnitSettings: { unit: "cm", expectedVersion: "0" },
   tancommerceGetWeightUnitSettings: {},
   tancommerceSaveWeightUnitSettings: { unit: "kg", expectedVersion: "0" },
+  tancommerceSearchPosCatalog: { query: "shirt", limit: 25 },
+  tancommerceScanPosBarcode: { barcode: "012345678905" },
   tancommerceGetStoreProfile: {},
   tancommerceGetStoreProfileSettings: {},
   tancommerceGetStoreCatalogSettings: {},
