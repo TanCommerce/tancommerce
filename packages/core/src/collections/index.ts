@@ -1,3 +1,4 @@
+import { posBarcodeSchema } from "../pos-barcode.ts";
 import { pickupDetailsSchema } from "../shipping-pickup.ts";
 import { catalogDateTimestamp } from "../catalog-date.ts";
 import { optionalWeightShippingRateSchema } from "../weight-shipping-rate.ts";
@@ -345,6 +346,20 @@ export const productCollection = defineCollection({
       validate(value) {
         if (typeof value !== "boolean") {
           return "Choose whether reviews are enabled for this product.";
+        }
+      },
+    },
+    {
+      name: "posVisible",
+      label: "Show in point of sale",
+      description:
+        "Allow this product to appear in the point-of-sale catalog independently of online visibility.",
+      type: "boolean",
+      defaultValue: true,
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (value !== undefined && typeof value !== "boolean") {
+          return "Choose whether this product appears in point of sale.";
         }
       },
     },
@@ -779,6 +794,20 @@ export const productVariantCollection = defineCollection({
   titleField: "sku",
   access: { ...publicCatalogAccess },
   fields: [
+    {
+      name: "gtin",
+      label: "GTIN / barcode",
+      description:
+        "Optional numeric GTIN-8, GTIN-12, GTIN-13 or GTIN-14 for point-of-sale scanning.",
+      type: "text",
+      defaultValue: "",
+      access: variantFieldAccess,
+      validate(value) {
+        if (value !== undefined && value !== "" && !posBarcodeSchema.safeParse(value).success) {
+          return "Enter an 8, 12, 13 or 14 digit GTIN.";
+        }
+      },
+    },
     {
       name: "sku",
       label: "SKU",
