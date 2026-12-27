@@ -41,7 +41,8 @@
     "placeholder-image:verify-host": "node scripts/verify-placeholder-image-host.mjs",
     "catalog-readiness:verify-host": "node scripts/verify-catalog-readiness-host.mjs",
     "order-retention:verify-host": "node scripts/verify-order-retention-host.mjs",
-    "checkout-privacy:verify-host": "node scripts/verify-checkout-privacy-notice-host.mjs"
+    "checkout-privacy:verify-host": "node scripts/verify-checkout-privacy-notice-host.mjs",
+    "tax-suffix:verify-host": "node scripts/verify-tax-suffix-host.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
