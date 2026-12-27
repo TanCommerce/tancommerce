@@ -86,3 +86,10 @@ Full refunds reverse the whole transaction. Amount-only partial refunds reverse 
 gross refund amount, including tax. The host must persist the reversal ID with the
 refund and use the returned reference to reconcile an uncertain write. The helper
 does not dispatch automatically from checkout refunds.
+
+For an item-specific partial reversal, provide `components.items` with each
+purchased variant ID, gross refund amount, and its tax amount. An optional
+`components.shipping` carries the gross shipping refund and its tax amount.
+The helper matches variant IDs to references on the original Stripe Tax
+transaction and reverses the selected components. An allocation that cannot
+be matched returns `allocation_required`.

@@ -149,6 +149,7 @@ function mockStripe(options: {
   beforePost?: () => Promise<void>;
   orderAmount?: number;
   stripeTax?: boolean;
+  stripeTaxComponents?: boolean;
 }) {
   const identity = providerIdentity(options.orderId);
   const calls: Array<{
@@ -255,6 +256,26 @@ function mockStripe(options: {
           currency: "usd",
           livemode: false,
           reference: stripeTaxOrderReference(stripeAccountId, "test", options.orderId),
+        });
+      }
+      if (options.stripeTax && url.pathname === "/v1/tax/transactions/tax_fixture/line_items") {
+        return Response.json({
+          object: "list",
+          has_more: false,
+          data: options.stripeTaxComponents
+            ? [
+                {
+                  id: "tax_li_mug",
+                  object: "tax.transaction_line_item",
+                  type: "transaction",
+                  livemode: false,
+                  reference: "mug-blue",
+                  amount: 4600,
+                  amount_tax: 0,
+                  tax_behavior: "exclusive",
+                },
+              ]
+            : [],
         });
       }
       if (options.stripeTax && url.pathname === "/v1/tax/transactions/create_reversal") {
@@ -814,5 +835,33 @@ it("keeps item-level tax refunds for allocation instead of submitting a proporti
       [requestId]: { status: "allocation_required" },
     });
   });
-  expect(stripe.calls.some(({ path }) => path.includes("/v1/tax/transactions"))).toBe(false);
+  expect(stripe.calls.some(({ path }) => path.endsWith("/create_reversal"))).toBe(false);
+}, 20_000);
+
+it("dispatches an item-level tax reversal against the original Stripe line", async () => {
+  const id = "stripe-refund-with-tax-matched-component";
+  await writePaidStripeOrder(id, { stripeTax: true });
+  const stripe = mockStripe({ orderId: id, stripeTax: true, stripeTaxComponents: true });
+  await expect(
+    operation().run(
+      {
+        orderId: id,
+        requestId,
+        amount: 2300,
+        components: { items: [{ variantId: "mug-blue", quantity: 1 }], shipping: false, fees: [] },
+      },
+      staff,
+    ),
+  ).resolves.toMatchObject({ status: "recorded" });
+  await runEventDispatch();
+  await vi.waitFor(async () => {
+    const attempt = await getAs(context, { collection: "checkout_attempt", id });
+    expect(attempt?.doc.stripeTaxReversals).toMatchObject({
+      [requestId]: { status: "reversed", transactionId: "tax_reversedfixture" },
+    });
+  });
+  const reversal = stripe.calls.find(({ path }) => path.endsWith("/create_reversal"));
+  expect(reversal?.body.get("line_items[0][original_line_item]")).toBe("tax_li_mug");
+  expect(reversal?.body.get("line_items[0][amount]")).toBe("-2300");
+  expect(reversal?.body.has("flat_amount")).toBe(false);
 }, 20_000);

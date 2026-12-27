@@ -61,7 +61,7 @@ export async function deliverStripeTaxRefund(payload: unknown) {
   }
   const tax = readCheckoutStripeTax(attempt.doc.stripeTaxCalculation);
   const saved = reversalResults.parse(attempt.doc.stripeTaxReversals ?? {});
-  if (!tax || saved[requestId]) {
+  if (!tax || (saved[requestId] && saved[requestId].status !== "allocation_required")) {
     return;
   }
   if (
@@ -78,7 +78,7 @@ export async function deliverStripeTaxRefund(payload: unknown) {
   }
 
   const result =
-    refund.components && refund.amount < order.amount
+    refund.components?.fees.length && refund.amount < order.amount
       ? { status: "allocation_required" as const }
       : await reverseStripeTaxTransaction({
           secretKey: process.env.STRIPE_SECRET_KEY ?? "",
@@ -91,6 +91,25 @@ export async function deliverStripeTaxRefund(payload: unknown) {
           refundId: refund.externalReference,
           paidAmount: order.amount,
           refundAmount: refund.amount,
+          ...(refund.components && refund.amount < order.amount
+            ? {
+                components: {
+                  items: refund.components.items.map(({ variantId, amount, taxAmount }) => ({
+                    variantId,
+                    amount,
+                    taxAmount,
+                  })),
+                  ...(refund.components.shipping
+                    ? {
+                        shipping: {
+                          amount: refund.components.shipping.amount,
+                          taxAmount: refund.components.shipping.taxAmount,
+                        },
+                      }
+                    : null),
+                },
+              }
+            : null),
         });
   if (result.status === "unavailable") {
     throw new Error("The Stripe Tax refund reversal is unavailable.");
@@ -108,7 +127,11 @@ export async function deliverStripeTaxRefund(payload: unknown) {
     }
     const decisions = reversalResults.parse(current.doc.stripeTaxReversals ?? {});
     const previous = decisions[requestId];
-    if (previous && (previous.status === "reversed" || result.status !== "reversed")) {
+    if (
+      previous &&
+      (previous.status === "reversed" ||
+        (previous.status === "reconciliation_required" && result.status !== "reversed"))
+    ) {
       return;
     }
     await putTransactionalDocument({

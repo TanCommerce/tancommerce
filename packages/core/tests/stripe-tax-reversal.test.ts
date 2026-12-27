@@ -23,6 +23,8 @@ function fixture(
     transaction?: object;
     refundAmount?: number;
     lost?: boolean;
+    lines?: Array<object>;
+    hasMore?: boolean;
   } = {},
 ) {
   const writes = new Array<{ fields: Record<string, string>; key: string | null }>();
@@ -63,6 +65,13 @@ function fixture(
         currency: "usd",
         reference: stripeTaxOrderReference(input.account, input.environment, input.orderReference),
         ...options.transaction,
+      });
+    }
+    if (pathname === "/v1/tax/transactions/" + input.transactionId + "/line_items") {
+      return Response.json({
+        object: "list",
+        has_more: options.hasMore ?? false,
+        data: options.lines ?? [],
       });
     }
     const fields = Object.fromEntries(new URLSearchParams(await request.text()));
@@ -123,4 +132,55 @@ it("returns a reconciliation reference if a reversal may have been written", asy
     reference: writes[0]?.key,
   });
   expect(writes).toHaveLength(1);
+});
+
+const originalLine = {
+  id: "tax_li_original",
+  object: "tax.transaction_line_item",
+  type: "transaction",
+  livemode: false,
+  tax_behavior: "exclusive",
+  reference: "variant-fixture",
+  amount: 800,
+  amount_tax: 80,
+};
+const components = {
+  items: [{ variantId: "variant-fixture", amount: 330, taxAmount: 30 }],
+  shipping: { amount: 170, taxAmount: 20 },
+};
+
+it("reverses the matched Stripe line and shipping net and tax independently", async () => {
+  const writes = fixture({
+    lines: [originalLine],
+    transaction: { shipping_cost: { amount: 300, amount_tax: 40, tax_behavior: "exclusive" } },
+  });
+  expect(await reverseStripeTaxTransaction({ ...input, components })).toMatchObject({
+    status: "reversed",
+  });
+  expect(writes).toHaveLength(1);
+  expect(writes[0].fields).toMatchObject({
+    mode: "partial",
+    "line_items[0][original_line_item]": "tax_li_original",
+    "line_items[0][reference]": "variant-fixture",
+    "line_items[0][amount]": "-300",
+    "line_items[0][amount_tax]": "-30",
+    "shipping_cost[amount]": "-150",
+    "shipping_cost[amount_tax]": "-20",
+  });
+  expect(writes[0].fields).not.toHaveProperty("flat_amount");
+});
+
+it.each([
+  { lines: [{ ...originalLine, reference: "unknown-variant" }] },
+  { lines: [{ ...originalLine, amount_tax: 20 }] },
+  { lines: [originalLine], hasMore: true },
+])("requires a complete matching component allocation %#", async (options) => {
+  const writes = fixture({
+    ...options,
+    transaction: { shipping_cost: { amount: 300, amount_tax: 40, tax_behavior: "exclusive" } },
+  });
+  expect(await reverseStripeTaxTransaction({ ...input, components })).toEqual({
+    status: "allocation_required",
+  });
+  expect(writes).toEqual([]);
 });
