@@ -143,6 +143,11 @@ const inputByName = {
   tancommerceGetStockHoldSettings: {},
   tancommerceGetStockReport: { filter: "all" },
   tancommerceGetStoreCalendarSettings: {},
+  tancommerceGetCouponSetupBlueprint: {},
+  tancommerceImportCouponSetupBlueprint: {
+    blueprint: { schemaVersion: 1, couponEnabled: true, couponCalculation: "independent" },
+    expectedVersions: { enabled: 0, calculation: 0 },
+  },
   tancommerceGetCurrencyPresentation: {},
   tancommerceGetCurrencyPresentationSettings: {},
   tancommerceSaveCurrencyPresentationSettings: {

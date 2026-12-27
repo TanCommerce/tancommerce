@@ -1353,9 +1353,9 @@
       "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
       "acceptance": "Authorized operator exports/imports supported configuration; secrets/private data are excluded/redacted; invalid import is reported without partial corruption. Exact tool/API and migration scope need review.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m15-coupon-setup-blueprint.md"],
+      "remainingGaps": "Authorized atomic export/import covers coupon policy only. Full store configuration, CLI integration, recovery tooling and released-host verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

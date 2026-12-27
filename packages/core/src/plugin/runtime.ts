@@ -25,6 +25,7 @@ import { stockReportOps } from "../stock-report.ts";
 import { stockHoldSettingsOps } from "../stock-hold.ts";
 import { taxSettingsOps } from "../tax-settings-ops.ts";
 import { storeCatalogPageSizeOps } from "../catalog-page-size-ops.ts";
+import { couponSetupBlueprintOps } from "../coupon-setup-blueprint.ts";
 import { paymentSelectionSettingsOps } from "../payment-selection-settings.ts";
 import { storeVisibilityOps } from "../store-visibility-ops.ts";
 import { sellingCountriesOps } from "../store-selling-countries-ops.ts";
@@ -117,6 +118,7 @@ export function createTancommerceRuntime(
         : []),
       ...(cart || reviewSettings ? storeCatalogPageSizeOps() : []),
       ...(cart?.checkout ? [...paymentSelectionSettingsOps(), ...guestCheckoutSettingsOps()] : []),
+      ...couponSetupBlueprintOps(),
       ...storeProfileOps(),
       ...posStoreSettingsOps(),
       ...posCatalogOps(),
