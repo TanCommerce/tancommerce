@@ -784,3 +784,6 @@ export { negotiateUcpCapabilities } from "./ucp-negotiation.ts";
 
 export { createNewsletterSignupHandler, createNewsletterWebhookSubscriber } from "./newsletter.ts";
 export type { NewsletterSignupOptions } from "./newsletter.ts";
+
+export { createGudLetterNewsletterSubscriber } from "./newsletter-gudletter.ts";
+export type { GudLetterNewsletterOptions } from "./newsletter-gudletter.ts";

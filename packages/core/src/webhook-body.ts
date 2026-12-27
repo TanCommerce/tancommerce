@@ -1,7 +1,7 @@
 const maxWebhookBodyBytes = 1024 * 1024;
 
 export async function readWebhookBody(
-  request: Request,
+  request: Pick<Request, "body">,
   maxBytes = maxWebhookBodyBytes,
 ): Promise<{ kind: "ok"; bytes: Uint8Array } | { kind: "too_large" } | { kind: "invalid" }> {
   if (!request.body || request.body.locked) {
