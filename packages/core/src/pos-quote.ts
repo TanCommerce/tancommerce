@@ -10,7 +10,7 @@ import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import { priceCheckoutCart } from "./checkout-quote.ts";
 import { confirmCheckout } from "./checkout-store.ts";
 import { requirePosCatalogStaff } from "./pos-catalog.ts";
-import type { PointOfSaleOptions, TanCommerceOptions } from "./types.ts";
+import type { PointOfSaleOptions, PosStaffAction, TanCommerceOptions } from "./types.ts";
 import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 
 const inputSchema = z.strictObject({
@@ -36,8 +36,9 @@ async function resolvePosLocation(
   locationId: string,
   context: CmsOpContext,
   config: PointOfSaleOptions,
+  action: PosStaffAction,
 ) {
-  await requirePosCatalogStaff(context);
+  await requirePosCatalogStaff(context, config, action, locationId);
   const { request, session } = context;
   if (!request || !session.user?.id || session.user.id.length > 200) {
     throw new CmsError("POS staff access is required.", "FORBIDDEN");
@@ -74,11 +75,13 @@ async function resolvePosCart(
   input: z.infer<typeof inputSchema>,
   context: CmsOpContext,
   config: PointOfSaleOptions,
+  action: "quote" | "cash_sale",
 ) {
   const { request, session, location, currency } = await resolvePosLocation(
     input.locationId,
     context,
     config,
+    action,
   );
   if (!session.user?.id) {
     throw new CmsError("POS staff access is required.", "FORBIDDEN");
@@ -116,7 +119,12 @@ export function posQuoteOps(
       description: "Describe the online cash tender supported at an authorized POS location.",
       input: z.strictObject({ locationId: z.string().trim().min(1).max(200) }),
       async run(input, context) {
-        const { location, currency } = await resolvePosLocation(input.locationId, context, config);
+        const { location, currency } = await resolvePosLocation(
+          input.locationId,
+          context,
+          config,
+          "capabilities",
+        );
         return {
           country: location.country,
           cashCurrency: currency,
@@ -136,7 +144,12 @@ export function posQuoteOps(
       description: "Quote an in-person cart using an authorized location and server-owned pricing.",
       input: inputSchema,
       async run(input, context) {
-        const { request, owner, loadCart, currency } = await resolvePosCart(input, context, config);
+        const { request, owner, loadCart, currency } = await resolvePosCart(
+          input,
+          context,
+          config,
+          "quote",
+        );
         const { quote } = await priceCheckoutCart(storeKey, owner, await loadCart(), {
           request,
           pointOfSale: { currency },
@@ -163,6 +176,7 @@ export function posQuoteOps(
           input,
           context,
           config,
+          "cash_sale",
         );
         const result = await confirmCheckout(
           storeKey,

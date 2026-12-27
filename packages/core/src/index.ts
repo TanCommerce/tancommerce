@@ -91,6 +91,8 @@ export function tancommerce(options: TanCommerceOptions = {}) {
       !definition.collections?.some(({ name }) => name === checkoutAttemptCollection.name) ||
       options.marketplace ||
       options.stripeMarketplace ||
+      (options.pointOfSale.authorizeStaff !== undefined &&
+        typeof options.pointOfSale.authorizeStaff !== "function") ||
       typeof options.pointOfSale.resolveLocation !== "function" ||
       typeof options.pointOfSale.resolveCashCurrency !== "function" ||
       typeof options.pointOfSale.resolveAdjustments !== "function")
@@ -692,6 +694,7 @@ export type {
   OfflinePaymentStaffAuthorizationInput,
   OfflinePaymentsConfig,
   PointOfSaleOptions,
+  PosStaffAction,
   PaymentStatus,
   ProductStockNotificationOptions,
   ShopperAddress,
