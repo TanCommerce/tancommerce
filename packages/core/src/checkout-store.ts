@@ -464,8 +464,14 @@ export async function confirmCheckout(
     }
     await pricing.marketplace?.lockForCheckout(tx);
     await lockCheckoutCoupons(cart.couponCodes, tx);
-    const { quote, inventory, backorders, marketplaceAllocation, downloadSnapshot } =
-      await priceCheckoutCart(name, owner, cart, { ...pricing, transaction: tx });
+    const {
+      quote,
+      inventory,
+      backorders,
+      marketplaceAllocation,
+      downloadSnapshot,
+      stripeTaxCalculation,
+    } = await priceCheckoutCart(name, owner, cart, { ...pricing, transaction: tx });
     const orderCostSnapshot = marketplaceAllocation
       ? undefined
       : buildOrderCostSnapshot({
@@ -480,6 +486,15 @@ export async function confirmCheckout(
       });
     }
 
+    if (pricing.stripeTax && quote.payableAmount > 0 && !stripeTaxCalculation) {
+      throw new CmsError(
+        "Enter a destination for Stripe Tax before confirming checkout.",
+        "CONFLICT",
+        {
+          reason: "STRIPE_TAX_DESTINATION_REQUIRED",
+        },
+      );
+    }
     const now = Date.now();
     const active = await tx.queryDocuments({
       collections: [collection],
@@ -604,6 +619,7 @@ export async function confirmCheckout(
       expiresAt,
       variantIds,
       quote,
+      ...(stripeTaxCalculation ? { stripeTaxCalculation } : null),
       stockReservations,
       ...(orderCostSnapshot ? { orderCostSnapshot } : null),
       ...(downloadSnapshot.length > 0 ? { downloadSnapshot } : null),

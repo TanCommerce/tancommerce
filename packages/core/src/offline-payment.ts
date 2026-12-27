@@ -1,3 +1,4 @@
+import { readCheckoutStripeTax } from "./stripe-tax-settlement.ts";
 import { createHash } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
@@ -143,6 +144,9 @@ export async function listOfflinePaymentMethods(
     const attempt = await tx.getDocument(checkoutAttemptCollection.name, checkoutId);
     if (!attempt || attempt.deletedAt || attempt.doc.cartKey !== cartId(storeKey, owner)) {
       throw new CmsError("Checkout not found.", "NOT_FOUND");
+    }
+    if (readCheckoutStripeTax(attempt.doc.stripeTaxCalculation)) {
+      return [];
     }
     const reservation = readReservation(attempt.doc);
     if (
@@ -364,6 +368,9 @@ export async function createOfflineOrder(
       return offlineOrderResult(existingOrder, checkoutId, method, storeKey);
     }
 
+    if (readCheckoutStripeTax(attempt.doc.stripeTaxCalculation)) {
+      throw new CmsError("This checkout tax calculation requires Stripe payment.", "CONFLICT");
+    }
     const reservation = readReservation(attempt.doc);
     if (
       reservation.expiresAt <= Date.now() ||

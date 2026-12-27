@@ -163,6 +163,7 @@ export function createCartOps(
           request: shopper.request,
           resolveCouponPricing: stripeCheckout?.resolveCouponPricing,
           resolveAdjustments: stripeCheckout?.resolveAdjustments,
+          stripeTax: stripeCheckout?.stripeTax,
           validationExtensions: options.validationExtensions,
           marketplace: options.marketplace,
         });
@@ -264,6 +265,7 @@ export function createCartOps(
                   request: shopper.request,
                   resolveCouponPricing: stripeCheckout?.resolveCouponPricing,
                   resolveAdjustments: stripeCheckout?.resolveAdjustments,
+                  stripeTax: stripeCheckout?.stripeTax,
                   validationExtensions: options.validationExtensions,
                   marketplace: options.marketplace,
                 },

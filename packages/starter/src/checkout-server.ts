@@ -72,6 +72,7 @@ export function createStorefrontCms(options: {
   /** Optional host staff grant for private offline payment settings and receipt operations. */
   offlinePayments?: TanCommerceOptions["offlinePayments"];
   /** Optional host-owned server checkout pricing, including trusted shipping and tax inputs. */
+  stripeCheckoutTax?: NonNullable<TanCommerceOptions["stripeCheckout"]>["stripeTax"];
   resolveCheckoutCouponPricing?: NonNullable<
     NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveCouponPricing"]
   >;
@@ -180,6 +181,7 @@ export function createStorefrontCms(options: {
           ? {
               successUrl: origin + "/checkout/result",
               cancelUrl: origin + "/checkout/result",
+              ...(options.stripeCheckoutTax ? { stripeTax: options.stripeCheckoutTax } : null),
               ...(options.resolveCheckoutCouponPricing
                 ? { resolveCouponPricing: options.resolveCheckoutCouponPricing }
                 : null),

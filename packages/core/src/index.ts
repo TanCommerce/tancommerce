@@ -712,6 +712,7 @@ export type {
   ProductTaxStatus,
   ResolveCartOwner,
   StripeCheckoutOptions,
+  StripeCheckoutTaxOptions,
   SubscriptionStatus,
   TanCommerceOptions,
 } from "./types.ts";

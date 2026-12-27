@@ -618,7 +618,17 @@ export type PointOfSaleOptions = {
   resolveCouponPricing?: CheckoutCouponPricingResolver;
 };
 
+export type StripeCheckoutTaxOptions = {
+  account: string;
+  /** Sandbox-only checkout integration until tax refunds are wired. */
+  environment: "test";
+  addressSource: "shipping" | "billing";
+  taxCodeForItem?: (item: Readonly<CheckoutAdjustmentItem>) => string | undefined;
+  shippingTaxCode?: string;
+};
+
 export type StripeCheckoutOptions = {
+  stripeTax?: StripeCheckoutTaxOptions;
   successUrl: string;
   cancelUrl: string;
   /**

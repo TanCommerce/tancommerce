@@ -1,3 +1,4 @@
+import { readCheckoutStripeTax } from "./stripe-tax-settlement.ts";
 import { CmsError } from "@tanstack/cms-core";
 import type { StorageAdapter } from "@tanstack/cms-core/server";
 import { z } from "zod";
@@ -106,6 +107,7 @@ function activeReservation(doc: CheckoutDocument, marketplace?: MarketplaceStart
   }
   return {
     payableAmount,
+    tax: adjustments.tax,
     currency,
     items,
     couponCodes: reservation.couponCodes,
@@ -252,6 +254,22 @@ async function startCheckout(
       throw new CmsError("Marketplace payment routing is unavailable.", "NOT_CONFIGURED");
     }
     const reservation = activeReservation(row.doc, marketplaceConfig);
+    const taxCalculation = readCheckoutStripeTax(row.doc.stripeTaxCalculation);
+    if (
+      (options.stripeTax && !taxCalculation) ||
+      (taxCalculation &&
+        (taxCalculation.account !== stripeAccountId ||
+          (taxCalculation.environment === "live") !== stripe.livemode ||
+          taxCalculation.currency !== reservation.currency ||
+          taxCalculation.amountTotal !== reservation.payableAmount ||
+          taxCalculation.tax !== reservation.tax ||
+          (taxCalculation.expiresAt !== undefined &&
+            taxCalculation.expiresAt <= Math.floor(Date.now() / 1000))))
+    ) {
+      throw new CmsError("Review and confirm the checkout tax again.", "CONFLICT", {
+        reason: "STRIPE_TAX_UNAVAILABLE",
+      });
+    }
     await requireReservedSellingCountry(row.doc, tx);
     await assertCouponBillingEmail(reservation.couponCodes, customerEmail, tx);
     const existing = readStripeRequest(row.doc);
