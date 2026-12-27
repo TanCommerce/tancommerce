@@ -770,6 +770,16 @@ export type ConfirmedCheckout =
     } & ConfirmedCheckoutQuote);
 
 /** The host locks its verified seller identity and grant until the order read commits. */
+export type MarketplaceSellerOrderEmailOptions = {
+  /** Resolve the authorized seller's current email from host-owned records. */
+  resolveRecipient(input: {
+    transaction: StorageOps;
+    marketplaceId: string;
+    sellerId: string;
+    orderId: string;
+  }): Promise<string | null> | string | null;
+};
+
 export type MarketplaceSellerViewConfig = {
   /** Resolve the signed-in seller from trusted session state; never from route or form input. */
   resolveSellerId?: (input: {
@@ -878,6 +888,7 @@ export type TanCommerceOptions = {
   paymentException?: PaymentExceptionConfig;
   marketplaceRecovery?: MarketplaceRecoveryConfig;
   marketplaceSellerView?: MarketplaceSellerViewConfig;
+  marketplaceSellerOrderEmail?: MarketplaceSellerOrderEmailOptions;
   orderAdministration?: OrderAdministrationConfig;
   orderRefunds?: OrderRefundConfig;
   marketplaceOnboarding?: MarketplaceOnboardingConfig;

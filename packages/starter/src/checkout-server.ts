@@ -92,6 +92,7 @@ export function createStorefrontCms(options: {
   marketplaceRefund?: TanCommerceOptions["marketplaceRefund"];
   marketplaceRecovery?: TanCommerceOptions["marketplaceRecovery"];
   marketplaceSellerView?: TanCommerceOptions["marketplaceSellerView"];
+  marketplaceSellerOrderEmail?: TanCommerceOptions["marketplaceSellerOrderEmail"];
   /** Optional host tenant filter and order-level staff grant for staff order operations. */
   orderAdministration?: TanCommerceOptions["orderAdministration"];
   orderShipping?: TanCommerceOptions["orderShipping"];
@@ -168,6 +169,7 @@ export function createStorefrontCms(options: {
         marketplaceRefund: options.marketplaceRefund,
         marketplaceRecovery: options.marketplaceRecovery,
         marketplaceSellerView: options.marketplaceSellerView,
+        marketplaceSellerOrderEmail: options.marketplaceSellerOrderEmail,
         orderAdministration: options.orderAdministration,
         orderShipping: options.orderShipping,
         orderWithdrawal: options.orderWithdrawal,
