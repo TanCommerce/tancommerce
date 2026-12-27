@@ -185,6 +185,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         marketplaceRecovery: options.marketplaceRecovery,
         marketplaceSellerView: options.marketplaceSellerView,
         orderAdministration: options.orderAdministration,
+        orderWebhooks: options.orderWebhooks,
         orderShipping: options.orderShipping,
         orderRefunds: options.orderRefunds,
         marketplaceOnboarding: options.marketplaceOnboarding,
@@ -735,3 +736,4 @@ export {
 
 export { evaluateStoreVisibility, loadStoreVisibility } from "./store-visibility.ts";
 export type { StoreVisibility } from "./store-visibility.ts";
+export type { OrderWebhookOptions, OrderWebhookTopic } from "./order-webhooks.ts";
