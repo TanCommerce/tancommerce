@@ -475,7 +475,15 @@ matches the pricing lookup and assigns each discount to its priced order line. C
 CMS transaction. The seller portal at `/seller/coupons` supports listing, creating,
 editing, and disabling merchandise coupons. The host resolves both the seller and
 marketplace from the signed-in session, and checkout uses the saved scope. Coupon codes
-stay fixed after creation to preserve usage history. Seller-scoped free shipping remains open.
+stay fixed after creation to preserve usage history.
+
+For seller-scoped free shipping, enable `marketplace.sellerFreeShipping` and use
+`marketplaceFreeShippingSellerIds` in the checkout adjustment resolver. Return
+`marketplaceShippingPackages` with each package's shippable variant IDs, regular price,
+and effective price. Each package must contain one seller's or the platform's lines.
+The resolver uses effective shipping for tax. TanCommerce verifies the waiver, coverage
+of the shippable cart, and the shipping total. Seller coupon waivers apply to their
+verified packages. The saved package retains its ID, effective shipping charge, and carrier.
 
 Reproduce the source comparison with `scripts/reference/woocommerce-11.3.2-coupon-rounding.sh`. It downloads the tagged discount class, number utility, rounding constants, and precision helpers into a temporary directory, then runs those WooCommerce methods in PHP 8.3 with minimal WordPress hook stubs. The fixtures cover a three-cent half-down tie, four one-cent lines, a multi-unit line, percentage and fixed-product item limits, sequential percentage calculation, and fixed-cart remainder allocation. The matching checkout acceptance cases are in [`tests/coupon-checkout.test.ts`](../packages/core/tests/coupon-checkout.test.ts).
 

@@ -311,6 +311,14 @@ export type CheckoutAdjustments = {
 
 /** Additional trusted inputs used to evaluate free-shipping thresholds. */
 export type CheckoutAdjustmentResolution = CheckoutAdjustments & {
+  /** Package evidence for a seller-scoped shipping waiver. Shipping and tax use the effective amounts. */
+  marketplaceShippingPackages?: ReadonlyArray<{
+    id: string;
+    variantIds: ReadonlyArray<string>;
+    undiscountedAmount: number;
+    amount: number;
+    carrier?: "chowdeck-relay" | "fez-delivery";
+  }>;
   /** Fresh server offers for configured host-resolved shipping methods. */
   shippingOffers?: ReadonlyArray<{
     methodId: string;
@@ -334,6 +342,8 @@ export type CheckoutAdjustmentResolution = CheckoutAdjustments & {
 export type MarketplaceCheckoutConfig = {
   /** Lock host data read by resolve in the confirmation transaction; core locks its records too. */
   lockForCheckout: (transaction: StorageOps) => Promise<void>;
+  /** Enable seller shipping waivers when the shipping resolver returns package evidence. */
+  sellerFreeShipping?: true;
   /** Enable marketplace coupons using the same trusted ownership source as resolve. */
   resolveCouponOwners?: (input: {
     request: Request;
@@ -676,6 +686,8 @@ export type StripeCheckoutOptions = {
     coupon?: Readonly<CheckoutCoupon>;
     /** All validated coupons in their cart application order. */
     coupons?: ReadonlyArray<Readonly<CheckoutCoupon>>;
+    /** Verified seller scopes with a shipping waiver. Apply only to those sellers' packages. */
+    marketplaceFreeShippingSellerIds?: ReadonlyArray<string>;
     /** Trusted pricing basis returned by `resolveCouponPricing`. */
     couponPricing?: Readonly<CheckoutCouponPricingResolution>;
   }) => CheckoutAdjustmentResolution | null | Promise<CheckoutAdjustmentResolution | null>;

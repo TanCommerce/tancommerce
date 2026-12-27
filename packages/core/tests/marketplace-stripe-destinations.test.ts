@@ -2285,3 +2285,112 @@ it("prices a seller coupon against only that seller's lines and freezes the exac
     ]),
   });
 });
+
+it("waives only verified packages for the seller owning a free-shipping coupon", async () => {
+  await setItem(owner, "sand", 1);
+  await setItem(owner, "slate", 1);
+  await commitDocument("coupon", "seller-shipping", {
+    code: "SELLER-SHIPPING",
+    discountType: "fixed_cart",
+    amount: 0,
+    freeShipping: true,
+    marketplaceSeller: { marketplaceId: "market-a", sellerId: "a" },
+    published: false,
+  });
+  expect(
+    (
+      await op("tancommerceSetCheckoutDestination", {
+        token: owner,
+        method: "POST",
+        input: { destination: { country: "US" } },
+      })
+    ).status,
+  ).toBe(200);
+  const request = new Request(origin);
+  const lines = [
+    { variantId: "sand", sellerId: "a" },
+    { variantId: "slate", sellerId: "b" },
+  ];
+  const marketplace: MarketplaceCheckoutConfig = {
+    sellerFreeShipping: true,
+    lockForCheckout: async () => {},
+    resolveCouponOwners: async () => ({ marketplaceId: "market-a", lines }),
+    resolve: async () => ({
+      marketplaceId: "market-a",
+      policyRevision: "v1",
+      defaultCommissionBps: 3000,
+      feeBearer: "platform",
+      routing: "fulfillment",
+      lines,
+      discounts: [],
+    }),
+  };
+  await expect(
+    applyCouponToCart("tancommerce", "shopper:first", "SELLER-SHIPPING", {
+      request,
+      marketplace: { ...marketplace, sellerFreeShipping: undefined },
+    }),
+  ).rejects.toThrow("This coupon could not be applied");
+  await applyCouponToCart("tancommerce", "shopper:first", "SELLER-SHIPPING", {
+    request,
+    marketplace,
+  });
+
+  const packages = [
+    { id: "seller-a", variantIds: ["sand"], amount: 0, undiscountedAmount: 500 },
+    { id: "seller-b", variantIds: ["slate"], amount: 700, undiscountedAmount: 700 },
+  ];
+  const resolveAdjustments = vi.fn(async () => ({
+    shipping: 700,
+    discount: 0,
+    tax: 0,
+    marketplaceShippingPackages: packages,
+  }));
+  const pricing = { request, marketplace, resolveAdjustments };
+  resolveAdjustments.mockResolvedValueOnce({
+    shipping: 0,
+    discount: 0,
+    tax: 0,
+    marketplaceShippingPackages: [{ ...packages[0], variantIds: ["sand", "slate"] }],
+  });
+  await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow();
+
+  resolveAdjustments.mockResolvedValueOnce({
+    shipping: 0,
+    discount: 0,
+    tax: 0,
+    marketplaceShippingPackages: [packages[0], { ...packages[1], amount: 0 }],
+  });
+  await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow();
+
+  const quote = await getCheckoutQuote("tancommerce", "shopper:first", pricing);
+  expect(resolveAdjustments).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      marketplaceFreeShippingSellerIds: ["a"],
+      coupons: [expect.objectContaining({ code: "SELLER-SHIPPING", freeShipping: false })],
+    }),
+  );
+  expect(quote).toMatchObject({
+    payableAmount: 5300,
+    adjustments: {
+      shipping: 700,
+      discount: 0,
+      shippingPackages: [
+        { id: "seller-a", amount: 0 },
+        { id: "seller-b", amount: 700 },
+      ],
+    },
+  });
+  expect(JSON.stringify(quote)).not.toContain("undiscountedAmount");
+  expect(JSON.stringify(quote)).not.toContain("sellerFreeShippingId");
+
+  const attempt = await confirmCheckout(
+    "tancommerce",
+    "shopper:first",
+    quote.version,
+    randomUUID(),
+    pricing,
+  );
+  const saved = await getAs(context, { collection: "checkout_attempt", id: attempt.id });
+  expect(saved?.doc.marketplaceAllocation).toMatchObject({ shipping: 700, payableAmount: 5300 });
+});

@@ -13,6 +13,7 @@ import {
   shippingMethodCollection,
 } from "./collections/index.ts";
 import type {
+  CheckoutCoupon,
   CheckoutCouponPricingResolution,
   CheckoutQuote,
   MarketplaceCheckoutConfig,
@@ -120,6 +121,18 @@ const checkoutAdjustmentResolutionSchema = checkoutAdjustmentsSchema.extend({
       }),
     )
     .max(100)
+    .optional(),
+  marketplaceShippingPackages: z
+    .array(
+      z.strictObject({
+        id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+        variantIds: z.array(z.string().min(1).max(256)).min(1).max(500),
+        undiscountedAmount: safeMinorAmountSchema,
+        amount: safeMinorAmountSchema,
+        carrier: z.enum(["chowdeck-relay", "fez-delivery"]).optional(),
+      }),
+    )
+    .max(20)
     .optional(),
   freeShippingThreshold: z
     .object({
@@ -415,6 +428,51 @@ const marketplaceSchema = z.strictObject({
   ),
 });
 
+function verifyMarketplaceShippingWaiver(input: {
+  owners: Awaited<ReturnType<typeof loadMarketplaceCouponOwners>>;
+  sellerIds: ReadonlySet<string>;
+  shippableIds: ReadonlySet<string>;
+  packages: z.infer<typeof checkoutAdjustmentResolutionSchema>["marketplaceShippingPackages"];
+  shipping: number;
+}) {
+  const covered = new Set<string>();
+  const sellers = new Set<string>();
+  const packageIds = new Set<string>();
+  for (const parcel of input.packages ?? []) {
+    if (packageIds.has(parcel.id) || new Set(parcel.variantIds).size !== parcel.variantIds.length) {
+      throw unavailableShippingSelection();
+    }
+    packageIds.add(parcel.id);
+    const seller = input.owners.owners.get(parcel.variantIds[0]);
+    for (const id of parcel.variantIds) {
+      if (!input.shippableIds.has(id) || input.owners.owners.get(id) !== seller) {
+        throw unavailableShippingSelection();
+      }
+      covered.add(id);
+    }
+    const waived = seller !== undefined && input.sellerIds.has(seller);
+    if (parcel.amount !== (waived ? 0 : parcel.undiscountedAmount)) {
+      throw unavailableShippingSelection();
+    }
+    if (waived) {
+      sellers.add(seller);
+    }
+  }
+  if (
+    !input.packages?.length ||
+    covered.size !== input.shippableIds.size ||
+    sellers.size !== input.sellerIds.size ||
+    safeSum(input.packages.map(({ amount }) => amount)) !== input.shipping
+  ) {
+    throw unavailableShippingSelection();
+  }
+  return input.packages.map(({ id, amount, carrier }) => ({
+    id,
+    amount,
+    ...(carrier ? { carrier } : null),
+  }));
+}
+
 export async function getCheckoutQuote(
   name: string,
   owner: string,
@@ -617,7 +675,8 @@ export async function priceCheckoutCart(
     }
   }
 
-  let coupons: Array<Awaited<ReturnType<typeof calculateCoupons>>[number]> = [];
+  let coupons: Array<CheckoutCoupon> = [];
+  const marketplaceFreeShippingSellerIds = new Set<string>();
   let marketplaceCouponOwners: Awaited<ReturnType<typeof loadMarketplaceCouponOwners>> | undefined;
   let couponPricing: CheckoutCouponPricingResolution | undefined;
   const couponLineSubtotals = new Map(
@@ -671,7 +730,7 @@ export async function priceCheckoutCart(
         couponLineSubtotals.set(line.variantId, line.lineSubtotal);
       }
     }
-    coupons = await calculateCoupons(
+    const applied = await calculateCoupons(
       cart.couponCodes,
       selections.map(({ item, productCategoryIds, productBrandIds, onSale }) => ({
         ...item,
@@ -685,6 +744,12 @@ export async function priceCheckoutCart(
       cartId(name, owner),
       marketplaceCouponOwners,
     );
+    coupons = applied.map(({ sellerFreeShippingId, ...coupon }) => {
+      if (sellerFreeShippingId) {
+        marketplaceFreeShippingSellerIds.add(sellerFreeShippingId);
+      }
+      return coupon;
+    });
   }
   const couponDiscountByVariant = new Map<string, number>();
   let couponDiscountTotal = 0n;
@@ -795,6 +860,9 @@ export async function priceCheckoutCart(
           ({ mode: "inherit", classOrder: [] } satisfies CheckoutShippingTaxClass),
         ...(coupons.length === 1 ? { coupon: coupons[0] } : null),
         ...(coupons.length > 0 ? { coupons } : null),
+        ...(marketplaceFreeShippingSellerIds.size
+          ? { marketplaceFreeShippingSellerIds: [...marketplaceFreeShippingSellerIds] }
+          : null),
         ...(couponPricing ? { couponPricing } : null),
       })
     : {
@@ -906,6 +974,7 @@ export async function priceCheckoutCart(
     freeShippingThreshold,
     adjustmentVersion,
     shippingOffers,
+    marketplaceShippingPackages,
     shippingPackages: _untrustedPackages,
     pickup: _untrustedPickup,
     ...resolvedAdjustments
@@ -1262,6 +1331,26 @@ export async function priceCheckoutCart(
       BigInt(adjustments.discount) +
       BigInt(adjustments.tax) +
       BigInt(feeAmount);
+  if (marketplaceCouponOwners && marketplaceFreeShippingSellerIds.size) {
+    const verified = verifyMarketplaceShippingWaiver({
+      owners: marketplaceCouponOwners,
+      sellerIds: marketplaceFreeShippingSellerIds,
+      shippableIds: new Set(
+        adjustmentItems
+          .filter(({ requiresShipping }) => requiresShipping)
+          .map(({ variantId }) => variantId),
+      ),
+      packages: marketplaceShippingPackages,
+      shipping: adjustments.shipping,
+    });
+    if (
+      adjustments.shippingPackages &&
+      JSON.stringify(adjustments.shippingPackages) !== JSON.stringify(verified)
+    ) {
+      throw unavailableShippingSelection();
+    }
+    adjustments = { ...adjustments, shippingPackages: verified };
+  }
   const payableAmount = Number(payableTotal);
   if (!Number.isSafeInteger(payableAmount) || payableAmount < 0) {
     throw new CmsError("The payable checkout amount is invalid.", "CONFLICT");
