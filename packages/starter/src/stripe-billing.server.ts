@@ -78,16 +78,24 @@ export async function subscriptionPage(request: Request, signup?: string) {
     };
   }
   const customer = await config.resolveCustomer(identity.owner);
-  return customer
-    ? {
-        kind: "signup" as const,
-        planLabel: config.planLabel,
-        trialDays: config.billing.trialDays,
-        requestId: randomUUID(),
-        portalAvailable: config.billing.portalEnabled,
-        providers,
-      }
-    : { kind: "unavailable" as const, providers };
+  if (!customer) {
+    return { kind: "unavailable" as const, providers };
+  }
+  const portalAvailable = config.billing.portalEnabled;
+  const account = await config.billing
+    .listShopperSubscriptions(identity.owner, customer.customerId)
+    .catch(() => null);
+  if (!account || account.hasMore || account.subscriptions.length > 0) {
+    return { kind: "account" as const, providers, portalAvailable, account };
+  }
+  return {
+    kind: "signup" as const,
+    planLabel: config.planLabel,
+    trialDays: config.billing.trialDays,
+    requestId: randomUUID(),
+    portalAvailable,
+    providers,
+  };
 }
 
 export async function submitSubscription(request: Request) {

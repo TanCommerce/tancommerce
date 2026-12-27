@@ -22,6 +22,7 @@ it("changes renewal only for the bound customer and verifies the provider state"
     metadata: { tancommerceSignup: signupId },
     items: { has_more: false, data: [{ price: { id: "price_fixture" } }] },
     status: "active",
+    start_date: 1_800_000_000,
     cancel_at_period_end: false,
   };
   const preview = vi.fn(() =>
@@ -41,6 +42,12 @@ it("changes renewal only for the bound customer and verifies the provider state"
     }
     if (path === "/v1/invoices/create_preview") {
       return preview();
+    }
+    if (path === "/v1/subscriptions") {
+      return Response.json({
+        has_more: true,
+        data: [subscription, { ...subscription, id: "sub_unbound" }],
+      });
     }
     if (path === "/v1/checkout/sessions") {
       return Response.json({
@@ -77,6 +84,27 @@ it("changes renewal only for the bound customer and verifies the provider state"
     requestId: randomUUID(),
     cancel: true,
   };
+  vi.stubGlobal("fetch", fetch);
+  const billing = createStorefrontStripeBilling({
+    secretKey: "sk_test_fixture",
+    webhookSecret: "whsec_fixture",
+    priceId: "price_fixture",
+  });
+  await expect(billing.listShopperSubscriptions("shopper", "cus_fixture")).resolves.toEqual({
+    hasMore: true,
+    subscriptions: [{ signupId, status: "active", startedAt: subscription.start_date }],
+  });
+  await expect(billing.listShopperSubscriptions("other", "cus_fixture")).resolves.toEqual({
+    hasMore: true,
+    subscriptions: [],
+  });
+  const listRequests = fetch.mock.calls
+    .map(([request]) => new URL(String(request)))
+    .filter((request) => request.pathname === "/v1/subscriptions");
+  expect(listRequests.map((request) => request.searchParams.get("customer"))).toEqual([
+    "cus_fixture",
+    "cus_fixture",
+  ]);
   const before = fetch.mock.calls.length;
   expect(await setStorefrontStripeCancellation(stripe, scope, { ...input, owner: "other" })).toBe(
     false,
@@ -107,12 +135,6 @@ it("changes renewal only for the bound customer and verifies the provider state"
   expect(await setStorefrontStripeCancellation(stripe, scope, input)).toBe(false);
   expect(updates).toHaveLength(2);
   subscription.status = "active";
-  vi.stubGlobal("fetch", fetch);
-  const billing = createStorefrontStripeBilling({
-    secretKey: "sk_test_fixture",
-    webhookSecret: "whsec_fixture",
-    priceId: "price_fixture",
-  });
   await expect(billing.renewal({ ...input, owner: "other" })).resolves.toBeNull();
   expect(preview).not.toHaveBeenCalled();
   await expect(billing.renewal(input)).resolves.toEqual({
