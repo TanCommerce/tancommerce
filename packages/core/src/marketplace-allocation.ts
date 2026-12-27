@@ -11,6 +11,7 @@ export type MarketplaceAllocationInput = {
   tax: number;
   taxAllocations?: ReadonlyArray<{ componentId: string; sellerId?: string; amount: number }>;
   payableAmount: number;
+  inclusivePriceAdjustments?: ReadonlyArray<{ lineId: string; amount: number }>;
   lines: ReadonlyArray<{
     id: string;
     sellerId?: string;
@@ -35,6 +36,7 @@ export type MarketplaceAllocationRange = {
   commissionBps: number;
   commission: number;
   sellerFundedDiscount?: number;
+  inclusivePriceAdjustment?: number;
   discounts: Array<{ id: string; amount: number }>;
   paid: number;
 };
@@ -65,9 +67,53 @@ function comparePosition(a: MarketplaceAllocationRange, b: MarketplaceAllocation
 }
 
 export function marketplaceSellerUnitShare(range: MarketplaceAllocationRange) {
-  return range.sellerId
-    ? range.unitAmount - (range.sellerFundedDiscount ?? 0) - range.commission
-    : 0;
+  return range.sellerId ? marketplaceCommissionBasis(range) - range.commission : 0;
+}
+
+function marketplaceCommissionBasis(range: MarketplaceAllocationRange) {
+  return asNumber(
+    BigInt(range.unitAmount) -
+      BigInt(range.sellerFundedDiscount ?? 0) +
+      BigInt(range.inclusivePriceAdjustment ?? 0),
+  );
+}
+
+type MarketplaceTaxBreakdown = {
+  priceBasis?: "inclusive" | "exclusive";
+  shipping: { taxAmount: number };
+  lines: ReadonlyArray<{ variantId: string; amount: number; grossAmount: number }>;
+};
+
+export function marketplaceQuoteTax(adjustments: {
+  tax: number;
+  taxBreakdown?: MarketplaceTaxBreakdown;
+}) {
+  const breakdown = adjustments.taxBreakdown;
+  if (breakdown?.priceBasis !== "inclusive") {
+    return { tax: adjustments.tax, inclusivePriceAdjustments: [] };
+  }
+  return {
+    tax: breakdown.shipping.taxAmount,
+    inclusivePriceAdjustments: breakdown.lines.flatMap((line) =>
+      line.grossAmount === line.amount
+        ? []
+        : [{ lineId: line.variantId, amount: line.grossAmount - line.amount }],
+    ),
+  };
+}
+
+export function matchesMarketplaceQuoteTax(
+  allocation: Pick<MarketplaceAllocationInput, "tax" | "inclusivePriceAdjustments">,
+  adjustments: Parameters<typeof marketplaceQuoteTax>[0],
+) {
+  const expected = marketplaceQuoteTax(adjustments);
+  const saved = allocation.inclusivePriceAdjustments ?? [];
+  const byLine = new Map(saved.map(({ lineId, amount }) => [lineId, amount]));
+  return (
+    allocation.tax === expected.tax &&
+    saved.length === expected.inclusivePriceAdjustments.length &&
+    expected.inclusivePriceAdjustments.every(({ lineId, amount }) => byLine.get(lineId) === amount)
+  );
 }
 
 /** Calculate lossless unit-index ranges without expanding large quantities. */
@@ -169,9 +215,7 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
       let exact = 0n;
       let floorTotal = 0n;
       const ranked = groups.map((range) => {
-        const value =
-          BigInt(range.unitAmount - (range.sellerFundedDiscount ?? 0)) *
-          BigInt(range.commissionBps);
+        const value = BigInt(marketplaceCommissionBasis(range)) * BigInt(range.commissionBps);
         range.commission = Number(value / denominator);
         const quantity = BigInt(range.end - range.start);
         exact += value * quantity;
@@ -198,7 +242,7 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
     }
   }
   const hasSellerFundedDiscounts = input.discounts.some((discount) => discount.sellerFunded);
-  if (!hasSellerFundedDiscounts) {
+  if (!hasSellerFundedDiscounts && !input.inclusivePriceAdjustments) {
     allocateCommissions(sellerGroups);
   }
   const discountIds = new Set<string>();
@@ -282,7 +326,64 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
       remaining -= BigInt(count);
     }
   }
-  if (hasSellerFundedDiscounts) {
+  let priceAdjustmentTotal = 0n;
+  if (input.inclusivePriceAdjustments) {
+    const byLine = new Map<string, Array<MarketplaceAllocationRange>>();
+    for (const range of ranges) {
+      const group = byLine.get(range.lineId) ?? [];
+      group.push(range);
+      byLine.set(range.lineId, group);
+    }
+    const seen = new Set<string>();
+    for (const { lineId, amount } of input.inclusivePriceAdjustments) {
+      const group = byLine.get(lineId);
+      if (!group || seen.has(lineId) || !Number.isSafeInteger(amount) || amount === 0) {
+        throw new Error("Invalid inclusive marketplace price adjustment");
+      }
+      seen.add(lineId);
+      priceAdjustmentTotal += BigInt(amount);
+      const removing = amount < 0;
+      const magnitude = BigInt(Math.abs(amount));
+      const weightTotal = group.reduce(
+        (sum, range) => sum + BigInt(removing ? range.paid : 1) * BigInt(range.end - range.start),
+        0n,
+      );
+      if (removing && magnitude > weightTotal) {
+        throw new Error("Inclusive adjustment exceeds paid merchandise");
+      }
+      let distributed = 0n;
+      const ranked = group.map((range) => {
+        const numerator = magnitude * BigInt(removing ? range.paid : 1);
+        const share = numerator / weightTotal;
+        const delta = Number(share) * (removing ? -1 : 1);
+        range.paid = asNumber(BigInt(range.paid) + BigInt(delta));
+        if (delta) {
+          range.inclusivePriceAdjustment = delta;
+        }
+        distributed += share * BigInt(range.end - range.start);
+        return { range, remainder: numerator % weightTotal };
+      });
+      ranked.sort((a, b) =>
+        a.remainder === b.remainder
+          ? comparePosition(a.range, b.range)
+          : a.remainder > b.remainder
+            ? -1
+            : 1,
+      );
+      for (const { range } of ranked) {
+        const remaining = magnitude - distributed;
+        const quantity = BigInt(range.end - range.start);
+        const count = remaining < quantity ? remaining : quantity;
+        incrementFirst(range, Number(count), (value) => {
+          const delta = removing ? -1 : 1;
+          value.paid = asNumber(BigInt(value.paid) + BigInt(delta));
+          value.inclusivePriceAdjustment = (value.inclusivePriceAdjustment ?? 0) + delta;
+        });
+        distributed += count;
+      }
+    }
+  }
+  if (hasSellerFundedDiscounts || input.inclusivePriceAdjustments) {
     const updatedGroups = new Map<string, Array<MarketplaceAllocationRange>>();
     for (const range of ranges) {
       if (range.sellerId) {
@@ -293,7 +394,8 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
     }
     allocateCommissions(updatedGroups);
   }
-  const total = subtotal - discountTotal + BigInt(input.shipping) + BigInt(input.tax);
+  const total =
+    subtotal - discountTotal + priceAdjustmentTotal + BigInt(input.shipping) + BigInt(input.tax);
   if (asNumber(total) !== input.payableAmount) {
     throw new Error("Allocation does not match payable amount");
   }
@@ -397,6 +499,11 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
       ...discount,
       eligibleLineIds: [...discount.eligibleLineIds],
     })),
+    ...(input.inclusivePriceAdjustments
+      ? {
+          inclusivePriceAdjustments: input.inclusivePriceAdjustments.map((entry) => ({ ...entry })),
+        }
+      : null),
     payableAmount: input.payableAmount,
     platformAmount,
     sellers,

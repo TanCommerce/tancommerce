@@ -22,7 +22,7 @@ import type {
 import type { CheckoutDownloadSnapshot } from "./download-settings.ts";
 import type { CommerceValidationExtension } from "./types.ts";
 import { validateCommerce } from "./validation.ts";
-import { createMarketplaceAllocation } from "./marketplace-allocation.ts";
+import { createMarketplaceAllocation, marketplaceQuoteTax } from "./marketplace-allocation.ts";
 import { resolveMarketplaceGovernance } from "./marketplace-governance.ts";
 import { calculateCoupons, loadMarketplaceCouponOwners } from "./coupon.ts";
 import { freeShippingMethodRuleSchema, isFreeShippingAvailable } from "./shipping-free.ts";
@@ -981,13 +981,14 @@ export async function priceCheckoutCart(
   }
   if (
     marketplace &&
+    !marketplace.allocateSellerTax &&
     parsed.data.taxBreakdown?.priceBasis === "inclusive" &&
     parsed.data.taxBreakdown.lines.some(
       (line) => line.taxAmount > 0 || (line.baseTaxAmount !== undefined && line.baseTaxAmount > 0),
     )
   ) {
     throw new CmsError(
-      "Inclusive product tax is not supported for marketplace checkout.",
+      "Inclusive product tax requires seller tax allocation for marketplace checkout.",
       "CONFLICT",
       { reason: "MARKETPLACE_INCLUSIVE_TAX_UNSUPPORTED" },
     );
@@ -1469,19 +1470,14 @@ export async function priceCheckoutCart(
       ) {
         throw new Error("Seller shipping tax allocation does not match the checkout breakdown");
       }
-      if (marketplace.allocateSellerTax && adjustments.tax > 0) {
+      const { tax: settlementTax, inclusivePriceAdjustments } = marketplaceQuoteTax(adjustments);
+      if (marketplace.allocateSellerTax && settlementTax > 0) {
         const breakdown = adjustments.taxBreakdown;
-        if (
-          !breakdown ||
-          breakdown.priceBasis !== "exclusive" ||
-          (shippingTax > 0 && !shippingAllocations)
-        ) {
-          throw new Error(
-            "Seller tax allocation requires a reconciled exclusive checkout breakdown",
-          );
+        if (!breakdown || (shippingTax > 0 && !shippingAllocations)) {
+          throw new Error("Seller tax allocation requires a reconciled checkout breakdown");
         }
         taxAllocations = [
-          ...breakdown.lines.map(({ variantId, taxAmount }) => {
+          ...(inclusiveBreakdown ? [] : breakdown.lines).map(({ variantId, taxAmount }) => {
             const sellerId = lineOwners.get(variantId)?.sellerId;
             return {
               componentId: `item:${variantId}`,
@@ -1501,7 +1497,8 @@ export async function priceCheckoutCart(
         routing: resolved.routing,
         shipping: adjustments.shipping,
         ...(shippingAllocations ? { shippingAllocations } : null),
-        tax: adjustments.tax,
+        tax: settlementTax,
+        ...(inclusivePriceAdjustments?.length ? { inclusivePriceAdjustments } : null),
         ...(taxAllocations ? { taxAllocations } : null),
         payableAmount,
         discounts,

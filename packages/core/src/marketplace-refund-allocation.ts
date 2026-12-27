@@ -16,6 +16,7 @@ const unitRange = z.strictObject({
   commissionBps: amount.max(10_000),
   commission: amount,
   sellerFundedDiscount: amount.optional(),
+  inclusivePriceAdjustment: z.int().optional(),
   paid: amount,
   discounts: z.array(z.strictObject({ id, amount })),
 });
@@ -45,6 +46,10 @@ const snapshotSchema = z.strictObject({
     .array(
       z.strictObject({ componentId: z.string().min(1).max(300), sellerId: id.optional(), amount }),
     )
+    .max(100_000)
+    .optional(),
+  inclusivePriceAdjustments: z
+    .array(z.strictObject({ lineId: id, amount: z.int() }))
     .max(100_000)
     .optional(),
   payableAmount: amount,
@@ -104,6 +109,7 @@ function normalize(snapshot: Snapshot) {
       entry.sellerId ?? null,
       entry.amount,
     ]) ?? null,
+    snapshot.inclusivePriceAdjustments?.map(({ lineId, amount }) => [lineId, amount]) ?? null,
     snapshot.payableAmount,
     snapshot.platformAmount,
     snapshot.sellers.map((seller) => [seller.sellerId, seller.amount]),
@@ -123,6 +129,7 @@ function normalize(snapshot: Snapshot) {
       range.commission,
       range.sellerFundedDiscount ?? null,
       range.paid,
+      range.inclusivePriceAdjustment ?? null,
       range.discounts.map((discount) => [discount.id, discount.amount]),
     ]),
   ];
@@ -172,6 +179,9 @@ export function validateMarketplaceAllocationSnapshot(value: unknown): Snapshot 
     shipping: stored.shipping,
     ...(stored.shippingAllocations ? { shippingAllocations: stored.shippingAllocations } : null),
     tax: stored.tax,
+    ...(stored.inclusivePriceAdjustments
+      ? { inclusivePriceAdjustments: stored.inclusivePriceAdjustments }
+      : null),
     ...(stored.taxAllocations ? { taxAllocations: stored.taxAllocations } : null),
     payableAmount: stored.payableAmount,
     discounts: stored.discounts,

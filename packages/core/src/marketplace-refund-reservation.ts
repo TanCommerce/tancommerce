@@ -1,3 +1,5 @@
+import { checkoutAdjustmentsSchema } from "./checkout-quote.ts";
+import { matchesMarketplaceQuoteTax } from "./marketplace-allocation.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
@@ -94,7 +96,12 @@ export const marketplaceRefundLedgerSchema = z.strictObject({
 const quoteSchema = z.object({
   currency: z.string(),
   payableAmount: amount,
-  adjustments: z.object({ shipping: amount, discount: amount, tax: amount }),
+  adjustments: checkoutAdjustmentsSchema.pick({
+    shipping: true,
+    discount: true,
+    tax: true,
+    taxBreakdown: true,
+  }),
   items: z.array(
     z.object({
       variantId: id,
@@ -244,7 +251,7 @@ async function evaluateMarketplaceRefund(
       snapshot.currency !== quote.data.currency ||
       snapshot.payableAmount !== quote.data.payableAmount ||
       snapshot.shipping !== quote.data.adjustments.shipping ||
-      snapshot.tax !== quote.data.adjustments.tax ||
+      !matchesMarketplaceQuoteTax(snapshot, quote.data.adjustments) ||
       snapshot.discounts.reduce((total, discount) => total + BigInt(discount.amount), 0n) !==
         BigInt(quote.data.adjustments.discount) ||
       [...allocationLines].some(([lineId, range]) => {

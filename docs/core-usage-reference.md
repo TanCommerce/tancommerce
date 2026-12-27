@@ -502,6 +502,13 @@ tax refunds on orders with seller tax allocation supply `taxComponents` with com
 from the saved allocation and minor-unit amounts that add up to the requested tax refund.
 Full refunds use each component's remaining balance.
 
+With `marketplace.allocateSellerTax` enabled, inclusive merchandise uses the verified
+destination gross after correcting the store-base tax. Embedded tax stays in the product
+amount for settlement and is recovered when the corresponding units are refunded. Only
+separately added shipping tax uses the tax component balance in this mode. Seller
+commission uses the adjusted merchandise price and keeps the existing treatment of
+seller-funded and platform-funded discounts.
+
 Reproduce the source comparison with `scripts/reference/woocommerce-11.3.2-coupon-rounding.sh`. It downloads the tagged discount class, number utility, rounding constants, and precision helpers into a temporary directory, then runs those WooCommerce methods in PHP 8.3 with minimal WordPress hook stubs. The fixtures cover a three-cent half-down tie, four one-cent lines, a multi-unit line, percentage and fixed-product item limits, sequential percentage calculation, and fixed-cart remainder allocation. The matching checkout acceptance cases are in [`tests/coupon-checkout.test.ts`](../packages/core/tests/coupon-checkout.test.ts).
 
 ### Shipping zones and methods

@@ -1,3 +1,5 @@
+import { checkoutAdjustmentsSchema } from "./checkout-quote.ts";
+import { matchesMarketplaceQuoteTax } from "./marketplace-allocation.ts";
 import { createHash } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
@@ -45,10 +47,11 @@ const revokeSchema = identitySchema.extend({ actor: id, expectedRevision: z.int(
 const quoteSchema = z.object({
   currency: z.string().regex(/^[A-Z]{3}$/),
   payableAmount: z.int().nonnegative(),
-  adjustments: z.object({
-    shipping: z.int().nonnegative(),
-    tax: z.int().nonnegative(),
-    discount: z.int().nonnegative(),
+  adjustments: checkoutAdjustmentsSchema.pick({
+    shipping: true,
+    discount: true,
+    tax: true,
+    taxBreakdown: true,
   }),
   items: z.array(
     z.object({
@@ -131,7 +134,7 @@ async function update<T>(
       order.doc.amount !== quote.data.payableAmount ||
       order.doc.currency !== quote.data.currency ||
       snapshot.shipping !== quote.data.adjustments.shipping ||
-      snapshot.tax !== quote.data.adjustments.tax ||
+      !matchesMarketplaceQuoteTax(snapshot, quote.data.adjustments) ||
       snapshot.discounts.reduce((total, discount) => total + BigInt(discount.amount), 0n) !==
         BigInt(quote.data.adjustments.discount) ||
       [...allocationLines].some(([lineId, range]) => {
