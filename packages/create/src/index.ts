@@ -47,7 +47,11 @@ if (directory === "--help" || directory === "-h") {
       cpSync(
         resolve(
           import.meta.dirname,
-          candidatePath || checkout ? "../template-checkout" : "../template",
+          candidatePath
+            ? "../template-checkout"
+            : checkout
+              ? "../template-checkout-stable"
+              : "../template",
         ),
         staged,
         {

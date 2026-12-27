@@ -20,6 +20,7 @@ import { paymentSelectionSettingsOps } from "../payment-selection-settings.ts";
 import { storeVisibilityOps } from "../store-visibility-ops.ts";
 import { sellingCountriesOps } from "../store-selling-countries-ops.ts";
 import { storeProfileOps } from "../store-profile-ops.ts";
+import { storeCurrencyPresentationOps } from "../store-currency-presentation-ops.ts";
 import { storeCalendarOps } from "../store-calendar-ops.ts";
 import { productReviewRequestEventHandlers } from "../review-request.ts";
 import { productStockNotificationEventHandlers } from "../stock-notification.ts";
@@ -112,6 +113,7 @@ export function createTancommerceRuntime(
         ? [
             ...sellingCountriesOps(),
             ...storeCalendarOps(),
+            ...storeCurrencyPresentationOps(),
             ...stockAlertSettingsOps(),
             ...stockHoldSettingsOps(),
             ...stockReportOps(),

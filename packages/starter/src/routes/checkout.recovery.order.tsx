@@ -5,7 +5,7 @@ import "./storefront.css";
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
-import { formatMoney } from "tancommerce/money";
+import { PresentedMoney } from "../currency-presentation.tsx";
 import { z } from "zod";
 import { privateHeaders } from "../checkout-client.ts";
 import { guestRecoveryRequest } from "../checkout-host.ts";
@@ -64,7 +64,8 @@ function RecoveredOrder() {
                 {order.items.map((item) => (
                   <li key={item.variantId}>
                     {item.variantId} × {item.quantity} ·{" "}
-                    {formatMoney({ amount: item.unitAmount, currency: order.currency })} each
+                    <PresentedMoney value={{ amount: item.unitAmount, currency: order.currency }} />{" "}
+                    each
                     {item.backorderedQuantity
                       ? ` · ${item.backorderedQuantity} on backorder`
                       : null}
@@ -72,7 +73,10 @@ function RecoveredOrder() {
                 ))}
               </ul>
               <DeliveryStatus delivery={order} />
-              <p>Total paid {formatMoney({ amount: order.amount, currency: order.currency })}</p>
+              <p>
+                Total paid{" "}
+                <PresentedMoney value={{ amount: order.amount, currency: order.currency }} />
+              </p>
               <p>
                 {order.fulfillmentStatus === "ready"
                   ? "Your order is ready for fulfillment."

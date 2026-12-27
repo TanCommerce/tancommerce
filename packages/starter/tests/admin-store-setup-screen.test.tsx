@@ -31,9 +31,7 @@ it("exposes supported settings, records host-owned gaps, and lets an agent open 
   );
 
   expect(screen.getByRole("heading", { name: "Host configuration still required" })).toBeTruthy();
-  expect(
-    screen.getByText(/no exchange or global currency display preference is provided/i),
-  ).toBeTruthy();
+  expect(screen.getByText(/currency presentation does not convert/i)).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Not available in this starter" })).toBeTruthy();
 
   const actions = [
@@ -46,6 +44,7 @@ it("exposes supported settings, records host-owned gaps, and lets an agent open 
     ["Configure selling countries", "/admin/selling-countries"],
     ["Configure dimension unit", "/admin/dimension-unit"],
     ["Configure store profile", "/admin/store-profile"],
+    ["Configure currency presentation", "/admin/currency-presentation"],
     ["Configure store calendar", "/admin/store-calendar"],
     ["Configure stock display", "/admin/stock-display"],
     ["Configure review policy", "/admin/review-settings"],

@@ -21,7 +21,10 @@ test("generates a checkout starter using the compatible TanCommerce release", ()
     const result = spawnSync(process.execPath, [cli, project, "--checkout"], { encoding: "utf8" });
     expect(result.status).toBe(0);
     const manifest = JSON.parse(readFileSync(join(project, "package.json"), "utf8"));
-    expect(manifest.dependencies.tancommerce).toBe("0.1.0");
+    expect(manifest.dependencies.tancommerce).toBe("0.4.0");
+    expect(existsSync(join(project, "src/start.ts"))).toBe(false);
+    expect(existsSync(join(project, "src/routes/admin.currency-presentation.tsx"))).toBe(false);
+    expect(existsSync(join(project, "src/routes/account.subscription.tsx"))).toBe(false);
     expect(existsSync(join(project, "src/routes/checkout.tsx"))).toBe(true);
     expect(existsSync(join(project, "src/routes/api.stripe.webhook.ts"))).toBe(true);
   } finally {
