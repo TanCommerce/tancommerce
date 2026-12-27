@@ -6,7 +6,7 @@ import mugImage from "../assets/stoneware-mug.jpg";
 import { CartAction } from "./cart-actions.tsx";
 import { CartDrawer } from "../cart-drawer.tsx";
 import { loadCatalogTaxPricePresentation } from "../catalog-tax-display.server.ts";
-import { ProductImage } from "../product-image.tsx";
+import { ProductImage, productDisplayImage } from "../product-image.tsx";
 import { DemoBanner } from "../demo-banner.tsx";
 import { CatalogSearch } from "../catalog-search.tsx";
 import { CatalogPagination, CatalogReset } from "../catalog-pagination.tsx";
@@ -254,10 +254,10 @@ function Catalog() {
                         params={{ productId: product.id }}
                         aria-label={product.title}
                       >
-                        {product.image ? (
+                        {productDisplayImage(product) ? (
                           <ProductImage
                             className="shop-product-image"
-                            src={product.image}
+                            src={productDisplayImage(product) || ""}
                             alt=""
                             sizes="(min-width: 700px) 50vw, 100vw"
                           />

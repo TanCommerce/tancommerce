@@ -81,6 +81,7 @@ for (const name of [
           "admin.store-visibility.tsx",
           "admin.currency-presentation.tsx",
           "admin.dimension-unit.tsx",
+          "admin.placeholder-image.tsx",
           "admin.weight-unit.tsx",
           "admin.guest-checkout.tsx",
           "storefront-agent.test.ts",
@@ -274,6 +275,7 @@ for (const file of [
   "src/routes/admin.store-visibility.tsx",
   "src/routes/admin.currency-presentation.tsx",
   "src/routes/admin.dimension-unit.tsx",
+  "src/routes/admin.placeholder-image.tsx",
   "src/routes/admin.weight-unit.tsx",
   "src/routes/admin.guest-checkout.tsx",
   "src/routes/account.subscription.tsx",
@@ -300,7 +302,8 @@ writeFileSync(
         !line.includes('"/recurring-revenue"') &&
         !line.includes('"/weight-unit"') &&
         !line.includes('"/dimension-unit"') &&
-        !line.includes('"/guest-checkout"'),
+        !line.includes('"/guest-checkout"') &&
+        !line.includes('"/placeholder-image"'),
     )
     .join("\n"),
 );
@@ -326,9 +329,10 @@ writeFileSync(
   stableSetupSource.replaceAll(/ {10}<Button[\s\S]*?<\/Button>\n/g, (button) =>
     [
       "/admin/currency-presentation",
-      "/admin/weight-unit",
       "/admin/dimension-unit",
       "/admin/guest-checkout",
+      "/admin/placeholder-image",
+      "/admin/weight-unit",
     ].some((path) => button.includes(path))
       ? ""
       : button,
@@ -366,5 +370,5 @@ const stableReadme = join(stableCheckout, "README.md");
 writeFileSync(
   stableReadme,
   readFileSync(stableReadme, "utf8") +
-    "\n### Registry checkout profile\n\nThis profile pins tancommerce 0.4.0. Store visibility, currency presentation, weight and dimension settings, guest checkout policy, Stripe billing and shipment webhooks require a newer core and are available in the workspace candidate profile.\n",
+    "\n### Registry checkout profile\n\nThis profile pins tancommerce 0.4.0. Store visibility, currency presentation, weight and dimension settings, placeholder images, guest checkout policy, Stripe billing and shipment webhooks require a newer core and are available in the workspace candidate profile.\n",
 );

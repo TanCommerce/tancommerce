@@ -1,3 +1,4 @@
+import { placeholderImageOps } from "../placeholder-image-ops.ts";
 import { weightUnitSettingsOps } from "../weight-unit-settings.ts";
 import { guestCheckoutSettingsOps } from "../guest-checkout-settings.ts";
 import { dimensionUnitSettingsOps } from "../dimension-unit-settings.ts";
@@ -110,6 +111,7 @@ export function createTancommerceRuntime(
       ...(cart?.checkout ? [...paymentSelectionSettingsOps(), ...guestCheckoutSettingsOps()] : []),
       ...storeProfileOps(),
       ...dimensionUnitSettingsOps(),
+      ...placeholderImageOps(),
       ...weightUnitSettingsOps(),
       ...storeVisibilityOps(),
       ...(cart
