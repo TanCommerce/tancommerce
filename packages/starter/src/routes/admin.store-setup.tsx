@@ -111,6 +111,9 @@ export function StoreSetupContent() {
           >
             Configure currency presentation
           </Button>
+          <Button className="cms-store-setup__action" render={<Link to="/admin/cart-navigation" />}>
+            Configure cart navigation
+          </Button>
           <Button
             className="cms-store-setup__action"
             render={<Link to="/admin/placeholder-image" />}

@@ -31,10 +31,24 @@ export function CartAction({
         form.set("variantId", variantId);
         setBusy(true);
         setError("");
-        void fetch("/checkout/cart", { method: "POST", body: form })
-          .then((response) => {
+        void fetch("/checkout/cart", {
+          method: "POST",
+          body: form,
+          headers: { accept: "application/json" },
+        })
+          .then(async (response) => {
             if (!response.ok) {
               throw new Error("Could not add this item to your cart.");
+            }
+            const body: unknown = await response.json();
+            if (
+              typeof body === "object" &&
+              body !== null &&
+              "redirectAfterAdd" in body &&
+              body.redirectAfterAdd === true
+            ) {
+              window.location.assign("/checkout");
+              return;
             }
             window.dispatchEvent(new Event("tancommerce-cart-added"));
           })
