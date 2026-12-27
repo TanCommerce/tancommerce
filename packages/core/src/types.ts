@@ -814,6 +814,13 @@ export type MarketplaceSellerViewConfig = {
     cursor?: string;
     limit: number;
   }) => Promise<{ orderIds: Array<string>; nextCursor: string | null }>;
+  /** Resolve the seller and marketplace allowed to manage coupon terms under the transaction. */
+  resolveCouponAccess?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    action: "list" | "save";
+  }) => Promise<null | { marketplaceId: string; sellerId: string }>;
   /** Resolve a seller's Stripe payout identity from trusted host state under a transaction lock. */
   resolvePayoutAccess?: (input: {
     session: CmsSession;

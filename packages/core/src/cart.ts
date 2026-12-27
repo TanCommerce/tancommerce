@@ -1,3 +1,4 @@
+import { marketplaceSellerCouponOps } from "./marketplace-seller-coupon-ops.ts";
 import type { storeVisibilityOps } from "./store-visibility-ops.ts";
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsSession } from "@tanstack/cms-core";
@@ -397,6 +398,10 @@ export function createCartOps(
             : []),
           ...(options.marketplaceSellerView
             ? marketplaceSellerOrderOps(options.marketplaceSellerView)
+            : []),
+          ...(options.marketplaceSellerView?.resolveCouponAccess &&
+          options.marketplace?.resolveCouponOwners
+            ? marketplaceSellerCouponOps(options.marketplaceSellerView.resolveCouponAccess)
             : []),
           ...(options.marketplaceSellerView?.resolvePayoutAccess
             ? marketplaceSellerPayoutOps(options.marketplaceSellerView)

@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
@@ -53,6 +53,11 @@ function SellerOrders() {
         <h1 id="seller-orders-title" className="text-3xl font-semibold">
           Seller orders
         </h1>
+        {result !== null && (
+          <Link to="/seller/coupons" search={{ offset: 0 }} className="underline">
+            Seller coupons
+          </Link>
+        )}
         {result === null ? (
           <p role="status">Seller order access is unavailable for this account.</p>
         ) : result.items.length === 0 ? (

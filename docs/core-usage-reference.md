@@ -470,8 +470,12 @@ Return the marketplace ID and one owner per cart variant from the same trusted d
 as `marketplace.resolve`. Use the existing checkout lock to protect that data during confirmation.
 Staff set **Marketplace Seller** on a coupon to target one seller in that marketplace. Coupons
 without a seller target platform-owned lines. TanCommerce verifies that the final ownership
-matches the pricing lookup and assigns each discount to its priced order line. Seller-scoped
-free shipping and seller self-service authoring remain separate work.
+matches the pricing lookup and assigns each discount to its priced order line. Configure
+`marketplaceSellerView.resolveCouponAccess` to authorize seller self-service inside the
+CMS transaction. The seller portal at `/seller/coupons` supports listing, creating,
+editing, and disabling merchandise coupons. The host resolves both the seller and
+marketplace from the signed-in session, and checkout uses the saved scope. Coupon codes
+stay fixed after creation to preserve usage history. Seller-scoped free shipping remains open.
 
 Reproduce the source comparison with `scripts/reference/woocommerce-11.3.2-coupon-rounding.sh`. It downloads the tagged discount class, number utility, rounding constants, and precision helpers into a temporary directory, then runs those WooCommerce methods in PHP 8.3 with minimal WordPress hook stubs. The fixtures cover a three-cent half-down tie, four one-cent lines, a multi-unit line, percentage and fixed-product item limits, sequential percentage calculation, and fixed-cart remainder allocation. The matching checkout acceptance cases are in [`tests/coupon-checkout.test.ts`](../packages/core/tests/coupon-checkout.test.ts).
 

@@ -80,3 +80,46 @@ it("shows a generic unavailable state when seller access is denied", async () =>
   expect(html).toContain('role="status"');
   expect(html).not.toContain("checkout-own");
 });
+
+it("shows seller coupons and the authoring form only when coupon access is available", async () => {
+  const { Route } = await import("../src/routes/seller.coupons.tsx");
+  vi.spyOn(Route, "useSearch").mockReturnValue({ offset: 0 });
+  const load = vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    items: [
+      {
+        couponId: "coupon-own",
+        revision: 1,
+        code: "MY-OFFER",
+        status: "active",
+        discountType: "percent",
+        amount: 1000,
+        usageLimit: 0,
+      },
+    ],
+    nextOffset: null,
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Seller coupons route has no component");
+  }
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+  const render = () =>
+    renderToStaticMarkup(
+      createElement(RouterContextProvider, {
+        router,
+        // oxlint-disable-next-line react/no-children-prop
+        children: createElement(Screen),
+      }),
+    );
+  const authorized = render();
+  expect(authorized).toContain("MY-OFFER");
+  expect(authorized).toContain("Save coupon");
+  expect(authorized).not.toContain('name="sellerId"');
+  expect(authorized).not.toContain('name="marketplaceId"');
+
+  load.mockReturnValue(null);
+  const denied = render();
+  expect(denied).toContain("Seller coupon access is unavailable for this account.");
+  expect(denied).not.toContain("MY-OFFER");
+  expect(denied).not.toContain("Save coupon");
+});
