@@ -160,6 +160,11 @@ const inputByName = {
   tancommerceGetCartNavigation: {},
   tancommerceGetCartNavigationSettings: {},
   tancommerceSaveCartNavigationSettings: { redirectAfterAdd: true, expectedVersion: "0" },
+  tancommerceGetMailIdentitySettings: {},
+  tancommerceSaveMailIdentitySettings: {
+    identity: { name: "Store", from: "store@example.test", replyTo: "" },
+    expectedVersion: "0",
+  },
   tancommerceGetPlaceholderImageSettings: {},
   tancommerceSavePlaceholderImageSettings: { image: "/api/media/test", expectedVersion: "0" },
   tancommerceGetDimensionUnitSettings: {},
