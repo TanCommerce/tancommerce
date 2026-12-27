@@ -1,23 +1,17 @@
 import { CmsError } from "@tanstack/cms-core";
 import { resolveMediaAdapter } from "@tanstack/cms-core/server";
-import {
-  consumeOwnedDownloadDelivery,
-  consumeRecoveredDownloadDelivery,
-  prepareOwnedDownloadDelivery,
-  prepareRecoveredDownloadDelivery,
-} from "tancommerce";
+import { consumeOwnedDownloadDelivery, prepareOwnedDownloadDelivery } from "tancommerce";
 import type { AuthorizedDownload, PendingDownloadDelivery } from "tancommerce";
 import { z } from "zod";
 import { commerce } from "./cms.definition.ts";
 import { getShopperIdentity } from "./shopper-session.ts";
-import { recoveryOptions } from "./checkout-host.ts";
 
-const grantIdSchema = z.string().regex(/^download-[a-f0-9]{64}$/);
+export const grantIdSchema = z.string().regex(/^download-[a-f0-9]{64}$/);
 // Starter downloads use opaque, extensionless keys so the CMS public media
 // route cannot infer or adopt them as public assets.
 const assetKeySchema = z.string().regex(/^download-[A-Za-z0-9_-]{12,120}$/);
 
-const unavailable = () =>
+export const unavailable = () =>
   new Response("Download unavailable.", {
     status: 404,
     headers: privateDownloadHeaders,
@@ -70,20 +64,7 @@ export async function handleStarterPrivateDownload(request: Request, grantId: st
   });
 }
 
-/** Resolve the recovered order cookie again before consuming the private grant. */
-export async function handleStarterRecoveredDownload(request: Request, grantId: string) {
-  const options = recoveryOptions();
-  if (!options || !grantIdSchema.safeParse(grantId).success) {
-    return unavailable();
-  }
-  return deliverPrivateDownload({
-    prepare: () => prepareRecoveredDownloadDelivery(request, options, grantId),
-    consume: (count) =>
-      consumeRecoveredDownloadDelivery(commerce.name, request, options, grantId, count),
-  });
-}
-
-async function deliverPrivateDownload(access: {
+export async function deliverPrivateDownload(access: {
   prepare: () => Promise<PendingDownloadDelivery>;
   consume: (count: number) => Promise<AuthorizedDownload>;
 }) {
