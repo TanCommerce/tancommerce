@@ -1,3 +1,4 @@
+import { loadStoreDimensionUnit } from "./shipping-dimensions.ts";
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
@@ -167,9 +168,18 @@ async function checkImport(
   context: CmsOpContext,
   prepareExtensions = false,
 ): Promise<ImportCheck> {
-  const weightUnit = await loadStoreWeightUnit(storage);
+  const [weightUnit, dimensionUnit] = await Promise.all([
+    loadStoreWeightUnit(storage),
+    loadStoreDimensionUnit(storage),
+  ]);
   const customMetaColumns = extensions.flatMap((extension) => extension.columns);
-  const parsed = parseProductCsvImport(csv, defaultCurrency, weightUnit, customMetaColumns);
+  const parsed = parseProductCsvImport(
+    csv,
+    defaultCurrency,
+    weightUnit,
+    customMetaColumns,
+    dimensionUnit,
+  );
   if (parsed.errors.length > 0) {
     return { rows: [], errors: parsed.errors, skipped: new Set(), matches: new Map() };
   }
@@ -523,6 +533,9 @@ function mergeExistingProduct(
   if (present.has("Low stock amount")) {
     doc.lowStockAmountOverride = { enabled: false, amount: 0 };
   }
+  if (row.dimensions) {
+    Object.assign(doc, row.dimensions);
+  }
   if (
     present.has("Weight (kg)") ||
     present.has("Weight (g)") ||
@@ -616,6 +629,7 @@ function newProduct(
     taxClass: row.taxClass ?? "",
     ...(classId ? { shippingClass: classId } : null),
     weight: row.weight ?? "",
+    ...row.dimensions,
     menuOrder: row.menuOrder ?? 0,
     costCents: row.costCents ?? 0,
   };
@@ -772,6 +786,13 @@ export function productCsvImportOps(extensions: ReadonlyArray<CommerceProductCsv
               if (weightColumnPresent(row)) {
                 productDoc.weight = row.weight ?? "";
                 variantDoc.weight = "";
+              }
+              if (row.dimensions) {
+                for (const axis of ["length", "width", "height"] as const) {
+                  if (row.dimensions[axis] !== undefined) {
+                    variantDoc[axis] = "";
+                  }
+                }
               }
               await commitDocument(productCollection.name, existing.product.id, productDoc, {
                 actor: staff.actor,
