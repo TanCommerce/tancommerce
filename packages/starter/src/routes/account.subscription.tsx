@@ -94,6 +94,32 @@ function SubscriptionPage() {
           Refresh subscription status
         </button>
       )}
+      {page.kind === "subscription" && page.renewal && page.renewalRequestId && (
+        <details>
+          <summary>
+            {page.renewal.cancelAtPeriodEnd ? "Keep subscription" : "Cancel subscription"}
+          </summary>
+          <form method="post" action="/account/subscription">
+            <p>
+              {page.renewal.cancelAtPeriodEnd
+                ? "Resume automatic renewal before the subscription ends."
+                : "Cancel at the end of the current billing period."}
+            </p>
+            <input type="hidden" name="signup" value={page.signup} />
+            <input type="hidden" name="requestId" value={page.renewalRequestId} />
+            <button
+              name="intent"
+              value={page.renewal.cancelAtPeriodEnd ? "stripe-keep" : "stripe-cancel"}
+              type="submit"
+            >
+              {page.renewal.cancelAtPeriodEnd ? "Confirm renewal" : "Confirm cancellation"}
+            </button>
+          </form>
+        </details>
+      )}
+      {page.kind === "subscription" && page.renewal?.cancelAtPeriodEnd && (
+        <p role="status">Cancellation is scheduled for the end of the billing period.</p>
+      )}
       {page.kind === "sign-in" && (
         <>
           <p>Sign in to view or start your subscription.</p>
