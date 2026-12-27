@@ -12,6 +12,7 @@ import {
   readOfflinePaymentSettings,
   saveOfflinePaymentSettings,
 } from "./offline-payment.ts";
+import { cancelUnpaidOfflineOrder } from "./offline-order-cancellation.ts";
 import type { OfflinePaymentStaffAction, OfflinePaymentsConfig } from "./types.ts";
 import type { ResolveCartOwner } from "./types.ts";
 
@@ -175,6 +176,21 @@ export function offlinePaymentOps(
           "collected",
           String(staff.session.user?.id ?? ""),
         );
+      },
+    }),
+    defineOp({
+      name: "tancommerceCancelUnpaidOfflineOrder",
+      method: "POST",
+      access: "public",
+      description:
+        "Cancel an unfulfilled offline order after staff confirm no funds were received.",
+      input: z.strictObject({
+        orderId: z.string().regex(/^checkout-[a-f0-9]{64}$/),
+        confirmNoFundsReceived: z.literal(true),
+      }),
+      async run({ orderId }, context) {
+        const staff = await authorize(config, context, "cancel_order", storeKey, orderId);
+        return cancelUnpaidOfflineOrder(storeKey, orderId, String(staff.session.user?.id ?? ""));
       },
     }),
     defineOp({
