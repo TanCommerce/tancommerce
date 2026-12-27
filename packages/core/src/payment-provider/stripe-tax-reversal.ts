@@ -9,7 +9,7 @@ const inputSchema = z.strictObject({
   currency: z.string().regex(/^[A-Z]{3}$/),
   orderReference: z.string().trim().min(1).max(256),
   transactionId: stripeTaxTransactionSchema.shape.id,
-  paymentIntentId: z.string().regex(/^pi_[a-zA-Z0-9]+$/),
+  paymentIntentId: z.string().regex(/^pi_[a-zA-Z0-9_]+$/),
   refundId: z.string().regex(/^re_[a-zA-Z0-9]+$/),
   paidAmount: z.int().positive(),
   refundAmount: z.int().positive(),

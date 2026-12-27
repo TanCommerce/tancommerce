@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { commitDocument, getAs, publicContext } from "@tanstack/cms-core/server";
+import { commitDocument, getAs, publicContext, runEventDispatch } from "@tanstack/cms-core/server";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import { afterEach, expect, it, vi } from "vite-plus/test";
+import { stripeTaxOrderReference } from "../src/payment-provider/stripe-tax-transaction.ts";
 import { stripeOrderRefundOps } from "../src/order-stripe-refund-ops.ts";
 import { context, origin, writeVariant } from "./checkout-fixture.ts";
 
@@ -59,6 +60,7 @@ async function writePaidStripeOrder(
     completedEffects?: unknown;
     stripeAccountId?: string;
     stripeSessionOptions?: { livemode: boolean };
+    stripeTax?: boolean;
   } = {},
 ) {
   const identity = providerIdentity(id);
@@ -82,6 +84,23 @@ async function writePaidStripeOrder(
       stripeAccountId: overrides.stripeAccountId ?? stripeAccountId,
       stripeSessionId: identity.sessionId,
       stripeSessionOptions: overrides.stripeSessionOptions ?? { livemode: false },
+      ...(overrides.stripeTax
+        ? {
+            stripeTaxCalculation: {
+              account: stripeAccountId,
+              environment: "test",
+              calculationId: "taxcalc_fixture",
+              amountTotal: 4600,
+              tax: 120,
+              currency: "USD",
+            },
+            stripeTaxTransaction: {
+              status: "recorded",
+              transactionId: "tax_fixture",
+              reference: stripeTaxOrderReference(stripeAccountId, "test", id),
+            },
+          }
+        : null),
       ...(overrides.marketplaceEnabled ? { marketplaceEnabled: true } : null),
       published: false,
     },
@@ -129,6 +148,7 @@ function mockStripe(options: {
   sessionMismatch?: boolean;
   beforePost?: () => Promise<void>;
   orderAmount?: number;
+  stripeTax?: boolean;
 }) {
   const identity = providerIdentity(options.orderId);
   const calls: Array<{
@@ -175,6 +195,7 @@ function mockStripe(options: {
         return Response.json({
           id: identity.paymentIntentId,
           object: "payment_intent",
+          livemode: false,
           status: "succeeded",
           amount: options.orderAmount ?? 4600,
           amount_received: options.orderAmount ?? 4600,
@@ -221,6 +242,30 @@ function mockStripe(options: {
           data: observedRefunds,
           has_more: false,
           url: "/v1/refunds",
+        });
+      }
+      if (options.stripeTax && url.pathname === "/v1/refunds/re_refund123") {
+        return Response.json(observedRefunds[0]);
+      }
+      if (options.stripeTax && url.pathname === "/v1/tax/transactions/tax_fixture") {
+        return Response.json({
+          id: "tax_fixture",
+          object: "tax.transaction",
+          type: "transaction",
+          currency: "usd",
+          livemode: false,
+          reference: stripeTaxOrderReference(stripeAccountId, "test", options.orderId),
+        });
+      }
+      if (options.stripeTax && url.pathname === "/v1/tax/transactions/create_reversal") {
+        return Response.json({
+          id: "tax_reversedfixture",
+          object: "tax.transaction",
+          type: "reversal",
+          currency: "usd",
+          livemode: false,
+          reference: body.get("reference"),
+          reversal: { original_transaction: "tax_fixture" },
         });
       }
       return new Response(null, { status: 404 });
@@ -706,3 +751,68 @@ it("records partial shipping and fee allocations through the Stripe refund opera
     },
   });
 });
+
+it("dispatches a tax reversal once for a confirmed Stripe checkout refund", async () => {
+  const id = "stripe-refund-with-tax";
+  await writePaidStripeOrder(id, { stripeTax: true });
+  const stripe = mockStripe({ orderId: id, stripeTax: true });
+  const run = operation();
+  const input = { orderId: id, requestId, amount };
+  await expect(run.run(input, staff)).resolves.toMatchObject({
+    status: "recorded",
+    duplicate: false,
+  });
+  await expect(run.run(input, staff)).resolves.toMatchObject({
+    status: "recorded",
+    duplicate: true,
+  });
+  await runEventDispatch();
+  await vi.waitFor(async () => {
+    const attempt = await getAs(context, { collection: "checkout_attempt", id });
+    expect(attempt?.doc.stripeTaxReversals).toMatchObject({
+      [requestId]: { status: "reversed", transactionId: "tax_reversedfixture" },
+    });
+  });
+  const reversals = stripe.calls.filter(
+    ({ path }) => path === "/v1/tax/transactions/create_reversal",
+  );
+  expect(reversals).toHaveLength(1);
+  expect(reversals[0]?.body.get("flat_amount")).toBe("-1200");
+  expect(reversals[0]?.idempotencyKey).toBe(reversals[0]?.body.get("reference"));
+}, 20_000);
+
+it("does not dispatch a tax reversal for a pending Stripe checkout refund", async () => {
+  const id = "stripe-refund-with-tax-pending";
+  await writePaidStripeOrder(id, { stripeTax: true });
+  const stripe = mockStripe({ orderId: id, stripeTax: true, refundStatus: "pending" });
+  await expect(operation().run({ orderId: id, requestId, amount }, staff)).resolves.toMatchObject({
+    status: "pending",
+  });
+  await runEventDispatch();
+  expect(stripe.calls.some(({ path }) => path.includes("/v1/tax/transactions"))).toBe(false);
+});
+
+it("keeps item-level tax refunds for allocation instead of submitting a proportional reversal", async () => {
+  const id = "stripe-refund-with-tax-component";
+  await writePaidStripeOrder(id, { stripeTax: true });
+  const stripe = mockStripe({ orderId: id, stripeTax: true });
+  await expect(
+    operation().run(
+      {
+        orderId: id,
+        requestId,
+        amount: 2300,
+        components: { items: [{ variantId: "mug-blue", quantity: 1 }], shipping: false, fees: [] },
+      },
+      staff,
+    ),
+  ).resolves.toMatchObject({ status: "recorded" });
+  await runEventDispatch();
+  await vi.waitFor(async () => {
+    const attempt = await getAs(context, { collection: "checkout_attempt", id });
+    expect(attempt?.doc.stripeTaxReversals).toMatchObject({
+      [requestId]: { status: "allocation_required" },
+    });
+  });
+  expect(stripe.calls.some(({ path }) => path.includes("/v1/tax/transactions"))).toBe(false);
+}, 20_000);

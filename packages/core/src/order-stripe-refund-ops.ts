@@ -1,5 +1,12 @@
+import { readCheckoutStripeTax } from "./stripe-tax-settlement.ts";
+import { stripeTaxRefundEvent } from "./stripe-tax-refund-dispatch.ts";
 import { CmsError, defineOp } from "@tanstack/cms-core";
-import { commitDocument, systemContext } from "@tanstack/cms-core/server";
+import {
+  commitDocument,
+  enqueueEvent,
+  kickDispatch,
+  systemContext,
+} from "@tanstack/cms-core/server";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { checkoutAttemptCollection, orderCollection } from "./collections/index.ts";
@@ -456,6 +463,7 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
           outcome = { status: claim.action === "submit" ? "not_started" : "unresolved" };
         }
 
+        let taxQueued = false;
         const result = await storage.transaction(async (transaction) => {
           const order = await transaction.getDocument(orderCollection.name, data.orderId);
           if (!order || order.deletedAt || order.doc.published === true) {
@@ -574,6 +582,23 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
             },
           );
 
+          if (
+            nextStatus === "recorded" &&
+            readCheckoutStripeTax(attempt.doc.stripeTaxCalculation)
+          ) {
+            const queued = await enqueueEvent(transaction, {
+              type: stripeTaxRefundEvent,
+              documentId: data.orderId,
+              actor: "tancommerce-stripe-tax",
+              occurredAt: new Date().toISOString(),
+              payload: { orderId: data.orderId, requestId },
+            });
+            if (!queued) {
+              throw new Error("The Stripe Tax refund outbox is unavailable.");
+            }
+            taxQueued = true;
+          }
+
           return {
             status:
               nextStatus === "recorded"
@@ -595,6 +620,9 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
               : null),
           };
         });
+        if (taxQueued) {
+          kickDispatch();
+        }
         if (result.status === "recorded" && data.restock) {
           const restockStatus = await completeOrderRefundRestock({
             orderId: data.orderId,
