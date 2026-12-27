@@ -12,6 +12,7 @@ on:
 permissions: {}
 jobs:
   analyze:
+    name: CodeQL analysis
     runs-on: ubuntu-latest
     permissions:
       contents: read
