@@ -44,6 +44,8 @@ it("registers the catalog through the upstream definition and runtime APIs", () 
     "tancommerceSaveDimensionUnitSettings",
     "tancommerceGetPlaceholderImageSettings",
     "tancommerceSavePlaceholderImageSettings",
+    "tancommerceGetWeightUnitSettings",
+    "tancommerceSaveWeightUnitSettings",
     "tancommerceGetStoreVisibilitySettings",
     "tancommerceSaveStoreVisibilitySettings",
     "tancommerceGetTaxSettings",

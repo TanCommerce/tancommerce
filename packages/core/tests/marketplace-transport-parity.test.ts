@@ -161,6 +161,8 @@ const inputByName = {
   tancommerceSavePlaceholderImageSettings: { image: "/api/media/test", expectedVersion: "0" },
   tancommerceGetDimensionUnitSettings: {},
   tancommerceSaveDimensionUnitSettings: { unit: "cm", expectedVersion: "0" },
+  tancommerceGetWeightUnitSettings: {},
+  tancommerceSaveWeightUnitSettings: { unit: "kg", expectedVersion: "0" },
   tancommerceGetStoreProfile: {},
   tancommerceGetStoreProfileSettings: {},
   tancommerceGetStoreCatalogSettings: {},

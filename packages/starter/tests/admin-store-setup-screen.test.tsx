@@ -43,6 +43,7 @@ it("exposes supported settings, records host-owned gaps, and lets an agent open 
     ["Check payment provider connections", "/admin/payment-providers"],
     ["Configure selling countries", "/admin/selling-countries"],
     ["Configure placeholder image", "/admin/placeholder-image"],
+    ["Configure weight unit", "/admin/weight-unit"],
     ["Configure dimension unit", "/admin/dimension-unit"],
     ["Configure store profile", "/admin/store-profile"],
     ["Configure currency presentation", "/admin/currency-presentation"],
