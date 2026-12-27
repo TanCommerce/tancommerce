@@ -2,6 +2,9 @@ import { createHash } from "node:crypto";
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import { z } from "zod";
+import { catalogCurrencies } from "./collections/index.ts";
+import { loadSellingCountries, requireSellingCountry } from "./store-selling-countries.ts";
+import { shippingContinentForCountryCode } from "./shipping-zone-continents.ts";
 import { loadCatalogSelection } from "./cart-store.ts";
 import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import { priceCheckoutCart } from "./checkout-quote.ts";
@@ -29,8 +32,8 @@ const inputSchema = z.strictObject({
   couponCodes: z.array(z.string().trim().min(1).max(64)).max(10).default([]),
 });
 
-async function resolvePosCart(
-  input: z.infer<typeof inputSchema>,
+async function resolvePosLocation(
+  locationId: string,
   context: CmsOpContext,
   config: PointOfSaleOptions,
 ) {
@@ -40,10 +43,45 @@ async function resolvePosCart(
     throw new CmsError("POS staff access is required.", "FORBIDDEN");
   }
   const location = checkoutDestinationSchema.safeParse(
-    await config.resolveLocation({ request, session, locationId: input.locationId }),
+    await config.resolveLocation({ request, session, locationId }),
   );
   if (!location.success) {
     throw new CmsError("POS location is unavailable for this staff member.", "FORBIDDEN");
+  }
+  if (!shippingContinentForCountryCode(location.data.country)) {
+    throw new CmsError("POS country is unsupported.", "CONFLICT", {
+      reason: "POS_COUNTRY_UNSUPPORTED",
+    });
+  }
+  requireSellingCountry(await loadSellingCountries(), location.data.country);
+  const currency = z.enum(catalogCurrencies).safeParse(
+    await config.resolveCashCurrency({
+      request,
+      session,
+      locationId,
+      country: location.data.country,
+    }),
+  );
+  if (!currency.success) {
+    throw new CmsError("Cash is unavailable at this POS location.", "CONFLICT", {
+      reason: "POS_CASH_UNSUPPORTED",
+    });
+  }
+  return { request, session, location: location.data, currency: currency.data };
+}
+
+async function resolvePosCart(
+  input: z.infer<typeof inputSchema>,
+  context: CmsOpContext,
+  config: PointOfSaleOptions,
+) {
+  const { request, session, location, currency } = await resolvePosLocation(
+    input.locationId,
+    context,
+    config,
+  );
+  if (!session.user?.id) {
+    throw new CmsError("POS staff access is required.", "FORBIDDEN");
   }
   const cashierId = session.user.id;
   const owner = JSON.stringify(["pos", cashierId, input.locationId]);
@@ -57,12 +95,12 @@ async function resolvePosCart(
     return {
       items,
       couponCodes: input.couponCodes,
-      billingDestination: location.data,
-      checkoutDestination: location.data,
+      billingDestination: location,
+      checkoutDestination: location,
       revision: 0,
     };
   }
-  return { request, cashierId, owner, loadCart };
+  return { request, cashierId, owner, loadCart, currency };
 }
 
 export function posQuoteOps(
@@ -72,16 +110,36 @@ export function posQuoteOps(
 ) {
   return [
     defineOp({
+      name: "tancommerceGetPosCapabilities",
+      method: "GET",
+      access: "public",
+      description: "Describe the online cash tender supported at an authorized POS location.",
+      input: z.strictObject({ locationId: z.string().trim().min(1).max(200) }),
+      async run(input, context) {
+        const { location, currency } = await resolvePosLocation(input.locationId, context, config);
+        return {
+          country: location.country,
+          cashCurrency: currency,
+          connectivity: "online_required" as const,
+          tenders: {
+            cash: { supported: true as const },
+            card: { supported: false as const, reason: "POS_CARD_UNSUPPORTED" as const },
+          },
+          printing: "host_managed" as const,
+        };
+      },
+    }),
+    defineOp({
       name: "tancommerceQuotePosCart",
       method: "POST",
       access: "public",
       description: "Quote an in-person cart using an authorized location and server-owned pricing.",
       input: inputSchema,
       async run(input, context) {
-        const { request, owner, loadCart } = await resolvePosCart(input, context, config);
+        const { request, owner, loadCart, currency } = await resolvePosCart(input, context, config);
         const { quote } = await priceCheckoutCart(storeKey, owner, await loadCart(), {
           request,
-          pointOfSale: true,
+          pointOfSale: { currency },
           resolveAdjustments: config.resolveAdjustments,
           resolveCouponPricing: config.resolveCouponPricing,
           validationExtensions,
@@ -101,7 +159,7 @@ export function posQuoteOps(
         receiptEmail: z.string().trim().pipe(z.email().max(254)).optional(),
       }),
       async run(input, context) {
-        const { request, cashierId, owner, loadCart } = await resolvePosCart(
+        const { request, cashierId, owner, loadCart, currency } = await resolvePosCart(
           input,
           context,
           config,
@@ -113,7 +171,7 @@ export function posQuoteOps(
           input.requestId,
           {
             request,
-            pointOfSale: true,
+            pointOfSale: { currency },
             resolveAdjustments: config.resolveAdjustments,
             resolveCouponPricing: config.resolveCouponPricing,
             validationExtensions,

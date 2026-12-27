@@ -92,10 +92,11 @@ export function tancommerce(options: TanCommerceOptions = {}) {
       options.marketplace ||
       options.stripeMarketplace ||
       typeof options.pointOfSale.resolveLocation !== "function" ||
+      typeof options.pointOfSale.resolveCashCurrency !== "function" ||
       typeof options.pointOfSale.resolveAdjustments !== "function")
   ) {
     throw new Error(
-      "POS quoting requires single-store checkout and server location and adjustment resolvers.",
+      "POS quoting requires single-store checkout and server location, cash currency and adjustment resolvers.",
     );
   }
   if (options.orderWithdrawal && (options.marketplace || options.stripeMarketplace)) {

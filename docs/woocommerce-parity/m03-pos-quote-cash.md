@@ -13,7 +13,8 @@ A host can opt into `pointOfSale` on a single-store checkout. Supply a
 requested location and returns its server-owned checkout destination, and a
 `resolveAdjustments` function that computes the store's applicable tax and
 adjustments. Return null for an unauthorized location or unavailable pricing.
-The host owns location authorization and tax policy. Do not accept a destination
+The host must also supply `resolveCashCurrency` for the location and country.
+The host owns location authorization, cash currency and tax policy. Do not accept a destination
 or prices from the cashier client. Marketplace checkout cannot enable this mode.
 
 `tancommerceQuotePosCart` accepts a location, variant selections and optional

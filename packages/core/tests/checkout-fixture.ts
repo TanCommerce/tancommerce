@@ -35,7 +35,7 @@ export const withdrawalFixture = { enabled: false };
 
 export const owner = randomUUID();
 export const otherShopper = randomUUID();
-export const posFixture = { enabled: false };
+export const posFixture = { enabled: false, cashCurrency: "USD" as string | null };
 export const guest = randomUUID();
 export const staff = randomUUID();
 export const editor = randomUUID();
@@ -595,6 +595,7 @@ beforeEach(async () => {
                 session.user?.id === "staff" && locationId === "store-us"
                   ? { country: "US", city: "New York" }
                   : null,
+              resolveCashCurrency: () => posFixture.cashCurrency,
               resolveAdjustments: (input) => resolveAdjustment(input),
             }
           : undefined,

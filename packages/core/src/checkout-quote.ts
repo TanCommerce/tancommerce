@@ -223,7 +223,7 @@ export type CheckoutPricing = {
   marketplace?: MarketplaceCheckoutConfig;
   transaction?: StorageOps;
   /** Internal POS pricing mode. Never accepted from a shopper request. */
-  pointOfSale?: true;
+  pointOfSale?: { currency: string };
 };
 
 function safeSum(values: ReadonlyArray<number>): number | undefined {
@@ -581,6 +581,11 @@ export async function priceCheckoutCart(
   const currency = items[0]?.currency;
   if (!currency) {
     throw new CmsError("Add an item before starting checkout.", "CONFLICT");
+  }
+  if (pointOfSale && currency !== pointOfSale.currency) {
+    throw new CmsError("This cart currency is unavailable for cash at this location.", "CONFLICT", {
+      reason: "POS_CURRENCY_UNSUPPORTED",
+    });
   }
   const validationVersions = await validateCommerce(
     validationExtensions,

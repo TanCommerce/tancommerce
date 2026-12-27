@@ -2099,9 +2099,9 @@
       "boundary": "tancommerce shared commerce contracts; host device and provider integration",
       "acceptance": "For every published host/device/provider configuration, a supported device and region can complete an eligible transaction; unsupported OS, country, non-native currency or tender is rejected clearly before creating an order or taking payment. Resolve offline behavior against the pinned app: cached POS startup has shipped, while the Woo POS overview says in-person sales cannot transact offline; offline must never silently appear paid or bypass server stock/payment validation.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m03-pos-capabilities.md"],
+      "remainingGaps": "Online-only cash policy, location currency enforcement and explicit unsupported card tender are locally tested. Device, provider, region and released-host verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
