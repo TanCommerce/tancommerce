@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
 
 permissions:
@@ -22,16 +24,19 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         with:
           node-version: 26
           cache: true
           run-install: false
-      - name: Check changesets against the pull request base
-        if: github.event_name == 'pull_request' && !(startsWith(github.head_ref, 'changeset-release/') && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'github-actions[bot]')
+      - name: Check changesets against the pull request or merge group base
+        if: github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !(startsWith(github.head_ref, 'changeset-release/') && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'github-actions[bot]'))
         env:
-          CHANGESET_BASE: ${{ github.event.pull_request.base.sha }}
-        run: pnpm dlx @changesets/cli@3.2.0 status --since "$CHANGESET_BASE"
+          CHANGESET_BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+        run: |
+          test -n "$CHANGESET_BASE"
+          git rev-parse --verify "$CHANGESET_BASE^{commit}"
+          pnpm dlx @changesets/cli@3.2.0 status --since "$CHANGESET_BASE"
   docs:
     runs-on: ubuntu-latest
     steps:
