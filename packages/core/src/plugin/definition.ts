@@ -2,6 +2,7 @@ import { definePluginDefinition } from "@tanstack/cms-core/definition";
 import {
   abandonedCartReminderCollection,
   cartCollection,
+  shopperProductListsCollection,
   stripeBillingRecordCollection,
   couponCollection,
   checkoutAttemptCollection,
@@ -58,6 +59,7 @@ export function createTancommerceDefinition(options: { id?: string; cart?: boole
           shippingMethodCollection,
           taxRateCollection,
           cartCollection,
+          shopperProductListsCollection,
           stripeBillingRecordCollection,
           abandonedCartReminderCollection,
           checkoutAttemptCollection,

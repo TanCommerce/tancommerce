@@ -1,0 +1,168 @@
+import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
+import { useState } from "react";
+import type { FormEvent } from "react";
+import { z } from "zod";
+import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
+import { cmsCheckoutRequest } from "../checkout-host.ts";
+import { getShopperIdentity } from "../shopper-session.ts";
+import { StoreShell } from "../store-shell.tsx";
+
+const listSchema = z.object({ id: z.uuid(), name: z.string(), productIds: z.array(z.string()) });
+const load = createServerFn({ method: "GET" }).handler(async () => {
+  const request = getRequest();
+  try {
+    const identity = await getShopperIdentity(request);
+    if (identity?.kind !== "account") {
+      return { status: "account-required" as const, lists: [] };
+    }
+    const response = await cmsCheckoutRequest(request, "tancommerceGetMyProductLists", {});
+    if (!response.ok) {
+      return { status: "unavailable" as const, lists: [] };
+    }
+    const body: unknown = await response.json();
+    return {
+      status: "ready" as const,
+      lists: z.object({ result: z.array(listSchema) }).parse(body).result,
+    };
+  } catch {
+    return { status: "unavailable" as const, lists: [] };
+  }
+});
+
+export const Route = createFileRoute("/account/lists")({
+  validateSearch: z.object({ product: z.string().min(1).max(200).optional() }),
+  loader: () => load(),
+  headers: () => privateHeaders,
+  head: () => ({
+    meta: [{ title: "Saved products · TanCommerce" }, { name: "referrer", content: "no-referrer" }],
+  }),
+  component: SavedProducts,
+});
+
+function SavedProducts() {
+  const { status, lists } = Route.useLoaderData();
+  const { product } = Route.useSearch();
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function update(input: { id?: string; name: string; productIds: Array<string> }) {
+    setBusy(true);
+    try {
+      await checkoutCommand("tancommerceSaveMyProductList", input, listSchema);
+      setName("");
+      setMessage("List saved.");
+      if (product) {
+        await router.navigate({ to: "/account/lists", search: {} });
+      }
+      await router.invalidate();
+    } catch {
+      setMessage(
+        "The list could not be saved. Check that the products are available and try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(id: string) {
+    setBusy(true);
+    try {
+      await checkoutCommand(
+        "tancommerceDeleteMyProductList",
+        { id },
+        z.object({ deleted: z.literal(true) }),
+      );
+      setMessage("List deleted.");
+      await router.invalidate();
+    } catch {
+      setMessage("The list could not be deleted.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void update({ name, productIds: product ? [product] : [] });
+  }
+
+  return (
+    <StoreShell>
+      <main className="mx-auto flex w-full max-w-3xl flex-col gap-5 py-10">
+        <h1 className="text-3xl font-semibold">Saved products</h1>
+        {status === "account-required" ? (
+          <p>Sign in through the host to manage saved products.</p>
+        ) : status === "unavailable" ? (
+          <p role="status">Saved products are unavailable.</p>
+        ) : (
+          <>
+            {product && <p>Choose a list for the selected product, or create a new list.</p>}
+            <form onSubmit={create} className="flex flex-wrap items-center gap-3">
+              <label htmlFor="list-name">New list name</label>
+              <input
+                id="list-name"
+                value={name}
+                maxLength={100}
+                required
+                disabled={busy}
+                onChange={(event) => setName(event.currentTarget.value)}
+                className="rounded-md border border-input bg-background px-3 py-2 text-foreground"
+              />
+              <button disabled={busy} type="submit">
+                Create list
+              </button>
+            </form>
+            {lists.map((list) => (
+              <section
+                key={list.id}
+                className="flex flex-col gap-3 rounded-lg border border-border p-4"
+              >
+                <h2 className="text-xl font-semibold">{list.name}</h2>
+                {product && !list.productIds.includes(product) && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void update({ ...list, productIds: [...list.productIds, product] })
+                    }
+                  >
+                    Add selected product
+                  </button>
+                )}
+                <ul className="flex flex-col gap-2">
+                  {list.productIds.map((id) => (
+                    <li key={id} className="flex items-center gap-3">
+                      <a href={"/products/" + encodeURIComponent(id)}>{id}</a>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void update({
+                            ...list,
+                            productIds: list.productIds.filter((entry) => entry !== id),
+                          })
+                        }
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <button type="button" disabled={busy} onClick={() => void remove(list.id)}>
+                  Delete list
+                </button>
+              </section>
+            ))}
+            <p role="status" aria-live="polite">
+              {message}
+            </p>
+          </>
+        )}
+      </main>
+    </StoreShell>
+  );
+}
