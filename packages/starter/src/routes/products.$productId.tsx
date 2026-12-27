@@ -173,6 +173,7 @@ function ProductDetail() {
                       price={variant.price}
                       regularPrice={variant.regularPrice}
                       suffix={priceDisplaySuffix}
+                      taxSuffix={variant.taxPriceSuffix}
                     />
                   </CardTitle>
                   <CardDescription>{variant.sku}</CardDescription>

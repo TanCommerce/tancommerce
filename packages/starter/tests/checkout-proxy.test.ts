@@ -944,13 +944,23 @@ it("shows base-adjusted inclusive prices in the catalog and checkout presentatio
     { country: "FR" },
   );
   expect(destinationResponse.status).toBe(200);
+  await commitDocument("store_settings", "price-display-suffix", {
+    key: "price_display_suffix",
+    valueJson: "{price_including_tax} incl / {price_excluding_tax} excl",
+  });
   const catalog = await loadCatalogTaxPricePresentation(
     new Request(origin + "/products", { headers: { cookie } }),
     await readCatalog(),
   );
 
   expect(catalog.taxDisplayUnavailable).toBe(false);
+  expect(catalog.priceDisplaySuffix).toBe("");
   expect(catalog.products[0]?.variants[0]?.price.amount).toBe(2281);
+  expect(catalog.products[0]?.variants[0]?.taxPriceSuffix).toEqual({
+    template: "{price_including_tax} incl / {price_excluding_tax} excl",
+    includingTax: { currency: "USD", amount: 2281 },
+    excludingTax: { currency: "USD", amount: 1917 },
+  });
 
   const breakdown = calculateCheckoutTax({
     items: [{ variantId: "sand", lineSubtotal: 2300, taxStatus: "taxable", taxClass: "" }],
@@ -974,6 +984,7 @@ it("shows base-adjusted inclusive prices in the catalog and checkout presentatio
   });
 
   expect(checkout.taxDisplayUnavailable).toBe(false);
+  expect(checkout.priceDisplaySuffix).toBe("");
   expect(checkout.displayOriginalLineAmounts.sand).toBe(2281);
   expect(checkout.displayLineAmounts.sand).toBe(2281);
   expect(checkout.displaySubtotal).toBe(2281);

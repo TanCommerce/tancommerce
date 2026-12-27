@@ -1,3 +1,4 @@
+import { hasDynamicPriceDisplaySuffix } from "./tax-price-suffix.ts";
 import { z } from "zod";
 import {
   displayCatalogTaxPrice,
@@ -85,8 +86,9 @@ export function transformCatalogProductTaxDisplay(
   baseDestination: TaxDestination,
   priceBasis: "exclusive" | "inclusive",
   displayBasis: "exclusive" | "inclusive",
+  suffix = "",
 ): CatalogProduct {
-  const convert = (productId: string, amount: number) => {
+  const convert = (productId: string, amount: number, basis = displayBasis) => {
     const profile = profiles.get(productId);
     if (!profile) {
       throw new Error("A published catalog product tax profile is missing.");
@@ -96,13 +98,23 @@ export function transformCatalogProductTaxDisplay(
       taxStatus: profile.taxStatus,
       taxClass: profile.taxClass,
       priceBasis,
-      displayBasis,
+      displayBasis: basis,
       destination,
       baseDestination,
       rates,
       publishedTaxClasses,
       removedTaxClasses,
     });
+  };
+  const taxSuffix = (productId: string, price: { currency: string; amount: number }) => {
+    if (!hasDynamicPriceDisplaySuffix(suffix) || profiles.get(productId)?.taxStatus !== "taxable") {
+      return undefined;
+    }
+    return {
+      template: suffix,
+      includingTax: { ...price, amount: convert(productId, price.amount, "inclusive") },
+      excludingTax: { ...price, amount: convert(productId, price.amount, "exclusive") },
+    };
   };
   const displayVariant = (
     productId: string,
@@ -111,6 +123,7 @@ export function transformCatalogProductTaxDisplay(
     return {
       ...variant,
       price: { ...variant.price, amount: convert(productId, variant.price.amount) },
+      taxPriceSuffix: taxSuffix(productId, variant.price),
       ...(variant.regularPrice
         ? {
             regularPrice: {
@@ -129,6 +142,7 @@ export function transformCatalogProductTaxDisplay(
       ? {
           external: {
             ...product.external,
+            taxPriceSuffix: taxSuffix(product.id, product.external.price),
             price: {
               ...product.external.price,
               amount: convert(product.id, product.external.price.amount),
@@ -163,13 +177,17 @@ export async function loadCatalogTaxPricePresentation(
   const policy = await loadStoreCheckoutTaxPolicy();
   const unchanged = {
     products: [...products],
-    priceDisplaySuffix: policy.priceDisplaySuffix,
+    priceDisplaySuffix: hasDynamicPriceDisplaySuffix(policy.priceDisplaySuffix)
+      ? ""
+      : policy.priceDisplaySuffix,
     taxDisplayUnavailable: false,
     taxDisplayMessage: "",
   };
   if (
     products.length === 0 ||
-    (policy.taxDisplayShop === policy.priceBasis && policy.priceBasis !== "inclusive")
+    (policy.taxDisplayShop === policy.priceBasis &&
+      policy.priceBasis !== "inclusive" &&
+      !hasDynamicPriceDisplaySuffix(policy.priceDisplaySuffix))
   ) {
     return unchanged;
   }
@@ -215,6 +233,7 @@ export async function loadCatalogTaxPricePresentation(
           policy.shopTaxAddress ?? destination,
           policy.priceBasis,
           policy.taxDisplayShop,
+          policy.priceDisplaySuffix,
         ),
       ),
     };

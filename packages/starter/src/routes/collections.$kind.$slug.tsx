@@ -120,6 +120,7 @@ function TaxonomyPage() {
                       price={variant.price}
                       regularPrice={variant.regularPrice}
                       suffix={priceDisplaySuffix}
+                      taxSuffix={variant.taxPriceSuffix}
                     />
                   </div>
                 ))}

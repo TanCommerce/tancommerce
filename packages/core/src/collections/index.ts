@@ -2040,7 +2040,7 @@ export const storeSettingsCollection = defineCollection({
       name: "valueJson",
       label: "Value JSON",
       description:
-        "For catalog_page_size, enter a whole number from 1 to 100. For weight_unit, use kg, g, lbs, or oz. For dimension_unit, use m, cm, mm, in, or yd. For time_zone, use an IANA time zone such as America/New_York. For week_start, use a digit from 0 (Sunday) to 6 (Saturday). For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no. For product_reviews_enabled, use yes or no or the private review policy JSON saved by TanCommerce. For stock_display, use the private policy saved by TanCommerce. For tax_calculation_based_on, use shipping, billing, or base. For shop_tax_address, enter JSON with country and optional region, postcode, and city. For prices_include_tax, use yes or no. For tax_display_shop and tax_display_cart, choose inclusive or exclusive. For tax_total_display, use single or itemized. For price_display_suffix, enter up to 256 characters of literal text. Dynamic price tokens are not supported by the starter.",
+        "For catalog_page_size, enter a whole number from 1 to 100. For weight_unit, use kg, g, lbs, or oz. For dimension_unit, use m, cm, mm, in, or yd. For time_zone, use an IANA time zone such as America/New_York. For week_start, use a digit from 0 (Sunday) to 6 (Saturday). For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no. For product_reviews_enabled, use yes or no or the private review policy JSON saved by TanCommerce. For stock_display, use the private policy saved by TanCommerce. For tax_calculation_based_on, use shipping, billing, or base. For shop_tax_address, enter JSON with country and optional region, postcode, and city. For prices_include_tax, use yes or no. For tax_display_shop and tax_display_cart, choose inclusive or exclusive. For tax_total_display, use single or itemized. For price_display_suffix, enter up to 256 characters. Supported tokens are {price_including_tax} and {price_excluding_tax}.",
       type: "textarea",
       required: false,
       access: staffOnlyFieldAccess,
@@ -2128,7 +2128,7 @@ export const storeSettingsCollection = defineCollection({
           doc.key === "price_display_suffix" &&
           !priceDisplaySuffixSchema.safeParse(value).success
         ) {
-          return "Use at most 256 literal characters. Dynamic price tokens are not supported by the starter.";
+          return "Use at most 256 characters with supported tax price tokens.";
         }
         if (doc.key === "shop_tax_address") {
           if (value === "") {

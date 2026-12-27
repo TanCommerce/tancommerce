@@ -184,9 +184,7 @@ it("fails closed for missing, malformed, or mismatched tax policy settings", asy
 
   await expect(
     loadStoreCheckoutTaxPolicy(
-      storageWith([
-        record("price-display-suffix", "price_display_suffix", "{price_including_tax}"),
-      ]),
+      storageWith([record("price-display-suffix", "price_display_suffix", "{unknown_tax}")]),
     ),
   ).rejects.toMatchObject({ details: { reason: "STORE_CHECKOUT_TAX_POLICY_INVALID" } });
 
