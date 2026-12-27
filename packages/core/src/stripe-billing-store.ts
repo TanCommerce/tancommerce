@@ -157,7 +157,26 @@ function eligiblePlanItem(subscription: Stripe.Subscription) {
   return { item, quantity };
 }
 
-function compatiblePlan(current: Stripe.Price, next: Stripe.Price, livemode: boolean) {
+function changesPlanInterval(current: Stripe.Price, next: Stripe.Price) {
+  return (
+    next.recurring?.interval !== current.recurring?.interval ||
+    next.recurring?.interval_count !== current.recurring?.interval_count
+  );
+}
+
+function resetsPlanBillingDate(current: Stripe.Price, next: Stripe.Price) {
+  return (
+    changesPlanInterval(current, next) ||
+    (current.unit_amount === 0 && next.unit_amount !== null && next.unit_amount > 0)
+  );
+}
+
+function compatiblePlan(
+  current: Stripe.Price,
+  next: Stripe.Price,
+  livemode: boolean,
+  allowIntervalChange: boolean,
+) {
   return (
     next.active &&
     next.livemode === livemode &&
@@ -165,8 +184,7 @@ function compatiblePlan(current: Stripe.Price, next: Stripe.Price, livemode: boo
     next.billing_scheme === "per_unit" &&
     !next.transform_quantity &&
     next.recurring?.usage_type === "licensed" &&
-    next.recurring.interval === current.recurring?.interval &&
-    next.recurring.interval_count === current.recurring.interval_count &&
+    (allowIntervalChange || !changesPlanInterval(current, next)) &&
     next.unit_amount !== null &&
     Number.isSafeInteger(next.unit_amount) &&
     next.unit_amount >= 0
@@ -404,6 +422,7 @@ export function createStorefrontStripeBilling(options: {
   planChanges?: Array<{ priceId: string; label: string }>;
   planChangeProration?: "none" | "create_prorations" | "always_invoice";
   planChangeQuantityLimit?: number;
+  allowPlanIntervalChanges?: boolean;
 }) {
   const apiKey = z
     .string()
@@ -425,6 +444,7 @@ export function createStorefrontStripeBilling(options: {
     .default("none")
     .parse(options.planChangeProration);
   const quantityLimit = planQuantity.optional().parse(options.planChangeQuantityLimit);
+  const allowIntervalChange = options.allowPlanIntervalChanges === true;
   const plansById = new Map(changePlans.map((plan) => [plan.priceId, plan.label]));
   const portalConfigurationId = z
     .string()
@@ -686,6 +706,7 @@ export function createStorefrontStripeBilling(options: {
         proration: typeof planChangeProration;
         quantity: number;
         quantityLimit?: number;
+        resetsBillingDate: boolean;
       }> = [];
       for (const [id, label] of plansById) {
         if (id === item.price.id && quantityLimit === undefined) {
@@ -694,7 +715,7 @@ export function createStorefrontStripeBilling(options: {
         const candidate = await stripe.prices.retrieve(id);
         if (
           candidate.id === id &&
-          compatiblePlan(item.price, candidate, livemode) &&
+          compatiblePlan(item.price, candidate, livemode, allowIntervalChange) &&
           candidate.unit_amount !== null &&
           candidate.recurring
         ) {
@@ -706,6 +727,7 @@ export function createStorefrontStripeBilling(options: {
             interval: candidate.recurring.interval,
             intervalCount: candidate.recurring.interval_count,
             proration: planChangeProration,
+            resetsBillingDate: resetsPlanBillingDate(item.price, candidate),
             quantity,
             ...(quantityLimit !== undefined ? { quantityLimit } : null),
           });
@@ -743,7 +765,7 @@ export function createStorefrontStripeBilling(options: {
         const candidate = await stripe.prices.retrieve(input.priceId);
         if (
           candidate.id !== input.priceId ||
-          !compatiblePlan(item.price, candidate, livemode) ||
+          !compatiblePlan(item.price, candidate, livemode, allowIntervalChange) ||
           !Number.isSafeInteger((candidate.unit_amount ?? 0) * quantity)
         ) {
           return false;
@@ -771,12 +793,14 @@ export function createStorefrontStripeBilling(options: {
             z.int().positive().parse(row.doc._revision),
           );
         }
+        const resetsBillingDate = resetsPlanBillingDate(item.price, candidate);
         await stripe.subscriptions.update(
           subscription.id,
           {
+            ...(resetsBillingDate ? { billing_cycle_anchor: { type: "now" as const } } : null),
             items: [{ id: item.id, price: candidate.id, quantity }],
             proration_behavior: planChangeProration,
-            ...(planChangeProration === "always_invoice"
+            ...(resetsBillingDate || planChangeProration === "always_invoice"
               ? { payment_behavior: "error_if_incomplete" as const }
               : null),
           },

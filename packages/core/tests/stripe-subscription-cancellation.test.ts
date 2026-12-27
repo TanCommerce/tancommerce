@@ -26,6 +26,12 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
     recurring: { interval: "month", interval_count: 1, usage_type: "licensed" },
   };
   const nextPrice = { ...currentPrice, id: "price_next", unit_amount: 1800 };
+  const annualPrice = {
+    ...currentPrice,
+    id: "price_annual",
+    unit_amount: 20_000,
+    recurring: { ...currentPrice.recurring, interval: "year" },
+  };
   const subscription = {
     id: "sub_fixture",
     livemode: false,
@@ -74,6 +80,9 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
     if (path === "/v1/prices/price_next") {
       return Response.json(nextPrice);
     }
+    if (path === "/v1/prices/price_annual") {
+      return Response.json(annualPrice);
+    }
     if (path === "/v1/account") {
       return Response.json({ id: scope.account });
     }
@@ -106,11 +115,14 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
           );
         }
         subscription.cancel_at_period_end = body.get("cancel_at_period_end") === "true";
-        if (body.get("items[0][price]") === nextPrice.id) {
+        const requestedPrice = [nextPrice, annualPrice].find(
+          ({ id }) => body.get("items[0][price]") === id,
+        );
+        if (requestedPrice) {
           subscription.items.data[0] = {
             id: "si_fixture",
             quantity: Number(body.get("items[0][quantity]")),
-            price: nextPrice,
+            price: requestedPrice,
           };
         }
       }
@@ -311,4 +323,30 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
   await expect(readStorefrontStripeRenewal(stripe, scope, input)).resolves.toMatchObject({
     items: { data: [{ quantity: 3, price: { id: nextPrice.id } }] },
   });
+  const annualPlan = { priceId: annualPrice.id, label: "Annual" };
+  const annualChange = { ...input, requestId: randomUUID(), priceId: annualPrice.id };
+  const annualOptions = {
+    secretKey: "sk_test_fixture",
+    webhookSecret: "whsec_fixture",
+    priceId: "price_fixture",
+    planChanges: [annualPlan],
+  };
+  const fixedInterval = createStorefrontStripeBilling(annualOptions);
+  await expect(fixedInterval.planOptions(input)).resolves.toEqual([]);
+  await expect(fixedInterval.changePlan(annualChange)).resolves.toBe(false);
+
+  const flexibleInterval = createStorefrontStripeBilling({
+    ...annualOptions,
+    allowPlanIntervalChanges: true,
+  });
+  await expect(flexibleInterval.planOptions(input)).resolves.toMatchObject([
+    { priceId: annualPrice.id, quantity: 3, interval: "year", resetsBillingDate: true },
+  ]);
+  await expect(flexibleInterval.changePlan(annualChange)).resolves.toBe(true);
+  const annualUpdate = updates.at(-1);
+  await expect(flexibleInterval.changePlan(annualChange)).resolves.toBe(true);
+  expect(updates.at(-1)).toBe(annualUpdate);
+  expect(annualUpdate?.body.get("billing_cycle_anchor[type]")).toBe("now");
+  expect(annualUpdate?.body.get("payment_behavior")).toBe("error_if_incomplete");
+  expect(annualUpdate?.body.get("items[0][quantity]")).toBe("3");
 });
