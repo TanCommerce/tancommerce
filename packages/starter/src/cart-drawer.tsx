@@ -9,6 +9,9 @@ import type { Money } from "tancommerce/money";
 import { Button } from "./components/ui/button.tsx";
 import { ProductImage } from "./product-image.tsx";
 import { cartSchema, createPrivateCartCollection } from "./cart-collection.ts";
+import { loadCartQuantityGuidance } from "./quantity-guidance.functions.ts";
+import { quantityGuidanceLines } from "./quantity-guidance.ts";
+import type { QuantityGuidance } from "./quantity-guidance.ts";
 import { loadCartProducts } from "./cart-products.functions.ts";
 import { loadCartTaxPresentation } from "./cart-tax-presentation.functions.ts";
 import { SalePrice } from "./sale-price.tsx";
@@ -58,6 +61,42 @@ export function CartDrawer({
       }))
       .sort((left, right) => left.variantId.localeCompare(right.variantId)),
   );
+  const variantIds = JSON.stringify([...new Set(cart.items.map((item) => item.variantId))].sort());
+  const [guidance, setGuidance] = useState<{
+    ids: string;
+    rules: Record<string, QuantityGuidance>;
+  } | null>(null);
+  useEffect(() => {
+    let active = true;
+    const ids = z.array(z.string()).parse(JSON.parse(variantIds));
+    async function loadPages() {
+      const entries: Array<[string, QuantityGuidance]> = [];
+      for (let offset = 0; offset < ids.length; offset += 100) {
+        if (!active) {
+          break;
+        }
+        const rules = await loadCartQuantityGuidance({
+          data: { variantIds: ids.slice(offset, offset + 100) },
+        });
+        entries.push(...Object.entries(rules));
+      }
+      return Object.fromEntries(entries);
+    }
+    void loadPages()
+      .then((rules) => {
+        if (active) {
+          setGuidance({ ids: variantIds, rules });
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setGuidance(null);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [variantIds]);
   const cartTaxPresentation =
     loadedCartTaxPresentation?.cartSignature === cartSignature
       ? loadedCartTaxPresentation.result
@@ -233,6 +272,15 @@ export function CartDrawer({
                   )}
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <strong>{product?.title ?? item.variantId}</strong>
+                    {quantityGuidanceLines(
+                      guidance?.ids === variantIds && Object.hasOwn(guidance.rules, item.variantId)
+                        ? guidance.rules[item.variantId]
+                        : null,
+                    ).map((line) => (
+                      <p key={line} className="m-0 text-sm text-muted-foreground">
+                        {line}
+                      </p>
+                    ))}
                     {item.backorderNotice && (
                       <p role="status" className="m-0 text-sm text-muted-foreground">
                         Some or all of this quantity may be backordered. Final stock allocation is

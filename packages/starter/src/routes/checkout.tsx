@@ -26,6 +26,8 @@ import {
   setCheckoutDestination,
   setCheckoutShippingMethod,
 } from "../checkout-host.ts";
+import { loadQuantityGuidance } from "../quantity-guidance.server.ts";
+import { quantityGuidanceLines } from "../quantity-guidance.ts";
 import { CartAction } from "./cart-actions.tsx";
 import { ProductImage } from "../product-image.tsx";
 import { SalePrice } from "../sale-price.tsx";
@@ -465,6 +467,10 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       ?.result.requireSelection ?? true;
   return {
     ...result,
+    quantityGuidance: await loadQuantityGuidance(
+      getRequest(),
+      result.items.map((item) => item.variantId),
+    ),
     requirePaymentSelection,
     privacyNotice,
     crossSells: await checkoutCrossSells(api, [
@@ -1265,6 +1271,15 @@ function Checkout() {
                             </>
                           )}
                         </p>
+                        {quantityGuidanceLines(
+                          Object.hasOwn(review.quantityGuidance ?? {}, item.variantId)
+                            ? (review.quantityGuidance?.[item.variantId] ?? null)
+                            : null,
+                        ).map((line) => (
+                          <p key={line} className="text-sm text-muted-foreground">
+                            {line}
+                          </p>
+                        ))}
                         {item.backorderNotice && (
                           <p role="status" className="text-sm text-muted-foreground">
                             Some or all of this quantity may be backordered. Final stock allocation
