@@ -2072,7 +2072,7 @@ it("adds grouped children atomically using published membership and current quan
 it("quotes a city-restricted zone and drops its method when the city changes", async () => {
   for (const [id, order, price, cities] of [
     ["local-city", 0, 350, ["Málaga Centro"]],
-    ["country-fallback", 1, 800, []],
+    ["country-fallback", 0, 800, []],
   ] as const) {
     await commitDocument("shipping_zone", id, {
       name: id,
