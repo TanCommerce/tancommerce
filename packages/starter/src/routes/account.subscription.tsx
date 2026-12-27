@@ -265,6 +265,17 @@ function SubscriptionPage() {
                   {formatStripeMoney(invoice)}
                   {" · "}
                   {invoice.status}
+                  {invoice.amountRefunded && (
+                    <>
+                      {" "}
+                      ·{" "}
+                      {formatStripeMoney({
+                        amount: invoice.amountRefunded,
+                        currency: invoice.currency,
+                      })}{" "}
+                      refunded
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
