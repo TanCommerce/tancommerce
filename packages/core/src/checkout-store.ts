@@ -335,7 +335,7 @@ type PosCashConfirmation = {
   loadCart: () => Promise<Awaited<ReturnType<typeof readOwnedCart>>>;
 };
 
-const posCashReceiptSchema = z.strictObject({
+export const posCashReceiptSchema = z.strictObject({
   locationId: z.string().min(1).max(200),
   cashierId: z.string().min(1).max(200),
   receivedAmount: z.int().nonnegative().safe(),

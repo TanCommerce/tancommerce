@@ -5,21 +5,14 @@ import { CmsError } from "@tanstack/cms-core";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { checkoutAttemptCollection, orderCollection } from "./collections/index.ts";
-import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
+import { getCheckoutStorage, posCashReceiptSchema, readReservation } from "./checkout-store.ts";
 
 const id = z
   .string()
   .min(1)
   .max(256)
   .refine((value) => value === value.trim());
-const cashIdentity = z.object({
-  locationId: id,
-  cashierId: id,
-  receivedAmount: z.int().nonnegative().safe(),
-  changeAmount: z.int().nonnegative().safe(),
-  currency: z.string().length(3),
-  requestFingerprint: z.hash("sha256"),
-});
+const cashIdentity = posCashReceiptSchema;
 const orderIdentity = z.object({
   salesChannel: z.literal("pos"),
   posLocationId: id,
