@@ -25,7 +25,11 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     id: "sub_fixture",
     livemode: false,
     customer: "cus_fixture",
-    metadata: { tancommerceSignup: requestId },
+    metadata: { tancommerceSignup: requestId, tancommercePause: "" },
+    pause_collection: null as {
+      behavior: "void" | "keep_as_draft";
+      resumes_at: number | null;
+    } | null,
     items: {
       has_more: false,
       data: [{ price: { id: "price_fixture" }, current_period_end: 1_800_100_000 }],
@@ -48,12 +52,19 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     hosted_invoice_url: "https://invoice.stripe.com/i/fixture",
   };
   let invoiceReads = 0;
-  const fetch = vi.fn<typeof globalThis.fetch>(async (request) => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async (request, init) => {
     const path = new URL(String(request)).pathname;
     if (path === "/v1/account") {
       return Response.json({ id: scope.account });
     }
     if (path.startsWith("/v1/subscriptions/")) {
+      if (init?.method === "POST") {
+        const body = new URLSearchParams(String(init.body));
+        subscription.metadata.tancommercePause = body.get("metadata[tancommercePause]") ?? "";
+        subscription.pause_collection = body.has("pause_collection[behavior]")
+          ? { behavior: "void", resumes_at: null }
+          : null;
+      }
       return Response.json(subscription);
     }
     if (path.startsWith("/v1/invoices/")) {
@@ -213,4 +224,54 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
   invoice.billing_reason = "subscription_cycle";
   expect((await deliver("invoice.paid", "invoice", invoice.id)).status).toBe(204);
   expect(send).toHaveBeenCalledTimes(4);
+
+  const pauseBilling = createStorefrontStripeBilling({
+    secretKey: "sk_test_fixture",
+    priceId: signup.priceId,
+    webhookSecret: secret,
+    allowSelfServicePause: true,
+  });
+  const change = (paused: boolean, owner = signup.owner, customer = signup.customerId) =>
+    pauseBilling.setCollectionPaused(owner, requestId, customer, paused);
+  const writes = () =>
+    fetch.mock.calls.filter(
+      ([request, init]) =>
+        new URL(String(request)).pathname.startsWith("/v1/subscriptions/") &&
+        init?.method === "POST",
+    );
+  await expect(
+    billing.setCollectionPaused(signup.owner, requestId, signup.customerId, true),
+  ).resolves.toBe("forbidden");
+  await expect(change(true, "other")).resolves.toBe("forbidden");
+  await expect(change(true, signup.owner, "cus_other")).resolves.toBe("forbidden");
+  await expect(change(true)).resolves.toBe("unavailable");
+  expect(writes()).toHaveLength(0);
+
+  subscription.cancel_at_period_end = false;
+  subscription.cancel_at = null;
+  subscription.pause_collection = { behavior: "keep_as_draft", resumes_at: null };
+  await expect(change(false)).resolves.toBe("unavailable");
+  expect(writes()).toHaveLength(0);
+  subscription.pause_collection = null;
+
+  await expect(change(true)).resolves.toBe("updated");
+  await expect(change(true)).resolves.toBe("updated");
+  expect(writes()).toHaveLength(1);
+  const pause = new URLSearchParams(String(writes()[0]?.[1]?.body));
+  expect(pause.get("pause_collection[behavior]")).toBe("void");
+  expect(pause.get("metadata[tancommercePause]")).toBe(requestId);
+  await expect(pauseBilling.details(signup.owner, requestId)).resolves.toMatchObject({
+    status: "active",
+    collectionPaused: true,
+    selfServicePaused: true,
+  });
+  await expect(change(false)).resolves.toBe("updated");
+  expect(writes()).toHaveLength(2);
+  const resume = new URLSearchParams(String(writes()[1]?.[1]?.body));
+  expect(resume.get("pause_collection")).toBe("");
+  await expect(pauseBilling.details(signup.owner, requestId)).resolves.toMatchObject({
+    status: "active",
+    collectionPaused: false,
+    selfServicePaused: false,
+  });
 });

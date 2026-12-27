@@ -39,6 +39,8 @@ If a mail adapter is configured, the verified first Stripe invoice sends a signu
 
 CMS staff can open **Recurring revenue** to see gross monthly recurring revenue by currency for active, account-bound Stripe storefront subscriptions. The report uses fixed licensed prices, including subscriptions scheduled to cancel while they remain active. It excludes trials, paused collections, metered, cross-currency, and other unsupported prices. It uses list prices without adjusting for discounts, credits, or separate taxes. Daily and weekly prices use 365 and 52 periods a year. The report scans up to 1,000 active subscriptions in the Stripe account and reports unavailability if the scan cannot finish.
 
+Set `allowSelfServicePause: true` in the server-only Stripe billing configuration to let shoppers pause payment collection for active subscriptions they own, then resume from the subscription page. Stripe voids new invoices while paused and keeps the original billing schedule. Existing invoices and access to goods or services are unaffected by this billing operation. The storefront leaves Stripe Dashboard pauses and scheduled cancellations under merchant control.
+
 ### Paystack and Flutterwave subscriptions
 
 A checkout storefront can display and manage an existing provider subscription from `/account/subscription`. Pass `providerSubscriptions` to `createStorefrontCms` and configure an HTTPS site origin and authenticated shopper identities. Each enabled provider takes a `client` and a `resolveBinding(owner)` function that returns the shopper's verified billing record. Use the optional `signInUrl(returnTo)` callback to link the host sign-in flow.
