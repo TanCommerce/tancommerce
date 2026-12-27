@@ -1,5 +1,19 @@
 # @tancommerce/create
 
+## 0.2.0
+
+### Minor Changes
+
+- b5a874a: Add customer-bound Paystack subscription management links and Flutterwave v3 Payment Plan subscription readback and cancellation. Show their status and management controls in configured checkout storefronts.
+- 23e963b: Add a Stripe-hosted customer portal for updating payment methods, viewing invoices, and cancelling subscriptions.
+
+### Patch Changes
+
+- 163dfd9: Preserve the Stripe subscription return path through host sign-in. Show signed-out shoppers a sign-in prompt and refresh subscription status while Stripe confirmation is pending.
+- fa7804e: Add opt-in abandoned cart reminders with expiring single-use restore links, opt-out, and checkout repricing.
+  The checkout generator also provides an empty start command and pins TanStack Start to the version tested with its Router.
+- 8d2d3e9: Add opt-in Relay and Fez checkout rates, mixed-package offers, paid-order shipment booking and tracking, standalone weight rates, and pickup details with optional cross-zone availability.
+
 ## 0.1.2
 
 ### Patch Changes
