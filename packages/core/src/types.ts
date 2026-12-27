@@ -585,6 +585,7 @@ export type MarketplaceOnboardingConfig = {
 
 export type PosStaffAction =
   | "catalog"
+  | "catalog_feed"
   | "capabilities"
   | "quote"
   | "cash_sale"

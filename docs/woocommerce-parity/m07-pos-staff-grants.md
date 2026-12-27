@@ -5,9 +5,9 @@ is tracked under INT-19 in the 11.4.1 inventory. TanCommerce uses CMS sessions
 and host authorization instead of WordPress role names.
 
 When `pointOfSale.authorizeStaff` is supplied, the host must explicitly grant
-each action. Actions are `catalog`, `capabilities`, `quote`, `cash_sale`,
+each action. Actions are `catalog`, `catalog_feed`, `capabilities`, `quote`, `cash_sale`,
 `order_history`, `receipt_print` and `receipt_email`. Location-scoped actions
-include the requested location. Catalog search and scan are store-wide, so the
+include the requested location. Catalog search, scan and feed are store-wide, so the
 callback receives no location for those actions. The location resolver must
 also authorize the requested location. A false result, exception, anonymous
 session, agent or API-key session denies access.
