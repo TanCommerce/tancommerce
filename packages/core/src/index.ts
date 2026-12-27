@@ -121,7 +121,10 @@ export function tancommerce(options: TanCommerceOptions = {}) {
       "Enable cart in the TanCommerce definition and provide resolveCartOwner together.",
     );
   }
-  if (options.shopperAddresses && (!hasCart || !options.resolveShopperKind)) {
+  if (
+    (options.shopperAddresses || options.nativeShippingAddressBook) &&
+    (!hasCart || !options.resolveShopperKind)
+  ) {
     throw new Error(
       "Shopper addresses require a cart-enabled definition, resolveCartOwner, and resolveShopperKind.",
     );
@@ -185,6 +188,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         stripeCheckout: options.stripeCheckout,
         resolveShopperKind: options.resolveShopperKind,
         shopperAddresses: options.shopperAddresses,
+        nativeShippingAddressBook: options.nativeShippingAddressBook,
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
         authorizeGlobalMarketplaceRecovery: options.authorizeGlobalMarketplaceRecovery,
         abandonedCart: options.abandonedCart,

@@ -2149,6 +2149,30 @@ export const storeSettingsCollection = defineCollection({
   ],
 });
 
+export const shopperShippingAddressBookCollection = defineCollection({
+  name: "shopper_shipping_address_book",
+  label: "Shopper shipping address books",
+  titleField: "book",
+  system: true,
+  access: { read: [], write: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Shopper shipping address books must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    {
+      name: "book",
+      label: "Address book",
+      type: "json",
+      required: true,
+      access: { read: [], write: [] },
+    },
+  ],
+});
+
 export const cartCollection = defineCollection({
   name: "cart",
   label: "Carts",
