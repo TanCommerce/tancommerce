@@ -98,15 +98,6 @@ export function StoreSetupContent() {
           </Button>
           <Button
             className="cms-store-setup__action"
-            render={<Link to="/admin/checkout-privacy" />}
-          >
-            Configure checkout privacy notice
-          </Button>
-          <Button className="cms-store-setup__action" render={<Link to="/admin/guest-checkout" />}>
-            Configure guest checkout
-          </Button>
-          <Button
-            className="cms-store-setup__action"
             render={<Link to="/admin/currency-presentation" />}
           >
             Configure currency presentation
@@ -123,9 +114,6 @@ export function StoreSetupContent() {
           <Button className="cms-store-setup__action" render={<Link to="/admin/dimension-unit" />}>
             Configure dimension unit
           </Button>
-          <Button className="cms-store-setup__action" render={<Link to="/admin/mail-identity" />}>
-            Configure email identity
-          </Button>
           <Button className="cms-store-setup__action" render={<Link to="/admin/store-profile" />}>
             Configure store profile
           </Button>
@@ -139,6 +127,44 @@ export function StoreSetupContent() {
             Configure review policy
           </Button>
         </div>
+      </section>
+
+      <section aria-labelledby="store-setup-accounts">
+        <h2 id="store-setup-accounts">Accounts and privacy</h2>
+        <p>
+          Configure guest checkout and the checkout privacy notice. Shopper identity and retention
+          policies remain host managed.
+        </p>
+        <div className="cms-store-setup__actions">
+          <Button
+            className="cms-store-setup__action"
+            render={<Link to="/admin/checkout-privacy" />}
+          >
+            Configure checkout privacy notice
+          </Button>
+          <Button className="cms-store-setup__action" render={<Link to="/admin/guest-checkout" />}>
+            Configure guest checkout
+          </Button>
+        </div>
+      </section>
+
+      <section aria-labelledby="store-setup-email">
+        <h2 id="store-setup-email">Email</h2>
+        <p>Set the sender identity. Delivery requires a host-configured mail adapter.</p>
+        <div className="cms-store-setup__actions">
+          <Button className="cms-store-setup__action" render={<Link to="/admin/mail-identity" />}>
+            Configure email identity
+          </Button>
+        </div>
+      </section>
+
+      <section aria-labelledby="store-setup-integrations">
+        <h2 id="store-setup-integrations">Integrations and advanced settings</h2>
+        <p>
+          Payment connections are checked under Payments. Additional integrations and deployment
+          settings are configured by the host. This starter has no general integration or advanced
+          settings editor.
+        </p>
       </section>
 
       <section aria-labelledby="store-setup-host">
