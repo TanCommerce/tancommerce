@@ -1,3 +1,5 @@
+import { defaultStoreDimensionUnit } from "./dimension-unit.ts";
+import type { StoreDimensionUnit } from "./dimension-unit.ts";
 import type { StoreWeightUnit } from "./weight-unit.ts";
 
 /** WooCommerce 11.4.1 product CSV default columns, plus a TanCommerce currency column. */
@@ -56,9 +58,14 @@ export type ProductCsvRecord = Readonly<Record<string, string>>;
 export function productCsvHeaders(
   weightUnit: StoreWeightUnit,
   customMetaColumns: ReadonlyArray<string> = [],
+  dimensionUnit: StoreDimensionUnit = defaultStoreDimensionUnit,
 ) {
   const headers: Array<string> = [...productCsvColumnNames];
   headers.splice(20, 0, `Weight (${weightUnit})`);
+  for (const axis of ["Length", "Width", "Height"]) {
+    const index = headers.indexOf(`${axis} (cm)`);
+    headers[index] = `${axis} (${dimensionUnit})`;
+  }
   headers.push("TanCommerce currency", "TanCommerce slug");
   const seen = new Set<string>();
   for (const column of customMetaColumns) {
@@ -100,11 +107,12 @@ export function serializeProductCsv(
   rows: ReadonlyArray<ProductCsvRecord>,
   weightUnit: StoreWeightUnit = "kg",
   customMetaColumns: ReadonlyArray<string> = [],
+  dimensionUnit: StoreDimensionUnit = defaultStoreDimensionUnit,
 ) {
   if (rows.length > PRODUCT_CSV_MAX_ROWS) {
     throw new RangeError(`At most ${PRODUCT_CSV_MAX_ROWS} products can be exported at once.`);
   }
-  const headers = productCsvHeaders(weightUnit, customMetaColumns);
+  const headers = productCsvHeaders(weightUnit, customMetaColumns, dimensionUnit);
   const csv =
     [
       headers.map(escapeCsv).join(","),
