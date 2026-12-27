@@ -1,3 +1,4 @@
+import { currencyScale } from "./currency-scale.ts";
 import type { CatalogProduct } from "tancommerce/catalog";
 
 type SocialMeta = { property: string; content: string } | { name: string; content: string };
@@ -16,8 +17,12 @@ function webUrl(value: string, base?: string): URL | undefined {
     : undefined;
 }
 
-function priceAmount(amount: number) {
-  return (amount / 100).toFixed(2);
+function priceAmount({ amount, currency }: CatalogProduct["variants"][number]["price"]) {
+  const digits = currencyScale(currency);
+  const minor = BigInt(amount);
+  const scale = 10n ** BigInt(digits);
+  const whole = String(minor / scale);
+  return digits === 0 ? whole : whole + "." + String(minor % scale).padStart(digits, "0");
 }
 
 /** Build public product metadata for the starter's product page. */
@@ -76,21 +81,19 @@ export function productSocialPreview(
   ) => {
     const onSale = entry.onSale === true && entry.regularPrice !== undefined;
     tags.push(
-      property("product:price:amount", priceAmount(entry.price.amount)),
+      property("product:price:amount", priceAmount(entry.price)),
       property("product:price:currency", entry.price.currency),
       property(
         "og:price:amount",
-        priceAmount(
-          onSale ? (entry.regularPrice?.amount ?? entry.price.amount) : entry.price.amount,
-        ),
+        priceAmount(onSale ? (entry.regularPrice ?? entry.price) : entry.price),
       ),
       property("og:price:currency", entry.price.currency),
     );
     if (onSale && entry.regularPrice) {
       tags.push(
-        property("product:sale_price:amount", priceAmount(entry.price.amount)),
+        property("product:sale_price:amount", priceAmount(entry.price)),
         property("product:sale_price:currency", entry.price.currency),
-        property("og:price:standard_amount", priceAmount(entry.regularPrice.amount)),
+        property("og:price:standard_amount", priceAmount(entry.regularPrice)),
       );
       for (const boundary of ["start", "end"] as const) {
         const date = entry.saleDates?.[boundary];

@@ -39,7 +39,7 @@ const importResultSchema = z.object({
     z.object({ row: z.number().int().positive(), field: z.string(), message: z.string() }),
   ),
 });
-const fallbackCurrencies = ["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"] as const;
+const fallbackCurrencies = ["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR", "JPY"] as const;
 const PRODUCT_CSV_IMPORT_MAX_BYTES = 1_048_576;
 type ProductCsvImportInput = {
   csv: string;

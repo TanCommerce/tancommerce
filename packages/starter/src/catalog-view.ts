@@ -66,8 +66,12 @@ export const catalogSearchSchema = z
       .optional(),
   })
   .superRefine((data, context) => {
-    const min = data.minPrice ? catalogPriceMinorUnits(data.minPrice) : undefined;
-    const max = data.maxPrice ? catalogPriceMinorUnits(data.maxPrice) : undefined;
+    const min = data.minPrice
+      ? catalogPriceMinorUnits(data.minPrice, data.currency ?? "")
+      : undefined;
+    const max = data.maxPrice
+      ? catalogPriceMinorUnits(data.maxPrice, data.currency ?? "")
+      : undefined;
     if (
       (data.minPrice && min === undefined) ||
       (data.maxPrice && max === undefined) ||
@@ -207,8 +211,8 @@ export async function readCatalogView(
     Boolean(api.browseCatalog);
   const stockMultiSelectAvailable = api.catalogFilterVersion === 2 && Boolean(api.browseCatalog);
   const { currency, minPrice, maxPrice, availability, rating } = filterSearch;
-  const minAmount = minPrice ? catalogPriceMinorUnits(minPrice) : undefined;
-  const maxAmount = maxPrice ? catalogPriceMinorUnits(maxPrice) : undefined;
+  const minAmount = minPrice ? catalogPriceMinorUnits(minPrice, currency ?? "") : undefined;
+  const maxAmount = maxPrice ? catalogPriceMinorUnits(maxPrice, currency ?? "") : undefined;
   const filters = {
     ...(currency && (minAmount !== undefined || maxAmount !== undefined)
       ? { price: { currency, minAmount, maxAmount } }

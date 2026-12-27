@@ -2068,3 +2068,32 @@ it("adds grouped children atomically using published membership and current quan
     result: { items: [], currency: null },
   });
 }, 30_000);
+
+it("starts Stripe checkout with the confirmed whole-yen amount", async () => {
+  const stripe = stripeFixture();
+  await commitDocument("product_variant", "yen-variant", {
+    ...variant,
+    sku: "YEN-FIXTURE",
+    priceCents: 1400,
+    currency: "JPY",
+    virtual: true,
+  });
+  expect((await setItem(owner, "yen-variant", 1)).status).toBe(200);
+  const confirmation = await confirm(
+    owner,
+    await getQuoteVersion(owner),
+    randomUUID(),
+    "yen-fixture@example.test",
+  );
+  expect(confirmation.status).toBe(200);
+  const checkoutId = confirmedCheckoutSchema.parse(await confirmation.json()).result.id;
+  const started = await op("tancommerceStartCheckout", {
+    token: owner,
+    method: "POST",
+    input: { checkoutId, paymentMethodSelected: true },
+  });
+  expect(started.status).toBe(200);
+  expect(stripe.creates).toHaveLength(1);
+  expect(stripe.creates[0]?.form.get("line_items[0][price_data][currency]")).toBe("jpy");
+  expect(stripe.creates[0]?.form.get("line_items[0][price_data][unit_amount]")).toBe("1400");
+}, 20_000);
