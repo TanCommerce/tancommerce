@@ -355,7 +355,10 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
       }),
     );
   }
+  refund.status = "pending";
   expect((await refundEvent("refund.created")).status).toBe(204);
+  expect(await record("invoice", invoice.id)).toMatchObject({ data: { amountRefunded: 0 } });
+  refund.status = "succeeded";
   expect((await refundEvent("refund.updated")).status).toBe(204);
   expect(await record("invoice", invoice.id)).toMatchObject({ data: { amountRefunded: 300 } });
   expect(send).toHaveBeenCalledTimes(4);
