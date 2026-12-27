@@ -2313,6 +2313,12 @@ export const checkoutAttemptCollection = defineCollection({
       options: ["held", "released", "consumed"],
       defaultValue: "held",
     },
+    {
+      name: "posCash",
+      label: "Private POS Cash Receipt",
+      type: "json",
+      access: { read: [], write: [] },
+    },
     { name: "completedEffects", label: "Completed Settlement Effects", type: "json" },
   ],
 });
@@ -2755,6 +2761,19 @@ export const orderCollection = defineCollection({
   },
   fields: [
     { name: "shopperKind", label: "Shopper Kind", type: "text" },
+    {
+      name: "salesChannel",
+      label: "Sales Channel",
+      type: "select",
+      options: ["online", "pos"],
+      defaultValue: "online",
+    },
+    {
+      name: "posCash",
+      label: "Private POS Cash Receipt",
+      type: "json",
+      access: { read: [], write: [] },
+    },
     {
       name: "placedAt",
       label: "Order Placement Time",

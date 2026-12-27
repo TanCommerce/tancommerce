@@ -429,6 +429,39 @@ async function findCoupon(code: string, transaction?: StorageOps) {
   return { id: current.id, ...parsed.data, ruleRevision };
 }
 
+/** Serialize coupon usage checks across checkouts, including carts with disjoint stock. */
+export async function lockCheckoutCoupons(codes: ReadonlyArray<string>, transaction: StorageOps) {
+  if (codes.length === 0) {
+    return;
+  }
+  const ids: Array<string> = [];
+  for (const code of new Set(codes.map(requireCouponCode))) {
+    const matches = await transaction.queryDocuments({
+      collections: [couponCollection.name],
+      where: [{ field: "code", value: code, scalar: true }],
+      limit: 2,
+    });
+    const match = matches.items[0];
+    if (matches.items.length !== 1 || !match) {
+      throw genericCouponError();
+    }
+    ids.push(match.id);
+  }
+  await transaction.getDocuments(couponCollection.name, ids.sort());
+}
+
+/** POS quotes have no verified shopper identity for per-user or email-restricted coupons. */
+export async function assertPosCoupons(codes: ReadonlyArray<string>, transaction?: StorageOps) {
+  for (const rawCode of codes) {
+    const coupon = await findCoupon(requireCouponCode(rawCode), transaction);
+    if (coupon.usageLimitPerUser > 0 || coupon.allowedBillingEmails.length > 0) {
+      throw new CmsError("This coupon requires a verified shopper identity at POS.", "CONFLICT", {
+        reason: "POS_COUPON_IDENTITY_REQUIRED",
+      });
+    }
+  }
+}
+
 /** Re-check private billing-email restrictions before creating a payment-provider session. */
 export async function assertCouponBillingEmail(
   codes: ReadonlyArray<string>,

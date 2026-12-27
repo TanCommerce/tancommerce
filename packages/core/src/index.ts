@@ -85,6 +85,19 @@ export function tancommerce(options: TanCommerceOptions = {}) {
       "Offline payment operations require the checkout-enabled TanCommerce definition.",
     );
   }
+  if (
+    options.pointOfSale &&
+    (!hasCart ||
+      !definition.collections?.some(({ name }) => name === checkoutAttemptCollection.name) ||
+      options.marketplace ||
+      options.stripeMarketplace ||
+      typeof options.pointOfSale.resolveLocation !== "function" ||
+      typeof options.pointOfSale.resolveAdjustments !== "function")
+  ) {
+    throw new Error(
+      "POS quoting requires single-store checkout and server location and adjustment resolvers.",
+    );
+  }
   if (options.orderWithdrawal && (options.marketplace || options.stripeMarketplace)) {
     throw new Error("Order withdrawal intake currently supports single-store checkout only.");
   }
@@ -193,6 +206,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         providerCheckout: options.providerCheckout,
         providerConnectionChecks: options.providerConnectionChecks,
         offlinePayments: options.offlinePayments,
+        pointOfSale: options.pointOfSale,
       },
       definition.collections?.some(({ name }) => name === taxRateCollection.name) ?? false,
       definition.collections?.some(({ name }) => name === storeSettingsCollection.name) ?? false,
@@ -676,6 +690,7 @@ export type {
   OfflinePaymentStaffAction,
   OfflinePaymentStaffAuthorizationInput,
   OfflinePaymentsConfig,
+  PointOfSaleOptions,
   PaymentStatus,
   ProductStockNotificationOptions,
   ShopperAddress,

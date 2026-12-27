@@ -35,6 +35,7 @@ export const withdrawalFixture = { enabled: false };
 
 export const owner = randomUUID();
 export const otherShopper = randomUUID();
+export const posFixture = { enabled: false };
 export const guest = randomUUID();
 export const staff = randomUUID();
 export const editor = randomUUID();
@@ -543,13 +544,14 @@ beforeEach(async () => {
           session.isAdmin || session.user?.id === "grantedStaff",
         marketplaceRefund: { authorize: refundGrant },
         marketplaceOnboarding: { authorizeAndResolve: onboardingGrant, verify: onboardingVerifier },
-        stripeMarketplace: withdrawalFixture.enabled
-          ? undefined
-          : {
-              scope: { marketplace: "market-a", account: "acct_platform", environment: "test" },
-              resolveSellerSubjects: stripeMarketplaceSubjects,
-              recoveryScheduled: true,
-            },
+        stripeMarketplace:
+          withdrawalFixture.enabled || posFixture.enabled
+            ? undefined
+            : {
+                scope: { marketplace: "market-a", account: "acct_platform", environment: "test" },
+                resolveSellerSubjects: stripeMarketplaceSubjects,
+                recoveryScheduled: true,
+              },
         orderShipping: {
           authorizeMarketplace: marketplaceShippingGrant,
           authorize: ({ request }) => session(request) === staff,
@@ -587,6 +589,15 @@ beforeEach(async () => {
         reviewRequests: {
           urlForToken: (token) => `${origin}/review-order#${token}`,
         },
+        pointOfSale: posFixture.enabled
+          ? {
+              resolveLocation: ({ session, locationId }) =>
+                session.user?.id === "staff" && locationId === "store-us"
+                  ? { country: "US", city: "New York" }
+                  : null,
+              resolveAdjustments: (input) => resolveAdjustment(input),
+            }
+          : undefined,
         stripeCheckout: stripeCheckoutConfig,
       }),
     ],
