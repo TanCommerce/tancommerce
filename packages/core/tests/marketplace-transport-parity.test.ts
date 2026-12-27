@@ -157,6 +157,9 @@ const inputByName = {
   tancommerceGetGuestCheckoutSettings: {},
   tancommerceSaveGuestCheckoutSettings: { guestCheckoutEnabled: false, expectedVersion: "0" },
   tancommerceGetSellingCountriesSettings: {},
+  tancommerceGetCartNavigation: {},
+  tancommerceGetCartNavigationSettings: {},
+  tancommerceSaveCartNavigationSettings: { redirectAfterAdd: true, expectedVersion: "0" },
   tancommerceGetPlaceholderImageSettings: {},
   tancommerceSavePlaceholderImageSettings: { image: "/api/media/test", expectedVersion: "0" },
   tancommerceGetDimensionUnitSettings: {},
@@ -529,6 +532,7 @@ it("derives every configured operation and matches HTTP and typed-client validat
 
       if (
         [
+          "tancommerceGetCartNavigation",
           "tancommerceGetCheckoutPaymentSelection",
           "tancommerceGetStoreProfile",
           "tancommerceGetCurrencyPresentation",

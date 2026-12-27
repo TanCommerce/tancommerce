@@ -81,6 +81,7 @@ for (const name of [
           "admin.store-visibility.tsx",
           "admin.currency-presentation.tsx",
           "admin.dimension-unit.tsx",
+          "admin.cart-navigation.tsx",
           "admin.placeholder-image.tsx",
           "admin.weight-unit.tsx",
           "admin.guest-checkout.tsx",
@@ -275,6 +276,7 @@ for (const file of [
   "src/routes/admin.store-visibility.tsx",
   "src/routes/admin.currency-presentation.tsx",
   "src/routes/admin.dimension-unit.tsx",
+  "src/routes/admin.cart-navigation.tsx",
   "src/routes/admin.placeholder-image.tsx",
   "src/routes/admin.weight-unit.tsx",
   "src/routes/admin.guest-checkout.tsx",
@@ -303,6 +305,7 @@ writeFileSync(
         !line.includes('"/weight-unit"') &&
         !line.includes('"/dimension-unit"') &&
         !line.includes('"/guest-checkout"') &&
+        !line.includes('"/cart-navigation"') &&
         !line.includes('"/placeholder-image"'),
     )
     .join("\n"),
@@ -331,6 +334,7 @@ writeFileSync(
       "/admin/currency-presentation",
       "/admin/dimension-unit",
       "/admin/guest-checkout",
+      "/admin/cart-navigation",
       "/admin/placeholder-image",
       "/admin/weight-unit",
     ].some((path) => button.includes(path))

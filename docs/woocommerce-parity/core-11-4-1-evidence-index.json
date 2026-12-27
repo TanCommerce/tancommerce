@@ -171,7 +171,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m02-catalog-settings-evidence.md"],
-      "remainingGaps": "Weight, dimension and placeholder settings and supported cart behavior are locally covered. Merchant-configurable cart redirection, AJAX preference, theme parity and released-consumer verification remain open.",
+      "remainingGaps": "Weight, dimension and placeholder settings and supported cart behavior are locally covered. Merchant-configurable cart redirection is covered by the current starter. AJAX preference, theme parity and released-consumer verification remain open.",
       "assessmentRevision": "c25e75d7b8264134da4bcbc80e81a8fbe54f2c96",
       "countingRole": "capability",
       "coveredBy": [],

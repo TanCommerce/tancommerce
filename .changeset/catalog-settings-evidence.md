@@ -1,4 +1,6 @@
 ---
+"tancommerce": minor
+"@tancommerce/create": patch
 ---
 
-Record bounded catalog settings evidence and remaining storefront gaps.
+Add staff-managed cart navigation after adding products to the starter cart.
