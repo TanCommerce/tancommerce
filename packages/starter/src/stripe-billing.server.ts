@@ -133,12 +133,21 @@ export async function submitSubscription(request: Request) {
       if (!signup.success) {
         return new Response(null, { status: 400 });
       }
+      const resumeDate = body.get("resumeDate");
+      const requestedDate = resumeDate ? z.iso.date().safeParse(resumeDate) : null;
+      if (requestedDate && (!requestedDate.success || intent !== "stripe-pause")) {
+        return new Response("Choose a future resume date.", { status: 400 });
+      }
       const result = await config.billing.setCollectionPaused(
         identity.owner,
         signup.data,
         customer.customerId,
         intent === "stripe-pause",
+        requestedDate?.success ? Date.parse(`${requestedDate.data}T00:00:00Z`) / 1000 : undefined,
       );
+      if (result === "invalid-date") {
+        return new Response("Choose a future resume date.", { status: 400 });
+      }
       if (result === "forbidden") {
         return new Response(null, { status: 403 });
       }
