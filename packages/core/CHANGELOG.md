@@ -1,5 +1,31 @@
 # tancommerce
 
+## 0.7.0
+
+### Minor Changes
+
+- f211404: Add staff-only local catalog readiness checks for variant identifiers and positive prices.
+- ed3b219: Add authorized, versioned coupon policy blueprint export and atomic import.
+- be94953: Allow hosts to opt in to shopper-controlled Stripe payment collection pause and resume.
+- a851d96: Add a staff-authorized merchandise profit report using saved order cost and refund allocations.
+- fb2fa53: Add staff-managed order retention preferences and a host-facing retention planner.
+- 921cb33: Require a host `resolveCashCurrency` policy for POS and expose authorized POS capabilities. Cash quotes and completion reject currencies outside the location policy.
+- ebc72b1: Allow authorized staff to record verified POS cash refunds through the manual refund ledger using the new `record_pos_cash` authorization action.
+- 0976a18: Expose an authorized, versioned POS catalog snapshot for host delivery with explicit unsupported destinations.
+- 8c5d589: Add staff-authorized POS cash order history, verified receipt data and opt-in email delivery to the address captured with the sale.
+- fb802bd: Add opt-in, staff-authorized POS quotes and cash sales using shared checkout pricing, inventory and order records. Host applications must supply location authorization and adjustment resolvers.
+- 4a3aa2d: Add optional host-authorized POS action grants for limited staff sessions, with independent location authorization.
+- 2e9ccf8: Add private CMS-managed POS store identity and receipt channel settings. Receipt email and print-data operations now require the corresponding enabled policy.
+- a2d1479: Show signed-in shoppers an estimate of their next Stripe subscription invoice when Stripe can preview it.
+- f96f0c1: Add ID-based UCP catalog lookup over host-authorized snapshots.
+- 0cdeadd: Add a bounded UCP catalog product projection for host integrations.
+- bb0d3d3: Add bounded UCP catalog search over host-authorized product snapshots.
+- d7cdf6a: Add host-facing UCP product detail selection and availability projection.
+
+### Patch Changes
+
+- d2365ee: Return a stable unavailable reason when a selected checkout provider is unconfigured or cannot satisfy its server-side requirements.
+
 ## 0.6.0
 
 ### Minor Changes
