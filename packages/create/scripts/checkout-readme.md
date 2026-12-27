@@ -41,6 +41,8 @@ CMS staff can open **Recurring revenue** to see gross monthly recurring revenue 
 
 Set `allowSelfServicePause: true` in the server-only Stripe billing configuration to let shoppers pause payment collection for active subscriptions they own, then resume from the subscription page. Stripe voids new invoices while paused and keeps the original billing schedule. Existing invoices and access to goods or services are unaffected by this billing operation. The storefront leaves Stripe Dashboard pauses and scheduled cancellations under merchant control.
 
+Configure `planChanges` as a list of Stripe price IDs and shopper-facing labels to allow subscription plan changes. Shoppers can switch active single-item subscriptions to a fixed price in the same currency and billing interval. The amount shown is the recurring plan price. Stripe applies the new price to later invoices without prorating the current period.
+
 ### Paystack and Flutterwave subscriptions
 
 A checkout storefront can display and manage an existing provider subscription from `/account/subscription`. Pass `providerSubscriptions` to `createStorefrontCms` and configure an HTTPS site origin and authenticated shopper identities. Each enabled provider takes a `client` and a `resolveBinding(owner)` function that returns the shopper's verified billing record. Use the optional `signInUrl(returnTo)` callback to link the host sign-in flow.

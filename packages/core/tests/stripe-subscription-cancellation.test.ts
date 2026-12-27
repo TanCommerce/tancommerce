@@ -15,12 +15,22 @@ afterEach(() => vi.unstubAllGlobals());
 it("changes renewal only for the bound customer and verifies the provider state", async () => {
   const signupId = randomUUID();
   const scope = { account: "acct_fixture", livemode: false };
+  const currentPrice = {
+    id: "price_fixture",
+    active: true,
+    livemode: false,
+    currency: "usd",
+    unit_amount: 1200,
+    billing_scheme: "per_unit",
+    recurring: { interval: "month", interval_count: 1, usage_type: "licensed" },
+  };
+  const nextPrice = { ...currentPrice, id: "price_next", unit_amount: 1800 };
   const subscription = {
     id: "sub_fixture",
     livemode: false,
     customer: "cus_fixture",
     metadata: { tancommerceSignup: signupId },
-    items: { has_more: false, data: [{ price: { id: "price_fixture" } }] },
+    items: { has_more: false, data: [{ id: "si_fixture", quantity: 1, price: currentPrice }] },
     status: "active",
     start_date: 1_800_000_000,
     cancel_at_period_end: false,
@@ -37,6 +47,9 @@ it("changes renewal only for the bound customer and verifies the provider state"
   const updates: Array<{ body: URLSearchParams; key: string | null }> = [];
   const fetch = vi.fn<typeof globalThis.fetch>(async (request, options) => {
     const path = new URL(String(request)).pathname;
+    if (path === "/v1/prices/price_next") {
+      return Response.json(nextPrice);
+    }
     if (path === "/v1/account") {
       return Response.json({ id: scope.account });
     }
@@ -60,6 +73,9 @@ it("changes renewal only for the bound customer and verifies the provider state"
         const body = new URLSearchParams(String(options.body));
         updates.push({ body, key: new Headers(options.headers).get("idempotency-key") });
         subscription.cancel_at_period_end = body.get("cancel_at_period_end") === "true";
+        if (body.get("items[0][price]") === nextPrice.id) {
+          subscription.items.data[0] = { id: "si_fixture", quantity: 1, price: nextPrice };
+        }
       }
       return Response.json(subscription);
     }
@@ -148,4 +164,26 @@ it("changes renewal only for the bound customer and verifies the provider state"
   subscription.cancel_at_period_end = true;
   await expect(billing.renewal(input)).resolves.toEqual({ cancelAtPeriodEnd: true });
   expect(preview).toHaveBeenCalledTimes(2);
+  subscription.cancel_at_period_end = false;
+  const plans = createStorefrontStripeBilling({
+    secretKey: "sk_test_fixture",
+    webhookSecret: "whsec_fixture",
+    priceId: "price_fixture",
+    planChanges: [{ priceId: nextPrice.id, label: "Plus" }],
+  });
+  await expect(plans.planOptions(input)).resolves.toMatchObject([
+    { priceId: nextPrice.id, label: "Plus", amount: 1800, currency: "USD" },
+  ]);
+  const swap = { ...input, requestId: randomUUID(), priceId: nextPrice.id };
+  await expect(plans.changePlan({ ...swap, owner: "other" })).resolves.toBe(false);
+  await expect(plans.changePlan({ ...swap, priceId: "price_unknown" })).resolves.toBe(false);
+  expect(updates).toHaveLength(2);
+  await expect(plans.changePlan(swap)).resolves.toBe(true);
+  await expect(plans.changePlan(swap)).resolves.toBe(true);
+  expect(updates).toHaveLength(3);
+  expect(updates[2]?.body.get("proration_behavior")).toBe("none");
+  await expect(readStorefrontStripeRenewal(stripe, scope, input)).resolves.toMatchObject({
+    items: { data: [{ price: { id: nextPrice.id } }] },
+  });
+  await expect(plans.status("shopper", signupId)).resolves.toBe("active");
 });

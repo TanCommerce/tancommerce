@@ -130,6 +130,25 @@ function SubscriptionPage() {
       {page.kind === "subscription" && page.renewal?.estimate && (
         <p>Estimated next invoice: {formatStripeMoney(page.renewal.estimate)}.</p>
       )}
+      {page.kind === "subscription" && page.planOptions.length > 0 && page.renewalRequestId && (
+        <details>
+          <summary>Change subscription plan</summary>
+          <p>The current billing period stays in place. The new price applies at renewal.</p>
+          {page.planOptions.map((plan) => (
+            <form key={plan.priceId} method="post" action="/account/subscription">
+              <input type="hidden" name="signup" value={page.signup} />
+              <input type="hidden" name="requestId" value={page.renewalRequestId ?? undefined} />
+              <input type="hidden" name="priceId" value={plan.priceId} />
+              <button type="submit" name="intent" value="stripe-change-plan">
+                Switch to {plan.label} for {formatStripeMoney(plan)} per{" "}
+                {plan.intervalCount === 1
+                  ? plan.interval
+                  : `${plan.intervalCount} ${plan.interval}s`}
+              </button>
+            </form>
+          ))}
+        </details>
+      )}
       {page.kind === "subscription" && page.renewal && page.renewalRequestId && (
         <details>
           <summary>

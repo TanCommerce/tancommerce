@@ -17,6 +17,7 @@ const signupSchema = z.object({
   owner: z.string().min(1),
   customerId: z.string().regex(/^cus_[a-zA-Z0-9]+$/),
   priceId: z.string().regex(/^price_[a-zA-Z0-9]+$/),
+  approvedPriceIds: z.array(z.string().regex(/^price_[a-zA-Z0-9]+$/)).optional(),
   trialDays: stripeTrialDays,
   email: z.email(),
   startedAt: z.number(),
@@ -122,6 +123,46 @@ function customerId(customer: Stripe.Subscription["customer"]) {
   return typeof customer === "string" ? customer : customer.id;
 }
 
+function matchesSignupPrice(signup: Signup, price: string | undefined) {
+  return price === signup.priceId || Boolean(price && signup.approvedPriceIds?.includes(price));
+}
+
+function eligiblePlanItem(subscription: Stripe.Subscription) {
+  const item = subscription.items.data[0];
+  if (
+    subscription.status !== "active" ||
+    subscription.schedule ||
+    subscription.pending_update ||
+    subscription.pause_collection ||
+    subscription.cancel_at ||
+    subscription.cancel_at_period_end ||
+    !item ||
+    item.quantity !== 1 ||
+    item.price.billing_scheme !== "per_unit" ||
+    item.price.transform_quantity ||
+    item.price.recurring?.usage_type !== "licensed"
+  ) {
+    return null;
+  }
+  return item;
+}
+
+function compatiblePlan(current: Stripe.Price, next: Stripe.Price, livemode: boolean) {
+  return (
+    next.active &&
+    next.livemode === livemode &&
+    next.currency === current.currency &&
+    next.billing_scheme === "per_unit" &&
+    !next.transform_quantity &&
+    next.recurring?.usage_type === "licensed" &&
+    next.recurring.interval === current.recurring?.interval &&
+    next.recurring.interval_count === current.recurring.interval_count &&
+    next.unit_amount !== null &&
+    Number.isSafeInteger(next.unit_amount) &&
+    next.unit_amount >= 0
+  );
+}
+
 function matchesSignup(
   subscription: Stripe.Subscription,
   scope: Scope,
@@ -135,7 +176,7 @@ function matchesSignup(
     customerId(subscription.customer) === signup.customerId &&
     !subscription.items.has_more &&
     subscription.items.data.length === 1 &&
-    subscription.items.data[0]?.price.id === signup.priceId
+    matchesSignupPrice(signup, subscription.items.data[0]?.price.id)
   );
 }
 
@@ -243,7 +284,7 @@ export function createStripeBillingReconciler(
       customerId(current.customer) !== signup.data.customerId ||
       current.items.has_more ||
       current.items.data.length !== 1 ||
-      current.items.data[0]?.price.id !== signup.data.priceId
+      !matchesSignupPrice(signup.data, current.items.data[0]?.price.id)
     ) {
       return null;
     }
@@ -251,7 +292,7 @@ export function createStripeBillingReconciler(
       owner: signup.data.owner,
       stripeSubscriptionId: current.id,
       stripeCustomerId: signup.data.customerId,
-      stripePriceId: signup.data.priceId,
+      stripePriceId: current.items.data[0]?.price.id ?? signup.data.priceId,
       status: current.status,
       cancelAtPeriodEnd: current.cancel_at_period_end,
       trialEnd: billingTimestamp.safeParse(current.trial_end).data,
@@ -326,6 +367,7 @@ export function createStorefrontStripeBilling(options: {
   portalConfigurationId?: string;
   trialDays?: number;
   allowSelfServicePause?: boolean;
+  planChanges?: Array<{ priceId: string; label: string }>;
 }) {
   const apiKey = z
     .string()
@@ -333,6 +375,16 @@ export function createStorefrontStripeBilling(options: {
     .parse(options.secretKey);
   const priceId = signupSchema.shape.priceId.parse(options.priceId);
   const trialDays = stripeTrialDays.parse(options.trialDays);
+  const changePlans = z
+    .array(
+      z.object({
+        priceId: signupSchema.shape.priceId,
+        label: z.string().trim().min(1).max(100),
+      }),
+    )
+    .max(10)
+    .parse(options.planChanges ?? []);
+  const plansById = new Map(changePlans.map((plan) => [plan.priceId, plan.label]));
   const portalConfigurationId = z
     .string()
     .regex(/^bpc_[a-zA-Z0-9]+$/)
@@ -486,6 +538,107 @@ export function createStorefrontStripeBilling(options: {
         estimate: { currency: invoice.currency.toUpperCase(), amount: invoice.amount_due },
       };
     },
+    async planOptions(input: { owner: string; customerId: string; signupId: string }) {
+      if (!plansById.size) {
+        return [];
+      }
+      const subscription = await readStorefrontStripeRenewal(stripe, await scope(), input);
+      const item = subscription && eligiblePlanItem(subscription);
+      if (!item) {
+        return [];
+      }
+      const plans: Array<{
+        priceId: string;
+        label: string;
+        amount: number;
+        currency: string;
+        interval: string;
+        intervalCount: number;
+      }> = [];
+      for (const [id, label] of plansById) {
+        if (id === item.price.id) {
+          continue;
+        }
+        const candidate = await stripe.prices.retrieve(id);
+        if (
+          candidate.id === id &&
+          compatiblePlan(item.price, candidate, livemode) &&
+          candidate.unit_amount !== null &&
+          candidate.recurring
+        ) {
+          plans.push({
+            priceId: id,
+            label,
+            amount: candidate.unit_amount,
+            currency: candidate.currency.toUpperCase(),
+            interval: candidate.recurring.interval,
+            intervalCount: candidate.recurring.interval_count,
+          });
+        }
+      }
+      return plans;
+    },
+    async changePlan(input: {
+      owner: string;
+      customerId: string;
+      signupId: string;
+      requestId: string;
+      priceId: string;
+    }) {
+      if (!plansById.has(input.priceId)) {
+        return false;
+      }
+      const requestId = z.uuid().parse(input.requestId);
+      const account = await scope();
+      const subscription = await readStorefrontStripeRenewal(stripe, account, input);
+      const item = subscription && eligiblePlanItem(subscription);
+      if (!subscription || !item) {
+        return false;
+      }
+      if (item.price.id !== input.priceId) {
+        const candidate = await stripe.prices.retrieve(input.priceId);
+        if (candidate.id !== input.priceId || !compatiblePlan(item.price, candidate, livemode)) {
+          return false;
+        }
+        const id = key(account, "signup", input.signupId);
+        const row = await getRow(id);
+        const signup = signupSchema.safeParse(row?.doc.data);
+        if (
+          !row ||
+          row.deletedAt ||
+          !signup.success ||
+          signup.data.owner !== input.owner ||
+          signup.data.customerId !== input.customerId ||
+          signup.data.subscriptionId !== subscription.id
+        ) {
+          return false;
+        }
+        if (!matchesSignupPrice(signup.data, candidate.id)) {
+          await save(
+            id,
+            {
+              ...signup.data,
+              approvedPriceIds: [...(signup.data.approvedPriceIds ?? []), candidate.id],
+            },
+            z.int().positive().parse(row.doc._revision),
+          );
+        }
+        await stripe.subscriptions.update(
+          subscription.id,
+          {
+            items: [{ id: item.id, price: candidate.id, quantity: 1 }],
+            proration_behavior: "none",
+          },
+          { idempotencyKey: `tancommerce-plan-${subscription.id}-${candidate.id}-${requestId}` },
+        );
+      }
+      const confirmed = await readStorefrontStripeRenewal(stripe, account, input);
+      if (confirmed?.items.data[0]?.price.id !== input.priceId) {
+        throw new Error("Stripe plan change could not be confirmed.");
+      }
+      await createStripeBillingReconciler(stripe, account)(confirmed);
+      return true;
+    },
     async setCancellation(input: {
       owner: string;
       customerId: string;
@@ -546,7 +699,7 @@ export function createStorefrontStripeBilling(options: {
           signup.success &&
           signup.data.subscriptionId === subscription.id &&
           signup.data.customerId === customerId(subscription.customer) &&
-          signup.data.priceId === subscription.items.data[0]?.price.id,
+          matchesSignupPrice(signup.data, subscription.items.data[0]?.price.id),
         );
       });
       return { ...report, livemode: account.livemode };
