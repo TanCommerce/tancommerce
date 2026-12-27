@@ -11,5 +11,7 @@ Review existing product weights before saving.
 
 The local test covers the default, staff permissions, invalid units and stale
 versions. Shipping-weight and checkout-weight-shipping tests cover consumption
-of the setting. Browser, published-consumer and external carrier verification
+of the setting. The built-package CMS HTTP host check runs with
+`pnpm --dir packages/starter weight-unit:verify-host` and uses simulated staff
+authentication. Browser, published-consumer and external carrier verification
 remain open.
