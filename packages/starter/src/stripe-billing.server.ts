@@ -59,13 +59,21 @@ export async function subscriptionPage(request: Request, signup?: string) {
   // remains readable if the host stops offering new Checkout sessions.
   const details = signup ? await config.billing.details(identity.owner, signup) : null;
   if (details) {
+    const customer = await config.resolveCustomer(identity.owner);
+    const renewal =
+      signup && customer && details.status !== "pending"
+        ? await config.billing
+            .renewal({ owner: identity.owner, customerId: customer.customerId, signupId: signup })
+            .catch(() => null)
+        : null;
     return {
       kind: "subscription" as const,
       ...details,
       signup,
       providers,
-      portalAvailable:
-        config.billing.portalEnabled && Boolean(await config.resolveCustomer(identity.owner)),
+      portalAvailable: config.billing.portalEnabled && Boolean(customer),
+      renewal,
+      renewalRequestId: renewal ? randomUUID() : null,
     };
   }
   const customer = await config.resolveCustomer(identity.owner);
@@ -124,6 +132,32 @@ export async function submitSubscription(request: Request) {
         status: 303,
         headers: { location, "cache-control": "private, no-store" },
       });
+    }
+    if (intent === "stripe-cancel" || intent === "stripe-keep") {
+      const signup = z.uuid().safeParse(body.get("signup"));
+      const requestId = z.uuid().safeParse(body.get("requestId"));
+      if (!signup.success || !requestId.success) {
+        return new Response(null, { status: 400 });
+      }
+      const changed = await config.billing.setCancellation({
+        owner: identity.owner,
+        customerId: customer.customerId,
+        signupId: signup.data,
+        requestId: requestId.data,
+        cancel: intent === "stripe-cancel",
+      });
+      return changed
+        ? new Response(null, {
+            status: 303,
+            headers: {
+              location: `${url}?signup=${signup.data}`,
+              "cache-control": "private, no-store",
+            },
+          })
+        : new Response(null, { status: 403 });
+    }
+    if (intent !== null) {
+      return new Response(null, { status: 400 });
     }
     const id = z.uuid().safeParse(body.get("requestId"));
     if (!id.success) {
