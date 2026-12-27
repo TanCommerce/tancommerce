@@ -583,8 +583,24 @@ export type MarketplaceOnboardingConfig = {
   }>;
 };
 
+export type PosStaffAction =
+  | "catalog"
+  | "capabilities"
+  | "quote"
+  | "cash_sale"
+  | "order_history"
+  | "receipt_print"
+  | "receipt_email";
+
 /** Server-owned POS location and tax policy. The resolver must authorize the staff member for the location. */
 export type PointOfSaleOptions = {
+  /** Optional host grant for POS-only staff. A missing grant denies the action. */
+  authorizeStaff?: (input: {
+    request: Request;
+    session: CmsSession;
+    action: PosStaffAction;
+    locationId?: string;
+  }) => boolean | Promise<boolean>;
   resolveLocation: (input: {
     request: Request;
     session: CmsSession;

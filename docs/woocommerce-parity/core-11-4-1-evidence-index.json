@@ -1334,9 +1334,9 @@
       "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
       "acceptance": "Cashier/manager/admin grants allow only configured POS actions; POS-only actor cannot access full admin or other host's records. Equivalent host grants, not WordPress roles, are the boundary.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m07-pos-staff-grants.md"],
+      "remainingGaps": "Host action grants and POS-only session denials are locally tested. Production identity mapping, grant lifecycle and released-host evidence remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { STAFF_ROLES } from "./access.ts";
 import { parseCatalogVariant } from "./catalog-variant.ts";
 import { productCollection, productVariantCollection } from "./collections/index.ts";
+import type { PointOfSaleOptions, PosStaffAction } from "./types.ts";
 import { posBarcodeSchema } from "./pos-barcode.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
 
@@ -14,7 +15,12 @@ const searchInput = z.strictObject({
   limit: z.int().min(1).max(50).default(25),
 });
 
-export async function requirePosCatalogStaff(context: CmsOpContext) {
+export async function requirePosCatalogStaff(
+  context: CmsOpContext,
+  config?: PointOfSaleOptions,
+  action: PosStaffAction = "catalog",
+  locationId?: string,
+) {
   const { request, session } = context;
   if (
     !request ||
@@ -22,10 +28,24 @@ export async function requirePosCatalogStaff(context: CmsOpContext) {
     session.agent ||
     !session.isAuthenticated ||
     !session.user?.id ||
-    !STAFF_ROLES.some((role) => role === session.role) ||
     session.scope?.apiKeyId ||
     session.scope?.collections
   ) {
+    throw new CmsError("An authenticated POS staff session is required.", "FORBIDDEN");
+  }
+  if (config?.authorizeStaff) {
+    let allowed: boolean;
+    try {
+      allowed = (await config.authorizeStaff({ request, session, action, locationId })) === true;
+    } catch {
+      allowed = false;
+    }
+    if (!allowed) {
+      throw new CmsError("This POS action is not authorized.", "FORBIDDEN");
+    }
+    return;
+  }
+  if (!STAFF_ROLES.some((role) => role === session.role)) {
     throw new CmsError("POS catalog access requires a CMS staff session.", "FORBIDDEN");
   }
   const { assertCollectionAccess } = await import("@tanstack/cms-core/server");
@@ -109,7 +129,7 @@ async function readPosCatalog() {
     .sort((a, b) => a.title.localeCompare(b.title) || a.variantId.localeCompare(b.variantId));
 }
 
-export function posCatalogOps() {
+export function posCatalogOps(config?: PointOfSaleOptions) {
   return [
     defineOp({
       name: "tancommerceSearchPosCatalog",
@@ -118,7 +138,7 @@ export function posCatalogOps() {
       description: "Search the published POS catalog as authorized CMS staff.",
       input: searchInput,
       async run(input, context) {
-        await requirePosCatalogStaff(context);
+        await requirePosCatalogStaff(context, config);
         const query = input.query.toLocaleLowerCase();
         const matches = (await readPosCatalog()).filter(
           (item) =>
@@ -135,7 +155,7 @@ export function posCatalogOps() {
       description: "Resolve an exact numeric GTIN in the authorized POS catalog.",
       input: z.strictObject({ barcode: posBarcodeSchema }),
       async run(input, context) {
-        await requirePosCatalogStaff(context);
+        await requirePosCatalogStaff(context, config);
         const matches = (await readPosCatalog()).filter((item) => item.barcode === input.barcode);
         if (matches.length !== 1) {
           return { status: matches.length ? ("ambiguous" as const) : ("not_found" as const) };

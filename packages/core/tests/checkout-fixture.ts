@@ -35,7 +35,11 @@ export const withdrawalFixture = { enabled: false };
 
 export const owner = randomUUID();
 export const otherShopper = randomUUID();
-export const posFixture = { enabled: false, cashCurrency: "USD" as string | null };
+export const posFixture = {
+  enabled: false,
+  cashCurrency: "USD" as string | null,
+  limitedGrants: false,
+};
 export const guest = randomUUID();
 export const staff = randomUUID();
 export const editor = randomUUID();
@@ -604,8 +608,17 @@ beforeEach(async () => {
         },
         pointOfSale: posFixture.enabled
           ? {
+              authorizeStaff: posFixture.limitedGrants
+                ? ({ session, action, locationId }) =>
+                    session.user?.id === "staff" ||
+                    (session.user?.id === "viewer" &&
+                      ["catalog", "capabilities", "quote"].includes(action) &&
+                      (locationId === undefined || locationId === "store-us"))
+                : undefined,
               resolveLocation: ({ session, locationId }) =>
-                session.user?.id === "staff" && locationId === "store-us"
+                (session.user?.id === "staff" ||
+                  (posFixture.limitedGrants && session.user?.id === "viewer")) &&
+                locationId === "store-us"
                   ? { country: "US", city: "New York" }
                   : null,
               resolveCashCurrency: () => posFixture.cashCurrency,

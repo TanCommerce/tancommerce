@@ -121,11 +121,11 @@ export function createTancommerceRuntime(
       ...couponSetupBlueprintOps(),
       ...storeProfileOps(),
       ...posStoreSettingsOps(),
-      ...posCatalogOps(),
+      ...posCatalogOps(cart?.pointOfSale),
       ...(cart?.pointOfSale && !cart.marketplace && !cart.stripeMarketplace
         ? [
             ...posQuoteOps(cart.name, cart.pointOfSale, cart.validationExtensions),
-            ...posHistoryOps(cart.name, cart.pointOfSale.resolveLocation),
+            ...posHistoryOps(cart.name, cart.pointOfSale),
           ]
         : []),
       ...mailIdentityOps(),
