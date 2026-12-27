@@ -4,6 +4,7 @@ import { requireAccountShopper } from "./shopper-account.ts";
 import {
   deleteProductList,
   listSavedProducts,
+  renameProductList,
   saveProductList,
   saveProductListSchema,
 } from "./shopper-product-lists.ts";
@@ -35,6 +36,17 @@ export function shopperProductListOps(
       async run(input, context) {
         const { owner } = await requireAccountShopper(context, resolveOwner, resolveKind);
         return saveProductList(storeId, owner, input);
+      },
+    }),
+    defineOp({
+      name: "tancommerceRenameMyProductList",
+      method: "POST",
+      access: "public",
+      description: "Rename a list owned by the signed-in shopper.",
+      input: z.strictObject({ id: z.uuid(), name: saveProductListSchema.shape.name }),
+      async run({ id, name }, context) {
+        const { owner } = await requireAccountShopper(context, resolveOwner, resolveKind);
+        return renameProductList(storeId, owner, id, name);
       },
     }),
     defineOp({
