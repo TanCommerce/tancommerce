@@ -1,0 +1,33 @@
+# DashCommerce parity inventory
+
+This comparison uses [DashCommerce revision `9ac5eb3`](https://github.com/emdashCommerce/dashcommerce/tree/9ac5eb33160aa713e1402b03d6b9d6961c0910c1) and TanCommerce main at `3d8bfc8c`. Open pull requests are delivery evidence. Provider sandbox evidence applies to the behavior described in each test.
+
+## Subscription work
+
+| Behavior | TanCommerce evidence | Remaining work |
+| --- | --- | --- |
+| Account discovery and renewal estimates | Merged [#485](https://github.com/TanCommerce/tancommerce/pull/485) and [#453](https://github.com/TanCommerce/tancommerce/pull/453) | Review pagination and canceled subscription access when auditing history. |
+| Pause and resume | Manual pause and resume merged in [#449](https://github.com/TanCommerce/tancommerce/pull/449). A Stripe test clock confirmed automatic resume and paid renewal in [#498](https://github.com/TanCommerce/tancommerce/pull/498). | Land the scheduled resume PR. |
+| Invoice history and refund reconciliation | [#499](https://github.com/TanCommerce/tancommerce/pull/499) adds owner-scoped invoice history. [#503](https://github.com/TanCommerce/tancommerce/pull/503) reconciles a verified partial refund and shows the total in that history. | Land invoice history and retarget the refund PR after the merge. Verify staff access to subscription refund evidence separately. |
+| Immediate cancellation | Host-controlled opt-in with sandbox evidence in [#500](https://github.com/TanCommerce/tancommerce/pull/500). | Land after CI. The host policy accounts for Stripe's effect on automatic collection of finalized invoices for that customer. |
+| In-place plan changes | DashCommerce has a provider action for changing the Stripe subscription item's price. TanCommerce's subscription ownership check currently requires the original signup price. | Add explicitly authorized recurring prices, decide proration behavior, and verify that the new price survives webhook reconciliation and appears in account and reporting reads. |
+| Access recovery | DashCommerce supports refreshing an emailed management link. TanCommerce offers the signed-in account list and a host sign-in return URL. | Compare first-access and recovery flows end to end before deciding whether a commerce-owned email link is needed. |
+| Non-Stripe subscription lifecycle | TanCommerce exposes Paystack hosted management and Flutterwave readback and cancellation for existing subscriptions. [#360](https://github.com/TanCommerce/tancommerce/pull/360) captures the sandbox limits. | Check provider capability and retry Paystack hosted management and Flutterwave cancellation acceptance when provider access permits. |
+
+Primary comparisons are the [public subscription routes](https://github.com/emdashCommerce/dashcommerce/blob/9ac5eb33160aa713e1402b03d6b9d6961c0910c1/packages/core/src/routes/subscriptions-public.ts), [lifecycle actions](https://github.com/emdashCommerce/dashcommerce/blob/9ac5eb33160aa713e1402b03d6b9d6961c0910c1/packages/core/src/subscriptions/lifecycle.ts), and [invoice refund attribution](https://github.com/emdashCommerce/dashcommerce/blob/9ac5eb33160aa713e1402b03d6b9d6961c0910c1/packages/core/src/subscriptions/invoice-refunds.ts).
+
+## Remaining comparison areas
+
+The [reference feature list](https://github.com/emdashCommerce/dashcommerce/blob/9ac5eb33160aa713e1402b03d6b9d6961c0910c1/README.md#whats-in-the-box) identifies the next areas to audit. A row stays open until supported configurations and behavioral evidence are recorded.
+
+| Area | Comparison required |
+| --- | --- |
+| Catalog and pricing | Product types, price maps, currency choice, and per-currency amount handling. |
+| Checkout and tax | Hosted and embedded payment, wallet eligibility, customer identity, regional rates, and optional Stripe Tax. |
+| Fulfillment | Zone rules, package pricing, shipping classes, marketplace booking, and tracking updates. Relay and Fez sandbox runs require test accounts and remain pending. |
+| Order and customer operations | Refunds, draft orders, customer history, and address management. |
+| Store operations | Promotions, stock holds and backorders, download grants, review moderation, and reports. |
+| Marketplace and messaging | Vendor onboarding, disbursement, customer and vendor notifications, and cart recovery. |
+| Host integration | Starter coverage, CMS admin and storefront extension surfaces, and optional mail and newsletter integrations. |
+
+Close each confirmed gap with implementation and evidence, or record a product decision or external blocker with the evidence needed to resolve it.
