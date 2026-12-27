@@ -1,3 +1,4 @@
+import { weightUnitSettingsOps } from "../weight-unit-settings.ts";
 import { dimensionUnitSettingsOps } from "../dimension-unit-settings.ts";
 import { orderShippingOps } from "../order-shipping.ts";
 import { abandonedCartOperations } from "../abandoned-cart.ts";
@@ -107,6 +108,7 @@ export function createTancommerceRuntime(
       ...(cart?.checkout ? paymentSelectionSettingsOps() : []),
       ...storeProfileOps(),
       ...dimensionUnitSettingsOps(),
+      ...weightUnitSettingsOps(),
       ...storeVisibilityOps(),
       ...(cart
         ? [
