@@ -16,6 +16,7 @@ import { GroupedProductOptions } from "../grouped-product-options.tsx";
 import { TaxDisplayNotice } from "../tax-display.tsx";
 import { ProductRatingSummary } from "../product-rating-summary.tsx";
 import { catalogSearchSchema, readCatalogView, stockLabel } from "../catalog-view.ts";
+import { loadPublicStoreName } from "../store-profile.server.ts";
 import { catalogSocialPreview } from "../catalog-social-preview.ts";
 import { taxonomyPageLinks } from "../catalog-taxonomy-page.ts";
 import { Badge } from "../components/ui/badge.tsx";
@@ -37,12 +38,15 @@ const loadCatalog = createServerFn({ method: "GET" })
     const pageSize = await api.loadStoreCatalogPageSize();
     const view = await readCatalogView(api, data, pageSize);
     const request = getRequest();
-    const presentation = await loadCatalogTaxPricePresentation(request, view.catalog);
+    const [presentation, storeName] = await Promise.all([
+      loadCatalogTaxPricePresentation(request, view.catalog),
+      loadPublicStoreName(request),
+    ]);
     const socialPreview = catalogSocialPreview({
       requestUrl: request.url,
       configuredOrigin: process.env.TANCOMMERCE_SITE_ORIGIN,
-      storeName: "Ceramic Studio",
-      storeDescription: "Browse the Ceramic Studio product catalog.",
+      storeName,
+      storeDescription: `Browse the ${storeName} product catalog.`,
       image: heroImage,
       search: data,
       categories: view.categories,
@@ -70,6 +74,7 @@ const loadCatalog = createServerFn({ method: "GET" })
       taxDisplayUnavailable: presentation.taxDisplayUnavailable,
       taxDisplayMessage: presentation.taxDisplayMessage,
       socialPreview,
+      storeName,
     };
   });
 export const Route = createFileRoute("/")({
@@ -92,7 +97,7 @@ export const Route = createFileRoute("/")({
   loader: ({ deps }) => loadCatalog({ data: deps }),
   head: ({ loaderData }) => ({
     meta: [
-      { title: `${loaderData?.socialPreview.title ?? "Ceramic Studio"} · TanCommerce` },
+      { title: loaderData?.socialPreview.title ?? "TanCommerce" },
       ...(loaderData?.socialPreview.meta ?? []),
     ],
   }),
@@ -115,6 +120,7 @@ function Catalog() {
     dateOrderingAvailable,
     relevanceAvailable,
     popularityOrderingAvailable,
+    storeName,
     unavailable,
     priceDisplaySuffix,
     taxDisplayMessage,
@@ -168,7 +174,8 @@ function Catalog() {
       <DemoBanner />
       <header className="shop-header">
         <a className="shop-brand" href="/">
-          Ceramic Studio<span>.</span>
+          {storeName}
+          <span aria-hidden="true">.</span>
         </a>
         <nav aria-label="Store navigation">
           <a href="#shop">Shop</a>
@@ -356,7 +363,8 @@ function Catalog() {
       </main>
       <footer className="shop-footer">
         <a className="shop-brand" href="/">
-          Ceramic Studio<span>.</span>
+          {storeName}
+          <span aria-hidden="true">.</span>
         </a>
         <p>A TanCommerce starter storefront.</p>
         <a href="#shop">Back to the collection ↑</a>
