@@ -48,6 +48,30 @@ function SavedProducts() {
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameName, setRenameName] = useState("");
+
+  async function rename(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!renamingId) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await checkoutCommand(
+        "tancommerceRenameMyProductList",
+        { id: renamingId, name: renameName },
+        z.object({ renamed: z.literal(true) }),
+      );
+      setRenamingId(null);
+      setMessage("List renamed.");
+      await router.invalidate();
+    } catch {
+      setMessage("The list could not be renamed.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function update(input: { id?: string; name: string; productIds: Array<string> }) {
     setBusy(true);
@@ -122,6 +146,40 @@ function SavedProducts() {
                 className="flex flex-col gap-3 rounded-lg border border-border p-4"
               >
                 <h2 className="text-xl font-semibold">{list.name}</h2>
+                {renamingId === list.id ? (
+                  <form
+                    onSubmit={(event) => void rename(event)}
+                    className="flex flex-wrap items-center gap-3"
+                  >
+                    <label htmlFor={"rename-" + list.id}>List name</label>
+                    <input
+                      id={"rename-" + list.id}
+                      value={renameName}
+                      maxLength={100}
+                      required
+                      disabled={busy}
+                      onChange={(event) => setRenameName(event.currentTarget.value)}
+                      className="rounded-md border border-input bg-background px-3 py-2 text-foreground"
+                    />
+                    <button type="submit" disabled={busy}>
+                      Save name
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => setRenamingId(null)}>
+                      Cancel
+                    </button>
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setRenameName(list.name);
+                      setRenamingId(list.id);
+                    }}
+                  >
+                    Rename list
+                  </button>
+                )}
                 {product && !list.productIds.includes(product) && (
                   <button
                     type="button"

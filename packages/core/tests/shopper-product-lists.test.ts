@@ -7,6 +7,8 @@ import { z } from "zod";
 const save = (token: string, input: object) =>
   op("tancommerceSaveMyProductList", { token, input, method: "POST" });
 const read = (token: string) => op("tancommerceGetMyProductLists", { token });
+const rename = (token: string, input: object) =>
+  op("tancommerceRenameMyProductList", { token, input, method: "POST" });
 
 async function products() {
   for (const [id, catalogVisibility, published] of [
@@ -75,5 +77,25 @@ it("rejects guests, forged fields, duplicate and hidden products, and exports on
   ]);
   expect(await exportSavedProductLists("tancommerce", "shopper:first")).toEqual([
     expect.objectContaining({ productIds: ["public"] }),
+  ]);
+}, 30_000);
+
+it("renames only the owner's list without removing products that became unavailable", async () => {
+  await products();
+  const response = await save(owner, { name: "Original", productIds: ["public"] });
+  const list = z.object({ result: z.object({ id: z.uuid() }) }).parse(await response.json()).result;
+  await commitDocument(
+    "product",
+    "public",
+    { title: "public", published: false },
+    { ctx: context },
+  );
+  expect((await rename(guest, { ...list, name: "Guest" })).status).toBe(401);
+  expect((await rename(otherShopper, { ...list, name: "Stolen" })).status).toBe(404);
+  expect((await rename(owner, { ...list, name: " " })).status).toBe(400);
+  expect((await rename(owner, { ...list, name: "New", productIds: [] })).status).toBe(400);
+  expect((await rename(owner, { ...list, name: " New " })).status).toBe(200);
+  expect(await exportSavedProductLists("tancommerce", "shopper:first")).toEqual([
+    { ...list, name: "New", productIds: ["public"] },
   ]);
 }, 30_000);

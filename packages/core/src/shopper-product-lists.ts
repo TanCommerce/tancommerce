@@ -131,6 +131,19 @@ export async function deleteProductList(storeId: string, owner: string, id: stri
   });
 }
 
+/** Rename a list without replacing its products or revalidating their visibility. */
+export async function renameProductList(storeId: string, owner: string, id: string, name: string) {
+  const normalizedName = saveProductListSchema.shape.name.parse(name);
+  return mutateLists(storeId, owner, async (_tx, lists) => {
+    const list = lists.find((entry) => entry.id === id);
+    if (!list) {
+      throw new CmsError("Saved product list is unavailable.", "NOT_FOUND");
+    }
+    list.name = normalizedName;
+    return { lists, result: { renamed: true } };
+  });
+}
+
 async function mutateLists<T>(
   storeId: string,
   owner: string,
