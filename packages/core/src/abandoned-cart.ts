@@ -292,7 +292,11 @@ export function abandonedCartOperations(
             await commitDocument(
               cartCollection.name,
               targetId,
-              { items, selectedCurrency: source.selectedCurrency ?? null, published: false },
+              {
+                items,
+                ...(source.selectedCurrency ? { selectedCurrency: source.selectedCurrency } : null),
+                published: false,
+              },
               {
                 ctx: context,
                 expectedRevision: revision.parse(target?.doc._revision ?? 0),

@@ -2209,8 +2209,9 @@ export const cartCollection = defineCollection({
     {
       name: "selectedCurrency",
       label: "Selected Currency",
-      type: "select",
-      options: catalogCurrencies,
+      // An optional select field defaults to its first option in CMS storage.
+      // Legacy carts must have no explicit currency until the shopper chooses one.
+      type: "text",
       access: { read: [], write: [] },
     },
     {
