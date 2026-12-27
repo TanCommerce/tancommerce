@@ -12,6 +12,7 @@ change independently of those tagged sources.
 - `deltaSources` and `deltaScope` identify the 11.4.1 changes to inherited rows.
 - `historicalEvidenceLinks` identify earlier work. They do not establish
   current behavior or approval for 11.4.1.
+- `derived_overview` points to detailed capabilities through `coveredBy`. Overview rows never count toward the claim. Existing direct evidence links are retained for context.
 - `bounded_local_evidence` links to local evidence for a limited scenario.
   Read the evidence file for the tested configurations and exclusions.
 - `assessment_pending` means the row still needs a current, row-specific
