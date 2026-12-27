@@ -1,5 +1,70 @@
 # tancommerce
 
+## 0.6.0
+
+### Minor Changes
+
+- 8286e68: Add staff-managed selling country restrictions enforced against checkout billing locations.
+- 4cc467b: Add a catalog date and newest-first product sorting, with stable ordering for equal or missing dates.
+- 1347ce7: Allow authorized staff to revoke and restore eligible order download grants without resetting their limits or expiry.
+- 3900a32: Add a grouped-product cart operation and a starter form that submits selected simple children together.
+- f249830: Show validated active manual fulfillment tracking to the order owner.
+- 82cb63f: Support customer-requested Stripe subscription cancellation at period end and renewal restoration for verified storefront subscriptions.
+- 381a067: Allow authorized staff to fulfill a bounded selection of eligible single-store orders with individual outcomes.
+- f249830: Allow authorized staff to void a local fulfillment record while retaining its audit history.
+- 2d3b026: Export authorized order summaries for the current staff order-list page as CSV.
+- e5abbf9: Add a staff-managed public store name and display it in the starter storefront.
+- a9215d6: Add staff-managed cart navigation after adding products to the starter cart.
+- ab8a21d: Support optional plain-text checkout instructions and show them to authorized store staff.
+- 58eb8bf: Allow hosts to offer optional free trials when signed-in shoppers subscribe through Stripe Checkout.
+- 966c52a: Expose published catalog attribute counts for faceted storefront filters.
+- d6fe4ca: Support scheduled external product sale prices in the public catalog projection.
+- 305e441: Add staff-managed storefront currency presentation settings and a reusable money formatter. Amounts and payment currencies are unchanged.
+- 261f4a4: Expose published variable-product attribute choices and resolve unique exact variation selections on the server.
+- 6f78880: Add host integration APIs for Stripe hosted subscription Checkout, billing webhook reconciliation, and payment failure email through the configured mail adapter.
+- fa7804e: Add opt-in abandoned cart reminders with expiring single-use restore links, opt-out, and checkout repricing.
+  The checkout generator also provides an empty start command and pins TanStack Start to the version tested with its Router.
+- 59440f3: Send Stripe subscription signup and paid renewal confirmations, and report gross monthly recurring revenue for the configured storefront.
+- 8333ea4: Allow authorized staff to cancel unfulfilled unpaid bank-transfer and cheque orders and restore allocated stock once.
+- 1228366: Add private product and variation dimensions and pass trusted measurements to host shipping rules.
+- 3c65619: Add published product attributes and multi-value catalog filtering.
+- bdfdf31: Rank catalog searches by title relevance and support multiple terms, quoted phrases and exclusions.
+- 23e963b: Add a Stripe-hosted customer portal for updating payment methods, viewing invoices, and cancelling subscriptions.
+- f249830: Record authorized partial single-store order fulfillments with idempotent requests and quantity checks.
+- 2387241: Add staff-managed guest checkout policy and enforce host-resolved account identity when guest checkout is disabled.
+- 45eb488: Export ordered upsell and cross-sell SKUs for representable simple products and report omitted links.
+- 2fddf17: Import ordered upsell and cross-sell links for simple products by unique SKU in an atomic CSV transaction.
+- 5b04599: Add opt-in signed order lifecycle notifications through CMS event handlers and a host-controlled delivery transport.
+- 411cf50: Preserve validated product slugs in CSV imports and exports for migration and reconciliation.
+- 8d2d3e9: Add opt-in Relay and Fez checkout rates, mixed-package offers, paid-order shipment booking and tracking, standalone weight rates, and pickup details with optional cross-zone availability.
+- 7f69dd3: Show shoppers verified Stripe trial, billing period, and scheduled cancellation dates on their subscription page.
+- 5efd3ed: Add CMS-managed store visibility settings, a server-side policy decision, and starter administration and request enforcement.
+- e479a61: Add catalog popularity ordering based on recorded order quantities and expose it in the starter when supported.
+- 1101d61: Add authorized, revision-checked merchant reference editing while preserving order line details.
+- 899884e: Require a verified contact email when creating Stripe recipient accounts.
+- ec2df58: Add a staff-controlled checkout payment selection preference and enforce it when starting payment.
+- 4f01b7f: Add private account-scoped saved product lists and include them in commerce data exports.
+- 7afe7a8: Preserve validated wildcard attribute selections through cart, checkout and order snapshots.
+- f8cdb2e: Expose ordered wildcard variation matching with explicit unsupported cart outcomes until selections can be persisted.
+
+### Patch Changes
+
+- b8dc6d6: Expose the published brand on product detail catalog results for social metadata.
+- 3176586: Send customer email when an eligible single-store refund is recorded. Use the host mail adapter and CMS dispatch to deliver plain-text and HTML notices with a stable per-refund delivery key.
+  Order confirmation and completion emails also include an HTML alternative.
+- 25057cd: Add a staff-managed plain-text checkout privacy notice to the starter and core operations.
+- 55f98bd: Clear the confirmed cart after a verified payment and successful stock allocation when the shopper has not changed it. Preserve later cart edits and leave failed or unresolved payments untouched.
+- b107322: Add a native product gallery field and expose its images on product details.
+- 664f59e: Add staff-managed commerce mail sender and reply-to settings for hosts using the mail identity adapter.
+- c25e75d: Add a staff-managed CMS media placeholder for products without an image.
+- 4b824c3: Add CMS-managed POS product visibility and staff-only catalog and GTIN lookup operations.
+- 364c710: Import and export simple-product dimensions in the configured store unit, converting recognized CSV units on import.
+- fde4d1d: Persist Stripe checkout attempts within the active CMS storage transaction so marketplace checkout does not start a nested transaction.
+- 84995cc: Expose active sale date boundaries in public catalog variants for storefront metadata.
+- 443ae00: Calculate gross recurring revenue with exact fractional minor units before rounding each currency total.
+- 2698f10: Use the latest verified hosted invoice URL for Stripe dunning emails when Stripe rotates the link between reads.
+- b58f928: Add staff-managed store weight-unit settings to the commerce admin and starter.
+
 ## 0.5.0
 
 ### Minor Changes
