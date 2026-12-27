@@ -74,6 +74,7 @@ const cases = [
   ["tancommerceGetMyOrder", "GET", { orderId: "checkout-" + "a".repeat(64) }],
   ["tancommerceListMyOrderNotes", "GET", { orderId: "checkout-" + "a".repeat(64) }],
   ["tancommerceMarkAdminOrderFulfilled", "POST", { orderId: "order-missing" }],
+  ["tancommerceBulkFulfillAdminOrders", "POST", { orderIds: ["order-missing"] }],
   ["tancommerceListAdminOrderNotes", "GET", { orderId: "order-missing" }],
   ["tancommerceListAdminCustomerOrderNotes", "GET", { orderId: "order-missing" }],
   [
@@ -106,6 +107,7 @@ type OperationInput = Record<
   | number
   | boolean
   | null
+  | ReadonlyArray<string>
   | { country: string; region?: string; postcode?: string; city?: string }
 >;
 
@@ -445,3 +447,60 @@ it("matches successful staff payment and fulfillment retries without duplicate e
     0,
   );
 }, 20_000);
+
+it("fulfills a bounded batch independently through HTTP and the typed client", async () => {
+  await seedFulfillableOrder("bulk-http");
+  await seedFulfillableOrder("bulk-client");
+  expect(
+    await result(
+      "tancommerceBulkFulfillAdminOrders",
+      "POST",
+      {
+        orderIds: ["bulk-http", "bulk-missing"],
+      },
+      staff,
+    ),
+  ).toEqual({
+    result: {
+      results: [
+        { orderId: "bulk-http", status: "fulfilled" },
+        { orderId: "bulk-missing", status: "not_found" },
+      ],
+    },
+  });
+  expect(
+    await clientResult(
+      "tancommerceBulkFulfillAdminOrders",
+      {
+        orderIds: ["bulk-client", "bulk-http"],
+      },
+      staff,
+    ),
+  ).toEqual({
+    result: {
+      results: [
+        { orderId: "bulk-client", status: "fulfilled" },
+        { orderId: "bulk-http", status: "already_fulfilled" },
+      ],
+    },
+  });
+  expect(
+    await result(
+      "tancommerceBulkFulfillAdminOrders",
+      "POST",
+      {
+        orderIds: ["bulk-http"],
+      },
+      viewer,
+    ),
+  ).toHaveProperty("error");
+  for (const orderIds of [
+    [],
+    ["bulk-http", "bulk-http"],
+    Array.from({ length: 26 }, (_, i) => String(i)),
+  ]) {
+    expect(
+      await result("tancommerceBulkFulfillAdminOrders", "POST", { orderIds }, staff),
+    ).toHaveProperty("error");
+  }
+});
