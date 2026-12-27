@@ -13,7 +13,7 @@ import {
 } from "../components/ui/card.tsx";
 import { CartAction } from "./cart-actions.tsx";
 import { StoreShell } from "../store-shell.tsx";
-import { ProductImage } from "../product-image.tsx";
+import { ProductImage, productDisplayImage } from "../product-image.tsx";
 import { ExternalProductAction } from "../external-product-action.tsx";
 import { GroupedProductOptions } from "../grouped-product-options.tsx";
 import { ProductRatingSummary } from "../product-rating-summary.tsx";
@@ -119,10 +119,10 @@ function ProductDetail() {
       <ProductGalleryMeta tags={socialPreview ?? []} />
       <div className="py-10">
         <div className="grid gap-8 md:grid-cols-2 md:gap-12">
-          {product.image ? (
+          {productDisplayImage(product) ? (
             <ProductImage
               className="aspect-square w-full rounded-xl object-cover"
-              src={product.image}
+              src={productDisplayImage(product) || ""}
               alt={product.title}
               width={800}
               sizes="(min-width: 768px) 50vw, 100vw"

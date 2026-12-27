@@ -1,3 +1,4 @@
+import { loadStorePlaceholderImage } from "./placeholder-image.ts";
 import { activeSalePrice, saleMetadataDates } from "./sale-pricing.ts";
 import type { ReadResult } from "@tanstack/cms-core";
 import { getAs, listAs, publicContext, systemContext } from "@tanstack/cms-core/server";
@@ -52,6 +53,8 @@ export interface CatalogProduct {
   title: string;
   description: string;
   image: string | null;
+  /** Store fallback for display only, kept separate from the product image. */
+  placeholderImage?: string;
   /** Additional public product images, in merchant-defined order. */
   galleryImages?: Array<string>;
   /** Published brand name when exactly one brand is assigned. */
@@ -1041,6 +1044,16 @@ async function readCatalogSelection(
         id,
         typeof menuOrder === "number" && Number.isSafeInteger(menuOrder) ? menuOrder : 0,
       );
+    }
+  }
+  if (catalog.some((product) => !product.image)) {
+    const placeholderImage = await loadStorePlaceholderImage();
+    if (placeholderImage) {
+      for (const product of catalog) {
+        if (!product.image) {
+          product.placeholderImage = placeholderImage;
+        }
+      }
     }
   }
   const selectedCatalog = options.search ? searchCatalog(catalog, options.search) : catalog;

@@ -157,6 +157,8 @@ const inputByName = {
   tancommerceGetGuestCheckoutSettings: {},
   tancommerceSaveGuestCheckoutSettings: { guestCheckoutEnabled: false, expectedVersion: "0" },
   tancommerceGetSellingCountriesSettings: {},
+  tancommerceGetPlaceholderImageSettings: {},
+  tancommerceSavePlaceholderImageSettings: { image: "/api/media/test", expectedVersion: "0" },
   tancommerceGetDimensionUnitSettings: {},
   tancommerceSaveDimensionUnitSettings: { unit: "cm", expectedVersion: "0" },
   tancommerceGetWeightUnitSettings: {},
