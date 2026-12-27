@@ -10,7 +10,9 @@ import { formatMoney } from "tancommerce/money";
 import { AdminDataTable } from "../admin-data-table.tsx";
 import { AdminOrderFulfillment } from "../admin-order-fulfillment.tsx";
 import { AdminOrderReference } from "../admin-order-reference.tsx";
+import { AdminOrderSummaryExport } from "../admin-order-summary-export.tsx";
 import { AdminDownloadAccess, adminDownloadGrantsSchema } from "../admin-download-access.tsx";
+
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
 import "../admin-commerce.css";
@@ -1253,6 +1255,9 @@ function AdminOrders() {
               </div>
             ) : null}
           </section>
+          {canRead && result.page.items.length > 0 && (
+            <AdminOrderSummaryExport orderIds={result.page.items.map(({ orderId }) => orderId)} />
+          )}
           {result.page.items.length ? (
             <>
               {canCompleteOrders && eligibleBulkOrders.length > 0 ? (
