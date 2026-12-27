@@ -490,7 +490,8 @@ export function createStorefrontStripeBilling(options: {
       return { subscriptions, hasMore: page.has_more };
     },
     async listShopperInvoices(input: { owner: string; customerId: string; signupId: string }) {
-      const subscription = await readStorefrontStripeRenewal(stripe, await scope(), input);
+      const account = await scope();
+      const subscription = await readStorefrontStripeRenewal(stripe, account, input);
       if (!subscription) {
         return null;
       }
@@ -504,6 +505,7 @@ export function createStorefrontStripeBilling(options: {
         createdAt: number;
         status: string;
         amount: number;
+        amountRefunded?: number;
         currency: string;
         url: string;
       }> = [];
@@ -528,7 +530,19 @@ export function createStorefrontStripeBilling(options: {
         ) {
           continue;
         }
+        const row = await getRow(key(account, "invoice", invoice.id));
+        const observed = z
+          .object({
+            stripeSubscriptionId: z.literal(subscription.id),
+            stripeInvoiceId: z.literal(invoice.id),
+            currency: z.literal(invoice.currency),
+            amountRefunded: z.int().positive().max(invoice.amount_paid),
+          })
+          .safeParse(row?.doc.data);
         invoices.push({
+          ...(row && !row.deletedAt && observed.success
+            ? { amountRefunded: observed.data.amountRefunded }
+            : null),
           number: invoice.number,
           createdAt,
           status: invoice.status,
