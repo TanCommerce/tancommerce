@@ -1,3 +1,4 @@
+import { catalogCurrencies } from "./catalog-currency-prices.ts";
 import type { storeVisibilityOps } from "./store-visibility-ops.ts";
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsSession } from "@tanstack/cms-core";
@@ -117,6 +118,24 @@ export function createCartOps(
           shopper.owner,
           groupId,
           selections,
+          shopper.request,
+          options.validationExtensions,
+        );
+      },
+    }),
+    defineOp({
+      name: "tancommerceSetCartCurrency",
+      method: "POST",
+      access: "public",
+      description: "Select a currency and reprice the current shopper's cart.",
+      input: z.strictObject({ currency: z.enum(catalogCurrencies) }),
+      async run({ currency }, { request, actor, session }) {
+        const shopper = await requireOwner(request, actor, session);
+        const { setCartCurrency } = await import("./cart-store.ts");
+        return setCartCurrency(
+          name,
+          shopper.owner,
+          currency,
           shopper.request,
           options.validationExtensions,
         );

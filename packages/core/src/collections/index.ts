@@ -2207,6 +2207,13 @@ export const cartCollection = defineCollection({
       access: { read: [], write: [] },
     },
     {
+      name: "selectedCurrency",
+      label: "Selected Currency",
+      type: "select",
+      options: catalogCurrencies,
+      access: { read: [], write: [] },
+    },
+    {
       name: "couponCode",
       label: "Applied Coupon Code",
       type: "text",
