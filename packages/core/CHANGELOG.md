@@ -1,5 +1,11 @@
 # tancommerce
 
+## 0.9.0
+
+### Minor Changes
+
+- ff523de: Support including-tax and excluding-tax tokens in catalog price suffixes.
+
 ## 0.8.0
 
 ### Minor Changes
