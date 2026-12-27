@@ -26,3 +26,13 @@ export function ProductImage({
     />
   );
 }
+
+/** A newer catalog may supply a store fallback for products without an image. */
+export function productDisplayImage(product: { image: string | null }): string | null {
+  if (product.image) {
+    return product.image;
+  }
+  return "placeholderImage" in product && typeof product.placeholderImage === "string"
+    ? product.placeholderImage
+    : null;
+}
