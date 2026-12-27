@@ -4374,3 +4374,24 @@ export const tancommerceCollections = [
   reviewCollection,
   storeSettingsCollection,
 ] as const;
+
+export const ucpCheckoutSessionCollection = defineCollection({
+  name: "ucp_checkout_session",
+  label: "UCP Checkout Sessions",
+  titleField: "bindingHash",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("UCP checkout sessions must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "bindingHash", label: "Binding hash", type: "text", required: true },
+    { name: "state", label: "State", type: "text", required: true },
+    { name: "expiresAt", label: "Expiry", type: "text", required: true },
+    { name: "items", label: "Selected items", type: "json", required: true },
+  ],
+});
