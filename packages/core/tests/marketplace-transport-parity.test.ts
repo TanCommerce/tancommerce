@@ -144,6 +144,8 @@ const inputByName = {
   tancommerceGetStockReport: { filter: "all" },
   tancommerceGetStoreCalendarSettings: {},
   tancommerceGetSellingCountriesSettings: {},
+  tancommerceGetDimensionUnitSettings: {},
+  tancommerceSaveDimensionUnitSettings: { unit: "cm", expectedVersion: "0" },
   tancommerceGetStoreProfile: {},
   tancommerceGetStoreProfileSettings: {},
   tancommerceGetStoreCatalogSettings: {},
