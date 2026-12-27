@@ -1,4 +1,5 @@
 import { posQuoteOps } from "../pos-quote.ts";
+import { posHistoryOps } from "../pos-history-ops.ts";
 import { posCatalogOps } from "../pos-catalog.ts";
 import { cartNavigationOps } from "../cart-navigation-ops.ts";
 import { mailIdentityOps } from "../mail-identity-ops.ts";
@@ -118,7 +119,10 @@ export function createTancommerceRuntime(
       ...storeProfileOps(),
       ...posCatalogOps(),
       ...(cart?.pointOfSale && !cart.marketplace && !cart.stripeMarketplace
-        ? posQuoteOps(cart.name, cart.pointOfSale, cart.validationExtensions)
+        ? [
+            ...posQuoteOps(cart.name, cart.pointOfSale, cart.validationExtensions),
+            ...posHistoryOps(cart.name, cart.pointOfSale.resolveLocation),
+          ]
         : []),
       ...mailIdentityOps(),
       ...dimensionUnitSettingsOps(),

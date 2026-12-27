@@ -2769,6 +2769,20 @@ export const orderCollection = defineCollection({
       defaultValue: "online",
     },
     {
+      name: "posStoreId",
+      label: "Private POS Store",
+      type: "text",
+      index: true,
+      access: { read: [], write: [] },
+    },
+    {
+      name: "posLocationId",
+      label: "Private POS Location",
+      type: "text",
+      index: true,
+      access: { read: [], write: [] },
+    },
+    {
       name: "posCash",
       label: "Private POS Cash Receipt",
       type: "json",

@@ -98,6 +98,7 @@ export function posQuoteOps(
         quoteVersion: z.hash("sha256"),
         requestId: z.uuid(),
         cashReceived: z.int().nonnegative().safe(),
+        receiptEmail: z.string().trim().pipe(z.email().max(254)).optional(),
       }),
       async run(input, context) {
         const { request, cashierId, owner, loadCart } = await resolvePosCart(
@@ -118,14 +119,21 @@ export function posQuoteOps(
             validationExtensions,
           },
           undefined,
-          undefined,
+          input.receiptEmail,
           undefined,
           {
             locationId: input.locationId,
             cashierId,
             receivedAmount: input.cashReceived,
             requestFingerprint: createHash("sha256")
-              .update(JSON.stringify([input.locationId, input.items, input.couponCodes]))
+              .update(
+                JSON.stringify([
+                  input.locationId,
+                  input.items,
+                  input.couponCodes,
+                  input.receiptEmail ?? null,
+                ]),
+              )
               .digest("hex"),
             loadCart,
           },
