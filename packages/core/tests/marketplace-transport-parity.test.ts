@@ -143,7 +143,6 @@ const inputByName = {
   tancommerceGetStockHoldSettings: {},
   tancommerceGetStockReport: { filter: "all" },
   tancommerceGetStoreCalendarSettings: {},
-  tancommerceGetCatalogReadiness: {},
   tancommerceGetCurrencyPresentation: {},
   tancommerceGetCurrencyPresentationSettings: {},
   tancommerceSaveCurrencyPresentationSettings: {
@@ -151,6 +150,7 @@ const inputByName = {
     expectedVersion: "0",
   },
   tancommerceGetStoreVisibilitySettings: {},
+  tancommerceGetCatalogReadiness: {},
   tancommerceSaveStoreVisibilitySettings: {
     policy: { mode: "public", scope: "commerce" },
     expectedVersion: "0",

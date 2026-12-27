@@ -117,7 +117,6 @@ export function createTancommerceRuntime(
         : []),
       ...(cart || reviewSettings ? storeCatalogPageSizeOps() : []),
       ...(cart?.checkout ? [...paymentSelectionSettingsOps(), ...guestCheckoutSettingsOps()] : []),
-      ...catalogReadinessOps(),
       ...storeProfileOps(),
       ...posCatalogOps(),
       ...(cart?.pointOfSale && !cart.marketplace && !cart.stripeMarketplace
@@ -133,6 +132,7 @@ export function createTancommerceRuntime(
       ...(cart ? cartNavigationOps() : []),
       ...weightUnitSettingsOps(),
       ...storeVisibilityOps(),
+      ...catalogReadinessOps(),
       ...(cart
         ? [
             ...sellingCountriesOps(),
