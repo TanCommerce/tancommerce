@@ -4,6 +4,7 @@ import { posHistoryOps } from "../pos-history-ops.ts";
 import { posCatalogOps } from "../pos-catalog.ts";
 import { cartNavigationOps } from "../cart-navigation-ops.ts";
 import { mailIdentityOps } from "../mail-identity-ops.ts";
+import { orderRetentionOps } from "../order-retention-ops.ts";
 import { checkoutPrivacyNoticeOps } from "../checkout-privacy-notice-ops.ts";
 import { placeholderImageOps } from "../placeholder-image-ops.ts";
 import { weightUnitSettingsOps } from "../weight-unit-settings.ts";
@@ -133,6 +134,7 @@ export function createTancommerceRuntime(
       ...dimensionUnitSettingsOps(),
       ...placeholderImageOps(),
       ...checkoutPrivacyNoticeOps(),
+      ...orderRetentionOps(),
       ...(cart ? cartNavigationOps() : []),
       ...weightUnitSettingsOps(),
       ...storeVisibilityOps(),

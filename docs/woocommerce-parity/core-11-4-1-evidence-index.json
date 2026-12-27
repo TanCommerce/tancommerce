@@ -1526,9 +1526,9 @@
       "boundary": "tancommerce order contracts; CMS staff authorization; host identity",
       "acceptance": "Merchant configures retention and sees the selected policy applied; undefined or restricted operations fail safely.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m06-order-retention-policy.md"],
+      "remainingGaps": "Host execution, account cleanup, erasure handling, subscription retention and released-consumer verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

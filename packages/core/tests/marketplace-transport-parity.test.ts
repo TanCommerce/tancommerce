@@ -173,6 +173,18 @@ const inputByName = {
   },
   tancommerceGetCheckoutPrivacyNotice: {},
   tancommerceGetCheckoutPrivacyNoticeSettings: {},
+  tancommerceGetOrderRetentionSettings: {},
+  tancommerceSaveOrderRetentionSettings: {
+    policy: {
+      pending: null,
+      failed: null,
+      cancelled: null,
+      refunded: null,
+      fulfilled: null,
+      removePersonalDataOnRequest: false,
+    },
+    expectedVersion: "0",
+  },
   tancommerceSaveCheckoutPrivacyNoticeSettings: { notice: "Privacy notice", expectedVersion: "0" },
   tancommerceGetPlaceholderImageSettings: {},
   tancommerceSavePlaceholderImageSettings: { image: "/api/media/test", expectedVersion: "0" },
