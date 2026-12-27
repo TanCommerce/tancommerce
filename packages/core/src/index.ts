@@ -55,7 +55,7 @@ import type { recoverMarketplaceRefundNotices as recoverRefundNotices } from "./
 import type { processMarketplaceRefundNotice as processRefundNotice } from "./marketplace-refund-dispatch.ts";
 import type { PaystackDisputeReader } from "./marketplace-disputes.ts";
 import type { recoverMarketplaceDisputeAlerts as recoverDisputeAlerts } from "./marketplace-disputes.ts";
-import type { AuthorizedDownload } from "./download-entitlements.ts";
+import type { AuthorizedDownload, PendingDownloadDelivery } from "./download-entitlements.ts";
 import type { processPaystackMarketplaceDisputeEvent as processPaystackDispute } from "./marketplace-disputes.ts";
 import type { recoverPaymentExceptionNotifications as recoverPaymentAlerts } from "./payment-exception.ts";
 import type { PaymentProviderScope, WebhookVerifyInput } from "./payment-provider/types.ts";
@@ -577,6 +577,33 @@ export async function consumeOwnedDownloadDelivery(
   const { consumeOwnedDownloadDelivery } = await import("./download-entitlements.ts");
   return consumeOwnedDownloadDelivery(storeId, owner, grantId, expectedDownloadCount);
 }
+
+export async function prepareRecoveredDownloadDelivery(
+  request: Request,
+  options: GuestOrderRecoveryOptions,
+  grantId: string,
+): Promise<PendingDownloadDelivery> {
+  const { prepareRecoveredDownloadDelivery } = await import("./download-entitlements.ts");
+  return prepareRecoveredDownloadDelivery(request, options, grantId);
+}
+
+export async function consumeRecoveredDownloadDelivery(
+  storeId: string,
+  request: Request,
+  options: GuestOrderRecoveryOptions,
+  grantId: string,
+  expectedDownloadCount: number,
+): Promise<AuthorizedDownload> {
+  const { consumeRecoveredDownloadDelivery } = await import("./download-entitlements.ts");
+  return consumeRecoveredDownloadDelivery(
+    storeId,
+    request,
+    options,
+    grantId,
+    expectedDownloadCount,
+  );
+}
+
 export {
   privateCommerceAccess,
   publicCatalogAccess,

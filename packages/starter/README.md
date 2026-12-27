@@ -499,6 +499,9 @@ verified by Stripe. Customer note delivery uses the order's saved customer email
 inbox-capturing adapter for local tests. See the [checkout smoke test](https://github.com/TanCommerce/tancommerce/blob/main/packages/create/scripts/smoke.mjs)
 for replay, stock, and recovery scenarios.
 
+The recovered order page lists purchased files while the recovery session is valid.
+Downloads require a private media adapter and honor the original order’s limits and expiry.
+
 ### Local Paystack checkout acceptance
 
 The `packages/starter/scripts/paystack-acceptance-local.mts` runner uses the test credentials in
