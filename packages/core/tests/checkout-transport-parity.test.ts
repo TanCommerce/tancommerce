@@ -74,6 +74,7 @@ const cases = [
   ["tancommerceGetMyOrder", "GET", { orderId: "checkout-" + "a".repeat(64) }],
   ["tancommerceListMyOrderNotes", "GET", { orderId: "checkout-" + "a".repeat(64) }],
   ["tancommerceMarkAdminOrderFulfilled", "POST", { orderId: "order-missing" }],
+  ["tancommerceBulkFulfillAdminOrders", "POST", { orderIds: ["order-missing"] }],
   ["tancommerceListAdminOrderNotes", "GET", { orderId: "order-missing" }],
   ["tancommerceListAdminCustomerOrderNotes", "GET", { orderId: "order-missing" }],
   [
