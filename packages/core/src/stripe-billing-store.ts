@@ -399,6 +399,7 @@ export function createStorefrontStripeBilling(options: {
   trialDays?: number;
   allowSelfServicePause?: boolean;
   planChanges?: Array<{ priceId: string; label: string }>;
+  planChangeProration?: "none" | "create_prorations" | "always_invoice";
 }) {
   const apiKey = z
     .string()
@@ -415,6 +416,10 @@ export function createStorefrontStripeBilling(options: {
     )
     .max(10)
     .parse(options.planChanges ?? []);
+  const planChangeProration = z
+    .enum(["none", "create_prorations", "always_invoice"])
+    .default("none")
+    .parse(options.planChangeProration);
   const plansById = new Map(changePlans.map((plan) => [plan.priceId, plan.label]));
   const portalConfigurationId = z
     .string()
@@ -672,6 +677,7 @@ export function createStorefrontStripeBilling(options: {
         currency: string;
         interval: string;
         intervalCount: number;
+        proration: typeof planChangeProration;
       }> = [];
       for (const [id, label] of plansById) {
         if (id === item.price.id) {
@@ -691,6 +697,7 @@ export function createStorefrontStripeBilling(options: {
             currency: candidate.currency.toUpperCase(),
             interval: candidate.recurring.interval,
             intervalCount: candidate.recurring.interval_count,
+            proration: planChangeProration,
           });
         }
       }
@@ -745,7 +752,10 @@ export function createStorefrontStripeBilling(options: {
           subscription.id,
           {
             items: [{ id: item.id, price: candidate.id, quantity: 1 }],
-            proration_behavior: "none",
+            proration_behavior: planChangeProration,
+            ...(planChangeProration === "always_invoice"
+              ? { payment_behavior: "error_if_incomplete" as const }
+              : null),
           },
           { idempotencyKey: `tancommerce-plan-${subscription.id}-${candidate.id}-${requestId}` },
         );
