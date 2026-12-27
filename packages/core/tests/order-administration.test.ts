@@ -1557,6 +1557,26 @@ it("records an authorized manual external refund once and updates the order paym
   const firstRefundedAt = refundLedgerTestSchema.parse(firstRefund?.doc.refundLedger).entries[0]
     ?.refundedAt;
 
+  const orderDetail = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  }).find((operation) => operation.name === "tancommerceGetAdminOrder");
+  if (!orderDetail || orderDetail.name !== "tancommerceGetAdminOrder") {
+    throw new Error("Order detail operation was not registered.");
+  }
+  const detail = await orderDetail.run({ orderId: input.orderId }, staff);
+  expect(detail.refundHistory).toEqual([
+    {
+      requestId: input.requestId,
+      amount: 1200,
+      method: "manual",
+      requestedAt: expect.any(Number),
+      refundedAt: firstRefundedAt,
+      reason: "Customer return",
+    },
+  ]);
+  expect(JSON.stringify(detail.refundHistory)).not.toContain(input.externalReference);
+
   await expect(record.run(input, staff)).resolves.toMatchObject({
     status: "recorded",
     duplicate: true,
