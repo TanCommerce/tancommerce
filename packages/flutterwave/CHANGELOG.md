@@ -1,5 +1,60 @@
 # @tancommerce/flutterwave
 
+## 0.2.0
+
+### Minor Changes
+
+- b5a874a: Add customer-bound Paystack subscription management links and Flutterwave v3 Payment Plan subscription readback and cancellation. Show their status and management controls in configured checkout storefronts.
+
+### Patch Changes
+
+- dcbf771: Document npm installation for both payment provider adapters.
+- Updated dependencies [8286e68]
+- Updated dependencies [b8dc6d6]
+- Updated dependencies [4cc467b]
+- Updated dependencies [1347ce7]
+- Updated dependencies [3900a32]
+- Updated dependencies [3176586]
+- Updated dependencies [f249830]
+- Updated dependencies [82cb63f]
+- Updated dependencies [381a067]
+- Updated dependencies [f249830]
+- Updated dependencies [2d3b026]
+- Updated dependencies [6e042ea]
+- Updated dependencies [e5abbf9]
+- Updated dependencies [ab8a21d]
+- Updated dependencies [58eb8bf]
+- Updated dependencies [966c52a]
+- Updated dependencies [d6fe4ca]
+- Updated dependencies [261f4a4]
+- Updated dependencies [6f78880]
+- Updated dependencies [55f98bd]
+- Updated dependencies [b107322]
+- Updated dependencies [fa7804e]
+- Updated dependencies [59440f3]
+- Updated dependencies [8333ea4]
+- Updated dependencies [3c65619]
+- Updated dependencies [bdfdf31]
+- Updated dependencies [fde4d1d]
+- Updated dependencies [23e963b]
+- Updated dependencies [f249830]
+- Updated dependencies [45eb488]
+- Updated dependencies [2fddf17]
+- Updated dependencies [5b04599]
+- Updated dependencies [411cf50]
+- Updated dependencies [84995cc]
+- Updated dependencies [8d2d3e9]
+- Updated dependencies [443ae00]
+- Updated dependencies [7f69dd3]
+- Updated dependencies [e479a61]
+- Updated dependencies [1101d61]
+- Updated dependencies [899884e]
+- Updated dependencies [ec2df58]
+- Updated dependencies [2698f10]
+- Updated dependencies [7afe7a8]
+- Updated dependencies [f8cdb2e]
+  - tancommerce@0.6.0
+
 ## 0.1.5
 
 ### Patch Changes
