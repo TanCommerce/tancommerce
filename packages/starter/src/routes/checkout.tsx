@@ -437,11 +437,29 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
               image: product.image,
               price: variant.price,
               regularPrice: variant.regularPrice,
+              additionalCurrencyPrices: variant.additionalCurrencyPrices,
             },
           ] as const,
       ),
     ),
   );
+  const supportedCurrencies = result.items.map(({ variantId }) => {
+    const variant = productDetails.get(variantId);
+    return new Set(
+      variant
+        ? [
+            variant.price.currency,
+            ...(variant.additionalCurrencyPrices ?? []).map(({ currency }) => currency),
+          ]
+        : [],
+    );
+  });
+  const currencyChoices = [...(supportedCurrencies[0] ?? [])]
+    .filter(
+      (currency) =>
+        currency !== result.currency && supportedCurrencies.every((set) => set.has(currency)),
+    )
+    .sort();
   const privacyResponse = await cmsCheckoutRequest(
     getRequest(),
     "tancommerceGetCheckoutPrivacyNotice",
@@ -472,6 +490,7 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       result.items.map((item) => item.variantId),
     ),
     requirePaymentSelection,
+    currencyChoices,
     privacyNotice,
     crossSells: await checkoutCrossSells(api, [
       ...new Set(result.items.flatMap((item) => (item.productId ? [item.productId] : []))),
@@ -500,7 +519,8 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       title: productDetails.get(item.variantId)?.title ?? item.variantId,
       image: productDetails.get(item.variantId)?.image ?? null,
       ...(taxPresentation.taxPriceBasis === taxPresentation.taxDisplayCart &&
-      productDetails.get(item.variantId)?.price?.amount === item.unitAmount &&
+      productDetails.get(item.variantId)?.price.currency === result.currency &&
+      productDetails.get(item.variantId)?.price.amount === item.unitAmount &&
       productDetails.get(item.variantId)?.regularPrice
         ? {
             regularUnitAmount: productDetails.get(item.variantId)?.regularPrice?.amount,
@@ -1013,6 +1033,30 @@ function Checkout() {
       finishUpdate();
     }
   }
+  async function updateCurrency(currency: string) {
+    if (!beginUpdate()) {
+      return;
+    }
+    setNotice("");
+    try {
+      await checkoutCommand(
+        "tancommerceSetCartCurrency",
+        { currency },
+        z.object({ currency: z.literal(currency) }),
+      );
+      retry.current = undefined;
+      saveCheckoutBookmark();
+      setPaymentChoices([]);
+      setPaymentChoicesReady(false);
+      setSelectedPaymentChoice("");
+      await router.invalidate();
+      setNotice("Currency updated. Your totals have been refreshed.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "The currency could not be updated.");
+    } finally {
+      finishUpdate();
+    }
+  }
   async function updateShippingMethod(shippingMethodId: string) {
     if (!beginUpdate()) {
       return;
@@ -1199,6 +1243,25 @@ function Checkout() {
           Check your items and total before{" "}
           {review.payableAmount === 0 ? "completing your order." : "continuing to secure payment."}
         </p>
+        {review.currencyChoices.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3">
+            <label htmlFor="checkout-currency">Currency</label>
+            <select
+              id="checkout-currency"
+              className="rounded-md border bg-background px-3 py-2"
+              value={review.currency}
+              disabled={updating || Boolean(confirmedId)}
+              onChange={(event) => void updateCurrency(event.currentTarget.value)}
+            >
+              <option value={review.currency}>{review.currency}</option>
+              {review.currencyChoices.map((currency) => (
+                <option key={currency} value={currency}>
+                  {currency}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <Card aria-label="Order summary">
           <CardContent className="flex flex-col gap-4">
             <h2 className="m-0 text-lg font-semibold">Order summary</h2>
