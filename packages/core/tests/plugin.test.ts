@@ -37,6 +37,7 @@ it("registers the catalog through the upstream definition and runtime APIs", () 
     "tancommerceSaveStockDisplaySettings",
     "tancommerceGetStoreCatalogSettings",
     "tancommerceSaveStoreCatalogSettings",
+    "tancommerceGetCatalogReadiness",
     "tancommerceGetStoreProfile",
     "tancommerceGetStoreProfileSettings",
     "tancommerceSaveStoreProfileSettings",

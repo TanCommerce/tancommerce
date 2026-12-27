@@ -1,3 +1,4 @@
+import { catalogReadinessOps } from "../catalog-readiness.ts";
 import { posQuoteOps } from "../pos-quote.ts";
 import { posHistoryOps } from "../pos-history-ops.ts";
 import { posCatalogOps } from "../pos-catalog.ts";
@@ -116,6 +117,7 @@ export function createTancommerceRuntime(
         : []),
       ...(cart || reviewSettings ? storeCatalogPageSizeOps() : []),
       ...(cart?.checkout ? [...paymentSelectionSettingsOps(), ...guestCheckoutSettingsOps()] : []),
+      ...catalogReadinessOps(),
       ...storeProfileOps(),
       ...posCatalogOps(),
       ...(cart?.pointOfSale && !cart.marketplace && !cart.stripeMarketplace

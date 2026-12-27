@@ -1004,9 +1004,9 @@
       "boundary": "Ownership unresolved between tancommerce, TanStack CMS and host integration; decide before implementation.",
       "acceptance": "Verify readiness checks respect consent and do not disclose private store or customer information.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m15-catalog-readiness.md"],
+      "remainingGaps": "Local staff-only variant GTIN and price checks are covered. Channel rules, consent, connection setup, provider validation and released-host verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
