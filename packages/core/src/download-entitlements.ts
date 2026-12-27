@@ -129,6 +129,152 @@ export type ShopperDownloadGrant = {
   available: boolean;
 };
 
+export type AdminDownloadGrant = ShopperDownloadGrant & {
+  revision: number;
+  revoked: boolean;
+};
+
+async function authorizedDownloadOrder(
+  transaction: StorageOps,
+  input: {
+    storeId: string;
+    orderId: string;
+    authorize: (value: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
+  },
+) {
+  const orderId = orderIdSchema.parse(input.orderId);
+  const order = await transaction.getDocument(orderCollection.name, orderId);
+  const attempt = await transaction.getDocument(checkoutAttemptCollection.name, orderId);
+  if (
+    !order ||
+    order.deletedAt ||
+    order.doc.published === true ||
+    order.doc.checkoutAttemptId !== orderId ||
+    !attempt ||
+    attempt.deletedAt ||
+    attempt.doc.storeId !== input.storeId
+  ) {
+    unavailable();
+  }
+  let allowed: boolean;
+  try {
+    allowed = (await input.authorize({ transaction, orderId })) === true;
+  } catch {
+    throw new CmsError("Order authorization is unavailable.", "INTERNAL");
+  }
+  if (!allowed) {
+    unavailable();
+  }
+  const snapshot = z
+    .array(checkoutDownloadSnapshotSchema)
+    .max(100)
+    .safeParse(order.doc.downloadSnapshot);
+  return { order, snapshot: snapshot.success ? snapshot.data : [] };
+}
+
+/** List merchant-visible download controls without exposing private asset identifiers. */
+export async function listAuthorizedAdminDownloadGrants(input: {
+  storeId: string;
+  orderId: string;
+  authorize: (value: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
+}): Promise<Array<AdminDownloadGrant>> {
+  const storage = await getCheckoutStorage();
+  return storage.transaction(async (transaction) => {
+    const { order, snapshot } = await authorizedDownloadOrder(transaction, input);
+    const page = await transaction.queryDocuments({
+      collections: [downloadGrantCollection.name],
+      where: [{ field: "order", value: input.orderId, scalar: true }],
+      sort: { field: "id", dir: "asc" },
+      limit: 100,
+    });
+    return page.items
+      .filter((row) => !row.deletedAt)
+      .map((row) => {
+        const grant = grantSchema.safeParse(row.doc);
+        const revision = z.int().positive().safeParse(row.doc._revision);
+        if (
+          !grant.success ||
+          !revision.success ||
+          grant.data.order !== input.orderId ||
+          !belongsToOrder(grant.data, snapshot)
+        ) {
+          unavailable();
+        }
+        return {
+          grantId: row.id,
+          fileName: grant.data.fileName,
+          authorizedDownloads: grant.data.downloadCount,
+          downloadLimit: grant.data.downloadLimit,
+          expiresAt: grant.data.expiresAt ?? null,
+          available: orderAllowsDownloads(order.doc) && isAvailable(grant.data, Date.now()),
+          revoked: Boolean(grant.data.revokedAt),
+          revision: revision.data,
+        };
+      });
+  });
+}
+
+/** Change a grant without resetting its count or expiry. Stale edits cannot overwrite newer changes. */
+export async function setAuthorizedAdminDownloadAccess(input: {
+  storeId: string;
+  orderId: string;
+  grantId: string;
+  expectedRevision: number;
+  revoked: boolean;
+  staffId: string;
+  authorize: (value: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
+}) {
+  const grantId = grantIdSchema.parse(input.grantId);
+  const expectedRevision = z.int().positive().parse(input.expectedRevision);
+  const staffId = z.string().min(1).max(256).parse(input.staffId);
+  const storage = await getCheckoutStorage();
+  return storage.transaction(async (transaction) => {
+    const { order, snapshot } = await authorizedDownloadOrder(transaction, input);
+    const row = await transaction.getDocument(downloadGrantCollection.name, grantId);
+    const grant = grantSchema.safeParse(row?.doc);
+    if (
+      !row ||
+      row.deletedAt ||
+      !grant.success ||
+      grant.data.order !== input.orderId ||
+      !belongsToOrder(grant.data, snapshot)
+    ) {
+      unavailable();
+    }
+    const revision = z.int().positive().parse(row.doc._revision);
+    if (revision !== expectedRevision) {
+      throw new CmsError("Download access changed. Refresh the order.", "CONFLICT");
+    }
+    if (Boolean(grant.data.revokedAt) === input.revoked) {
+      return { status: "unchanged" as const, revision };
+    }
+    if (
+      !input.revoked &&
+      (!orderAllowsDownloads(order.doc) ||
+        !isAvailable({ ...grant.data, revokedAt: undefined }, Date.now()))
+    ) {
+      throw new CmsError("This download cannot be restored.", "CONFLICT");
+    }
+    const { revokedAt: _revokedAt, ...remaining } = row.doc;
+    await commitDocument(
+      downloadGrantCollection.name,
+      grantId,
+      {
+        ...remaining,
+        ...(input.revoked ? { revokedAt: new Date().toISOString() } : null),
+        published: false,
+      },
+      {
+        ctx: context,
+        actor: `tancommerce-download-access:${staffId}`,
+        expectedRevision: revision,
+        expectedPendingVersion: 0,
+      },
+    );
+    return { status: "updated" as const, revision: revision + 1 };
+  });
+}
+
 /** List owned grants without exposing the host's asset identifiers or storage paths. */
 export async function listOwnedDownloadGrants(
   storeId: string,

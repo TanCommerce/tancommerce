@@ -19,8 +19,10 @@ if (process.argv[2] === "--ready") {
     process.execPath,
     [
       "--test",
+      "scripts/woocommerce-parity/core-evidence-index.test.mjs",
       "scripts/woocommerce-parity/migration-preview.test.mjs",
       "scripts/woocommerce-parity/reconcile-orders.test.mjs",
+      "scripts/woocommerce-parity/reconcile-order-payments.test.mjs",
     ],
     {
       stdio: "inherit",
