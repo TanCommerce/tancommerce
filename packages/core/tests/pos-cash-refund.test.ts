@@ -73,12 +73,14 @@ it("records only authorized cash refunds, with replay and amount bounds", async 
   expect((await getAs(system, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
     3,
   );
-  const receipt = await op("tancommerceGetPosOrderReceipt", {
+  const history = await op("tancommerceListPosOrders", {
     token: staff,
-    input: { locationId: "store-us", orderId },
+    input: { locationId: "store-us" },
   });
-  expect(await receipt.json()).toMatchObject({
-    result: { paymentStatus: "refunded", amount: 2300 },
+  expect(await history.json()).toMatchObject({
+    result: {
+      items: [expect.objectContaining({ orderId, paymentStatus: "refunded", amount: 2300 })],
+    },
   });
 });
 
