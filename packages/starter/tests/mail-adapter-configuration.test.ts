@@ -26,5 +26,8 @@ it("accepts a server-owned mail adapter during starter CMS initialization", asyn
   };
   createStorefrontCms({ dataDir, mailAdapter: adapter });
 
-  expect(getMailAdapter()).toBe(adapter);
+  expect(getMailAdapter()).not.toBe(adapter);
+  await expect(
+    getMailAdapter().send({ to: "shopper@example.test", subject: "Test", text: "Test" }),
+  ).resolves.toEqual({ id: "mail-test" });
 });
