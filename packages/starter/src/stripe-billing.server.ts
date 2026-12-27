@@ -38,11 +38,18 @@ export function configureStripeBilling(options?: StorefrontStripeBillingOptions)
     : undefined;
 }
 
-export async function subscriptionPage(request: Request, signup?: string) {
+export async function subscriptionPage(request: Request, signup?: string, history = false) {
   const config = configured;
   const identity = await getShopperIdentity(request);
   if (identity?.kind !== "account") {
-    const returnTo = signup ? `/account/subscription?signup=${signup}` : "/account/subscription";
+    const search = new URLSearchParams();
+    if (signup) {
+      search.set("signup", signup);
+    }
+    if (history) {
+      search.set("history", "true");
+    }
+    const returnTo = search.size ? `/account/subscription?${search}` : "/account/subscription";
     const configuredSignIn =
       config?.signInUrl?.(returnTo) ?? providerSubscriptionSignInUrl(returnTo);
     const url = configuredSignIn ? URL.parse(configuredSignIn, siteOrigin() ?? request.url) : null;
@@ -60,15 +67,20 @@ export async function subscriptionPage(request: Request, signup?: string) {
   const details = signup ? await config.billing.details(identity.owner, signup) : null;
   if (details) {
     const customer = await config.resolveCustomer(identity.owner);
-    const renewal =
+    const billingInput =
       signup && customer && details.status !== "pending"
-        ? await config.billing
-            .renewal({ owner: identity.owner, customerId: customer.customerId, signupId: signup })
-            .catch(() => null)
+        ? { owner: identity.owner, customerId: customer.customerId, signupId: signup }
         : null;
+    const [renewal, invoiceHistory] = billingInput
+      ? await Promise.all([
+          config.billing.renewal(billingInput).catch(() => null),
+          config.billing.listShopperInvoices(billingInput).catch(() => null),
+        ])
+      : [null, null];
     return {
       kind: "subscription" as const,
       ...details,
+      history,
       pauseEnabled: config.billing.pauseEnabled,
       signup,
       providers,
@@ -84,6 +96,7 @@ export async function subscriptionPage(request: Request, signup?: string) {
               })
               .catch(() => [])
           : [],
+      invoiceHistory,
       renewalRequestId: renewal ? randomUUID() : null,
     };
   }
@@ -93,10 +106,10 @@ export async function subscriptionPage(request: Request, signup?: string) {
   }
   const portalAvailable = config.billing.portalEnabled;
   const account = await config.billing
-    .listShopperSubscriptions(identity.owner, customer.customerId)
+    .listShopperSubscriptions(identity.owner, customer.customerId, history)
     .catch(() => null);
-  if (!account || account.hasMore || account.subscriptions.length > 0) {
-    return { kind: "account" as const, providers, portalAvailable, account };
+  if (history || !account || account.hasMore || account.subscriptions.length > 0) {
+    return { kind: "account" as const, providers, portalAvailable, account, history };
   }
   return {
     kind: "signup" as const,
@@ -143,12 +156,21 @@ export async function submitSubscription(request: Request) {
       if (!signup.success) {
         return new Response(null, { status: 400 });
       }
+      const resumeDate = body.get("resumeDate");
+      const requestedDate = resumeDate ? z.iso.date().safeParse(resumeDate) : null;
+      if (requestedDate && (!requestedDate.success || intent !== "stripe-pause")) {
+        return new Response("Choose a future resume date.", { status: 400 });
+      }
       const result = await config.billing.setCollectionPaused(
         identity.owner,
         signup.data,
         customer.customerId,
         intent === "stripe-pause",
+        requestedDate?.success ? Date.parse(`${requestedDate.data}T00:00:00Z`) / 1000 : undefined,
       );
+      if (result === "invalid-date") {
+        return new Response("Choose a future resume date.", { status: 400 });
+      }
       if (result === "forbidden") {
         return new Response(null, { status: 403 });
       }

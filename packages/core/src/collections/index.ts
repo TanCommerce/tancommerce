@@ -3808,6 +3808,28 @@ export const shopperProductListsCollection = defineCollection({
   ],
 });
 
+export const ucpReplayCollection = defineCollection({
+  name: "ucp_replay",
+  label: "UCP Replay Records",
+  titleField: "keyHash",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("UCP replay records must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "keyHash", label: "Key hash", type: "text", required: true },
+    { name: "requestHash", label: "Request hash", type: "text", required: true },
+    { name: "claim", label: "Claim", type: "text", required: true },
+    { name: "state", label: "State", type: "text", required: true },
+    { name: "response", label: "Response", type: "json" },
+  ],
+});
+
 export const customerAddressCollection = defineCollection({
   name: "customer_address",
   label: "Customer Addresses",

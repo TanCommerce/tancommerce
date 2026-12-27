@@ -61,8 +61,9 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
       if (init?.method === "POST") {
         const body = new URLSearchParams(String(init.body));
         subscription.metadata.tancommercePause = body.get("metadata[tancommercePause]") ?? "";
+        const resumeAt = body.get("pause_collection[resumes_at]");
         subscription.pause_collection = body.has("pause_collection[behavior]")
-          ? { behavior: "void", resumes_at: null }
+          ? { behavior: "void", resumes_at: resumeAt ? Number(resumeAt) : null }
           : null;
       }
       return Response.json(subscription);
@@ -274,4 +275,36 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     collectionPaused: false,
     selfServicePaused: false,
   });
+
+  const resumesAt = Math.floor(Date.now() / 1000) + 86_400;
+  const schedule = (timestamp: number) =>
+    pauseBilling.setCollectionPaused(signup.owner, requestId, signup.customerId, true, timestamp);
+  await expect(schedule(resumesAt - 172_800)).resolves.toBe("invalid-date");
+  await expect(schedule(resumesAt)).resolves.toBe("updated");
+  await expect(schedule(resumesAt)).resolves.toBe("updated");
+  await expect(schedule(resumesAt + 1)).resolves.toBe("unavailable");
+  expect(writes()).toHaveLength(3);
+  await expect(pauseBilling.details(signup.owner, requestId)).resolves.toMatchObject({
+    collectionPaused: true,
+    selfServicePaused: true,
+    collectionResumesAt: resumesAt,
+  });
+  subscription.pause_collection = { behavior: "void", resumes_at: resumesAt + 1 };
+  await expect(change(false)).resolves.toBe("unavailable");
+  subscription.pause_collection = { behavior: "void", resumes_at: resumesAt };
+  await expect(change(false)).resolves.toBe("updated");
+  expect(writes()).toHaveLength(4);
+
+  await expect(schedule(resumesAt)).resolves.toBe("updated");
+  subscription.pause_collection = null;
+  const clock = vi.spyOn(Date, "now").mockReturnValue((resumesAt + 1) * 1000);
+  try {
+    await expect(pauseBilling.details(signup.owner, requestId)).resolves.toMatchObject({
+      collectionPaused: false,
+      selfServicePaused: false,
+      collectionResumesAt: undefined,
+    });
+  } finally {
+    clock.mockRestore();
+  }
 });

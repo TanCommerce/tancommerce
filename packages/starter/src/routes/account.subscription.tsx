@@ -9,10 +9,13 @@ import { formatStripeMoney } from "../stripe-money.ts";
 import { StoreShell } from "../store-shell.tsx";
 import "./storefront.css";
 
-const searchSchema = z.object({ signup: z.uuid().optional().catch(undefined) });
+const searchSchema = z.object({
+  signup: z.uuid().optional().catch(undefined),
+  history: z.boolean().optional().catch(undefined),
+});
 const loadSubscription = createServerFn({ method: "GET" })
   .validator(searchSchema)
-  .handler(({ data }) => subscriptionPage(getRequest(), data.signup));
+  .handler(({ data }) => subscriptionPage(getRequest(), data.signup, data.history));
 
 export const Route = createFileRoute("/account/subscription")({
   // Keep the browser Origin on same-site form posts for the server’s CSRF check.
@@ -57,8 +60,11 @@ function SubscriptionPage() {
     <StoreShell>
       <h1>Subscription</h1>
       {page.kind === "subscription" && (
-        <Link to="/account/subscription" search={{ signup: undefined }}>
-          View all subscriptions
+        <Link
+          to="/account/subscription"
+          search={{ signup: undefined, history: page.history || undefined }}
+        >
+          {page.history ? "Back to canceled subscriptions" : "View current subscriptions"}
         </Link>
       )}
       {page.kind === "subscription" && (
@@ -87,7 +93,15 @@ function SubscriptionPage() {
               .
             </p>
           ) : page.collectionPaused ? (
-            <p>Payment collection is paused.</p>
+            <p>
+              Payment collection is paused.
+              {page.collectionResumesAt && (
+                <>
+                  {" "}
+                  Scheduled to resume <BillingDate timestamp={page.collectionResumesAt} /> (UTC).
+                </>
+              )}
+            </p>
           ) : page.status === "active" && page.periodEnd ? (
             <p>
               Current billing period ends <BillingDate timestamp={page.periodEnd} /> (UTC).
@@ -112,6 +126,12 @@ function SubscriptionPage() {
                   ? "Regular billing resumes on the existing schedule. Invoices voided during the pause stay void."
                   : "Future invoices are voided until you resume. Existing invoices remain payable. Pausing billing does not cancel the subscription."}
               </p>
+              {!page.selfServicePaused && (
+                <label>
+                  Automatic resume date at midnight UTC (optional)
+                  <input type="date" name="resumeDate" />
+                </label>
+              )}
               <button
                 type="submit"
                 name="intent"
@@ -181,15 +201,31 @@ function SubscriptionPage() {
           {page.signInUrl && <a href={page.signInUrl}>Sign in</a>}
         </>
       )}
+      {(page.kind === "account" || page.kind === "signup") && (
+        <Link
+          to="/account/subscription"
+          search={{ history: page.kind === "account" && page.history ? undefined : true }}
+        >
+          {page.kind === "account" && page.history
+            ? "View current subscriptions"
+            : "View canceled subscriptions"}
+        </Link>
+      )}
       {page.kind === "account" && (
         <section>
-          <h2>Your Stripe subscriptions</h2>
+          <h2>{page.history ? "Canceled Stripe subscriptions" : "Your Stripe subscriptions"}</h2>
           {page.account ? (
             <>
+              {page.history && page.account.subscriptions.length === 0 && (
+                <p>No canceled Stripe subscriptions found.</p>
+              )}
               <ul>
                 {page.account.subscriptions.map((subscription) => (
                   <li key={subscription.signupId}>
-                    <Link to="/account/subscription" search={{ signup: subscription.signupId }}>
+                    <Link
+                      to="/account/subscription"
+                      search={{ signup: subscription.signupId, history: page.history || undefined }}
+                    >
                       {subscription.status.replaceAll("_", " ")} subscription
                       {subscription.startedAt && (
                         <>
@@ -230,6 +266,32 @@ function SubscriptionPage() {
         )}
       {page.kind === "unavailable" && !providers?.paystack && !providers?.flutterwave && (
         <p>Subscription signup is unavailable for this account.</p>
+      )}
+      {page.kind === "subscription" && page.invoiceHistory && (
+        <section>
+          <h2>Subscription invoices</h2>
+          {page.invoiceHistory.invoices.length === 0 && <p>No invoices are available yet.</p>}
+          {page.invoiceHistory.invoices.length > 0 && (
+            <ul>
+              {page.invoiceHistory.invoices.map((invoice) => (
+                <li key={invoice.url}>
+                  <a href={invoice.url} rel="noreferrer">
+                    Invoice {invoice.number}
+                  </a>
+                  {" · "}
+                  <BillingDate timestamp={invoice.createdAt} />
+                  {" · "}
+                  {formatStripeMoney(invoice)}
+                  {" · "}
+                  {invoice.status}
+                </li>
+              ))}
+            </ul>
+          )}
+          {page.invoiceHistory.hasMore && (
+            <p>Showing invoices from the 12 most recent Stripe records.</p>
+          )}
+        </section>
       )}
       {providers?.paystack && (
         <section>
