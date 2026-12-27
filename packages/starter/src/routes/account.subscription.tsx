@@ -87,7 +87,15 @@ function SubscriptionPage() {
               .
             </p>
           ) : page.collectionPaused ? (
-            <p>Payment collection is paused.</p>
+            <p>
+              Payment collection is paused.
+              {page.collectionResumesAt && (
+                <>
+                  {" "}
+                  Scheduled to resume <BillingDate timestamp={page.collectionResumesAt} /> (UTC).
+                </>
+              )}
+            </p>
           ) : page.status === "active" && page.periodEnd ? (
             <p>
               Current billing period ends <BillingDate timestamp={page.periodEnd} /> (UTC).
@@ -112,6 +120,12 @@ function SubscriptionPage() {
                   ? "Regular billing resumes on the existing schedule. Invoices voided during the pause stay void."
                   : "Future invoices are voided until you resume. Existing invoices remain payable. Pausing billing does not cancel the subscription."}
               </p>
+              {!page.selfServicePaused && (
+                <label>
+                  Automatic resume date at midnight UTC (optional)
+                  <input type="date" name="resumeDate" />
+                </label>
+              )}
               <button
                 type="submit"
                 name="intent"
