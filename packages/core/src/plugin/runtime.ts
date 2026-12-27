@@ -1,3 +1,4 @@
+import { mailIdentityOps } from "../mail-identity-ops.ts";
 import { dimensionUnitSettingsOps } from "../dimension-unit-settings.ts";
 import { orderShippingOps } from "../order-shipping.ts";
 import { abandonedCartOperations } from "../abandoned-cart.ts";
@@ -107,6 +108,7 @@ export function createTancommerceRuntime(
       ...(cart || reviewSettings ? storeCatalogPageSizeOps() : []),
       ...(cart?.checkout ? paymentSelectionSettingsOps() : []),
       ...storeProfileOps(),
+      ...mailIdentityOps(),
       ...dimensionUnitSettingsOps(),
       ...storeVisibilityOps(),
       ...(cart

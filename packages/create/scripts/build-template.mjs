@@ -81,6 +81,7 @@ for (const name of [
           "admin.store-visibility.tsx",
           "admin.currency-presentation.tsx",
           "admin.dimension-unit.tsx",
+          "admin.mail-identity.tsx",
           "admin.guest-checkout.tsx",
           "storefront-agent.test.ts",
           "money-client.test.ts",
@@ -273,6 +274,7 @@ for (const file of [
   "src/routes/admin.store-visibility.tsx",
   "src/routes/admin.currency-presentation.tsx",
   "src/routes/admin.dimension-unit.tsx",
+  "src/routes/admin.mail-identity.tsx",
   "src/routes/admin.guest-checkout.tsx",
   "src/routes/account.subscription.tsx",
   "src/routes/admin.recurring-revenue.tsx",
@@ -297,7 +299,8 @@ writeFileSync(
         !line.includes('"/currency-presentation"') &&
         !line.includes('"/recurring-revenue"') &&
         !line.includes('"/dimension-unit"') &&
-        !line.includes('"/guest-checkout"'),
+        !line.includes('"/guest-checkout"') &&
+        !line.includes('"/mail-identity"'),
     )
     .join("\n"),
 );
@@ -328,6 +331,17 @@ writeFileSync(
       : button,
   ),
 );
+const stableCheckoutServer = join(stableCheckout, "src/checkout-server.ts");
+const stableCheckoutServerSource = readFileSync(stableCheckoutServer, "utf8")
+  .replace(
+    'import { setMailAdapter, withStoreMailIdentity } from "tancommerce";',
+    'import { setMailAdapter } from "tancommerce";',
+  )
+  .replace(
+    "setMailAdapter(withStoreMailIdentity(options.mailAdapter));",
+    "setMailAdapter(options.mailAdapter);",
+  );
+writeFileSync(stableCheckoutServer, stableCheckoutServerSource);
 // These optional provider adapters are unavailable in the pinned registry core.
 writeFileSync(
   join(stableCheckout, "src/stripe-billing.server.ts"),

@@ -155,6 +155,11 @@ const inputByName = {
     expectedVersion: "0",
   },
   tancommerceGetSellingCountriesSettings: {},
+  tancommerceGetMailIdentitySettings: {},
+  tancommerceSaveMailIdentitySettings: {
+    identity: { name: "Store", from: "store@example.test", replyTo: "" },
+    expectedVersion: "0",
+  },
   tancommerceGetDimensionUnitSettings: {},
   tancommerceSaveDimensionUnitSettings: { unit: "cm", expectedVersion: "0" },
   tancommerceGetStoreProfile: {},
