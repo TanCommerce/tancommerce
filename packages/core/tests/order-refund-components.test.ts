@@ -1,4 +1,5 @@
 import { expect, it } from "vite-plus/test";
+import { orderRefundDigest } from "../src/order-refund-ops.ts";
 import {
   readOrderRefundComponentOptions,
   resolveOrderRefundComponents,
@@ -483,4 +484,149 @@ it("splits an exclusive discounted multi-rate line using its saved tax ratios", 
       { rateId: 2, amount: 45 },
     ],
   });
+});
+
+it("allocates partial shipping and fees from saved balances and closes remaining tax exactly", () => {
+  const base = { quote, orderItems, orderAmount: 2937, currency: "USD" };
+  const first = resolveOrderRefundComponents({
+    ...base,
+    selection: {
+      items: [],
+      shipping: true,
+      shippingAmount: 109,
+      fees: ["service-fee"],
+      feeAmounts: [{ id: "service-fee", amount: 55 }],
+    },
+    amount: 164,
+    entries: [],
+  });
+  expect(first).toEqual({
+    items: [],
+    shipping: { amount: 109, taxAmount: 9, taxes: [{ rateId: 1, amount: 9 }] },
+    fees: [{ id: "service-fee", amount: 55, taxAmount: 5, taxes: [{ rateId: 1, amount: 5 }] }],
+  });
+  const entries = [{ amount: 164, status: "recorded" as const, components: first }];
+  const final = resolveOrderRefundComponents({
+    ...base,
+    selection: { items: [], shipping: true, fees: ["service-fee"] },
+    amount: 273,
+    entries,
+  });
+  expect(final).toEqual({
+    items: [],
+    shipping: { amount: 218, taxAmount: 18, taxes: [{ rateId: 1, amount: 18 }] },
+    fees: [{ id: "service-fee", amount: 55, taxAmount: 5, taxes: [{ rateId: 1, amount: 5 }] }],
+  });
+  expect(() =>
+    resolveOrderRefundComponents({
+      ...base,
+      selection: { items: [], shipping: true, shippingAmount: 219, fees: [] },
+      amount: 219,
+      entries,
+    }),
+  ).toThrow("remaining refundable component");
+});
+
+it("rejects invalid or unrelated component amounts and client tax fields", () => {
+  const base = { quote, orderItems, orderAmount: 2937, currency: "USD", amount: 10, entries: [] };
+  for (const selection of [
+    { items: [], shipping: false, shippingAmount: 10, fees: ["service-fee"] },
+    { items: [], shipping: true, shippingAmount: 0, fees: [] },
+    { items: [], shipping: true, shippingAmount: 1.5, fees: [] },
+    { items: [], shipping: true, fees: [], feeAmounts: [{ id: "other", amount: 10 }] },
+    {
+      items: [],
+      shipping: false,
+      fees: ["service-fee"],
+      feeAmounts: [
+        { id: "service-fee", amount: 5 },
+        { id: "service-fee", amount: 5 },
+      ],
+    },
+    { items: [], shipping: true, shippingAmount: 10, fees: [], taxAmount: 1 },
+  ]) {
+    expect(() => resolveOrderRefundComponents({ ...base, selection })).toThrow();
+  }
+});
+
+it("allocates multiple tax buckets deterministically without exceeding remaining tax", () => {
+  const multi = structuredClone(quote);
+  multi.adjustments.taxBreakdown.shipping.taxes = [
+    { rateId: 1, amount: 14 },
+    { rateId: 2, amount: 13 },
+  ];
+  const base = { quote: multi, orderItems, orderAmount: 2937, currency: "USD" };
+  const first = resolveOrderRefundComponents({
+    ...base,
+    selection: { items: [], shipping: true, shippingAmount: 100, fees: [] },
+    amount: 100,
+    entries: [],
+  });
+  expect(first.shipping).toEqual({
+    amount: 100,
+    taxAmount: 8,
+    taxes: [
+      { rateId: 1, amount: 4 },
+      { rateId: 2, amount: 4 },
+    ],
+  });
+  const last = resolveOrderRefundComponents({
+    ...base,
+    selection: { items: [], shipping: true, fees: [] },
+    amount: 227,
+    entries: [{ amount: 100, status: "provider_pending", components: first }],
+  });
+  expect(last.shipping).toEqual({
+    amount: 227,
+    taxAmount: 19,
+    taxes: [
+      { rateId: 1, amount: 10 },
+      { rateId: 2, amount: 9 },
+    ],
+  });
+});
+
+it("binds partial component amounts to the refund request digest", () => {
+  const base = {
+    orderId: "order",
+    requestId: "83da0f3a-b908-4eb0-82d4-b9aaf6c2ae5a",
+    actor: "staff",
+    amount: 100,
+  };
+  const selection = {
+    items: [],
+    shipping: true,
+    shippingAmount: 50,
+    fees: ["a", "b"],
+    feeAmounts: [
+      { id: "a", amount: 20 },
+      { id: "b", amount: 30 },
+    ],
+  };
+  const digest = orderRefundDigest({ ...base, components: selection });
+  expect(
+    orderRefundDigest({
+      ...base,
+      components: {
+        ...selection,
+        fees: ["b", "a"],
+        feeAmounts: [...selection.feeAmounts].reverse(),
+      },
+    }),
+  ).toBe(digest);
+  expect(orderRefundDigest({ ...base, components: { ...selection, shippingAmount: 51 } })).not.toBe(
+    digest,
+  );
+  expect(
+    orderRefundDigest({
+      ...base,
+      components: {
+        ...selection,
+        feeAmounts: [
+          { id: "a", amount: 21 },
+          { id: "b", amount: 29 },
+        ],
+      },
+    }),
+  ).not.toBe(digest);
 });

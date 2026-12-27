@@ -2482,8 +2482,11 @@
       "acceptance": "An authorized partial refund selects components and retains their tax breakdown, including zero-rate entries; an amount exceeding the remaining order is rejected. Existing 003 specifies marketplace allocation; actual target behavior remains unverified here.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m05-partial-line-quantity-refunds.md"],
-      "remainingGaps": "Only documented integer line allocation is covered. Verify fees, shipping, fractional quantities and provider outcomes. Independent host and released-artifact evidence remain open.",
+      "evidenceFiles": [
+        "m05-partial-line-quantity-refunds.md",
+        "m05-partial-shipping-fee-refunds.md"
+      ],
+      "remainingGaps": "Integer item quantities and server-allocated partial shipping and fee refunds have bounded local evidence. Manual tax overrides, fractional quantities, marketplace allocation, provider and independent host verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

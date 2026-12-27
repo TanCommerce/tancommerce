@@ -1102,3 +1102,97 @@ it("selects eligible orders and reports individual bulk fulfillment outcomes", a
   );
   expect(invalidate).toHaveBeenCalled();
 });
+
+it("submits partial shipping and fee amounts without accepting client tax", async () => {
+  const { Route } = await import("../src/routes/admin.orders.tsx");
+  const session = normalizeSession({
+    id: "staff-components",
+    name: "Store Admin",
+    email: "staff@example.test",
+    role: "admin",
+    permissions: ["content.read", "content.publish"],
+  });
+  vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
+  vi.spyOn(Route, "useSearch").mockReturnValue({ orderId: "partial-components" });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    page: { items: [], nextCursor: null },
+    detail: {
+      orderId: "partial-components",
+      orderNumber: "TC-PARTIAL",
+      status: "processing",
+      paymentStatus: "paid",
+      fulfillmentStatus: "ready",
+      amount: 437,
+      refundedAmount: 0,
+      currency: "USD",
+      itemCount: 0,
+      refundMethod: "manual_offline",
+      items: [],
+      refundComponents: {
+        required: false,
+        items: [],
+        shipping: { amount: 327, taxAmount: 27 },
+        fees: [{ id: "service", name: "Service fee", amount: 110, taxAmount: 10 }],
+      },
+    },
+    detailUnavailable: false,
+  });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Admin orders route has no component");
+  }
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        result: {
+          status: "recorded",
+          duplicate: false,
+          amount: 164,
+          currency: "USD",
+          refundedAmount: 164,
+          remainingAmount: 273,
+          paymentStatus: "partially_refunded",
+        },
+      }),
+      { status: 200 },
+    ),
+  );
+  const router = renderInteractiveRoute(Screen, session);
+  vi.spyOn(router, "invalidate").mockResolvedValue(undefined);
+  fireEvent.click(
+    screen.getByLabelText("Refund selected order components with their saved tax breakdown"),
+  );
+  fireEvent.click(screen.getByLabelText(/Shipping,/));
+  fireEvent.click(screen.getByLabelText(/Service fee,/));
+  const shipping = screen.getByLabelText("Shipping refund in minor units");
+  fireEvent.change(shipping, { target: { value: "" } });
+  expect(shipping).toHaveProperty("value", "");
+  expect(screen.getByRole("button", { name: "Record completed offline refund" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  fireEvent.change(shipping, { target: { value: "109" } });
+  fireEvent.change(screen.getByLabelText("Service fee refund in minor units"), {
+    target: { value: "55" },
+  });
+  fireEvent.change(screen.getByLabelText("External refund reference"), {
+    target: { value: "bank-partial" },
+  });
+  expect(screen.getByLabelText("Refund amount in minor units (USD)")).toHaveProperty(
+    "value",
+    "164",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Record completed offline refund" }));
+  await screen.findByText(/External refund recorded/);
+  const payload = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)) as unknown;
+  expect(payload).toMatchObject({
+    amount: 164,
+    components: {
+      items: [],
+      shipping: true,
+      shippingAmount: 109,
+      fees: ["service"],
+      feeAmounts: [{ id: "service", amount: 55 }],
+    },
+  });
+});

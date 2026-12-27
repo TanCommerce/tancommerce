@@ -128,6 +128,7 @@ function mockStripe(options: {
   account?: string;
   sessionMismatch?: boolean;
   beforePost?: () => Promise<void>;
+  orderAmount?: number;
 }) {
   const identity = providerIdentity(options.orderId);
   const calls: Array<{
@@ -165,7 +166,7 @@ function mockStripe(options: {
           metadata: {
             checkoutAttemptId: options.sessionMismatch ? "different-attempt" : options.orderId,
           },
-          amount_total: 4600,
+          amount_total: options.orderAmount ?? 4600,
           currency: "usd",
           payment_intent: identity.paymentIntentId,
         });
@@ -175,8 +176,8 @@ function mockStripe(options: {
           id: identity.paymentIntentId,
           object: "payment_intent",
           status: "succeeded",
-          amount: 4600,
-          amount_received: 4600,
+          amount: options.orderAmount ?? 4600,
+          amount_received: options.orderAmount ?? 4600,
           currency: "usd",
           latest_charge: identity.chargeId,
         });
@@ -188,7 +189,7 @@ function mockStripe(options: {
           livemode: false,
           paid: true,
           captured: true,
-          amount_captured: 4600,
+          amount_captured: options.orderAmount ?? 4600,
           amount_refunded: 0,
           currency: "usd",
           payment_intent: identity.paymentIntentId,
@@ -607,4 +608,101 @@ it("refuses a Stripe session that does not resolve to the stored checkout attemp
   expect(
     stripe.calls.filter(({ path, method }) => path === "/v1/refunds" && method === "POST"),
   ).toHaveLength(0);
+});
+
+it("records partial shipping and fee allocations through the Stripe refund operation", async () => {
+  const id = "stripe-partial-shipping-fees";
+  await writePaidStripeOrder(id, {
+    amount: 4930,
+    quote: {
+      currency: "USD",
+      payableAmount: 4930,
+      subtotal: 4600,
+      items: [{ variantId: "mug-blue", quantity: 2, lineSubtotal: 4600 }],
+      adjustments: {
+        shipping: 200,
+        discount: 0,
+        tax: 30,
+        taxBreakdown: {
+          priceBasis: "exclusive",
+          lines: [
+            {
+              variantId: "mug-blue",
+              amount: 4600,
+              netAmount: 4600,
+              taxes: [],
+              taxAmount: 0,
+              grossAmount: 4600,
+            },
+          ],
+          shipping: {
+            amount: 200,
+            netAmount: 200,
+            taxes: [{ rateId: 1, amount: 20 }],
+            taxAmount: 20,
+            grossAmount: 220,
+          },
+          taxAmount: 30,
+        },
+        fees: [
+          {
+            id: "service",
+            name: "Service",
+            amount: 100,
+            taxAmount: 10,
+            taxes: [{ rateId: 1, amount: 10 }],
+            grossAmount: 110,
+          },
+        ],
+      },
+    },
+  });
+  const stripe = mockStripe({ orderId: id, orderAmount: 4930 });
+  const refund = stripeOrderRefundOps({ authorize: async () => true })[0];
+  const input = {
+    orderId: id,
+    requestId,
+    amount: 165,
+    components: {
+      items: [],
+      shipping: true,
+      shippingAmount: 110,
+      fees: ["service"],
+      feeAmounts: [{ id: "service", amount: 55 }],
+    },
+  };
+  await expect(refund.run(input, staff)).resolves.toMatchObject({
+    status: "recorded",
+    refundedAmount: 165,
+  });
+  await expect(
+    refund.run(
+      {
+        ...input,
+        components: {
+          ...input.components,
+          shippingAmount: 111,
+          feeAmounts: [{ id: "service", amount: 54 }],
+        },
+      },
+      staff,
+    ),
+  ).rejects.toThrow("reused with different details");
+  expect(
+    stripe.calls.filter(({ path, method }) => path === "/v1/refunds" && method === "POST"),
+  ).toHaveLength(1);
+  expect(await getAs(context, { collection: "order", id })).toMatchObject({
+    doc: {
+      refundLedger: {
+        entries: [
+          {
+            components: {
+              shipping: { amount: 110, taxAmount: 10 },
+              fees: [{ id: "service", amount: 55, taxAmount: 5 }],
+            },
+          },
+        ],
+      },
+    },
+  });
 });
