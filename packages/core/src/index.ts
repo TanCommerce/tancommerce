@@ -240,6 +240,8 @@ export { createTancommerceDefinition, tancommerceDefinition, TANCOMMERCE_PLUGIN_
 
 export { createTancommerceRuntime };
 export { projectUcpCatalogProduct } from "./ucp-catalog.ts";
+export { searchUcpCatalog } from "./ucp-catalog-search.ts";
+export type { AuthorizedUcpCatalogEntry } from "./ucp-catalog-search.ts";
 
 export type StripeWebhookOptions = {
   /** Host-owned admission control; identify callers using trusted network context. */
