@@ -29,6 +29,10 @@ const marketplaceIdentity = z
   .min(1)
   .max(256)
   .refine((value) => value === value.trim());
+const blankSellerCouponScope = z.strictObject({
+  marketplaceId: z.literal("").nullish(),
+  sellerId: z.literal("").nullish(),
+});
 const sellerCouponScope = z.strictObject({
   marketplaceId: marketplaceIdentity,
   sellerId: marketplaceIdentity,
@@ -79,7 +83,7 @@ const couponRuleSchema = z
     status: z.enum(["active", "disabled", "expired"]).default("active"),
     marketplaceSeller: z.preprocess(
       (value) =>
-        value === null || z.strictObject({}).safeParse(value).success ? undefined : value,
+        value === null || blankSellerCouponScope.safeParse(value).success ? undefined : value,
       sellerCouponScope.optional(),
     ),
     discountType: z.enum(["percent", "fixed_product", "fixed_cart"]),
