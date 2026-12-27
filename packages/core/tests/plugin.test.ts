@@ -53,6 +53,8 @@ it("registers the catalog through the upstream definition and runtime APIs", () 
     "tancommerceGetCheckoutPrivacyNotice",
     "tancommerceGetCheckoutPrivacyNoticeSettings",
     "tancommerceSaveCheckoutPrivacyNoticeSettings",
+    "tancommerceGetOrderRetentionSettings",
+    "tancommerceSaveOrderRetentionSettings",
     "tancommerceGetWeightUnitSettings",
     "tancommerceSaveWeightUnitSettings",
     "tancommerceGetStoreVisibilitySettings",
