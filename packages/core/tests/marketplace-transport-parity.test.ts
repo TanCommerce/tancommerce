@@ -178,6 +178,16 @@ const inputByName = {
   tancommerceScanPosBarcode: { barcode: "012345678905" },
   tancommerceGetStoreProfile: {},
   tancommerceGetStoreProfileSettings: {},
+  tancommerceGetPosStoreSettings: {},
+  tancommerceSavePosStoreSettings: {
+    settings: {
+      name: "Clay Shop",
+      address: { line1: "1 Main Street", city: "New York", country: "US" },
+      contact: { email: "store@example.test" },
+      receiptPolicy: { email: true, print: false },
+    },
+    expectedVersion: "0",
+  },
   tancommerceGetStoreCatalogSettings: {},
   tancommerceSaveStockAlertSettings: {
     enabled: false,

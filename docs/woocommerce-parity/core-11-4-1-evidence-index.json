@@ -1238,9 +1238,9 @@
       "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
       "acceptance": "Authorized merchant configures physical store name/address/contact and receipt policy; values are isolated from public shopper profile. The in-person sales outcome is required separately in [POS-01–POS-07](./core-pos.md); host owns device client/hardware, while commerce state remains shared.",
       "historicalEvidenceLinks": [],
-      "assessment": "assessment_pending",
-      "evidenceFiles": [],
-      "remainingGaps": "Current row-specific implementation, host and released-artifact evidence require assessment.",
+      "assessment": "bounded_local_evidence",
+      "evidenceFiles": ["m07-pos-store-settings.md"],
+      "remainingGaps": "Private CMS-managed physical identity and receipt policy are locally tested. Location-specific identities, sale-time snapshots and released-host verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

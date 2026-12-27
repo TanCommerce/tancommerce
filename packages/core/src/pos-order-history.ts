@@ -1,3 +1,4 @@
+import { requirePosReceiptPolicy } from "./pos-store-settings.ts";
 import { createHash } from "node:crypto";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
 import { orderEmailBody, safeOrderNumber } from "./customer-order-email.ts";
@@ -160,6 +161,7 @@ function receiptAmount(amount: number, currency: string) {
 
 /** Send only to the address captured with the sale, using a stable delivery key. */
 export async function sendPosOrderReceipt(storeId: string, locationId: string, orderId: string) {
+  const store = await requirePosReceiptPolicy("email");
   const receipt = await getPosOrderReceipt(storeId, locationId, orderId);
   const storage = await getCheckoutStorage();
   const order = await storage.getDocument(orderCollection.name, orderId);
@@ -179,6 +181,17 @@ export async function sendPosOrderReceipt(storeId: string, locationId: string, o
   }
   const number = safeOrderNumber(receipt.orderNumber, orderId);
   const text = [
+    store.name,
+    [
+      store.address.line1,
+      store.address.line2,
+      store.address.city,
+      store.address.region,
+      store.address.postalCode,
+      store.address.country,
+    ]
+      .filter(Boolean)
+      .join(", "),
     `Receipt for order ${number}`,
     ...receipt.items.map(
       (line) =>
