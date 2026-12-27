@@ -351,7 +351,10 @@ and a redelivered loss cannot reapply it. Confirmed refund history continues to 
 refunds, so dispute observations do not trigger refund emails, inventory restocks, or tax
 refund entries. The order status report groups paid orders by their placement date and currency. Its
 net total includes confirmed refunds and the current balance of lost disputes on those orders.
-A later win updates the original order's report cohort.
+A later win updates the original order's report cohort. A confirmed loss that exhausts the collected
+balance blocks new carrier bookings and staff or bulk fulfillment of the order. Staff can
+refresh tracking for existing shipments and void previous fulfillment records. A later win
+restores eligibility when the order meets the usual fulfillment requirements.
 
 The owner can call `tancommerceCancelCheckout` to explicitly cancel an unpaid Session. CMS admins
 can list and retry recorded payments and fulfillment exceptions. Use `authorizeCheckoutRecovery`

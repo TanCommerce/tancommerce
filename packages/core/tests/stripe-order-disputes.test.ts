@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { commitDocument, getStorage, runEventDispatch } from "@tanstack/cms-core/server";
 import { afterAll, afterEach, expect, it, vi } from "vite-plus/test";
+import { z } from "zod";
 import { setMailAdapter } from "../src/mail.ts";
 import { stripeOrderDisputeCollection } from "../src/collections/index.ts";
 import {
@@ -13,6 +14,9 @@ import {
   owner,
   op,
   staff,
+  shippingBook,
+  shippingLookup,
+  writeVariant,
   stripeRefundFixture,
   setItem,
   start,
@@ -34,6 +38,7 @@ it("records verified Stripe dispute observations once per delivery for a capture
   send.mockRejectedValueOnce(new Error("Mail transport unavailable"));
   setMailAdapter({ send });
   disputeRecipients.mockReturnValue(["staff@example.test", "staff@example.test"]);
+  await writeVariant("sand", { trackInventory: true });
   await setItem(owner, "sand", 1);
   const checkout = await confirmShopper(owner);
   expect((await start(owner, checkout.id)).status).toBe(200);
@@ -183,6 +188,94 @@ it("records verified Stripe dispute observations once per delivery for a capture
   expect(refund.status).toBe(409);
   expect(await refund.text()).toContain("Stripe refund exceeds the remaining order amount.");
 
+  const order = await storage.getDocument("order", checkout.id);
+  if (!order) {
+    throw new Error("The fixture order is missing.");
+  }
+  const savedPricing = z
+    .object({
+      adjustments: z.record(z.string(), z.json()),
+    })
+    .passthrough()
+    .parse(order.doc.pricingSnapshot);
+  await commitDocument(
+    "order",
+    checkout.id,
+    {
+      ...order.doc,
+      pricingSnapshot: {
+        ...savedPricing,
+        adjustments: {
+          ...savedPricing.adjustments,
+          shippingPackages: [
+            { id: "relay", amount: 0, carrier: "chowdeck-relay" },
+            { id: "fez", amount: 0, carrier: "fez-delivery" },
+          ],
+        },
+      },
+    },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(order.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  shippingBook.mockResolvedValue({ reference: "fixture-booking", status: "in_transit" });
+  const book = (packageId: string) =>
+    op("tancommerceBookOrderShipment", {
+      token: staff,
+      method: "POST",
+      input: { orderId: checkout.id, packageId },
+    });
+  expect((await book("relay")).status).toBe(200);
+  dispute.amount = 2300;
+  expect((await webhook(event("evt_disputefullloss", "charge.dispute.updated"))).status).toBe(204);
+  expect(await readDetail()).toMatchObject({
+    result: {
+      stripeDisputeBalance: { lostAmount: 2300, netCollectedAmount: 0 },
+      fulfillmentBlockedByDispute: true,
+    },
+  });
+  const fulfill = () =>
+    op("tancommerceRecordAdminOrderFulfillment", {
+      token: staff,
+      method: "POST",
+      input: {
+        orderId: checkout.id,
+        requestId: randomUUID(),
+        lines: [{ variantId: "sand", quantity: 1 }],
+      },
+    });
+  const complete = () =>
+    op("tancommerceMarkAdminOrderFulfilled", {
+      token: staff,
+      method: "POST",
+      input: { orderId: checkout.id },
+    });
+  for (const response of [await book("fez"), await fulfill(), await complete()]) {
+    expect(response.status).toBe(409);
+    expect(await response.text()).toContain("A Stripe dispute loss leaves no collected balance");
+  }
+  const bulk = await op("tancommerceBulkFulfillAdminOrders", {
+    token: staff,
+    method: "POST",
+    input: { orderIds: [checkout.id] },
+  });
+  expect(await bulk.json()).toMatchObject({
+    result: { results: [{ orderId: checkout.id, status: "ineligible" }] },
+  });
+  expect(shippingBook).toHaveBeenCalledTimes(1);
+  expect((await book("relay")).status).toBe(200);
+  expect(shippingBook).toHaveBeenCalledTimes(1);
+  shippingLookup.mockResolvedValue({ reference: "fixture-booking", status: "delivered" });
+  const refreshed = await op("tancommerceRefreshOrderShipment", {
+    token: staff,
+    method: "POST",
+    input: { orderId: checkout.id, packageId: "relay" },
+  });
+  expect(refreshed.status).toBe(200);
+  expect(shippingLookup).toHaveBeenCalledTimes(1);
+
   dispute.status = "won";
   dispute.evidence_details.due_by = 0;
   expect((await webhook(event("evt_disputeclosed", "charge.dispute.closed"))).status).toBe(204);
@@ -201,9 +294,11 @@ it("records verified Stripe dispute observations once per delivery for a capture
       ],
     },
   });
+  expect((await book("fez")).status).toBe(200);
+  expect((await fulfill()).status).toBe(200);
   dispute.status = "won";
   const { items } = await observations();
-  expect(items).toHaveLength(6);
+  expect(items).toHaveLength(7);
   expect(items.map(({ doc }) => doc)).toEqual(
     expect.arrayContaining([
       expect.objectContaining({

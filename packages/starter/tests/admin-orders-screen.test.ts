@@ -81,7 +81,7 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
     reportStartDate: "2026-12-01",
     reportEndDate: "2026-12-31",
   });
-  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+  const loaded = {
     page: {
       items: [
         {
@@ -219,7 +219,8 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
         ],
       },
     },
-  });
+  } satisfies ReturnType<typeof Route.useLoaderData>;
+  const load = vi.spyOn(Route, "useLoaderData").mockReturnValue(loaded);
   const Screen = Route.options.component;
   if (!Screen) {
     throw new Error("Admin orders route has no component");
@@ -265,6 +266,23 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
   expect(html).not.toContain("<img src=x onerror=alert(1)>");
   expect(html).not.toContain("providerPaymentIdentity");
   expect(html.match(/<main\b/g)).toHaveLength(1);
+
+  if (!loaded.detail) {
+    throw new Error("The fixture order detail is missing.");
+  }
+  load.mockReturnValue({
+    ...loaded,
+    detail: { ...loaded.detail, fulfillmentBlockedByDispute: true },
+    page: {
+      ...loaded.page,
+      items: loaded.page.items.map((item) => ({ ...item, fulfillmentBlockedByDispute: true })),
+    },
+  });
+  const blocked = renderRoute(Screen, session);
+  expect(blocked).toContain("A Stripe dispute loss leaves no collected balance for fulfillment.");
+  expect(blocked).toContain("Refresh tracking");
+  expect(blocked).not.toContain("Book shipment");
+  expect(blocked).not.toContain("Mark order fulfilled");
 });
 
 it("adds an internal order note with a stable retry key and reports failures safely", async () => {

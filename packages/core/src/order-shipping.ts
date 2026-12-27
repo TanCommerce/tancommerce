@@ -1,3 +1,4 @@
+import { requireStripeBalanceForFulfillment } from "./stripe-dispute-accounting.ts";
 import { pickupDetailsSchema } from "./shipping-pickup.ts";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { CmsError, defineOp, hasPermission } from "@tanstack/cms-core";
@@ -261,6 +262,14 @@ export function orderShippingOps(storeId: string, config: OrderShippingConfig) {
           }
           if (action === "Refresh") {
             throw new CmsError("The package does not have a booking reference.", "CONFLICT");
+          }
+          if (!hasMarketplaceState(current.doc) && !hasMarketplaceState(attempt.doc)) {
+            await requireStripeBalanceForFulfillment(
+              transaction,
+              orderId,
+              current.doc,
+              attempt.doc,
+            );
           }
           const entry = entrySchema.parse({
             packageId: id,

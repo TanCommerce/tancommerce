@@ -1,5 +1,6 @@
 import {
   readLostStripeDisputeTotal,
+  requireStripeBalanceForFulfillment,
   stripeRefundableBalance,
 } from "./stripe-dispute-accounting.ts";
 import { storedCheckoutNoteSchema } from "./checkout-note.ts";
@@ -114,6 +115,7 @@ export type StoreOrderSummary = {
   refundedAmount: number;
   currency: string;
   itemCount: number;
+  fulfillmentBlockedByDispute?: true;
 };
 
 export type StoreOrderDetail = StoreOrderSummary & {
@@ -379,6 +381,9 @@ async function readAuthorizedStoreOrderRecord(value: {
       const netBeforeLoss = Math.max(0, detail.amount - detail.refundedAmount);
       const netCollectedAmount = stripeRefundableBalance(netBeforeLoss, 0n, 0n, lost);
       if (lost > 0n) {
+        if (netCollectedAmount === 0) {
+          detail.fulfillmentBlockedByDispute = true;
+        }
         detail.stripeDisputeBalance = {
           lostAmount: netBeforeLoss - netCollectedAmount,
           netCollectedAmount,
@@ -519,6 +524,7 @@ export function storeOrderSummary(detail: StoreOrderDetail): StoreOrderSummary {
     refundedAmount: detail.refundedAmount,
     currency: detail.currency,
     itemCount: detail.itemCount,
+    ...(detail.fulfillmentBlockedByDispute ? { fulfillmentBlockedByDispute: true as const } : null),
   };
 }
 
@@ -647,6 +653,8 @@ export async function markAuthorizedStoreOrderFulfilled(value: {
     if (status.data !== "processing" && status.data !== "paid") {
       throw new CmsError("Order is not eligible for completion.", "CONFLICT");
     }
+
+    await requireStripeBalanceForFulfillment(transaction, orderId, order.doc, attempt.doc);
 
     await commitDocument(
       orderCollection.name,

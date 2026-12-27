@@ -70,3 +70,54 @@ export function stripeRefundableBalance(
   const remaining = BigInt(amount) - confirmed - reserved - lost;
   return remaining > 0n ? Number(remaining) : 0;
 }
+
+export async function requireStripeBalanceForFulfillment(
+  transaction: StorageOps,
+  orderId: string,
+  order: {
+    stripePaymentIntentId?: unknown;
+    amount?: unknown;
+    refundedAmount?: unknown;
+    currency?: unknown;
+  },
+  attempt: { stripeAccountId?: unknown; stripeSessionOptions?: unknown },
+) {
+  const payment = z
+    .object({
+      stripePaymentIntentId: z.string().regex(/^pi_[a-zA-Z0-9_]+$/),
+      amount: z.int().positive().safe(),
+      refundedAmount: z.int().nonnegative().safe().nullish(),
+      currency: z.string().regex(/^[A-Z]{3}$/),
+    })
+    .safeParse(order);
+  const scope = z
+    .object({
+      stripeAccountId: z.string().regex(/^acct_[a-zA-Z0-9]+$/),
+      stripeSessionOptions: z.object({ livemode: z.boolean() }),
+    })
+    .safeParse(attempt);
+  if (!payment.success || !scope.success) {
+    return;
+  }
+  await transaction.lockCollection?.(stripeOrderDisputeCollection.name);
+  const lost = await readLostStripeDisputeTotal(transaction, {
+    orderId,
+    account: scope.data.stripeAccountId,
+    livemode: scope.data.stripeSessionOptions.livemode,
+    currency: payment.data.currency,
+  });
+  if (
+    lost > 0n &&
+    stripeRefundableBalance(
+      payment.data.amount,
+      BigInt(payment.data.refundedAmount ?? 0),
+      0n,
+      lost,
+    ) === 0
+  ) {
+    throw new CmsError(
+      "A Stripe dispute loss leaves no collected balance for fulfillment.",
+      "CONFLICT",
+    );
+  }
+}

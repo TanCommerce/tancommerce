@@ -62,6 +62,7 @@ const orderSummary = z.object({
   refundedAmount: z.int().nonnegative().default(0),
   currency: z.string().regex(/^[A-Z]{3}$/),
   itemCount: z.int().nonnegative(),
+  fulfillmentBlockedByDispute: z.literal(true).optional(),
 });
 const carrierBooking = z.object({
   packageId: z.string(),
@@ -844,6 +845,7 @@ function AdminOrders() {
     (!session.scope?.collections || session.scope.collections.includes("order"));
   const eligibleBulkOrders = (result?.page.items ?? []).filter(
     (item) =>
+      !item.fulfillmentBlockedByDispute &&
       ["processing", "paid"].includes(item.status) &&
       ["paid", "no_payment_required"].includes(item.paymentStatus) &&
       item.fulfillmentStatus === "ready",
@@ -1425,6 +1427,7 @@ function AdminOrders() {
                 order={result.detail}
                 canBook={
                   canRefundOrders &&
+                  !result.detail.fulfillmentBlockedByDispute &&
                   result.detail.fulfillmentStatus === "ready" &&
                   (result.detail.paymentStatus === "paid" ||
                     result.detail.paymentStatus === "no_payment_required")
@@ -2018,6 +2021,11 @@ function AdminOrders() {
                   )}
                 </section>
               )}
+              {result.detail.fulfillmentBlockedByDispute && (
+                <p role="status">
+                  A Stripe dispute loss leaves no collected balance for fulfillment.
+                </p>
+              )}
               <AdminOrderFulfillment
                 key={result.detail.orderId}
                 orderId={result.detail.orderId}
@@ -2026,6 +2034,7 @@ function AdminOrders() {
                 records={result.detail.fulfillments}
                 canRecord={
                   canCompleteOrders &&
+                  !result.detail.fulfillmentBlockedByDispute &&
                   (result.detail.status === "processing" || result.detail.status === "paid") &&
                   (result.detail.paymentStatus === "paid" ||
                     result.detail.paymentStatus === "no_payment_required") &&
@@ -2043,6 +2052,7 @@ function AdminOrders() {
                 }}
               />
               {canCompleteOrders &&
+              !result.detail.fulfillmentBlockedByDispute &&
               !result.detail.fulfillments?.length &&
               (result.detail.status === "processing" || result.detail.status === "paid") &&
               (result.detail.paymentStatus === "paid" ||
