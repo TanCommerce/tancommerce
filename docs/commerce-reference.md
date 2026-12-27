@@ -350,8 +350,10 @@ saved signup and the subscription's Stripe customer and price.
 For Connect orders charged on the platform, configure
 `stripeDisputeAlert.resolveMarketplaceRecipients` with staff grants for the supplied
 marketplace and Stripe account. TanCommerce verifies the platform PaymentIntent and
-transfer group against the saved order allocation before recording the dispute. Staff
-review seller transfers separately in Stripe.
+transfer group against the saved order allocation before recording the dispute. A confirmed
+loss reduces the marketplace order's net collected balance and the amount available for new
+marketplace refunds. A later win restores the balance. Staff review and initiate any
+seller-transfer reversal separately in Stripe.
 
 For captured single-store Stripe orders, the staff order view shows the lost-dispute amount
 counted against the payment and the net collected amount after refunds. A loss reduces the

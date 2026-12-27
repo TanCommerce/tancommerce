@@ -3002,7 +3002,16 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
               throw new CmsError("Order report totals exceed supported bounds.", "CONFLICT");
             }
             if (["paid", "partially_refunded", "refunded"].includes(paymentStatus)) {
-              if (result.summary.refundedAmount > result.summary.amount) {
+              const recordedRefund = z
+                .int()
+                .nonnegative()
+                .safe()
+                .safeParse(
+                  result.isMarketplace
+                    ? (result.marketplaceRefundedAmount ?? result.summary.refundedAmount)
+                    : result.summary.refundedAmount,
+                );
+              if (!recordedRefund.success || recordedRefund.data > result.summary.amount) {
                 throw new CmsError("Order refund totals exceed the order amount.", "CONFLICT");
               }
               const money = orderMoneyByCurrency.get(result.summary.currency) ?? {
@@ -3011,7 +3020,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 stripeDisputeLostAmount: 0n,
               };
               money.orderTotalAmount += BigInt(result.summary.amount);
-              money.recordedRefundAmount += BigInt(result.summary.refundedAmount);
+              money.recordedRefundAmount += BigInt(recordedRefund.data);
               money.stripeDisputeLostAmount += BigInt(result.stripeDisputeLostAmount);
               orderMoneyByCurrency.set(result.summary.currency, money);
             }

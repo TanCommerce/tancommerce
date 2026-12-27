@@ -1,5 +1,6 @@
 import {
   readLostStripeDisputeTotal,
+  readMarketplaceStripeDisputeScope,
   requireStripeBalanceForFulfillment,
   stripeRefundableBalance,
 } from "./stripe-dispute-accounting.ts";
@@ -364,24 +365,37 @@ async function readAuthorizedStoreOrderRecord(value: {
           }) ?? undefined)
         : undefined;
     const detail = readOrderFields(orderId, order.doc, refundMethod, refundComponents);
+    const marketplaceScope =
+      refundMethod === "marketplace" ? readMarketplaceStripeDisputeScope(attempt?.doc) : null;
     const mode = z.object({ livemode: z.boolean() }).safeParse(attempt?.doc.stripeSessionOptions);
     const account = attempt?.doc.stripeAccountId;
-    if (
-      value.includeDisputeBalance &&
-      refundMethod === "stripe" &&
-      mode.success &&
-      typeof account === "string"
-    ) {
+    const disputeScope =
+      marketplaceScope ??
+      (refundMethod === "stripe" && mode.success && typeof account === "string"
+        ? { account, livemode: mode.data.livemode }
+        : null);
+    if (value.includeDisputeBalance && disputeScope) {
       const lost = await readLostStripeDisputeTotal(transaction, {
         orderId,
-        account,
-        livemode: mode.data.livemode,
+        ...disputeScope,
         currency: detail.currency,
       });
-      const netBeforeLoss = Math.max(0, detail.amount - detail.refundedAmount);
-      const netCollectedAmount = stripeRefundableBalance(netBeforeLoss, 0n, 0n, lost);
       if (lost > 0n) {
-        if (netCollectedAmount === 0) {
+        const marketplaceRefunded = z
+          .int()
+          .nonnegative()
+          .safe()
+          .nullish()
+          .safeParse(order.doc.marketplaceRefundedAmount);
+        if (marketplaceScope && !marketplaceRefunded.success) {
+          throw new CmsError("Marketplace refund totals are unavailable.", "CONFLICT");
+        }
+        const refunded = marketplaceScope
+          ? (marketplaceRefunded.data ?? detail.refundedAmount)
+          : detail.refundedAmount;
+        const netBeforeLoss = Math.max(0, detail.amount - refunded);
+        const netCollectedAmount = stripeRefundableBalance(netBeforeLoss, 0n, 0n, lost);
+        if (!marketplaceScope && netCollectedAmount === 0) {
           detail.fulfillmentBlockedByDispute = true;
         }
         detail.stripeDisputeBalance = {
@@ -442,6 +456,7 @@ export async function readAuthorizedStoreOrderForReport(value: {
     summary: storeOrderSummary(detail),
     placedAt,
     stripeDisputeLostAmount: detail.stripeDisputeBalance?.lostAmount ?? 0,
+    isMarketplace: detail.refundMethod === "marketplace",
     pricingSnapshot,
     refundLedger,
     marketplaceRefundedAmount,

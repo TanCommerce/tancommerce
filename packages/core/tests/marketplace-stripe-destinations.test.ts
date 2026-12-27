@@ -33,6 +33,7 @@ import {
 } from "../src/marketplace-onboarding.ts";
 import {
   checkoutEvent,
+  checkoutReportOrders,
   context,
   disputeRecipients,
   marketplaceDisputeRecipients,
@@ -59,7 +60,10 @@ import {
   reconcileStripeSellerMovement,
   recoverStripeSellerMovementClaim,
 } from "../src/marketplace-stripe-movement.ts";
-import { reserveMarketplaceRefund } from "../src/marketplace-refund-reservation.ts";
+import {
+  previewMarketplaceRefund,
+  reserveMarketplaceRefund,
+} from "../src/marketplace-refund-reservation.ts";
 import { marketplaceRecoveryOps } from "../src/marketplace-recovery-ops.ts";
 import { marketplaceSellerOrderOps } from "../src/marketplace-seller-order-ops.ts";
 import {
@@ -2229,6 +2233,7 @@ it("observes a dispute on the verified Connect platform payment and alerts only 
     throw new Error("The marketplace Checkout Session is missing.");
   }
   const disputeId = "du_marketplace";
+  let disputeStatus = "lost";
   const send = vi.fn(async () => ({}));
   setMailAdapter({ send });
   marketplaceDisputeRecipients.mockReturnValue(["marketplace@example.test"]);
@@ -2243,7 +2248,7 @@ it("observes a dispute on the verified Connect platform payment and alerts only 
         livemode: false,
         amount: 4600,
         currency: "usd",
-        status: "lost",
+        status: disputeStatus,
         evidence_details: { due_by: 0 },
       });
     }
@@ -2252,9 +2257,9 @@ it("observes a dispute on the verified Connect platform payment and alerts only 
     }
     return fallback(input, init);
   });
-  const event = (account?: string) =>
+  const event = (account?: string, id = "evt_marketdispute") =>
     JSON.stringify({
-      id: "evt_marketdispute",
+      id,
       type: "charge.dispute.closed",
       created: 1_800_000_000,
       livemode: false,
@@ -2300,6 +2305,56 @@ it("observes a dispute on the verified Connect platform payment and alerts only 
     amount: 4600,
     published: false,
   });
+  checkoutReportOrders.add(checkoutId);
+  const day = new Date().toISOString().slice(0, 10);
+  const readReport = async () => {
+    const response = await op("tancommerceGetOrderStatusReport", {
+      token: staff,
+      input: { startDate: day, endDate: day },
+    });
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+  expect(await readReport()).toMatchObject({
+    result: {
+      orderMoneyByCurrency: [
+        {
+          currency: "USD",
+          orderTotalAmount: 4600,
+          recordedRefundAmount: 0,
+          stripeDisputeLostAmount: 4600,
+          netAfterRefundsAndDisputes: 0,
+        },
+      ],
+    },
+  });
+  const refund = {
+    orderId: checkoutId,
+    actor: "staff",
+    selection: { kind: "full" as const },
+  };
+  await expect(previewMarketplaceRefund(refund)).rejects.toThrow("balance after Stripe disputes");
+  await expect(
+    reserveMarketplaceRefund({
+      ...refund,
+      requestId: randomUUID(),
+      exposureAcknowledged: true,
+    }),
+  ).rejects.toThrow("balance after Stripe disputes");
+  disputeStatus = "won";
+  expect((await webhook(event(undefined, "evt_marketdisputewon"))).status).toBe(204);
+  expect(await readReport()).toMatchObject({
+    result: {
+      orderMoneyByCurrency: [
+        {
+          currency: "USD",
+          stripeDisputeLostAmount: 0,
+          netAfterRefundsAndDisputes: 4600,
+        },
+      ],
+    },
+  });
+  await expect(previewMarketplaceRefund(refund)).resolves.toMatchObject({ amount: 4600 });
   expect(
     (await storage.queryDocuments({ collections: ["marketplace_seller_movement"] })).items,
   ).toHaveLength(0);

@@ -14,7 +14,13 @@ const terminalDispute = z.object({
 
 export async function readLostStripeDisputeTotal(
   transaction: Pick<StorageOps, "queryDocuments">,
-  identity: { orderId: string; account: string; livemode: boolean; currency: string },
+  identity: {
+    orderId: string;
+    account: string;
+    livemode: boolean;
+    currency: string;
+    marketplaceId?: string;
+  },
 ) {
   const terminal = new Map<string, z.infer<typeof terminalDispute>>();
   const size = 100;
@@ -26,6 +32,9 @@ export async function readLostStripeDisputeTotal(
         { field: "stripeAccountId", value: identity.account, scalar: true },
         { field: "livemode", value: identity.livemode, scalar: true },
         { field: "status", op: "in", value: terminalDispute.shape.status.options, scalar: true },
+        ...(identity.marketplaceId
+          ? [{ field: "marketplaceId", value: identity.marketplaceId, scalar: true }]
+          : []),
       ],
       sort: { field: "eventCreated", dir: "asc" },
       limit: size,
@@ -59,6 +68,38 @@ export async function readLostStripeDisputeTotal(
     (total, dispute) => total + (dispute.status === "lost" ? BigInt(dispute.amount) : 0n),
     0n,
   );
+}
+
+export function readMarketplaceStripeDisputeScope(attempt: unknown) {
+  const parsed = z
+    .object({
+      stripeAccountId: z.string().regex(/^acct_[a-zA-Z0-9]+$/),
+      stripeSessionOptions: z.object({ livemode: z.boolean() }),
+      marketplaceRouting: z.object({
+        provider: z.literal("stripe"),
+        scope: z.object({
+          marketplace: z.string().min(1).max(256),
+          account: z.string(),
+          environment: z.enum(["test", "live"]),
+        }),
+      }),
+    })
+    .safeParse(attempt);
+  if (!parsed.success) {
+    return null;
+  }
+  const {
+    stripeAccountId: account,
+    stripeSessionOptions: { livemode },
+    marketplaceRouting,
+  } = parsed.data;
+  if (
+    marketplaceRouting.scope.account !== account ||
+    marketplaceRouting.scope.environment !== (livemode ? "live" : "test")
+  ) {
+    return null;
+  }
+  return { account, livemode, marketplaceId: marketplaceRouting.scope.marketplace };
 }
 
 export function stripeRefundableBalance(
