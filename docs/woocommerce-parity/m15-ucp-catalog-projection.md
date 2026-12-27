@@ -7,3 +7,5 @@ The optional host projection follows the required product and variant fields in 
 This helper does not expose a UCP endpoint or advertise discovery. Search, lookup, detail, pagination, media, options, consent, session ownership, idempotency and checkout handoff remain unverified and open. Do not enable discovery until the host implements and verifies those capabilities.
 
 The host-facing `searchUcpCatalog` helper filters an explicitly authorized snapshot by text, merchant category and minor-unit price. It uses stable ID ordering and request-bound cursors. Unsupported currencies and invalid projections fail explicitly. The host must enforce visibility, consent, rate limits and transport, and supply accurate variant titles and category values. This helper does not install a public route.
+
+`lookupUcpCatalog` resolves product and variant IDs in a host-authorized snapshot. It deduplicates input IDs, correlates each returned variant with exact or featured inputs, and applies category and price filters. Unknown IDs produce no products. The host remains responsible for the UCP envelope and transport.
