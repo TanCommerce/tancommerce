@@ -7,6 +7,7 @@ export type MarketplaceAllocationInput = {
   feeBearer: "platform" | "seller" | "customer";
   routing: "payment" | "fulfillment";
   shipping: number;
+  shippingAllocations?: ReadonlyArray<{ packageId: string; sellerId?: string; amount: number }>;
   tax: number;
   payableAmount: number;
   lines: ReadonlyArray<{
@@ -305,6 +306,34 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
       );
     }
   }
+  if (input.shippingAllocations) {
+    const ids = new Set<string>();
+    let allocatedShipping = 0n;
+    if (input.shippingAllocations.length === 0 || input.shippingAllocations.length > 20) {
+      throw new Error("Invalid marketplace shipping packages");
+    }
+    for (const entry of input.shippingAllocations) {
+      if (
+        !/^[a-zA-Z0-9_-]{1,100}$/.test(entry.packageId) ||
+        ids.has(entry.packageId) ||
+        !nonnegative(entry.amount) ||
+        (entry.sellerId !== undefined && !sellerRates.has(entry.sellerId))
+      ) {
+        throw new Error("Invalid marketplace shipping allocation");
+      }
+      ids.add(entry.packageId);
+      allocatedShipping += BigInt(entry.amount);
+      if (entry.sellerId) {
+        sellerAmounts.set(
+          entry.sellerId,
+          (sellerAmounts.get(entry.sellerId) ?? 0n) + BigInt(entry.amount),
+        );
+      }
+    }
+    if (allocatedShipping !== BigInt(input.shipping)) {
+      throw new Error("Marketplace shipping does not match the payment");
+    }
+  }
   const sellers = [...sellerRates.keys()]
     .sort()
     .map((sellerId) => ({ sellerId, amount: asNumber(sellerAmounts.get(sellerId) ?? 0n) }));
@@ -317,6 +346,9 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
     feeBearer: input.feeBearer,
     routing: input.routing,
     shipping: input.shipping,
+    ...(input.shippingAllocations
+      ? { shippingAllocations: input.shippingAllocations.map((entry) => ({ ...entry })) }
+      : null),
     tax: input.tax,
     discounts: input.discounts.map((discount) => ({
       ...discount,

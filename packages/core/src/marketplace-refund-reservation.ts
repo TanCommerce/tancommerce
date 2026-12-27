@@ -34,6 +34,10 @@ const allocationSchema = z.strictObject({
   currency: z.string().regex(/^[A-Z]{3}$/),
   amount,
   shipping: amount,
+  shippingPackages: z
+    .array(z.strictObject({ packageId: id, amount: z.int().positive() }))
+    .max(20)
+    .optional(),
   tax: amount,
   platformAdjustment: z.int(),
   sellers: z.array(z.strictObject({ sellerId: id, recovery: amount, commission: amount })),
@@ -101,6 +105,7 @@ type Input = z.input<typeof inputSchema>;
 type RefundOccupancy = {
   units: Array<{ lineId: string; start: number; end: number }>;
   shipping: number;
+  shippingPackages?: Array<{ packageId: string; amount: number }>;
   tax: number;
 };
 
@@ -109,6 +114,9 @@ function normalizedAllocation(value: z.infer<typeof allocationSchema>) {
     value.currency,
     value.amount,
     value.shipping,
+    ...(value.shippingPackages
+      ? [value.shippingPackages.map(({ packageId, amount }) => [packageId, amount])]
+      : []),
     value.tax,
     value.platformAdjustment,
     value.sellers.map((seller) => [seller.sellerId, seller.recovery, seller.commission]),
@@ -159,6 +167,13 @@ async function evaluateMarketplaceRefund(
       ? input.selection
       : {
           ...input.selection,
+          ...(input.selection.shippingPackages
+            ? {
+                shippingPackages: input.selection.shippingPackages.toSorted((a, b) =>
+                  a.packageId < b.packageId ? -1 : a.packageId > b.packageId ? 1 : 0,
+                ),
+              }
+            : null),
           lines: [...input.selection.lines].sort((a, b) =>
             a.lineId < b.lineId ? -1 : a.lineId > b.lineId ? 1 : 0,
           ),
@@ -282,6 +297,18 @@ async function evaluateMarketplaceRefund(
           })),
         );
         occupied.shipping += rebuilt.shipping;
+        if (rebuilt.shippingPackages) {
+          const packages = new Map(
+            occupied.shippingPackages?.map(({ packageId, amount }) => [packageId, amount]),
+          );
+          for (const { packageId, amount } of rebuilt.shippingPackages) {
+            packages.set(packageId, (packages.get(packageId) ?? 0) + amount);
+          }
+          occupied.shippingPackages = [...packages].map(([packageId, amount]) => ({
+            packageId,
+            amount,
+          }));
+        }
         occupied.tax += rebuilt.tax;
       }
     } catch {

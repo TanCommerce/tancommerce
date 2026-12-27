@@ -487,6 +487,13 @@ The resolver uses effective shipping for tax. TanCommerce verifies the waiver, c
 of the shippable cart, and the shipping total. Seller coupon waivers apply to their
 verified packages. The saved package retains its ID, effective shipping charge, and carrier.
 
+Hosts can enable `marketplace.allocateSellerShipping` to credit the verified package charge
+to its seller. This uses the same package evidence for orders with or without a waiver.
+Commission is calculated on merchandise; the shipping amount is added to the seller share.
+Partial marketplace shipping refunds supply `shippingPackages` with package IDs and amounts
+that add up to the requested shipping refund. Full refunds use the remaining balances on all
+packages. Seller recovery follows the refunded package owner.
+
 Reproduce the source comparison with `scripts/reference/woocommerce-11.3.2-coupon-rounding.sh`. It downloads the tagged discount class, number utility, rounding constants, and precision helpers into a temporary directory, then runs those WooCommerce methods in PHP 8.3 with minimal WordPress hook stubs. The fixtures cover a three-cent half-down tie, four one-cent lines, a multi-unit line, percentage and fixed-product item limits, sequential percentage calculation, and fixed-cart remainder allocation. The matching checkout acceptance cases are in [`tests/coupon-checkout.test.ts`](../packages/core/tests/coupon-checkout.test.ts).
 
 ### Shipping zones and methods

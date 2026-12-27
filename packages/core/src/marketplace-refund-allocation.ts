@@ -19,6 +19,8 @@ const unitRange = z.strictObject({
   paid: amount,
   discounts: z.array(z.strictObject({ id, amount })),
 });
+const shippingPackageSelection = z.strictObject({ packageId: id, amount: z.int().positive() });
+const shippingPackageSelections = z.array(shippingPackageSelection).max(20);
 const snapshotSchema = z.strictObject({
   currency: z.string().regex(/^[A-Z]{3}$/),
   marketplaceId: id.refine((value) => value === value.trim()),
@@ -26,6 +28,10 @@ const snapshotSchema = z.strictObject({
   feeBearer: z.enum(["platform", "seller", "customer"]),
   routing: z.enum(["payment", "fulfillment"]),
   shipping: amount,
+  shippingAllocations: z
+    .array(z.strictObject({ packageId: id, sellerId: id.optional(), amount }))
+    .max(20)
+    .optional(),
   tax: amount,
   payableAmount: amount,
   platformAmount: amount,
@@ -43,6 +49,7 @@ const snapshotSchema = z.strictObject({
 const occupiedSchema = z.strictObject({
   units: z.array(z.strictObject({ lineId: id, start: amount, end: amount })).max(100_000),
   shipping: amount,
+  shippingPackages: shippingPackageSelections.optional(),
   tax: amount,
 });
 export const marketplaceRefundSelectionSchema = z.discriminatedUnion("kind", [
@@ -51,6 +58,7 @@ export const marketplaceRefundSelectionSchema = z.discriminatedUnion("kind", [
     kind: z.literal("partial"),
     lines: z.array(z.strictObject({ lineId: id, quantity: z.int().positive() })).max(100_000),
     shipping: amount,
+    shippingPackages: shippingPackageSelections.optional(),
     tax: amount,
   }),
 ]);
@@ -69,6 +77,11 @@ function normalize(snapshot: Snapshot) {
     snapshot.feeBearer,
     snapshot.routing,
     snapshot.shipping,
+    snapshot.shippingAllocations?.map((entry) => [
+      entry.packageId,
+      entry.sellerId ?? null,
+      entry.amount,
+    ]) ?? null,
     snapshot.tax,
     snapshot.payableAmount,
     snapshot.platformAmount,
@@ -136,6 +149,7 @@ export function validateMarketplaceAllocationSnapshot(value: unknown): Snapshot 
     feeBearer: stored.feeBearer,
     routing: stored.routing,
     shipping: stored.shipping,
+    ...(stored.shippingAllocations ? { shippingAllocations: stored.shippingAllocations } : null),
     tax: stored.tax,
     payableAmount: stored.payableAmount,
     discounts: stored.discounts,
@@ -152,6 +166,53 @@ function safe(value: bigint): number {
     throw new Error("Refund allocation exceeds safe integer bounds");
   }
   return Number(value);
+}
+
+function resolveShippingRefundPackages(
+  snapshot: Snapshot,
+  occupied: z.output<typeof occupiedSchema>,
+  selection: Selection,
+  shipping: number,
+) {
+  const requested = selection.kind === "partial" ? selection.shippingPackages : undefined;
+  if (!snapshot.shippingAllocations) {
+    if (requested || occupied.shippingPackages) {
+      throw new Error("The order has no package-level shipping allocation");
+    }
+    return undefined;
+  }
+  const available = new Map(
+    snapshot.shippingAllocations.map(({ packageId, amount }) => [packageId, amount]),
+  );
+  const reserved = new Map(
+    (occupied.shippingPackages ?? []).map(({ packageId, amount }) => [packageId, amount]),
+  );
+  if (
+    reserved.size !== (occupied.shippingPackages?.length ?? 0) ||
+    [...reserved.values()].reduce((sum, amount) => sum + BigInt(amount), 0n) !==
+      BigInt(occupied.shipping)
+  ) {
+    throw new Error("Reserved shipping packages are inconsistent");
+  }
+  for (const [packageId, amount] of reserved) {
+    const balance = available.get(packageId);
+    if (balance === undefined || amount > balance) {
+      throw new Error("Reserved shipping exceeds the package allocation");
+    }
+    available.set(packageId, balance - amount);
+  }
+  const selected =
+    selection.kind === "full"
+      ? [...available].flatMap(([packageId, amount]) => (amount > 0 ? [{ packageId, amount }] : []))
+      : (requested ?? []);
+  if (
+    new Set(selected.map(({ packageId }) => packageId)).size !== selected.length ||
+    selected.reduce((sum, entry) => sum + BigInt(entry.amount), 0n) !== BigInt(shipping) ||
+    selected.some(({ packageId, amount }) => amount > (available.get(packageId) ?? 0))
+  ) {
+    throw new Error("Select refundable packages for the requested shipping amount");
+  }
+  return selected;
 }
 
 /** Caller must obtain reservations under the same atomic balance lock before using this result. */
@@ -209,6 +270,7 @@ export function calculateMarketplaceRefund(
   if (shipping > snapshot.shipping - occupied.shipping || tax > snapshot.tax - occupied.tax) {
     throw new Error("Refund exceeds remaining components");
   }
+  const shippingPackages = resolveShippingRefundPackages(snapshot, occupied, selection, shipping);
   const units: Array<{
     lineId: string;
     sellerId?: string;
@@ -221,6 +283,20 @@ export function calculateMarketplaceRefund(
   const sellerAmounts = new Map<string, { recovery: bigint; commission: bigint }>();
   let total = BigInt(shipping) + BigInt(tax);
   let sellerTotal = 0n;
+  if (shippingPackages) {
+    const owners = new Map(
+      snapshot.shippingAllocations?.map(({ packageId, sellerId }) => [packageId, sellerId]),
+    );
+    for (const { packageId, amount } of shippingPackages) {
+      const sellerId = owners.get(packageId);
+      if (sellerId) {
+        const current = sellerAmounts.get(sellerId) ?? { recovery: 0n, commission: 0n };
+        current.recovery += BigInt(amount);
+        sellerTotal += BigInt(amount);
+        sellerAmounts.set(sellerId, current);
+      }
+    }
+  }
   for (const [lineId, ranges] of lines) {
     let needed = selection.kind === "full" ? Number.MAX_SAFE_INTEGER : (requested.get(lineId) ?? 0);
     if (!needed) {
@@ -293,6 +369,7 @@ export function calculateMarketplaceRefund(
     currency: snapshot.currency,
     amount: safe(total),
     shipping,
+    ...(shippingPackages ? { shippingPackages } : null),
     tax,
     platformAdjustment: safe(total - sellerTotal),
     sellers,

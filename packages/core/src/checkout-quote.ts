@@ -428,8 +428,8 @@ const marketplaceSchema = z.strictObject({
   ),
 });
 
-function verifyMarketplaceShippingWaiver(input: {
-  owners: Awaited<ReturnType<typeof loadMarketplaceCouponOwners>>;
+function verifyMarketplaceShippingPackages(input: {
+  owners: ReadonlyMap<string, string | undefined>;
   sellerIds: ReadonlySet<string>;
   shippableIds: ReadonlySet<string>;
   packages: z.infer<typeof checkoutAdjustmentResolutionSchema>["marketplaceShippingPackages"];
@@ -438,14 +438,15 @@ function verifyMarketplaceShippingWaiver(input: {
   const covered = new Set<string>();
   const sellers = new Set<string>();
   const packageIds = new Set<string>();
+  const allocations: Array<{ packageId: string; sellerId?: string; amount: number }> = [];
   for (const parcel of input.packages ?? []) {
     if (packageIds.has(parcel.id) || new Set(parcel.variantIds).size !== parcel.variantIds.length) {
       throw unavailableShippingSelection();
     }
     packageIds.add(parcel.id);
-    const seller = input.owners.owners.get(parcel.variantIds[0]);
+    const seller = input.owners.get(parcel.variantIds[0]);
     for (const id of parcel.variantIds) {
-      if (!input.shippableIds.has(id) || input.owners.owners.get(id) !== seller) {
+      if (!input.shippableIds.has(id) || input.owners.get(id) !== seller) {
         throw unavailableShippingSelection();
       }
       covered.add(id);
@@ -457,6 +458,11 @@ function verifyMarketplaceShippingWaiver(input: {
     if (waived) {
       sellers.add(seller);
     }
+    allocations.push({
+      packageId: parcel.id,
+      ...(seller ? { sellerId: seller } : null),
+      amount: parcel.amount,
+    });
   }
   if (
     !input.packages?.length ||
@@ -466,11 +472,14 @@ function verifyMarketplaceShippingWaiver(input: {
   ) {
     throw unavailableShippingSelection();
   }
-  return input.packages.map(({ id, amount, carrier }) => ({
-    id,
-    amount,
-    ...(carrier ? { carrier } : null),
-  }));
+  return {
+    allocations,
+    packages: input.packages.map(({ id, amount, carrier }) => ({
+      id,
+      amount,
+      ...(carrier ? { carrier } : null),
+    })),
+  };
 }
 
 export async function getCheckoutQuote(
@@ -1331,26 +1340,6 @@ export async function priceCheckoutCart(
       BigInt(adjustments.discount) +
       BigInt(adjustments.tax) +
       BigInt(feeAmount);
-  if (marketplaceCouponOwners && marketplaceFreeShippingSellerIds.size) {
-    const verified = verifyMarketplaceShippingWaiver({
-      owners: marketplaceCouponOwners,
-      sellerIds: marketplaceFreeShippingSellerIds,
-      shippableIds: new Set(
-        adjustmentItems
-          .filter(({ requiresShipping }) => requiresShipping)
-          .map(({ variantId }) => variantId),
-      ),
-      packages: marketplaceShippingPackages,
-      shipping: adjustments.shipping,
-    });
-    if (
-      adjustments.shippingPackages &&
-      JSON.stringify(adjustments.shippingPackages) !== JSON.stringify(verified)
-    ) {
-      throw unavailableShippingSelection();
-    }
-    adjustments = { ...adjustments, shippingPackages: verified };
-  }
   const payableAmount = Number(payableTotal);
   if (!Number.isSafeInteger(payableAmount) || payableAmount < 0) {
     throw new CmsError("The payable checkout amount is invalid.", "CONFLICT");
@@ -1420,6 +1409,36 @@ export async function priceCheckoutCart(
       ) {
         throw new Error("Marketplace allocation does not match the quote");
       }
+      const shippableIds = new Set(
+        adjustmentItems
+          .filter(({ requiresShipping }) => requiresShipping)
+          .map(({ variantId }) => variantId),
+      );
+      let shippingAllocations:
+        | ReturnType<typeof verifyMarketplaceShippingPackages>["allocations"]
+        | undefined;
+      if (
+        marketplaceFreeShippingSellerIds.size ||
+        (marketplace.allocateSellerShipping && shippableIds.size)
+      ) {
+        const verified = verifyMarketplaceShippingPackages({
+          owners: new Map(resolved.lines.map((line) => [line.variantId, line.sellerId])),
+          sellerIds: marketplaceFreeShippingSellerIds,
+          shippableIds,
+          packages: marketplaceShippingPackages,
+          shipping: adjustments.shipping,
+        });
+        if (
+          adjustments.shippingPackages &&
+          JSON.stringify(adjustments.shippingPackages) !== JSON.stringify(verified.packages)
+        ) {
+          throw unavailableShippingSelection();
+        }
+        adjustments = { ...adjustments, shippingPackages: verified.packages };
+        if (marketplace.allocateSellerShipping) {
+          shippingAllocations = verified.allocations;
+        }
+      }
       marketplaceAllocation = createMarketplaceAllocation({
         currency,
         marketplaceId: resolved.marketplaceId,
@@ -1428,6 +1447,7 @@ export async function priceCheckoutCart(
         feeBearer: resolved.feeBearer,
         routing: resolved.routing,
         shipping: adjustments.shipping,
+        ...(shippingAllocations ? { shippingAllocations } : null),
         tax: adjustments.tax,
         payableAmount,
         discounts,

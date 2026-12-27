@@ -58,7 +58,10 @@ import {
   reconcileStripeSellerMovement,
   recoverStripeSellerMovementClaim,
 } from "../src/marketplace-stripe-movement.ts";
-import { reserveMarketplaceRefund } from "../src/marketplace-refund-reservation.ts";
+import {
+  previewMarketplaceRefund,
+  reserveMarketplaceRefund,
+} from "../src/marketplace-refund-reservation.ts";
 import { marketplaceRecoveryOps } from "../src/marketplace-recovery-ops.ts";
 import { marketplaceSellerOrderOps } from "../src/marketplace-seller-order-ops.ts";
 import {
@@ -2355,6 +2358,7 @@ it("waives only verified packages for the seller owning a free-shipping coupon",
   ];
   const marketplace: MarketplaceCheckoutConfig = {
     sellerFreeShipping: true,
+    allocateSellerShipping: true,
     lockForCheckout: async () => {},
     resolveCouponOwners: async () => ({ marketplaceId: "market-a", lines }),
     resolve: async () => ({
@@ -2434,5 +2438,83 @@ it("waives only verified packages for the seller owning a free-shipping coupon",
     pricing,
   );
   const saved = await getAs(context, { collection: "checkout_attempt", id: attempt.id });
-  expect(saved?.doc.marketplaceAllocation).toMatchObject({ shipping: 700, payableAmount: 5300 });
+  expect(saved?.doc.marketplaceAllocation).toMatchObject({
+    shipping: 700,
+    payableAmount: 5300,
+    shippingAllocations: [
+      { packageId: "seller-a", sellerId: "a", amount: 0 },
+      { packageId: "seller-b", sellerId: "b", amount: 700 },
+    ],
+    sellers: [
+      { sellerId: "a", amount: 1610 },
+      { sellerId: "b", amount: 2310 },
+    ],
+    platformAmount: 1380,
+  });
+  await prepareMarketplaceSellers();
+  await paidMarketplace(attempt.id);
+  await recordMarketplaceFulfillment({
+    orderId: attempt.id,
+    sellerId: "b",
+    actor: "staff",
+    expectedRevision: 0,
+    evidenceRevision: "v1",
+    units: [{ lineId: "slate", quantity: 1 }],
+  });
+  expect(
+    await claimStripeSellerMovement({
+      orderId: attempt.id,
+      sellerId: "b",
+      scope,
+      resolveSellerSubject: sellerSubject,
+    }),
+  ).toMatchObject({ status: "claimed" });
+  const rows = (await listAs(context, { collection: "marketplace_seller_movement" })).items;
+  expect(rows[0]?.doc.movement).toMatchObject({ sellerId: "b", amount: 2310, paymentAmount: 5300 });
+  const refund = (packageId: string, shipping: number) => ({
+    orderId: attempt.id,
+    actor: "staff",
+    requestId: randomUUID(),
+    exposureAcknowledged: true,
+    selection: {
+      kind: "partial" as const,
+      lines: [],
+      shipping,
+      tax: 0,
+      shippingPackages: [{ packageId, amount: shipping }],
+    },
+  });
+  await expect(reserveMarketplaceRefund(refund("seller-a", 1))).rejects.toThrow();
+  await expect(reserveMarketplaceRefund(refund("seller-b", 300))).resolves.toMatchObject({
+    amount: 300,
+  });
+  const remaining = await previewMarketplaceRefund({
+    orderId: attempt.id,
+    actor: "staff",
+    selection: {
+      kind: "partial",
+      shipping: 400,
+      lines: [],
+      tax: 0,
+      shippingPackages: [{ packageId: "seller-b", amount: 400 }],
+    },
+  });
+  expect(remaining).toMatchObject({
+    amount: 400,
+    sellerRecovery: [{ sellerId: "b", recovery: 400, commission: 0 }],
+  });
+  await expect(reserveMarketplaceRefund(refund("seller-b", 401))).rejects.toThrow();
+  expect(
+    await previewMarketplaceRefund({
+      orderId: attempt.id,
+      actor: "staff",
+      selection: { kind: "full" },
+    }),
+  ).toMatchObject({
+    amount: 5000,
+    sellerRecovery: [
+      { sellerId: "a", recovery: 1610, commission: 690 },
+      { sellerId: "b", recovery: 2010, commission: 690 },
+    ],
+  });
 });

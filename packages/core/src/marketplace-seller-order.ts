@@ -146,10 +146,15 @@ export async function readMarketplaceSellerOrder(value: {
       }
       lines.set(range.lineId, current);
     }
+    const shippingShare = (snapshot.shippingAllocations ?? []).reduce(
+      (total, parcel) => total + (parcel.sellerId === sellerId ? BigInt(parcel.amount) : 0n),
+      0n,
+    );
     const ordered = [...lines.values()].sort((a, b) => a.lineId.localeCompare(b.lineId));
     if (
       ordered.some((line) => quoteLines.get(line.lineId)?.quantity !== line.quantity) ||
-      ordered.reduce((sum, line) => sum + BigInt(line.sellerShare), 0n) !== BigInt(seller.amount)
+      ordered.reduce((sum, line) => sum + BigInt(line.sellerShare), shippingShare) !==
+        BigInt(seller.amount)
     ) {
       throw new CmsError("Seller order is unavailable.", "CONFLICT");
     }
@@ -206,6 +211,7 @@ export async function readMarketplaceSellerOrder(value: {
       currency: snapshot.currency,
       allocationStatus: "allocated" as const,
       sellerShare: seller.amount,
+      ...(snapshot.shippingAllocations ? { shippingShare: Number(shippingShare) } : null),
       lines: ordered,
       ...(transfer && { transfer }),
       ...(split && { split }),

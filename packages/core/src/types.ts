@@ -344,6 +344,8 @@ export type MarketplaceCheckoutConfig = {
   lockForCheckout: (transaction: StorageOps) => Promise<void>;
   /** Enable seller shipping waivers when the shipping resolver returns package evidence. */
   sellerFreeShipping?: true;
+  /** Credit seller-owned shipping using verified package evidence from checkout. */
+  allocateSellerShipping?: true;
   /** Enable marketplace coupons using the same trusted ownership source as resolve. */
   resolveCouponOwners?: (input: {
     request: Request;
@@ -504,6 +506,7 @@ export type MarketplaceRefundSelection =
       kind: "partial";
       lines: Array<{ lineId: string; quantity: number }>;
       shipping: number;
+      shippingPackages?: Array<{ packageId: string; amount: number }>;
       tax: number;
     };
 
