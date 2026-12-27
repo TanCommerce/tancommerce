@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +11,7 @@ import { parseCatalogVariant } from "../src/catalog-variant.ts";
 import { loadCatalogSelection } from "../src/cart-store.ts";
 import { readCatalogProduct } from "../src/catalog.ts";
 import { getCheckoutQuote } from "../src/checkout-quote.ts";
+import { confirmCheckout } from "../src/checkout-store.ts";
 import { getCart, setCartCurrency, setCartItem } from "../src/cart-store.ts";
 import { saleMetadataDates, storeCalendarDateRange } from "../src/sale-pricing.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
@@ -328,6 +330,9 @@ it("persists a shopper's chosen currency and reprices cart updates and checkout 
   await expect(setCartItem("shop", "shopper", "usd-only", 1, request)).rejects.toMatchObject({
     code: "CONFLICT",
   });
+  await expect(
+    confirmCheckout("shop", "shopper", previous.version, randomUUID(), { request }),
+  ).rejects.toMatchObject({ details: { reason: "QUOTE_CHANGED" } });
   await setCartItem("shop", "shopper", "cup-variant", 2, request);
   const current = await getCheckoutQuote("shop", "shopper", { request });
   expect(current).toMatchObject({ currency: "EUR", subtotal: 8400 });
