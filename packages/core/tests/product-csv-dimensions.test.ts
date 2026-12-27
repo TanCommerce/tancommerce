@@ -1,9 +1,9 @@
-import { getStorage } from "@tanstack/cms-core/server";
+import { commitDocument, getStorage } from "@tanstack/cms-core/server";
 import { expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { parseProductCsvImport } from "../src/product-csv-import.ts";
 import { productCsvHeaders } from "../src/product-csv.ts";
-import { op, staff, viewer } from "./checkout-fixture.ts";
+import { context, op, staff, viewer } from "./checkout-fixture.ts";
 
 it("converts recognized dimension columns and rejects ambiguous or invalid values", () => {
   const header = "Type,SKU,Name,Published,Regular price,TanCommerce currency";
@@ -49,6 +49,23 @@ it("imports and exports dimensions using the private store unit and preserves om
     input: { csv },
   });
   expect(await imported.json()).toMatchObject({ result: { status: "imported", imported: 1 } });
+  const initialStorage = await getStorage();
+  const initialVariant = (
+    await initialStorage.queryDocuments({ collections: ["product_variant"], publishedOnly: false })
+  ).items.find((row) => row.doc.sku === "DIM-CSV");
+  expect(initialVariant).toBeDefined();
+  if (!initialVariant) {
+    throw new Error("Missing imported variant.");
+  }
+  await commitDocument(
+    "product_variant",
+    initialVariant.id,
+    { ...initialVariant.doc, length: "99" },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(initialVariant.doc._revision),
+    },
+  );
   const updated = await op("tancommerceImportProductsCsv", {
     token: staff,
     method: "POST",
@@ -63,6 +80,10 @@ it("imports and exports dimensions using the private store unit and preserves om
     await storage.queryDocuments({ collections: ["product"], publishedOnly: false })
   ).items.find((row) => row.doc.title === "Dimension box");
   expect(product?.doc).toMatchObject({ length: "", width: "1", height: "2.5" });
+  const variant = (
+    await storage.queryDocuments({ collections: ["product_variant"], publishedOnly: false })
+  ).items.find((row) => row.doc.sku === "DIM-CSV");
+  expect(variant?.doc.length).toBe("");
   const exported = await op("tancommerceExportProductsCsv", {
     token: staff,
     input: { skus: ["DIM-CSV"] },
