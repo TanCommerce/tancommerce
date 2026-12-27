@@ -1306,7 +1306,7 @@ function Checkout() {
           Check your items and total before{" "}
           {review.payableAmount === 0 ? "completing your order." : "continuing to secure payment."}
         </p>
-        {review.currencyChoices.length > 0 && (
+        {(review.currencyChoices?.length ?? 0) > 0 && (
           <div className="flex flex-wrap items-center gap-3">
             <label htmlFor="checkout-currency">Currency</label>
             <select
@@ -1317,7 +1317,7 @@ function Checkout() {
               onChange={(event) => void updateCurrency(event.currentTarget.value)}
             >
               <option value={review.currency}>{review.currency}</option>
-              {review.currencyChoices.map((currency) => (
+              {review.currencyChoices?.map((currency) => (
                 <option key={currency} value={currency}>
                   {currency}
                 </option>
