@@ -157,6 +157,21 @@ it("changes renewal only for the bound customer and verifies the provider state"
   await expect(readStorefrontStripeRenewal(stripe, scope, input)).rejects.toThrow("does not match");
   subscription.customer = "cus_fixture";
   subscription.status = "canceled";
+  await expect(billing.listShopperSubscriptions("shopper", "cus_fixture")).resolves.toMatchObject({
+    subscriptions: [],
+  });
+  await expect(
+    billing.listShopperSubscriptions("shopper", "cus_fixture", true),
+  ).resolves.toMatchObject({
+    subscriptions: [{ signupId, status: "canceled" }],
+  });
+  await expect(
+    billing.listShopperSubscriptions("other", "cus_fixture", true),
+  ).resolves.toMatchObject({
+    subscriptions: [],
+  });
+  const lastQuery = new URL(String(fetch.mock.calls.at(-1)?.[0]));
+  expect(lastQuery.searchParams.get("status")).toBe("canceled");
   expect(await setStorefrontStripeCancellation(stripe, scope, input)).toBe(false);
   expect(updates).toHaveLength(2);
   subscription.status = "active";

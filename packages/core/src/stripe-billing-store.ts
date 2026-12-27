@@ -443,16 +443,20 @@ export function createStorefrontStripeBilling(options: {
     async status(owner: string, requestId: string) {
       return (await details(owner, requestId))?.status ?? null;
     },
-    async listShopperSubscriptions(owner: string, mappedCustomer: string) {
+    async listShopperSubscriptions(owner: string, mappedCustomer: string, history = false) {
       const customer = signupSchema.shape.customerId.parse(mappedCustomer);
       const account = await scope();
-      const page = await stripe.subscriptions.list({ customer, limit: 100 });
+      const page = await stripe.subscriptions.list({
+        customer,
+        limit: 100,
+        status: history ? "canceled" : undefined,
+      });
       const subscriptions: Array<{ signupId: string; status: string; startedAt?: number }> = [];
       for (const subscription of page.data) {
         const id = z.uuid().safeParse(subscription.metadata.tancommerceSignup);
         if (
           !id.success ||
-          subscription.status === "canceled" ||
+          (subscription.status === "canceled") !== history ||
           subscription.status === "incomplete_expired"
         ) {
           continue;
