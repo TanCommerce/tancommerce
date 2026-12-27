@@ -7,6 +7,7 @@ import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { storedCheckoutNoteSchema } from "./checkout-note.ts";
 import { cartId, readOwnedCart } from "./cart-store.ts";
+import { lockCheckoutCoupons } from "./coupon.ts";
 import { checkoutAdjustmentsSchema, priceCheckoutCart } from "./checkout-quote.ts";
 import { requireReservedSellingCountry } from "./store-selling-countries.ts";
 import type { CheckoutPricing } from "./checkout-quote.ts";
@@ -326,6 +327,23 @@ export async function getCheckoutStorage() {
   return storage;
 }
 
+type PosCashConfirmation = {
+  locationId: string;
+  cashierId: string;
+  receivedAmount: number;
+  requestFingerprint: string;
+  loadCart: () => Promise<Awaited<ReturnType<typeof readOwnedCart>>>;
+};
+
+const posCashReceiptSchema = z.strictObject({
+  locationId: z.string().min(1).max(200),
+  cashierId: z.string().min(1).max(200),
+  receivedAmount: z.int().nonnegative().safe(),
+  changeAmount: z.int().nonnegative().safe(),
+  currency: z.string().length(3),
+  requestFingerprint: z.hash("sha256"),
+});
+
 export async function confirmCheckout(
   name: string,
   owner: string,
@@ -335,6 +353,7 @@ export async function confirmCheckout(
   shopperKind?: "guest" | "account",
   customerEmail?: string,
   customerNote?: string,
+  posCash?: PosCashConfirmation,
 ): Promise<ConfirmedCheckout> {
   const storage = await getCheckoutStorage();
   const cartKey = cartId(name, owner);
@@ -342,9 +361,13 @@ export async function confirmCheckout(
     .update(JSON.stringify([cartKey, requestId.toLowerCase()]))
     .digest("hex")}`;
   return storage.transaction(async (tx) => {
-    await assertGuestCheckoutAllowed(shopperKind, tx);
-    const cartRecord = await tx.getDocument(cartCollection.name, cartKey);
-    const cart = await readOwnedCart(name, owner);
+    if (Boolean(posCash) !== Boolean(pricing.pointOfSale)) {
+      throw new CmsError("POS confirmation requires an authorized cash receipt.", "FORBIDDEN");
+    }
+    if (!posCash) {
+      await assertGuestCheckoutAllowed(shopperKind, tx);
+    }
+    const cartRecord = posCash ? null : await tx.getDocument(cartCollection.name, cartKey);
     const previous = await tx.getDocument(collection, id);
     if (previous) {
       const reservation = readReservation(previous.doc);
@@ -364,6 +387,32 @@ export async function confirmCheckout(
           "CONFLICT",
           { reason: "RESERVATION_EXPIRED" },
         );
+      }
+      if (posCash) {
+        const receipt = posCashReceiptSchema.safeParse(previous.doc.posCash);
+        const order = await tx.getDocument(orderCollection.name, id);
+        if (
+          previous.deletedAt ||
+          !receipt.success ||
+          receipt.data.locationId !== posCash.locationId ||
+          receipt.data.cashierId !== posCash.cashierId ||
+          receipt.data.receivedAmount !== posCash.receivedAmount ||
+          receipt.data.requestFingerprint !== posCash.requestFingerprint ||
+          reservation.reservationState !== "consumed" ||
+          !order ||
+          order.deletedAt ||
+          order.doc.salesChannel !== "pos" ||
+          order.doc.checkoutAttemptId !== id ||
+          !["paid", "no_payment_required", "partially_refunded", "refunded"].includes(
+            String(order.doc.paymentStatus),
+          )
+        ) {
+          throw new CmsError(
+            "This POS request ID was already used or its receipt is unavailable.",
+            "CONFLICT",
+          );
+        }
+        return confirmation(id, { ...reservation, orderId: order.id });
       }
       if (
         reservation.paymentStatus === "no_payment_required" &&
@@ -397,6 +446,8 @@ export async function confirmCheckout(
       return confirmation(id, reservation);
     }
 
+    const cart = posCash ? await posCash.loadCart() : await readOwnedCart(name, owner);
+
     // The adapter locks each set in document ID order. Read the public catalog
     // again through the CMS while those locks are held.
     const variantIds = cart.items.map(({ variantId }) => variantId);
@@ -412,6 +463,7 @@ export async function confirmCheckout(
       await extension.lockForCheckout?.(tx);
     }
     await pricing.marketplace?.lockForCheckout(tx);
+    await lockCheckoutCoupons(cart.couponCodes, tx);
     const { quote, inventory, backorders, marketplaceAllocation, downloadSnapshot } =
       await priceCheckoutCart(name, owner, cart, { ...pricing, transaction: tx });
     const orderCostSnapshot = marketplaceAllocation
@@ -520,6 +572,27 @@ export async function confirmCheckout(
     }
 
     const noPaymentRequired = quote.payableAmount === 0;
+    if (
+      posCash &&
+      (posCash.receivedAmount < quote.payableAmount ||
+        (noPaymentRequired && posCash.receivedAmount !== 0) ||
+        stockReservations.some((item) => item.backorderedQuantity > 0))
+    ) {
+      throw new CmsError("POS cash or stock is insufficient for this sale.", "CONFLICT", {
+        reason: "POS_CASH_OR_STOCK_UNAVAILABLE",
+      });
+    }
+    const posReceipt = posCash
+      ? posCashReceiptSchema.parse({
+          locationId: posCash.locationId,
+          cashierId: posCash.cashierId,
+          receivedAmount: posCash.receivedAmount,
+          changeAmount: posCash.receivedAmount - quote.payableAmount,
+          currency: quote.currency,
+          requestFingerprint: posCash.requestFingerprint,
+        })
+      : undefined;
+    const completeImmediately = noPaymentRequired || Boolean(posCash);
     const attempt = {
       storeId: name,
       cartKey,
@@ -534,12 +607,13 @@ export async function confirmCheckout(
       stockReservations,
       ...(orderCostSnapshot ? { orderCostSnapshot } : null),
       ...(downloadSnapshot.length > 0 ? { downloadSnapshot } : null),
-      ...(noPaymentRequired
+      ...(completeImmediately
         ? {
-            paymentStatus: "no_payment_required",
+            paymentStatus: noPaymentRequired ? "no_payment_required" : "paid",
             reservationState: "consumed",
           }
         : null),
+      ...(posReceipt ? { posCash: posReceipt } : null),
       ...(appliedCouponCodes.length > 0
         ? {
             couponCode: appliedCouponCodes[0],
@@ -548,7 +622,7 @@ export async function confirmCheckout(
           }
         : null),
     };
-    if (noPaymentRequired) {
+    if (completeImmediately) {
       const inventoryChanges = [];
       for (const row of variants) {
         const reservation = stockReservations.find((item) => item.variantId === row.id);
@@ -586,21 +660,23 @@ export async function confirmCheckout(
           },
         );
       }
-      const cartRevision = z.int().positive().safeParse(cartRecord?.doc._revision);
-      if (!cartRecord || cartRecord.deletedAt || !cartRevision.success) {
-        throw new CmsError("The cart could not be completed safely.", "CONFLICT");
+      if (!posCash) {
+        const cartRevision = z.int().positive().safeParse(cartRecord?.doc._revision);
+        if (!cartRecord || cartRecord.deletedAt || !cartRevision.success) {
+          throw new CmsError("The cart could not be completed safely.", "CONFLICT");
+        }
+        await commitDocument(
+          cartCollection.name,
+          cartKey,
+          { items: [], published: false },
+          {
+            actor: "tancommerce-checkout",
+            expectedRevision: cartRevision.data,
+            expectedPendingVersion: 0,
+            ctx: context,
+          },
+        );
       }
-      await commitDocument(
-        cartCollection.name,
-        cartKey,
-        { items: [], published: false },
-        {
-          actor: "tancommerce-checkout",
-          expectedRevision: cartRevision.data,
-          expectedPendingVersion: 0,
-          ctx: context,
-        },
-      );
       await commitDocument(
         orderCollection.name,
         id,
@@ -608,7 +684,7 @@ export async function confirmCheckout(
           checkoutAttemptId: id,
           placedAt: attempt.placedAt,
           orderNumber: id,
-          amount: 0,
+          amount: quote.payableAmount,
           currency: quote.currency,
           items: attachOrderCostSnapshot(
             addBackorderedQuantities(
@@ -623,12 +699,13 @@ export async function confirmCheckout(
             currency: quote.currency,
             subtotal: quote.subtotal,
             adjustments: quote.adjustments,
-            payableAmount: 0,
+            payableAmount: quote.payableAmount,
             ...(quote.coupon ? { coupon: quote.coupon } : null),
             ...(quote.coupons ? { coupons: quote.coupons } : null),
           },
           status: "processing",
-          paymentStatus: "no_payment_required",
+          paymentStatus: noPaymentRequired ? "no_payment_required" : "paid",
+          ...(posReceipt ? { salesChannel: "pos", posCash: posReceipt } : null),
           fulfillmentStatus: "ready",
           ...(shopperKind ? { shopperKind } : null),
           ...(customerEmail ? { customerEmail } : null),
@@ -645,7 +722,7 @@ export async function confirmCheckout(
       await issueDownloadGrants(tx, id, downloadSnapshot, now);
       Object.assign(attempt, {
         completedEffects: [
-          "no_payment_required",
+          noPaymentRequired ? "no_payment_required" : "pos_cash",
           "order",
           "reservation",
           ...inventoryChanges.map(({ row }) => `inventory:${row.id}`),
@@ -671,7 +748,7 @@ export async function confirmCheckout(
     );
     return confirmation(id, {
       ...attempt,
-      ...(noPaymentRequired ? { orderId: id } : null),
+      ...(completeImmediately ? { orderId: id } : null),
     });
   });
 }

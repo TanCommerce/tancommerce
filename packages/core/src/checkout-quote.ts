@@ -222,6 +222,8 @@ export type CheckoutPricing = {
   validationExtensions?: Array<CommerceValidationExtension>;
   marketplace?: MarketplaceCheckoutConfig;
   transaction?: StorageOps;
+  /** Internal POS pricing mode. Never accepted from a shopper request. */
+  pointOfSale?: true;
 };
 
 function safeSum(values: ReadonlyArray<number>): number | undefined {
@@ -437,6 +439,7 @@ export async function priceCheckoutCart(
     validationExtensions,
     marketplace,
     transaction,
+    pointOfSale,
   }: CheckoutPricing,
 ): Promise<{
   quote: CheckoutQuote;
@@ -456,6 +459,22 @@ export async function priceCheckoutCart(
       }),
     ),
   );
+  if (pointOfSale) {
+    const { assertPosProducts } = await import("./pos-eligibility.ts");
+    await assertPosProducts(
+      selections.map(({ item }) => item.productId),
+      transaction,
+    );
+    if (selections.some(({ requiresShipping }) => !requiresShipping)) {
+      throw new CmsError(
+        "Virtual and digital POS products require a verified policy.",
+        "CONFLICT",
+        {
+          reason: "POS_PRODUCT_TYPE_UNSUPPORTED",
+        },
+      );
+    }
+  }
   const downloadSnapshot = selections.flatMap(({ item, downloadSettings }) =>
     downloadSettings && downloadSettings.files.length > 0
       ? [
@@ -470,6 +489,11 @@ export async function priceCheckoutCart(
         ]
       : [],
   );
+  if (pointOfSale && downloadSnapshot.length > 0) {
+    throw new CmsError("Downloadable POS products require a verified policy.", "CONFLICT", {
+      reason: "POS_PRODUCT_TYPE_UNSUPPORTED",
+    });
+  }
   if (downloadSnapshot.reduce((count, line) => count + line.files.length, 0) > 100) {
     throw new CmsError("An order can contain at most 100 downloadable files.", "CONFLICT", {
       reason: "DOWNLOAD_FILE_LIMIT_EXCEEDED",
@@ -538,7 +562,8 @@ export async function priceCheckoutCart(
       ? { ...item, backorderNotice: true as const }
       : item;
   });
-  const shippingRequired = selections.some(({ requiresShipping }) => requiresShipping);
+  const shippingRequired =
+    !pointOfSale && selections.some(({ requiresShipping }) => requiresShipping);
   const shippingClassIds = selections
     .filter(({ requiresShipping }) => requiresShipping)
     .map(({ shippingClassId }) => shippingClassId);
@@ -546,7 +571,7 @@ export async function priceCheckoutCart(
     ({ item, taxProfile, shippingClassId, requiresShipping, weight, dimensions }) => ({
       ...item,
       lineSubtotal: item.unitAmount * item.quantity,
-      requiresShipping,
+      requiresShipping: !pointOfSale && requiresShipping,
       ...taxProfile,
       ...(requiresShipping && shippingClassId ? { shippingClassId } : null),
       ...(requiresShipping && weight !== undefined ? { weight, weightUnit } : null),
@@ -593,6 +618,10 @@ export async function priceCheckoutCart(
     items.map(({ variantId, lineSubtotal }) => [variantId, lineSubtotal]),
   );
   if (cart.couponCodes.length > 0) {
+    if (pointOfSale) {
+      const { assertPosCoupons } = await import("./coupon.ts");
+      await assertPosCoupons(cart.couponCodes, transaction);
+    }
     if (marketplace) {
       throw new CmsError(
         "Coupons are not available for marketplace checkout until seller discount allocation is configured.",
@@ -1307,6 +1336,7 @@ export async function priceCheckoutCart(
       JSON.stringify([
         name,
         owner,
+        ...(pointOfSale ? ["point_of_sale"] : []),
         cart.revision,
         items,
         downloadSnapshot,

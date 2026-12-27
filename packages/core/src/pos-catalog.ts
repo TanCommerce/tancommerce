@@ -14,7 +14,7 @@ const searchInput = z.strictObject({
   limit: z.int().min(1).max(50).default(25),
 });
 
-async function requireCatalogStaff(context: CmsOpContext) {
+export async function requirePosCatalogStaff(context: CmsOpContext) {
   const { request, session } = context;
   if (
     !request ||
@@ -118,7 +118,7 @@ export function posCatalogOps() {
       description: "Search the published POS catalog as authorized CMS staff.",
       input: searchInput,
       async run(input, context) {
-        await requireCatalogStaff(context);
+        await requirePosCatalogStaff(context);
         const query = input.query.toLocaleLowerCase();
         const matches = (await readPosCatalog()).filter(
           (item) =>
@@ -135,7 +135,7 @@ export function posCatalogOps() {
       description: "Resolve an exact numeric GTIN in the authorized POS catalog.",
       input: z.strictObject({ barcode: posBarcodeSchema }),
       async run(input, context) {
-        await requireCatalogStaff(context);
+        await requirePosCatalogStaff(context);
         const matches = (await readPosCatalog()).filter((item) => item.barcode === input.barcode);
         if (matches.length !== 1) {
           return { status: matches.length ? ("ambiguous" as const) : ("not_found" as const) };

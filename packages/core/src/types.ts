@@ -583,6 +583,17 @@ export type MarketplaceOnboardingConfig = {
   }>;
 };
 
+/** Server-owned POS location and tax policy. The resolver must authorize the staff member for the location. */
+export type PointOfSaleOptions = {
+  resolveLocation: (input: {
+    request: Request;
+    session: CmsSession;
+    locationId: string;
+  }) => CheckoutDestination | null | Promise<CheckoutDestination | null>;
+  resolveAdjustments: NonNullable<StripeCheckoutOptions["resolveAdjustments"]>;
+  resolveCouponPricing?: CheckoutCouponPricingResolver;
+};
+
 export type StripeCheckoutOptions = {
   successUrl: string;
   cancelUrl: string;
@@ -850,6 +861,7 @@ export type TanCommerceOptions = {
   providerCheckout?: ProviderCheckoutOptions;
   providerConnectionChecks?: ProviderConnectionChecksConfig;
   offlinePayments?: OfflinePaymentsConfig;
+  pointOfSale?: PointOfSaleOptions;
   /**
    * Plugin / definition name. Default `tancommerce`.
    * Useful if a host ever mounts multiple independent stores.

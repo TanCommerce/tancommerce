@@ -1,3 +1,4 @@
+import { posQuoteOps } from "../pos-quote.ts";
 import { posCatalogOps } from "../pos-catalog.ts";
 import { cartNavigationOps } from "../cart-navigation-ops.ts";
 import { mailIdentityOps } from "../mail-identity-ops.ts";
@@ -74,6 +75,7 @@ export function createTancommerceRuntime(
     providerCheckout?: TanCommerceOptions["providerCheckout"];
     providerConnectionChecks?: TanCommerceOptions["providerConnectionChecks"];
     offlinePayments?: TanCommerceOptions["offlinePayments"];
+    pointOfSale?: TanCommerceOptions["pointOfSale"];
     reviewRequests?: TanCommerceOptions["reviewRequests"];
     stockNotifications?: TanCommerceOptions["stockNotifications"];
   },
@@ -115,6 +117,9 @@ export function createTancommerceRuntime(
       ...(cart?.checkout ? [...paymentSelectionSettingsOps(), ...guestCheckoutSettingsOps()] : []),
       ...storeProfileOps(),
       ...posCatalogOps(),
+      ...(cart?.pointOfSale && !cart.marketplace && !cart.stripeMarketplace
+        ? posQuoteOps(cart.name, cart.pointOfSale, cart.validationExtensions)
+        : []),
       ...mailIdentityOps(),
       ...dimensionUnitSettingsOps(),
       ...placeholderImageOps(),
