@@ -343,6 +343,9 @@ export function stripeFixture(): StripeFixture {
         },
       });
     }
+    if (url.pathname === "/v1/checkout/sessions" && request.method === "GET") {
+      return Response.json({ has_more: false, data: [] });
+    }
     if (url.pathname === "/v1/checkout/sessions" && request.method === "POST") {
       const key = z.string().min(1).parse(request.headers.get("idempotency-key"));
       const form = new URLSearchParams(await request.text());

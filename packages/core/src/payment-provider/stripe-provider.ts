@@ -126,6 +126,9 @@ export function createStripeCheckoutClient(secretKey = process.env.STRIPE_SECRET
     retrieveDispute(id: string) {
       return stripe.disputes.retrieve(id);
     },
+    listSessionsForPaymentIntent(intentId: string) {
+      return stripe.checkout.sessions.list({ payment_intent: intentId, limit: 2 });
+    },
     listPaidInvoicePayments(intentId: string) {
       return stripe.invoicePayments.list({
         payment: { type: "payment_intent", payment_intent: intentId },

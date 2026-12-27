@@ -95,6 +95,54 @@ async function attributeRenewal(
   return { subscriptionId, invoiceId };
 }
 
+async function isSettlingCheckout(
+  stripe: StripeCheckoutClient,
+  account: string,
+  intentId: string,
+  dispute: z.infer<typeof disputeSchema>,
+) {
+  const page = await stripe.listSessionsForPaymentIntent(intentId);
+  const session = page.data[0];
+  const attemptId = session?.metadata?.checkoutAttemptId;
+  if (
+    page.has_more ||
+    page.data.length !== 1 ||
+    !session ||
+    session.object !== "checkout.session" ||
+    session.mode !== "payment" ||
+    session.payment_status !== "paid" ||
+    session.livemode !== dispute.livemode ||
+    stripeId(session.payment_intent) !== intentId ||
+    session.currency !== dispute.currency ||
+    !attemptId ||
+    !/^checkout-[a-f0-9]{64}$/.test(attemptId) ||
+    !session.id.startsWith(dispute.livemode ? "cs_live_" : "cs_test_")
+  ) {
+    return false;
+  }
+  const storage = await getCheckoutStorage();
+  const attempt = await storage.getDocument(checkoutAttemptCollection.name, attemptId);
+  if (
+    !attempt ||
+    attempt.deletedAt ||
+    hasMarketplaceState(attempt.doc) ||
+    attempt.doc.stripeAccountId !== account ||
+    attempt.doc.stripeIdempotencyKey !== `tancommerce-${attemptId}` ||
+    (attempt.doc.stripeSessionId && attempt.doc.stripeSessionId !== session.id) ||
+    !z.object({ livemode: z.literal(dispute.livemode) }).safeParse(attempt.doc.stripeSessionOptions)
+      .success
+  ) {
+    return false;
+  }
+  const { quote, paymentStatus } = readReservation(attempt.doc);
+  return (
+    (paymentStatus === "pending" || paymentStatus === "paid") &&
+    quote.currency === dispute.currency.toUpperCase() &&
+    quote.payableAmount === session.amount_total &&
+    dispute.amount <= (quote.payableAmount ?? 0)
+  );
+}
+
 export async function observeStripeOrderDispute(event: unknown, stripe: StripeCheckoutClient) {
   const notice = noticeSchema.safeParse(event);
   if (!notice.success || stripe.livemode !== notice.data.livemode) {
@@ -148,6 +196,13 @@ export async function observeStripeOrderDispute(event: unknown, stripe: StripeCh
     initial.items.length === 0
       ? await attributeRenewal(stripe, stripeAccountId, intentId, dispute)
       : null;
+  if (
+    initial.items.length === 0 &&
+    !renewal &&
+    (await isSettlingCheckout(stripe, stripeAccountId, intentId, dispute))
+  ) {
+    return "awaiting_order" as const;
+  }
   const queued = await storage.transaction(async (tx) => {
     const matches = await findOrders(tx);
     let target: { orderId: string } | { subscriptionId: string; invoiceId: string };

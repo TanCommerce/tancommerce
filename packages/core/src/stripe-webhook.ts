@@ -415,8 +415,8 @@ export async function handleStripeCheckoutWebhook(
   }
   if (stripeOrderDisputeEvent.safeParse(event.type).success) {
     try {
-      await observeStripeOrderDispute(event, createStripeCheckoutClient());
-      return new Response(null, { status: 204 });
+      const result = await observeStripeOrderDispute(event, createStripeCheckoutClient());
+      return new Response(null, { status: result === "awaiting_order" ? 503 : 204 });
     } catch (error) {
       cmsLogger().warn("[tancommerce] Stripe order dispute will be retried", {
         reason: isCmsError(error) ? error.code : "INTERNAL",

@@ -31,7 +31,6 @@ it("records verified Stripe dispute observations once per delivery for a capture
   expect((await start(owner, checkout.id)).status).toBe(200);
   const [session] = stripe.created.values();
   stripe.capture(session);
-  expect((await webhook(checkoutEvent("evt_purchase", session))).status).toBe(204);
 
   const dispute = {
     id: "du_fixture",
@@ -44,10 +43,30 @@ it("records verified Stripe dispute observations once per delivery for a capture
     evidence_details: { due_by: 1_900_000_000 },
     evidence: { customer_name: "Sensitive Name" },
   };
+  let sessionCurrency = "eur";
+  const sessionLookups: Array<string | null> = [];
   const fallback = stripe.fetchStripe.getMockImplementation();
   const readDispute = vi.fn(() => Response.json(dispute));
   stripe.fetchStripe.mockImplementation(async (input, init) => {
     const url = new URL(new Request(input, init).url);
+    if (url.pathname === "/v1/invoice_payments") {
+      return Response.json({ has_more: false, data: [] });
+    }
+    if (url.pathname === "/v1/checkout/sessions") {
+      sessionLookups.push(url.searchParams.get("payment_intent"));
+      return Response.json({
+        has_more: false,
+        data: [
+          {
+            ...session,
+            object: "checkout.session",
+            currency: sessionCurrency,
+            payment_status: "paid",
+            payment_intent: dispute.payment_intent,
+          },
+        ],
+      });
+    }
     if (url.pathname === `/v1/disputes/${dispute.id}`) {
       return readDispute();
     }
@@ -75,6 +94,14 @@ it("records verified Stripe dispute observations once per delivery for a capture
     (await webhook(event("evt_connect", "charge.dispute.created", "acct_seller"))).status,
   ).toBe(204);
   expect(readDispute).not.toHaveBeenCalled();
+  expect((await webhook(created)).status).toBe(204);
+  sessionCurrency = "usd";
+  expect((await webhook(created)).status).toBe(503);
+  expect((await observations()).items).toHaveLength(0);
+  await runEventDispatch();
+  expect(send).not.toHaveBeenCalled();
+  expect(sessionLookups).toEqual([dispute.payment_intent, dispute.payment_intent]);
+  expect((await webhook(checkoutEvent("evt_purchase", session))).status).toBe(204);
   stripe.settings.account = "acct_foreign";
   expect((await webhook(created)).status).toBe(204);
   expect((await observations()).items).toHaveLength(0);
@@ -82,7 +109,7 @@ it("records verified Stripe dispute observations once per delivery for a capture
   stripe.settings.account = "acct_fixture";
   expect((await webhook(created)).status).toBe(204);
   expect((await webhook(created)).status).toBe(204);
-  expect(readDispute).toHaveBeenCalledTimes(2);
+  expect(readDispute).toHaveBeenCalledTimes(4);
   expect((await webhook(event("evt_disputeupdate", "charge.dispute.updated"))).status).toBe(204);
   expect((await runEventDispatch()).retried).toBe(1);
   await runEventDispatch({ now: new Date(Date.now() + 3_600_000).toISOString() });

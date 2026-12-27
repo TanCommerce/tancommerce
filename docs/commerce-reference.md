@@ -330,7 +330,9 @@ endpoint to `charge.dispute.created`, `charge.dispute.updated`, and `charge.disp
 TanCommerce retrieves the current dispute from Stripe and records the status, amount, and evidence
 deadline when the payment intent belongs to a captured order in the configured account and mode.
 Each Stripe delivery produces at most one private observation. The observation timestamps
-describe the webhook event and the local read separately. Use the Stripe Dashboard for evidence
+describe the webhook event and the local read separately. If Stripe already marks the associated
+Checkout Session paid but TanCommerce is still settling the verified checkout, the handler
+returns HTTP 503 so Stripe retries the dispute after settlement. Use the Stripe Dashboard for evidence
 submission.
 
 Hosts can configure `stripeDisputeAlert.resolveRecipients({ storeId, orderId })` on the
