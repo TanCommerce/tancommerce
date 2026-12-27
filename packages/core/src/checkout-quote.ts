@@ -72,6 +72,16 @@ const checkoutTaxBreakdownSchema = z.strictObject({
   shipping: checkoutShippingTaxSchema,
   taxAmount: safeMinorAmountSchema,
 });
+function stripeTaxComponentAmounts(row: { amount: number; tax: number }) {
+  return {
+    amount: row.amount,
+    netAmount: row.amount,
+    grossAmount: row.amount + row.tax,
+    taxAmount: row.tax,
+    taxes: row.tax > 0 ? [{ rateId: "stripe_tax", amount: row.tax }] : [],
+  };
+}
+
 const checkoutFeeSchema = z.strictObject({
   id: z.string().trim().min(1).max(200),
   name: z.string().trim().min(1).max(160),
@@ -1286,13 +1296,15 @@ export async function priceCheckoutCart(
         environment: stripeTax.environment,
         secretKey: process.env.STRIPE_SECRET_KEY ?? "",
         currency,
+        includeBreakdown: true,
         addressSource: stripeTax.addressSource,
         address: destination,
         lines: adjustmentItems.map((item) => ({
           reference: item.variantId,
           amount:
             item.unitAmount * item.quantity - (couponDiscountByVariant.get(item.variantId) ?? 0),
-          taxCode: stripeTax.taxCodeForItem?.(item),
+          taxCode:
+            item.taxStatus === "taxable" ? stripeTax.taxCodeForItem?.(item) : "txcd_00000000",
         })),
         ...(adjustments.shipping > 0
           ? {
@@ -1306,12 +1318,43 @@ export async function priceCheckoutCart(
             }
           : null),
       });
-      if (result.status !== "calculated") {
+      if (result.status !== "calculated" || !result.breakdown) {
         throw new CmsError("Stripe Tax could not price this destination.", "CONFLICT", {
           reason: "STRIPE_TAX_UNAVAILABLE",
         });
       }
-      adjustments = { ...adjustments, tax: result.tax };
+      const rows = new Map(result.breakdown.lines.map((line) => [line.reference, line]));
+      const lines = adjustmentItems.map((item) => {
+        const row = rows.get(item.variantId);
+        if (!row || (item.taxStatus !== "taxable" && row.tax !== 0)) {
+          throw new CmsError("Stripe Tax returned an invalid item allocation.", "CONFLICT");
+        }
+        return {
+          variantId: item.variantId,
+          taxClass: item.taxClass,
+          ...stripeTaxComponentAmounts(row),
+        };
+      });
+      const shipping = result.breakdown.shipping;
+      if (selectedShippingTaxStatus === "none" && shipping.tax !== 0) {
+        throw new CmsError(
+          "Stripe Tax returned tax for a non-taxable shipping method.",
+          "CONFLICT",
+        );
+      }
+      adjustments = {
+        ...adjustments,
+        tax: result.tax,
+        taxBreakdown: {
+          priceBasis: "exclusive",
+          lines,
+          shipping: {
+            taxClass: shipping.tax > 0 ? "" : null,
+            ...stripeTaxComponentAmounts(shipping),
+          },
+          taxAmount: result.tax,
+        },
+      };
       stripeTaxCalculation = {
         calculationId: result.calculationId,
         account: result.account,

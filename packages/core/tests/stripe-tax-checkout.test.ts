@@ -1,3 +1,4 @@
+import { resolveOrderRefundComponents } from "../src/order-refund-components.ts";
 import { randomUUID } from "node:crypto";
 import { getAs, runEventDispatch } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
@@ -25,7 +26,7 @@ it("binds a fresh private calculation to the reviewed amount, then records verif
     environment: "test",
     addressSource: "shipping",
   });
-  await setItem(guest, "sand", 1);
+  await setItem(guest, "sand", 2);
   const noDestination = await confirm(guest, await getQuoteVersion(guest), randomUUID());
   expect(noDestination.status).toBe(409);
   expect(await noDestination.json()).toMatchObject({
@@ -55,10 +56,24 @@ it("binds a fresh private calculation to the reviewed amount, then records verif
         object: "tax.calculation",
         livemode: false,
         currency: "usd",
-        amount_total: 2300 + tax,
+        amount_total: 4600 + tax,
         tax_amount_exclusive: tax,
         tax_amount_inclusive: 0,
         expires_at: 2_000_000_000,
+        line_items: {
+          object: "list",
+          has_more: false,
+          data: [
+            {
+              object: "tax.calculation_line_item",
+              reference: "sand",
+              amount: 4600,
+              amount_tax: tax,
+              livemode: false,
+              tax_behavior: "exclusive",
+            },
+          ],
+        },
         tax_breakdown: [{ amount: tax, inclusive: false, taxability_reason: "standard_rated" }],
       });
     }
@@ -90,7 +105,7 @@ it("binds a fresh private calculation to the reviewed amount, then records verif
       }),
     })
     .parse(await displayed.json()).result;
-  expect(quote).toMatchObject({ payableAmount: 2420, adjustments: { tax: 120 } });
+  expect(quote).toMatchObject({ payableAmount: 4720, adjustments: { tax: 120 } });
   tax = 140;
   const stale = await confirm(guest, quote.version, randomUUID());
   expect(stale.status).toBe(409);
@@ -103,7 +118,7 @@ it("binds a fresh private calculation to the reviewed amount, then records verif
   const { id } = z.object({ result: z.object({ id: z.string() }) }).parse(body).result;
   expect(
     (await getAs(context, { collection: "checkout_attempt", id }))?.doc.stripeTaxCalculation,
-  ).toMatchObject({ calculationId: "taxcalc_fixture4", amountTotal: 2440, tax: 140 });
+  ).toMatchObject({ calculationId: "taxcalc_fixture4", amountTotal: 4740, tax: 140 });
   const correctAccount = stripe.settings.account;
   stripe.settings.account = "acct_wrong";
   expect((await start(guest, id)).status).toBe(409);
@@ -111,7 +126,7 @@ it("binds a fresh private calculation to the reviewed amount, then records verif
   stripe.settings.account = correctAccount;
   expect((await start(guest, id)).status).toBe(200);
   const [session] = stripe.created.values();
-  expect(session.amount_total).toBe(2440);
+  expect(session.amount_total).toBe(4740);
   stripe.capture(session);
   expect((await webhook(checkoutEvent("evt_checkouttax", session))).status).toBe(204);
   await runEventDispatch();
@@ -119,6 +134,30 @@ it("binds a fresh private calculation to the reviewed amount, then records verif
     expect(
       (await getAs(context, { collection: "checkout_attempt", id }))?.doc.stripeTaxTransaction,
     ).toMatchObject({ status: "recorded", transactionId: "tax_fixture" });
+  });
+  const order = await getAs(context, { collection: "order", id });
+  expect(order?.doc.pricingSnapshot).toMatchObject({
+    adjustments: {
+      taxBreakdown: { lines: [{ variantId: "sand", amount: 4600, taxAmount: 140 }] },
+    },
+  });
+  expect(
+    resolveOrderRefundComponents({
+      selection: { items: [{ variantId: "sand", quantity: 1 }], shipping: false, fees: [] },
+      quote: order?.doc.pricingSnapshot
+        ? {
+            ...z.record(z.string(), z.unknown()).parse(order.doc.pricingSnapshot),
+            items: order.doc.items,
+          }
+        : null,
+      orderItems: order?.doc.items,
+      orderAmount: 4740,
+      currency: "USD",
+      amount: 2370,
+      entries: [],
+    }),
+  ).toMatchObject({
+    items: [{ variantId: "sand", quantity: 1, amount: 2370, taxAmount: 70 }],
   });
   expect(recorded).toEqual(["taxcalc_fixture4"]);
 }, 20_000);
