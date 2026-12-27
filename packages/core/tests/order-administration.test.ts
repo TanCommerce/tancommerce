@@ -5709,3 +5709,38 @@ it("rejects unauthorized and structured reference edits without changing the ord
   );
   expect((await storage.getDocument("order", "reference-denied"))?.doc).toEqual(before?.doc);
 });
+
+it("restricts profit reporting to authorized staff and rechecks order access", async () => {
+  await order("profit-visible", {
+    placedAt: "2026-12-20T12:00:00.000Z",
+    items: [{ variantId: "blue", quantity: 2, unitAmount: 2500, unitCostAmount: 1000 }],
+    pricingSnapshot: { currency: "USD" },
+  });
+  await order("profit-hidden", { placedAt: "2026-12-20T12:00:00.000Z" });
+  const authorize = vi.fn(async ({ orderId }: { orderId: string }) => orderId === "profit-visible");
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["profit-visible", "profit-hidden"],
+    nextCursor: null,
+  }));
+  const operation = orderAdministrationOps({ authorize, listAuthorizedOrders }).find(
+    ({ name }) => name === "tancommerceGetOrderProfitReport",
+  );
+  if (!operation || operation.name !== "tancommerceGetOrderProfitReport") {
+    throw new Error("Profit report operation is unavailable.");
+  }
+  const input = { startDate: "2026-12-20", endDate: "2026-12-20" };
+  await expect(operation.run(input, staffContext())).resolves.toMatchObject({
+    complete: true,
+    totalsByCurrency: [
+      { currency: "USD", orders: 1, netSales: 5000, costOfGoods: 2000, grossProfit: 3000 },
+    ],
+  });
+  expect(authorize).toHaveBeenCalledTimes(2);
+  expect(listAuthorizedOrders).toHaveBeenCalledWith(
+    expect.objectContaining({
+      placedAtFrom: "2026-12-20T00:00:00.000Z",
+      placedAtBefore: "2026-12-21T00:00:00.000Z",
+    }),
+  );
+  await expect(operation.run(input, { ...staffContext(), actor: "agent" })).rejects.toThrow();
+});
