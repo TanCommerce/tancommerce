@@ -79,6 +79,9 @@ for (const name of [
           "store-visibility-paths.ts",
           "store-visibility.server.ts",
           "admin.store-visibility.tsx",
+          "admin.currency-presentation.tsx",
+          "admin.dimension-unit.tsx",
+          "admin.guest-checkout.tsx",
           "storefront-agent.test.ts",
           "money-client.test.ts",
           ".DS_Store",
@@ -269,6 +272,8 @@ for (const file of [
   "src/store-visibility.server.ts",
   "src/routes/admin.store-visibility.tsx",
   "src/routes/admin.currency-presentation.tsx",
+  "src/routes/admin.dimension-unit.tsx",
+  "src/routes/admin.guest-checkout.tsx",
   "src/routes/account.subscription.tsx",
   "src/routes/admin.recurring-revenue.tsx",
   "src/routes/api.stripe.billing.ts",
@@ -290,7 +295,9 @@ writeFileSync(
       (line) =>
         !line.includes('"/store-visibility"') &&
         !line.includes('"/currency-presentation"') &&
-        !line.includes('"/recurring-revenue"'),
+        !line.includes('"/recurring-revenue"') &&
+        !line.includes('"/dimension-unit"') &&
+        !line.includes('"/guest-checkout"'),
     )
     .join("\n"),
 );
@@ -310,11 +317,15 @@ writeFileSync(
     .join("\n"),
 );
 const stableSetup = join(stableCheckout, "src/routes/admin.store-setup.tsx");
+const stableSetupSource = readFileSync(stableSetup, "utf8");
 writeFileSync(
   stableSetup,
-  readFileSync(stableSetup, "utf8").replace(
-    / {10}<Button\n {12}className="cms-store-setup__action"\n {12}render=\{<Link to="\/admin\/currency-presentation" \/>\}\n {10}>\n {12}Configure currency presentation\n {10}<\/Button>\n/,
-    "",
+  stableSetupSource.replaceAll(/ {10}<Button[\s\S]*?<\/Button>\n/g, (button) =>
+    ["/admin/currency-presentation", "/admin/dimension-unit", "/admin/guest-checkout"].some(
+      (path) => button.includes(path),
+    )
+      ? ""
+      : button,
   ),
 );
 // These optional provider adapters are unavailable in the pinned registry core.
@@ -349,5 +360,5 @@ const stableReadme = join(stableCheckout, "README.md");
 writeFileSync(
   stableReadme,
   readFileSync(stableReadme, "utf8") +
-    "\n### Registry checkout profile\n\nThis profile pins tancommerce 0.4.0. Store visibility, currency presentation, Stripe billing and shipment webhooks require a newer core and are available in the workspace candidate profile.\n",
+    "\n### Registry checkout profile\n\nThis profile pins tancommerce 0.4.0. Store visibility, currency presentation, dimension settings, guest checkout policy, Stripe billing and shipment webhooks require a newer core and are available in the workspace candidate profile.\n",
 );
