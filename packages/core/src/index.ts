@@ -773,4 +773,6 @@ export type { OrderRetentionPolicy } from "./order-retention.ts";
 export { loadOrderRetentionPolicy } from "./order-retention.server.ts";
 
 export { getUcpProductDetail } from "./ucp-product-detail.ts";
+export { executeUcpMutation } from "./ucp-replay.ts";
+export type { UcpReplayRequest, UcpReplayResponse } from "./ucp-replay.ts";
 export type { UcpProductDetailEntry } from "./ucp-product-detail.ts";
