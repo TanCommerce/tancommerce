@@ -296,12 +296,18 @@ export function createStripeBillingReconciler(
           signup.data.customerId
       ) {
         const savedRefund = z
-          .object({ amountRefunded: z.int().nonnegative().optional() })
+          .object({
+            stripeSubscriptionId: z.literal(current.id),
+            stripeInvoiceId: z.literal(latest.id),
+            currency: z.literal(latest.currency),
+            amountRefunded: z.int().nonnegative().max(latest.amount_paid).optional(),
+          })
           .safeParse(savedInvoice?.doc.data).data?.amountRefunded;
-        const amountRefunded =
+        const refreshedRefund =
           refreshRefunds && refundTotal && latest.status === "paid"
             ? await refundTotal(latest)
-            : savedRefund;
+            : undefined;
+        const amountRefunded = refreshedRefund ?? savedRefund;
         await save(
           invoiceId,
           {

@@ -68,9 +68,10 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     payment: { type: "payment_intent", payment_intent: "pi_fixture" },
   };
   let ambiguousPayment = false;
+  let incompleteInvoicePayments = false;
   let invoiceReads = 0;
   const fetch = vi.fn<typeof globalThis.fetch>(async (request, init) => {
-    const path = new URL(String(request)).pathname;
+    const { pathname: path, searchParams } = new URL(String(request));
     if (path === "/v1/refunds/re_fixture") {
       return Response.json(refund);
     }
@@ -81,7 +82,10 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
       });
     }
     if (path === "/v1/invoice_payments") {
-      return Response.json({ data: [invoicePayment], has_more: ambiguousPayment });
+      return Response.json({
+        data: [invoicePayment],
+        has_more: ambiguousPayment || (incompleteInvoicePayments && searchParams.has("invoice")),
+      });
     }
     if (path === "/v1/account") {
       return Response.json({ id: scope.account });
@@ -364,6 +368,12 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
   expect(send).toHaveBeenCalledTimes(4);
   await deliver("invoice.paid", "invoice", invoice.id);
   expect(await record("invoice", invoice.id)).toMatchObject({ data: { amountRefunded: 300 } });
+
+  incompleteInvoicePayments = true;
+  refund.amount = 450;
+  expect((await refundEvent("refund.updated")).status).toBe(204);
+  expect(await record("invoice", invoice.id)).toMatchObject({ data: { amountRefunded: 300 } });
+  incompleteInvoicePayments = false;
 
   ambiguousPayment = true;
   refund.amount = 500;
