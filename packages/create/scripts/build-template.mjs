@@ -66,6 +66,9 @@ for (const name of [
           name === "src" &&
           [
             "api.downloads.$grantId.ts",
+            "newsletter.tsx",
+            "newsletter.server.ts",
+            "newsletter-link.tsx",
             "api.private-download-files.ts",
             "private-download-files-input.tsx",
             "private-download.server.ts",
@@ -96,6 +99,7 @@ for (const name of [
           "internal.demo.reset.ts",
           "api.stripe.webhook.ts",
           "api.stripe.billing.ts",
+          "newsletter.tsx",
           "account.subscription.tsx",
           "stripe-billing.server.ts",
           "admin.recurring-revenue.tsx",
@@ -135,6 +139,8 @@ writeFileSync(
 const shell = join(output, "src/store-shell.tsx");
 const shellSource = readFileSync(shell, "utf8");
 const catalogShell = shellSource
+  .replace('import { NewsletterLink } from "./newsletter-link.tsx";\n', "")
+  .replace("            <NewsletterLink />\n", "")
   .replace('import { currencyPresentationSchema } from "tancommerce/money";\n', "")
   .replace('import type { CurrencyPresentation } from "tancommerce/money";\n', "")
   .replace(
@@ -273,6 +279,9 @@ rmSync(stableCheckout, { recursive: true, force: true });
 cpSync(checkoutOutput, stableCheckout, { recursive: true });
 for (const file of [
   "src/start.ts",
+  "src/newsletter.server.ts",
+  "src/newsletter-link.tsx",
+  "src/routes/newsletter.tsx",
   "src/store-visibility-paths.ts",
   "src/store-visibility.server.ts",
   "src/routes/admin.store-visibility.tsx",
@@ -296,6 +305,13 @@ cpSync(
   join(stableCheckout, "src/currency-presentation.tsx"),
 );
 writeFileSync(join(stableCheckout, "src/store-shell.tsx"), catalogShell);
+const stableHome = join(stableCheckout, "src/routes/index.tsx");
+writeFileSync(
+  stableHome,
+  readFileSync(stableHome, "utf8")
+    .replace('import { NewsletterLink } from "../newsletter-link.tsx";\n', "")
+    .replace("        <NewsletterLink />\n", ""),
+);
 const stableStaff = join(stableCheckout, "src/staff-checkout.definition.ts");
 writeFileSync(
   stableStaff,
@@ -324,6 +340,7 @@ writeFileSync(
     .filter(
       (line) =>
         ![
+          "newsletter.tsx",
           "account.subscription.tsx",
           "api.stripe.billing.ts",
           "api.shipping.webhook.$carrier.ts",
@@ -363,6 +380,14 @@ writeFileSync(
 );
 const stableCheckoutServer = join(stableCheckout, "src/checkout-server.ts");
 const stableCheckoutServerSource = readFileSync(stableCheckoutServer, "utf8")
+  .split("\n")
+  .filter(
+    (line) =>
+      !line.includes("newsletter.server.ts") &&
+      !line.includes("newsletter?: StorefrontNewsletterOptions") &&
+      !line.includes("configureNewsletter(origin, options.newsletter)"),
+  )
+  .join("\n")
   .replace(
     'import { setMailAdapter, withStoreMailIdentity } from "tancommerce";',
     'import { setMailAdapter } from "tancommerce";',

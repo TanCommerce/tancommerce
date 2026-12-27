@@ -1,3 +1,5 @@
+import { configureNewsletter } from "./newsletter.server.ts";
+import type { StorefrontNewsletterOptions } from "./newsletter.server.ts";
 import { configureProviderSubscriptions } from "./provider-subscriptions.server.ts";
 import type { StorefrontProviderSubscriptions } from "./provider-subscriptions.server.ts";
 import { configureStripeBilling } from "./stripe-billing.server.ts";
@@ -60,6 +62,7 @@ export function createStorefrontCms(options: {
   shopperAddresses?: TanCommerceOptions["shopperAddresses"];
   /** Optional server-side email transport for recovery, order notes, and review requests. */
   mailAdapter?: MailAdapter;
+  newsletter?: StorefrontNewsletterOptions;
   /** Host admission control for public stock-notification sign-ups. */
   stockNotifications?: Pick<NonNullable<TanCommerceOptions["stockNotifications"]>, "admit">;
   dev?: boolean;
@@ -139,6 +142,7 @@ export function createStorefrontCms(options: {
     setMailAdapter(withStoreMailIdentity(options.mailAdapter));
   }
   const origin = siteOrigin();
+  configureNewsletter(origin, options.newsletter);
   orderWithdrawalConfigured = Boolean(options.orderWithdrawal);
   stockNotificationsConfigured = Boolean(
     origin && options.stockNotifications && options.mailAdapter,

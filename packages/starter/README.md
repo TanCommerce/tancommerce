@@ -530,3 +530,12 @@ recovery and external mail delivery remain separate verification steps.
 ### Catalog page size
 
 Open **Store catalog** in the CMS admin to set the default number of products per storefront page, from 1 to 100. The default is 12. Search and category or tag filters apply before pagination.
+
+### Optional newsletter
+
+Provide `newsletter: { admit, subscribe }` to `createStorefrontCms` and set
+`TANCOMMERCE_SITE_ORIGIN` to the canonical storefront origin. `admit` applies the
+host's public signup limits. `subscribe({ email })` submits the address to a
+newsletter provider, which manages confirmation and unsubscribe. The footer links
+to `/newsletter` when signup is configured. The form requires the shopper to
+select the consent checkbox.

@@ -7,6 +7,7 @@ import { currencyPresentationSchema } from "tancommerce/money";
 import type { CurrencyPresentation } from "tancommerce/money";
 import { CurrencyPresentationContext } from "./currency-presentation.tsx";
 import { CartDrawer } from "./cart-drawer.tsx";
+import { NewsletterLink } from "./newsletter-link.tsx";
 import { DemoBanner } from "./demo-banner.tsx";
 
 export function StoreShell({
@@ -119,6 +120,7 @@ export function StoreShell({
             <a href="/account/lists">Saved products</a>
             <a href="/checkout/recovery">Find an order</a>
             <a href="/checkout">Checkout</a>
+            <NewsletterLink />
           </nav>
         </footer>
       </div>
