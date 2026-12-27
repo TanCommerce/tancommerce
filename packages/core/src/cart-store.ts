@@ -1,3 +1,5 @@
+import { resolveProductDimensions } from "./shipping-dimensions.ts";
+import type { ProductDimensions } from "./shipping-dimensions.ts";
 import { createHash } from "node:crypto";
 import { validateCommerce } from "./validation.ts";
 import type { CommerceValidationExtension } from "./types.ts";
@@ -243,6 +245,7 @@ export async function loadCatalogSelection(
   shippingClassId?: string;
   /** Per-item weight in the private store weight unit. Shipped items without a weight use zero. */
   weight?: number;
+  dimensions?: ProductDimensions;
   /** Server-only host asset references, copied into the private order snapshot at confirmation. */
   downloadSettings: ReturnType<typeof parseDigitalDownloadSettings>;
 }> {
@@ -362,6 +365,7 @@ export async function loadCatalogSelection(
       : product.doc.productType === "variable"
         ? variantVirtual.data !== true
         : productVirtual.data !== true && variantVirtual.data !== true;
+  const dimensions = requiresShipping ? resolveProductDimensions(product.doc, record.doc) : {};
   const weight = catalogWeight(record.doc.weight) ?? catalogWeight(product.doc.weight) ?? 0;
   return {
     item: {
@@ -381,7 +385,9 @@ export async function loadCatalogSelection(
     productBrandIds: [...productBrandIds.data].sort(),
     requiresShipping,
     downloadSettings,
-    ...(requiresShipping ? { weight } : null),
+    ...(requiresShipping
+      ? { weight, ...(Object.keys(dimensions).length ? { dimensions } : null) }
+      : null),
     ...(requiresShipping && (variantShippingClass.data ?? productShippingClass.data)
       ? { shippingClassId: variantShippingClass.data ?? productShippingClass.data }
       : null),

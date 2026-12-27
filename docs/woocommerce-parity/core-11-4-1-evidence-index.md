@@ -3,7 +3,7 @@
 The [machine-readable index](./core-11-4-1-evidence-index.json) supports the
 [11.4.1 delta](./core-11-4-1-delta.md). It records the inherited 11.3.2
 revision 0.3 inventory and the eight additional candidate rows from the delta.
-The snapshot describes TanCommerce at `9f5e5186add1554e43d43242064c56ad4a59a115`.
+The initial snapshot describes TanCommerce at `9f5e5186add1554e43d43242064c56ad4a59a115`.
 The reference source commits are recorded in the index. Documentation links may
 change independently of those tagged sources.
 
@@ -16,6 +16,8 @@ change independently of those tagged sources.
   Read the evidence file for the tested configurations and exclusions.
 - `assessment_pending` means the row still needs a current, row-specific
   assessment. It does not establish that the feature is absent.
+- A row with `assessmentRevision` records a later bounded assessment at that
+  revision. The initial target revision still applies to the original snapshot.
 - `remainingGaps` identifies the next verification work. Host, provider and
   released-artifact evidence must be recorded separately where applicable.
 - `boundary` describes proposed ownership. Unresolved integration ownership
@@ -29,6 +31,9 @@ Review overlapping source capabilities, the tagged release delta and each
 row's acceptance criteria before freezing the 11.4.1 inventory. A core parity
 claim requires every required row to satisfy the claim gates in the delta.
 This index does not establish a release or a parity claim.
+
+See the [supplemental local evidence](./m08-core-evidence-refresh.md) for
+commands and limitations of the later row assessments.
 
 ## Selected extensions
 

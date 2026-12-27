@@ -60,6 +60,10 @@ void test("every row has traceable sources, acceptance and bounded evidence", ()
       row.id,
     );
     assert.ok(["assessment_pending", "bounded_local_evidence"].includes(row.assessment), row.id);
+    if (row.assessmentRevision) {
+      assert.match(row.assessmentRevision, /^[a-f0-9]{40}$/, row.id);
+      assert.equal(row.assessment, "bounded_local_evidence", row.id);
+    }
     assert.equal(row.evidenceFiles.length > 0, row.assessment === "bounded_local_evidence", row.id);
     for (const file of row.evidenceFiles) {
       assert.match(file, /^m\d{2}-[a-z0-9-]+\.md$/);
