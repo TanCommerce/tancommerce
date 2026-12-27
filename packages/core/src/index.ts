@@ -754,6 +754,12 @@ export { sendAbandonedCartReminders } from "./abandoned-cart.ts";
 export type { AbandonedCartOptions } from "./abandoned-cart.ts";
 
 export {
+  createUcpCheckoutSession,
+  getUcpCheckoutSession,
+  cancelUcpCheckoutSession,
+} from "./ucp-checkout-session.ts";
+export type { UcpCheckoutBinding } from "./ucp-checkout-session.ts";
+export {
   startStripeSubscription,
   handleStripeSubscriptionWebhook,
 } from "./stripe-subscriptions.ts";
