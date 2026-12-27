@@ -65,6 +65,9 @@ const inputByName = {
   tancommerceListMyOrders: { limit: 10 },
   tancommerceGetMyOrder: { orderId: checkoutId },
   tancommerceGetMyAddresses: {},
+  tancommerceGetMyProductLists: {},
+  tancommerceSaveMyProductList: { name: "Favorites", productIds: [] },
+  tancommerceDeleteMyProductList: { id: requestId },
   tancommerceExportMyCommerceDataPage: { limit: 25 },
   tancommerceSaveMyAddress: {
     kind: "billing",
