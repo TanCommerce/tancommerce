@@ -75,6 +75,18 @@ const carrierBooking = z.object({
     .optional(),
 });
 const orderDetail = orderSummary.extend({
+  refundHistory: z
+    .array(
+      z.object({
+        requestId: z.uuid(),
+        amount: z.int().positive(),
+        method: z.enum(["manual", "stripe"]),
+        requestedAt: z.int().positive(),
+        refundedAt: z.int().positive().optional(),
+        reason: z.string().optional(),
+      }),
+    )
+    .optional(),
   fulfillments: z
     .array(
       z.object({
@@ -1608,6 +1620,34 @@ function AdminOrders() {
                   </form>
                 )}
               </section>
+              {Boolean(result.detail.refundHistory?.length) && (
+                <section aria-labelledby="order-refund-history-title">
+                  <h3 id="order-refund-history-title">Refund history</h3>
+                  <ul>
+                    {result.detail.refundHistory?.map((refund) => {
+                      const date = new Date(refund.refundedAt ?? refund.requestedAt);
+                      const timestamp = Number.isFinite(date.getTime()) ? date.toISOString() : null;
+                      return (
+                        <li key={refund.requestId}>
+                          {formatMoney({ amount: refund.amount, currency: result.detail.currency })}
+                          {" · "}
+                          {refund.method === "stripe"
+                            ? "Stripe refund"
+                            : "Manually recorded refund"}
+                          {timestamp && (
+                            <>
+                              {" · "}
+                              {refund.refundedAt === undefined ? "Requested " : "Refunded "}
+                              <time dateTime={timestamp}>{timestamp}</time>
+                            </>
+                          )}
+                          {refund.reason && <p>{refund.reason}</p>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              )}
               {result.detail.refundMethod === "marketplace" && (
                 <section aria-labelledby="order-refund-title">
                   <h3 id="order-refund-title">Refunds</h3>
