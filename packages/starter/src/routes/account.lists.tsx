@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { z } from "zod";
 import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
+import { cartSchema } from "../cart-collection.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { getShopperIdentity } from "../shopper-session.ts";
 import { StoreShell } from "../store-shell.tsx";
@@ -50,6 +51,20 @@ function SavedProducts() {
   const [busy, setBusy] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameName, setRenameName] = useState("");
+
+  async function addToCart(listId: string, productId: string) {
+    setBusy(true);
+    try {
+      await checkoutCommand("tancommerceAddSavedProductToCart", { listId, productId }, cartSchema);
+      setMessage("Product added to your cart.");
+    } catch {
+      setMessage(
+        "This product could not be added. Open its product page to check availability or choose options.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function rename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -195,6 +210,13 @@ function SavedProducts() {
                   {list.productIds.map((id) => (
                     <li key={id} className="flex items-center gap-3">
                       <a href={"/products/" + encodeURIComponent(id)}>{id}</a>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void addToCart(list.id, id)}
+                      >
+                        Add to cart
+                      </button>
                       <button
                         type="button"
                         disabled={busy}

@@ -358,7 +358,12 @@ export function createCartOps(
           ...shopperOrderHistoryOps(name, resolveOwner),
           ...(options.orderWithdrawal ? orderWithdrawalOps(name, options.orderWithdrawal) : []),
           ...shopperAddressOps(resolveOwner, options.resolveShopperKind, options.shopperAddresses),
-          ...shopperProductListOps(name, resolveOwner, options.resolveShopperKind),
+          ...shopperProductListOps(
+            name,
+            resolveOwner,
+            options.resolveShopperKind,
+            options.validationExtensions,
+          ),
           ...shopperPrivacyOps(
             name,
             resolveOwner,

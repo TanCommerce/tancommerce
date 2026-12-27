@@ -486,6 +486,36 @@ export async function addGroupedCartItems(
   request: Request,
   extensions?: Array<CommerceValidationExtension>,
 ) {
+  return addSimpleCartItems(name, owner, { groupId }, selections, request, extensions);
+}
+
+/** Add a resolved simple product using the same cart validation and revision checks as groups. */
+export async function addSimpleProductCartItem(
+  name: string,
+  owner: string,
+  productId: string,
+  variantId: string,
+  request: Request,
+  extensions?: Array<CommerceValidationExtension>,
+) {
+  return addSimpleCartItems(
+    name,
+    owner,
+    { productId },
+    [{ variantId, quantity: 1 }],
+    request,
+    extensions,
+  );
+}
+
+async function addSimpleCartItems(
+  name: string,
+  owner: string,
+  source: { groupId: string } | { productId: string },
+  selections: ReadonlyArray<{ variantId: string; quantity: number }>,
+  request: Request,
+  extensions?: Array<CommerceValidationExtension>,
+) {
   if (
     !selections.length ||
     selections.length > 100 ||
@@ -496,22 +526,28 @@ export async function addGroupedCartItems(
   }
   const id = cartId(name, owner);
   for (let attempt = 0; attempt < 3; attempt++) {
-    const group = await getAs(
-      systemContext("Verify published grouped product membership", { mode: "live" }),
-      {
-        collection: productCollection.name,
-        id: groupId,
-        populate: false,
-      },
-    );
-    const members = group?.doc.groupedProducts;
-    if (
-      group?.doc.published !== true ||
-      group.doc.productType !== "grouped" ||
-      !Array.isArray(members) ||
-      !members.every((member): member is string => typeof member === "string")
-    ) {
-      throw new CmsError("Grouped product not found.", "NOT_FOUND");
+    let members: Array<string>;
+    if ("groupId" in source) {
+      const group = await getAs(
+        systemContext("Verify published grouped product membership", { mode: "live" }),
+        {
+          collection: productCollection.name,
+          id: source.groupId,
+          populate: false,
+        },
+      );
+      const groupedProducts = group?.doc.groupedProducts;
+      if (
+        group?.doc.published !== true ||
+        group.doc.productType !== "grouped" ||
+        !Array.isArray(groupedProducts) ||
+        !groupedProducts.every((member): member is string => typeof member === "string")
+      ) {
+        throw new CmsError("Grouped product not found.", "NOT_FOUND");
+      }
+      members = groupedProducts;
+    } else {
+      members = [source.productId];
     }
     const current = await readCart(id);
     const items = [...current.items];
@@ -523,7 +559,7 @@ export async function addGroupedCartItems(
       }
       const resolved = await loadCatalogSelection(selection.variantId, quantity);
       const child = await getAs(
-        systemContext("Verify grouped child product type", { mode: "live" }),
+        systemContext("Verify simple cart product type", { mode: "live" }),
         {
           collection: productCollection.name,
           id: resolved.item.productId,
@@ -535,7 +571,7 @@ export async function addGroupedCartItems(
         child?.doc.published !== true ||
         (child.doc.productType !== undefined && child.doc.productType !== "simple")
       ) {
-        throw new CmsError("This product is not available in the group.", "NOT_FOUND");
+        throw new CmsError("This simple product is unavailable.", "NOT_FOUND");
       }
       if (items.some((line) => line.currency !== resolved.item.currency)) {
         throw new CmsError("A cart can only contain one currency.", "CONFLICT");
