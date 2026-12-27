@@ -239,6 +239,7 @@ export {
 export { createTancommerceDefinition, tancommerceDefinition, TANCOMMERCE_PLUGIN_NAME };
 
 export { createTancommerceRuntime };
+export { projectUcpCart } from "./ucp-cart-projection.ts";
 export { projectUcpCatalogProduct } from "./ucp-catalog.ts";
 export { searchUcpCatalog } from "./ucp-catalog-search.ts";
 export type { AuthorizedUcpCatalogEntry } from "./ucp-catalog-search.ts";
