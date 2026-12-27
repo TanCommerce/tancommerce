@@ -212,6 +212,32 @@ function SubscriptionPage() {
       {page.kind === "unavailable" && !providers?.paystack && !providers?.flutterwave && (
         <p>Subscription signup is unavailable for this account.</p>
       )}
+      {page.kind === "subscription" && page.invoiceHistory && (
+        <section>
+          <h2>Subscription invoices</h2>
+          {page.invoiceHistory.invoices.length === 0 && <p>No invoices are available yet.</p>}
+          {page.invoiceHistory.invoices.length > 0 && (
+            <ul>
+              {page.invoiceHistory.invoices.map((invoice) => (
+                <li key={invoice.url}>
+                  <a href={invoice.url} rel="noreferrer">
+                    Invoice {invoice.number}
+                  </a>
+                  {" · "}
+                  <BillingDate timestamp={invoice.createdAt} />
+                  {" · "}
+                  {formatStripeMoney(invoice)}
+                  {" · "}
+                  {invoice.status}
+                </li>
+              ))}
+            </ul>
+          )}
+          {page.invoiceHistory.hasMore && (
+            <p>Showing invoices from the 12 most recent Stripe records.</p>
+          )}
+        </section>
+      )}
       {providers?.paystack && (
         <section>
           <h2>Paystack subscription</h2>

@@ -445,6 +445,56 @@ export function createStorefrontStripeBilling(options: {
       }
       return { subscriptions, hasMore: page.has_more };
     },
+    async listShopperInvoices(input: { owner: string; customerId: string; signupId: string }) {
+      const subscription = await readStorefrontStripeRenewal(stripe, await scope(), input);
+      if (!subscription) {
+        return null;
+      }
+      const page = await stripe.invoices.list({
+        customer: input.customerId,
+        subscription: subscription.id,
+        limit: 12,
+      });
+      const invoices: Array<{
+        number: string;
+        createdAt: number;
+        status: string;
+        amount: number;
+        currency: string;
+        url: string;
+      }> = [];
+      for (const invoice of page.data) {
+        const customer = invoice.customer;
+        const parent = invoice.parent?.subscription_details?.subscription;
+        const createdAt = billingTimestamp.safeParse(invoice.created).data;
+        const url = URL.parse(invoice.hosted_invoice_url ?? "");
+        if (
+          invoice.livemode !== livemode ||
+          (typeof customer === "string" ? customer : customer?.id) !== input.customerId ||
+          (typeof parent === "string" ? parent : parent?.id) !== subscription.id ||
+          !invoice.number ||
+          !invoice.status ||
+          invoice.status === "draft" ||
+          !createdAt ||
+          !Number.isSafeInteger(invoice.total) ||
+          !/^[a-z]{3}$/.test(invoice.currency) ||
+          url?.origin !== "https://invoice.stripe.com" ||
+          url.username ||
+          url.password
+        ) {
+          continue;
+        }
+        invoices.push({
+          number: invoice.number,
+          createdAt,
+          status: invoice.status,
+          amount: invoice.total,
+          currency: invoice.currency.toUpperCase(),
+          url: url.href,
+        });
+      }
+      return { invoices, hasMore: page.has_more };
+    },
     async renewal(input: { owner: string; customerId: string; signupId: string }): Promise<{
       cancelAtPeriodEnd: boolean;
       estimate?: { amount: number; currency: string };
