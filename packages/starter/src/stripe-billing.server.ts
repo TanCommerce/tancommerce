@@ -43,6 +43,7 @@ export async function subscriptionPage(
   signup?: string,
   history = false,
   invoiceAfter?: string,
+  subscriptionAfter?: string,
 ) {
   const config = configured;
   const identity = await getShopperIdentity(request);
@@ -56,6 +57,9 @@ export async function subscriptionPage(
     }
     if (history) {
       search.set("history", "true");
+    }
+    if (subscriptionAfter) {
+      search.set("subscriptionAfter", subscriptionAfter);
     }
     const returnTo = search.size ? `/account/subscription?${search}` : "/account/subscription";
     const configuredSignIn =
@@ -98,6 +102,7 @@ export async function subscriptionPage(
       renewal,
       invoiceHistory,
       invoiceAfter,
+      subscriptionAfter,
       renewalRequestId: renewal ? randomUUID() : null,
     };
   }
@@ -107,10 +112,23 @@ export async function subscriptionPage(
   }
   const portalAvailable = config.billing.portalEnabled;
   const account = await config.billing
-    .listShopperSubscriptions(identity.owner, customer.customerId, history)
+    .listShopperSubscriptions(identity.owner, customer.customerId, history, subscriptionAfter)
     .catch(() => null);
-  if (history || !account || account.hasMore || account.subscriptions.length > 0) {
-    return { kind: "account" as const, providers, portalAvailable, account, history };
+  if (
+    history ||
+    subscriptionAfter ||
+    !account ||
+    account.hasMore ||
+    account.subscriptions.length > 0
+  ) {
+    return {
+      kind: "account" as const,
+      providers,
+      portalAvailable,
+      account,
+      history,
+      subscriptionAfter,
+    };
   }
   return {
     kind: "signup" as const,
