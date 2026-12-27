@@ -79,3 +79,10 @@ export function isZero(value: Money): boolean {
 export function equals(a: Money, b: Money): boolean {
   return a.currency === b.currency && a.amount === b.amount;
 }
+
+export {
+  formatPresentedMoney,
+  currencyPresentationSchema,
+  defaultCurrencyPresentation,
+} from "./currency-presentation.ts";
+export type { CurrencyPresentation } from "./currency-presentation.ts";

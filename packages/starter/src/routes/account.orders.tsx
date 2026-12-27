@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { formatMoney } from "tancommerce/money";
+import { PresentedMoney } from "../currency-presentation.tsx";
 import { Card, CardContent } from "../components/ui/card.tsx";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { privateHeaders } from "../checkout-client.ts";
@@ -315,7 +315,9 @@ function ShopperOrders() {
                           </p>
                         </div>
                         <p className="m-0 font-medium">
-                          {formatMoney({ amount: order.amount, currency: order.currency })}
+                          <PresentedMoney
+                            value={{ amount: order.amount, currency: order.currency }}
+                          />
                         </p>
                       </CardContent>
                     </Card>
@@ -342,10 +344,12 @@ function ShopperOrders() {
                     {result.detail.items.map((item, index) => (
                       <li key={`${item.variantId}-${index}`}>
                         {item.variantId} × {item.quantity} ·{" "}
-                        {formatMoney({
-                          amount: item.unitAmount,
-                          currency: result.detail.currency,
-                        })}
+                        <PresentedMoney
+                          value={{
+                            amount: item.unitAmount,
+                            currency: result.detail.currency,
+                          }}
+                        />
                         {item.backorderedQuantity
                           ? ` · ${item.backorderedQuantity} on backorder`
                           : null}
@@ -354,10 +358,12 @@ function ShopperOrders() {
                   </ul>
                   <p className="m-0 font-medium">
                     Total{" "}
-                    {formatMoney({
-                      amount: result.detail.amount,
-                      currency: result.detail.currency,
-                    })}
+                    <PresentedMoney
+                      value={{
+                        amount: result.detail.amount,
+                        currency: result.detail.currency,
+                      }}
+                    />
                   </p>
                   <DeliveryStatus delivery={result.detail} />
                   <a href={listLink()}>Back to your orders</a>

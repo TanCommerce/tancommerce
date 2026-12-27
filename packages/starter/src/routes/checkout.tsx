@@ -10,7 +10,7 @@ import { createServerFn, useServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { formatMoney } from "tancommerce/money";
+import { PresentedMoney } from "../currency-presentation.tsx";
 import { z } from "zod";
 import {
   checkoutCommand,
@@ -911,7 +911,9 @@ function Checkout() {
       </StoreShell>
     );
   }
-  const money = (amount: number, currency = review.currency) => formatMoney({ amount, currency });
+  const money = (amount: number, currency = review.currency) => (
+    <PresentedMoney value={{ amount, currency }} />
+  );
   const selectedChoice = paymentChoices.find(({ id }) => id === selectedPaymentChoice);
   async function startPayment(checkoutId: string, providerId?: string, explicitlySelected = false) {
     const payment = providerId
@@ -1232,9 +1234,13 @@ function Checkout() {
                             </p>
                           )}
                         <p className="text-sm text-muted-foreground">
-                          {displayAmount === null
-                            ? `Tax-adjusted price unavailable · ${item.variantId}`
-                            : `${money(displayAmount)} line total · ${item.variantId}`}
+                          {displayAmount === null ? (
+                            `Tax-adjusted price unavailable · ${item.variantId}`
+                          ) : (
+                            <>
+                              {money(displayAmount)} line total · {item.variantId}
+                            </>
+                          )}
                         </p>
                         {item.backorderNotice && (
                           <p role="status" className="text-sm text-muted-foreground">

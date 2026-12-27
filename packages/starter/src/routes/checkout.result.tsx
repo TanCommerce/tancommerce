@@ -7,7 +7,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { useCallback, useState } from "react";
 import { z } from "zod";
-import { formatMoney } from "tancommerce/money";
+import { PresentedMoney } from "../currency-presentation.tsx";
 import {
   cancellationResult,
   checkoutCommand,
@@ -189,10 +189,12 @@ function Result() {
               <p>
                 {result.paymentStatus === "unpaid" ? "Amount due" : "Order amount"}{" "}
                 <strong>
-                  {formatMoney({
-                    amount: result.offlinePayment.dueAmount,
-                    currency: result.offlinePayment.currency,
-                  })}
+                  <PresentedMoney
+                    value={{
+                      amount: result.offlinePayment.dueAmount,
+                      currency: result.offlinePayment.currency,
+                    }}
+                  />
                 </strong>
               </p>
               <p>

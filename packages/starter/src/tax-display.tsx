@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { formatMoney } from "tancommerce/money";
+import { PresentedMoney } from "./currency-presentation.tsx";
 import type { TaxPriceBasis } from "tancommerce";
 
 export type CheckoutTaxBreakdownForDisplay = Readonly<{
@@ -255,7 +255,9 @@ export function CheckoutTaxRows({
   return lines.map(({ label, amount }) => (
     <Fragment key={label}>
       <dt>{inclusive ? `${label} included in prices` : label}</dt>
-      <dd>{formatMoney({ amount, currency })}</dd>
+      <dd>
+        <PresentedMoney value={{ amount, currency }} />
+      </dd>
     </Fragment>
   ));
 }
@@ -275,9 +277,11 @@ export function CheckoutFeeRows({
     <Fragment key={fee.id}>
       <dt>Fee: {fee.name}</dt>
       <dd>
-        {available
-          ? formatMoney({ amount: amounts[fee.id] ?? fee.amount, currency })
-          : "Unavailable"}
+        {available ? (
+          <PresentedMoney value={{ amount: amounts[fee.id] ?? fee.amount, currency }} />
+        ) : (
+          "Unavailable"
+        )}
       </dd>
     </Fragment>
   ));
