@@ -1,3 +1,4 @@
+import { assertGuestCheckoutAllowed } from "./guest-checkout-settings.ts";
 import { createHash } from "node:crypto";
 import { CmsError, getCmsConfig, isCollectionReadOnly } from "@tanstack/cms-core";
 import { commitDocument, getStorage, systemContext } from "@tanstack/cms-core/server";
@@ -341,6 +342,7 @@ export async function confirmCheckout(
     .update(JSON.stringify([cartKey, requestId.toLowerCase()]))
     .digest("hex")}`;
   return storage.transaction(async (tx) => {
+    await assertGuestCheckoutAllowed(shopperKind, tx);
     const cartRecord = await tx.getDocument(cartCollection.name, cartKey);
     const cart = await readOwnedCart(name, owner);
     const previous = await tx.getDocument(collection, id);
