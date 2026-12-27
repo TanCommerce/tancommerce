@@ -1257,8 +1257,8 @@ function Checkout() {
                           )}
                         </p>
                         {quantityGuidanceLines(
-                          Object.hasOwn(review.quantityGuidance, item.variantId)
-                            ? review.quantityGuidance[item.variantId]
+                          Object.hasOwn(review.quantityGuidance ?? {}, item.variantId)
+                            ? (review.quantityGuidance?.[item.variantId] ?? null)
                             : null,
                         ).map((line) => (
                           <p key={line} className="text-sm text-muted-foreground">
