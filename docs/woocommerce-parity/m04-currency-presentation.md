@@ -13,6 +13,8 @@ public preference after hydration, so initial server-rendered prices use the
 existing default. Currency selection, exchange and payment precision changes
 remain outside this slice.
 
-Local tests cover formatting, access, invalid settings and stale writes. A
+Local tests cover formatting, access, invalid settings and stale writes.
+The built CMS/PGlite host check exercises staff and public operations with
+`pnpm --dir packages/starter currency-presentation:verify-host`. A
 representative host and released consumer must verify settings propagation
 before a broader parity claim.
