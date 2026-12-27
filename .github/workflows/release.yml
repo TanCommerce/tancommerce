@@ -38,6 +38,22 @@ jobs:
           run-install: false
       - run: vp run cms:prepare
       - run: vp install --frozen-lockfile
+      - name: Filter ignored-only changesets for release selection
+        run: |
+          status_file="$RUNNER_TEMP/changeset-status.json"
+          pnpm exec changeset status --output "$status_file"
+          if jq -e '
+            .preState == null and
+            (.changesets | length) > 0 and
+            (.releases | length) == 0
+          ' "$status_file" >/dev/null; then
+            ignored_dir="$RUNNER_TEMP/ignored-changesets"
+            mkdir -p "$ignored_dir"
+            jq -r '.changesets[].id' "$status_file" |
+              while IFS= read -r changeset_id; do
+                mv ".changeset/$changeset_id.md" "$ignored_dir/"
+              done
+          fi
       - id: mode
         uses: changesets/action/select-mode@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
 
