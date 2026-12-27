@@ -65,6 +65,9 @@ const inputByName = {
   tancommerceListMyOrders: { limit: 10 },
   tancommerceGetMyOrder: { orderId: checkoutId },
   tancommerceGetMyAddresses: {},
+  tancommerceGetMyProductLists: {},
+  tancommerceSaveMyProductList: { name: "Favorites", productIds: [] },
+  tancommerceDeleteMyProductList: { id: requestId },
   tancommerceExportMyCommerceDataPage: { limit: 25 },
   tancommerceSaveMyAddress: {
     kind: "billing",
@@ -140,6 +143,17 @@ const inputByName = {
   tancommerceGetStockHoldSettings: {},
   tancommerceGetStockReport: { filter: "all" },
   tancommerceGetStoreCalendarSettings: {},
+  tancommerceGetCurrencyPresentation: {},
+  tancommerceGetCurrencyPresentationSettings: {},
+  tancommerceSaveCurrencyPresentationSettings: {
+    settings: { position: "left", decimalSeparator: ".", groupSeparator: ",", fractionDigits: 2 },
+    expectedVersion: "0",
+  },
+  tancommerceGetStoreVisibilitySettings: {},
+  tancommerceSaveStoreVisibilitySettings: {
+    policy: { mode: "public", scope: "commerce" },
+    expectedVersion: "0",
+  },
   tancommerceGetSellingCountriesSettings: {},
   tancommerceGetStoreProfile: {},
   tancommerceGetStoreProfileSettings: {},
@@ -506,9 +520,11 @@ it("derives every configured operation and matches HTTP and typed-client validat
       expect(await typedResult(operation.name, invalid), operation.name).toEqual(httpInvalid.body);
 
       if (
-        ["tancommerceGetCheckoutPaymentSelection", "tancommerceGetStoreProfile"].includes(
-          operation.name,
-        )
+        [
+          "tancommerceGetCheckoutPaymentSelection",
+          "tancommerceGetStoreProfile",
+          "tancommerceGetCurrencyPresentation",
+        ].includes(operation.name)
       ) {
         continue;
       }
