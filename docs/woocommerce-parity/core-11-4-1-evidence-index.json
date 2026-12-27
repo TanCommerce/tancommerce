@@ -2486,7 +2486,7 @@
         "m05-partial-line-quantity-refunds.md",
         "m05-partial-shipping-fee-refunds.md"
       ],
-      "remainingGaps": "Integer item quantities and server-allocated partial shipping and fee refunds have bounded local evidence. Manual tax overrides, fractional quantities, marketplace allocation, provider and independent host verification remain open.",
+      "remainingGaps": "Integer item quantities and server-allocated partial shipping and fee refunds have local CMS checkout and manual recording evidence. Manual tax overrides, fractional quantities, marketplace allocation, independent host and provider verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
