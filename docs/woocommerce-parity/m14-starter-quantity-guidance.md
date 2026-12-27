@@ -12,12 +12,14 @@ The starter rejects configurations that supply only one, so rules cannot silentl
 run without validation. The host must install a compatible
 extension version. The starter does not install it automatically.
 
-The product page shows public item, combined-product and category limits for
-up to 100 distinct variants. Missing or unavailable guidance is omitted.
+Product pages, the cart drawer and checkout summaries show public item,
+combined-product and category limits. Product pages cover up to 100 variants
+and cart requests are paged in groups of 100. Missing or unavailable guidance
+is omitted.
 Checkout still applies the server-side validation extension to current rules.
 Guidance does not authorize a purchase or change the quantity submitted.
 
 The local CMS integration test registers the actual Min/Max plugin and
 validation, seeds a private rule, and checks public guidance and disabled
-configuration. Cart and checkout guidance, browser verification, larger variant
-sets, published-consumer verification and full extension parity remain open.
+configuration. Browser verification, guidance for larger product variant sets, catalog listing
+guidance, published-consumer verification and full extension parity remain open.
