@@ -1,9 +1,11 @@
-import { getStorage } from "@tanstack/cms-core/server";
-import { expect, it, vi } from "vite-plus/test";
+import { getStorage, runEventDispatch } from "@tanstack/cms-core/server";
+import { afterEach, expect, it, vi } from "vite-plus/test";
+import { setMailAdapter } from "../src/mail.ts";
 import { stripeOrderDisputeCollection } from "../src/collections/index.ts";
 import {
   checkoutEvent,
   confirmShopper,
+  disputeRecipients,
   owner,
   setItem,
   start,
@@ -12,9 +14,15 @@ import {
   webhookSecret,
 } from "./checkout-fixture.ts";
 
+afterEach(() => setMailAdapter(null));
+
 it("records verified Stripe dispute observations once per delivery for a captured order", async () => {
   vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
   const stripe = stripeFixture();
+  const send = vi.fn(async () => ({}));
+  send.mockRejectedValueOnce(new Error("Mail transport unavailable"));
+  setMailAdapter({ send });
+  disputeRecipients.mockReturnValue(["staff@example.test", "staff@example.test"]);
   await setItem(owner, "sand", 1);
   const checkout = await confirmShopper(owner);
   expect((await start(owner, checkout.id)).status).toBe(200);
@@ -72,12 +80,28 @@ it("records verified Stripe dispute observations once per delivery for a capture
   expect((await webhook(created)).status).toBe(204);
   expect((await webhook(created)).status).toBe(204);
   expect(readDispute).toHaveBeenCalledTimes(2);
+  expect((await webhook(event("evt_disputeupdate", "charge.dispute.updated"))).status).toBe(204);
+  expect((await runEventDispatch()).retried).toBe(1);
+  await runEventDispatch({ now: new Date(Date.now() + 3_600_000).toISOString() });
+  expect(disputeRecipients).toHaveBeenLastCalledWith({
+    storeId: "tancommerce",
+    orderId: checkout.id,
+  });
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[0]).toEqual(send.mock.calls[1]);
+  expect(send).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      to: "staff@example.test",
+      text: expect.stringContaining(new Date(1_900_000_000 * 1000).toISOString()),
+      idempotencyKey: expect.stringMatching(/^tancommerce-stripe-dispute-/),
+    }),
+  );
   dispute.status = "won";
   dispute.evidence_details.due_by = 0;
   expect((await webhook(event("evt_disputeclosed", "charge.dispute.closed"))).status).toBe(204);
 
   const { items } = await observations();
-  expect(items).toHaveLength(2);
+  expect(items).toHaveLength(3);
   expect(items.map(({ doc }) => doc)).toEqual(
     expect.arrayContaining([
       expect.objectContaining({

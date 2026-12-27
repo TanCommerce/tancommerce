@@ -500,7 +500,11 @@ export function writeVariant(
   return commitDocument("product_variant", id, { ...variant, sku: id.toUpperCase(), ...overrides });
 }
 
+export const disputeRecipients =
+  vi.fn<(input: { storeId: string; orderId: string }) => Array<string>>();
+
 beforeEach(async () => {
+  disputeRecipients.mockReset().mockReturnValue([]);
   marketplaceShippingGrant.mockReset().mockReturnValue(false);
   shippingBook.mockReset();
   shippingLookup.mockReset();
@@ -539,6 +543,7 @@ beforeEach(async () => {
       tancommerce({
         definition: plugin,
         validationExtensions,
+        stripeDisputeAlert: { resolveRecipients: disputeRecipients },
         resolveCartOwner(request) {
           return sessions.get(session(request) ?? "") ?? null;
         },

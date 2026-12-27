@@ -1,0 +1,92 @@
+import { createHash } from "node:crypto";
+import { defineEventHandler } from "@tanstack/cms-core";
+import { z } from "zod";
+import { getCheckoutStorage } from "./checkout-store.ts";
+import {
+  checkoutAttemptCollection,
+  orderCollection,
+  stripeOrderDisputeCollection,
+} from "./collections/index.ts";
+import { safeOrderNumber } from "./customer-order-email.ts";
+import { getMailAdapter, noopMailAdapter } from "./mail.ts";
+import type { TanCommerceOptions } from "./types.ts";
+
+export const stripeDisputeAlertEvent = "tancommerce.stripe-dispute.action-required";
+export const actionableStripeDisputeStatuses = z.enum(["needs_response", "warning_needs_response"]);
+
+const observation = z.object({
+  disputeId: z.string().regex(/^du_[a-zA-Z0-9]+$/),
+  orderId: z.string().min(1),
+  status: actionableStripeDisputeStatuses,
+  evidenceDueAt: z.iso.datetime().optional(),
+});
+
+export function stripeDisputeAlertHandler(
+  storeId: string,
+  options: NonNullable<TanCommerceOptions["stripeDisputeAlert"]>,
+) {
+  const suffix = createHash("sha256").update(storeId).digest("hex").slice(0, 12);
+  return defineEventHandler({
+    id: `tancommerce.stripe-dispute-alert-${suffix}`,
+    on: stripeDisputeAlertEvent,
+    collection: stripeOrderDisputeCollection.name,
+    maxAttempts: 10,
+    async run({ event }) {
+      if (!event.documentId) {
+        return;
+      }
+      const storage = await getCheckoutStorage();
+      const row = await storage.getDocument(stripeOrderDisputeCollection.name, event.documentId);
+      const parsed = observation.safeParse(row?.doc);
+      if (!row || row.deletedAt || !parsed.success) {
+        return;
+      }
+      const { orderId, disputeId, evidenceDueAt } = parsed.data;
+      const order = await storage.getDocument(orderCollection.name, orderId);
+      if (!order || order.deletedAt || typeof order.doc.checkoutAttemptId !== "string") {
+        return;
+      }
+      const attempt = await storage.getDocument(
+        checkoutAttemptCollection.name,
+        order.doc.checkoutAttemptId,
+      );
+      if (!attempt || attempt.deletedAt || attempt.doc.storeId !== storeId) {
+        return;
+      }
+
+      let recipients: Set<string>;
+      try {
+        recipients = new Set(
+          z.array(z.email().max(254)).parse(await options.resolveRecipients({ storeId, orderId })),
+        );
+      } catch {
+        throw new Error("Stripe dispute recipient resolution failed.");
+      }
+      if (recipients.size === 0) {
+        return;
+      }
+      const adapter = getMailAdapter();
+      if (adapter === noopMailAdapter) {
+        throw new Error("Stripe dispute mail adapter is unavailable.");
+      }
+      const orderNumber = safeOrderNumber(order.doc.orderNumber, orderId);
+      const deadline = evidenceDueAt ? `Evidence is due by ${evidenceDueAt} (UTC). ` : "";
+      const text = `Stripe reported a dispute on order ${orderNumber}. ${deadline}Review dispute ${disputeId} in your Stripe Dashboard.`;
+      try {
+        for (const to of recipients) {
+          const key = createHash("sha256")
+            .update(JSON.stringify([event.documentId, to]))
+            .digest("hex");
+          await adapter.send({
+            to,
+            subject: `Stripe dispute on order ${orderNumber}`,
+            text,
+            idempotencyKey: `tancommerce-stripe-dispute-${key}`,
+          });
+        }
+      } catch {
+        throw new Error("Stripe dispute email delivery failed.");
+      }
+    },
+  });
+}

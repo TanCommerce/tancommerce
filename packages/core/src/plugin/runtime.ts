@@ -1,3 +1,4 @@
+import { stripeDisputeAlertHandler } from "../stripe-dispute-alert.ts";
 import { marketplaceSellerOrderEmailHandlers } from "../marketplace-seller-order-email.ts";
 import { catalogReadinessOps } from "../catalog-readiness.ts";
 import { posQuoteOps } from "../pos-quote.ts";
@@ -72,6 +73,7 @@ export function createTancommerceRuntime(
     paymentException?: TanCommerceOptions["paymentException"];
     marketplaceRecovery?: TanCommerceOptions["marketplaceRecovery"];
     marketplaceSellerView?: TanCommerceOptions["marketplaceSellerView"];
+    stripeDisputeAlert?: TanCommerceOptions["stripeDisputeAlert"];
     marketplaceSellerOrderEmail?: TanCommerceOptions["marketplaceSellerOrderEmail"];
     orderAdministration?: TanCommerceOptions["orderAdministration"];
     orderWebhooks?: TanCommerceOptions["orderWebhooks"];
@@ -158,6 +160,9 @@ export function createTancommerceRuntime(
         : []),
     ],
     eventHandlers: [
+      ...(cart?.checkout && cart.stripeDisputeAlert
+        ? [stripeDisputeAlertHandler(cart.name, cart.stripeDisputeAlert)]
+        : []),
       ...(cart?.orderWebhooks ? orderWebhookEventHandlers(cart.name, cart.orderWebhooks) : []),
       ...(cart?.orderWithdrawal ? [withdrawalEventHandler(cart.name, cart.orderWithdrawal)] : []),
       ...(recovery

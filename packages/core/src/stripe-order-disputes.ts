@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
+import { enqueueEvent, kickDispatch } from "@tanstack/cms-core/server";
+import {
+  stripeDisputeAlertEvent,
+  actionableStripeDisputeStatuses,
+} from "./stripe-dispute-alert.ts";
 import { z } from "zod";
 import type { StripeCheckoutClient } from "./checkout-capture.ts";
 import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
@@ -70,7 +75,7 @@ export async function observeStripeOrderDispute(event: unknown, stripe: StripeCh
   const currency = dispute.currency.toUpperCase();
   const dueBy = dispute.evidence_details.due_by;
 
-  await storage.transaction(async (tx) => {
+  const queued = await storage.transaction(async (tx) => {
     const matches = await tx.queryDocuments({
       collections: [orderCollection.name],
       where: [
@@ -121,6 +126,24 @@ export async function observeStripeOrderDispute(event: unknown, stripe: StripeCh
     if (await tx.getDocument(collection, id)) {
       return;
     }
+    const actionable = actionableStripeDisputeStatuses.safeParse(dispute.status).success;
+    const previous = actionable
+      ? await tx.queryDocuments({
+          collections: [collection],
+          where: [
+            { field: "disputeId", value: disputeId, scalar: true },
+            { field: "stripeAccountId", value: stripeAccountId, scalar: true },
+            { field: "livemode", value: livemode, scalar: true },
+            {
+              field: "status",
+              op: "in",
+              value: actionableStripeDisputeStatuses.options,
+              scalar: true,
+            },
+          ],
+          limit: 1,
+        })
+      : null;
     await putTransactionalDocument({
       tx,
       collection,
@@ -142,5 +165,18 @@ export async function observeStripeOrderDispute(event: unknown, stripe: StripeCh
         ...(dueBy ? { evidenceDueAt: new Date(dueBy * 1000).toISOString() } : null),
       },
     });
+    if (previous?.items.length === 0) {
+      return enqueueEvent(tx, {
+        type: stripeDisputeAlertEvent,
+        collection,
+        documentId: id,
+        actor: "tancommerce-stripe-dispute",
+        occurredAt: new Date().toISOString(),
+        payload: { observationId: id },
+      });
+    }
   });
+  if (queued) {
+    kickDispatch();
+  }
 }

@@ -888,6 +888,13 @@ export type TanCommerceOptions = {
   paymentException?: PaymentExceptionConfig;
   marketplaceRecovery?: MarketplaceRecoveryConfig;
   marketplaceSellerView?: MarketplaceSellerViewConfig;
+  /** Resolve merchant staff recipients for a verified, single-store Stripe order dispute. */
+  stripeDisputeAlert?: {
+    resolveRecipients: (input: {
+      storeId: string;
+      orderId: string;
+    }) => Promise<ReadonlyArray<string>> | ReadonlyArray<string>;
+  };
   marketplaceSellerOrderEmail?: MarketplaceSellerOrderEmailOptions;
   orderAdministration?: OrderAdministrationConfig;
   orderRefunds?: OrderRefundConfig;
