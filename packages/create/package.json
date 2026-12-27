@@ -1,6 +1,6 @@
 {
   "name": "@tancommerce/create",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Scaffold a TanCommerce + TanStack CMS storefront. Run with `pnpm dlx @tancommerce/create@latest`.",
   "homepage": "https://github.com/TanCommerce/tancommerce#readme",
   "bugs": {

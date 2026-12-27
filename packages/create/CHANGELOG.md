@@ -1,5 +1,27 @@
 # @tancommerce/create
 
+## 0.2.0
+
+### Minor Changes
+
+- b5a874a: Add customer-bound Paystack subscription management links and Flutterwave v3 Payment Plan subscription readback and cancellation. Show their status and management controls in configured checkout storefronts.
+- 23e963b: Add a Stripe-hosted customer portal for updating payment methods, viewing invoices, and cancelling subscriptions.
+
+### Patch Changes
+
+- a9215d6: Add staff-managed cart navigation after adding products to the starter cart.
+- 25057cd: Add a staff-managed plain-text checkout privacy notice to the starter and core operations.
+- 305e441: Add staff-managed storefront currency presentation settings and a reusable money formatter. Amounts and payment currencies are unchanged.
+- 163dfd9: Preserve the Stripe subscription return path through host sign-in. Show signed-out shoppers a sign-in prompt and refresh subscription status while Stripe confirmation is pending.
+- fa7804e: Add opt-in abandoned cart reminders with expiring single-use restore links, opt-out, and checkout repricing.
+  The checkout generator also provides an empty start command and pins TanStack Start to the version tested with its Router.
+- 664f59e: Add staff-managed commerce mail sender and reply-to settings for hosts using the mail identity adapter.
+- c25e75d: Add a staff-managed CMS media placeholder for products without an image.
+- 8d2d3e9: Add opt-in Relay and Fez checkout rates, mixed-package offers, paid-order shipment booking and tracking, standalone weight rates, and pickup details with optional cross-zone availability.
+- 5efd3ed: Add CMS-managed store visibility settings, a server-side policy decision, and starter administration and request enforcement.
+- 4b3247a: Allow starter hosts to register commerce extensions and display configured Min/Max quantity guidance on product pages.
+- b58f928: Add staff-managed store weight-unit settings to the commerce admin and starter.
+
 ## 0.1.2
 
 ### Patch Changes
