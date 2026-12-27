@@ -26,6 +26,7 @@
     "dev": "vp dev --host 127.0.0.1",
     "currency-presentation:verify-host": "node scripts/verify-currency-presentation-host.mjs",
     "fulfillment:verify-host": "node scripts/verify-fulfillment-host.mjs",
+    "weight-unit:verify-host": "node scripts/verify-weight-unit-host.mjs",
     "wildcard:verify-host": "node scripts/verify-wildcard-host.mjs",
     "cart:send-reminders": "vpx scripts/send-cart-reminders.ts",
     "guest-checkout:verify-host": "node scripts/verify-guest-checkout-host.mjs",
