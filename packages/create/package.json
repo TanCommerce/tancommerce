@@ -20,6 +20,7 @@
     "dist",
     "template",
     "template-checkout",
+    "template-checkout-stable",
     "README.md"
   ],
   "type": "module",

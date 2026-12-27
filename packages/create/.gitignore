@@ -4,4 +4,5 @@ dist
 .DS_Store
 /template/
 /template-checkout/
+/template-checkout-stable/
 .vitest/

@@ -258,3 +258,96 @@ writeFileSync(
   `${JSON.stringify({ ...standalone, scripts: { ...standalone.scripts, "cart:send-reminders": manifest.scripts["cart:send-reminders"] }, dependencies: { ...standalone.dependencies, tancommerce: "0.1.0" } }, null, 2)}\n`,
 );
 writeFileSync(join(checkoutOutput, "pnpm-workspace.yaml"), workspace);
+
+// The published checkout targets a registry release. Keep workspace-only APIs in the candidate.
+const stableCheckout = join(templateRoot, "template-checkout-stable");
+rmSync(stableCheckout, { recursive: true, force: true });
+cpSync(checkoutOutput, stableCheckout, { recursive: true });
+for (const file of [
+  "src/start.ts",
+  "src/store-visibility-paths.ts",
+  "src/store-visibility.server.ts",
+  "src/routes/admin.store-visibility.tsx",
+  "src/routes/admin.currency-presentation.tsx",
+  "src/routes/account.subscription.tsx",
+  "src/routes/admin.recurring-revenue.tsx",
+  "src/routes/api.stripe.billing.ts",
+  "src/routes/api.shipping.webhook.$carrier.ts",
+]) {
+  rmSync(join(stableCheckout, file), { force: true });
+}
+cpSync(
+  join(output, "src/currency-presentation.tsx"),
+  join(stableCheckout, "src/currency-presentation.tsx"),
+);
+writeFileSync(join(stableCheckout, "src/store-shell.tsx"), catalogShell);
+const stableStaff = join(stableCheckout, "src/staff-checkout.definition.ts");
+writeFileSync(
+  stableStaff,
+  readFileSync(stableStaff, "utf8")
+    .split("\n")
+    .filter(
+      (line) =>
+        !line.includes('"/store-visibility"') &&
+        !line.includes('"/currency-presentation"') &&
+        !line.includes('"/recurring-revenue"'),
+    )
+    .join("\n"),
+);
+const stableRoutes = join(stableCheckout, "src/checkout-routes.ts");
+writeFileSync(
+  stableRoutes,
+  readFileSync(stableRoutes, "utf8")
+    .split("\n")
+    .filter(
+      (line) =>
+        ![
+          "account.subscription.tsx",
+          "api.stripe.billing.ts",
+          "api.shipping.webhook.$carrier.ts",
+        ].some((file) => line.includes(file)),
+    )
+    .join("\n"),
+);
+const stableSetup = join(stableCheckout, "src/routes/admin.store-setup.tsx");
+writeFileSync(
+  stableSetup,
+  readFileSync(stableSetup, "utf8").replace(
+    / {10}<Button\n {12}className="cms-store-setup__action"\n {12}render=\{<Link to="\/admin\/currency-presentation" \/>\}\n {10}>\n {12}Configure currency presentation\n {10}<\/Button>\n/,
+    "",
+  ),
+);
+// These optional provider adapters are unavailable in the pinned registry core.
+writeFileSync(
+  join(stableCheckout, "src/stripe-billing.server.ts"),
+  `export type StorefrontStripeBillingOptions = Record<string, unknown>;
+export function configureStripeBilling(options?: StorefrontStripeBillingOptions) {
+  if (options) throw new Error("Stripe billing requires a newer TanCommerce core.");
+}
+export async function subscriptionPage() { return { kind: "unavailable" as const }; }
+export function submitSubscription() { return new Response(null, { status: 503 }); }
+export function stripeBillingWebhook() { return new Response(null, { status: 503 }); }
+export async function stripeRecurringRevenue() { return { kind: "unconfigured" as const }; }
+`,
+);
+writeFileSync(
+  join(stableCheckout, "src/shipment-webhooks.server.ts"),
+  `export function configureShipmentWebhooks(shipping: unknown, secrets: unknown) {
+  if (shipping || secrets) throw new Error("Shipment webhooks require a newer TanCommerce core.");
+}
+export function handleStarterShipmentWebhook(_request: Request, carrier: string) {
+  return new Response(null, { status: carrier === "chowdeck-relay" || carrier === "fez-delivery" ? 503 : 404 });
+}
+`,
+);
+const stableManifest = join(stableCheckout, "package.json");
+const stablePackage = JSON.parse(readFileSync(stableManifest, "utf8"));
+stablePackage.dependencies.tancommerce = "0.4.0";
+writeFileSync(stableManifest, `${JSON.stringify(stablePackage, null, 2)}\n`);
+
+const stableReadme = join(stableCheckout, "README.md");
+writeFileSync(
+  stableReadme,
+  readFileSync(stableReadme, "utf8") +
+    "\n### Registry checkout profile\n\nThis profile pins tancommerce 0.4.0. Store visibility, currency presentation, Stripe billing and shipment webhooks require a newer core and are available in the workspace candidate profile.\n",
+);
