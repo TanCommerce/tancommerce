@@ -165,6 +165,9 @@ const inputByName = {
     identity: { name: "Store", from: "store@example.test", replyTo: "" },
     expectedVersion: "0",
   },
+  tancommerceGetCheckoutPrivacyNotice: {},
+  tancommerceGetCheckoutPrivacyNoticeSettings: {},
+  tancommerceSaveCheckoutPrivacyNoticeSettings: { notice: "Privacy notice", expectedVersion: "0" },
   tancommerceGetPlaceholderImageSettings: {},
   tancommerceSavePlaceholderImageSettings: { image: "/api/media/test", expectedVersion: "0" },
   tancommerceGetDimensionUnitSettings: {},
@@ -523,6 +526,11 @@ it("derives every configured operation and matches HTTP and typed-client validat
       publicSelection.body,
     );
 
+    const publicNotice = await directResult("tancommerceGetCheckoutPrivacyNotice", "GET", {});
+    expect(publicNotice.status).toBe(200);
+    expect(publicNotice.body.result).toEqual({ notice: "" });
+    expect(await typedResult("tancommerceGetCheckoutPrivacyNotice", {})).toEqual(publicNotice.body);
+
     for (const operation of operations) {
       if (!isInputName(operation.name)) {
         throw new Error(`Missing input example for ${operation.name}`);
@@ -539,6 +547,7 @@ it("derives every configured operation and matches HTTP and typed-client validat
         [
           "tancommerceGetCartNavigation",
           "tancommerceGetCheckoutPaymentSelection",
+          "tancommerceGetCheckoutPrivacyNotice",
           "tancommerceGetStoreProfile",
           "tancommerceGetCurrencyPresentation",
         ].includes(operation.name)

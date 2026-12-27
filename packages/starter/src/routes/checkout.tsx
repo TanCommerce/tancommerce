@@ -442,6 +442,20 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       ),
     ),
   );
+  const privacyResponse = await cmsCheckoutRequest(
+    getRequest(),
+    "tancommerceGetCheckoutPrivacyNotice",
+    {},
+  );
+  if (!privacyResponse.ok) {
+    throw new Error("The checkout privacy notice could not be loaded.");
+  }
+  const privacyBody: unknown = await privacyResponse.json();
+  const { notice: privacyNotice } = z
+    .object({
+      result: z.object({ notice: z.string().max(2000) }),
+    })
+    .parse(privacyBody).result;
   const selectionResponse = await cmsCheckoutRequest(
     getRequest(),
     "tancommerceGetCheckoutPaymentSelection",
@@ -458,6 +472,7 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       result.items.map((item) => item.variantId),
     ),
     requirePaymentSelection,
+    privacyNotice,
     crossSells: await checkoutCrossSells(api, [
       ...new Set(result.items.flatMap((item) => (item.productId ? [item.productId] : []))),
     ]),
@@ -1578,6 +1593,11 @@ function Checkout() {
               </Field>
             )}
           </FieldGroup>
+          {review.privacyNotice && (
+            <p className="whitespace-pre-wrap text-sm text-muted-foreground">
+              {review.privacyNotice}
+            </p>
+          )}
           <div className="flex flex-wrap gap-3">
             <Button
               type="submit"
