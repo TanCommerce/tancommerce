@@ -1,10 +1,14 @@
 import { CmsError } from "@tanstack/cms-core";
 import { getStorage } from "@tanstack/cms-core/server";
 import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
-import { defaultStoreWeightUnit, storeWeightUnitSchema } from "./weight-unit.ts";
+import {
+  defaultStoreWeightUnit,
+  storeWeightUnitSchema,
+  STORE_WEIGHT_UNIT_SETTING_ID,
+} from "./weight-unit.ts";
 import type { StoreWeightUnit } from "./weight-unit.ts";
 
-export const STORE_WEIGHT_UNIT_SETTING_ID = "weight-unit";
+export { STORE_WEIGHT_UNIT_SETTING_ID } from "./weight-unit.ts";
 type StoreWeightUnitRecord = Pick<IndexedDocumentRecord, "doc" | "deletedAt"> | null;
 
 function invalidStoreWeightUnit() {
