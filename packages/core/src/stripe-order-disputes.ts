@@ -1,3 +1,4 @@
+import { readStripeMarketplaceRouting } from "./marketplace-onboarding.ts";
 import { hasStripeBillingSignup, hasStripeBillingSubscription } from "./stripe-billing-store.ts";
 import { createHash } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
@@ -106,6 +107,42 @@ async function attributeSubscriptionPayment(
   return { subscriptionId, invoiceId, invoiceKind };
 }
 
+type StripeIntent = Awaited<ReturnType<StripeCheckoutClient["retrievePaymentIntent"]>>;
+
+function matchMarketplaceDispute(
+  attempt: Parameters<typeof readStripeMarketplaceRouting>[0],
+  attemptId: string,
+  account: string,
+  dispute: z.infer<typeof disputeSchema>,
+  intent: StripeIntent,
+) {
+  const routing = z
+    .object({ scope: z.object({ marketplace: z.string().min(1).max(256) }) })
+    .safeParse(attempt.marketplaceRouting);
+  if (!routing.success) {
+    return null;
+  }
+  try {
+    const route = readStripeMarketplaceRouting(attempt, attemptId, {
+      marketplace: routing.data.scope.marketplace,
+      account,
+      environment: dispute.livemode ? "live" : "test",
+    });
+    const { quote } = readReservation(attempt);
+    return intent.object === "payment_intent" &&
+      intent.id === stripeId(dispute.payment_intent) &&
+      intent.livemode === dispute.livemode &&
+      intent.status === "succeeded" &&
+      intent.currency === dispute.currency &&
+      intent.amount_received === quote.payableAmount &&
+      intent.transfer_group === route.transferGroup
+      ? route.scope.marketplace
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 async function isSettlingCheckout(
   stripe: StripeCheckoutClient,
   account: string,
@@ -136,12 +173,23 @@ async function isSettlingCheckout(
   if (
     !attempt ||
     attempt.deletedAt ||
-    hasMarketplaceState(attempt.doc) ||
     attempt.doc.stripeAccountId !== account ||
     attempt.doc.stripeIdempotencyKey !== `tancommerce-${attemptId}` ||
     (attempt.doc.stripeSessionId && attempt.doc.stripeSessionId !== session.id) ||
     !z.object({ livemode: z.literal(dispute.livemode) }).safeParse(attempt.doc.stripeSessionOptions)
       .success
+  ) {
+    return false;
+  }
+  if (
+    hasMarketplaceState(attempt.doc) &&
+    !matchMarketplaceDispute(
+      attempt.doc,
+      attemptId,
+      account,
+      dispute,
+      await stripe.retrievePaymentIntent(intentId),
+    )
   ) {
     return false;
   }
@@ -214,9 +262,23 @@ export async function observeStripeOrderDispute(event: unknown, stripe: StripeCh
   ) {
     return "awaiting_order" as const;
   }
+  const initialOrder = initial.items.length === 1 ? initial.items[0] : undefined;
+  const initialAttempt =
+    typeof initialOrder?.doc.checkoutAttemptId === "string"
+      ? await storage.getDocument(
+          checkoutAttemptCollection.name,
+          initialOrder.doc.checkoutAttemptId,
+        )
+      : null;
+  const platformPayment =
+    initialAttempt && hasMarketplaceState(initialAttempt.doc)
+      ? await stripe.retrievePaymentIntent(intentId)
+      : null;
   const queued = await storage.transaction(async (tx) => {
     const matches = await findOrders(tx);
-    let target: { orderId: string } | NonNullable<typeof subscriptionPayment>;
+    let target:
+      | { orderId: string; marketplaceId?: string }
+      | NonNullable<typeof subscriptionPayment>;
     if (matches.items.length === 0 && subscriptionPayment) {
       target = subscriptionPayment;
     } else {
@@ -225,7 +287,6 @@ export async function observeStripeOrderDispute(event: unknown, stripe: StripeCh
         !order ||
         order.deletedAt ||
         typeof order.doc.checkoutAttemptId !== "string" ||
-        hasMarketplaceState(order.doc) ||
         !hasCapturedOrderPayment(order.doc.paymentStatus)
       ) {
         return;
@@ -237,7 +298,6 @@ export async function observeStripeOrderDispute(event: unknown, stripe: StripeCh
       if (
         !attempt ||
         attempt.deletedAt ||
-        hasMarketplaceState(attempt.doc) ||
         attempt.doc.stripeAccountId !== stripeAccountId ||
         !z.object({ livemode: z.literal(livemode) }).safeParse(attempt.doc.stripeSessionOptions)
           .success
@@ -252,7 +312,24 @@ export async function observeStripeOrderDispute(event: unknown, stripe: StripeCh
       ) {
         return;
       }
-      target = { orderId: order.id };
+      if (hasMarketplaceState(order.doc) || hasMarketplaceState(attempt.doc)) {
+        if (!platformPayment) {
+          return "awaiting_order" as const;
+        }
+        const marketplaceId = matchMarketplaceDispute(
+          attempt.doc,
+          order.doc.checkoutAttemptId,
+          stripeAccountId,
+          dispute,
+          platformPayment,
+        );
+        if (!marketplaceId) {
+          return;
+        }
+        target = { orderId: order.id, marketplaceId };
+      } else {
+        target = { orderId: order.id };
+      }
     }
     if (!tx.lockCollection) {
       throw new CmsError("Stripe dispute intake requires collection locks.", "NOT_CONFIGURED");
@@ -302,6 +379,9 @@ export async function observeStripeOrderDispute(event: unknown, stripe: StripeCh
       });
     }
   });
+  if (queued === "awaiting_order") {
+    return queued;
+  }
   if (queued) {
     kickDispatch();
   }

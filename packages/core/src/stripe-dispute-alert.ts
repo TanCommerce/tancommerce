@@ -16,6 +16,7 @@ export const stripeDisputeAlertEvent = "tancommerce.stripe-dispute.observed";
 const observation = z.object({
   disputeId: z.string().regex(/^du_[a-zA-Z0-9]+$/),
   orderId: z.string().min(1).optional(),
+  marketplaceId: z.string().min(1).max(256).optional(),
   subscriptionId: z
     .string()
     .regex(/^sub_[a-zA-Z0-9]+$/)
@@ -53,6 +54,7 @@ export function stripeDisputeAlertHandler(
       }
       const {
         orderId,
+        marketplaceId,
         disputeId,
         evidenceDueAt,
         status,
@@ -78,9 +80,18 @@ export function stripeDisputeAlertHandler(
           return;
         }
         const number = safeOrderNumber(order.doc.orderNumber, orderId);
-        subjectTarget = `order ${number}`;
+        subjectTarget = marketplaceId ? `marketplace order ${number}` : `order ${number}`;
         paymentReference = `Order ${number}.`;
-        resolve = () => options.resolveRecipients?.({ storeId, orderId });
+        resolve = marketplaceId
+          ? () =>
+              options.resolveMarketplaceRecipients?.({
+                storeId,
+                marketplaceId,
+                stripeAccountId,
+                livemode,
+                orderId,
+              })
+          : () => options.resolveRecipients?.({ storeId, orderId });
       } else if (!orderId && subscriptionId && invoiceId) {
         subjectTarget = invoiceKind === "signup" ? "subscription signup" : "subscription renewal";
         paymentReference = `Stripe invoice ${invoiceId} for subscription ${subscriptionId}.`;
@@ -116,7 +127,9 @@ export function stripeDisputeAlertHandler(
           ["lost", "Stripe resolved the dispute in the customer's favor."],
           ["warning_closed", "Stripe closed the dispute inquiry."],
         ]).get(status) ?? `Stripe reported a dispute with status ${status.replaceAll("_", " ")}.`;
-      const text = `${outcome} ${paymentReference} ${deadline}Review dispute ${disputeId} in your Stripe Dashboard.`;
+      const transferNotice =
+        marketplaceId && status === "lost" ? " Review any seller transfers separately." : "";
+      const text = `${outcome} ${paymentReference} ${deadline}Review dispute ${disputeId} in your Stripe Dashboard.${transferNotice}`;
       try {
         for (const to of recipients) {
           const key = createHash("sha256")

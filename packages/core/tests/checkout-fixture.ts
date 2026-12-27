@@ -414,7 +414,7 @@ export function stripeFixture(): StripeFixture {
       const id = url.pathname.split("/").at(-1);
       const capture = [...captures.values()].find((entry) => entry.id === id);
       return capture
-        ? Response.json(capture)
+        ? Response.json({ ...capture, object: "payment_intent" })
         : Response.json({ error: { message: "Intent missing" } }, { status: 404 });
     }
     throw new Error("Unexpected Stripe request");
@@ -528,10 +528,22 @@ export const signupDisputeRecipients =
     }) => Array<string>
   >();
 
+export const marketplaceDisputeRecipients =
+  vi.fn<
+    (input: {
+      storeId: string;
+      marketplaceId: string;
+      stripeAccountId: string;
+      livemode: boolean;
+      orderId: string;
+    }) => Array<string>
+  >();
+
 beforeEach(async () => {
   checkoutReportOrders.clear();
   renewalDisputeRecipients.mockReset().mockReturnValue([]);
   signupDisputeRecipients.mockReset().mockReturnValue([]);
+  marketplaceDisputeRecipients.mockReset().mockReturnValue([]);
   disputeRecipients.mockReset().mockReturnValue([]);
   marketplaceShippingGrant.mockReset().mockReturnValue(false);
   shippingBook.mockReset();
@@ -575,6 +587,7 @@ beforeEach(async () => {
           resolveRecipients: disputeRecipients,
           resolveRenewalRecipients: renewalDisputeRecipients,
           resolveSignupRecipients: signupDisputeRecipients,
+          resolveMarketplaceRecipients: marketplaceDisputeRecipients,
         },
         resolveCartOwner(request) {
           return sessions.get(session(request) ?? "") ?? null;

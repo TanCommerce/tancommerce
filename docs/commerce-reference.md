@@ -347,6 +347,12 @@ the renewal belongs to an account-scoped subscription recorded by TanCommerce. C
 the subscription is still being reconciled, TanCommerce can verify the invoice against the
 saved signup and the subscription's Stripe customer and price.
 
+For Connect orders charged on the platform, configure
+`stripeDisputeAlert.resolveMarketplaceRecipients` with staff grants for the supplied
+marketplace and Stripe account. TanCommerce verifies the platform PaymentIntent and
+transfer group against the saved order allocation before recording the dispute. Staff
+review seller transfers separately in Stripe.
+
 For captured single-store Stripe orders, the staff order view shows the lost-dispute amount
 counted against the payment and the net collected amount after refunds. A loss reduces the
 amount available for a new Stripe refund. A later win removes that dispute from the balance,

@@ -894,6 +894,14 @@ export type TanCommerceOptions = {
       storeId: string;
       orderId: string;
     }) => Promise<ReadonlyArray<string>> | ReadonlyArray<string>;
+    /** Authorize recipients for a dispute on a platform-collected Connect payment. */
+    resolveMarketplaceRecipients?: (input: {
+      storeId: string;
+      marketplaceId: string;
+      stripeAccountId: string;
+      livemode: boolean;
+      orderId: string;
+    }) => Promise<ReadonlyArray<string>> | ReadonlyArray<string>;
     /** Authorize recipients for the initial payment in the given Stripe account and mode. */
     resolveSignupRecipients?: (input: {
       stripeAccountId: string;

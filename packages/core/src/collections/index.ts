@@ -2744,6 +2744,7 @@ export const stripeOrderDisputeCollection = defineCollection({
   fields: [
     { name: "disputeId", label: "Dispute", type: "text", required: true, index: true },
     { name: "orderId", label: "Order", type: "text", index: true },
+    { name: "marketplaceId", label: "Marketplace", type: "text", index: true },
     { name: "subscriptionId", label: "Stripe Subscription", type: "text", index: true },
     { name: "invoiceId", label: "Stripe Invoice", type: "text" },
     { name: "invoiceKind", label: "Invoice Kind", type: "select", options: ["signup", "renewal"] },
