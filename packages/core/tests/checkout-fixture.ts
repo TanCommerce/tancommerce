@@ -32,6 +32,7 @@ import type { HostedCheckoutInput } from "../src/payment-provider/types.ts";
 
 /** Opt into the single-store withdrawal fixture before the test suite starts. */
 export const withdrawalFixture = { enabled: false };
+export const stripeRefundFixture = { enabled: false };
 
 export const owner = randomUUID();
 export const otherShopper = randomUUID();
@@ -581,7 +582,12 @@ beforeEach(async () => {
                 );
               },
             }
-          : undefined,
+          : stripeRefundFixture.enabled
+            ? {
+                authorize: ({ session, action }) =>
+                  session.user?.id === "staff" && action === "request_stripe",
+              }
+            : undefined,
         marketplaceOnboarding: { authorizeAndResolve: onboardingGrant, verify: onboardingVerifier },
         stripeMarketplace:
           withdrawalFixture.enabled || posFixture.enabled

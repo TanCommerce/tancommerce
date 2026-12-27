@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { commitDocument, getStorage, runEventDispatch } from "@tanstack/cms-core/server";
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { afterAll, afterEach, expect, it, vi } from "vite-plus/test";
 import { setMailAdapter } from "../src/mail.ts";
 import { stripeOrderDisputeCollection } from "../src/collections/index.ts";
 import {
@@ -10,6 +10,9 @@ import {
   renewalDisputeRecipients,
   context,
   owner,
+  op,
+  staff,
+  stripeRefundFixture,
   setItem,
   start,
   stripeFixture,
@@ -17,6 +20,10 @@ import {
   webhookSecret,
 } from "./checkout-fixture.ts";
 
+stripeRefundFixture.enabled = true;
+afterAll(() => {
+  stripeRefundFixture.enabled = false;
+});
 afterEach(() => setMailAdapter(null));
 
 it("records verified Stripe dispute observations once per delivery for a captured order", async () => {
@@ -126,12 +133,42 @@ it("records verified Stripe dispute observations once per delivery for a capture
       idempotencyKey: expect.stringMatching(/^tancommerce-stripe-dispute-/),
     }),
   );
+  dispute.status = "lost";
+  dispute.amount = 1100;
+  expect((await webhook(event("evt_disputelost", "charge.dispute.closed"))).status).toBe(204);
+  expect((await webhook(event("evt_disputelostagain", "charge.dispute.updated"))).status).toBe(204);
+  const readDetail = async () => {
+    const response = await op("tancommerceGetAdminOrder", {
+      token: staff,
+      input: { orderId: checkout.id },
+    });
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+  expect(await readDetail()).toMatchObject({
+    result: {
+      stripeDisputeBalance: { lostAmount: 1100, netCollectedAmount: 1200 },
+      refundedAmount: 0,
+    },
+  });
+  const refund = await op("tancommerceRequestStripeOrderRefund", {
+    token: staff,
+    method: "POST",
+    input: { orderId: checkout.id, requestId: randomUUID(), amount: 1201 },
+  });
+  expect(refund.status).toBe(409);
+  expect(await refund.text()).toContain("Stripe refund exceeds the remaining order amount.");
+
   dispute.status = "won";
   dispute.evidence_details.due_by = 0;
   expect((await webhook(event("evt_disputeclosed", "charge.dispute.closed"))).status).toBe(204);
 
+  dispute.status = "lost";
+  expect((await webhook(event("evt_disputelateloss", "charge.dispute.updated"))).status).toBe(204);
+  expect(await readDetail()).not.toHaveProperty("result.stripeDisputeBalance");
+  dispute.status = "won";
   const { items } = await observations();
-  expect(items).toHaveLength(3);
+  expect(items).toHaveLength(6);
   expect(items.map(({ doc }) => doc)).toEqual(
     expect.arrayContaining([
       expect.objectContaining({

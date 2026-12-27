@@ -1,0 +1,72 @@
+import { CmsError } from "@tanstack/cms-core";
+import type { StorageOps } from "@tanstack/cms-core/storage";
+import { z } from "zod";
+import { stripeOrderDisputeCollection } from "./collections/index.ts";
+
+const terminalDispute = z.object({
+  disputeId: z.string().regex(/^du_[a-zA-Z0-9]+$/),
+  status: z.enum(["lost", "won"]),
+  amount: z.int().positive().safe(),
+  currency: z.string(),
+  eventCreated: z.int().positive(),
+  published: z.literal(false),
+});
+
+export async function readLostStripeDisputeTotal(
+  transaction: Pick<StorageOps, "queryDocuments">,
+  identity: { orderId: string; account: string; livemode: boolean; currency: string },
+) {
+  const terminal = new Map<string, z.infer<typeof terminalDispute>>();
+  const size = 100;
+  for (let offset = 0; ; offset += size) {
+    const { items } = await transaction.queryDocuments({
+      collections: [stripeOrderDisputeCollection.name],
+      where: [
+        { field: "orderId", value: identity.orderId, scalar: true },
+        { field: "stripeAccountId", value: identity.account, scalar: true },
+        { field: "livemode", value: identity.livemode, scalar: true },
+        { field: "status", op: "in", value: terminalDispute.shape.status.options, scalar: true },
+      ],
+      sort: { field: "eventCreated", dir: "asc" },
+      limit: size,
+      offset,
+    });
+    for (const row of items) {
+      if (row.deletedAt) {
+        continue;
+      }
+      const parsed = terminalDispute.safeParse(row.doc);
+      if (!parsed.success || parsed.data.currency !== identity.currency) {
+        throw new CmsError("Stripe order dispute accounting is inconsistent.", "CONFLICT");
+      }
+      const next = parsed.data;
+      const previous = terminal.get(next.disputeId);
+      if (
+        !previous ||
+        next.status === "won" ||
+        (previous.status === "lost" &&
+          (next.eventCreated > previous.eventCreated ||
+            (next.eventCreated === previous.eventCreated && next.amount > previous.amount)))
+      ) {
+        terminal.set(next.disputeId, next);
+      }
+    }
+    if (items.length < size) {
+      break;
+    }
+  }
+  return [...terminal.values()].reduce(
+    (total, dispute) => total + (dispute.status === "lost" ? BigInt(dispute.amount) : 0n),
+    0n,
+  );
+}
+
+export function stripeRefundableBalance(
+  amount: number,
+  confirmed: bigint,
+  reserved: bigint,
+  lost: bigint,
+) {
+  const remaining = BigInt(amount) - confirmed - reserved - lost;
+  return remaining > 0n ? Number(remaining) : 0;
+}

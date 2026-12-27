@@ -344,6 +344,13 @@ recipients for the supplied Stripe account, mode, subscription, and invoice. Tan
 requires one paid Stripe invoice payment for the disputed PaymentIntent and verifies that
 the renewal belongs to an account-scoped subscription recorded by TanCommerce.
 
+For captured single-store Stripe orders, the staff order view shows the lost-dispute amount
+counted against the payment and the net collected amount after refunds. A loss reduces the
+amount available for a new Stripe refund. A later win removes that dispute from the balance,
+and a redelivered loss cannot reapply it. Confirmed refund history continues to describe actual
+refunds, so dispute observations do not trigger refund emails, inventory restocks, or tax
+refund entries.
+
 The owner can call `tancommerceCancelCheckout` to explicitly cancel an unpaid Session. CMS admins
 can list and retry recorded payments and fulfillment exceptions. Use `authorizeCheckoutRecovery`
 to grant that access to other staff. This legacy recovery queue is store-wide. If marketplace

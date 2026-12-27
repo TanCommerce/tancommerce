@@ -1,3 +1,7 @@
+import {
+  readLostStripeDisputeTotal,
+  stripeRefundableBalance,
+} from "./stripe-dispute-accounting.ts";
 import { storedCheckoutNoteSchema } from "./checkout-note.ts";
 import { readOrderFulfillmentLedger } from "./order-fulfillment.ts";
 import type { OrderFulfillmentRecord } from "./order-fulfillment.ts";
@@ -118,6 +122,7 @@ export type StoreOrderDetail = StoreOrderSummary & {
   shipmentPackages?: Array<OrderShipmentPackageView>;
   fulfillments?: Array<OrderFulfillmentRecord>;
   refundMethod: z.infer<typeof refundMethodSchema>;
+  stripeDisputeBalance?: { lostAmount: number; netCollectedAmount: number };
   refundHistory?: Array<{
     requestId: string;
     amount: number;
@@ -356,6 +361,24 @@ async function readAuthorizedStoreOrderRecord(value: {
           }) ?? undefined)
         : undefined;
     const detail = readOrderFields(orderId, order.doc, refundMethod, refundComponents);
+    const mode = z.object({ livemode: z.boolean() }).safeParse(attempt?.doc.stripeSessionOptions);
+    const account = attempt?.doc.stripeAccountId;
+    if (refundMethod === "stripe" && mode.success && typeof account === "string") {
+      const lost = await readLostStripeDisputeTotal(transaction, {
+        orderId,
+        account,
+        livemode: mode.data.livemode,
+        currency: detail.currency,
+      });
+      const netBeforeLoss = Math.max(0, detail.amount - detail.refundedAmount);
+      const netCollectedAmount = stripeRefundableBalance(netBeforeLoss, 0n, 0n, lost);
+      if (lost > 0n) {
+        detail.stripeDisputeBalance = {
+          lostAmount: netBeforeLoss - netCollectedAmount,
+          netCollectedAmount,
+        };
+      }
+    }
     if (
       ledger.success &&
       ledger.data.orderId === orderId &&

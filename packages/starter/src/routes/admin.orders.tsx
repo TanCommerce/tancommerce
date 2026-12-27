@@ -75,6 +75,12 @@ const carrierBooking = z.object({
     .optional(),
 });
 const orderDetail = orderSummary.extend({
+  stripeDisputeBalance: z
+    .object({
+      lostAmount: z.int().nonnegative(),
+      netCollectedAmount: z.int().nonnegative(),
+    })
+    .optional(),
   refundHistory: z
     .array(
       z.object({
@@ -1469,6 +1475,20 @@ function AdminOrders() {
                   })}
                 </p>
               )}
+              {result.detail.stripeDisputeBalance && (
+                <p>
+                  Lost disputes{" "}
+                  {formatMoney({
+                    amount: result.detail.stripeDisputeBalance.lostAmount,
+                    currency: result.detail.currency,
+                  })}
+                  {" · "}Net collected{" "}
+                  {formatMoney({
+                    amount: result.detail.stripeDisputeBalance.netCollectedAmount,
+                    currency: result.detail.currency,
+                  })}
+                </p>
+              )}
               <ul aria-label={`Items in order ${result.detail.orderNumber}`}>
                 {result.detail.items.map((item, index) => (
                   <li key={`${item.variantId}-${index}`}>
@@ -1674,10 +1694,10 @@ function AdminOrders() {
                     </p>
                   ) : !refundRecoveryReady ? (
                     <p role="status">Checking for a refund request that needs reconciliation.</p>
-                  ) : result.detail.refundedAmount >= result.detail.amount && !pendingRefund ? (
-                    <p role="status">
-                      The recorded refund total leaves no amount available for another refund.
-                    </p>
+                  ) : (result.detail.stripeDisputeBalance?.netCollectedAmount ??
+                      result.detail.amount - result.detail.refundedAmount) <= 0 &&
+                    !pendingRefund ? (
+                    <p role="status">There is no remaining balance available for another refund.</p>
                   ) : (
                     <form onSubmit={(event) => void handleOrderRefund(event)}>
                       <p>
