@@ -153,7 +153,16 @@ export function providerCheckoutOps(
         const providerId = input.providerId ?? (routes.length === 1 ? routes[0]?.providerId : null);
         const route = routes.find((candidate) => candidate.providerId === providerId);
         if (!route) {
-          throw new CmsError("Select an available payment provider.", "BAD_REQUEST");
+          throw new CmsError("Select an available payment provider.", "BAD_REQUEST", {
+            reason: "PAYMENT_PROVIDER_UNAVAILABLE",
+          });
+        }
+        try {
+          route.registry.requireCheckout(route.scope, route.providerId, route.requirements);
+        } catch {
+          throw new CmsError("The selected payment provider is unavailable.", "NOT_CONFIGURED", {
+            reason: "PAYMENT_PROVIDER_UNAVAILABLE",
+          });
         }
         const { startProviderCheckout } = await import("./provider-checkout-start.ts");
         return startProviderCheckout(name, shopper, input.checkoutId, route, input.customerEmail);

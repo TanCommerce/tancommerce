@@ -532,3 +532,33 @@ it("lists only the configured marketplace gateway whose routing matches the froz
     },
   ]);
 }, 20_000);
+
+it("rejects unconfigured and unregistered payment routes without falling back to another gateway", async () => {
+  const { providerCheckoutOps } = await import("../src/provider-checkout-ops.ts");
+  const { providerCheckoutConfig } = await import("./checkout-fixture.ts");
+  const ctx = marketplaceContext(owner);
+  const input = {
+    checkoutId: `checkout-${"a".repeat(64)}`,
+    customerEmail: "buyer@example.com",
+  };
+  const operations = providerCheckoutOps(
+    "tancommerce",
+    () => "shopper:first",
+    providerCheckoutConfig,
+  );
+  for (const providerId of ["paypal", "paypal_standard"]) {
+    await expect(operations[1].run({ ...input, providerId }, ctx)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      details: { reason: "PAYMENT_PROVIDER_UNAVAILABLE" },
+    });
+    const missing = providerCheckoutOps("tancommerce", () => "shopper:first", {
+      ...providerCheckoutConfig,
+      providerId,
+    });
+    await expect(missing[1].run({ ...input, providerId }, ctx)).rejects.toMatchObject({
+      code: "NOT_CONFIGURED",
+      details: { reason: "PAYMENT_PROVIDER_UNAVAILABLE" },
+    });
+  }
+  expect(providerInitialize).not.toHaveBeenCalled();
+});
