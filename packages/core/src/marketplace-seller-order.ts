@@ -1,3 +1,4 @@
+import { marketplaceSellerUnitShare } from "./marketplace-allocation.ts";
 import { CmsError } from "@tanstack/cms-core";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
@@ -137,7 +138,7 @@ export async function readMarketplaceSellerOrder(value: {
       };
       current.quantity += quantity;
       current.commission += range.commission * quantity;
-      current.sellerShare += (range.unitAmount - range.commission) * quantity;
+      current.sellerShare += marketplaceSellerUnitShare(range) * quantity;
       if (
         ![current.quantity, current.commission, current.sellerShare].every(Number.isSafeInteger)
       ) {

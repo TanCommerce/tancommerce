@@ -1397,7 +1397,18 @@ export async function priceCheckoutCart(
       }
       const discounts = marketplaceCouponOwners
         ? [...couponDiscountByVariant].flatMap(([lineId, amount], index) =>
-            amount > 0 ? [{ id: `coupon-line-${index}`, amount, eligibleLineIds: [lineId] }] : [],
+            amount > 0
+              ? [
+                  {
+                    id: `coupon-line-${index}`,
+                    amount,
+                    eligibleLineIds: [lineId],
+                    ...(marketplaceCouponOwners.owners.get(lineId)
+                      ? { sellerFunded: true as const }
+                      : null),
+                  },
+                ]
+              : [],
           )
         : resolved.discounts;
       if (

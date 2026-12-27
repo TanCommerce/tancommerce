@@ -475,7 +475,9 @@ matches the pricing lookup and assigns each discount to its priced order line. C
 CMS transaction. The seller portal at `/seller/coupons` supports listing, creating,
 editing, and disabling merchandise coupons. The host resolves both the seller and
 marketplace from the signed-in session, and checkout uses the saved scope. Coupon codes
-stay fixed after creation to preserve usage history.
+stay fixed after creation to preserve usage history. Seller-funded merchandise discounts reduce
+that seller's commission basis and settlement amount. A refund uses the saved discounted
+seller share when calculating the corresponding recovery amount.
 
 For seller-scoped free shipping, enable `marketplace.sellerFreeShipping` and use
 `marketplaceFreeShippingSellerIds` in the checkout adjustment resolver. Return

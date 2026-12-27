@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { createMarketplaceAllocation } from "./marketplace-allocation.ts";
+import {
+  createMarketplaceAllocation,
+  marketplaceSellerUnitShare,
+} from "./marketplace-allocation.ts";
 import type { MarketplaceAllocationInput } from "./marketplace-allocation.ts";
 
 const id = z.string().min(1).max(256);
@@ -12,6 +15,7 @@ const unitRange = z.strictObject({
   unitAmount: amount,
   commissionBps: amount.max(10_000),
   commission: amount,
+  sellerFundedDiscount: amount.optional(),
   paid: amount,
   discounts: z.array(z.strictObject({ id, amount })),
 });
@@ -26,7 +30,14 @@ const snapshotSchema = z.strictObject({
   payableAmount: amount,
   platformAmount: amount,
   sellers: z.array(z.strictObject({ sellerId: id, amount })),
-  discounts: z.array(z.strictObject({ id, amount, eligibleLineIds: z.array(id) })),
+  discounts: z.array(
+    z.strictObject({
+      id,
+      amount,
+      eligibleLineIds: z.array(id),
+      sellerFunded: z.literal(true).optional(),
+    }),
+  ),
   ranges: z.array(unitRange).min(1).max(100_000),
 });
 const occupiedSchema = z.strictObject({
@@ -62,7 +73,12 @@ function normalize(snapshot: Snapshot) {
     snapshot.payableAmount,
     snapshot.platformAmount,
     snapshot.sellers.map((seller) => [seller.sellerId, seller.amount]),
-    snapshot.discounts.map((discount) => [discount.id, discount.amount, discount.eligibleLineIds]),
+    snapshot.discounts.map((discount) => [
+      discount.id,
+      discount.amount,
+      discount.eligibleLineIds,
+      discount.sellerFunded ?? null,
+    ]),
     snapshot.ranges.map((range) => [
       range.lineId,
       range.sellerId ?? null,
@@ -71,6 +87,7 @@ function normalize(snapshot: Snapshot) {
       range.unitAmount,
       range.commissionBps,
       range.commission,
+      range.sellerFundedDiscount ?? null,
       range.paid,
       range.discounts.map((discount) => [discount.id, discount.amount]),
     ]),
@@ -216,7 +233,7 @@ export function calculateMarketplaceRefund(
       if (!count) {
         return;
       }
-      const sellerShare = range.sellerId ? range.unitAmount - range.commission : 0;
+      const sellerShare = marketplaceSellerUnitShare(range);
       const entry: (typeof units)[number] = {
         lineId,
         start,

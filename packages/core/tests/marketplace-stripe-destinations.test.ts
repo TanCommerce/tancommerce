@@ -1,3 +1,4 @@
+import { calculateMarketplaceRefund } from "../src/marketplace-refund-allocation.ts";
 import { applyCouponToCart } from "../src/coupon.ts";
 import type { MarketplaceCheckoutConfig } from "../src/types.ts";
 import { randomUUID } from "node:crypto";
@@ -104,6 +105,11 @@ async function setup() {
     randomUUID(),
     pricing,
   );
+  await prepareMarketplaceSellers();
+  return attempt.id;
+}
+
+async function prepareMarketplaceSellers() {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (value: string | Request | URL) => {
@@ -156,11 +162,10 @@ async function setup() {
       (await refreshStripeSellerCapability({ ...identity, secretKey: "sk_test_fixture" })).status,
     ).toBe("capability_active");
   }
-  return attempt.id;
 }
 
-async function paidMarketplace() {
-  const checkoutId = await setup();
+async function paidMarketplace(confirmedCheckoutId?: string) {
+  const checkoutId = confirmedCheckoutId ?? (await setup());
   const args = { checkoutId, scope, resolveSellerSubjects: async () => sellerSubjects };
   expect(await bindStripeMarketplaceDestinations(args)).toMatchObject({ status: "bound" });
   const stripe = stripeFixture();
@@ -2278,12 +2283,49 @@ it("prices a seller coupon against only that seller's lines and freezes the exac
   const saved = await getAs(context, { collection: "checkout_attempt", id: attempt.id });
   expect(saved?.doc.marketplaceAllocation).toMatchObject({
     payableAmount: 4370,
-    discounts: [{ amount: 230, eligibleLineIds: ["sand"] }],
+    discounts: [{ amount: 230, eligibleLineIds: ["sand"], sellerFunded: true }],
+    sellers: [
+      { sellerId: "a", amount: 1449 },
+      { sellerId: "b", amount: 1610 },
+    ],
     ranges: expect.arrayContaining([
-      expect.objectContaining({ lineId: "sand", sellerId: "a", paid: 2070 }),
+      expect.objectContaining({ lineId: "sand", sellerId: "a", paid: 2070, commission: 621 }),
       expect.objectContaining({ lineId: "slate", sellerId: "b", paid: 2300 }),
     ]),
   });
+  expect(
+    calculateMarketplaceRefund(
+      saved?.doc.marketplaceAllocation,
+      { units: [], shipping: 0, tax: 0 },
+      { kind: "partial", lines: [{ lineId: "sand", quantity: 1 }], shipping: 0, tax: 0 },
+    ),
+  ).toMatchObject({
+    amount: 2070,
+    platformAdjustment: 621,
+    sellers: [{ sellerId: "a", recovery: 1449, commission: 621 }],
+  });
+
+  await prepareMarketplaceSellers();
+  const { stripe } = await paidMarketplace(attempt.id);
+  expect(stripe.creates[0]?.form.get("line_items[0][price_data][unit_amount]")).toBe("4370");
+  await recordMarketplaceFulfillment({
+    orderId: attempt.id,
+    sellerId: "a",
+    actor: "staff",
+    expectedRevision: 0,
+    evidenceRevision: "v1",
+    units: [{ lineId: "sand", quantity: 1 }],
+  });
+  expect(
+    await claimStripeSellerMovement({
+      orderId: attempt.id,
+      sellerId: "a",
+      scope,
+      resolveSellerSubject: sellerSubject,
+    }),
+  ).toMatchObject({ status: "claimed" });
+  const rows = (await listAs(context, { collection: "marketplace_seller_movement" })).items;
+  expect(rows[0]?.doc.movement).toMatchObject({ sellerId: "a", amount: 1449, paymentAmount: 4370 });
 });
 
 it("waives only verified packages for the seller owning a free-shipping coupon", async () => {
