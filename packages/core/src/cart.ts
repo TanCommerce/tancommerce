@@ -24,6 +24,7 @@ import { marketplaceAuditOps } from "./marketplace-audit.ts";
 import { offlinePaymentOps } from "./offline-payment-ops.ts";
 import { orderWithdrawalOps } from "./order-withdrawal.ts";
 import { shopperOrderHistoryOps } from "./shopper-order-history-ops.ts";
+import { shopperProductListOps } from "./shopper-product-list-ops.ts";
 import { shopperAddressOps } from "./shopper-address-ops.ts";
 import { shopperPrivacyOps } from "./shopper-privacy-ops.ts";
 import { productReviewRequestOps } from "./review-request-ops.ts";
@@ -350,6 +351,7 @@ export function createCartOps(
           ...shopperOrderHistoryOps(name, resolveOwner),
           ...(options.orderWithdrawal ? orderWithdrawalOps(name, options.orderWithdrawal) : []),
           ...shopperAddressOps(resolveOwner, options.resolveShopperKind, options.shopperAddresses),
+          ...shopperProductListOps(name, resolveOwner, options.resolveShopperKind),
           ...shopperPrivacyOps(
             name,
             resolveOwner,

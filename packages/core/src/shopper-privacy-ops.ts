@@ -2,6 +2,7 @@ import { CmsError, defineOp } from "@tanstack/cms-core";
 import { z } from "zod";
 import { requireAccountShopper } from "./shopper-account.ts";
 import { shopperAddressBookSchema } from "./shopper-address.ts";
+import { exportSavedProductLists } from "./shopper-product-lists.ts";
 import { exportShopperOrder, listShopperOrders } from "./shopper-order-history.ts";
 import type { ResolveCartOwner, TanCommerceOptions } from "./types.ts";
 
@@ -63,7 +64,8 @@ export function shopperPrivacyOps(
             }
           }
         }
-        return { orders, unsupportedOrders, addresses, nextCursor: page.nextCursor };
+        const productLists = cursor ? null : await exportSavedProductLists(name, shopper.owner);
+        return { orders, unsupportedOrders, addresses, productLists, nextCursor: page.nextCursor };
       },
     }),
   ] as const;
