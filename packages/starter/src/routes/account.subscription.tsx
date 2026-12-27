@@ -1,4 +1,4 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { useEffect } from "react";
@@ -56,6 +56,11 @@ function SubscriptionPage() {
   return (
     <StoreShell>
       <h1>Subscription</h1>
+      {page.kind === "subscription" && (
+        <Link to="/account/subscription" search={{ signup: undefined }}>
+          View all subscriptions
+        </Link>
+      )}
       {page.kind === "subscription" && (
         <p role="status">
           {pending
@@ -157,6 +162,33 @@ function SubscriptionPage() {
           {page.signInUrl && <a href={page.signInUrl}>Sign in</a>}
         </>
       )}
+      {page.kind === "account" && (
+        <section>
+          <h2>Your Stripe subscriptions</h2>
+          {page.account ? (
+            <>
+              <ul>
+                {page.account.subscriptions.map((subscription) => (
+                  <li key={subscription.signupId}>
+                    <Link to="/account/subscription" search={{ signup: subscription.signupId }}>
+                      {subscription.status.replaceAll("_", " ")} subscription
+                      {subscription.startedAt && (
+                        <>
+                          {" "}
+                          started <BillingDate timestamp={subscription.startedAt} /> (UTC)
+                        </>
+                      )}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              {page.account.hasMore && <p>Only the 100 most recent Stripe records were checked.</p>}
+            </>
+          ) : (
+            <p role="alert">Stripe subscriptions are temporarily unavailable. Try refreshing.</p>
+          )}
+        </section>
+      )}
       {page.kind === "signup" && (
         <form method="post" action="/account/subscription">
           <p>{page.planLabel}</p>
@@ -167,15 +199,16 @@ function SubscriptionPage() {
           <button type="submit">Review subscription on Stripe</button>
         </form>
       )}
-      {(page.kind === "subscription" || page.kind === "signup") && page.portalAvailable && (
-        <form method="post" action="/account/subscription">
-          <input type="hidden" name="intent" value="portal" />
-          {page.kind === "subscription" && (
-            <input type="hidden" name="signup" value={page.signup} />
-          )}
-          <button type="submit">Manage billing on Stripe</button>
-        </form>
-      )}
+      {(page.kind === "subscription" || page.kind === "signup" || page.kind === "account") &&
+        page.portalAvailable && (
+          <form method="post" action="/account/subscription">
+            <input type="hidden" name="intent" value="portal" />
+            {page.kind === "subscription" && (
+              <input type="hidden" name="signup" value={page.signup} />
+            )}
+            <button type="submit">Manage billing on Stripe</button>
+          </form>
+        )}
       {page.kind === "unavailable" && !providers?.paystack && !providers?.flutterwave && (
         <p>Subscription signup is unavailable for this account.</p>
       )}

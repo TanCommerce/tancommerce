@@ -122,6 +122,23 @@ function customerId(customer: Stripe.Subscription["customer"]) {
   return typeof customer === "string" ? customer : customer.id;
 }
 
+function matchesSignup(
+  subscription: Stripe.Subscription,
+  scope: Scope,
+  signupId: string,
+  signup: Signup,
+) {
+  return (
+    subscription.id === signup.subscriptionId &&
+    subscription.livemode === scope.livemode &&
+    subscription.metadata.tancommerceSignup === signupId &&
+    customerId(subscription.customer) === signup.customerId &&
+    !subscription.items.has_more &&
+    subscription.items.data.length === 1 &&
+    subscription.items.data[0]?.price.id === signup.priceId
+  );
+}
+
 /** Read the provider state only for a subscription bound to this host account. */
 export async function readStorefrontStripeRenewal(
   stripe: Pick<Stripe, "subscriptions">,
@@ -142,15 +159,7 @@ export async function readStorefrontStripeRenewal(
     return null;
   }
   const subscription = await stripe.subscriptions.retrieve(signup.data.subscriptionId);
-  if (
-    subscription.id !== signup.data.subscriptionId ||
-    subscription.livemode !== scope.livemode ||
-    subscription.metadata.tancommerceSignup !== signupId ||
-    customerId(subscription.customer) !== signup.data.customerId ||
-    subscription.items.has_more ||
-    subscription.items.data.length !== 1 ||
-    subscription.items.data[0]?.price.id !== signup.data.priceId
-  ) {
+  if (!matchesSignup(subscription, scope, signupId, signup.data)) {
     throw new Error("Stripe subscription does not match its signup.");
   }
   return subscription;
@@ -407,6 +416,34 @@ export function createStorefrontStripeBilling(options: {
     details,
     async status(owner: string, requestId: string) {
       return (await details(owner, requestId))?.status ?? null;
+    },
+    async listShopperSubscriptions(owner: string, mappedCustomer: string) {
+      const customer = signupSchema.shape.customerId.parse(mappedCustomer);
+      const account = await scope();
+      const page = await stripe.subscriptions.list({ customer, limit: 100 });
+      const subscriptions: Array<{ signupId: string; status: string; startedAt?: number }> = [];
+      for (const subscription of page.data) {
+        const id = z.uuid().safeParse(subscription.metadata.tancommerceSignup);
+        if (
+          !id.success ||
+          subscription.status === "canceled" ||
+          subscription.status === "incomplete_expired"
+        ) {
+          continue;
+        }
+        const signup = await ownedSignup(account, owner, id.data);
+        if (
+          signup?.customerId === customer &&
+          matchesSignup(subscription, account, id.data, signup)
+        ) {
+          subscriptions.push({
+            signupId: id.data,
+            status: subscription.status,
+            startedAt: billingTimestamp.safeParse(subscription.start_date).data,
+          });
+        }
+      }
+      return { subscriptions, hasMore: page.has_more };
     },
     async renewal(input: { owner: string; customerId: string; signupId: string }): Promise<{
       cancelAtPeriodEnd: boolean;
