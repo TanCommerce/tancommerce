@@ -107,7 +107,7 @@ const couponEnabledSettingKey = "coupon_enabled";
 
 type CouponCalculationMode = z.infer<typeof couponCalculationModeSchema>;
 
-async function loadCouponCalculationMode(
+export async function loadCouponCalculationMode(
   transaction?: StorageOps,
 ): Promise<{ mode: CouponCalculationMode; revision: number }> {
   let storage: StorageOps;
@@ -139,7 +139,7 @@ async function loadCouponCalculationMode(
   return { mode: parsed.data.valueJson, revision: revision.data };
 }
 
-async function loadCouponEnabled(transaction?: StorageOps): Promise<{
+export async function loadCouponEnabled(transaction?: StorageOps): Promise<{
   enabled: boolean;
   revision: number;
 }> {
