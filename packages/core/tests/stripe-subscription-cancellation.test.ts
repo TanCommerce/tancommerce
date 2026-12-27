@@ -35,10 +35,35 @@ it("changes renewal only for the bound customer and verifies the provider state"
     }),
   );
   const updates: Array<{ body: URLSearchParams; key: string | null }> = [];
+  const invoice = {
+    number: "INV-100",
+    created: 1_800_000_000,
+    livemode: false,
+    customer: "cus_fixture",
+    parent: { subscription_details: { subscription: "sub_fixture" } },
+    status: "paid",
+    total: 1200,
+    currency: "usd",
+    hosted_invoice_url: "https://invoice.stripe.com/i/test",
+  };
+  const invoices = vi.fn(() =>
+    Response.json({
+      has_more: true,
+      data: [
+        invoice,
+        { ...invoice, customer: "cus_other" },
+        { ...invoice, status: "draft" },
+        { ...invoice, hosted_invoice_url: "https://example.test/invoice" },
+      ],
+    }),
+  );
   const fetch = vi.fn<typeof globalThis.fetch>(async (request, options) => {
     const path = new URL(String(request)).pathname;
     if (path === "/v1/account") {
       return Response.json({ id: scope.account });
+    }
+    if (path === "/v1/invoices") {
+      return invoices();
     }
     if (path === "/v1/invoices/create_preview") {
       return preview();
@@ -135,6 +160,25 @@ it("changes renewal only for the bound customer and verifies the provider state"
   expect(await setStorefrontStripeCancellation(stripe, scope, input)).toBe(false);
   expect(updates).toHaveLength(2);
   subscription.status = "active";
+  await expect(billing.listShopperInvoices({ ...input, owner: "other" })).resolves.toBeNull();
+  expect(invoices).not.toHaveBeenCalled();
+  await expect(billing.listShopperInvoices(input)).resolves.toEqual({
+    hasMore: true,
+    invoices: [
+      {
+        number: invoice.number,
+        createdAt: invoice.created,
+        status: "paid",
+        amount: 1200,
+        currency: "USD",
+        url: invoice.hosted_invoice_url,
+      },
+    ],
+  });
+  const invoiceRequest = fetch.mock.calls
+    .map(([request]) => new URL(String(request)))
+    .find((request) => request.pathname === "/v1/invoices");
+  expect(invoiceRequest?.searchParams.get("subscription")).toBe(subscription.id);
   await expect(billing.renewal({ ...input, owner: "other" })).resolves.toBeNull();
   expect(preview).not.toHaveBeenCalled();
   await expect(billing.renewal(input)).resolves.toEqual({

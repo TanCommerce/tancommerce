@@ -60,12 +60,16 @@ export async function subscriptionPage(request: Request, signup?: string) {
   const details = signup ? await config.billing.details(identity.owner, signup) : null;
   if (details) {
     const customer = await config.resolveCustomer(identity.owner);
-    const renewal =
+    const billingInput =
       signup && customer && details.status !== "pending"
-        ? await config.billing
-            .renewal({ owner: identity.owner, customerId: customer.customerId, signupId: signup })
-            .catch(() => null)
+        ? { owner: identity.owner, customerId: customer.customerId, signupId: signup }
         : null;
+    const [renewal, invoiceHistory] = billingInput
+      ? await Promise.all([
+          config.billing.renewal(billingInput).catch(() => null),
+          config.billing.listShopperInvoices(billingInput).catch(() => null),
+        ])
+      : [null, null];
     return {
       kind: "subscription" as const,
       ...details,
@@ -74,6 +78,7 @@ export async function subscriptionPage(request: Request, signup?: string) {
       providers,
       portalAvailable: config.billing.portalEnabled && Boolean(customer),
       renewal,
+      invoiceHistory,
       renewalRequestId: renewal ? randomUUID() : null,
     };
   }
