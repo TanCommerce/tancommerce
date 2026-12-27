@@ -9,10 +9,13 @@ import { formatStripeMoney } from "../stripe-money.ts";
 import { StoreShell } from "../store-shell.tsx";
 import "./storefront.css";
 
-const searchSchema = z.object({ signup: z.uuid().optional().catch(undefined) });
+const searchSchema = z.object({
+  signup: z.uuid().optional().catch(undefined),
+  history: z.boolean().optional().catch(undefined),
+});
 const loadSubscription = createServerFn({ method: "GET" })
   .validator(searchSchema)
-  .handler(({ data }) => subscriptionPage(getRequest(), data.signup));
+  .handler(({ data }) => subscriptionPage(getRequest(), data.signup, data.history));
 
 export const Route = createFileRoute("/account/subscription")({
   // Keep the browser Origin on same-site form posts for the server’s CSRF check.
@@ -57,8 +60,11 @@ function SubscriptionPage() {
     <StoreShell>
       <h1>Subscription</h1>
       {page.kind === "subscription" && (
-        <Link to="/account/subscription" search={{ signup: undefined }}>
-          View all subscriptions
+        <Link
+          to="/account/subscription"
+          search={{ signup: undefined, history: page.history || undefined }}
+        >
+          {page.history ? "Back to canceled subscriptions" : "View current subscriptions"}
         </Link>
       )}
       {page.kind === "subscription" && (
@@ -162,15 +168,31 @@ function SubscriptionPage() {
           {page.signInUrl && <a href={page.signInUrl}>Sign in</a>}
         </>
       )}
+      {(page.kind === "account" || page.kind === "signup") && (
+        <Link
+          to="/account/subscription"
+          search={{ history: page.kind === "account" && page.history ? undefined : true }}
+        >
+          {page.kind === "account" && page.history
+            ? "View current subscriptions"
+            : "View canceled subscriptions"}
+        </Link>
+      )}
       {page.kind === "account" && (
         <section>
-          <h2>Your Stripe subscriptions</h2>
+          <h2>{page.history ? "Canceled Stripe subscriptions" : "Your Stripe subscriptions"}</h2>
           {page.account ? (
             <>
+              {page.history && page.account.subscriptions.length === 0 && (
+                <p>No canceled Stripe subscriptions found.</p>
+              )}
               <ul>
                 {page.account.subscriptions.map((subscription) => (
                   <li key={subscription.signupId}>
-                    <Link to="/account/subscription" search={{ signup: subscription.signupId }}>
+                    <Link
+                      to="/account/subscription"
+                      search={{ signup: subscription.signupId, history: page.history || undefined }}
+                    >
                       {subscription.status.replaceAll("_", " ")} subscription
                       {subscription.startedAt && (
                         <>
