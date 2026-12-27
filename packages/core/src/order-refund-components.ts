@@ -69,6 +69,11 @@ export const orderRefundComponentSelectionSchema = z
       .max(500),
     shipping: z.boolean(),
     fees: z.array(idSchema).max(100),
+    shippingAmount: z.int().positive().safe().optional(),
+    feeAmounts: z
+      .array(z.strictObject({ id: idSchema, amount: z.int().positive().safe() }))
+      .max(100)
+      .optional(),
   })
   .superRefine((selection, context) => {
     const itemIds = new Set(selection.items.map(({ variantId }) => variantId));
@@ -76,6 +81,10 @@ export const orderRefundComponentSelectionSchema = z
     if (
       itemIds.size !== selection.items.length ||
       feeIds.size !== selection.fees.length ||
+      (selection.shippingAmount !== undefined && !selection.shipping) ||
+      new Set(selection.feeAmounts?.map(({ id }) => id)).size !==
+        (selection.feeAmounts?.length ?? 0) ||
+      selection.feeAmounts?.some(({ id }) => !feeIds.has(id)) ||
       (selection.items.length === 0 && !selection.shipping && selection.fees.length === 0)
     ) {
       context.addIssue({ code: "custom", message: "Choose at least one unique refund component." });
@@ -641,6 +650,44 @@ export function readOrderRefundComponentOptions(input: {
   }
 }
 
+/** Allocate a requested gross amount against the remaining saved tax buckets. */
+function allocateMonetaryComponent(component: SourceComponent, requested?: number) {
+  const amount = requested ?? component.amount;
+  if (amount <= 0 || amount > component.amount) {
+    throw new CmsError("Selected amount exceeds the remaining refundable component.", "CONFLICT");
+  }
+  if (amount === component.amount) {
+    return { amount, taxAmount: component.taxAmount, taxes: component.taxes };
+  }
+  const taxAmount = roundRatio(component.taxAmount, amount, component.amount);
+  if (taxAmount === null || taxAmount > amount) {
+    throw new CmsError("Selected component tax cannot be allocated.", "CONFLICT");
+  }
+  const divisor = BigInt(component.amount);
+  const buckets = component.taxes.map((tax, index) => {
+    const product = BigInt(tax.amount) * BigInt(amount);
+    return { ...tax, index, amount: Number(product / divisor), remainder: product % divisor };
+  });
+  let residue = taxAmount - buckets.reduce((total, tax) => total + tax.amount, 0);
+  for (const bucket of [...buckets].sort((a, b) =>
+    a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1,
+  )) {
+    if (residue <= 0) {
+      break;
+    }
+    bucket.amount++;
+    residue--;
+  }
+  if (residue !== 0) {
+    throw new CmsError("Selected component tax cannot be allocated.", "CONFLICT");
+  }
+  return {
+    amount,
+    taxAmount,
+    taxes: buckets.map(({ rateId, amount: tax }) => ({ rateId, amount: tax })),
+  };
+}
+
 export function resolveOrderRefundComponents(input: {
   selection: unknown;
   quote: unknown;
@@ -720,16 +767,20 @@ export function resolveOrderRefundComponents(input: {
       taxes,
     };
   });
-  const shipping = selection.shipping ? remaining.shipping : undefined;
-  if (selection.shipping && !shipping) {
+  const availableShipping = selection.shipping ? remaining.shipping : undefined;
+  if (selection.shipping && !availableShipping) {
     throw new CmsError("Shipping is no longer refundable for this order.", "CONFLICT");
   }
+  const shipping = availableShipping
+    ? allocateMonetaryComponent(availableShipping, selection.shippingAmount)
+    : undefined;
+  const feeAmounts = new Map(selection.feeAmounts?.map(({ id, amount }) => [id, amount]));
   const fees = selection.fees.map((id) => {
     const fee = remainingFees.get(id);
     if (!fee) {
       throw new CmsError("A selected fee is no longer refundable.", "CONFLICT");
     }
-    return { id, amount: fee.amount, taxAmount: fee.taxAmount, taxes: fee.taxes };
+    return { id, ...allocateMonetaryComponent(fee, feeAmounts.get(id)) };
   });
   const components = orderRefundComponentsSchema.parse({
     items,

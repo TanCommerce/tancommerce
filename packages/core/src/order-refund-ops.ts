@@ -248,6 +248,16 @@ export function orderRefundDigest(value: {
                 ),
                 shipping: normalizedComponents.shipping,
                 fees: [...normalizedComponents.fees].sort(),
+                ...(normalizedComponents.shippingAmount !== undefined
+                  ? { shippingAmount: normalizedComponents.shippingAmount }
+                  : null),
+                ...(normalizedComponents.feeAmounts?.length
+                  ? {
+                      feeAmounts: [...normalizedComponents.feeAmounts].sort((a, b) =>
+                        a.id.localeCompare(b.id),
+                      ),
+                    }
+                  : null),
               },
             }
           : null),

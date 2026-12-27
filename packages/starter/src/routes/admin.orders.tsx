@@ -201,6 +201,11 @@ const refundComponentSelection = z
       .max(500),
     shipping: z.boolean(),
     fees: z.array(z.string().min(1).max(256)).max(100),
+    shippingAmount: z.int().positive().safe().optional(),
+    feeAmounts: z
+      .array(z.strictObject({ id: z.string().min(1).max(256), amount: z.int().positive().safe() }))
+      .max(100)
+      .optional(),
   })
   .superRefine((selection, context) => {
     if (selection.items.length === 0 && !selection.shipping && selection.fees.length === 0) {
@@ -693,6 +698,8 @@ function AdminOrders() {
   >({});
   const [selectedRefundShipping, setSelectedRefundShipping] = useState(false);
   const [selectedRefundFees, setSelectedRefundFees] = useState<Array<string>>([]);
+  const [refundShippingAmount, setRefundShippingAmount] = useState<string | undefined>();
+  const [refundFeeAmounts, setRefundFeeAmounts] = useState<Record<string, string>>({});
   const [restockRefundItems, setRestockRefundItems] = useState(false);
   const [refundExternalReference, setRefundExternalReference] = useState("");
   const [refundReason, setRefundReason] = useState("");
@@ -735,6 +742,18 @@ function AdminOrders() {
         parseRefundItemQuantity(selectedRefundItemQuantities[variantId], item.quantity) === null
       );
     });
+  const shippingAmount =
+    selectedRefundShipping && availableRefundComponents?.shipping
+      ? parseRefundItemQuantity(refundShippingAmount, availableRefundComponents.shipping.amount)
+      : undefined;
+  const feeAmounts = validSelectedRefundFees.map((id) => {
+    const fee = availableRefundComponents?.fees.find((candidate) => candidate.id === id);
+    return { id, amount: fee ? parseRefundItemQuantity(refundFeeAmounts[id], fee.amount) : null };
+  });
+  const invalidSelectedComponentAmount =
+    !pendingRefund &&
+    ((selectedRefundShipping && shippingAmount === null) ||
+      feeAmounts.some(({ amount }) => amount === null));
   const selectedRefundComponents = {
     items: validSelectedRefundItems.flatMap((variantId) => {
       const item = availableRefundComponents?.items.find(
@@ -751,6 +770,16 @@ function AdminOrders() {
     }),
     shipping: selectedRefundShipping && Boolean(availableRefundComponents?.shipping),
     fees: validSelectedRefundFees,
+    ...(selectedRefundShipping && refundShippingAmount !== undefined && shippingAmount
+      ? { shippingAmount }
+      : null),
+    ...(feeAmounts.length
+      ? {
+          feeAmounts: feeAmounts.flatMap(({ id, amount }) =>
+            amount && refundFeeAmounts[id] !== undefined ? [{ id, amount }] : [],
+          ),
+        }
+      : null),
   };
   const selectedRefundComponentTotal = availableRefundComponents
     ? availableRefundComponents.items
@@ -764,12 +793,8 @@ function AdminOrders() {
             ? total
             : total + BigInt(refundItemAmountForQuantity(item, quantity));
         }, 0n) +
-      (selectedRefundComponents.shipping
-        ? BigInt(availableRefundComponents.shipping?.amount ?? 0)
-        : 0n) +
-      availableRefundComponents.fees
-        .filter((fee) => validSelectedRefundFees.includes(fee.id))
-        .reduce((total, fee) => total + BigInt(fee.amount), 0n)
+      (selectedRefundComponents.shipping ? BigInt(shippingAmount ?? 0) : 0n) +
+      feeAmounts.reduce((total, fee) => total + BigInt(fee.amount ?? 0), 0n)
     : 0n;
   const selectedRefundComponentAmount =
     selectedRefundComponentTotal <= BigInt(Number.MAX_SAFE_INTEGER)
@@ -958,6 +983,10 @@ function AdminOrders() {
       setRefundMessage("Enter a whole quantity within the remaining item quantity.");
       return;
     }
+    if (!priorRequest && useRefundComponents && invalidSelectedComponentAmount) {
+      setRefundMessage("Enter a positive whole amount within each remaining component balance.");
+      return;
+    }
     if (
       !priorRequest &&
       useRefundComponents &&
@@ -1031,6 +1060,8 @@ function AdminOrders() {
         setSelectedRefundItems([]);
         setSelectedRefundShipping(false);
         setSelectedRefundFees([]);
+        setRefundShippingAmount(undefined);
+        setRefundFeeAmounts({});
         setRefundExternalReference("");
         setRefundReason("");
         setRefundMessage(
@@ -1047,6 +1078,8 @@ function AdminOrders() {
         setSelectedRefundItems([]);
         setSelectedRefundShipping(false);
         setSelectedRefundFees([]);
+        setRefundShippingAmount(undefined);
+        setRefundFeeAmounts({});
         setRefundReason("");
         setRefundMessage(
           outcome.restockStatus === "failed"
@@ -1062,6 +1095,8 @@ function AdminOrders() {
         setSelectedRefundItems([]);
         setSelectedRefundShipping(false);
         setSelectedRefundFees([]);
+        setRefundShippingAmount(undefined);
+        setRefundFeeAmounts({});
         setRefundReason("");
         setRefundMessage("Stripe failed or canceled this refund. Its reservation was released.");
       }
@@ -1711,9 +1746,10 @@ function AdminOrders() {
                               <input
                                 type="checkbox"
                                 checked={selectedRefundComponents.shipping}
-                                onChange={(event) =>
-                                  setSelectedRefundShipping(event.currentTarget.checked)
-                                }
+                                onChange={(event) => {
+                                  setSelectedRefundShipping(event.currentTarget.checked);
+                                  setRefundShippingAmount(undefined);
+                                }}
                               />
                               Shipping,{" "}
                               {formatMoney({
@@ -1725,36 +1761,81 @@ function AdminOrders() {
                                 : " including zero tax"}
                             </label>
                           )}
+                          {selectedRefundComponents.shipping &&
+                            availableRefundComponents.shipping && (
+                              <label>
+                                Shipping refund in minor units
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={availableRefundComponents.shipping.amount}
+                                  step={1}
+                                  value={
+                                    refundShippingAmount ??
+                                    String(availableRefundComponents.shipping.amount)
+                                  }
+                                  onChange={(event) =>
+                                    setRefundShippingAmount(event.currentTarget.value)
+                                  }
+                                />
+                              </label>
+                            )}
                           {availableRefundComponents.fees.map((fee) => (
-                            <label key={fee.id}>
-                              <input
-                                type="checkbox"
-                                checked={validSelectedRefundFees.includes(fee.id)}
-                                onChange={(event) => {
-                                  const checked = event.currentTarget.checked;
-                                  setSelectedRefundFees((current) =>
-                                    checked
-                                      ? [...new Set([...current, fee.id])]
-                                      : current.filter((id) => id !== fee.id),
-                                  );
-                                }}
-                              />
-                              {fee.name},{" "}
-                              {formatMoney({
-                                amount: fee.amount,
-                                currency: result.detail.currency,
-                              })}
-                              {fee.taxAmount > 0
-                                ? ` including ${formatMoney({ amount: fee.taxAmount, currency: result.detail.currency })} tax`
-                                : " including zero tax"}
-                            </label>
+                            <div key={fee.id}>
+                              <label>
+                                <input
+                                  type="checkbox"
+                                  checked={validSelectedRefundFees.includes(fee.id)}
+                                  onChange={(event) => {
+                                    const checked = event.currentTarget.checked;
+                                    setSelectedRefundFees((current) =>
+                                      checked
+                                        ? [...new Set([...current, fee.id])]
+                                        : current.filter((id) => id !== fee.id),
+                                    );
+                                  }}
+                                />
+                                {fee.name},{" "}
+                                {formatMoney({
+                                  amount: fee.amount,
+                                  currency: result.detail.currency,
+                                })}
+                                {fee.taxAmount > 0
+                                  ? ` including ${formatMoney({ amount: fee.taxAmount, currency: result.detail.currency })} tax`
+                                  : " including zero tax"}
+                              </label>
+                              {validSelectedRefundFees.includes(fee.id) && (
+                                <label>
+                                  {fee.name} refund in minor units
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    max={fee.amount}
+                                    step={1}
+                                    value={refundFeeAmounts[fee.id] ?? String(fee.amount)}
+                                    onChange={(event) => {
+                                      const value = event.currentTarget.value;
+                                      setRefundFeeAmounts((current) => ({
+                                        ...current,
+                                        [fee.id]: value,
+                                      }));
+                                    }}
+                                  />
+                                </label>
+                              )}
+                            </div>
                           ))}
                           <p>
                             Selecting an item defaults to its remaining quantity. Change the
-                            quantity to refund fewer units. Amounts and taxes come from the saved
-                            checkout; for a custom monetary amount, turn this option off.
+                            quantity to refund fewer units. Shipping and fee amounts can be reduced.
+                            Taxes are allocated from the saved checkout.
                           </p>
                         </fieldset>
+                      )}
+                      {useRefundComponents && invalidSelectedComponentAmount && (
+                        <p role="alert">
+                          Enter a positive whole amount within each remaining component balance.
+                        </p>
                       )}
                       {useRefundComponents && invalidSelectedRefundQuantity && (
                         <p role="alert">
@@ -1846,7 +1927,8 @@ function AdminOrders() {
                         disabled={
                           refundBusy ||
                           !refundRecoveryReady ||
-                          (useRefundComponents && invalidSelectedRefundQuantity) ||
+                          (useRefundComponents &&
+                            (invalidSelectedRefundQuantity || invalidSelectedComponentAmount)) ||
                           (useRefundComponents &&
                             !pendingRefund &&
                             selectedRefundComponentAmount <= 0)
