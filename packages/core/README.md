@@ -71,3 +71,11 @@ total, taxability reasons, and expiry in Unix seconds. A zero-tax response with
 The helper calculates exclusive taxes. It does not enable automatic tax in hosted
 checkout or record a tax transaction. A host using the result must keep it bound
 to the confirmed quote and record the tax transaction after verified payment.
+
+Hosts can call `recordStripeTaxTransaction` from `tancommerce/payment-provider`
+after verifying payment. Supply the original calculation ID, confirmed tax,
+verified paid amount, and a durable order reference. Persist the returned Stripe
+transaction ID with the order. If a write returns `reconciliation_required`,
+reconcile the returned reference before making changes to the calculation or
+retrying with different parameters. This helper does not dispatch from checkout
+on its own.
