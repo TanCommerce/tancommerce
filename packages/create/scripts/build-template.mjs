@@ -86,6 +86,7 @@ for (const name of [
           "admin.placeholder-image.tsx",
           "admin.weight-unit.tsx",
           "admin.guest-checkout.tsx",
+          "admin.checkout-privacy.tsx",
           "storefront-agent.test.ts",
           "money-client.test.ts",
           ".DS_Store",
@@ -282,6 +283,7 @@ for (const file of [
   "src/routes/admin.placeholder-image.tsx",
   "src/routes/admin.weight-unit.tsx",
   "src/routes/admin.guest-checkout.tsx",
+  "src/routes/admin.checkout-privacy.tsx",
   "src/routes/account.subscription.tsx",
   "src/routes/admin.recurring-revenue.tsx",
   "src/routes/api.stripe.billing.ts",
@@ -307,6 +309,7 @@ writeFileSync(
         !line.includes('"/weight-unit"') &&
         !line.includes('"/dimension-unit"') &&
         !line.includes('"/guest-checkout"') &&
+        !line.includes('"/checkout-privacy"') &&
         !line.includes('"/cart-navigation"') &&
         !line.includes('"/mail-identity"') &&
         !line.includes('"/placeholder-image"'),
@@ -337,6 +340,7 @@ writeFileSync(
       "/admin/currency-presentation",
       "/admin/dimension-unit",
       "/admin/guest-checkout",
+      "/admin/checkout-privacy",
       "/admin/cart-navigation",
       "/admin/placeholder-image",
       "/admin/weight-unit",
@@ -344,6 +348,18 @@ writeFileSync(
       ? ""
       : button,
   ),
+);
+// The pinned core does not expose the checkout privacy notice operation.
+const stableCheckoutRoute = join(stableCheckout, "src/routes/checkout.tsx");
+const stableCheckoutSource = readFileSync(stableCheckoutRoute, "utf8");
+const privacyNoticeBlock =
+  / {2}const privacyResponse = await cmsCheckoutRequest\([\s\S]*?(?= {2}const selectionResponse = await cmsCheckoutRequest\()/;
+if (!privacyNoticeBlock.test(stableCheckoutSource)) {
+  throw new Error("Checkout privacy notice block was not found in the stable template.");
+}
+writeFileSync(
+  stableCheckoutRoute,
+  stableCheckoutSource.replace(privacyNoticeBlock, '  const privacyNotice = "";\n'),
 );
 const stableCheckoutServer = join(stableCheckout, "src/checkout-server.ts");
 const stableCheckoutServerSource = readFileSync(stableCheckoutServer, "utf8")
