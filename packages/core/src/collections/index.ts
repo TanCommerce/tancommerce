@@ -2699,6 +2699,25 @@ export const marketplaceSellerAccountCollection = defineCollection({
   fields: [{ name: "association", label: "Association", type: "json", required: true }],
 });
 
+export const stripeConnectPayoutCollection = defineCollection({
+  name: "stripe_connect_payout",
+  label: "Stripe Connect Payout",
+  titleField: "sellerId",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Stripe Connect payouts must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "sellerId", label: "Seller", type: "text", required: true, index: true },
+    { name: "payout", label: "Payout", type: "json", required: true },
+  ],
+});
+
 export const paymentConfirmationCollection = defineCollection({
   name: "payment_confirmation",
   label: "Payment Confirmations",
