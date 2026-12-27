@@ -115,10 +115,39 @@ writeFileSync(
   join(output, "src/cart-drawer.tsx"),
   "export function CartDrawer(_props: { products: unknown }) { return null; }\n",
 );
+// The published catalog uses the stable core and has no currency-presentation operations yet.
+writeFileSync(
+  join(output, "src/currency-presentation.tsx"),
+  'import { formatMoney } from "tancommerce/money";\n' +
+    'import type { Money } from "tancommerce/money";\n' +
+    'import { createContext } from "react";\n' +
+    "export const CurrencyPresentationContext = createContext<null>(null);\n" +
+    "export function PresentedMoney({ value }: { value: Money }) { return <>{formatMoney(value)}</>; }\n",
+);
 const shell = join(output, "src/store-shell.tsx");
+const shellSource = readFileSync(shell, "utf8");
+const catalogShell = shellSource
+  .replace('import { currencyPresentationSchema } from "tancommerce/money";\n', "")
+  .replace('import type { CurrencyPresentation } from "tancommerce/money";\n', "")
+  .replace(
+    / {2}const \[currencyPresentation, setCurrencyPresentation\] = useState<CurrencyPresentation \| null>\(\n {4}null,\n {2}\);\n/,
+    "",
+  )
+  .replace(
+    / {4}const currencyUrl = new URL\([\s\S]*?\n {6}\}\);\n(?= {4}return \(\) => controller.abort\(\);)/,
+    "",
+  )
+  .replace("value={currencyPresentation}", "value={null}");
+if (
+  catalogShell.includes("currencyPresentationSchema") ||
+  catalogShell.includes("setCurrencyPresentation") ||
+  catalogShell.includes("value={currencyPresentation}")
+) {
+  throw new Error("The published catalog must not require currency-presentation operations.");
+}
 writeFileSync(
   shell,
-  readFileSync(shell, "utf8")
+  catalogShell
     .replace('<a href="/checkout">Cart</a>', '<a href="/#shop">Shop</a>')
     .replaceAll(/\s*<a href="\/checkout\/recovery">Find an order<\/a>/g, "")
     .replaceAll(/\s*<a href="\/checkout">Checkout<\/a>/g, ""),
