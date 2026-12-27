@@ -93,6 +93,12 @@ export function StoreSetupContent() {
           >
             Configure selling countries
           </Button>
+          <Button
+            className="cms-store-setup__action"
+            render={<Link to="/admin/currency-presentation" />}
+          >
+            Configure currency presentation
+          </Button>
           <Button className="cms-store-setup__action" render={<Link to="/admin/store-profile" />}>
             Configure store profile
           </Button>
@@ -112,9 +118,8 @@ export function StoreSetupContent() {
         <h2 id="store-setup-host">Host configuration still required</h2>
         <ul className="cms-store-setup__limitations">
           <li>
-            Default locale and general currency presentation are not configured by this starter.
-            Product variants carry their own currency; no exchange or global currency display
-            preference is provided.
+            Product variants carry their own currency. Currency presentation does not convert prices
+            or configure the host locale.
           </li>
           <li>
             Shopper login, registration, account recovery, privacy retention, and address storage
@@ -131,8 +136,8 @@ export function StoreSetupContent() {
         <h2 id="store-setup-limitations">Not available in this starter</h2>
         <p>
           A resumable WooCommerce-style setup wizard, built-in customer registration and privacy
-          policy controls, and general currency display settings are not included. Their absence
-          does not prevent hosts from composing their own CMS routes and policies.
+          policy controls are not included. Their absence does not prevent hosts from composing
+          their own CMS routes and policies.
         </p>
       </section>
     </div>

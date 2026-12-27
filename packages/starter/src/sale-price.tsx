@@ -1,4 +1,4 @@
-import { formatMoney } from "tancommerce/money";
+import { PresentedMoney } from "./currency-presentation.tsx";
 import type { Money } from "tancommerce/money";
 
 /** Show the current price and, during a scheduled sale, its regular reference price. */
@@ -17,13 +17,17 @@ export function SalePrice({
         <>
           <span className="sr-only">Regular price</span>
           <del className="text-sm font-normal text-muted-foreground">
-            {formatMoney(regularPrice)}
+            <PresentedMoney value={regularPrice} />
           </del>
           <span className="sr-only">Sale price</span>
-          <ins className="font-semibold text-destructive no-underline">{formatMoney(price)}</ins>
+          <ins className="font-semibold text-destructive no-underline">
+            <PresentedMoney value={price} />
+          </ins>
         </>
       ) : (
-        <span>{formatMoney(price)}</span>
+        <span>
+          <PresentedMoney value={price} />
+        </span>
       )}
       {suffix && <span className="text-sm font-normal text-muted-foreground">{suffix}</span>}
     </span>
