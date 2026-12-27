@@ -18,6 +18,9 @@ concurrency:
 jobs:
   changeset:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,10 +36,18 @@ jobs:
         if: github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !(startsWith(github.head_ref, 'changeset-release/') && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'github-actions[bot]'))
         env:
           CHANGESET_BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+          MERGE_BASE_REF: ${{ github.event.merge_group.base_ref }}
+          MERGE_HEAD_REF: ${{ github.event.merge_group.head_ref }}
+          MERGE_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           test -n "$CHANGESET_BASE"
           git rev-parse --verify "$CHANGESET_BASE^{commit}"
-          pnpm dlx @changesets/cli@3.2.0 status --since "$CHANGESET_BASE"
+          if [ "$GITHUB_EVENT_NAME" = merge_group ] && sh scripts/verify-merge-group-release.sh; then
+            echo 'Verified the signed, standalone Changesets release against the merge group.'
+          else
+            pnpm dlx @changesets/cli@3.2.0 status --since "$CHANGESET_BASE"
+          fi
   docs:
     runs-on: ubuntu-latest
     steps:
