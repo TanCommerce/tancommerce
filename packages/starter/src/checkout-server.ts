@@ -10,7 +10,7 @@ import { createPostgresStorage } from "@tanstack/cms-store-postgres";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { tancommerce } from "tancommerce";
 import type { TanCommerceOptions } from "tancommerce";
-import { setMailAdapter } from "tancommerce";
+import { setMailAdapter, withStoreMailIdentity } from "tancommerce";
 import type { MailAdapter } from "tancommerce";
 import { commerce, definition, theme } from "./cms.definition.ts";
 import { abandonedCartOptions, recoveryOptions, siteOrigin } from "./checkout-host.ts";
@@ -135,7 +135,7 @@ export function createStorefrontCms(options: {
   configureProviderSubscriptions(options.providerSubscriptions);
   configureShipmentWebhooks(options.orderShipping, options.shipmentWebhookSecrets);
   if (options.mailAdapter) {
-    setMailAdapter(options.mailAdapter);
+    setMailAdapter(withStoreMailIdentity(options.mailAdapter));
   }
   const origin = siteOrigin();
   orderWithdrawalConfigured = Boolean(options.orderWithdrawal);

@@ -696,7 +696,13 @@ export {
 } from "./shopper-address.ts";
 export type { MailAdapter, MailAdapterFactory, MailMessage } from "./mail.ts";
 export type { FlutterwaveMarketplaceTransferAdapter } from "./marketplace-flutterwave-movement.ts";
-export { getMailAdapter, noopMailAdapter, sendMail, setMailAdapter } from "./mail.ts";
+export {
+  getMailAdapter,
+  noopMailAdapter,
+  sendMail,
+  setMailAdapter,
+  withStoreMailIdentity,
+} from "./mail.ts";
 
 export type {
   ChargeInput,

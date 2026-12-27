@@ -26,6 +26,11 @@ export const noopMailAdapter: MailAdapter = {
 };
 
 let configured: MailAdapter | null = null;
+const identityAdapters = new WeakSet<MailAdapter>();
+
+export function storeMailIdentityEnabled(): boolean {
+  return configured !== null && identityAdapters.has(configured);
+}
 
 export function setMailAdapter(adapter: MailAdapter | null): void {
   configured = adapter;
@@ -37,4 +42,28 @@ export function getMailAdapter(): MailAdapter {
 
 export async function sendMail(message: MailMessage): Promise<{ id?: string }> {
   return getMailAdapter().send(message);
+}
+
+/** Apply staff-managed identity to a host-owned mail adapter. */
+export function withStoreMailIdentity(adapter: MailAdapter): MailAdapter {
+  if (adapter === noopMailAdapter) {
+    return adapter;
+  }
+  const wrapped: MailAdapter = {
+    async send(message) {
+      const { loadMailIdentity } = await import("./mail-identity.ts");
+      const identity = await loadMailIdentity();
+      const from =
+        identity.from && identity.name
+          ? `"${identity.name.replaceAll("\\", String.raw`\\`).replaceAll('"', String.raw`\"`)}" <${identity.from}>`
+          : identity.from;
+      return adapter.send({
+        ...message,
+        ...(message.from || !from ? null : { from }),
+        ...(message.replyTo || !identity.replyTo ? null : { replyTo: identity.replyTo }),
+      });
+    },
+  };
+  identityAdapters.add(wrapped);
+  return wrapped;
 }
