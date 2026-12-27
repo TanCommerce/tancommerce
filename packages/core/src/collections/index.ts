@@ -1523,6 +1523,23 @@ export const couponCollection = defineCollection({
       ],
       access: staffOnlyFieldAccess,
     },
+    {
+      name: "startsAt",
+      label: "Starts At",
+      description: "Leave blank to make an active coupon available immediately.",
+      type: "datetime",
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        if (
+          typeof value === "string" &&
+          value &&
+          typeof doc.expiresAt === "string" &&
+          Date.parse(value) > Date.parse(doc.expiresAt)
+        ) {
+          return "Coupon start must be at or before expiry.";
+        }
+      },
+    },
     { name: "expiresAt", label: "Expires At", type: "datetime", access: staffOnlyFieldAccess },
   ],
 });
