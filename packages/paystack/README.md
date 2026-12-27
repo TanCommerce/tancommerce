@@ -12,6 +12,12 @@ Then install this adapter:
 pnpm add @tancommerce/paystack@latest
 ```
 
+With npm, run:
+
+```sh
+npm install @tancommerce/paystack@latest
+```
+
 The `latest` tag selects the stable 0.x release.
 
 ```ts

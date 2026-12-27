@@ -12,6 +12,12 @@ Then install this adapter:
 pnpm add @tancommerce/flutterwave@latest
 ```
 
+With npm, run:
+
+```sh
+npm install @tancommerce/flutterwave@latest
+```
+
 The `latest` tag selects the stable 0.x release.
 
 ```ts
