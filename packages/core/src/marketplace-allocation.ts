@@ -9,6 +9,7 @@ export type MarketplaceAllocationInput = {
   shipping: number;
   shippingAllocations?: ReadonlyArray<{ packageId: string; sellerId?: string; amount: number }>;
   tax: number;
+  taxAllocations?: ReadonlyArray<{ componentId: string; sellerId?: string; amount: number }>;
   payableAmount: number;
   lines: ReadonlyArray<{
     id: string;
@@ -334,6 +335,45 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
       throw new Error("Marketplace shipping does not match the payment");
     }
   }
+  if (input.taxAllocations) {
+    const ids = new Set<string>();
+    let allocatedTax = 0n;
+    const packageOwners = new Map(
+      input.shippingAllocations?.map(({ packageId, sellerId }) => [packageId, sellerId]),
+    );
+    if (!input.taxAllocations.length || input.taxAllocations.length > limit) {
+      throw new Error("Invalid marketplace tax components");
+    }
+    for (const entry of input.taxAllocations) {
+      if (
+        entry.componentId.length > 300 ||
+        !/^(?:item|shipping):[^\n\r]+$/.test(entry.componentId) ||
+        entry.componentId !== entry.componentId.trim() ||
+        ids.has(entry.componentId) ||
+        !nonnegative(entry.amount) ||
+        (entry.sellerId !== undefined && !sellerRates.has(entry.sellerId)) ||
+        (entry.componentId.startsWith("item:") &&
+          (!lines.has(entry.componentId.slice(5)) ||
+            lines.get(entry.componentId.slice(5)) !== entry.sellerId)) ||
+        (entry.componentId.startsWith("shipping:") &&
+          (!packageOwners.has(entry.componentId.slice(9)) ||
+            packageOwners.get(entry.componentId.slice(9)) !== entry.sellerId))
+      ) {
+        throw new Error("Invalid marketplace tax allocation");
+      }
+      ids.add(entry.componentId);
+      allocatedTax += BigInt(entry.amount);
+      if (entry.sellerId) {
+        sellerAmounts.set(
+          entry.sellerId,
+          (sellerAmounts.get(entry.sellerId) ?? 0n) + BigInt(entry.amount),
+        );
+      }
+    }
+    if (allocatedTax !== BigInt(input.tax)) {
+      throw new Error("Marketplace tax does not match the payment");
+    }
+  }
   const sellers = [...sellerRates.keys()]
     .sort()
     .map((sellerId) => ({ sellerId, amount: asNumber(sellerAmounts.get(sellerId) ?? 0n) }));
@@ -350,6 +390,9 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
       ? { shippingAllocations: input.shippingAllocations.map((entry) => ({ ...entry })) }
       : null),
     tax: input.tax,
+    ...(input.taxAllocations
+      ? { taxAllocations: input.taxAllocations.map((entry) => ({ ...entry })) }
+      : null),
     discounts: input.discounts.map((discount) => ({
       ...discount,
       eligibleLineIds: [...discount.eligibleLineIds],

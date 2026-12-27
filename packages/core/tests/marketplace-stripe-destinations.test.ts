@@ -1,6 +1,6 @@
 import { calculateMarketplaceRefund } from "../src/marketplace-refund-allocation.ts";
 import { applyCouponToCart } from "../src/coupon.ts";
-import type { MarketplaceCheckoutConfig } from "../src/types.ts";
+import type { CheckoutAdjustmentResolution, MarketplaceCheckoutConfig } from "../src/types.ts";
 import { randomUUID } from "node:crypto";
 import {
   commitDocument,
@@ -2359,6 +2359,7 @@ it("waives only verified packages for the seller owning a free-shipping coupon",
   const marketplace: MarketplaceCheckoutConfig = {
     sellerFreeShipping: true,
     allocateSellerShipping: true,
+    allocateSellerTax: true,
     lockForCheckout: async () => {},
     resolveCouponOwners: async () => ({ marketplaceId: "market-a", lines }),
     resolve: async () => ({
@@ -2383,13 +2384,46 @@ it("waives only verified packages for the seller owning a free-shipping coupon",
   });
 
   const packages = [
-    { id: "seller-a", variantIds: ["sand"], amount: 0, undiscountedAmount: 500 },
-    { id: "seller-b", variantIds: ["slate"], amount: 700, undiscountedAmount: 700 },
+    { id: "seller-a", variantIds: ["sand"], amount: 0, undiscountedAmount: 500, taxAmount: 0 },
+    { id: "seller-b", variantIds: ["slate"], amount: 700, undiscountedAmount: 700, taxAmount: 35 },
   ];
-  const resolveAdjustments = vi.fn(async () => ({
+  const taxBreakdown = {
+    priceBasis: "exclusive" as const,
+    lines: [
+      {
+        variantId: "sand",
+        taxClass: "",
+        amount: 2300,
+        netAmount: 2300,
+        taxAmount: 230,
+        grossAmount: 2530,
+        taxes: [{ rateId: "rate-a", amount: 230 }],
+      },
+      {
+        variantId: "slate",
+        taxClass: "",
+        amount: 2300,
+        netAmount: 2300,
+        taxAmount: 115,
+        grossAmount: 2415,
+        taxes: [{ rateId: "rate-b", amount: 115 }],
+      },
+    ],
+    shipping: {
+      taxClass: "",
+      amount: 700,
+      netAmount: 700,
+      taxAmount: 35,
+      grossAmount: 735,
+      taxes: [{ rateId: "rate-shipping", amount: 35 }],
+    },
+    taxAmount: 380,
+  };
+  const resolveAdjustments = vi.fn(async (): Promise<CheckoutAdjustmentResolution> => ({
     shipping: 700,
     discount: 0,
-    tax: 0,
+    tax: 380,
+    taxBreakdown,
     marketplaceShippingPackages: packages,
   }));
   const pricing = { request, marketplace, resolveAdjustments };
@@ -2409,6 +2443,15 @@ it("waives only verified packages for the seller owning a free-shipping coupon",
   });
   await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow();
 
+  resolveAdjustments.mockResolvedValueOnce({
+    shipping: 700,
+    discount: 0,
+    tax: 380,
+    taxBreakdown,
+    marketplaceShippingPackages: [packages[0], { ...packages[1], taxAmount: 34 }],
+  });
+  await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow();
+
   const quote = await getCheckoutQuote("tancommerce", "shopper:first", pricing);
   expect(resolveAdjustments).toHaveBeenLastCalledWith(
     expect.objectContaining({
@@ -2417,7 +2460,7 @@ it("waives only verified packages for the seller owning a free-shipping coupon",
     }),
   );
   expect(quote).toMatchObject({
-    payableAmount: 5300,
+    payableAmount: 5680,
     adjustments: {
       shipping: 700,
       discount: 0,
@@ -2440,14 +2483,14 @@ it("waives only verified packages for the seller owning a free-shipping coupon",
   const saved = await getAs(context, { collection: "checkout_attempt", id: attempt.id });
   expect(saved?.doc.marketplaceAllocation).toMatchObject({
     shipping: 700,
-    payableAmount: 5300,
+    payableAmount: 5680,
     shippingAllocations: [
       { packageId: "seller-a", sellerId: "a", amount: 0 },
       { packageId: "seller-b", sellerId: "b", amount: 700 },
     ],
     sellers: [
-      { sellerId: "a", amount: 1610 },
-      { sellerId: "b", amount: 2310 },
+      { sellerId: "a", amount: 1840 },
+      { sellerId: "b", amount: 2460 },
     ],
     platformAmount: 1380,
   });
@@ -2470,7 +2513,7 @@ it("waives only verified packages for the seller owning a free-shipping coupon",
     }),
   ).toMatchObject({ status: "claimed" });
   const rows = (await listAs(context, { collection: "marketplace_seller_movement" })).items;
-  expect(rows[0]?.doc.movement).toMatchObject({ sellerId: "b", amount: 2310, paymentAmount: 5300 });
+  expect(rows[0]?.doc.movement).toMatchObject({ sellerId: "b", amount: 2460, paymentAmount: 5680 });
   const refund = (packageId: string, shipping: number) => ({
     orderId: attempt.id,
     actor: "staff",
@@ -2504,6 +2547,28 @@ it("waives only verified packages for the seller owning a free-shipping coupon",
     sellerRecovery: [{ sellerId: "b", recovery: 400, commission: 0 }],
   });
   await expect(reserveMarketplaceRefund(refund("seller-b", 401))).rejects.toThrow();
+  const taxRefund = {
+    orderId: attempt.id,
+    actor: "staff",
+    exposureAcknowledged: true,
+    selection: {
+      kind: "partial" as const,
+      lines: [],
+      shipping: 0,
+      tax: 35,
+      taxComponents: [{ componentId: "shipping:seller-b", amount: 35 }],
+    },
+  };
+  await expect(previewMarketplaceRefund(taxRefund)).resolves.toMatchObject({
+    amount: 35,
+    sellerRecovery: [{ sellerId: "b", recovery: 35, commission: 0 }],
+  });
+  await expect(
+    reserveMarketplaceRefund({ ...taxRefund, requestId: randomUUID() }),
+  ).resolves.toMatchObject({ amount: 35 });
+  await expect(
+    reserveMarketplaceRefund({ ...taxRefund, requestId: randomUUID() }),
+  ).rejects.toThrow();
   expect(
     await previewMarketplaceRefund({
       orderId: attempt.id,
@@ -2511,10 +2576,10 @@ it("waives only verified packages for the seller owning a free-shipping coupon",
       selection: { kind: "full" },
     }),
   ).toMatchObject({
-    amount: 5000,
+    amount: 5345,
     sellerRecovery: [
-      { sellerId: "a", recovery: 1610, commission: 690 },
-      { sellerId: "b", recovery: 2010, commission: 690 },
+      { sellerId: "a", recovery: 1840, commission: 690 },
+      { sellerId: "b", recovery: 2125, commission: 690 },
     ],
   });
 });

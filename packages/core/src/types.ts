@@ -317,6 +317,7 @@ export type CheckoutAdjustmentResolution = CheckoutAdjustments & {
     variantIds: ReadonlyArray<string>;
     undiscountedAmount: number;
     amount: number;
+    taxAmount?: number;
     carrier?: "chowdeck-relay" | "fez-delivery";
   }>;
   /** Fresh server offers for configured host-resolved shipping methods. */
@@ -346,6 +347,8 @@ export type MarketplaceCheckoutConfig = {
   sellerFreeShipping?: true;
   /** Credit seller-owned shipping using verified package evidence from checkout. */
   allocateSellerShipping?: true;
+  /** Credit verified exclusive checkout taxes to their line or package owner. */
+  allocateSellerTax?: true;
   /** Enable marketplace coupons using the same trusted ownership source as resolve. */
   resolveCouponOwners?: (input: {
     request: Request;
@@ -508,6 +511,7 @@ export type MarketplaceRefundSelection =
       shipping: number;
       shippingPackages?: Array<{ packageId: string; amount: number }>;
       tax: number;
+      taxComponents?: Array<{ componentId: string; amount: number }>;
     };
 
 /** Host must lock permission and seller-scope data until the transaction commits. */

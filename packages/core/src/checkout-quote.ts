@@ -129,6 +129,7 @@ const checkoutAdjustmentResolutionSchema = checkoutAdjustmentsSchema.extend({
         variantIds: z.array(z.string().min(1).max(256)).min(1).max(500),
         undiscountedAmount: safeMinorAmountSchema,
         amount: safeMinorAmountSchema,
+        taxAmount: safeMinorAmountSchema.optional(),
         carrier: z.enum(["chowdeck-relay", "fez-delivery"]).optional(),
       }),
     )
@@ -439,6 +440,7 @@ function verifyMarketplaceShippingPackages(input: {
   const sellers = new Set<string>();
   const packageIds = new Set<string>();
   const allocations: Array<{ packageId: string; sellerId?: string; amount: number }> = [];
+  const taxAllocations: Array<{ componentId: string; sellerId?: string; amount: number }> = [];
   for (const parcel of input.packages ?? []) {
     if (packageIds.has(parcel.id) || new Set(parcel.variantIds).size !== parcel.variantIds.length) {
       throw unavailableShippingSelection();
@@ -463,6 +465,16 @@ function verifyMarketplaceShippingPackages(input: {
       ...(seller ? { sellerId: seller } : null),
       amount: parcel.amount,
     });
+    if (parcel.taxAmount !== undefined) {
+      if (parcel.amount === 0 && parcel.taxAmount > 0) {
+        throw unavailableShippingSelection();
+      }
+      taxAllocations.push({
+        componentId: `shipping:${parcel.id}`,
+        ...(seller ? { sellerId: seller } : null),
+        amount: parcel.taxAmount,
+      });
+    }
   }
   if (
     !input.packages?.length ||
@@ -474,6 +486,7 @@ function verifyMarketplaceShippingPackages(input: {
   }
   return {
     allocations,
+    taxAllocations,
     packages: input.packages.map(({ id, amount, carrier }) => ({
       id,
       amount,
@@ -1417,9 +1430,14 @@ export async function priceCheckoutCart(
       let shippingAllocations:
         | ReturnType<typeof verifyMarketplaceShippingPackages>["allocations"]
         | undefined;
+      let shippingTaxAllocations: ReturnType<
+        typeof verifyMarketplaceShippingPackages
+      >["taxAllocations"] = [];
+      const shippingTax = adjustments.taxBreakdown?.shipping.taxAmount ?? 0;
       if (
         marketplaceFreeShippingSellerIds.size ||
-        (marketplace.allocateSellerShipping && shippableIds.size)
+        (marketplace.allocateSellerShipping && shippableIds.size) ||
+        (marketplace.allocateSellerTax && shippingTax > 0)
       ) {
         const verified = verifyMarketplaceShippingPackages({
           owners: new Map(resolved.lines.map((line) => [line.variantId, line.sellerId])),
@@ -1435,9 +1453,37 @@ export async function priceCheckoutCart(
           throw unavailableShippingSelection();
         }
         adjustments = { ...adjustments, shippingPackages: verified.packages };
+        shippingTaxAllocations = verified.taxAllocations;
         if (marketplace.allocateSellerShipping) {
           shippingAllocations = verified.allocations;
         }
+      }
+      let taxAllocations:
+        | Array<{ componentId: string; sellerId?: string; amount: number }>
+        | undefined;
+      if (marketplace.allocateSellerTax && adjustments.tax > 0) {
+        const breakdown = adjustments.taxBreakdown;
+        if (
+          !breakdown ||
+          breakdown.priceBasis !== "exclusive" ||
+          (shippingTax > 0 && !shippingAllocations) ||
+          safeSum(shippingTaxAllocations.map(({ amount }) => amount)) !== shippingTax
+        ) {
+          throw new Error(
+            "Seller tax allocation requires a reconciled exclusive checkout breakdown",
+          );
+        }
+        taxAllocations = [
+          ...breakdown.lines.map(({ variantId, taxAmount }) => {
+            const sellerId = lineOwners.get(variantId)?.sellerId;
+            return {
+              componentId: `item:${variantId}`,
+              ...(sellerId ? { sellerId } : null),
+              amount: taxAmount,
+            };
+          }),
+          ...shippingTaxAllocations.filter(({ amount }) => amount > 0),
+        ];
       }
       marketplaceAllocation = createMarketplaceAllocation({
         currency,
@@ -1449,6 +1495,7 @@ export async function priceCheckoutCart(
         shipping: adjustments.shipping,
         ...(shippingAllocations ? { shippingAllocations } : null),
         tax: adjustments.tax,
+        ...(taxAllocations ? { taxAllocations } : null),
         payableAmount,
         discounts,
         lines: items.map((item) => {

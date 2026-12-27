@@ -21,6 +21,14 @@ const unitRange = z.strictObject({
 });
 const shippingPackageSelection = z.strictObject({ packageId: id, amount: z.int().positive() });
 const shippingPackageSelections = z.array(shippingPackageSelection).max(20);
+const taxRefundSelections = z
+  .array(
+    z.strictObject({
+      componentId: z.string().min(1).max(300),
+      amount: z.int().positive(),
+    }),
+  )
+  .max(100_000);
 const snapshotSchema = z.strictObject({
   currency: z.string().regex(/^[A-Z]{3}$/),
   marketplaceId: id.refine((value) => value === value.trim()),
@@ -33,6 +41,12 @@ const snapshotSchema = z.strictObject({
     .max(20)
     .optional(),
   tax: amount,
+  taxAllocations: z
+    .array(
+      z.strictObject({ componentId: z.string().min(1).max(300), sellerId: id.optional(), amount }),
+    )
+    .max(100_000)
+    .optional(),
   payableAmount: amount,
   platformAmount: amount,
   sellers: z.array(z.strictObject({ sellerId: id, amount })),
@@ -51,6 +65,7 @@ const occupiedSchema = z.strictObject({
   shipping: amount,
   shippingPackages: shippingPackageSelections.optional(),
   tax: amount,
+  taxComponents: taxRefundSelections.optional(),
 });
 export const marketplaceRefundSelectionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("full") }),
@@ -60,6 +75,7 @@ export const marketplaceRefundSelectionSchema = z.discriminatedUnion("kind", [
     shipping: amount,
     shippingPackages: shippingPackageSelections.optional(),
     tax: amount,
+    taxComponents: taxRefundSelections.optional(),
   }),
 ]);
 
@@ -83,6 +99,11 @@ function normalize(snapshot: Snapshot) {
       entry.amount,
     ]) ?? null,
     snapshot.tax,
+    snapshot.taxAllocations?.map((entry) => [
+      entry.componentId,
+      entry.sellerId ?? null,
+      entry.amount,
+    ]) ?? null,
     snapshot.payableAmount,
     snapshot.platformAmount,
     snapshot.sellers.map((seller) => [seller.sellerId, seller.amount]),
@@ -151,6 +172,7 @@ export function validateMarketplaceAllocationSnapshot(value: unknown): Snapshot 
     shipping: stored.shipping,
     ...(stored.shippingAllocations ? { shippingAllocations: stored.shippingAllocations } : null),
     tax: stored.tax,
+    ...(stored.taxAllocations ? { taxAllocations: stored.taxAllocations } : null),
     payableAmount: stored.payableAmount,
     discounts: stored.discounts,
     lines: [...lines.values()],
@@ -168,49 +190,46 @@ function safe(value: bigint): number {
   return Number(value);
 }
 
-function resolveShippingRefundPackages(
-  snapshot: Snapshot,
-  occupied: z.output<typeof occupiedSchema>,
-  selection: Selection,
-  shipping: number,
-) {
-  const requested = selection.kind === "partial" ? selection.shippingPackages : undefined;
-  if (!snapshot.shippingAllocations) {
-    if (requested || occupied.shippingPackages) {
-      throw new Error("The order has no package-level shipping allocation");
+function resolveRefundComponents(input: {
+  balances?: ReadonlyArray<{ id: string; amount: number }>;
+  reserved?: ReadonlyArray<{ id: string; amount: number }>;
+  requested?: ReadonlyArray<{ id: string; amount: number }>;
+  reservedTotal: number;
+  refundTotal: number;
+  full: boolean;
+  component: "shipping" | "tax";
+}) {
+  if (!input.balances) {
+    if (input.requested || input.reserved) {
+      throw new Error(`The order has no itemized ${input.component} allocation`);
     }
     return undefined;
   }
-  const available = new Map(
-    snapshot.shippingAllocations.map(({ packageId, amount }) => [packageId, amount]),
-  );
-  const reserved = new Map(
-    (occupied.shippingPackages ?? []).map(({ packageId, amount }) => [packageId, amount]),
-  );
+  const available = new Map(input.balances.map(({ id, amount }) => [id, amount]));
+  const reserved = new Map(input.reserved?.map(({ id, amount }) => [id, amount]));
   if (
-    reserved.size !== (occupied.shippingPackages?.length ?? 0) ||
+    reserved.size !== (input.reserved?.length ?? 0) ||
     [...reserved.values()].reduce((sum, amount) => sum + BigInt(amount), 0n) !==
-      BigInt(occupied.shipping)
+      BigInt(input.reservedTotal)
   ) {
-    throw new Error("Reserved shipping packages are inconsistent");
+    throw new Error(`Reserved ${input.component} components are inconsistent`);
   }
-  for (const [packageId, amount] of reserved) {
-    const balance = available.get(packageId);
+  for (const [id, amount] of reserved) {
+    const balance = available.get(id);
     if (balance === undefined || amount > balance) {
-      throw new Error("Reserved shipping exceeds the package allocation");
+      throw new Error(`Reserved ${input.component} exceeds the component allocation`);
     }
-    available.set(packageId, balance - amount);
+    available.set(id, balance - amount);
   }
-  const selected =
-    selection.kind === "full"
-      ? [...available].flatMap(([packageId, amount]) => (amount > 0 ? [{ packageId, amount }] : []))
-      : (requested ?? []);
+  const selected = input.full
+    ? [...available].flatMap(([id, amount]) => (amount > 0 ? [{ id, amount }] : []))
+    : (input.requested ?? []);
   if (
-    new Set(selected.map(({ packageId }) => packageId)).size !== selected.length ||
-    selected.reduce((sum, entry) => sum + BigInt(entry.amount), 0n) !== BigInt(shipping) ||
-    selected.some(({ packageId, amount }) => amount > (available.get(packageId) ?? 0))
+    new Set(selected.map(({ id }) => id)).size !== selected.length ||
+    selected.reduce((sum, entry) => sum + BigInt(entry.amount), 0n) !== BigInt(input.refundTotal) ||
+    selected.some(({ id, amount }) => amount > (available.get(id) ?? 0))
   ) {
-    throw new Error("Select refundable packages for the requested shipping amount");
+    throw new Error(`Select refundable components for the requested ${input.component} amount`);
   }
   return selected;
 }
@@ -270,7 +289,27 @@ export function calculateMarketplaceRefund(
   if (shipping > snapshot.shipping - occupied.shipping || tax > snapshot.tax - occupied.tax) {
     throw new Error("Refund exceeds remaining components");
   }
-  const shippingPackages = resolveShippingRefundPackages(snapshot, occupied, selection, shipping);
+  const full = selection.kind === "full";
+  const requestedShipping = full ? undefined : selection.shippingPackages;
+  const requestedTax = full ? undefined : selection.taxComponents;
+  const shippingPackages = resolveRefundComponents({
+    balances: snapshot.shippingAllocations?.map(({ packageId: id, amount }) => ({ id, amount })),
+    reserved: occupied.shippingPackages?.map(({ packageId: id, amount }) => ({ id, amount })),
+    requested: requestedShipping?.map(({ packageId: id, amount }) => ({ id, amount })),
+    reservedTotal: occupied.shipping,
+    refundTotal: shipping,
+    full,
+    component: "shipping",
+  })?.map(({ id: packageId, amount }) => ({ packageId, amount }));
+  const taxComponents = resolveRefundComponents({
+    balances: snapshot.taxAllocations?.map(({ componentId: id, amount }) => ({ id, amount })),
+    reserved: occupied.taxComponents?.map(({ componentId: id, amount }) => ({ id, amount })),
+    requested: requestedTax?.map(({ componentId: id, amount }) => ({ id, amount })),
+    reservedTotal: occupied.tax,
+    refundTotal: tax,
+    full,
+    component: "tax",
+  })?.map(({ id: componentId, amount }) => ({ componentId, amount }));
   const units: Array<{
     lineId: string;
     sellerId?: string;
@@ -283,18 +322,27 @@ export function calculateMarketplaceRefund(
   const sellerAmounts = new Map<string, { recovery: bigint; commission: bigint }>();
   let total = BigInt(shipping) + BigInt(tax);
   let sellerTotal = 0n;
-  if (shippingPackages) {
-    const owners = new Map(
-      snapshot.shippingAllocations?.map(({ packageId, sellerId }) => [packageId, sellerId]),
-    );
-    for (const { packageId, amount } of shippingPackages) {
-      const sellerId = owners.get(packageId);
-      if (sellerId) {
-        const current = sellerAmounts.get(sellerId) ?? { recovery: 0n, commission: 0n };
-        current.recovery += BigInt(amount);
-        sellerTotal += BigInt(amount);
-        sellerAmounts.set(sellerId, current);
-      }
+  const shippingOwners = new Map(
+    snapshot.shippingAllocations?.map(({ packageId, sellerId }) => [packageId, sellerId]),
+  );
+  const taxOwners = new Map(
+    snapshot.taxAllocations?.map(({ componentId, sellerId }) => [componentId, sellerId]),
+  );
+  for (const { sellerId, amount } of [
+    ...(shippingPackages ?? []).map(({ packageId, amount }) => ({
+      sellerId: shippingOwners.get(packageId),
+      amount,
+    })),
+    ...(taxComponents ?? []).map(({ componentId, amount }) => ({
+      sellerId: taxOwners.get(componentId),
+      amount,
+    })),
+  ]) {
+    if (sellerId) {
+      const current = sellerAmounts.get(sellerId) ?? { recovery: 0n, commission: 0n };
+      current.recovery += BigInt(amount);
+      sellerTotal += BigInt(amount);
+      sellerAmounts.set(sellerId, current);
     }
   }
   for (const [lineId, ranges] of lines) {
@@ -371,6 +419,7 @@ export function calculateMarketplaceRefund(
     shipping,
     ...(shippingPackages ? { shippingPackages } : null),
     tax,
+    ...(taxComponents ? { taxComponents } : null),
     platformAdjustment: safe(total - sellerTotal),
     sellers,
     units,

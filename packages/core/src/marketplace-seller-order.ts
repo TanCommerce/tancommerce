@@ -150,10 +150,15 @@ export async function readMarketplaceSellerOrder(value: {
       (total, parcel) => total + (parcel.sellerId === sellerId ? BigInt(parcel.amount) : 0n),
       0n,
     );
+    const taxShare = (snapshot.taxAllocations ?? []).reduce(
+      (total, component) =>
+        total + (component.sellerId === sellerId ? BigInt(component.amount) : 0n),
+      0n,
+    );
     const ordered = [...lines.values()].sort((a, b) => a.lineId.localeCompare(b.lineId));
     if (
       ordered.some((line) => quoteLines.get(line.lineId)?.quantity !== line.quantity) ||
-      ordered.reduce((sum, line) => sum + BigInt(line.sellerShare), shippingShare) !==
+      ordered.reduce((sum, line) => sum + BigInt(line.sellerShare), shippingShare + taxShare) !==
         BigInt(seller.amount)
     ) {
       throw new CmsError("Seller order is unavailable.", "CONFLICT");
@@ -212,6 +217,7 @@ export async function readMarketplaceSellerOrder(value: {
       allocationStatus: "allocated" as const,
       sellerShare: seller.amount,
       ...(snapshot.shippingAllocations ? { shippingShare: Number(shippingShare) } : null),
+      ...(snapshot.taxAllocations ? { taxShare: Number(taxShare) } : null),
       lines: ordered,
       ...(transfer && { transfer }),
       ...(split && { split }),

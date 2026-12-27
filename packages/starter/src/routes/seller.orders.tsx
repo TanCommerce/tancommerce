@@ -14,6 +14,7 @@ const orders = z.object({
       currency: z.string(),
       sellerShare: z.number().int().nonnegative(),
       shippingShare: z.number().int().nonnegative().optional(),
+      taxShare: z.number().int().nonnegative().optional(),
       lines: z.array(
         z.object({
           lineId: z.string(),
@@ -79,6 +80,12 @@ function SellerOrders() {
                   <p>
                     Shipping included:{" "}
                     {formatMoney({ amount: order.shippingShare, currency: order.currency })}
+                  </p>
+                )}
+                {order.taxShare !== undefined && order.taxShare > 0 && (
+                  <p>
+                    Tax included:{" "}
+                    {formatMoney({ amount: order.taxShare, currency: order.currency })}
                   </p>
                 )}
                 <ul aria-label={`Lines in order ${order.orderId}`} className="mt-3 space-y-2">

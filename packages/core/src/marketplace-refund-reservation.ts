@@ -39,6 +39,10 @@ const allocationSchema = z.strictObject({
     .max(20)
     .optional(),
   tax: amount,
+  taxComponents: z
+    .array(z.strictObject({ componentId: z.string().min(1).max(300), amount: z.int().positive() }))
+    .max(100_000)
+    .optional(),
   platformAdjustment: z.int(),
   sellers: z.array(z.strictObject({ sellerId: id, recovery: amount, commission: amount })),
   units: z.array(
@@ -106,6 +110,7 @@ type RefundOccupancy = {
   units: Array<{ lineId: string; start: number; end: number }>;
   shipping: number;
   shippingPackages?: Array<{ packageId: string; amount: number }>;
+  taxComponents?: Array<{ componentId: string; amount: number }>;
   tax: number;
 };
 
@@ -118,6 +123,9 @@ function normalizedAllocation(value: z.infer<typeof allocationSchema>) {
       ? [value.shippingPackages.map(({ packageId, amount }) => [packageId, amount])]
       : []),
     value.tax,
+    ...(value.taxComponents
+      ? [value.taxComponents.map(({ componentId, amount }) => [componentId, amount])]
+      : []),
     value.platformAdjustment,
     value.sellers.map((seller) => [seller.sellerId, seller.recovery, seller.commission]),
     value.units.map((unit) => [
@@ -171,6 +179,13 @@ async function evaluateMarketplaceRefund(
             ? {
                 shippingPackages: input.selection.shippingPackages.toSorted((a, b) =>
                   a.packageId < b.packageId ? -1 : a.packageId > b.packageId ? 1 : 0,
+                ),
+              }
+            : null),
+          ...(input.selection.taxComponents
+            ? {
+                taxComponents: input.selection.taxComponents.toSorted((a, b) =>
+                  a.componentId < b.componentId ? -1 : a.componentId > b.componentId ? 1 : 0,
                 ),
               }
             : null),
@@ -306,6 +321,18 @@ async function evaluateMarketplaceRefund(
           }
           occupied.shippingPackages = [...packages].map(([packageId, amount]) => ({
             packageId,
+            amount,
+          }));
+        }
+        if (rebuilt.taxComponents) {
+          const components = new Map(
+            occupied.taxComponents?.map(({ componentId, amount }) => [componentId, amount]),
+          );
+          for (const { componentId, amount } of rebuilt.taxComponents) {
+            components.set(componentId, (components.get(componentId) ?? 0) + amount);
+          }
+          occupied.taxComponents = [...components].map(([componentId, amount]) => ({
+            componentId,
             amount,
           }));
         }

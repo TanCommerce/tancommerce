@@ -494,6 +494,14 @@ Partial marketplace shipping refunds supply `shippingPackages` with package IDs 
 that add up to the requested shipping refund. Full refunds use the remaining balances on all
 packages. Seller recovery follows the refunded package owner.
 
+Hosts can enable `marketplace.allocateSellerTax` to credit verified exclusive merchandise
+tax to the seller that owns each line. Shipping tax also requires
+`marketplace.allocateSellerShipping` and server-resolved package tax amounts that add up
+to the verified shipping tax. Tax stays with the platform by default. Partial marketplace
+tax refunds on orders with seller tax allocation supply `taxComponents` with component IDs
+from the saved allocation and minor-unit amounts that add up to the requested tax refund.
+Full refunds use each component's remaining balance.
+
 Reproduce the source comparison with `scripts/reference/woocommerce-11.3.2-coupon-rounding.sh`. It downloads the tagged discount class, number utility, rounding constants, and precision helpers into a temporary directory, then runs those WooCommerce methods in PHP 8.3 with minimal WordPress hook stubs. The fixtures cover a three-cent half-down tie, four one-cent lines, a multi-unit line, percentage and fixed-product item limits, sequential percentage calculation, and fixed-cart remainder allocation. The matching checkout acceptance cases are in [`tests/coupon-checkout.test.ts`](../packages/core/tests/coupon-checkout.test.ts).
 
 ### Shipping zones and methods
