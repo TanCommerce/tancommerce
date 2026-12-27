@@ -136,6 +136,9 @@ export function createStripeCheckoutClient(secretKey = process.env.STRIPE_SECRET
         limit: 2,
       });
     },
+    retrieveSubscription(id: string) {
+      return stripe.subscriptions.retrieve(id);
+    },
     retrieveInvoice(id: string) {
       return stripe.invoices.retrieve(id);
     },

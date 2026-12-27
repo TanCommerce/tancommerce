@@ -894,6 +894,13 @@ export type TanCommerceOptions = {
       storeId: string;
       orderId: string;
     }) => Promise<ReadonlyArray<string>> | ReadonlyArray<string>;
+    /** Authorize recipients for the initial payment in the given Stripe account and mode. */
+    resolveSignupRecipients?: (input: {
+      stripeAccountId: string;
+      livemode: boolean;
+      subscriptionId: string;
+      invoiceId: string;
+    }) => Promise<ReadonlyArray<string>> | ReadonlyArray<string>;
     /** Authorize recipients for a renewal in the given Stripe account and mode. */
     resolveRenewalRecipients?: (input: {
       stripeAccountId: string;

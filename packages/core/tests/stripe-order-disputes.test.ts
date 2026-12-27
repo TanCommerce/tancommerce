@@ -10,6 +10,7 @@ import {
   confirmShopper,
   disputeRecipients,
   renewalDisputeRecipients,
+  signupDisputeRecipients,
   context,
   owner,
   op,
@@ -416,7 +417,7 @@ it("alerts authorized staff only for a Stripe renewal matched to the local billi
   morePayments = true;
   expect((await webhook(event)).status).toBe(204);
   morePayments = false;
-  invoice.billing_reason = "subscription_create";
+  invoice.billing_reason = "subscription_update";
   expect((await webhook(event)).status).toBe(204);
   await runEventDispatch();
   expect(send).not.toHaveBeenCalled();
@@ -455,6 +456,140 @@ it("alerts authorized staff only for a Stripe renewal matched to the local billi
   expect(items[0]?.doc).toMatchObject({
     invoiceId: "in_renewal",
     subscriptionId: "sub_renewal",
+    published: false,
+  });
+  expect(items[0]?.doc.orderId).toBeUndefined();
+}, 20_000);
+
+it("attributes the first subscription payment before billing reconciliation using the stored signup", async () => {
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  const stripe = stripeFixture();
+  const send = vi.fn(async () => ({}));
+  setMailAdapter({ send });
+  signupDisputeRecipients.mockReturnValue(["signup-alerts@example.test"]);
+  const fallback = stripe.fetchStripe.getMockImplementation();
+  const signupId = randomUUID();
+  const subscription = {
+    id: "sub_signup",
+    livemode: false,
+    customer: "cus_signup",
+    metadata: { tancommerceSignup: signupId },
+    items: { has_more: false, data: [{ price: { id: "price_signup" } }] },
+  };
+  stripe.fetchStripe.mockImplementation(async (input, init) => {
+    const url = new URL(new Request(input, init).url);
+    if (url.pathname === "/v1/disputes/du_signup") {
+      return Response.json({
+        id: "du_signup",
+        object: "dispute",
+        status: "needs_response",
+        livemode: false,
+        payment_intent: "pi_signup",
+        amount: 1100,
+        currency: "usd",
+        evidence_details: { due_by: 1_900_000_000 },
+      });
+    }
+    if (url.pathname === "/v1/invoice_payments") {
+      return Response.json({
+        has_more: false,
+        data: [
+          {
+            object: "invoice_payment",
+            livemode: false,
+            status: "paid",
+            amount_paid: 1100,
+            currency: "usd",
+            invoice: "in_signup",
+            payment: { type: "payment_intent", payment_intent: "pi_signup" },
+          },
+        ],
+      });
+    }
+    if (url.pathname === "/v1/invoices/in_signup") {
+      return Response.json({
+        id: "in_signup",
+        livemode: false,
+        billing_reason: "subscription_create",
+        status: "paid",
+        currency: "usd",
+        customer: "cus_signup",
+        parent: { subscription_details: { subscription: "sub_signup" } },
+      });
+    }
+    if (url.pathname === "/v1/subscriptions/sub_signup") {
+      return Response.json(subscription);
+    }
+    if (!fallback) {
+      throw new Error("Stripe fixture is missing.");
+    }
+    return fallback(input, init);
+  });
+  const event = JSON.stringify({
+    id: "evt_signupdispute",
+    type: "charge.dispute.created",
+    created: 1_800_000_000,
+    livemode: false,
+    data: { object: { id: "du_signup", object: "dispute" } },
+  });
+  expect((await webhook(event)).status).toBe(204);
+
+  const key = createHash("sha256")
+    .update(JSON.stringify(["acct_fixture", false, "signup", signupId]))
+    .digest("hex");
+  await commitDocument(
+    "stripe_billing_record",
+    key,
+    {
+      recordKey: key,
+      published: false,
+      data: {
+        owner: "shopper",
+        customerId: "cus_signup",
+        priceId: "price_signup",
+        email: "shopper@example.test",
+        startedAt: Date.now(),
+        successUrl: "https://example.test/account/subscription",
+        cancelUrl: "https://example.test/account/subscription",
+      },
+    },
+    { ctx: context },
+  );
+  subscription.items.data[0].price.id = "price_wrong";
+  expect((await webhook(event)).status).toBe(204);
+  subscription.items.data[0].price.id = "price_signup";
+  subscription.customer = "cus_wrong";
+  expect((await webhook(event)).status).toBe(204);
+  await runEventDispatch();
+  expect(send).not.toHaveBeenCalled();
+
+  subscription.customer = "cus_signup";
+  expect((await webhook(event)).status).toBe(204);
+  expect((await webhook(event)).status).toBe(204);
+  await runEventDispatch();
+  expect(renewalDisputeRecipients).not.toHaveBeenCalled();
+  expect(disputeRecipients).not.toHaveBeenCalled();
+  expect(signupDisputeRecipients).toHaveBeenCalledExactlyOnceWith({
+    stripeAccountId: "acct_fixture",
+    livemode: false,
+    subscriptionId: "sub_signup",
+    invoiceId: "in_signup",
+  });
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      to: "signup-alerts@example.test",
+      subject: "Stripe dispute on subscription signup",
+    }),
+  );
+  const storage = await getStorage();
+  const { items } = await storage.queryDocuments({
+    collections: [stripeOrderDisputeCollection.name],
+  });
+  expect(items).toHaveLength(1);
+  expect(items[0]?.doc).toMatchObject({
+    invoiceKind: "signup",
+    invoiceId: "in_signup",
+    subscriptionId: "sub_signup",
     published: false,
   });
   expect(items[0]?.doc.orderId).toBeUndefined();

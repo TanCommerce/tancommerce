@@ -342,7 +342,10 @@ outbox retries delivery, and mail adapters can use the stable per-recipient idem
 subscription renewals, configure `stripeDisputeAlert.resolveRenewalRecipients` to authorize
 recipients for the supplied Stripe account, mode, subscription, and invoice. TanCommerce
 requires one paid Stripe invoice payment for the disputed PaymentIntent and verifies that
-the renewal belongs to an account-scoped subscription recorded by TanCommerce.
+the renewal belongs to an account-scoped subscription recorded by TanCommerce. Configure
+`stripeDisputeAlert.resolveSignupRecipients` for the initial paid subscription invoice. If
+the subscription is still being reconciled, TanCommerce can verify the invoice against the
+saved signup and the subscription's Stripe customer and price.
 
 For captured single-store Stripe orders, the staff order view shows the lost-dispute amount
 counted against the payment and the net collected amount after refunds. A loss reduces the

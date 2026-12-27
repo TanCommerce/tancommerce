@@ -1,4 +1,4 @@
-import { hasStripeBillingSubscription } from "./stripe-billing-store.ts";
+import { hasStripeBillingSignup, hasStripeBillingSubscription } from "./stripe-billing-store.ts";
 import { createHash } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
 import { enqueueEvent, kickDispatch } from "@tanstack/cms-core/server";
@@ -46,7 +46,7 @@ function stripeId(value: string | { id: string } | null | undefined) {
   return typeof value === "string" ? value : value?.id;
 }
 
-async function attributeRenewal(
+async function attributeSubscriptionPayment(
   stripe: StripeCheckoutClient,
   account: string,
   intentId: string,
@@ -79,20 +79,31 @@ async function attributeRenewal(
   if (
     invoice.id !== invoiceId ||
     invoice.livemode !== dispute.livemode ||
-    invoice.billing_reason !== "subscription_cycle" ||
+    (invoice.billing_reason !== "subscription_cycle" &&
+      invoice.billing_reason !== "subscription_create") ||
     invoice.status !== "paid" ||
     invoice.currency !== dispute.currency ||
     !subscriptionId ||
-    !customerId ||
-    !(await hasStripeBillingSubscription(
-      { account, livemode: dispute.livemode },
-      subscriptionId,
-      customerId,
-    ))
+    !customerId
   ) {
     return null;
   }
-  return { subscriptionId, invoiceId };
+  const scope = { account, livemode: dispute.livemode };
+  const invoiceKind =
+    invoice.billing_reason === "subscription_create" ? ("signup" as const) : ("renewal" as const);
+  if (!(await hasStripeBillingSubscription(scope, subscriptionId, customerId))) {
+    if (invoiceKind !== "signup") {
+      return null;
+    }
+    const subscription = await stripe.retrieveSubscription(subscriptionId);
+    if (
+      subscription.id !== subscriptionId ||
+      !(await hasStripeBillingSignup(scope, subscription, customerId))
+    ) {
+      return null;
+    }
+  }
+  return { subscriptionId, invoiceId, invoiceKind };
 }
 
 async function isSettlingCheckout(
@@ -192,22 +203,22 @@ export async function observeStripeOrderDispute(event: unknown, stripe: StripeCh
     });
   };
   const initial = await findOrders(storage);
-  const renewal =
+  const subscriptionPayment =
     initial.items.length === 0
-      ? await attributeRenewal(stripe, stripeAccountId, intentId, dispute)
+      ? await attributeSubscriptionPayment(stripe, stripeAccountId, intentId, dispute)
       : null;
   if (
     initial.items.length === 0 &&
-    !renewal &&
+    !subscriptionPayment &&
     (await isSettlingCheckout(stripe, stripeAccountId, intentId, dispute))
   ) {
     return "awaiting_order" as const;
   }
   const queued = await storage.transaction(async (tx) => {
     const matches = await findOrders(tx);
-    let target: { orderId: string } | { subscriptionId: string; invoiceId: string };
-    if (matches.items.length === 0 && renewal) {
-      target = renewal;
+    let target: { orderId: string } | NonNullable<typeof subscriptionPayment>;
+    if (matches.items.length === 0 && subscriptionPayment) {
+      target = subscriptionPayment;
     } else {
       const order = matches.items.length === 1 ? matches.items[0] : undefined;
       if (

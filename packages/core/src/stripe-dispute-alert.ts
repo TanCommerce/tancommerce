@@ -24,6 +24,7 @@ const observation = z.object({
     .string()
     .regex(/^in_[a-zA-Z0-9]+$/)
     .optional(),
+  invoiceKind: z.enum(["signup", "renewal"]).default("renewal"),
   stripeAccountId: z.string().regex(/^acct_[a-zA-Z0-9]+$/),
   livemode: z.boolean(),
   status: z.string().regex(/^[a-z_]+$/),
@@ -57,6 +58,7 @@ export function stripeDisputeAlertHandler(
         status,
         subscriptionId,
         invoiceId,
+        invoiceKind,
         stripeAccountId,
         livemode,
       } = parsed.data;
@@ -80,15 +82,14 @@ export function stripeDisputeAlertHandler(
         paymentReference = `Order ${number}.`;
         resolve = () => options.resolveRecipients?.({ storeId, orderId });
       } else if (!orderId && subscriptionId && invoiceId) {
-        subjectTarget = "subscription renewal";
+        subjectTarget = invoiceKind === "signup" ? "subscription signup" : "subscription renewal";
         paymentReference = `Stripe invoice ${invoiceId} for subscription ${subscriptionId}.`;
+        const resolveInvoiceRecipients =
+          invoiceKind === "signup"
+            ? options.resolveSignupRecipients
+            : options.resolveRenewalRecipients;
         resolve = () =>
-          options.resolveRenewalRecipients?.({
-            stripeAccountId,
-            livemode,
-            subscriptionId,
-            invoiceId,
-          });
+          resolveInvoiceRecipients?.({ stripeAccountId, livemode, subscriptionId, invoiceId });
       } else {
         return;
       }

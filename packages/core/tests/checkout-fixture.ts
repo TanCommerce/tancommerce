@@ -518,9 +518,20 @@ export const renewalDisputeRecipients =
     }) => Array<string>
   >();
 
+export const signupDisputeRecipients =
+  vi.fn<
+    (input: {
+      stripeAccountId: string;
+      livemode: boolean;
+      subscriptionId: string;
+      invoiceId: string;
+    }) => Array<string>
+  >();
+
 beforeEach(async () => {
   checkoutReportOrders.clear();
   renewalDisputeRecipients.mockReset().mockReturnValue([]);
+  signupDisputeRecipients.mockReset().mockReturnValue([]);
   disputeRecipients.mockReset().mockReturnValue([]);
   marketplaceShippingGrant.mockReset().mockReturnValue(false);
   shippingBook.mockReset();
@@ -563,6 +574,7 @@ beforeEach(async () => {
         stripeDisputeAlert: {
           resolveRecipients: disputeRecipients,
           resolveRenewalRecipients: renewalDisputeRecipients,
+          resolveSignupRecipients: signupDisputeRecipients,
         },
         resolveCartOwner(request) {
           return sessions.get(session(request) ?? "") ?? null;
