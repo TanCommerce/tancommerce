@@ -37,7 +37,8 @@
     "check": "vp check",
     "start": "node .output/server/index.mjs",
     "verify:store-visibility-host": "node scripts/verify-store-visibility-host.mjs",
-    "mail-identity:verify-host": "node scripts/verify-mail-identity-host.mjs"
+    "mail-identity:verify-host": "node scripts/verify-mail-identity-host.mjs",
+    "placeholder-image:verify-host": "node scripts/verify-placeholder-image-host.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

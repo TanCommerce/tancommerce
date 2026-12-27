@@ -105,6 +105,12 @@ export function StoreSetupContent() {
           >
             Configure currency presentation
           </Button>
+          <Button
+            className="cms-store-setup__action"
+            render={<Link to="/admin/placeholder-image" />}
+          >
+            Configure placeholder image
+          </Button>
           <Button className="cms-store-setup__action" render={<Link to="/admin/dimension-unit" />}>
             Configure dimension unit
           </Button>

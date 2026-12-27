@@ -162,6 +162,8 @@ const inputByName = {
     identity: { name: "Store", from: "store@example.test", replyTo: "" },
     expectedVersion: "0",
   },
+  tancommerceGetPlaceholderImageSettings: {},
+  tancommerceSavePlaceholderImageSettings: { image: "/api/media/test", expectedVersion: "0" },
   tancommerceGetDimensionUnitSettings: {},
   tancommerceSaveDimensionUnitSettings: { unit: "cm", expectedVersion: "0" },
   tancommerceGetWeightUnitSettings: {},

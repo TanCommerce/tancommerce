@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { productDisplayImage } from "./product-image.tsx";
 import type { CompatibleCatalogApi } from "./catalog-api.ts";
 
 /** Look up only products present in the shopper's cart. */
@@ -25,7 +26,7 @@ export const loadCartProducts = createServerFn({ method: "POST" })
             {
               id: product.id,
               title: product.title,
-              image: product.image,
+              image: productDisplayImage(product),
               variants: product.variants.map(({ id, price, regularPrice }) => ({
                 id,
                 price,
