@@ -75,6 +75,10 @@ for (const name of [
         ) &&
         ![
           "routeTree.gen.ts",
+          "start.ts",
+          "store-visibility-paths.ts",
+          "store-visibility.server.ts",
+          "admin.store-visibility.tsx",
           "storefront-agent.test.ts",
           "money-client.test.ts",
           ".DS_Store",

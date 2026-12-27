@@ -734,4 +734,6 @@ export {
   startStorefrontStripeSubscription,
 } from "./stripe-billing-store.ts";
 
+export { evaluateStoreVisibility, loadStoreVisibility } from "./store-visibility.ts";
+export type { StoreVisibility } from "./store-visibility.ts";
 export type { OrderWebhookOptions, OrderWebhookTopic } from "./order-webhooks.ts";
