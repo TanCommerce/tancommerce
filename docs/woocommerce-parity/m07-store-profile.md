@@ -11,7 +11,9 @@ Store setup or at `/admin/store-profile`. Core stores it in the private
 `store_settings` collection and exposes only the validated name through a
 public operation. The starter displays it in the storefront header and footer
 after the browser loads. The catalog home page also reads the public name on the
-server for its header, footer and social metadata. The fallback is TanCommerce.
+server for its header, footer and social metadata. Category and tag collection
+pages use the same name in the shared shell and social metadata. The fallback
+is TanCommerce.
 
 | Scenario                                                   | Expected result                                          |
 | ---------------------------------------------------------- | -------------------------------------------------------- |
@@ -24,6 +26,6 @@ server for its header, footer and social metadata. The fallback is TanCommerce.
 CMS operation tests and starter screen and shell tests provide local evidence.
 After building, run `cd packages/starter && node scripts/verify-store-profile-host.mjs`
 to verify the built CMS HTTP handler against local PGlite with a test staff identity.
-A representative host, server-rendered branding on other routes, locale and
+A representative host, server-rendered branding on remaining routes, locale and
 currency settings, a resumable wizard and released artifact verification remain
 open. This does not close M07 or core parity.
