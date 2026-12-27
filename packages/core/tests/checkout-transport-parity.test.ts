@@ -448,6 +448,61 @@ it("matches successful staff payment and fulfillment retries without duplicate e
   );
 }, 20_000);
 
+it("exports only individually authorized order summaries through both transports", async () => {
+  await seedFulfillableOrder("export-http");
+  await seedFulfillableOrder("export-client");
+  const direct = await result(
+    "tancommerceExportAdminOrderSummaries",
+    "POST",
+    {
+      orderIds: ["export-http", "export-client"],
+    },
+    staff,
+  );
+  expect(direct).toMatchObject({
+    result: { count: 2, csv: expect.stringContaining("TC-export-http") },
+  });
+  expect(
+    await clientResult(
+      "tancommerceExportAdminOrderSummaries",
+      {
+        orderIds: ["export-http", "export-client"],
+      },
+      staff,
+    ),
+  ).toEqual(direct);
+  expect(
+    await result(
+      "tancommerceExportAdminOrderSummaries",
+      "POST",
+      {
+        orderIds: ["export-http"],
+      },
+      viewer,
+    ),
+  ).toHaveProperty("error");
+  expect(
+    await result(
+      "tancommerceExportAdminOrderSummaries",
+      "POST",
+      {
+        orderIds: ["export-http", "missing"],
+      },
+      staff,
+    ),
+  ).toHaveProperty("error");
+  expect(
+    await result(
+      "tancommerceExportAdminOrderSummaries",
+      "POST",
+      {
+        orderIds: ["export-http", "export-http"],
+      },
+      staff,
+    ),
+  ).toHaveProperty("error");
+});
+
 it("fulfills a bounded batch independently through HTTP and the typed client", async () => {
   await seedFulfillableOrder("bulk-http");
   await seedFulfillableOrder("bulk-client");

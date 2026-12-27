@@ -1,3 +1,4 @@
+import type { storeVisibilityOps } from "./store-visibility-ops.ts";
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsSession } from "@tanstack/cms-core";
 import { z } from "zod";
@@ -422,5 +423,7 @@ export function createCartOps(
 
 /** Operation types for a host's CMS client registration. */
 export type CheckoutOps = ReadonlyArray<
-  ReturnType<typeof createCartOps>[number] | ReturnType<typeof marketplaceSellerPayoutOps>[number]
+  | ReturnType<typeof createCartOps>[number]
+  | ReturnType<typeof marketplaceSellerPayoutOps>[number]
+  | ReturnType<typeof storeVisibilityOps>[number]
 >;
