@@ -12,7 +12,7 @@ const transactionInput = z.strictObject({
   tax: z.int().nonnegative().safe(),
 });
 
-const transactionSchema = z.object({
+export const stripeTaxTransactionSchema = z.object({
   id: z.string().regex(/^tax_[a-zA-Z0-9]+$/),
   object: z.literal("tax.transaction"),
   livemode: z.boolean(),
@@ -27,6 +27,19 @@ export type StripeTaxTransactionResult =
   | { status: "reconciliation_required"; reference: string }
   | { status: "recorded"; transactionId: string; reference: string };
 
+export function stripeTaxOrderReference(
+  account: string,
+  environment: "test" | "live",
+  orderReference: string,
+) {
+  return (
+    "tancommerce-tax-" +
+    createHash("sha256")
+      .update(JSON.stringify([account, environment, orderReference]))
+      .digest("hex")
+  );
+}
+
 /** Record tax only after the host has verified payment and persisted the confirmed calculation. */
 export async function recordStripeTaxTransaction(
   input: StripeTaxTransactionInput,
@@ -38,11 +51,7 @@ export async function recordStripeTaxTransaction(
   }
   const { account, environment, currency, calculationId, orderReference, paidAmount, tax } =
     parsed.data;
-  const reference =
-    "tancommerce-tax-" +
-    createHash("sha256")
-      .update(JSON.stringify([account, environment, orderReference]))
-      .digest("hex");
+  const reference = stripeTaxOrderReference(account, environment, orderReference);
   let submitted = false;
   try {
     const stripe = await scopedStripeTaxClient(secretKey, { account, environment });
@@ -66,7 +75,7 @@ export async function recordStripeTaxTransaction(
       return { status: "unavailable" };
     }
     submitted = true;
-    const response = transactionSchema.safeParse(
+    const response = stripeTaxTransactionSchema.safeParse(
       await stripe.tax.transactions.createFromCalculation(
         { calculation: calculationId, reference },
         { idempotencyKey: reference },

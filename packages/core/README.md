@@ -79,3 +79,10 @@ transaction ID with the order. If a write returns `reconciliation_required`,
 reconcile the returned reference before making changes to the calculation or
 retrying with different parameters. This helper does not dispatch from checkout
 on its own.
+
+For a verified refund, `reverseStripeTaxTransaction` checks the original tax transaction,
+paid Stripe PaymentIntent, and successful Stripe refund before creating a reversal.
+Full refunds reverse the whole transaction. Amount-only partial refunds reverse the
+gross refund amount, including tax. The host must persist the reversal ID with the
+refund and use the returned reference to reconcile an uncertain write. The helper
+does not dispatch automatically from checkout refunds.

@@ -70,3 +70,6 @@ export type {
   StripeTaxTransactionInput,
   StripeTaxTransactionResult,
 } from "./stripe-tax-transaction.ts";
+
+export { reverseStripeTaxTransaction } from "./stripe-tax-reversal.ts";
+export type { StripeTaxReversalInput, StripeTaxReversalResult } from "./stripe-tax-reversal.ts";
