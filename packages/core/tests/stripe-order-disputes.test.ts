@@ -45,7 +45,7 @@ it("records verified Stripe dispute observations once per delivery for a capture
   const readDispute = vi.fn(() => Response.json(dispute));
   stripe.fetchStripe.mockImplementation(async (input, init) => {
     const url = new URL(new Request(input, init).url);
-    if (url.pathname === "/v1/disputes/du_fixture") {
+    if (url.pathname === `/v1/disputes/${dispute.id}`) {
       return readDispute();
     }
     if (!fallback) {
@@ -115,4 +115,14 @@ it("records verified Stripe dispute observations once per delivery for a capture
     ]),
   );
   expect(JSON.stringify(items)).not.toContain("Sensitive Name");
+
+  dispute.id = "du_firstseenclosed";
+  expect((await webhook(event("evt_firstseenclosed", "charge.dispute.closed"))).status).toBe(204);
+  await runEventDispatch();
+  expect(send).toHaveBeenCalledTimes(3);
+  expect(send).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      text: expect.stringContaining("resolved the dispute in your favor"),
+    }),
+  );
 }, 20_000);

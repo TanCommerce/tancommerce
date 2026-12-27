@@ -11,13 +11,12 @@ import { safeOrderNumber } from "./customer-order-email.ts";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
 import type { TanCommerceOptions } from "./types.ts";
 
-export const stripeDisputeAlertEvent = "tancommerce.stripe-dispute.action-required";
-export const actionableStripeDisputeStatuses = z.enum(["needs_response", "warning_needs_response"]);
+export const stripeDisputeAlertEvent = "tancommerce.stripe-dispute.observed";
 
 const observation = z.object({
   disputeId: z.string().regex(/^du_[a-zA-Z0-9]+$/),
   orderId: z.string().min(1),
-  status: actionableStripeDisputeStatuses,
+  status: z.string().regex(/^[a-z_]+$/),
   evidenceDueAt: z.iso.datetime().optional(),
 });
 
@@ -41,7 +40,7 @@ export function stripeDisputeAlertHandler(
       if (!row || row.deletedAt || !parsed.success) {
         return;
       }
-      const { orderId, disputeId, evidenceDueAt } = parsed.data;
+      const { orderId, disputeId, evidenceDueAt, status } = parsed.data;
       const order = await storage.getDocument(orderCollection.name, orderId);
       if (!order || order.deletedAt || typeof order.doc.checkoutAttemptId !== "string") {
         return;
@@ -70,8 +69,16 @@ export function stripeDisputeAlertHandler(
         throw new Error("Stripe dispute mail adapter is unavailable.");
       }
       const orderNumber = safeOrderNumber(order.doc.orderNumber, orderId);
-      const deadline = evidenceDueAt ? `Evidence is due by ${evidenceDueAt} (UTC). ` : "";
-      const text = `Stripe reported a dispute on order ${orderNumber}. ${deadline}Review dispute ${disputeId} in your Stripe Dashboard.`;
+      const needsResponse = status === "needs_response" || status === "warning_needs_response";
+      const deadline =
+        needsResponse && evidenceDueAt ? `Evidence is due by ${evidenceDueAt} (UTC). ` : "";
+      const outcome =
+        new Map([
+          ["won", "Stripe resolved the dispute in your favor."],
+          ["lost", "Stripe resolved the dispute in the customer's favor."],
+          ["warning_closed", "Stripe closed the dispute inquiry."],
+        ]).get(status) ?? `Stripe reported a dispute with status ${status.replaceAll("_", " ")}.`;
+      const text = `${outcome} Order ${orderNumber}. ${deadline}Review dispute ${disputeId} in your Stripe Dashboard.`;
       try {
         for (const to of recipients) {
           const key = createHash("sha256")

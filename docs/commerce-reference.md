@@ -335,7 +335,7 @@ submission.
 
 Hosts can configure `stripeDisputeAlert.resolveRecipients({ storeId, orderId })` on the
 TanCommerce runtime and inject a mail adapter to alert merchant staff at the first observed
-dispute requiring a response. Return an empty array to suppress mail for an order. The CMS
+dispute, including a dispute Stripe has already resolved. Return an empty array to suppress mail for an order. The CMS
 outbox retries delivery, and mail adapters can use the stable per-recipient idempotency key.
 
 The owner can call `tancommerceCancelCheckout` to explicitly cancel an unpaid Session. CMS admins

@@ -1,10 +1,7 @@
 import { createHash } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
 import { enqueueEvent, kickDispatch } from "@tanstack/cms-core/server";
-import {
-  stripeDisputeAlertEvent,
-  actionableStripeDisputeStatuses,
-} from "./stripe-dispute-alert.ts";
+import { stripeDisputeAlertEvent } from "./stripe-dispute-alert.ts";
 import { z } from "zod";
 import type { StripeCheckoutClient } from "./checkout-capture.ts";
 import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
@@ -126,24 +123,15 @@ export async function observeStripeOrderDispute(event: unknown, stripe: StripeCh
     if (await tx.getDocument(collection, id)) {
       return;
     }
-    const actionable = actionableStripeDisputeStatuses.safeParse(dispute.status).success;
-    const previous = actionable
-      ? await tx.queryDocuments({
-          collections: [collection],
-          where: [
-            { field: "disputeId", value: disputeId, scalar: true },
-            { field: "stripeAccountId", value: stripeAccountId, scalar: true },
-            { field: "livemode", value: livemode, scalar: true },
-            {
-              field: "status",
-              op: "in",
-              value: actionableStripeDisputeStatuses.options,
-              scalar: true,
-            },
-          ],
-          limit: 1,
-        })
-      : null;
+    const previous = await tx.queryDocuments({
+      collections: [collection],
+      where: [
+        { field: "disputeId", value: disputeId, scalar: true },
+        { field: "stripeAccountId", value: stripeAccountId, scalar: true },
+        { field: "livemode", value: livemode, scalar: true },
+      ],
+      limit: 1,
+    });
     await putTransactionalDocument({
       tx,
       collection,
@@ -165,7 +153,7 @@ export async function observeStripeOrderDispute(event: unknown, stripe: StripeCh
         ...(dueBy ? { evidenceDueAt: new Date(dueBy * 1000).toISOString() } : null),
       },
     });
-    if (previous?.items.length === 0) {
+    if (previous.items.length === 0) {
       return enqueueEvent(tx, {
         type: stripeDisputeAlertEvent,
         collection,
