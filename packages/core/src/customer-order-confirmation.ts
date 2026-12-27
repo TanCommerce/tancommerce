@@ -57,7 +57,12 @@ export async function deliverCustomerOrderConfirmation(
   const orderId = parsedId.data;
   const storage = await getCheckoutStorage();
   const order = await storage.getDocument(orderCollection.name, orderId);
-  if (!order || order.deletedAt || order.doc.published === true) {
+  if (
+    !order ||
+    order.deletedAt ||
+    order.doc.published === true ||
+    order.doc.salesChannel === "pos"
+  ) {
     return { sent: false };
   }
   const savedOrder = z

@@ -705,7 +705,14 @@ export async function confirmCheckout(
           },
           status: "processing",
           paymentStatus: noPaymentRequired ? "no_payment_required" : "paid",
-          ...(posReceipt ? { salesChannel: "pos", posCash: posReceipt } : null),
+          ...(posReceipt && posCash
+            ? {
+                salesChannel: "pos",
+                posStoreId: name,
+                posLocationId: posCash.locationId,
+                posCash: posReceipt,
+              }
+            : null),
           fulfillmentStatus: "ready",
           ...(shopperKind ? { shopperKind } : null),
           ...(customerEmail ? { customerEmail } : null),
