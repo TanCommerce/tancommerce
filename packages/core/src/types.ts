@@ -590,6 +590,13 @@ export type PointOfSaleOptions = {
     session: CmsSession;
     locationId: string;
   }) => CheckoutDestination | null | Promise<CheckoutDestination | null>;
+  /** Return the location's supported cash currency, or null when cash is unavailable. */
+  resolveCashCurrency: (input: {
+    request: Request;
+    session: CmsSession;
+    locationId: string;
+    country: string;
+  }) => string | null | Promise<string | null>;
   resolveAdjustments: NonNullable<StripeCheckoutOptions["resolveAdjustments"]>;
   resolveCouponPricing?: CheckoutCouponPricingResolver;
 };
