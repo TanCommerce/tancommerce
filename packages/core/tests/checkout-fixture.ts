@@ -503,7 +503,18 @@ export function writeVariant(
 export const disputeRecipients =
   vi.fn<(input: { storeId: string; orderId: string }) => Array<string>>();
 
+export const renewalDisputeRecipients =
+  vi.fn<
+    (input: {
+      stripeAccountId: string;
+      livemode: boolean;
+      subscriptionId: string;
+      invoiceId: string;
+    }) => Array<string>
+  >();
+
 beforeEach(async () => {
+  renewalDisputeRecipients.mockReset().mockReturnValue([]);
   disputeRecipients.mockReset().mockReturnValue([]);
   marketplaceShippingGrant.mockReset().mockReturnValue(false);
   shippingBook.mockReset();
@@ -543,7 +554,10 @@ beforeEach(async () => {
       tancommerce({
         definition: plugin,
         validationExtensions,
-        stripeDisputeAlert: { resolveRecipients: disputeRecipients },
+        stripeDisputeAlert: {
+          resolveRecipients: disputeRecipients,
+          resolveRenewalRecipients: renewalDisputeRecipients,
+        },
         resolveCartOwner(request) {
           return sessions.get(session(request) ?? "") ?? null;
         },

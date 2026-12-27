@@ -1,4 +1,5 @@
-import { getStorage, runEventDispatch } from "@tanstack/cms-core/server";
+import { createHash } from "node:crypto";
+import { commitDocument, getStorage, runEventDispatch } from "@tanstack/cms-core/server";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { setMailAdapter } from "../src/mail.ts";
 import { stripeOrderDisputeCollection } from "../src/collections/index.ts";
@@ -6,6 +7,8 @@ import {
   checkoutEvent,
   confirmShopper,
   disputeRecipients,
+  renewalDisputeRecipients,
+  context,
   owner,
   setItem,
   start,
@@ -125,4 +128,140 @@ it("records verified Stripe dispute observations once per delivery for a capture
       text: expect.stringContaining("resolved the dispute in your favor"),
     }),
   );
+}, 20_000);
+
+it("alerts authorized staff only for a Stripe renewal matched to the local billing account", async () => {
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  const stripe = stripeFixture();
+  const send = vi.fn(async () => ({}));
+  setMailAdapter({ send });
+  renewalDisputeRecipients.mockReturnValue(["billing@example.test"]);
+  const fallback = stripe.fetchStripe.getMockImplementation();
+  const dispute = {
+    id: "du_renewal",
+    object: "dispute",
+    status: "needs_response",
+    livemode: false,
+    payment_intent: "pi_renewal",
+    amount: 1100,
+    currency: "usd",
+    evidence_details: { due_by: 1_900_000_000 },
+  };
+  const invoice = {
+    id: "in_renewal",
+    livemode: false,
+    billing_reason: "subscription_cycle",
+    status: "paid",
+    currency: "usd",
+    customer: "cus_renewal",
+    parent: { subscription_details: { subscription: "sub_renewal" } },
+  };
+  let morePayments = false;
+  const paymentQueries: Array<URLSearchParams> = [];
+  stripe.fetchStripe.mockImplementation(async (input, init) => {
+    const url = new URL(new Request(input, init).url);
+    if (url.pathname === "/v1/disputes/du_renewal") {
+      return Response.json(dispute);
+    }
+    if (url.pathname === "/v1/invoice_payments") {
+      paymentQueries.push(url.searchParams);
+      return Response.json({
+        has_more: morePayments,
+        data: [
+          {
+            object: "invoice_payment",
+            livemode: false,
+            status: "paid",
+            amount_paid: 1100,
+            currency: "usd",
+            invoice: invoice.id,
+            payment: { type: "payment_intent", payment_intent: "pi_renewal" },
+          },
+        ],
+      });
+    }
+    if (url.pathname === "/v1/invoices/in_renewal") {
+      return Response.json(invoice);
+    }
+    if (!fallback) {
+      throw new Error("Stripe fixture is missing.");
+    }
+    return fallback(input, init);
+  });
+  const event = JSON.stringify({
+    id: "evt_renewaldispute",
+    type: "charge.dispute.created",
+    created: 1_800_000_000,
+    livemode: false,
+    data: { object: { id: dispute.id, object: "dispute" } },
+  });
+  const key = createHash("sha256")
+    .update(JSON.stringify(["acct_fixture", false, "subscription", "sub_renewal"]))
+    .digest("hex");
+  await commitDocument(
+    "stripe_billing_record",
+    key,
+    {
+      recordKey: key,
+      published: false,
+      data: {
+        owner: "shopper",
+        stripeSubscriptionId: "sub_renewal",
+        stripeCustomerId: "cus_renewal",
+      },
+    },
+    { ctx: context },
+  );
+
+  stripe.settings.account = "acct_foreign";
+  expect((await webhook(event)).status).toBe(204);
+  stripe.settings.account = "acct_fixture";
+  invoice.customer = "cus_foreign";
+  expect((await webhook(event)).status).toBe(204);
+  invoice.customer = "cus_renewal";
+  morePayments = true;
+  expect((await webhook(event)).status).toBe(204);
+  morePayments = false;
+  invoice.billing_reason = "subscription_create";
+  expect((await webhook(event)).status).toBe(204);
+  await runEventDispatch();
+  expect(send).not.toHaveBeenCalled();
+
+  invoice.billing_reason = "subscription_cycle";
+  expect((await webhook(event)).status).toBe(204);
+  expect((await webhook(event)).status).toBe(204);
+  await runEventDispatch();
+  expect(renewalDisputeRecipients).toHaveBeenCalledExactlyOnceWith({
+    stripeAccountId: "acct_fixture",
+    livemode: false,
+    subscriptionId: "sub_renewal",
+    invoiceId: "in_renewal",
+  });
+  expect(disputeRecipients).not.toHaveBeenCalled();
+  expect(paymentQueries).toHaveLength(5);
+  expect(
+    paymentQueries.map((query) => [
+      query.get("payment[payment_intent]"),
+      query.get("payment[type]"),
+      query.get("status"),
+    ]),
+  ).toEqual(Array.from({ length: 5 }, () => ["pi_renewal", "payment_intent", "paid"]));
+
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      to: "billing@example.test",
+      text: expect.stringContaining("Stripe invoice in_renewal for subscription sub_renewal."),
+    }),
+  );
+  const storage = await getStorage();
+  const { items } = await storage.queryDocuments({
+    collections: [stripeOrderDisputeCollection.name],
+  });
+  expect(items).toHaveLength(1);
+  expect(items[0]?.doc).toMatchObject({
+    invoiceId: "in_renewal",
+    subscriptionId: "sub_renewal",
+    published: false,
+  });
+  expect(items[0]?.doc.orderId).toBeUndefined();
 }, 20_000);

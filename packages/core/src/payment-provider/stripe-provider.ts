@@ -126,6 +126,16 @@ export function createStripeCheckoutClient(secretKey = process.env.STRIPE_SECRET
     retrieveDispute(id: string) {
       return stripe.disputes.retrieve(id);
     },
+    listPaidInvoicePayments(intentId: string) {
+      return stripe.invoicePayments.list({
+        payment: { type: "payment_intent", payment_intent: intentId },
+        status: "paid",
+        limit: 2,
+      });
+    },
+    retrieveInvoice(id: string) {
+      return stripe.invoices.retrieve(id);
+    },
     createSession(input: StripeCheckoutInput) {
       if (!input.idempotencyKey || !input.expiresAt) {
         throw new Error("Stripe checkout requires a stable idempotency key and an expiration.");

@@ -1,3 +1,4 @@
+import { hasStripeBillingSubscription } from "./stripe-billing-store.ts";
 import { createHash } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
 import { enqueueEvent, kickDispatch } from "@tanstack/cms-core/server";
@@ -41,6 +42,59 @@ const disputeSchema = z.object({
   evidence_details: z.object({ due_by: z.int().nonnegative().max(253_402_300_799).nullable() }),
 });
 
+function stripeId(value: string | { id: string } | null | undefined) {
+  return typeof value === "string" ? value : value?.id;
+}
+
+async function attributeRenewal(
+  stripe: StripeCheckoutClient,
+  account: string,
+  intentId: string,
+  dispute: z.infer<typeof disputeSchema>,
+) {
+  const page = await stripe.listPaidInvoicePayments(intentId);
+  const payment = page.data[0];
+  if (
+    page.has_more ||
+    page.data.length !== 1 ||
+    !payment ||
+    payment.object !== "invoice_payment" ||
+    payment.status !== "paid" ||
+    payment.livemode !== dispute.livemode ||
+    payment.currency !== dispute.currency ||
+    typeof payment.amount_paid !== "number" ||
+    payment.amount_paid < dispute.amount ||
+    payment.payment.type !== "payment_intent" ||
+    stripeId(payment.payment.payment_intent) !== intentId
+  ) {
+    return null;
+  }
+  const invoiceId = stripeId(payment.invoice);
+  if (!invoiceId || !/^in_[a-zA-Z0-9]+$/.test(invoiceId)) {
+    return null;
+  }
+  const invoice = await stripe.retrieveInvoice(invoiceId);
+  const subscriptionId = stripeId(invoice.parent?.subscription_details?.subscription);
+  const customerId = stripeId(invoice.customer);
+  if (
+    invoice.id !== invoiceId ||
+    invoice.livemode !== dispute.livemode ||
+    invoice.billing_reason !== "subscription_cycle" ||
+    invoice.status !== "paid" ||
+    invoice.currency !== dispute.currency ||
+    !subscriptionId ||
+    !customerId ||
+    !(await hasStripeBillingSubscription(
+      { account, livemode: dispute.livemode },
+      subscriptionId,
+      customerId,
+    ))
+  ) {
+    return null;
+  }
+  return { subscriptionId, invoiceId };
+}
+
 export async function observeStripeOrderDispute(event: unknown, stripe: StripeCheckoutClient) {
   const notice = noticeSchema.safeParse(event);
   if (!notice.success || stripe.livemode !== notice.data.livemode) {
@@ -72,49 +126,67 @@ export async function observeStripeOrderDispute(event: unknown, stripe: StripeCh
   const currency = dispute.currency.toUpperCase();
   const dueBy = dispute.evidence_details.due_by;
 
-  const queued = await storage.transaction(async (tx) => {
-    const matches = await tx.queryDocuments({
+  const intentId = stripeId(intent);
+  if (!intentId) {
+    return;
+  }
+  const findOrders = async (query: Pick<typeof storage, "queryDocuments">) => {
+    return query.queryDocuments({
       collections: [orderCollection.name],
       where: [
         {
           field: "stripePaymentIntentId",
-          value: typeof intent === "string" ? intent : intent.id,
+          value: intentId,
           scalar: true,
         },
       ],
       limit: 2,
     });
-    const order = matches.items.length === 1 ? matches.items[0] : undefined;
-    if (
-      !order ||
-      order.deletedAt ||
-      typeof order.doc.checkoutAttemptId !== "string" ||
-      hasMarketplaceState(order.doc) ||
-      !hasCapturedOrderPayment(order.doc.paymentStatus)
-    ) {
-      return;
-    }
-    const attempt = await tx.getDocument(
-      checkoutAttemptCollection.name,
-      order.doc.checkoutAttemptId,
-    );
-    if (
-      !attempt ||
-      attempt.deletedAt ||
-      hasMarketplaceState(attempt.doc) ||
-      attempt.doc.stripeAccountId !== stripeAccountId ||
-      !z.object({ livemode: z.literal(livemode) }).safeParse(attempt.doc.stripeSessionOptions)
-        .success
-    ) {
-      return;
-    }
-    const { quote, paymentStatus } = readReservation(attempt.doc);
-    if (
-      paymentStatus !== "paid" ||
-      quote.currency !== currency ||
-      dispute.amount > (quote.payableAmount ?? 0)
-    ) {
-      return;
+  };
+  const initial = await findOrders(storage);
+  const renewal =
+    initial.items.length === 0
+      ? await attributeRenewal(stripe, stripeAccountId, intentId, dispute)
+      : null;
+  const queued = await storage.transaction(async (tx) => {
+    const matches = await findOrders(tx);
+    let target: { orderId: string } | { subscriptionId: string; invoiceId: string };
+    if (matches.items.length === 0 && renewal) {
+      target = renewal;
+    } else {
+      const order = matches.items.length === 1 ? matches.items[0] : undefined;
+      if (
+        !order ||
+        order.deletedAt ||
+        typeof order.doc.checkoutAttemptId !== "string" ||
+        hasMarketplaceState(order.doc) ||
+        !hasCapturedOrderPayment(order.doc.paymentStatus)
+      ) {
+        return;
+      }
+      const attempt = await tx.getDocument(
+        checkoutAttemptCollection.name,
+        order.doc.checkoutAttemptId,
+      );
+      if (
+        !attempt ||
+        attempt.deletedAt ||
+        hasMarketplaceState(attempt.doc) ||
+        attempt.doc.stripeAccountId !== stripeAccountId ||
+        !z.object({ livemode: z.literal(livemode) }).safeParse(attempt.doc.stripeSessionOptions)
+          .success
+      ) {
+        return;
+      }
+      const { quote, paymentStatus } = readReservation(attempt.doc);
+      if (
+        paymentStatus !== "paid" ||
+        quote.currency !== currency ||
+        dispute.amount > (quote.payableAmount ?? 0)
+      ) {
+        return;
+      }
+      target = { orderId: order.id };
     }
     if (!tx.lockCollection) {
       throw new CmsError("Stripe dispute intake requires collection locks.", "NOT_CONFIGURED");
@@ -141,7 +213,7 @@ export async function observeStripeOrderDispute(event: unknown, stripe: StripeCh
       expectedRevision: 0,
       document: {
         published: false,
-        orderId: order.id,
+        ...target,
         disputeId,
         stripeAccountId,
         livemode,

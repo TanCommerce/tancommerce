@@ -336,7 +336,11 @@ submission.
 Hosts can configure `stripeDisputeAlert.resolveRecipients({ storeId, orderId })` on the
 TanCommerce runtime and inject a mail adapter to alert merchant staff at the first observed
 dispute, including a dispute Stripe has already resolved. Return an empty array to suppress mail for an order. The CMS
-outbox retries delivery, and mail adapters can use the stable per-recipient idempotency key.
+outbox retries delivery, and mail adapters can use the stable per-recipient idempotency key. For
+subscription renewals, configure `stripeDisputeAlert.resolveRenewalRecipients` to authorize
+recipients for the supplied Stripe account, mode, subscription, and invoice. TanCommerce
+requires one paid Stripe invoice payment for the disputed PaymentIntent and verifies that
+the renewal belongs to an account-scoped subscription recorded by TanCommerce.
 
 The owner can call `tancommerceCancelCheckout` to explicitly cancel an unpaid Session. CMS admins
 can list and retry recorded payments and fulfillment exceptions. Use `authorizeCheckoutRecovery`

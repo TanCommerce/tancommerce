@@ -41,6 +41,25 @@ async function getRow(id: string) {
   return storage.getDocument(collection, id);
 }
 
+export async function hasStripeBillingSubscription(
+  scope: Scope,
+  subscriptionId: string,
+  customerId: string,
+) {
+  const row = await getRow(key(scope, "subscription", subscriptionId));
+  return (
+    row?.doc.published === false &&
+    !row.deletedAt &&
+    z
+      .object({
+        stripeSubscriptionId: z.literal(subscriptionId),
+        stripeCustomerId: z.literal(customerId),
+        owner: z.string().min(1),
+      })
+      .safeParse(row.doc.data).success
+  );
+}
+
 const billingTimestamp = z.int().positive().max(253_402_300_799).optional();
 const billingDetailsSchema = z.object({
   status: z.string(),
