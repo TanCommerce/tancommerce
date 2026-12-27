@@ -483,6 +483,13 @@ For Stripe marketplace payouts, create a connected-account event destination for
 Point it at `/api/stripe/webhook` and set `STRIPE_CONNECT_WEBHOOK_SECRET` to its signing secret.
 The storefront uses the platform API key to retrieve each payout on the associated seller account.
 
+To email sellers after Stripe records a payout as paid, pass `stripePayoutEmail` with
+`marketplaceId` and `resolveRecipient` when creating the storefront CMS. The resolver
+returns the current seller email and the same immutable `sellerSubject` used during
+onboarding. The event handler checks the current payout and seller mapping before sending.
+Configure a mail adapter and forward its `idempotencyKey` if your provider supports
+idempotent delivery.
+
 ### Guest order recovery
 
 To enable delivery from `/checkout/recovery` and customer order notes, pass your mail adapter from

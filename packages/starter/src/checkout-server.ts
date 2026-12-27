@@ -88,6 +88,7 @@ export function createStorefrontCms(options: {
   marketplace?: TanCommerceOptions["marketplace"];
   marketplaceAudit?: TanCommerceOptions["marketplaceAudit"];
   marketplaceOnboarding?: TanCommerceOptions["marketplaceOnboarding"];
+  stripePayoutEmail?: TanCommerceOptions["stripePayoutEmail"];
   marketplaceFulfillment?: TanCommerceOptions["marketplaceFulfillment"];
   marketplaceRefund?: TanCommerceOptions["marketplaceRefund"];
   marketplaceRecovery?: TanCommerceOptions["marketplaceRecovery"];
@@ -164,6 +165,7 @@ export function createStorefrontCms(options: {
         marketplace: options.marketplace,
         marketplaceAudit: options.marketplaceAudit,
         marketplaceOnboarding: options.marketplaceOnboarding,
+        stripePayoutEmail: options.stripePayoutEmail,
         marketplaceFulfillment: options.marketplaceFulfillment,
         marketplaceRefund: options.marketplaceRefund,
         marketplaceRecovery: options.marketplaceRecovery,
