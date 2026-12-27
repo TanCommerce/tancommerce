@@ -408,7 +408,10 @@ export function createStorefrontStripeBilling(options: {
     async status(owner: string, requestId: string) {
       return (await details(owner, requestId))?.status ?? null;
     },
-    async renewal(input: { owner: string; customerId: string; signupId: string }) {
+    async renewal(input: { owner: string; customerId: string; signupId: string }): Promise<{
+      cancelAtPeriodEnd: boolean;
+      estimate?: { amount: number; currency: string };
+    } | null> {
       const subscription = await readStorefrontStripeRenewal(stripe, await scope(), input);
       if (
         !subscription ||
@@ -419,7 +422,32 @@ export function createStorefrontStripeBilling(options: {
       ) {
         return null;
       }
-      return { cancelAtPeriodEnd: subscription.cancel_at_period_end };
+      const renewal = { cancelAtPeriodEnd: subscription.cancel_at_period_end };
+      if (subscription.cancel_at_period_end || subscription.pause_collection) {
+        return renewal;
+      }
+      const invoice = await stripe.invoices
+        .createPreview({ customer: input.customerId, subscription: subscription.id })
+        .catch(() => null);
+      const billedCustomer = invoice?.customer;
+      const billedSubscription = invoice?.parent?.subscription_details?.subscription;
+      if (
+        !invoice ||
+        invoice.livemode !== livemode ||
+        (typeof billedCustomer === "string" ? billedCustomer : billedCustomer?.id) !==
+          input.customerId ||
+        (typeof billedSubscription === "string" ? billedSubscription : billedSubscription?.id) !==
+          subscription.id ||
+        !/^[a-z]{3}$/.test(invoice.currency) ||
+        !Number.isSafeInteger(invoice.amount_due) ||
+        invoice.amount_due < 0
+      ) {
+        return renewal;
+      }
+      return {
+        ...renewal,
+        estimate: { currency: invoice.currency.toUpperCase(), amount: invoice.amount_due },
+      };
     },
     async setCancellation(input: {
       owner: string;

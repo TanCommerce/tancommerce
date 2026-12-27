@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { z } from "zod";
 import { subscriptionPage, submitSubscription } from "../stripe-billing.server.ts";
 import { privateHeaders } from "../checkout-client.ts";
+import { formatStripeMoney } from "../stripe-money.ts";
 import { StoreShell } from "../store-shell.tsx";
 import "./storefront.css";
 
@@ -120,6 +121,9 @@ function SubscriptionPage() {
         <button type="button" onClick={() => void router.invalidate()}>
           Refresh subscription status
         </button>
+      )}
+      {page.kind === "subscription" && page.renewal?.estimate && (
+        <p>Estimated next invoice: {formatStripeMoney(page.renewal.estimate)}.</p>
       )}
       {page.kind === "subscription" && page.renewal && page.renewalRequestId && (
         <details>
