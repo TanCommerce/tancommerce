@@ -9,6 +9,8 @@ const save = (token: string, input: object) =>
 const read = (token: string) => op("tancommerceGetMyProductLists", { token });
 const rename = (token: string, input: object) =>
   op("tancommerceRenameMyProductList", { token, input, method: "POST" });
+const addSaved = (token: string, input: object) =>
+  op("tancommerceAddSavedProductToCart", { token, input, method: "POST" });
 
 async function products() {
   for (const [id, catalogVisibility, published] of [
@@ -98,4 +100,57 @@ it("renames only the owner's list without removing products that became unavaila
   expect(await exportSavedProductLists("tancommerce", "shopper:first")).toEqual([
     { ...list, name: "New", productIds: ["public"] },
   ]);
+}, 30_000);
+
+it("adds only an owned saved simple product using current catalog prices and stock", async () => {
+  await commitDocument("product", "saved-simple", {
+    title: "Saved cup",
+    productType: "simple",
+    published: true,
+  });
+  await commitDocument("product_variant", "saved-variant", {
+    product: "saved-simple",
+    sku: "SAVED",
+    currency: "USD",
+    priceCents: 1200,
+    inventory: 2,
+    isActive: true,
+    published: true,
+  });
+  const response = await save(owner, { name: "Saved", productIds: ["saved-simple"] });
+  const { id } = z
+    .object({ result: z.object({ id: z.uuid() }) })
+    .parse(await response.json()).result;
+  const input = { listId: id, productId: "saved-simple" };
+  expect((await addSaved(guest, input)).status).toBe(401);
+  expect((await addSaved(otherShopper, input)).status).toBe(404);
+  expect((await addSaved(owner, { ...input, productId: "mug" })).status).toBe(404);
+  expect((await addSaved(owner, { ...input, price: 1 })).status).toBe(400);
+  await commitDocument("product", "saved-variable", {
+    title: "Variable cup",
+    productType: "variable",
+    published: true,
+  });
+  const variableList = await save(owner, { name: "Options", productIds: ["saved-variable"] });
+  const variableId = z
+    .object({ result: z.object({ id: z.uuid() }) })
+    .parse(await variableList.json()).result.id;
+  expect((await addSaved(owner, { listId: variableId, productId: "saved-variable" })).status).toBe(
+    409,
+  );
+  for (const quantity of [1, 2]) {
+    const added = await addSaved(owner, input);
+    expect(added.status).toBe(200);
+    expect(await added.json()).toMatchObject({
+      result: { items: [{ variantId: "saved-variant", quantity, unitAmount: 1200 }] },
+    });
+  }
+  expect((await addSaved(owner, input)).status).toBe(409);
+  await commitDocument(
+    "product",
+    "saved-simple",
+    { title: "Saved cup", published: false },
+    { ctx: context },
+  );
+  expect((await addSaved(owner, input)).status).toBe(404);
 }, 30_000);

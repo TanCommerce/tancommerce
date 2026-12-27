@@ -1,4 +1,4 @@
-import { defineOp } from "@tanstack/cms-core";
+import { CmsError, defineOp } from "@tanstack/cms-core";
 import { z } from "zod";
 import { requireAccountShopper } from "./shopper-account.ts";
 import {
@@ -14,6 +14,7 @@ export function shopperProductListOps(
   storeId: string,
   resolveOwner: ResolveCartOwner,
   resolveKind: TanCommerceOptions["resolveShopperKind"],
+  extensions?: TanCommerceOptions["validationExtensions"],
 ) {
   return [
     defineOp({
@@ -36,6 +37,36 @@ export function shopperProductListOps(
       async run(input, context) {
         const { owner } = await requireAccountShopper(context, resolveOwner, resolveKind);
         return saveProductList(storeId, owner, input);
+      },
+    }),
+    defineOp({
+      name: "tancommerceAddSavedProductToCart",
+      method: "POST",
+      access: "public",
+      description: "Add one saved simple product to the signed-in shopper's cart.",
+      input: z.strictObject({ listId: z.uuid(), productId: z.string().min(1).max(200) }),
+      async run({ listId, productId }, context) {
+        const { owner, request } = await requireAccountShopper(context, resolveOwner, resolveKind);
+        const lists = await listSavedProducts(storeId, owner);
+        if (!lists.some((list) => list.id === listId && list.productIds.includes(productId))) {
+          throw new CmsError("Saved product is unavailable.", "NOT_FOUND");
+        }
+        const { readCatalogProduct } = await import("./catalog.ts");
+        const product = await readCatalogProduct(productId);
+        if (!product || product.productType !== "simple" || product.variants.length !== 1) {
+          throw new CmsError("Select this product on its product page.", "CONFLICT", {
+            reason: "SAVED_PRODUCT_SELECTION_REQUIRED",
+          });
+        }
+        const { addSimpleProductCartItem } = await import("./cart-store.ts");
+        return addSimpleProductCartItem(
+          storeId,
+          owner,
+          productId,
+          product.variants[0].id,
+          request,
+          extensions,
+        );
       },
     }),
     defineOp({
