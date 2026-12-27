@@ -154,6 +154,8 @@ const inputByName = {
     policy: { mode: "public", scope: "commerce" },
     expectedVersion: "0",
   },
+  tancommerceGetGuestCheckoutSettings: {},
+  tancommerceSaveGuestCheckoutSettings: { guestCheckoutEnabled: false, expectedVersion: "0" },
   tancommerceGetSellingCountriesSettings: {},
   tancommerceGetDimensionUnitSettings: {},
   tancommerceSaveDimensionUnitSettings: { unit: "cm", expectedVersion: "0" },

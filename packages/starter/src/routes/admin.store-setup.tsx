@@ -96,6 +96,9 @@ export function StoreSetupContent() {
           <Button className="cms-store-setup__action" render={<Link to="/admin/weight-unit" />}>
             Configure weight unit
           </Button>
+          <Button className="cms-store-setup__action" render={<Link to="/admin/guest-checkout" />}>
+            Configure guest checkout
+          </Button>
           <Button
             className="cms-store-setup__action"
             render={<Link to="/admin/currency-presentation" />}

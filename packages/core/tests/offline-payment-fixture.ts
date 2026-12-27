@@ -26,6 +26,7 @@ export const zeroShopper = "shopper:offline-zero";
 export const admin = "staff:offline-admin";
 export const deniedStaff = "staff:offline-denied";
 export const origin = "https://offline-store.example.test";
+export const shopperIdentity = { guestToken: undefined as string | undefined };
 
 const shopperOwners = new Map([
   [owner, "shopper:owner"],
@@ -188,6 +189,7 @@ export async function confirmShopper(
 }
 
 beforeEach(async () => {
+  shopperIdentity.guestToken = undefined;
   providerInitialize.mockReset().mockResolvedValue({
     provider: "fixture",
     url: "https://payments.example.test/session",
@@ -205,7 +207,10 @@ beforeEach(async () => {
       tancommerce({
         definition: plugin,
         resolveCartOwner: (request) => shopperOwners.get(token(request) ?? "") ?? null,
-        resolveShopperKind: () => "account",
+        resolveShopperKind: (request) =>
+          shopperIdentity.guestToken && token(request) === shopperIdentity.guestToken
+            ? "guest"
+            : "account",
         providerCheckout,
         offlinePayments: { authorize: offlineStaffAuthorization },
       }),
