@@ -521,6 +521,11 @@ payment. This one-item checkout does not establish seller split or payout accept
 claims gated until same-account two-seller checkout, notification, payout, refund, and recovery
 scenarios have passed with eligible test sellers.
 
+On 2026-12-27, a test-mode hosted NGN 100.00 charge completed and Paystack's transaction
+verification endpoint returned `success` for the exact NGN 100.00 reference. No valid signed
+webhook was observed, so the TanCommerce order remained pending. This establishes provider charge
+acceptance only, not application settlement or marketplace split acceptance.
+
 For an app outside the monorepo, use the [scaffold CLI](../create/README.md).
 The CLI's default template is catalog-only. Use `--checkout` with the published creator for a single-merchant checkout example. The [checkout example guide](../create/README.md#create-a-checkout-example)
 describes the generated setup and its 0.x limitations. Real Stripe test-mode settlement and a
