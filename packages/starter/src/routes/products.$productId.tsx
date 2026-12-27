@@ -143,6 +143,9 @@ function ProductDetail() {
                 {product.title}
               </h1>
               <ProductRatingSummary summary={product.ratingSummary} />
+              <a href={"/account/lists?product=" + encodeURIComponent(product.id)}>
+                Save to a list
+              </a>
               {product.description && (
                 <p className="m-0 text-muted-foreground">{product.description}</p>
               )}

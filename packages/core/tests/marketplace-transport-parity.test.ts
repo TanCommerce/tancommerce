@@ -65,6 +65,9 @@ const inputByName = {
   tancommerceListMyOrders: { limit: 10 },
   tancommerceGetMyOrder: { orderId: checkoutId },
   tancommerceGetMyAddresses: {},
+  tancommerceGetMyProductLists: {},
+  tancommerceSaveMyProductList: { name: "Favorites", productIds: [] },
+  tancommerceDeleteMyProductList: { id: requestId },
   tancommerceExportMyCommerceDataPage: { limit: 25 },
   tancommerceSaveMyAddress: {
     kind: "billing",
@@ -140,6 +143,11 @@ const inputByName = {
   tancommerceGetStockHoldSettings: {},
   tancommerceGetStockReport: { filter: "all" },
   tancommerceGetStoreCalendarSettings: {},
+  tancommerceGetStoreVisibilitySettings: {},
+  tancommerceSaveStoreVisibilitySettings: {
+    policy: { mode: "public", scope: "commerce" },
+    expectedVersion: "0",
+  },
   tancommerceGetSellingCountriesSettings: {},
   tancommerceGetStoreProfile: {},
   tancommerceGetStoreProfileSettings: {},
