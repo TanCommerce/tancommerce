@@ -41,6 +41,7 @@ jobs:
       - name: Filter ignored-only changesets for release selection
         run: |
           status_file="$RUNNER_TEMP/changeset-status.json"
+          git branch --force main HEAD
           pnpm exec changeset status --output "$status_file"
           if jq -e '
             .preState == null and
