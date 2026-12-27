@@ -35,7 +35,9 @@ import {
   STAFF_ROLES,
 } from "../access.ts";
 
-export const catalogCurrencies = ["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"] as const;
+import { additionalCurrencyPricesSchema, catalogCurrencies } from "../catalog-currency-prices.ts";
+
+export { catalogCurrencies };
 export const productCatalogVisibilities = ["visible", "catalog", "search", "hidden"] as const;
 
 // Published variants can outlive a parent's publication. Generic public CMS
@@ -1044,6 +1046,40 @@ export const productVariantCollection = defineCollection({
       options: catalogCurrencies,
       defaultValue: "USD",
       access: variantFieldAccess,
+    },
+    {
+      name: "additionalCurrencyPrices",
+      label: "Additional currency prices",
+      description:
+        "Enter fixed amounts in minor units. The regular sale schedule applies to the default currency.",
+      type: "array",
+      defaultValue: [],
+      access: variantFieldAccess,
+      fields: [
+        {
+          name: "currency",
+          label: "Currency",
+          type: "select",
+          options: catalogCurrencies,
+          required: true,
+        },
+        {
+          name: "amount",
+          label: "Price (minor units)",
+          type: "number",
+          required: true,
+          validate: validateQuantity,
+        },
+      ],
+      validate(value, { doc }) {
+        const parsed = additionalCurrencyPricesSchema.safeParse(value ?? []);
+        if (!parsed.success) {
+          return parsed.error.issues[0]?.message;
+        }
+        if (parsed.data.some(({ currency }) => currency === doc.currency)) {
+          return "Set the default currency amount in Regular price.";
+        }
+      },
     },
     {
       name: "trackInventory",

@@ -6,6 +6,7 @@ import { defineCmsDefinition } from "@tanstack/cms-core/definition";
 import { closeStore, commitDocument, listAs, publicContext } from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it, vi } from "vite-plus/test";
+import { parseCatalogVariant } from "../src/catalog-variant.ts";
 import { loadCatalogSelection } from "../src/cart-store.ts";
 import { readCatalogProduct } from "../src/catalog.ts";
 import { getCheckoutQuote } from "../src/checkout-quote.ts";
@@ -41,6 +42,7 @@ async function addVariant(
     salePriceEnabled?: unknown;
     salePriceCents?: unknown;
     saleStartsOn?: unknown;
+    additionalCurrencyPrices?: unknown;
     saleEndsOn?: unknown;
   } = {},
   id = "cup-variant",
@@ -277,4 +279,33 @@ it("maps optional sale metadata boundaries across DST and rejects invalid dates"
   });
   expect(saleMetadataDates({ startsOn: "2026-02-30", timeZone: "UTC" })).toEqual({});
   expect(saleMetadataDates({ endsOn: "2026-12-17", timeZone: "invalid" })).toEqual({});
+});
+
+it("publishes fixed additional currency prices and resolves only explicitly configured amounts", async () => {
+  await setup();
+  await addVariant({ additionalCurrencyPrices: [{ currency: "EUR", amount: 4200 }] });
+  expect(await readCatalogProduct("cup")).toMatchObject({
+    variants: [
+      {
+        price: { currency: "USD", amount: 5000 },
+        additionalCurrencyPrices: [{ currency: "EUR", amount: 4200 }],
+      },
+    ],
+  });
+  const variant = {
+    id: "cup-variant",
+    doc: {
+      product: "cup",
+      sku: "CUP",
+      inventory: 3,
+      currency: "USD",
+      priceCents: 5000,
+      additionalCurrencyPrices: [{ currency: "EUR", amount: 0 }],
+    },
+  };
+  expect(parseCatalogVariant(variant, { requestedCurrency: "EUR" })).toMatchObject({
+    currency: "EUR",
+    amount: 0,
+  });
+  expect(parseCatalogVariant(variant, { requestedCurrency: "GBP" })).toBeNull();
 });
