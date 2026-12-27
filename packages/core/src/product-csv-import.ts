@@ -1,3 +1,4 @@
+import { currencyMinorUnitDigits } from "./currency-minor-units.ts";
 import { defaultStoreDimensionUnit, storeDimensionUnitSchema } from "./dimension-unit.ts";
 import type { StoreDimensionUnit } from "./dimension-unit.ts";
 import { catalogCurrencies } from "./collections/index.ts";
@@ -273,12 +274,12 @@ function safeCell(value: string) {
   return true;
 }
 
-function parseMoney(value: string): number | undefined {
-  if (!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(value.trim())) {
+function parseMoney(value: string, digits: number): number | undefined {
+  const match = /^(0|[1-9]\d*)(?:\.(\d+))?$/.exec(value.trim());
+  if (!match || (match[2]?.length ?? 0) > digits) {
     return undefined;
   }
-  const [whole = "0", fractional = ""] = value.trim().split(".");
-  const result = Number(whole) * 100 + Number(fractional.padEnd(2, "0"));
+  const result = Number(match[1] + (match[2] ?? "").padEnd(digits, "0"));
   return Number.isSafeInteger(result) ? result : undefined;
 }
 
@@ -636,9 +637,21 @@ export function parseProductCsvImport(
       seenSlugs.add(slug);
     }
     const published = parsePublished(get("Published"));
-    const regularPriceCents = parseMoney(get("Regular price"));
+    const rowCurrency = get("TanCommerce currency").trim().toUpperCase() || fallback;
+    if (!rowCurrency || !CURRENCY_SET.has(rowCurrency)) {
+      errors.push({
+        row: record.row,
+        field: "currency",
+        message:
+          "Supply TanCommerce currency or choose a fallback currency for this WooCommerce file.",
+      });
+    }
+
+    const digits =
+      rowCurrency && isCatalogCurrency(rowCurrency) ? currencyMinorUnitDigits(rowCurrency) : 2;
+    const regularPriceCents = parseMoney(get("Regular price"), digits);
     const costCell = get("Cost of goods").trim();
-    const costCents = costCell ? parseMoney(costCell) : undefined;
+    const costCents = costCell ? parseMoney(costCell, digits) : undefined;
     const productType = parseType(get("Type"));
     if (!sku) {
       errors.push({
@@ -670,14 +683,14 @@ export function parseProductCsvImport(
       errors.push({
         row: record.row,
         field: "Regular price",
-        message: "Enter a non-negative price with at most two decimal places.",
+        message: `Enter a non-negative price with at most ${digits} decimal places.`,
       });
     }
     if (costCell && costCents === undefined) {
       errors.push({
         row: record.row,
         field: "Cost of goods",
-        message: "Enter a non-negative cost with at most two decimal places.",
+        message: `Enter a non-negative cost with at most ${digits} decimal places.`,
       });
     }
     if (!productType) {
@@ -688,23 +701,13 @@ export function parseProductCsvImport(
       });
     }
 
-    const rowCurrency = get("TanCommerce currency").trim().toUpperCase() || fallback;
-    if (!rowCurrency || !CURRENCY_SET.has(rowCurrency)) {
-      errors.push({
-        row: record.row,
-        field: "currency",
-        message:
-          "Supply TanCommerce currency or choose a fallback currency for this WooCommerce file.",
-      });
-    }
-
     const saleCell = get("Sale price").trim();
-    const salePrice = saleCell ? parseMoney(saleCell) : undefined;
+    const salePrice = saleCell ? parseMoney(saleCell, digits) : undefined;
     if (saleCell && salePrice === undefined) {
       errors.push({
         row: record.row,
         field: "Sale price",
-        message: "Enter a non-negative sale price with at most two decimal places.",
+        message: `Enter a non-negative sale price with at most ${digits} decimal places.`,
       });
     }
     if (
