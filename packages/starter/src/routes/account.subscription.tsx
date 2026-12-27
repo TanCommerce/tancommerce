@@ -150,6 +150,12 @@ function SubscriptionPage() {
       {page.kind === "subscription" && page.renewal?.estimate && (
         <p>Estimated next invoice: {formatStripeMoney(page.renewal.estimate)}.</p>
       )}
+      {page.kind === "subscription" && page.planPaymentUrl && (
+        <p>
+          Your current plan stays active until payment succeeds.{" "}
+          <a href={page.planPaymentUrl}>Complete plan payment on Stripe</a>
+        </p>
+      )}
       {page.kind === "subscription" && page.planOptions.length > 0 && page.renewalRequestId && (
         <details>
           <summary>Change subscription plan</summary>

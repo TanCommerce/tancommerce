@@ -32,6 +32,7 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
     unit_amount: 20_000,
     recurring: { ...currentPrice.recurring, interval: "year" },
   };
+  const pendingItem = { id: "si_fixture", quantity: 3, price: currentPrice };
   const subscription = {
     id: "sub_fixture",
     livemode: false,
@@ -41,6 +42,8 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
     status: "active",
     start_date: 1_800_000_000,
     cancel_at_period_end: false,
+    latest_invoice: "in_fixture",
+    pending_update: null as { subscription_items: Array<typeof pendingItem> } | null,
   };
   const preview = vi.fn(() =>
     Response.json({
@@ -75,8 +78,21 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
       ],
     }),
   );
+  let pendingInvoiceCustomer = subscription.customer;
   const fetch = vi.fn<typeof globalThis.fetch>(async (request, options) => {
     const path = new URL(String(request)).pathname;
+    if (path === "/v1/prices/price_fixture") {
+      return Response.json(currentPrice);
+    }
+    if (path === "/v1/invoices/in_fixture") {
+      return Response.json({
+        ...invoice,
+        id: subscription.latest_invoice,
+        customer: pendingInvoiceCustomer,
+        status: "open",
+        billing_reason: "subscription_update",
+      });
+    }
     if (path === "/v1/prices/price_next") {
       return Response.json(nextPrice);
     }
@@ -115,6 +131,10 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
           );
         }
         subscription.cancel_at_period_end = body.get("cancel_at_period_end") === "true";
+        if (body.get("payment_behavior") === "pending_if_incomplete") {
+          subscription.pending_update = { subscription_items: [pendingItem] };
+          return Response.json(subscription);
+        }
         const requestedPrice = [nextPrice, annualPrice].find(
           ({ id }) => body.get("items[0][price]") === id,
         );
@@ -349,4 +369,27 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
   expect(annualUpdate?.body.get("billing_cycle_anchor[type]")).toBe("now");
   expect(annualUpdate?.body.get("payment_behavior")).toBe("error_if_incomplete");
   expect(annualUpdate?.body.get("items[0][quantity]")).toBe("3");
+  const recovery = createStorefrontStripeBilling({
+    ...annualOptions,
+    allowPlanIntervalChanges: true,
+    allowPlanPaymentRecovery: true,
+    planChanges: [{ priceId: currentPrice.id, label: "Monthly" }],
+  });
+  const recoveryChange = { ...input, requestId: randomUUID(), priceId: currentPrice.id };
+  const payment = { invoiceUrl: "https://invoice.stripe.com/i/test" };
+  await expect(recovery.changePlan(recoveryChange)).resolves.toEqual(payment);
+  const pendingUpdateRequest = updates.at(-1);
+  await expect(recovery.changePlan(recoveryChange)).resolves.toEqual(payment);
+  expect(updates.at(-1)).toBe(pendingUpdateRequest);
+  expect(pendingUpdateRequest?.body.get("payment_behavior")).toBe("pending_if_incomplete");
+  expect(subscription.items.data[0]?.price.id).toBe(annualPrice.id);
+  await expect(recovery.pendingPlanPayment(input)).resolves.toBe(payment.invoiceUrl);
+  await expect(recovery.pendingPlanPayment({ ...input, owner: "other" })).resolves.toBeNull();
+  pendingInvoiceCustomer = "cus_other";
+  await expect(recovery.pendingPlanPayment(input)).resolves.toBeNull();
+  pendingInvoiceCustomer = subscription.customer;
+  subscription.items.data[0] = pendingItem;
+  subscription.pending_update = null;
+  await expect(recovery.pendingPlanPayment(input)).resolves.toBeNull();
+  await expect(recovery.changePlan(recoveryChange)).resolves.toBe(true);
 });

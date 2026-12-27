@@ -423,6 +423,7 @@ export function createStorefrontStripeBilling(options: {
   planChangeProration?: "none" | "create_prorations" | "always_invoice";
   planChangeQuantityLimit?: number;
   allowPlanIntervalChanges?: boolean;
+  allowPlanPaymentRecovery?: boolean;
 }) {
   const apiKey = z
     .string()
@@ -506,6 +507,46 @@ export function createStorefrontStripeBilling(options: {
       collectionResumesAt: undefined,
       selfServicePaused: false,
     };
+  }
+  async function planPaymentUrl(
+    subscription: Stripe.Subscription,
+    expected?: { priceId: string; quantity: number | undefined },
+  ) {
+    const pendingItems = subscription.pending_update?.subscription_items;
+    const item = pendingItems?.[0];
+    const invoiceId =
+      typeof subscription.latest_invoice === "string"
+        ? subscription.latest_invoice
+        : subscription.latest_invoice?.id;
+    if (
+      !options.allowPlanPaymentRecovery ||
+      pendingItems?.length !== 1 ||
+      !item ||
+      item.id !== subscription.items.data[0]?.id ||
+      !plansById.has(item.price.id) ||
+      (expected && (item.price.id !== expected.priceId || item.quantity !== expected.quantity)) ||
+      !invoiceId
+    ) {
+      return null;
+    }
+    const invoice = await stripe.invoices.retrieve(invoiceId);
+    const parent = invoice.parent?.subscription_details?.subscription;
+    const url = URL.parse(invoice.hosted_invoice_url ?? "");
+    if (
+      invoice.id !== invoiceId ||
+      invoice.livemode !== livemode ||
+      invoice.status !== "open" ||
+      invoice.billing_reason !== "subscription_update" ||
+      !invoice.customer ||
+      customerId(invoice.customer) !== customerId(subscription.customer) ||
+      (typeof parent === "string" ? parent : parent?.id) !== subscription.id ||
+      url?.origin !== "https://invoice.stripe.com" ||
+      url.username ||
+      url.password
+    ) {
+      return null;
+    }
+    return url.href;
   }
   return {
     portalEnabled: Boolean(portalConfigurationId),
@@ -735,6 +776,13 @@ export function createStorefrontStripeBilling(options: {
       }
       return plans;
     },
+    async pendingPlanPayment(input: { owner: string; customerId: string; signupId: string }) {
+      if (!options.allowPlanPaymentRecovery) {
+        return null;
+      }
+      const subscription = await readStorefrontStripeRenewal(stripe, await scope(), input);
+      return subscription ? planPaymentUrl(subscription) : null;
+    },
     async changePlan(input: {
       owner: string;
       customerId: string;
@@ -749,6 +797,13 @@ export function createStorefrontStripeBilling(options: {
       const requestId = z.uuid().parse(input.requestId);
       const account = await scope();
       const subscription = await readStorefrontStripeRenewal(stripe, account, input);
+      if (subscription?.pending_update && options.allowPlanPaymentRecovery) {
+        const invoiceUrl = await planPaymentUrl(subscription, {
+          priceId: input.priceId,
+          quantity: input.quantity ?? subscription.items.data[0]?.quantity,
+        });
+        return invoiceUrl ? { invoiceUrl } : false;
+      }
       const current = subscription && eligiblePlanItem(subscription);
       if (!subscription || !current) {
         return false;
@@ -801,7 +856,11 @@ export function createStorefrontStripeBilling(options: {
             items: [{ id: item.id, price: candidate.id, quantity }],
             proration_behavior: planChangeProration,
             ...(resetsBillingDate || planChangeProration === "always_invoice"
-              ? { payment_behavior: "error_if_incomplete" as const }
+              ? {
+                  payment_behavior: options.allowPlanPaymentRecovery
+                    ? ("pending_if_incomplete" as const)
+                    : ("error_if_incomplete" as const),
+                }
               : null),
           },
           {
@@ -810,6 +869,12 @@ export function createStorefrontStripeBilling(options: {
         );
       }
       const confirmed = await readStorefrontStripeRenewal(stripe, account, input);
+      if (confirmed?.pending_update && options.allowPlanPaymentRecovery) {
+        const invoiceUrl = await planPaymentUrl(confirmed, { priceId: input.priceId, quantity });
+        if (invoiceUrl) {
+          return { invoiceUrl };
+        }
+      }
       const confirmedItem = confirmed?.items.data[0];
       if (
         !confirmed ||
