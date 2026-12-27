@@ -3,6 +3,7 @@ import type { CmsOpContext } from "@tanstack/cms-core";
 import type { PointOfSaleOptions } from "./types.ts";
 import { z } from "zod";
 import { checkoutDestinationSchema } from "./checkout-destination.ts";
+import { requirePosReceiptPolicy } from "./pos-store-settings.ts";
 import { requirePosCatalogStaff } from "./pos-catalog.ts";
 import {
   getPosOrderReceipt,
@@ -65,7 +66,8 @@ export function posHistoryOps(storeId: string, resolveLocation: LocationResolver
       input: z.strictObject({ locationId, orderId: z.string().min(1).max(256) }),
       async run(input, context) {
         await authorizeLocation(context, input.locationId, resolveLocation);
-        return getPosOrderReceipt(storeId, input.locationId, input.orderId);
+        const store = await requirePosReceiptPolicy("print");
+        return { ...(await getPosOrderReceipt(storeId, input.locationId, input.orderId)), store };
       },
     }),
     defineOp({
