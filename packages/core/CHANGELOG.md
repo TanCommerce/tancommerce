@@ -1,5 +1,11 @@
 # tancommerce
 
+## 0.8.0
+
+### Minor Changes
+
+- 8e79586: Allow staff to refund part of a saved shipping or fee charge with server-allocated tax.
+
 ## 0.7.0
 
 ### Minor Changes
