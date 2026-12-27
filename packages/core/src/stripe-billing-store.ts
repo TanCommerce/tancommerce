@@ -1,3 +1,7 @@
+import {
+  findStripeRefundInvoice,
+  readStripeInvoiceRefundTotal,
+} from "./stripe-subscription-refunds.ts";
 import { createHash } from "node:crypto";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import Stripe from "stripe";
@@ -76,6 +80,7 @@ type BillingState =
       currency: string;
       amountDue: number;
       amountPaid: number;
+      amountRefunded?: number;
     };
 
 async function save(id: string, data: BillingState, revision: number) {
@@ -221,8 +226,13 @@ function shopperPaused(subscription: Stripe.Subscription, requestId: string) {
 export function createStripeBillingReconciler(
   stripe: Pick<Stripe, "subscriptions" | "invoices">,
   scope: Scope,
+  refundTotal?: (invoice: Stripe.Invoice) => Promise<number | undefined>,
 ) {
-  return async (notice: Stripe.Subscription, invoice?: Stripe.Invoice) => {
+  return async (
+    notice: Stripe.Subscription,
+    invoice?: Stripe.Invoice,
+    refreshRefunds?: boolean,
+  ) => {
     const requestId = z.uuid().safeParse(notice.metadata.tancommerceSignup);
     if (!requestId.success) {
       return null;
@@ -285,6 +295,19 @@ export function createStripeBillingReconciler(
         (typeof latest.customer === "string" ? latest.customer : latest.customer?.id) ===
           signup.data.customerId
       ) {
+        const savedRefund = z
+          .object({
+            stripeSubscriptionId: z.literal(current.id),
+            stripeInvoiceId: z.literal(latest.id),
+            currency: z.literal(latest.currency),
+            amountRefunded: z.int().nonnegative().max(latest.amount_paid).optional(),
+          })
+          .safeParse(savedInvoice?.doc.data).data?.amountRefunded;
+        const refreshedRefund =
+          refreshRefunds && refundTotal && latest.status === "paid"
+            ? await refundTotal(latest)
+            : undefined;
+        const amountRefunded = refreshedRefund ?? savedRefund;
         await save(
           invoiceId,
           {
@@ -294,6 +317,7 @@ export function createStripeBillingReconciler(
             currency: latest.currency,
             amountDue: latest.amount_due,
             amountPaid: latest.amount_paid,
+            amountRefunded,
           },
           savedInvoice ? z.int().positive().parse(savedInvoice.doc._revision) : 0,
         );
@@ -476,7 +500,8 @@ export function createStorefrontStripeBilling(options: {
       return { subscriptions, hasMore: page.has_more };
     },
     async listShopperInvoices(input: { owner: string; customerId: string; signupId: string }) {
-      const subscription = await readStorefrontStripeRenewal(stripe, await scope(), input);
+      const account = await scope();
+      const subscription = await readStorefrontStripeRenewal(stripe, account, input);
       if (!subscription) {
         return null;
       }
@@ -490,6 +515,7 @@ export function createStorefrontStripeBilling(options: {
         createdAt: number;
         status: string;
         amount: number;
+        amountRefunded?: number;
         currency: string;
         url: string;
       }> = [];
@@ -514,7 +540,19 @@ export function createStorefrontStripeBilling(options: {
         ) {
           continue;
         }
+        const row = await getRow(key(account, "invoice", invoice.id));
+        const observed = z
+          .object({
+            stripeSubscriptionId: z.literal(subscription.id),
+            stripeInvoiceId: z.literal(invoice.id),
+            currency: z.literal(invoice.currency),
+            amountRefunded: z.int().positive().max(invoice.amount_paid),
+          })
+          .safeParse(row?.doc.data);
         invoices.push({
+          ...(row && !row.deletedAt && observed.success
+            ? { amountRefunded: observed.data.amountRefunded }
+            : null),
           number: invoice.number,
           createdAt,
           status: invoice.status,
@@ -660,8 +698,11 @@ export function createStorefrontStripeBilling(options: {
         stripe,
         webhookSecret,
         livemode,
-        async reconcile(subscription, invoice) {
-          return createStripeBillingReconciler(stripe, await scope())(subscription, invoice);
+        findRefundInvoice: (refundId) => findStripeRefundInvoice(stripe, refundId, livemode),
+        async reconcile(subscription, invoice, refreshRefunds) {
+          return createStripeBillingReconciler(stripe, await scope(), (latest) =>
+            readStripeInvoiceRefundTotal(stripe, latest),
+          )(subscription, invoice, refreshRefunds);
         },
       });
     },
