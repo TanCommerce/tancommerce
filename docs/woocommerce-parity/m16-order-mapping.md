@@ -11,3 +11,5 @@ Supply a protected local snapshot with `woocommerceVersion`, `currencyDecimals` 
 The planner supports at most 5,000 orders in supported two-decimal currencies. It requires explicit zero discounts, shipping and tax, empty refund, fee, shipping and coupon lines, and exact line totals divisible by quantity. It rejects duplicate identities and unknown mappings. Any rejected order suppresses the entire mapped order list. Exit 0 means a plan was produced, 1 means blocked and 2 means invalid input. Protect both inputs and the output as private store data.
 
 The plan preserves source status as evidence and makes no claim about payment capture. It omits customer contact details, addresses and payment credentials. It does not write orders or establish payment, inventory or fulfillment state. An authorized, idempotent target importer, reconciliation, refund and adjustment mapping, host restoration and provider verification remain required for M16.
+
+[Customer reconciliation](./m16-customer-reconciliation.md) checks the explicit host identity mapping separately.
