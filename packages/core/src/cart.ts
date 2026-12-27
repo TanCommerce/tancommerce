@@ -153,6 +153,10 @@ export function createCartOps(
       input: z.strictObject({}),
       async run(_input, { request, actor, session }) {
         const shopper = await requireOwner(request, actor, session);
+        if (checkout) {
+          const { assertGuestCheckoutAllowed } = await import("./guest-checkout-settings.ts");
+          await assertGuestCheckoutAllowed(await options.resolveShopperKind?.(shopper.request));
+        }
         const { getCheckoutQuote } = await import("./checkout-quote.ts");
         return getCheckoutQuote(name, shopper.owner, {
           request: shopper.request,
@@ -309,6 +313,8 @@ export function createCartOps(
                 throw new CmsError("A shopper session is required.", "UNAUTHORIZED");
               }
               const { owner } = await requireOwner(request, actor, session);
+              const { assertGuestCheckoutAllowed } = await import("./guest-checkout-settings.ts");
+              await assertGuestCheckoutAllowed(await options.resolveShopperKind?.(request));
               const { assertCheckoutPaymentSelection } =
                 await import("./payment-selection-settings.ts");
               await assertCheckoutPaymentSelection(paymentMethodSelected === true);
@@ -405,13 +411,23 @@ export function createCartOps(
             : []),
           ...(options.marketplaceAudit ? marketplaceAuditOps(options.marketplaceAudit) : []),
           ...(options.providerCheckout
-            ? providerCheckoutOps(name, resolveOwner, options.providerCheckout)
+            ? providerCheckoutOps(
+                name,
+                resolveOwner,
+                options.providerCheckout,
+                options.resolveShopperKind,
+              )
             : []),
           ...(options.providerConnectionChecks
             ? providerConnectionOps(options.providerConnectionChecks)
             : []),
           ...(options.offlinePayments
-            ? offlinePaymentOps(name, resolveOwner, options.offlinePayments)
+            ? offlinePaymentOps(
+                name,
+                resolveOwner,
+                options.offlinePayments,
+                options.resolveShopperKind,
+              )
             : []),
           ...(options.reviewRequests ? productReviewRequestOps(name) : []),
           ...(options.stockNotifications

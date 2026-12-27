@@ -143,6 +143,8 @@ const inputByName = {
   tancommerceGetStockHoldSettings: {},
   tancommerceGetStockReport: { filter: "all" },
   tancommerceGetStoreCalendarSettings: {},
+  tancommerceGetGuestCheckoutSettings: {},
+  tancommerceSaveGuestCheckoutSettings: { guestCheckoutEnabled: false, expectedVersion: "0" },
   tancommerceGetSellingCountriesSettings: {},
   tancommerceGetStoreProfile: {},
   tancommerceGetStoreProfileSettings: {},

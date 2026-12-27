@@ -1,3 +1,4 @@
+import { guestCheckoutSettingsOps } from "../guest-checkout-settings.ts";
 import { orderShippingOps } from "../order-shipping.ts";
 import { abandonedCartOperations } from "../abandoned-cart.ts";
 import { withdrawalEventHandler } from "../order-withdrawal.ts";
@@ -102,7 +103,7 @@ export function createTancommerceRuntime(
           )
         : []),
       ...(cart || reviewSettings ? storeCatalogPageSizeOps() : []),
-      ...(cart?.checkout ? paymentSelectionSettingsOps() : []),
+      ...(cart?.checkout ? [...paymentSelectionSettingsOps(), ...guestCheckoutSettingsOps()] : []),
       ...storeProfileOps(),
       ...(cart
         ? [

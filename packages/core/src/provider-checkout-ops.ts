@@ -5,6 +5,7 @@ import type {
   ProviderCheckoutOptions,
   ProviderCheckoutRouteOptions,
   ResolveCartOwner,
+  TanCommerceOptions,
 } from "./types.ts";
 
 const checkoutId = z.string().regex(/^checkout-[a-f0-9]{64}$/);
@@ -14,6 +15,7 @@ export function providerCheckoutOps(
   name: string,
   resolveOwner: ResolveCartOwner,
   config: ProviderCheckoutOptions,
+  resolveShopperKind?: TanCommerceOptions["resolveShopperKind"],
 ) {
   const routes: Array<ProviderCheckoutRouteOptions> = [config, ...(config.alternatives ?? [])].map(
     (route) => ({
@@ -142,6 +144,10 @@ export function providerCheckoutOps(
       }),
       async run(input, ctx) {
         const shopper = await owner(ctx);
+        const { assertGuestCheckoutAllowed } = await import("./guest-checkout-settings.ts");
+        await assertGuestCheckoutAllowed(
+          ctx.request && resolveShopperKind ? await resolveShopperKind(ctx.request) : undefined,
+        );
         const { assertCheckoutPaymentSelection } = await import("./payment-selection-settings.ts");
         await assertCheckoutPaymentSelection(Boolean(input.providerId));
         const providerId = input.providerId ?? (routes.length === 1 ? routes[0]?.providerId : null);
