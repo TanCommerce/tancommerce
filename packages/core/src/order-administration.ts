@@ -61,7 +61,13 @@ const paymentStatusSchema = z.enum([
   "refunded",
   "partially_refunded",
 ]);
-const refundMethodSchema = z.enum(["manual_offline", "stripe", "marketplace", "unsupported"]);
+const refundMethodSchema = z.enum([
+  "manual_offline",
+  "pos_cash",
+  "stripe",
+  "marketplace",
+  "unsupported",
+]);
 const fulfillmentStatusSchema = z.enum(["ready", "exception"]);
 const emptyObjectSchema = z.strictObject({});
 const stripeAccountSchema = z.string().regex(/^acct_[a-zA-Z0-9]+$/);
@@ -75,6 +81,8 @@ type RefundMethodOrderSource = {
   marketplaceAllocation?: unknown;
   marketplaceRouting?: unknown;
   paymentStatus?: unknown;
+  salesChannel?: unknown;
+  posCash?: unknown;
   offlineStoreKey?: unknown;
   offlinePayment?: unknown;
   stripePaymentIntentId?: unknown;
@@ -162,6 +170,9 @@ function orderRefundMethod(
   }
   if ((attempt && hasMarketplaceState(attempt)) || hasMarketplaceOrderState(order)) {
     return "marketplace" as const;
+  }
+  if (order.salesChannel === "pos" && order.posCash && attempt?.posCash) {
+    return "pos_cash" as const;
   }
   const offlineStoreKey =
     typeof order.offlineStoreKey === "string" ? order.offlineStoreKey.trim() : "";
@@ -321,7 +332,9 @@ async function readAuthorizedStoreOrderRecord(value: {
     const refundComponents =
       attempt &&
       !attempt.deletedAt &&
-      (refundMethod === "manual_offline" || refundMethod === "stripe") &&
+      (refundMethod === "manual_offline" ||
+        refundMethod === "pos_cash" ||
+        refundMethod === "stripe") &&
       ledger.success &&
       ledger.data.orderId === orderId &&
       storedRefundedAmount.success &&

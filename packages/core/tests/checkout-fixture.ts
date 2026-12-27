@@ -543,6 +543,19 @@ beforeEach(async () => {
         authorizeGlobalMarketplaceRecovery: (session) =>
           session.isAdmin || session.user?.id === "grantedStaff",
         marketplaceRefund: { authorize: refundGrant },
+        orderRefunds: posFixture.enabled
+          ? {
+              authorize: async ({ session, transaction, orderId, action }) => {
+                const order = await transaction.getDocument("order", orderId);
+                return (
+                  session.user?.id === "staff" &&
+                  action === "record_pos_cash" &&
+                  order?.doc.posLocationId === "store-us" &&
+                  order.doc.posStoreId === "tancommerce"
+                );
+              },
+            }
+          : undefined,
         marketplaceOnboarding: { authorizeAndResolve: onboardingGrant, verify: onboardingVerifier },
         stripeMarketplace:
           withdrawalFixture.enabled || posFixture.enabled

@@ -845,7 +845,7 @@ export type OrderRefundConfig = {
     request: Request;
     transaction: StorageOps;
     orderId: string;
-    action: "record_manual" | "request_stripe";
+    action: "record_manual" | "record_pos_cash" | "request_stripe";
   }) => boolean | Promise<boolean>;
 };
 

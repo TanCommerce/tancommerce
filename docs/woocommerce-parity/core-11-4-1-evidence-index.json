@@ -2081,8 +2081,8 @@
       "acceptance": "Authorized staff can find only orders permitted by their grant; refund amount, provider eligibility, restock and customer receipt follow core refund rules. Ineligible provider/order, partial refund conflict, replay and unauthorized staff action fail safely.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m03-pos-order-history.md"],
-      "remainingGaps": "Staff-authorized, location-scoped cash order history is locally tested. Cash and card refund eligibility, recovery, provider and released-host evidence remain open.",
+      "evidenceFiles": ["m03-pos-order-history.md", "m03-pos-cash-refunds.md"],
+      "remainingGaps": "Location-scoped cash history, authorized manual cash refund recording and selected restock are locally tested. Physical handoff, card refunds, provider recovery and released-host evidence remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

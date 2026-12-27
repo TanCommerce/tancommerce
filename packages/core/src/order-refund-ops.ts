@@ -8,7 +8,7 @@ import {
   offlinePaymentReceiptCollection,
   orderCollection,
 } from "./collections/index.ts";
-import { getCheckoutStorage } from "./checkout-store.ts";
+import { getCheckoutStorage, posCashReceiptSchema, readReservation } from "./checkout-store.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
 import {
   orderRefundComponentSelectionSchema,
@@ -285,7 +285,7 @@ export function orderRefundOps(config: OrderRefundConfig) {
                 request: staff.request,
                 transaction,
                 orderId: data.orderId,
-                action: "record_manual",
+                action: order.doc.salesChannel === "pos" ? "record_pos_cash" : "record_manual",
               })) === true;
           } catch {
             throw new CmsError("Order refund authorization is unavailable.", "INTERNAL");
@@ -308,56 +308,89 @@ export function orderRefundOps(config: OrderRefundConfig) {
           if (hasMarketplaceState(attempt.doc)) {
             throw new CmsError("Use the marketplace refund workflow for this order.", "CONFLICT");
           }
-          const offlineStoreKey = idSchema.safeParse(order.doc.offlineStoreKey);
-          const offlinePayment = z
-            .object({
-              method: z.enum(["bank_transfer", "cheque", "cod"]),
-              dueAmount: z.int().positive().safe(),
-              currency: z.string().regex(/^[A-Z]{3}$/),
-            })
-            .safeParse(order.doc.offlinePayment);
-          if (
-            !offlineStoreKey.success ||
-            !offlinePayment.success ||
-            offlinePayment.data.dueAmount !== order.doc.amount ||
-            offlinePayment.data.currency !== order.doc.currency
-          ) {
-            throw new CmsError(
-              "Manual external refund recording is limited to confirmed offline-payment orders.",
-              "CONFLICT",
+          if (order.doc.salesChannel === "pos") {
+            const orderReceipt = posCashReceiptSchema.safeParse(order.doc.posCash);
+            const attemptReceipt = posCashReceiptSchema.safeParse(attempt.doc.posCash);
+            const storeId = idSchema.safeParse(order.doc.posStoreId);
+            const locationId = idSchema.safeParse(order.doc.posLocationId);
+            if (
+              !orderReceipt.success ||
+              !attemptReceipt.success ||
+              !storeId.success ||
+              !locationId.success ||
+              checkoutAttemptId.data !== data.orderId ||
+              attempt.doc.storeId !== storeId.data ||
+              orderReceipt.data.locationId !== locationId.data ||
+              JSON.stringify(orderReceipt.data) !== JSON.stringify(attemptReceipt.data)
+            ) {
+              throw new CmsError("POS cash receipt is unavailable.", "CONFLICT");
+            }
+            const reservation = readReservation(attempt.doc);
+            if (
+              reservation.reservationState !== "consumed" ||
+              reservation.paymentStatus !== "paid" ||
+              reservation.quote.payableAmount !== order.doc.amount ||
+              reservation.quote.currency !== order.doc.currency ||
+              orderReceipt.data.currency !== order.doc.currency ||
+              orderReceipt.data.receivedAmount - orderReceipt.data.changeAmount !== order.doc.amount
+            ) {
+              throw new CmsError(
+                "A verified POS cash sale is required before recording a refund.",
+                "CONFLICT",
+              );
+            }
+          } else {
+            const offlineStoreKey = idSchema.safeParse(order.doc.offlineStoreKey);
+            const offlinePayment = z
+              .object({
+                method: z.enum(["bank_transfer", "cheque", "cod"]),
+                dueAmount: z.int().positive().safe(),
+                currency: z.string().regex(/^[A-Z]{3}$/),
+              })
+              .safeParse(order.doc.offlinePayment);
+            if (
+              !offlineStoreKey.success ||
+              !offlinePayment.success ||
+              offlinePayment.data.dueAmount !== order.doc.amount ||
+              offlinePayment.data.currency !== order.doc.currency
+            ) {
+              throw new CmsError(
+                "Manual external refund recording is limited to confirmed offline-payment orders.",
+                "CONFLICT",
+              );
+            }
+            const receiptRecord = await transaction.getDocument(
+              offlinePaymentReceiptCollection.name,
+              data.orderId,
             );
-          }
-          const receiptRecord = await transaction.getDocument(
-            offlinePaymentReceiptCollection.name,
-            data.orderId,
-          );
-          const receipt = z
-            .object({
-              orderId: idSchema,
-              checkoutAttemptId: idSchema,
-              method: z.enum(["bank_transfer", "cheque", "cod"]),
-              outcome: z.enum(["cleared", "collected"]),
-              amount: z.int().positive().safe(),
-              currency: z.string().regex(/^[A-Z]{3}$/),
-              actorId: idSchema,
-              recordedAt: z.iso.datetime(),
-              requestId: z.uuid(),
-              published: z.literal(false),
-            })
-            .safeParse(receiptRecord?.doc);
-          const expectedOutcome = offlinePayment.data.method === "cod" ? "collected" : "cleared";
-          if (
-            !receiptRecord ||
-            receiptRecord.deletedAt ||
-            !receipt.success ||
-            receipt.data.orderId !== data.orderId ||
-            receipt.data.checkoutAttemptId !== checkoutAttemptId.data ||
-            receipt.data.method !== offlinePayment.data.method ||
-            receipt.data.outcome !== expectedOutcome ||
-            receipt.data.amount !== offlinePayment.data.dueAmount ||
-            receipt.data.currency !== offlinePayment.data.currency
-          ) {
-            throw new CmsError("A paid order is required before recording a refund.", "CONFLICT");
+            const receipt = z
+              .object({
+                orderId: idSchema,
+                checkoutAttemptId: idSchema,
+                method: z.enum(["bank_transfer", "cheque", "cod"]),
+                outcome: z.enum(["cleared", "collected"]),
+                amount: z.int().positive().safe(),
+                currency: z.string().regex(/^[A-Z]{3}$/),
+                actorId: idSchema,
+                recordedAt: z.iso.datetime(),
+                requestId: z.uuid(),
+                published: z.literal(false),
+              })
+              .safeParse(receiptRecord?.doc);
+            const expectedOutcome = offlinePayment.data.method === "cod" ? "collected" : "cleared";
+            if (
+              !receiptRecord ||
+              receiptRecord.deletedAt ||
+              !receipt.success ||
+              receipt.data.orderId !== data.orderId ||
+              receipt.data.checkoutAttemptId !== checkoutAttemptId.data ||
+              receipt.data.method !== offlinePayment.data.method ||
+              receipt.data.outcome !== expectedOutcome ||
+              receipt.data.amount !== offlinePayment.data.dueAmount ||
+              receipt.data.currency !== offlinePayment.data.currency
+            ) {
+              throw new CmsError("A paid order is required before recording a refund.", "CONFLICT");
+            }
           }
 
           const amount = z.int().positive().safe().safeParse(order.doc.amount);
