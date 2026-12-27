@@ -13,6 +13,7 @@ import type { CmsOpContext, CmsSession } from "@tanstack/cms-core";
 import { z } from "zod";
 import type { OrderAdministrationConfig, OrderStatus } from "./types.ts";
 import { STAFF_ROLES } from "./access.ts";
+import { bulkOrderFulfillmentInput, runBulkOrderFulfillment } from "./bulk-order-fulfillment.ts";
 import {
   markAuthorizedStoreOrderFulfilled,
   orderReferenceInput,
@@ -69,6 +70,10 @@ import {
 } from "./order-notes.ts";
 import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
 import { getMailAdapter, noopMailAdapter, sendMail } from "./mail.ts";
+import {
+  listAuthorizedAdminDownloadGrants,
+  setAuthorizedAdminDownloadAccess,
+} from "./download-entitlements.ts";
 
 const idSchema = z
   .string()
@@ -2424,6 +2429,14 @@ function requireStaffDownloadReportAccess(context: CmsOpContext) {
   return staff;
 }
 
+function requireStaffDownloadAccess(context: CmsOpContext) {
+  const staff = requireStaffDownloadReportAccess(context);
+  if (!staff.session.permissions.includes("content.publish") || !staff.session.user?.id) {
+    throw new CmsError("Download access changes require CMS publish permission.", "FORBIDDEN");
+  }
+  return staff;
+}
+
 async function readStoreDownloadReportEvents(
   storeId: string,
   startDate: string,
@@ -3768,6 +3781,77 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
       },
     }),
     defineOp({
+      name: "tancommerceBulkFulfillAdminOrders",
+      method: "POST",
+      access: "public",
+      description: "Fulfill up to 25 individually authorized single-store orders.",
+      input: bulkOrderFulfillmentInput,
+      async run(input, context) {
+        const staff = requireStaffOrderFulfillmentAccess(context);
+        return runBulkOrderFulfillment(bulkOrderFulfillmentInput.parse(input), (orderId) =>
+          markAuthorizedStoreOrderFulfilled({
+            orderId,
+            authorize: ({ transaction, orderId: authorizedOrderId }) =>
+              config.authorize({ ...staff, transaction, orderId: authorizedOrderId }),
+          }),
+        );
+      },
+    }),
+    defineOp({
+      name: "tancommerceListAdminDownloadGrants",
+      method: "GET",
+      access: "public",
+      description: "List download permissions for an authorized store order.",
+      input: readInputSchema,
+      async run(input, context) {
+        const staff = requireStaffDownloadReportAccess(context);
+        const { orderId } = readInputSchema.parse(input);
+        if (!storeId) {
+          throw new CmsError("Store download access is not configured.", "NOT_CONFIGURED");
+        }
+        return listAuthorizedAdminDownloadGrants({
+          storeId,
+          orderId,
+          authorize: ({ transaction, orderId: authorizedOrderId }) =>
+            config.authorize({ ...staff, transaction, orderId: authorizedOrderId }),
+        });
+      },
+    }),
+    defineOp({
+      name: "tancommerceSetAdminDownloadAccess",
+      method: "POST",
+      access: "public",
+      description: "Revoke or restore a download permission on an authorized store order.",
+      input: z.strictObject({
+        orderId: idSchema,
+        grantId: z.string().regex(/^download-[a-f0-9]{64}$/),
+        expectedRevision: z.int().positive(),
+        revoked: z.boolean(),
+      }),
+      async run(input, context) {
+        const staff = requireStaffDownloadAccess(context);
+        const data = z
+          .object({
+            orderId: idSchema,
+            grantId: z.string().regex(/^download-[a-f0-9]{64}$/),
+            expectedRevision: z.int().positive(),
+            revoked: z.boolean(),
+          })
+          .parse(input);
+        if (!storeId || !staff.session.user?.id) {
+          throw new CmsError("Store download access is not configured.", "NOT_CONFIGURED");
+        }
+        return setAuthorizedAdminDownloadAccess({
+          ...data,
+          storeId,
+          staffId: staff.session.user.id,
+
+          authorize: ({ transaction, orderId }) =>
+            config.authorize({ ...staff, transaction, orderId }),
+        });
+      },
+    }),
+    defineOp({
       name: "tancommerceVoidAdminOrderFulfillment",
       method: "POST",
       access: "public",
@@ -3794,6 +3878,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
         return recordAuthorizedOrderFulfillment({
           input,
           actorId: staff.session.user!.id,
+
           authorize: ({ transaction, orderId }) =>
             config.authorize({ ...staff, transaction, orderId }),
         });

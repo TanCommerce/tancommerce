@@ -10,6 +10,7 @@ import { formatMoney } from "tancommerce/money";
 import { AdminDataTable } from "../admin-data-table.tsx";
 import { AdminOrderFulfillment } from "../admin-order-fulfillment.tsx";
 import { AdminOrderReference } from "../admin-order-reference.tsx";
+import { AdminDownloadAccess, adminDownloadGrantsSchema } from "../admin-download-access.tsx";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
 import "../admin-commerce.css";
@@ -553,6 +554,15 @@ const load = createServerFn({ method: "GET" })
     const parsedCustomerNotes = z
       .object({ result: customerOrderNotePage })
       .safeParse(customerNotesBody);
+    const downloadResponse = await cmsCheckoutRequest(
+      getRequest(),
+      "tancommerceListAdminDownloadGrants",
+      { orderId: data.orderId },
+    );
+    const downloadBody: unknown = downloadResponse.ok
+      ? await downloadResponse.json().catch(() => null)
+      : null;
+    const parsedDownloads = z.object({ result: adminDownloadGrantsSchema }).safeParse(downloadBody);
     return {
       page: parsedPage.data.result,
       detail: parsedDetail.data.result,
@@ -561,6 +571,7 @@ const load = createServerFn({ method: "GET" })
       notesUnavailable: !parsedNotes.success,
       customerNotes: parsedCustomerNotes.success ? parsedCustomerNotes.data.result : null,
       customerNotesUnavailable: !parsedCustomerNotes.success,
+      downloadGrants: parsedDownloads.success ? parsedDownloads.data.result : null,
       ...reporting,
     };
   });
@@ -659,6 +670,9 @@ function AdminOrders() {
   const search = Route.useSearch();
   const { session } = Route.useRouteContext();
   const router = useRouter();
+  const [bulkSelection, setBulkSelection] = useState<Array<string>>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkMessage, setBulkMessage] = useState("");
   const [completionBusy, setCompletionBusy] = useState(false);
   const [completionMessage, setCompletionMessage] = useState("");
   const [noteText, setNoteText] = useState("");
@@ -781,6 +795,72 @@ function AdminOrders() {
     !session.agent &&
     !session.scope?.apiKeyId &&
     (!session.scope?.collections || session.scope.collections.includes("order"));
+  const eligibleBulkOrders = (result?.page.items ?? []).filter(
+    (item) =>
+      ["processing", "paid"].includes(item.status) &&
+      ["paid", "no_payment_required"].includes(item.paymentStatus) &&
+      item.fulfillmentStatus === "ready",
+  );
+  const selectedBulkOrders = bulkSelection.filter((id) =>
+    eligibleBulkOrders.some((item) => item.orderId === id),
+  );
+  const handleBulkFulfillment = (): void => {
+    if (!selectedBulkOrders.length || bulkBusy) {
+      return;
+    }
+    setBulkBusy(true);
+    setBulkMessage("");
+    void (async () => {
+      try {
+        const response = await fetch("/api/cms/v1/ops/tancommerceBulkFulfillAdminOrders", {
+          method: "POST",
+          headers: { "content-type": "application/json", accept: "application/json" },
+          cache: "no-store",
+          body: JSON.stringify({ orderIds: selectedBulkOrders }),
+        });
+        const body: unknown = await response.json();
+        if (!response.ok) {
+          throw new Error("Bulk fulfillment unavailable.");
+        }
+        const { result: outcome } = z
+          .object({
+            result: z.object({
+              results: z.array(
+                z.object({
+                  orderId: z.string(),
+                  status: z.enum([
+                    "fulfilled",
+                    "already_fulfilled",
+                    "not_found",
+                    "ineligible",
+                    "unconfirmed",
+                  ]),
+                }),
+              ),
+            }),
+          })
+          .parse(body);
+        setBulkMessage(
+          outcome.results
+            .map(
+              ({ orderId, status }) =>
+                `${eligibleBulkOrders.find((item) => item.orderId === orderId)?.orderNumber ?? orderId}: ${status.replaceAll("_", " ")}`,
+            )
+            .join(", "),
+        );
+        setBulkSelection(
+          outcome.results
+            .filter(({ status }) => status === "unconfirmed")
+            .map(({ orderId }) => orderId),
+        );
+        await router.invalidate();
+      } catch {
+        setBulkMessage("The result could not be confirmed. Refresh or retry the selected orders.");
+      } finally {
+        setBulkBusy(false);
+      }
+    })();
+  };
   const handleAddOrderNote = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (!result?.detail || !noteText.trim()) {
@@ -1174,37 +1254,84 @@ function AdminOrders() {
             ) : null}
           </section>
           {result.page.items.length ? (
-            <AdminDataTable
-              caption="Authorized store orders"
-              rows={result.page.items}
-              getRowId={(item) => item.orderId}
-              columns={[
-                {
-                  id: "order",
-                  label: "Order",
-                  render: (item) => <a href={orderLink(item)}>{item.orderNumber}</a>,
-                },
-                { id: "status", label: "Status", render: (item) => item.status },
-                { id: "payment", label: "Payment", render: (item) => item.paymentStatus },
-                {
-                  id: "fulfillment",
-                  label: "Fulfillment",
-                  render: (item) => item.fulfillmentStatus,
-                },
-                {
-                  id: "total",
-                  label: "Total",
-                  render: (item) => formatMoney({ amount: item.amount, currency: item.currency }),
-                },
-                {
-                  id: "refunded",
-                  label: "Refunded",
-                  render: (item) =>
-                    formatMoney({ amount: item.refundedAmount, currency: item.currency }),
-                },
-                { id: "items", label: "Items", render: (item) => item.itemCount },
-              ]}
-            />
+            <>
+              {canCompleteOrders && eligibleBulkOrders.length > 0 ? (
+                <div>
+                  <button
+                    type="button"
+                    disabled={bulkBusy || !selectedBulkOrders.length}
+                    onClick={handleBulkFulfillment}
+                  >
+                    {bulkBusy ? "Fulfilling orders…" : "Fulfill selected orders"}
+                  </button>
+                  <p>Select up to 25 eligible orders on this page.</p>
+                </div>
+              ) : null}
+              {bulkMessage && <p role="status">{bulkMessage}</p>}
+              <AdminDataTable
+                caption="Authorized store orders"
+                rows={result.page.items}
+                getRowId={(item) => item.orderId}
+                columns={[
+                  ...(canCompleteOrders
+                    ? [
+                        {
+                          id: "select",
+                          label: "Select",
+                          render: (item: z.infer<typeof orderSummary>) =>
+                            eligibleBulkOrders.some((order) => order.orderId === item.orderId) ? (
+                              <input
+                                type="checkbox"
+                                aria-label={`Select order ${item.orderNumber}`}
+                                checked={selectedBulkOrders.includes(item.orderId)}
+                                disabled={
+                                  bulkBusy ||
+                                  (selectedBulkOrders.length >= 25 &&
+                                    !selectedBulkOrders.includes(item.orderId))
+                                }
+                                onChange={(event) => {
+                                  const checked = event.currentTarget.checked;
+                                  setBulkSelection((current) =>
+                                    checked
+                                      ? [
+                                          ...current.filter((id) => id !== item.orderId),
+                                          item.orderId,
+                                        ]
+                                      : current.filter((id) => id !== item.orderId),
+                                  );
+                                }}
+                              />
+                            ) : null,
+                        },
+                      ]
+                    : []),
+                  {
+                    id: "order",
+                    label: "Order",
+                    render: (item) => <a href={orderLink(item)}>{item.orderNumber}</a>,
+                  },
+                  { id: "status", label: "Status", render: (item) => item.status },
+                  { id: "payment", label: "Payment", render: (item) => item.paymentStatus },
+                  {
+                    id: "fulfillment",
+                    label: "Fulfillment",
+                    render: (item) => item.fulfillmentStatus,
+                  },
+                  {
+                    id: "total",
+                    label: "Total",
+                    render: (item) => formatMoney({ amount: item.amount, currency: item.currency }),
+                  },
+                  {
+                    id: "refunded",
+                    label: "Refunded",
+                    render: (item) =>
+                      formatMoney({ amount: item.refundedAmount, currency: item.currency }),
+                  },
+                  { id: "items", label: "Items", render: (item) => item.itemCount },
+                ]}
+              />
+            </>
           ) : (
             <p>There are no orders in this page.</p>
           )}
@@ -1308,6 +1435,16 @@ function AdminOrders() {
                   </li>
                 ))}
               </ul>
+              {"downloadGrants" in result &&
+                (result.downloadGrants ? (
+                  <AdminDownloadAccess
+                    orderId={result.detail.orderId}
+                    grants={result.downloadGrants}
+                    canEdit={canCompleteOrders}
+                  />
+                ) : (
+                  <p role="status">Download access details are unavailable.</p>
+                ))}
               <section aria-labelledby="order-notes-title">
                 <h3 id="order-notes-title">Internal notes</h3>
                 <p>Visible to authorized staff only. These notes are not sent to the customer.</p>
