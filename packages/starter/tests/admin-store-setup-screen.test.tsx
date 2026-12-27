@@ -34,6 +34,11 @@ it("exposes supported settings, records host-owned gaps, and lets an agent open 
   expect(screen.getByText(/currency presentation does not convert/i)).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Not available in this starter" })).toBeTruthy();
 
+  expect(screen.getByRole("heading", { name: "Accounts and privacy" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Email" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Integrations and advanced settings" })).toBeTruthy();
+  expect(screen.getByText(/no general integration or advanced settings editor/i)).toBeTruthy();
+
   const actions = [
     ["Manage shipping zones", "/admin/content?collection=shipping_zone"],
     ["Manage shipping methods", "/admin/content?collection=shipping_method"],
@@ -41,6 +46,9 @@ it("exposes supported settings, records host-owned gaps, and lets an agent open 
     ["Manage tax rates", "/admin/tax-rates"],
     ["Configure offline payments", "/admin/offline-payments"],
     ["Check payment provider connections", "/admin/payment-providers"],
+    ["Configure checkout privacy notice", "/admin/checkout-privacy"],
+    ["Configure guest checkout", "/admin/guest-checkout"],
+    ["Configure email identity", "/admin/mail-identity"],
     ["Configure selling countries", "/admin/selling-countries"],
     ["Configure cart navigation", "/admin/cart-navigation"],
     ["Configure placeholder image", "/admin/placeholder-image"],
