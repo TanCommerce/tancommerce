@@ -4,6 +4,7 @@ import { configureStripeBilling } from "./stripe-billing.server.ts";
 import type { StorefrontStripeBillingOptions } from "./stripe-billing.server.ts";
 import { configureShipmentWebhooks } from "./shipment-webhooks.server.ts";
 import { defineCms, definePlugin, hasPermission } from "@tanstack/cms-core";
+import { defineCmsDefinition } from "@tanstack/cms-core/definition";
 import type { CmsAuthConfig, CmsConfig } from "@tanstack/cms-core";
 import { createPostgresStorage } from "@tanstack/cms-store-postgres";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
@@ -13,6 +14,7 @@ import { setMailAdapter } from "tancommerce";
 import type { MailAdapter } from "tancommerce";
 import { commerce, definition, theme } from "./cms.definition.ts";
 import { abandonedCartOptions, recoveryOptions, siteOrigin } from "./checkout-host.ts";
+import { configureQuantityGuidance } from "./quantity-guidance.server.ts";
 import { configureShopperIdentity, getShopperKind, getShopperOwner } from "./shopper-session.ts";
 import { staffCheckoutDefinition } from "./staff-checkout.definition.ts";
 import { configureProviderWebhooks } from "./provider-webhooks.server.ts";
@@ -51,6 +53,9 @@ export function createStorefrontCms(options: {
   auth?: CmsAuthConfig;
   /** Resolve a stable authenticated shopper owner; null keeps signed guest checkout available. */
   resolveShopperOwner?: TanCommerceOptions["resolveCartOwner"];
+  /** Optional commerce extension CMS plugins and matching server validation. */
+  commercePlugins?: CmsConfig["plugins"];
+  validationExtensions?: TanCommerceOptions["validationExtensions"];
   /** Optional host-owned billing and shipping address persistence for signed-in shoppers. */
   shopperAddresses?: TanCommerceOptions["shopperAddresses"];
   /** Optional server-side email transport for recovery, order notes, and review requests. */
@@ -101,6 +106,29 @@ export function createStorefrontCms(options: {
   stripeBilling?: StorefrontStripeBillingOptions;
   providerSubscriptions?: StorefrontProviderSubscriptions;
 }) {
+  const commercePlugins = options.commercePlugins ?? [];
+  const validationExtensions = options.validationExtensions ?? [];
+  const hasMinMaxPlugin = commercePlugins.some(
+    (plugin) => plugin.name === "tancommerce-min-max-quantity",
+  );
+  const hasMinMaxValidation = validationExtensions.some(
+    (extension) => extension.id === "tancommerce-min-max-quantity",
+  );
+  if (hasMinMaxPlugin !== hasMinMaxValidation) {
+    throw new Error("Min/Max requires both its CMS plugin and validation extension.");
+  }
+  configureQuantityGuidance(hasMinMaxPlugin && hasMinMaxValidation);
+  const activeDefinition = commercePlugins.length
+    ? defineCmsDefinition({
+        collections: [],
+        admin: { basePath: "/admin" },
+        plugins: [
+          commerce,
+          staffCheckoutDefinition,
+          ...commercePlugins.map((plugin) => plugin.definition ?? plugin),
+        ],
+      })
+    : definition;
   configureShopperIdentity(options.resolveShopperOwner);
   configureProviderWebhooks(options.providerWebhooks);
   configureStripeBilling(options.stripeBilling);
@@ -114,7 +142,7 @@ export function createStorefrontCms(options: {
   stockNotificationsConfigured = Boolean(
     origin && options.stockNotifications && options.mailAdapter,
   );
-  return defineCms(definition, {
+  return defineCms(activeDefinition, {
     dataDir: options.dataDir,
     auth: options.auth,
     dev: options.dev,
@@ -126,6 +154,7 @@ export function createStorefrontCms(options: {
       tancommerce({
         definition: commerce,
         resolveCartOwner: getShopperOwner,
+        validationExtensions,
         resolveShopperKind: getShopperKind,
         shopperAddresses: options.shopperAddresses,
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
@@ -181,6 +210,7 @@ export function createStorefrontCms(options: {
             : undefined,
       }),
       definePlugin({ definition: staffCheckoutDefinition, runtime: {} }),
+      ...commercePlugins,
     ],
     storage: options.connectionString
       ? createPostgresStorage({
