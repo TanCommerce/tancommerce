@@ -1,5 +1,13 @@
 # tancommerce
 
+## 0.10.0
+
+### Minor Changes
+
+- 8f0673e: Let signed-in shoppers find their existing Stripe subscriptions from the account page.
+- a1b3b10: Add an owned saved simple product to the shopper's cart using current catalog pricing and stock.
+- 398b37c: Add an account-scoped operation for renaming saved product lists without replacing their products.
+
 ## 0.9.0
 
 ### Minor Changes
