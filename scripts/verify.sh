@@ -38,6 +38,25 @@ smoke() {
   vp run --filter @tancommerce/create smoke --candidate
 }
 
+changeset() {
+  base=$(git rev-parse --verify --end-of-options "${1:-origin/main}^{commit}")
+  pnpm exec changeset status --since "$base"
+}
+
+postgres() {
+  : "${TANCOMMERCE_TEST_POSTGRES_URL:?Set TANCOMMERCE_TEST_POSTGRES_URL to a disposable PostgreSQL test database}"
+  vp run --cache --filter tancommerce build
+  cd packages/core
+  vp test tests/min-max-integration.test.ts --maxWorkers=1
+  vp test tests/external-checkout-race.test.ts --maxWorkers=1
+  vp test tests/coupon-usage-postgres.test.ts --maxWorkers=1
+  vp test tests/checkout-payment.test.ts --testNamePattern='processes concurrent duplicate signed events once across PostgreSQL transactions' --maxWorkers=1
+  vp test tests/paystack-event-recovery.test.ts --testNamePattern='settles duplicate provider work once across overlapping PostgreSQL transactions' --maxWorkers=1
+  vp test tests/marketplace-refund-reservation.test.ts --testNamePattern='PostgreSQL transactions' --maxWorkers=1
+  vp test tests/marketplace-fulfillment.test.ts --testNamePattern='PostgreSQL transaction' --maxWorkers=1
+  vp test tests/marketplace-stripe-destinations.test.ts --testNamePattern='claims one seller movement across overlapping PostgreSQL transactions' --maxWorkers=1
+}
+
 case "${1:-all}" in
   prepare)
     prepare
@@ -61,6 +80,19 @@ case "${1:-all}" in
     vp run --cache --filter @tancommerce/create build
     smoke
     ;;
+  changeset)
+    changeset "${2:-}"
+    ;;
+  postgres)
+    postgres
+    ;;
+  pr)
+    prepare
+    changeset "${2:-}"
+    docs
+    verify
+    smoke
+    ;;
   all)
     prepare
     docs
@@ -68,7 +100,7 @@ case "${1:-all}" in
     smoke
     ;;
   *)
-    printf 'Usage: %s [prepare|docs|verify|workspace|starter-tests|smoke|all]\n' "$0" >&2
+    printf 'Usage: %s [prepare|docs|verify|workspace|starter-tests|smoke|postgres|all|changeset [base]|pr [base]]\n' "$0" >&2
     exit 2
     ;;
 esac
