@@ -166,8 +166,21 @@ function SubscriptionPage() {
                     ? "Stripe includes any prorated charge or credit on a later invoice."
                     : "The new price applies at renewal without prorating the current period."}
               </p>
+              <p>Current quantity: {plan.quantity}.</p>
+              {plan.quantityLimit !== undefined && (
+                <label>
+                  New quantity (optional)
+                  <input
+                    type="number"
+                    name="planQuantity"
+                    min={1}
+                    max={plan.quantityLimit}
+                    step={1}
+                  />
+                </label>
+              )}
               <button type="submit" name="intent" value="stripe-change-plan">
-                Switch to {plan.label} for {formatStripeMoney(plan)} per{" "}
+                Select {plan.label} at {formatStripeMoney(plan)} per unit per{" "}
                 {plan.intervalCount === 1
                   ? plan.interval
                   : `${plan.intervalCount} ${plan.interval}s`}

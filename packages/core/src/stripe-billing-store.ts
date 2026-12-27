@@ -134,8 +134,11 @@ function matchesSignupPrice(signup: Signup, price: string | undefined) {
   return price === signup.priceId || Boolean(price && signup.approvedPriceIds?.includes(price));
 }
 
+const planQuantity = z.int().positive();
+
 function eligiblePlanItem(subscription: Stripe.Subscription) {
   const item = subscription.items.data[0];
+  const quantity = planQuantity.safeParse(item?.quantity).data;
   if (
     subscription.status !== "active" ||
     subscription.schedule ||
@@ -144,14 +147,14 @@ function eligiblePlanItem(subscription: Stripe.Subscription) {
     subscription.cancel_at ||
     subscription.cancel_at_period_end ||
     !item ||
-    item.quantity !== 1 ||
+    quantity === undefined ||
     item.price.billing_scheme !== "per_unit" ||
     item.price.transform_quantity ||
     item.price.recurring?.usage_type !== "licensed"
   ) {
     return null;
   }
-  return item;
+  return { item, quantity };
 }
 
 function compatiblePlan(current: Stripe.Price, next: Stripe.Price, livemode: boolean) {
@@ -400,6 +403,7 @@ export function createStorefrontStripeBilling(options: {
   allowSelfServicePause?: boolean;
   planChanges?: Array<{ priceId: string; label: string }>;
   planChangeProration?: "none" | "create_prorations" | "always_invoice";
+  planChangeQuantityLimit?: number;
 }) {
   const apiKey = z
     .string()
@@ -420,6 +424,7 @@ export function createStorefrontStripeBilling(options: {
     .enum(["none", "create_prorations", "always_invoice"])
     .default("none")
     .parse(options.planChangeProration);
+  const quantityLimit = planQuantity.optional().parse(options.planChangeQuantityLimit);
   const plansById = new Map(changePlans.map((plan) => [plan.priceId, plan.label]));
   const portalConfigurationId = z
     .string()
@@ -666,10 +671,11 @@ export function createStorefrontStripeBilling(options: {
         return [];
       }
       const subscription = await readStorefrontStripeRenewal(stripe, await scope(), input);
-      const item = subscription && eligiblePlanItem(subscription);
-      if (!item) {
+      const current = subscription && eligiblePlanItem(subscription);
+      if (!current) {
         return [];
       }
+      const { item, quantity } = current;
       const plans: Array<{
         priceId: string;
         label: string;
@@ -678,9 +684,11 @@ export function createStorefrontStripeBilling(options: {
         interval: string;
         intervalCount: number;
         proration: typeof planChangeProration;
+        quantity: number;
+        quantityLimit?: number;
       }> = [];
       for (const [id, label] of plansById) {
-        if (id === item.price.id) {
+        if (id === item.price.id && quantityLimit === undefined) {
           continue;
         }
         const candidate = await stripe.prices.retrieve(id);
@@ -698,6 +706,8 @@ export function createStorefrontStripeBilling(options: {
             interval: candidate.recurring.interval,
             intervalCount: candidate.recurring.interval_count,
             proration: planChangeProration,
+            quantity,
+            ...(quantityLimit !== undefined ? { quantityLimit } : null),
           });
         }
       }
@@ -709,6 +719,7 @@ export function createStorefrontStripeBilling(options: {
       signupId: string;
       requestId: string;
       priceId: string;
+      quantity?: number;
     }) {
       if (!plansById.has(input.priceId)) {
         return false;
@@ -716,13 +727,25 @@ export function createStorefrontStripeBilling(options: {
       const requestId = z.uuid().parse(input.requestId);
       const account = await scope();
       const subscription = await readStorefrontStripeRenewal(stripe, account, input);
-      const item = subscription && eligiblePlanItem(subscription);
-      if (!subscription || !item) {
+      const current = subscription && eligiblePlanItem(subscription);
+      if (!subscription || !current) {
         return false;
       }
-      if (item.price.id !== input.priceId) {
+      const { item } = current;
+      const quantity = input.quantity ?? current.quantity;
+      if (
+        !planQuantity.safeParse(quantity).success ||
+        (quantity !== current.quantity && (quantityLimit === undefined || quantity > quantityLimit))
+      ) {
+        return false;
+      }
+      if (item.price.id !== input.priceId || quantity !== current.quantity) {
         const candidate = await stripe.prices.retrieve(input.priceId);
-        if (candidate.id !== input.priceId || !compatiblePlan(item.price, candidate, livemode)) {
+        if (
+          candidate.id !== input.priceId ||
+          !compatiblePlan(item.price, candidate, livemode) ||
+          !Number.isSafeInteger((candidate.unit_amount ?? 0) * quantity)
+        ) {
           return false;
         }
         const id = key(account, "signup", input.signupId);
@@ -751,17 +774,24 @@ export function createStorefrontStripeBilling(options: {
         await stripe.subscriptions.update(
           subscription.id,
           {
-            items: [{ id: item.id, price: candidate.id, quantity: 1 }],
+            items: [{ id: item.id, price: candidate.id, quantity }],
             proration_behavior: planChangeProration,
             ...(planChangeProration === "always_invoice"
               ? { payment_behavior: "error_if_incomplete" as const }
               : null),
           },
-          { idempotencyKey: `tancommerce-plan-${subscription.id}-${candidate.id}-${requestId}` },
+          {
+            idempotencyKey: `tancommerce-plan-${subscription.id}-${candidate.id}-${quantity}-${requestId}`,
+          },
         );
       }
       const confirmed = await readStorefrontStripeRenewal(stripe, account, input);
-      if (confirmed?.items.data[0]?.price.id !== input.priceId) {
+      const confirmedItem = confirmed?.items.data[0];
+      if (
+        !confirmed ||
+        confirmedItem?.price.id !== input.priceId ||
+        confirmedItem.quantity !== quantity
+      ) {
         throw new Error("Stripe plan change could not be confirmed.");
       }
       await createStripeBillingReconciler(stripe, account)(confirmed);

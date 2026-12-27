@@ -208,6 +208,15 @@ export async function submitSubscription(request: Request) {
       if (!signup.success || !requestId.success) {
         return new Response(null, { status: 400 });
       }
+      const rawQuantity = body.get("planQuantity");
+      const quantity = rawQuantity ? Number(rawQuantity) : undefined;
+      if (
+        intent === "stripe-change-plan" &&
+        rawQuantity &&
+        (!/^\d+$/.test(rawQuantity) || !z.int().positive().safeParse(quantity).success)
+      ) {
+        return new Response(null, { status: 400 });
+      }
       const binding = {
         owner: identity.owner,
         customerId: customer.customerId,
@@ -216,7 +225,11 @@ export async function submitSubscription(request: Request) {
       };
       const changed =
         intent === "stripe-change-plan"
-          ? await config.billing.changePlan({ ...binding, priceId: body.get("priceId") ?? "" })
+          ? await config.billing.changePlan({
+              ...binding,
+              priceId: body.get("priceId") ?? "",
+              quantity,
+            })
           : await config.billing.setCancellation({
               ...binding,
               cancel: intent === "stripe-cancel",

@@ -31,7 +31,7 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
     livemode: false,
     customer: "cus_fixture",
     metadata: { tancommerceSignup: signupId },
-    items: { has_more: false, data: [{ id: "si_fixture", quantity: 1, price: currentPrice }] },
+    items: { has_more: false, data: [{ id: "si_fixture", quantity: 2, price: currentPrice }] },
     status: "active",
     start_date: 1_800_000_000,
     cancel_at_period_end: false,
@@ -107,7 +107,11 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
         }
         subscription.cancel_at_period_end = body.get("cancel_at_period_end") === "true";
         if (body.get("items[0][price]") === nextPrice.id) {
-          subscription.items.data[0] = { id: "si_fixture", quantity: 1, price: nextPrice };
+          subscription.items.data[0] = {
+            id: "si_fixture",
+            quantity: Number(body.get("items[0][quantity]")),
+            price: nextPrice,
+          };
         }
       }
       return Response.json(subscription);
@@ -276,6 +280,7 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
   await expect(plans.changePlan(swap)).resolves.toBe(true);
   expect(updates).toHaveLength(proration === "always_invoice" ? 4 : 3);
   expect(updates.at(-1)?.body.get("proration_behavior")).toBe(proration ?? "none");
+  expect(updates.at(-1)?.body.get("items[0][quantity]")).toBe("2");
   expect(updates.at(-1)?.body.get("payment_behavior")).toBe(
     proration === "always_invoice" ? "error_if_incomplete" : null,
   );
@@ -283,4 +288,27 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
     items: { data: [{ price: { id: nextPrice.id } }] },
   });
   await expect(plans.status("shopper", signupId)).resolves.toBe("active");
+  await expect(plans.changePlan({ ...swap, quantity: 3 })).resolves.toBe(false);
+
+  const quantityPlans = createStorefrontStripeBilling({
+    secretKey: "sk_test_fixture",
+    webhookSecret: "whsec_fixture",
+    priceId: "price_fixture",
+    planChanges: [{ priceId: nextPrice.id, label: "Plus" }],
+    planChangeQuantityLimit: 4,
+  });
+  await expect(quantityPlans.planOptions(input)).resolves.toMatchObject([
+    { priceId: nextPrice.id, quantity: 2, quantityLimit: 4 },
+  ]);
+  await expect(quantityPlans.changePlan({ ...swap, quantity: 5 })).resolves.toBe(false);
+  await expect(quantityPlans.changePlan({ ...swap, quantity: 1.5 })).resolves.toBe(false);
+  const resize = { ...swap, requestId: randomUUID(), quantity: 3 };
+  await expect(quantityPlans.changePlan(resize)).resolves.toBe(true);
+  const quantityUpdate = updates.at(-1);
+  await expect(quantityPlans.changePlan(resize)).resolves.toBe(true);
+  expect(updates.at(-1)).toBe(quantityUpdate);
+  expect(quantityUpdate?.body.get("items[0][quantity]")).toBe("3");
+  await expect(readStorefrontStripeRenewal(stripe, scope, input)).resolves.toMatchObject({
+    items: { data: [{ quantity: 3, price: { id: nextPrice.id } }] },
+  });
 });
