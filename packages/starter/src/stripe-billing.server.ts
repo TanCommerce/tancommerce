@@ -97,6 +97,8 @@ export async function subscriptionPage(request: Request, signup?: string, histor
               .catch(() => [])
           : [],
       invoiceHistory,
+      immediateCancellationEnabled: config.billing.immediateCancellationEnabled,
+
       renewalRequestId: renewal ? randomUUID() : null,
     };
   }
@@ -202,7 +204,12 @@ export async function submitSubscription(request: Request) {
         headers: { location, "cache-control": "private, no-store" },
       });
     }
-    if (intent === "stripe-cancel" || intent === "stripe-keep" || intent === "stripe-change-plan") {
+    if (
+      intent === "stripe-cancel" ||
+      intent === "stripe-keep" ||
+      intent === "stripe-change-plan" ||
+      intent === "stripe-cancel-now"
+    ) {
       const signup = z.uuid().safeParse(body.get("signup"));
       const requestId = z.uuid().safeParse(body.get("requestId"));
       if (!signup.success || !requestId.success) {
@@ -217,10 +224,12 @@ export async function submitSubscription(request: Request) {
       const changed =
         intent === "stripe-change-plan"
           ? await config.billing.changePlan({ ...binding, priceId: body.get("priceId") ?? "" })
-          : await config.billing.setCancellation({
-              ...binding,
-              cancel: intent === "stripe-cancel",
-            });
+          : intent === "stripe-cancel-now"
+            ? await config.billing.cancelImmediately(binding)
+            : await config.billing.setCancellation({
+                ...binding,
+                cancel: intent === "stripe-cancel",
+              });
       return changed
         ? new Response(null, {
             status: 303,

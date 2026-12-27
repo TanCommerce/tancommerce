@@ -47,6 +47,8 @@ Configure `planChanges` as a list of Stripe price IDs and shopper-facing labels 
 
 For marketplace seller order notices, set `marketplaceSellerOrderEmail.resolveRecipient` in the server configuration. Resolve the seller's current authorized email using the supplied marketplace, seller, order, and CMS transaction. Return null to skip that seller. The mail adapter must honor idempotency keys so retries after partial delivery do not send duplicate notices. The email includes only that seller's allocated line references and quantities. Sellers sign in for order details.
 
+Set `allowImmediateCancellation: true` to offer immediate Stripe cancellation as a separate confirmed action. It ends the subscription without creating a final invoice, proration, or refund. Stripe can stop automatic collection on finalized invoices for the Stripe customer, so enable this only when that behavior fits your billing policy.
+
 ### Paystack and Flutterwave subscriptions
 
 A checkout storefront can display and manage an existing provider subscription from `/account/subscription`. Pass `providerSubscriptions` to `createStorefrontCms` and configure an HTTPS site origin and authenticated shopper identities. Each enabled provider takes a `client` and a `resolveBinding(owner)` function that returns the shopper's verified billing record. Use the optional `signInUrl(returnTo)` callback to link the host sign-in flow.
