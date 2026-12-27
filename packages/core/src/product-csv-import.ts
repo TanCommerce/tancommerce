@@ -1,3 +1,5 @@
+import { defaultStoreDimensionUnit, storeDimensionUnitSchema } from "./dimension-unit.ts";
+import type { StoreDimensionUnit } from "./dimension-unit.ts";
 import { catalogCurrencies } from "./collections/index.ts";
 import type { StoreWeightUnit } from "./weight-unit.ts";
 import { PRODUCT_CSV_MAX_BYTES, PRODUCT_CSV_MAX_ROWS } from "./product-csv.ts";
@@ -40,6 +42,7 @@ export type ProductCsvImportRow = Readonly<{
   crossSells?: ReadonlyArray<string>;
   shippingClass?: string;
   weight?: string;
+  dimensions?: Partial<Record<"length" | "width" | "height", string>>;
   menuOrder?: number;
   customMeta?: Readonly<Record<string, string>>;
   present: ReadonlyArray<string>;
@@ -146,9 +149,6 @@ const UNSUPPORTED_REFERENCE_COLUMNS = new Set([
   "Is featured?",
   "Short description",
   "Purchase note",
-  "Length (cm)",
-  "Width (cm)",
-  "Height (cm)",
   "Images",
   "Parent",
   "Grouped products",
@@ -405,6 +405,41 @@ function parseWeightUnit(header: string): StoreWeightUnit | undefined {
   return undefined;
 }
 
+function parseDimensionHeader(header: string) {
+  const match = /^(length|width|height) \((m|cm|mm|in|yd)\)$/i.exec(header.trim());
+  const unit = storeDimensionUnitSchema.safeParse(match?.[2]?.toLowerCase());
+  const axis = match?.[1]?.toLowerCase();
+  if (!unit.success || (axis !== "length" && axis !== "width" && axis !== "height")) {
+    return undefined;
+  }
+  return { axis, unit: unit.data };
+}
+
+function convertDimension(value: string, from: StoreDimensionUnit, to: StoreDimensionUnit) {
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) || !Number.isFinite(Number(value))) {
+    return undefined;
+  }
+  if (from === to) {
+    return value;
+  }
+  const meters: Record<StoreDimensionUnit, number> = {
+    m: 1,
+    cm: 0.01,
+    mm: 0.001,
+    in: 0.0254,
+    yd: 0.9144,
+  };
+  const converted = (Number(value) * meters[from]) / meters[to];
+  if (!Number.isFinite(converted) || converted < 0 || converted >= 1e21) {
+    return undefined;
+  }
+  const rounded = Number(converted.toFixed(6));
+  if (converted > 0 && rounded === 0) {
+    return undefined;
+  }
+  return rounded.toFixed(6).replace(/\.?0+$/, "") || "0";
+}
+
 function convertWeight(value: string, from: StoreWeightUnit, to: StoreWeightUnit) {
   if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value.trim())) {
     return undefined;
@@ -428,6 +463,7 @@ export function parseProductCsvImport(
   defaultCurrency?: string,
   targetWeightUnit?: StoreWeightUnit,
   supportedCustomMetaColumns: ReadonlyArray<string> = [],
+  targetDimensionUnit: StoreDimensionUnit = defaultStoreDimensionUnit,
 ): { rows: Array<ProductCsvImportRow>; errors: Array<ProductCsvImportIssue> } {
   if (typeof input !== "string" || input.length === 0) {
     return {
@@ -462,10 +498,22 @@ export function parseProductCsvImport(
   const columns: Array<string | undefined> = [];
   const seen = new Set<string>();
   const allowedCustomMetaColumns = new Set(supportedCustomMetaColumns);
+  const dimensionAxes = new Set<string>();
   for (const cell of header.cells) {
     const normalized = normalizedHeader(cell);
     const known = HEADER_ALIASES.get(normalized);
     const weightUnit = parseWeightUnit(cell);
+    const dimension = parseDimensionHeader(cell);
+    if (dimension) {
+      if (dimensionAxes.has(dimension.axis)) {
+        errors.push({
+          row: 1,
+          field: "header",
+          message: `The ${dimension.axis} dimension appears more than once.`,
+        });
+      }
+      dimensionAxes.add(dimension.axis);
+    }
     const customMetaMatch = /^meta:\s*(.+)$/i.exec(cell.trim());
     const customMetaColumn = customMetaMatch?.[1]?.trim()
       ? `Meta: ${customMetaMatch[1].trim()}`
@@ -473,6 +521,9 @@ export function parseProductCsvImport(
     const canonical =
       known ??
       (weightUnit ? `Weight (${weightUnit})` : undefined) ??
+      (dimension
+        ? `${dimension.axis[0]?.toUpperCase()}${dimension.axis.slice(1)} (${dimension.unit})`
+        : undefined) ??
       (customMetaColumn && allowedCustomMetaColumns.has(customMetaColumn)
         ? customMetaColumn
         : undefined);
@@ -548,7 +599,12 @@ export function parseProductCsvImport(
     const get = (field: string) => values.get(field) ?? "";
     const supplied = [...values.keys()];
     for (const [index, column] of columns.entries()) {
-      if (!column || SUPPORTED_FIELDS.has(column) || parseWeightUnit(header.cells[index] ?? "")) {
+      if (
+        !column ||
+        SUPPORTED_FIELDS.has(column) ||
+        parseWeightUnit(header.cells[index] ?? "") ||
+        parseDimensionHeader(header.cells[index] ?? "")
+      ) {
         continue;
       }
       const value = record.cells[index] ?? "";
@@ -843,6 +899,26 @@ export function parseProductCsvImport(
       });
     }
 
+    const dimensions: Partial<Record<"length" | "width" | "height", string>> = {};
+    for (const [index, cell] of header.cells.entries()) {
+      const dimension = parseDimensionHeader(cell);
+      if (!dimension) {
+        continue;
+      }
+      const value = (record.cells[index] ?? "").trim();
+      const converted = value ? convertDimension(value, dimension.unit, targetDimensionUnit) : "";
+      if (converted === undefined) {
+        errors.push({
+          row: record.row,
+          field: cell,
+          message:
+            "Enter a non-negative decimal dimension with a recognized unit and representable precision.",
+        });
+      } else {
+        dimensions[dimension.axis] = converted;
+      }
+    }
+
     const weightText =
       weightColumnIndex >= 0 ? (record.cells[weightColumnIndex]?.trim() ?? "") : "";
     const weight =
@@ -911,6 +987,7 @@ export function parseProductCsvImport(
         ...(crossSells ? { crossSells } : null),
         ...(values.has("Shipping class") ? { shippingClass } : null),
         ...(weightColumnIndex >= 0 ? { weight } : null),
+        ...(dimensionAxes.size ? { dimensions } : null),
         ...(menuOrder !== undefined ? { menuOrder } : null),
         ...(customMetaColumns.length > 0
           ? {

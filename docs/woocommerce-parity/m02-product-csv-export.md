@@ -45,7 +45,7 @@ Rows for variable, grouped, subscription, digital, bundle, and external products
 
 - This export slice does not complete M02 product CSV parity, M15 extensibility, INT-01, or WooCommerce core parity. A separate bounded import slice is specified in [`m02-product-csv-import.md`](./m02-product-csv-import.md) and has its own implementation and release gates.
 - The M13 COGS slice adds the cost field to simple-product CSV rows. Variable-product parent and variation CSV cost rows remain unsupported along with the other variable-product CSV fields.
-- Product and variant attributes, variable-product parent and variation rows (including variation MPN CSV mapping), grouped product links, subscriptions, digital download URL mapping, bundles, external products, dimensions, GTIN, customs data, short description, purchase note, featured state, and unregistered custom WooCommerce fields remain unsupported or unavailable. The registered Min/Max metadata subset does not change those limits.
+- Product and variant attributes, variable-product parent and variation rows (including variation MPN CSV mapping), grouped product links, subscriptions, digital download URL mapping, bundles, external products, GTIN, customs data, short description, purchase note, featured state, and unregistered custom WooCommerce fields remain unsupported or unavailable. The registered Min/Max metadata subset does not change those limits.
 - The extra currency column is ignored by WooCommerce core and consumed by the separate TanCommerce import slice. WooCommerce files without that column require an explicit fallback currency during TanCommerce import.
 - Host-managed images require a public export URL supplied by a supported CMS media adapter. The CSV operation does not infer one from an opaque media reference.
 - Local CMS fixtures establish local behavior only. A representative host, published starter install, and user-controlled media adapter have not been verified.
@@ -59,3 +59,5 @@ Rows for variable, grouped, subscription, digital, bundle, and external products
 - [TanStack CMS operations registry at the pinned revision](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/mcp/operations-registry.md)
 - [TanStack CMS collection access guidance at the pinned revision](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/authentication.md)
 - [TanStack CMS admin UI API at the pinned revision](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/api/cms-ui-react.md)
+
+Simple-product dimension CSV support is documented in [Product dimension CSV](./m02-product-dimension-csv.md).

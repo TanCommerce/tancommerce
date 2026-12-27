@@ -15,6 +15,8 @@ Shopper requests cannot set them.
 Local acceptance covers inheritance, invalid stored values, unit changes,
 private fields, staff authorization, stale saves and client spoofing. Run
 `vp test --maxWorkers=2 packages/core/tests/checkout-dimensions.test.ts`.
-Host carrier integration, dimension CSV import/export, automatic conversion,
+Host carrier integration, automatic conversion,
 and released-consumer verification remain open. Changing the store unit
 reinterprets existing values, so merchants must update measurements deliberately.
+
+[Product dimension CSV](./m02-product-dimension-csv.md) covers subsequent simple-product import and export.

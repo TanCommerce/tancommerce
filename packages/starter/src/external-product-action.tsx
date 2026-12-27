@@ -1,4 +1,4 @@
-import { formatMoney } from "tancommerce/money";
+import { PresentedMoney } from "./currency-presentation.tsx";
 import type { Money } from "tancommerce/money";
 import { SalePrice } from "./sale-price.tsx";
 
@@ -35,7 +35,9 @@ export function ExternalProductAction({
             />
           ) : (
             <>
-              <strong>{formatMoney(external.price)}</strong>
+              <strong>
+                <PresentedMoney value={external.price} />
+              </strong>
               {priceDisplaySuffix && <span> {priceDisplaySuffix}</span>}
             </>
           )}

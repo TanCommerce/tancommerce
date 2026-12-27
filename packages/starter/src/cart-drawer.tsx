@@ -4,7 +4,7 @@ import { ShoppingBagIcon } from "@phosphor-icons/react";
 import { z } from "zod";
 import type { RegisteredOpInput } from "@tanstack/cms-core";
 import { useLiveQuery } from "@tanstack/react-db";
-import { formatMoney } from "tancommerce/money";
+import { PresentedMoney } from "./currency-presentation.tsx";
 import type { Money } from "tancommerce/money";
 import { Button } from "./components/ui/button.tsx";
 import { ProductImage } from "./product-image.tsx";
@@ -252,10 +252,9 @@ export function CartDrawer({
                         {cartLine && cartLine.amount !== cartLine.originalAmount && (
                           <p className="m-0 text-sm text-muted-foreground">
                             Before coupons{" "}
-                            {formatMoney({
-                              amount: cartLine.originalAmount,
-                              currency: item.currency,
-                            })}
+                            <PresentedMoney
+                              value={{ amount: cartLine.originalAmount, currency: item.currency }}
+                            />
                           </p>
                         )}
                       </>
@@ -310,7 +309,9 @@ export function CartDrawer({
               <div className="flex justify-between">
                 <strong>Items after coupons</strong>
                 <strong>
-                  {formatMoney({ amount: cartTaxPresentation.subtotal, currency: cart.currency })}
+                  <PresentedMoney
+                    value={{ amount: cartTaxPresentation.subtotal, currency: cart.currency }}
+                  />
                 </strong>
               </div>
             )}

@@ -29,6 +29,12 @@ smoke() {
   else
     printf 'Published tancommerce@%s is not available; skipping registry-backed smoke until release.\n' "$core_version"
   fi
+  checkout_version=$(node -p 'require("./packages/create/template-checkout-stable/package.json").dependencies.tancommerce')
+  if pnpm view "tancommerce@${checkout_version}" version >/dev/null 2>&1; then
+    vp run --filter @tancommerce/create smoke --registry-checkout
+  else
+    printf 'Published checkout core tancommerce@%s is unavailable; skipping registry checkout smoke until release.\n' "$checkout_version"
+  fi
   vp run --filter @tancommerce/create smoke --candidate
 }
 
