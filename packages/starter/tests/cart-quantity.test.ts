@@ -86,3 +86,33 @@ it("posts grouped quantities together and rejects malformed or cross-origin form
     result: { items: [{ variantId: "sand", quantity: 1 }] },
   });
 });
+
+function addWithNavigation(headers: Record<string, string>) {
+  return addToCart(
+    new Request(origin + "/checkout/cart", {
+      method: "POST",
+      headers: { origin, ...headers },
+      body: new URLSearchParams({ variantId: "sand" }),
+    }),
+  );
+}
+
+it("honors cart navigation after a successful addition without accepting external redirects", async () => {
+  const ordinary = await addWithNavigation({ referer: origin + "/products/mug" });
+  expect(ordinary.headers.get("location")).toBe("/products/mug");
+  const external = await addWithNavigation({ referer: "https://attacker.example/path" });
+  expect(external.headers.get("location")).toBe("/checkout");
+  const ambiguous = await addWithNavigation({ referer: origin + "//attacker.example/path" });
+  expect(ambiguous.headers.get("location")).toBe("/checkout");
+
+  await commitDocument("store_settings", "cart-navigation", {
+    key: "cart_redirect_after_add",
+    valueJson: "yes",
+    published: false,
+  });
+  const redirected = await addWithNavigation({ referer: origin + "/products/mug" });
+  expect(redirected.headers.get("location")).toBe("/checkout");
+  const enhanced = await addWithNavigation({ accept: "application/json" });
+  expect(enhanced.status).toBe(200);
+  expect(await enhanced.json()).toEqual({ redirectAfterAdd: true });
+});

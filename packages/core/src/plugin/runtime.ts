@@ -1,3 +1,4 @@
+import { cartNavigationOps } from "../cart-navigation-ops.ts";
 import { mailIdentityOps } from "../mail-identity-ops.ts";
 import { placeholderImageOps } from "../placeholder-image-ops.ts";
 import { weightUnitSettingsOps } from "../weight-unit-settings.ts";
@@ -114,6 +115,7 @@ export function createTancommerceRuntime(
       ...mailIdentityOps(),
       ...dimensionUnitSettingsOps(),
       ...placeholderImageOps(),
+      ...(cart ? cartNavigationOps() : []),
       ...weightUnitSettingsOps(),
       ...storeVisibilityOps(),
       ...(cart

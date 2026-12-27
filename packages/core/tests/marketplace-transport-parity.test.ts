@@ -157,6 +157,9 @@ const inputByName = {
   tancommerceGetGuestCheckoutSettings: {},
   tancommerceSaveGuestCheckoutSettings: { guestCheckoutEnabled: false, expectedVersion: "0" },
   tancommerceGetSellingCountriesSettings: {},
+  tancommerceGetCartNavigation: {},
+  tancommerceGetCartNavigationSettings: {},
+  tancommerceSaveCartNavigationSettings: { redirectAfterAdd: true, expectedVersion: "0" },
   tancommerceGetMailIdentitySettings: {},
   tancommerceSaveMailIdentitySettings: {
     identity: { name: "Store", from: "store@example.test", replyTo: "" },
@@ -534,6 +537,7 @@ it("derives every configured operation and matches HTTP and typed-client validat
 
       if (
         [
+          "tancommerceGetCartNavigation",
           "tancommerceGetCheckoutPaymentSelection",
           "tancommerceGetStoreProfile",
           "tancommerceGetCurrencyPresentation",

@@ -262,9 +262,39 @@ export async function addToCart(request: Request) {
   if (!response.ok) {
     return response;
   }
-  const headers = new Headers({ location: "/checkout", "cache-control": "private, no-store" });
+  // Navigation is advisory and never changes the completed cart mutation.
+  let redirectAfterAdd = false;
+  try {
+    const navigation = await cmsCheckoutRequest(request, "tancommerceGetCartNavigation", {});
+    if (navigation.ok) {
+      const body: unknown = await navigation.json();
+      const parsed = z
+        .object({ result: z.object({ redirectAfterAdd: z.boolean() }) })
+        .safeParse(body);
+      redirectAfterAdd = parsed.success && parsed.data.result.redirectAfterAdd;
+    }
+  } catch {
+    // Keep the existing cart on screen if navigation settings are unavailable.
+  }
+  const headers = new Headers({ "cache-control": "private, no-store" });
   if (cookie) {
     headers.set("set-cookie", cookie.header);
   }
+  if (request.headers.get("accept") === "application/json") {
+    headers.set("content-type", "application/json");
+    return new Response(JSON.stringify({ redirectAfterAdd }), { status: 200, headers });
+  }
+  let destination = "/checkout";
+  if (!redirectAfterAdd) {
+    const referer = URL.parse(request.headers.get("referer") ?? "");
+    if (
+      referer?.origin === origin &&
+      referer.pathname.startsWith("/") &&
+      !referer.pathname.startsWith("//")
+    ) {
+      destination = referer.pathname + referer.search;
+    }
+  }
+  headers.set("location", destination);
   return new Response(null, { status: 303, headers });
 }
