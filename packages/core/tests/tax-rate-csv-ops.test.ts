@@ -1,7 +1,12 @@
 import { commitDocument, getStorage } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
-import { loadPublishedTaxRateCandidates, matchTaxRates, parseTaxRateCsv } from "../src/index.ts";
+import {
+  calculateCheckoutTax,
+  loadPublishedTaxRateCandidates,
+  matchTaxRates,
+  parseTaxRateCsv,
+} from "../src/index.ts";
 import { editor, op, owner, staff, viewer } from "./checkout-fixture.ts";
 
 const header =
@@ -272,4 +277,39 @@ it("does not include unpublished tax-rate documents in export", async () => {
   const response = await op("tancommerceExportTaxRates", { token: staff });
   expect(response.status).toBe(200);
   expect(exportResult(await response.json())).toMatchObject({ count: 0, csv: header + "\n" });
+});
+
+it("uses staff-imported rates for matching checkout tax without inventing a fallback", async () => {
+  const csv = `${header}\nUS,CA,94103,San Francisco,8.25,Local tax,1,0,1,`;
+  const response = await op("tancommerceImportTaxRateCsv", {
+    token: staff,
+    method: "POST",
+    input: { csv },
+  });
+  expect(response.status).toBe(200);
+  expect(importResult(await response.json())).toMatchObject({ status: "imported", count: 1 });
+
+  const rates = await loadPublishedTaxRateCandidates();
+  const input = {
+    items: [
+      { variantId: "shirt", lineSubtotal: 10_000, taxStatus: "taxable" as const, taxClass: "" },
+    ],
+    taxClassSlugs: [],
+    rates,
+    destination: { country: "US", region: "CA", postcode: "94103", city: "San Francisco" },
+    priceBasis: "exclusive" as const,
+    shipping: { amount: 0, taxClass: { mode: "none" as const } },
+  };
+  expect(calculateCheckoutTax(input).lines).toMatchObject([
+    { netAmount: 10_000, taxAmount: 825, grossAmount: 10_825 },
+  ]);
+  for (const destination of [
+    { country: "US", region: "NY", postcode: "10001", city: "New York" },
+    { country: "US", region: "CA", postcode: "94104", city: "San Francisco" },
+  ]) {
+    expect(matchTaxRates({ rates, destination })).toEqual([]);
+    expect(calculateCheckoutTax({ ...input, destination }).lines).toMatchObject([
+      { netAmount: 10_000, taxAmount: 0, grossAmount: 10_000 },
+    ]);
+  }
 });
