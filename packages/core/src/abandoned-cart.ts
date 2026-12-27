@@ -1,3 +1,4 @@
+import { catalogCurrencies } from "./catalog-currency-prices.ts";
 import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { CmsError, defineOp } from "@tanstack/cms-core";
@@ -142,7 +143,10 @@ async function eligibleCart(
   ) {
     return null;
   }
-  return items.data;
+  return {
+    items: items.data,
+    selectedCurrency: catalogCurrencies.find((currency) => currency === cart.doc.selectedCurrency),
+  };
 }
 
 export function abandonedCartOperations(
@@ -267,10 +271,11 @@ export function abandonedCartOperations(
             }
             const items = [];
             const quantities = new Map<string, number>();
-            for (const line of source) {
+            for (const line of source.items) {
               const current = await loadCatalogSelection(line.variantId, line.quantity, {
                 attributeTermIds: line.attributeTermIds,
                 transaction: tx,
+                requestedCurrency: source.selectedCurrency,
               });
               const quantity =
                 (quantities.get(current.item.productId) ?? 0) + current.item.quantity;
@@ -287,7 +292,7 @@ export function abandonedCartOperations(
             await commitDocument(
               cartCollection.name,
               targetId,
-              { items, published: false },
+              { items, selectedCurrency: source.selectedCurrency ?? null, published: false },
               {
                 ctx: context,
                 expectedRevision: revision.parse(target?.doc._revision ?? 0),
