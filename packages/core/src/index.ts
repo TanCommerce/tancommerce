@@ -776,3 +776,4 @@ export { getUcpProductDetail } from "./ucp-product-detail.ts";
 export { executeUcpMutation } from "./ucp-replay.ts";
 export type { UcpReplayRequest, UcpReplayResponse } from "./ucp-replay.ts";
 export type { UcpProductDetailEntry } from "./ucp-product-detail.ts";
+export { negotiateUcpCapabilities } from "./ucp-negotiation.ts";
