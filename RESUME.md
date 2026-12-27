@@ -64,7 +64,20 @@ Stripe's local test-mode acceptance on 2026-12-26 passed against source revision
 
 A separate 2026-12-26 acceptance against the prepared CMS pin completed a two-seller checkout, signed webhook, two transfers, and a partial refund using manual event dispatch. It confirms that host configuration with the local starter. Automatic dispatch and deployed worker scheduling remain unverified. See the [prepared-CMS Stripe evidence](./docs/woocommerce-parity/stripe-pinned-host-manual-dispatch-2026-12-26.md).
 
+On 2026-12-27, local Paystack checkout initialization exposed an overlapping nested CMS transaction
+while persisting provider-attempt state. Core now commits the dispatching and final provider state
+after the enclosing storage transaction returns, retaining revision and pending-version guards. A
+two-seller Paystack checkout-start test verifies the frozen seller allocation and subaccount routing.
+The complete local `ready` gate passed after this change. This does not establish Paystack sandbox
+webhook, seller payout, refund, or recovery behavior.
+
 Paystack's adapter and webhook flow are implemented. A 2026-12-14 single-item NGN 100.00 checkout and signed webhook establish only the single-merchant path. Read-only checks on 2026-12-26 returned two active NGN test subaccounts, both with `is_verified=false`. Keep marketplace split routing disabled until two eligible test sellers pass same-account checkout, signed notification, settlement, refund, and recovery scenarios. See the [current provider account observations](./docs/woocommerce-parity/m09-provider-account-observation-2026-12-26.md).
+
+On 2026-12-27, a new test-mode NGN 100.00 Paystack hosted checkout completed and Paystack's
+transaction verification endpoint reported `success` for the exact reference and amount. No valid
+signed webhook was observed and the TanCommerce order stayed pending. This confirms the provider
+charge only. It does not change the two-seller gate or the requirement for eligible verified
+subaccounts.
 
 Flutterwave support targets v4 OAuth. The available `FLUTTERWAVE_SECRET_KEY` is v3-only; no v4 OAuth pair is configured and no v4 request was made with that credential. Keep Flutterwave seller transfers disabled until one v4 sandbox account proves seller ownership, sender funding, two-seller fulfillment payouts, notification, refund, and recovery behavior. The provider-backed acceptance gates for Paystack and Flutterwave remain open. See the [current provider account observations](./docs/woocommerce-parity/m09-provider-account-observation-2026-12-26.md).
 
