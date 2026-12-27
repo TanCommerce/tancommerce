@@ -773,6 +773,8 @@ export { planOrderRetention, orderRetentionPolicySchema } from "./order-retentio
 export type { OrderRetentionPolicy } from "./order-retention.ts";
 export { loadOrderRetentionPolicy } from "./order-retention.server.ts";
 
+export { projectUcpCheckoutHandoff } from "./ucp-checkout-handoff.ts";
+export { createUcpHandoffToken, verifyUcpHandoffToken } from "./ucp-handoff-token.ts";
 export { getUcpProductDetail } from "./ucp-product-detail.ts";
 export { executeUcpMutation } from "./ucp-replay.ts";
 export type { UcpReplayRequest, UcpReplayResponse } from "./ucp-replay.ts";
