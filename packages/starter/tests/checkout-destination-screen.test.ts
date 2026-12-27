@@ -49,6 +49,7 @@ function checkoutReview(checkoutDestinationInputEnabled: boolean) {
     ],
     adjustments: { shipping: 0, discount: 0, tax: 0 },
     priceChanges: [],
+    quantityGuidance: {},
     checkoutDestinationInputEnabled,
     billingDestinationInputEnabled: false,
     shippingMethodSelectionEnabled: false,
@@ -312,4 +313,13 @@ it("blocks confirmation while a destination update is pending and unlocks after 
   pending.reject?.(new Error("Destination unavailable"));
   await waitFor(() => expect(screen.getByText("Destination unavailable")).toBeTruthy());
   expect(confirm).toHaveProperty("disabled", false);
+});
+
+it("renders public quantity guidance for the matching checkout item", async () => {
+  const review = {
+    ...checkoutReview(false),
+    quantityGuidance: { sand: { min: 2, max: 5, step: null } },
+  };
+  await renderCheckout(false, review);
+  expect(screen.getByText("Item quantity · minimum 2, maximum 5")).toBeDefined();
 });
