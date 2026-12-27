@@ -9,6 +9,7 @@ import { loadCatalogTaxPricePresentation } from "../catalog-tax-display.server.t
 import { ExternalProductAction } from "../external-product-action.tsx";
 import { ProductImage, productDisplayImage } from "../product-image.tsx";
 import { SalePrice } from "../sale-price.tsx";
+import { loadPublicStoreName } from "../store-profile.server.ts";
 import { StoreShell } from "../store-shell.tsx";
 
 const loadTaxonomy = createServerFn({ method: "GET" })
@@ -42,13 +43,16 @@ const loadTaxonomy = createServerFn({ method: "GET" })
       return null;
     }
     const request = getRequest();
-    const presentation = await loadCatalogTaxPricePresentation(request, view.products);
+    const [presentation, storeName] = await Promise.all([
+      loadCatalogTaxPricePresentation(request, view.products),
+      loadPublicStoreName(request),
+    ]);
     const socialPreview = catalogSocialPreview({
       requestUrl: request.url,
       configuredOrigin: process.env.TANCOMMERCE_SITE_ORIGIN,
       canonicalPath,
-      storeName: "Ceramic Studio",
-      storeDescription: "Browse the Ceramic Studio product catalog.",
+      storeName,
+      storeDescription: `Browse the ${storeName} product catalog.`,
       search: data.kind === "category" ? { category: taxonomy.id } : { tag: taxonomy.id },
       categories: data.kind === "category" ? [taxonomy] : [],
       tags: data.kind === "tag" ? [taxonomy] : [],
@@ -57,6 +61,7 @@ const loadTaxonomy = createServerFn({ method: "GET" })
       taxonomy,
       canonicalPath,
       socialPreview,
+      storeName,
       products: presentation.products,
       priceDisplaySuffix: presentation.priceDisplaySuffix,
       taxDisplayMessage: presentation.taxDisplayMessage,
@@ -81,7 +86,7 @@ export const Route = createFileRoute("/collections/$kind/$slug")({
   },
   head: ({ loaderData }) => ({
     meta: [
-      { title: `${loaderData?.socialPreview.title ?? "Collection"} · TanCommerce` },
+      { title: loaderData?.socialPreview.title ?? "Collection" },
       ...(loaderData?.socialPreview.meta ?? []),
     ],
   }),
@@ -91,6 +96,7 @@ export const Route = createFileRoute("/collections/$kind/$slug")({
 function TaxonomyPage() {
   const {
     taxonomy,
+    storeName,
     canonicalPath,
     products,
     priceDisplaySuffix,
@@ -99,7 +105,7 @@ function TaxonomyPage() {
     pageCount,
   } = Route.useLoaderData();
   return (
-    <StoreShell products={products} taxDisplayMessage={taxDisplayMessage}>
+    <StoreShell products={products} taxDisplayMessage={taxDisplayMessage} storeName={storeName}>
       <section className="py-10">
         <a href="/#shop">All products</a>
         <h1 className="my-6 text-3xl font-semibold">{taxonomy.name}</h1>
