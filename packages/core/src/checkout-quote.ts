@@ -1,3 +1,4 @@
+import { loadStoreDimensionUnit } from "./shipping-dimensions.ts";
 import { pickupDetailsSchema } from "./shipping-pickup.ts";
 import { optionalWeightShippingRateSchema, weightShippingAmount } from "./weight-shipping-rate.ts";
 import { createHash } from "node:crypto";
@@ -502,6 +503,7 @@ export async function priceCheckoutCart(
     });
   }
   const weightUnit = await loadStoreWeightUnit(transaction);
+  const dimensionUnit = await loadStoreDimensionUnit(transaction);
   const shippingTaxClassConfiguration = resolveAdjustments
     ? await loadStoreShippingTaxClassPolicy(transaction)
     : undefined;
@@ -541,13 +543,14 @@ export async function priceCheckoutCart(
     .filter(({ requiresShipping }) => requiresShipping)
     .map(({ shippingClassId }) => shippingClassId);
   const adjustmentItems = selections.map(
-    ({ item, taxProfile, shippingClassId, requiresShipping, weight }) => ({
+    ({ item, taxProfile, shippingClassId, requiresShipping, weight, dimensions }) => ({
       ...item,
       lineSubtotal: item.unitAmount * item.quantity,
       requiresShipping,
       ...taxProfile,
       ...(requiresShipping && shippingClassId ? { shippingClassId } : null),
       ...(requiresShipping && weight !== undefined ? { weight, weightUnit } : null),
+      ...(requiresShipping && dimensions ? { dimensions, dimensionUnit } : null),
     }),
   );
   const currency = items[0]?.currency;

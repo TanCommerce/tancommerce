@@ -93,6 +93,9 @@ export function StoreSetupContent() {
           >
             Configure selling countries
           </Button>
+          <Button className="cms-store-setup__action" render={<Link to="/admin/dimension-unit" />}>
+            Configure dimension unit
+          </Button>
           <Button className="cms-store-setup__action" render={<Link to="/admin/store-profile" />}>
             Configure store profile
           </Button>

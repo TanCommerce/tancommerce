@@ -44,6 +44,7 @@ it("exposes supported settings, records host-owned gaps, and lets an agent open 
     ["Configure offline payments", "/admin/offline-payments"],
     ["Check payment provider connections", "/admin/payment-providers"],
     ["Configure selling countries", "/admin/selling-countries"],
+    ["Configure dimension unit", "/admin/dimension-unit"],
     ["Configure store profile", "/admin/store-profile"],
     ["Configure store calendar", "/admin/store-calendar"],
     ["Configure stock display", "/admin/stock-display"],

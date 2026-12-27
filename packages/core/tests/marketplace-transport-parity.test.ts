@@ -149,6 +149,8 @@ const inputByName = {
     expectedVersion: "0",
   },
   tancommerceGetSellingCountriesSettings: {},
+  tancommerceGetDimensionUnitSettings: {},
+  tancommerceSaveDimensionUnitSettings: { unit: "cm", expectedVersion: "0" },
   tancommerceGetStoreProfile: {},
   tancommerceGetStoreProfileSettings: {},
   tancommerceGetStoreCatalogSettings: {},

@@ -9,6 +9,7 @@ import { isValidCouponCode, normalizeCouponCode } from "../coupon-code.ts";
 import { isValidCouponBillingEmailPattern } from "../coupon-email.ts";
 import { isAdditionalTaxClassSlug } from "../tax-class.ts";
 import { shippingZoneConfigurationSchema } from "../shipping-zone-schema.ts";
+import { storeDimensionUnitSchema } from "../dimension-unit.ts";
 import { storeWeightUnitSchema } from "../weight-unit.ts";
 import { saleDateSchema, storeTimeZoneSchema } from "../sale-pricing.ts";
 import { storeWeekStartsOnSchema } from "../store-calendar-schema.ts";
@@ -163,6 +164,19 @@ function externalSaleDocument(doc: ExternalSaleFields): SalePriceDocument {
     saleStartsOn: doc.externalSaleStartsOn,
     saleEndsOn: doc.externalSaleEndsOn,
   };
+}
+
+function validateOptionalDimension(value: unknown) {
+  if (value === undefined || value === null || value === "") {
+    return;
+  }
+  if (
+    typeof value !== "string" ||
+    !/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) ||
+    !Number.isFinite(Number(value))
+  ) {
+    return "Enter a non-negative decimal dimension using a period, or leave the field blank.";
+  }
 }
 
 function validateOptionalWeight(value: unknown) {
@@ -717,6 +731,36 @@ export const productCollection = defineCollection({
       access: { read: STAFF_ROLES },
     },
     {
+      name: "length",
+      label: "Length",
+      description:
+        "Dimension in the store's configured unit. Blank variation values inherit from the product.",
+      type: "text",
+      defaultValue: "",
+      access: staffOnlyFieldAccess,
+      validate: validateOptionalDimension,
+    },
+    {
+      name: "width",
+      label: "Width",
+      description:
+        "Dimension in the store's configured unit. Blank variation values inherit from the product.",
+      type: "text",
+      defaultValue: "",
+      access: staffOnlyFieldAccess,
+      validate: validateOptionalDimension,
+    },
+    {
+      name: "height",
+      label: "Height",
+      description:
+        "Dimension in the store's configured unit. Blank variation values inherit from the product.",
+      type: "text",
+      defaultValue: "",
+      access: staffOnlyFieldAccess,
+      validate: validateOptionalDimension,
+    },
+    {
       name: "weight",
       label: "Weight",
       description:
@@ -1058,6 +1102,36 @@ export const productVariantCollection = defineCollection({
       collection: "shipping_class",
       required: false,
       access: variantFieldAccess,
+    },
+    {
+      name: "length",
+      label: "Length",
+      description:
+        "Dimension in the store's configured unit. Blank variation values inherit from the product.",
+      type: "text",
+      defaultValue: "",
+      access: variantFieldAccess,
+      validate: validateOptionalDimension,
+    },
+    {
+      name: "width",
+      label: "Width",
+      description:
+        "Dimension in the store's configured unit. Blank variation values inherit from the product.",
+      type: "text",
+      defaultValue: "",
+      access: variantFieldAccess,
+      validate: validateOptionalDimension,
+    },
+    {
+      name: "height",
+      label: "Height",
+      description:
+        "Dimension in the store's configured unit. Blank variation values inherit from the product.",
+      type: "text",
+      defaultValue: "",
+      access: variantFieldAccess,
+      validate: validateOptionalDimension,
     },
     {
       name: "weight",
@@ -1937,7 +2011,7 @@ export const storeSettingsCollection = defineCollection({
       name: "valueJson",
       label: "Value JSON",
       description:
-        "For catalog_page_size, enter a whole number from 1 to 100. For weight_unit, use kg, g, lbs, or oz. For time_zone, use an IANA time zone such as America/New_York. For week_start, use a digit from 0 (Sunday) to 6 (Saturday). For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no. For product_reviews_enabled, use yes or no or the private review policy JSON saved by TanCommerce. For stock_display, use the private policy saved by TanCommerce. For tax_calculation_based_on, use shipping, billing, or base. For shop_tax_address, enter JSON with country and optional region, postcode, and city. For prices_include_tax, use yes or no. For tax_display_shop and tax_display_cart, choose inclusive or exclusive. For tax_total_display, use single or itemized. For price_display_suffix, enter up to 256 characters of literal text. Dynamic price tokens are not supported by the starter.",
+        "For catalog_page_size, enter a whole number from 1 to 100. For weight_unit, use kg, g, lbs, or oz. For dimension_unit, use m, cm, mm, in, or yd. For time_zone, use an IANA time zone such as America/New_York. For week_start, use a digit from 0 (Sunday) to 6 (Saturday). For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no. For product_reviews_enabled, use yes or no or the private review policy JSON saved by TanCommerce. For stock_display, use the private policy saved by TanCommerce. For tax_calculation_based_on, use shipping, billing, or base. For shop_tax_address, enter JSON with country and optional region, postcode, and city. For prices_include_tax, use yes or no. For tax_display_shop and tax_display_cart, choose inclusive or exclusive. For tax_total_display, use single or itemized. For price_display_suffix, enter up to 256 characters of literal text. Dynamic price tokens are not supported by the starter.",
       type: "textarea",
       required: false,
       access: staffOnlyFieldAccess,
@@ -1954,6 +2028,9 @@ export const storeSettingsCollection = defineCollection({
         }
         if (doc.key === "catalog_page_size" && parseStoreCatalogPageSize(value) === null) {
           return "Choose a whole-number catalog page size from 1 to 100.";
+        }
+        if (doc.key === "dimension_unit" && !storeDimensionUnitSchema.safeParse(value).success) {
+          return "Choose m, cm, mm, in, or yd for the store dimension unit.";
         }
         if (doc.key === "weight_unit" && !storeWeightUnitSchema.safeParse(value).success) {
           return "Choose kg, g, lbs, or oz for the store weight unit.";

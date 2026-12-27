@@ -5,6 +5,8 @@ import type { AbandonedCartOptions } from "./abandoned-cart.ts";
 /** Shared commerce entity types (scaffold surface; expand per phase). */
 
 import type { TaxPriceBasis } from "./tax.ts";
+import type { StoreDimensionUnit } from "./dimension-unit.ts";
+import type { ProductDimensions } from "./shipping-dimensions.ts";
 import type { StoreWeightUnit } from "./weight-unit.ts";
 import type { CheckoutShippingTaxClass } from "./shipping-tax-class.ts";
 
@@ -111,6 +113,9 @@ export type CheckoutAdjustmentItem = CartItem & {
   weight?: number;
   /** Store measurement unit used by the product's weight field. */
   weightUnit?: StoreWeightUnit;
+  /** Server-resolved physical measurements for host shipping rules. */
+  dimensions?: ProductDimensions;
+  dimensionUnit?: StoreDimensionUnit;
 };
 
 /** Trusted per-line prices used only as the basis for validating checkout coupons. */
