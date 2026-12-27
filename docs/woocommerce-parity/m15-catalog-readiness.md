@@ -17,3 +17,5 @@ GTINs, consent and connection management, and provider validation remain open.
 It does not declare a product ready for an external channel.
 
 Run `vp test --maxWorkers=2 packages/core/tests/catalog-readiness.test.ts`.
+
+Run `pnpm --dir packages/starter run catalog-readiness:verify-host` after building to verify the CMS operation with PGlite and staff authorization. This checks local catalog readiness only.
