@@ -973,3 +973,110 @@ export async function updateCheckoutShippingMethod(
   }
   throw new CmsError("The cart changed. Retry the operation.", "CONFLICT");
 }
+
+/**
+ * Replace the items of a host-authorized UCP cart in one revision-checked write.
+ * The host must bind name and owner to the private cart session before calling.
+ * Wildcard variations require selections and are unsupported by this interface.
+ */
+export async function replaceUcpCartItems(
+  name: string,
+  owner: string,
+  mode: "create" | "replace",
+  input: ReadonlyArray<{ variantId: string; quantity: number }>,
+  request: Request,
+  extensions?: Array<CommerceValidationExtension>,
+) {
+  const selections = z
+    .array(
+      z.strictObject({
+        variantId: z.string().min(1).max(200),
+        quantity: z.int().positive().safe(),
+      }),
+    )
+    .min(1)
+    .max(100)
+    .safeParse(input);
+  if (
+    !name.trim() ||
+    !owner.trim() ||
+    (mode !== "create" && mode !== "replace") ||
+    !selections.success ||
+    new Set(selections.data.map((line) => line.variantId)).size !== selections.data.length
+  ) {
+    throw new CmsError("Invalid UCP cart items.", "CONFLICT");
+  }
+  const id = cartId(name, owner);
+  const current = await readCart(id);
+  if (
+    (mode === "create" && current.revision !== 0) ||
+    (mode === "replace" && current.revision === 0)
+  ) {
+    throw new CmsError("The cart is unavailable for this operation.", "CONFLICT");
+  }
+  const items: Array<CartItem> = [];
+  const individualProducts = new Set<string>();
+  for (const line of selections.data) {
+    const resolved = await loadCatalogSelection(line.variantId, line.quantity);
+    const product = await getAs(
+      systemContext("Verify UCP cart product visibility", { mode: "live" }),
+      {
+        collection: productCollection.name,
+        id: resolved.item.productId,
+        populate: false,
+      },
+    );
+    if (!product || product.doc.published !== true || product.doc.catalogVisibility === "hidden") {
+      throw new CmsError("Product variant not found.", "NOT_FOUND");
+    }
+    if (items.some((item) => item.currency !== resolved.item.currency)) {
+      throw new CmsError("A cart can only contain one currency.", "CONFLICT");
+    }
+    if (resolved.soldIndividually) {
+      individualProducts.add(resolved.item.productId);
+    }
+    items.push(resolved.item);
+  }
+  for (const product of individualProducts) {
+    const count = items
+      .filter((item) => item.productId === product)
+      .reduce((total, item) => total + BigInt(item.quantity), 0n);
+    if (count > 1n) {
+      throw new CmsError("This product can only be purchased once per order.", "CONFLICT", {
+        reason: "SOLD_INDIVIDUALLY",
+      });
+    }
+  }
+  await validateCommerce(extensions, "cart", items, request);
+  await commitDocument(
+    cartCollection.name,
+    id,
+    {
+      items,
+      ...(current.couponCodes.length
+        ? { couponCode: current.couponCodes[0], couponCodes: current.couponCodes }
+        : null),
+      ...(current.billingDestination ? { billingDestination: current.billingDestination } : null),
+      ...(current.checkoutDestination
+        ? { checkoutDestination: current.checkoutDestination }
+        : null),
+      ...(current.shippingMethodId ? { shippingMethodId: current.shippingMethodId } : null),
+      published: false,
+    },
+    {
+      actor: "tancommerce-cart",
+      expectedRevision: current.revision,
+      expectedPendingVersion: 0,
+      ctx: context,
+    },
+  );
+  return cartView(
+    name,
+    owner,
+    items,
+    current.couponCodes,
+    current.checkoutDestination,
+    current.shippingMethodId,
+    current.billingDestination,
+  );
+}
