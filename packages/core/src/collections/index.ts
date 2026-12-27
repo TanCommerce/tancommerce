@@ -1543,6 +1543,7 @@ export const shippingZoneCollection = defineCollection({
       description:
         "Enter a JSON array of city or district names. A match must also satisfy the configured locations and postcode rules.",
       type: "json",
+      defaultValue: [],
       access: staffOnlyFieldAccess,
       validate(value, { doc }) {
         const parsed = shippingZoneConfigurationSchema.safeParse({
