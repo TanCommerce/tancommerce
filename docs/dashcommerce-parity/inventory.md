@@ -27,7 +27,7 @@ The [reference feature list](https://github.com/emdashCommerce/dashcommerce/blob
 | Fulfillment | Zone rules, package pricing, shipping classes, marketplace booking, and tracking updates. Relay and Fez sandbox runs require test accounts and remain pending. |
 | Order and customer operations | Refunds, draft orders, customer history, and address management. |
 | Store operations | Promotions, stock holds and backorders, download grants, review moderation, and reports. |
-| Marketplace and messaging | Vendor onboarding, disbursement, customer and vendor notifications, and cart recovery. |
+| Marketplace and messaging | Seller order email [#508](https://github.com/TanCommerce/tancommerce/pull/508) and Stripe seller activation email [#509](https://github.com/TanCommerce/tancommerce/pull/509) have fixture evidence and await CI. Audit seller invitations, payout notifications, and external delivery separately. |
 | Host integration | Starter coverage, CMS admin and storefront extension surfaces, and optional mail and newsletter integrations. |
 
 Close each confirmed gap with implementation and evidence, or record a product decision or external blocker with the evidence needed to resolve it.
