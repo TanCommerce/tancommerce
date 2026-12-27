@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsOpContext, ReadResult } from "@tanstack/cms-core";
 import { listAs, systemContext } from "@tanstack/cms-core/server";
@@ -131,6 +132,51 @@ async function readPosCatalog() {
 
 export function posCatalogOps(config?: PointOfSaleOptions) {
   return [
+    ...(config
+      ? [
+          defineOp({
+            name: "tancommerceGetPosCatalogFeed",
+            method: "GET",
+            access: "public",
+            description:
+              "Generate a current, authorized POS catalog snapshot for a host integration.",
+            input: z.strictObject({
+              destination: z.string().trim().min(1).max(64),
+              knownVersion: z.hash("sha256").optional(),
+            }),
+            async run(input, context) {
+              await requirePosCatalogStaff(context, config, "catalog_feed");
+              if (input.destination !== "pos") {
+                throw new CmsError("This POS feed destination is unsupported.", "CONFLICT", {
+                  reason: "POS_FEED_DESTINATION_UNSUPPORTED",
+                });
+              }
+              const items = await readPosCatalog();
+              const canonical = [...items].sort((a, b) =>
+                a.variantId < b.variantId ? -1 : a.variantId > b.variantId ? 1 : 0,
+              );
+              const version = createHash("sha256")
+                .update(JSON.stringify(["tancommerce-pos-v1", canonical]))
+                .digest("hex");
+              const base = {
+                destination: "pos" as const,
+                schemaVersion: 1 as const,
+                version,
+                count: items.length,
+              };
+              if (input.knownVersion === version) {
+                return { ...base, status: "unchanged" as const };
+              }
+              return {
+                ...base,
+                status: "updated" as const,
+                generatedAt: new Date().toISOString(),
+                items,
+              };
+            },
+          }),
+        ]
+      : []),
     defineOp({
       name: "tancommerceSearchPosCatalog",
       method: "GET",
