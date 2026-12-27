@@ -233,47 +233,10 @@ jobs:
           key: vite-task-node26-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             vite-task-node26-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-
-      - run: vp run --cache --filter tancommerce build
-      - name: Verify concurrent rule edits against PostgreSQL
-        working-directory: packages/core
+      - name: Verify PostgreSQL concurrency
         env:
           TANCOMMERCE_TEST_POSTGRES_URL: postgresql://postgres:quantity-test@127.0.0.1:5432/tancommerce_test
-        run: vp test tests/min-max-integration.test.ts --maxWorkers=1
-      - name: Verify external product conversion races against PostgreSQL
-        working-directory: packages/core
-        env:
-          TANCOMMERCE_TEST_POSTGRES_URL: postgresql://postgres:quantity-test@127.0.0.1:5432/tancommerce_test
-        run: vp test tests/external-checkout-race.test.ts --maxWorkers=1
-      - name: Verify coupon usage limits against PostgreSQL
-        working-directory: packages/core
-        env:
-          TANCOMMERCE_TEST_POSTGRES_URL: postgresql://postgres:quantity-test@127.0.0.1:5432/tancommerce_test
-        run: vp test tests/coupon-usage-postgres.test.ts --maxWorkers=1
-      - name: Verify payment event and inventory races against PostgreSQL
-        working-directory: packages/core
-        env:
-          TANCOMMERCE_TEST_POSTGRES_URL: postgresql://postgres:quantity-test@127.0.0.1:5432/tancommerce_test
-        run: vp test tests/checkout-payment.test.ts --testNamePattern='processes concurrent duplicate signed events once across PostgreSQL transactions' --maxWorkers=1
-      - name: Verify Paystack event recovery races against PostgreSQL
-        working-directory: packages/core
-        env:
-          TANCOMMERCE_TEST_POSTGRES_URL: postgresql://postgres:quantity-test@127.0.0.1:5432/tancommerce_test
-        run: vp test tests/paystack-event-recovery.test.ts --testNamePattern='settles duplicate provider work once across overlapping PostgreSQL transactions' --maxWorkers=1
-      - name: Verify marketplace refund and restock races against PostgreSQL
-        working-directory: packages/core
-        env:
-          TANCOMMERCE_TEST_POSTGRES_URL: postgresql://postgres:quantity-test@127.0.0.1:5432/tancommerce_test
-        run: vp test tests/marketplace-refund-reservation.test.ts --testNamePattern='PostgreSQL transactions' --maxWorkers=1
-      - name: Verify seller fulfillment dispatch races against PostgreSQL
-        working-directory: packages/core
-        env:
-          TANCOMMERCE_TEST_POSTGRES_URL: postgresql://postgres:quantity-test@127.0.0.1:5432/tancommerce_test
-        run: vp test tests/marketplace-fulfillment.test.ts --testNamePattern='PostgreSQL transaction' --maxWorkers=1
-      - name: Verify Stripe seller transfer claims against PostgreSQL
-        working-directory: packages/core
-        env:
-          TANCOMMERCE_TEST_POSTGRES_URL: postgresql://postgres:quantity-test@127.0.0.1:5432/tancommerce_test
-        run: vp test tests/marketplace-stripe-destinations.test.ts --testNamePattern='claims one seller movement across overlapping PostgreSQL transactions' --maxWorkers=1
+        run: sh scripts/verify.sh postgres
       - name: Save Vite Task cache
         if: success()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
