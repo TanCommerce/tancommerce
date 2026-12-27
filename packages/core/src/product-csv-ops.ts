@@ -1,3 +1,4 @@
+import { loadStoreDimensionUnit, resolveProductDimensions } from "./shipping-dimensions.ts";
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
@@ -58,6 +59,9 @@ const productSchema = z
     taxClass: z.string().default(""),
     shippingClass: z.string().optional(),
     weight: z.string().default(""),
+    length: z.string().default(""),
+    width: z.string().default(""),
+    height: z.string().default(""),
     menuOrder: z.number().int().default(0),
     backorders: z.enum(["no", "notify", "allow"]).default("no"),
     lowStockAmountOverride: z
@@ -89,6 +93,9 @@ const variantSchema = z.object({
   downloadLimit: z.number().int().nonnegative().default(0),
   downloadExpiryDays: z.number().int().nonnegative().default(0),
   weight: z.string().default(""),
+  length: z.string().default(""),
+  width: z.string().default(""),
+  height: z.string().default(""),
   lowStockAmountOverrideEnabled: z.boolean().default(false),
   lowStockAmount: z.number().int().nonnegative().default(0),
   published: z.boolean().optional(),
@@ -207,6 +214,7 @@ function productRow(input: {
   shippingClasses: Map<string, string>;
   linkSkus: Map<string, string>;
   weightUnit: Awaited<ReturnType<typeof loadStoreWeightUnit>>;
+  dimensionUnit: Awaited<ReturnType<typeof loadStoreDimensionUnit>>;
 }): { row: Record<string, string>; omissions: Array<CsvOmission> } {
   const {
     product,
@@ -218,6 +226,7 @@ function productRow(input: {
     shippingClasses,
     linkSkus,
     weightUnit,
+    dimensionUnit,
   } = input;
   if (product.published && variant.published === false) {
     throw new TypeError(
@@ -242,6 +251,18 @@ function productRow(input: {
   }
   const stockStatus = parsedVariant.onBackorder ? "backorder" : parsedVariant.inStock ? "1" : "0";
   const effectiveWeight = variantDoc.weight || doc.weight;
+  const dimensions = resolveProductDimensions(doc, variantDoc);
+  const dimensionCells: Record<string, string> = {};
+  for (const [axis, label] of [
+    ["length", "Length"],
+    ["width", "Width"],
+    ["height", "Height"],
+  ] as const) {
+    if (dimensions[axis] !== undefined) {
+      dimensionCells[`${label} (${dimensionUnit})`] =
+        Number(variantDoc[axis]) > 0 ? variantDoc[axis] : doc[axis];
+    }
+  }
   const salePrice =
     variantDoc.salePriceEnabled && /^(?:0|[1-9]\d*)$/.test(variantDoc.salePriceCents)
       ? Number(variantDoc.salePriceCents)
@@ -352,6 +373,7 @@ function productRow(input: {
       "Cost of goods": formatProductCsvPrice(costCents),
       "TanCommerce currency": variantDoc.currency,
       ...(effectiveWeight ? { [`Weight (${weightUnit})`]: effectiveWeight } : null),
+      ...dimensionCells,
     },
     omissions,
   };
@@ -369,15 +391,23 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
         await requireStaff(context);
         const { getStorage } = await import("@tanstack/cms-core/server");
         const storage = await getStorage();
-        const [allProducts, variants, categoryRows, tagRows, shippingClassRows, weightUnit] =
-          await Promise.all([
-            readAll(storage, productCollection.name),
-            readAll(storage, productVariantCollection.name),
-            readAll(storage, productCategoryCollection.name),
-            readAll(storage, productTagCollection.name),
-            readAll(storage, shippingClassCollection.name),
-            loadStoreWeightUnit(storage),
-          ]);
+        const [
+          allProducts,
+          variants,
+          categoryRows,
+          tagRows,
+          shippingClassRows,
+          weightUnit,
+          dimensionUnit,
+        ] = await Promise.all([
+          readAll(storage, productCollection.name),
+          readAll(storage, productVariantCollection.name),
+          readAll(storage, productCategoryCollection.name),
+          readAll(storage, productTagCollection.name),
+          readAll(storage, shippingClassCollection.name),
+          loadStoreWeightUnit(storage),
+          loadStoreDimensionUnit(storage),
+        ]);
         let products = allProducts;
         if (input.skus) {
           const requested = new Set(input.skus);
@@ -515,6 +545,7 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
               shippingClasses,
               linkSkus,
               weightUnit,
+              dimensionUnit,
             });
             rows.push({ productId: product.id, title, row: result.row });
             omissions.push(...result.omissions);
@@ -554,6 +585,7 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
               rows.map(({ row }) => row),
               weightUnit,
               customMetaColumns,
+              dimensionUnit,
             ),
             count: rows.length,
             unsupported,
@@ -561,7 +593,7 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
             limitations: [
               "Product CSV import supports simple products only, matches by SKU, and ignores store-local WooCommerce ID values.",
               "Variable, grouped, subscription, digital, bundle, and external products are reported as unsupported.",
-              "Product and variation attributes, dimensions, GTIN, custom fields, and host-resolved media URLs are not available in TanCommerce core CSV output.",
+              "Product and variation attributes, GTIN, unregistered custom fields, and host-resolved media URLs are not available in TanCommerce core CSV output.",
               "The TanCommerce currency column preserves per-variant currencies and is ignored by WooCommerce core.",
             ],
           };
