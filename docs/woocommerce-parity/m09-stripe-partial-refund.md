@@ -13,3 +13,5 @@ The authorized Stripe test-mode run used TanCommerce source `55f98bd` on a clean
 The run completed with `stripe_sandbox_acceptance=passed`. The local harness output is summarized here without credentials, checkout links or account identifiers. The test proves the integrated checkout and observed refund. Successful seller reversal, actual payout, representative-host identity and released artifact remain unverified.
 
 M09 remains open. Verify fresh provider-backed onboarding, representative-host authorization and isolation, correlated payout observation, and seller recovery with residual exposure. The existing full-refund evidence and the 003 all-provider acceptance gate remain independent. This run does not close Paystack or Flutterwave verification or Product Vendors parity.
+
+The [2026-12-27 sandbox runs](./stripe-two-seller-sandbox-2026-12-27.md) verify partial and full refunds against the newer local starter. Seller repayment and successful payout remain unverified.
