@@ -774,3 +774,4 @@ export { loadOrderRetentionPolicy } from "./order-retention.server.ts";
 
 export { getUcpProductDetail } from "./ucp-product-detail.ts";
 export type { UcpProductDetailEntry } from "./ucp-product-detail.ts";
+export { negotiateUcpCapabilities } from "./ucp-negotiation.ts";
