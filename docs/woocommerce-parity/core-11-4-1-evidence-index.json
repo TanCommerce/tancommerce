@@ -2940,8 +2940,8 @@
       "acceptance": "Merchant-configured suffix and tax summary are shown for the supported host; unavailable computed values are not represented as valid totals.",
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/134"],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m07-tax-settings-admin.md"],
-      "remainingGaps": "Literal suffix and tax-total display settings are covered. Dynamic tokens remain unsupported. Independent host and released-artifact evidence remain open.",
+      "evidenceFiles": ["m07-tax-settings-admin.md", "m04-dynamic-price-suffix.md"],
+      "remainingGaps": "Literal suffix, supported dynamic catalog tokens and tax-total display settings have bounded local evidence. Global tax enablement, independent host and released-artifact verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

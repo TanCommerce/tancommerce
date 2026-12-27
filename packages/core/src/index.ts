@@ -642,7 +642,8 @@ export {
   STORE_PRICE_DISPLAY_SUFFIX_SETTING_KEY,
 } from "./store-checkout-tax-policy.server.ts";
 export type { StoreCheckoutTaxPolicy } from "./store-checkout-tax-policy.server.ts";
-export type { TaxPriceDisplay, TaxTotalDisplay } from "./tax-display.ts";
+export { hasDynamicPriceDisplaySuffix } from "./tax-display.ts";
+export type { TaxPriceDisplay, TaxTotalDisplay, TaxPriceSuffix } from "./tax-display.ts";
 export { loadStorePriceDisplaySuffix } from "./store-checkout-tax-policy.server.ts";
 export { loadPublishedTaxRateDisplayNames } from "./tax-rates.server.ts";
 export type { ShippingZoneCandidate, ShippingZoneDestination } from "./shipping-zones.ts";

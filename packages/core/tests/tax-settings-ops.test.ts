@@ -287,7 +287,7 @@ it("rejects unknown pricing inputs and unsupported dynamic suffix tokens", async
   const dynamicSuffix = await op("tancommerceSaveTaxSettings", {
     token: staff,
     method: "POST",
-    input: { ...commonInput, priceDisplaySuffix: "{price_including_tax}" },
+    input: { ...commonInput, priceDisplaySuffix: "{unknown_tax}" },
   });
   expect(dynamicSuffix.status).toBeGreaterThanOrEqual(400);
   expect(
@@ -295,6 +295,12 @@ it("rejects unknown pricing inputs and unsupported dynamic suffix tokens", async
       await getStorage()
     ).getDocument(storeSettingsCollection.name, "tax-calculation-based-on"),
   ).toBeNull();
+  const supportedSuffix = await op("tancommerceSaveTaxSettings", {
+    token: staff,
+    method: "POST",
+    input: { ...commonInput, priceDisplaySuffix: "{price_including_tax} / {price_excluding_tax}" },
+  });
+  expect(supportedSuffix.ok).toBe(true);
 });
 
 it("rejects non-atomic storage before saving tax settings", async () => {

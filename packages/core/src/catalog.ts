@@ -20,6 +20,7 @@ import {
   reviewCollection,
 } from "./collections/index.ts";
 import type { Money } from "./money.ts";
+import type { TaxPriceSuffix } from "./tax-display.ts";
 import { safeExternalUrl } from "./external-product.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
 import { loadStoreStockDisplaySettings } from "./stock-display.ts";
@@ -35,6 +36,8 @@ export interface CatalogVariant {
   /** Variant-level manufacturer part number, when configured. */
   mpn?: string;
   price: Money;
+  /** Optional host-computed tax suffix for this displayed price. */
+  taxPriceSuffix?: TaxPriceSuffix;
   regularPrice?: Money;
   onSale?: true;
   /** Active sale boundaries as ISO 8601 timestamps, when configured. */
@@ -77,6 +80,7 @@ export interface CatalogProduct {
     url: string | null;
     label: string;
     price?: Money;
+    taxPriceSuffix?: TaxPriceSuffix;
     regularPrice?: Money;
     onSale?: true;
     saleDates?: { start?: string; end?: string };

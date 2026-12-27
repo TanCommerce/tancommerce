@@ -1,4 +1,4 @@
-import { PresentedMoney } from "./currency-presentation.tsx";
+import type { TaxPriceSuffix } from "./tax-price-suffix.ts";
 import type { Money } from "tancommerce/money";
 import { SalePrice } from "./sale-price.tsx";
 
@@ -6,6 +6,7 @@ type ExternalAction = {
   url: string | null;
   label: string;
   price?: Money;
+  taxPriceSuffix?: TaxPriceSuffix;
   regularPrice?: Money;
   onSale?: true;
 };
@@ -27,20 +28,12 @@ export function ExternalProductAction({
       {external.price && (
         <p>
           Listed price:{" "}
-          {external.onSale && external.regularPrice ? (
-            <SalePrice
-              price={external.price}
-              regularPrice={external.regularPrice}
-              suffix={priceDisplaySuffix}
-            />
-          ) : (
-            <>
-              <strong>
-                <PresentedMoney value={external.price} />
-              </strong>
-              {priceDisplaySuffix && <span> {priceDisplaySuffix}</span>}
-            </>
-          )}
+          <SalePrice
+            price={external.price}
+            regularPrice={external.onSale ? external.regularPrice : undefined}
+            suffix={priceDisplaySuffix}
+            taxSuffix={external.taxPriceSuffix}
+          />
         </p>
       )}
       {external.url ? (

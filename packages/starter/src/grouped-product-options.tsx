@@ -75,6 +75,7 @@ export function GroupedProductOptions({
                           price={variant.price}
                           regularPrice={variant.regularPrice}
                           suffix={priceDisplaySuffix}
+                          taxSuffix={variant.taxPriceSuffix}
                         />
                       </strong>
                       <Badge variant={variant.inStock ? "secondary" : "outline"}>

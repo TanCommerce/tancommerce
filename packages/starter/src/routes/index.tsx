@@ -311,6 +311,7 @@ function Catalog() {
                                     price={variant.price}
                                     regularPrice={variant.regularPrice}
                                     suffix={priceDisplaySuffix}
+                                    taxSuffix={variant.taxPriceSuffix}
                                   />
                                 </strong>
                               </div>

@@ -1,3 +1,4 @@
+import { hasDynamicPriceDisplaySuffix } from "./tax-price-suffix.ts";
 import {
   calculateLineTax,
   displayCatalogTaxPrice,
@@ -220,7 +221,10 @@ export async function loadCheckoutTaxPresentation(input: {
   }
 
   return {
-    priceDisplaySuffix: policy.priceDisplaySuffix,
+    // WooCommerce applies the configured dynamic suffix to product prices.
+    priceDisplaySuffix: hasDynamicPriceDisplaySuffix(policy.priceDisplaySuffix)
+      ? ""
+      : policy.priceDisplaySuffix,
     taxTotalDisplay: policy.taxTotalDisplay,
     taxDisplayCart: policy.taxDisplayCart,
     taxPriceBasis: priceBasis,

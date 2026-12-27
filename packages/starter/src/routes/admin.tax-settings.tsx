@@ -285,7 +285,7 @@ function TaxSettings() {
               <option value="single">Show one combined tax total</option>
             </select>
 
-            <label htmlFor="price-display-suffix">Literal price suffix</label>
+            <label htmlFor="price-display-suffix">Price suffix</label>
             <input
               id="price-display-suffix"
               maxLength={256}
@@ -294,7 +294,11 @@ function TaxSettings() {
               onChange={(event) => setPriceDisplaySuffix(event.currentTarget.value)}
               className="min-h-10 rounded-md border border-input bg-background px-3 py-2 text-foreground"
             />
-            <p>Up to 256 literal characters. Dynamic price tokens are not supported here.</p>
+            <p>
+              {
+                "Up to 256 characters. Use {price_including_tax} or {price_excluding_tax} for tax prices."
+              }
+            </p>
             <p role="status" aria-live="polite">
               {message}
             </p>

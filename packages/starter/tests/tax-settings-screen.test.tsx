@@ -142,7 +142,7 @@ it("submits a revisioned tax settings update through the CMS operation", async (
     target: { value: "inclusive" },
   });
   fireEvent.change(screen.getByLabelText("Tax totals"), { target: { value: "single" } });
-  fireEvent.change(screen.getByLabelText("Literal price suffix"), {
+  fireEvent.change(screen.getByLabelText("Price suffix"), {
     target: { value: " tax included" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Save tax settings" }));
