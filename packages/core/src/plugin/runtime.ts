@@ -1,3 +1,4 @@
+import { marketplaceSellerOrderEmailHandlers } from "../marketplace-seller-order-email.ts";
 import { catalogReadinessOps } from "../catalog-readiness.ts";
 import { posQuoteOps } from "../pos-quote.ts";
 import { posHistoryOps } from "../pos-history-ops.ts";
@@ -71,6 +72,7 @@ export function createTancommerceRuntime(
     paymentException?: TanCommerceOptions["paymentException"];
     marketplaceRecovery?: TanCommerceOptions["marketplaceRecovery"];
     marketplaceSellerView?: TanCommerceOptions["marketplaceSellerView"];
+    marketplaceSellerOrderEmail?: TanCommerceOptions["marketplaceSellerOrderEmail"];
     orderAdministration?: TanCommerceOptions["orderAdministration"];
     orderWebhooks?: TanCommerceOptions["orderWebhooks"];
     orderShipping?: TanCommerceOptions["orderShipping"];
@@ -207,6 +209,9 @@ export function createTancommerceRuntime(
       ...(cart ? customerBackorderEmailEventHandlers(cart.name) : []),
       ...(cart?.orderAdministration
         ? productSalesReportCsvExportEventHandlers(cart.name, cart.orderAdministration)
+        : []),
+      ...(cart?.marketplaceSellerOrderEmail && (cart.marketplace || cart.stripeMarketplace)
+        ? marketplaceSellerOrderEmailHandlers(cart.name, cart.marketplaceSellerOrderEmail)
         : []),
       ...(cart && !cart.marketplace ? customerOrderConfirmationEventHandlers(cart.name) : []),
       ...(cart?.checkout && !cart.marketplace ? [customerOrderRefundEventHandler(cart.name)] : []),
