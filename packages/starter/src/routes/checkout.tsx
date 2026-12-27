@@ -276,6 +276,9 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       error: z.object({ details: z.object({ reason: z.string() }).optional() }),
     })
     .safeParse(body).data?.error;
+  if (error?.details?.reason === "ACCOUNT_REQUIRED") {
+    return { accountRequired: true as const };
+  }
   const sellingCountryRequired =
     error?.details?.reason === "SELLING_COUNTRY_REQUIRED" ||
     error?.details?.reason === "SELLING_COUNTRY_UNAVAILABLE";
@@ -815,10 +818,12 @@ function Checkout() {
   const [selectedPaymentChoice, setSelectedPaymentChoice] = useState("");
   if (
     !review ||
+    "accountRequired" in review ||
     "couponUnavailable" in review ||
     "shippingMethodUnavailable" in review ||
     "billingDestinationRequired" in review
   ) {
+    const accountRequired = Boolean(review && "accountRequired" in review);
     const couponUnavailable = Boolean(review && "couponUnavailable" in review);
     const shippingMethodUnavailable = Boolean(review && "shippingMethodUnavailable" in review);
     const billingDestinationRequired = Boolean(review && "billingDestinationRequired" in review);
@@ -841,15 +846,17 @@ function Checkout() {
             <CardContent className="flex flex-col gap-4">
               <h2 className="m-0 text-lg font-semibold">Order review unavailable</h2>
               <p>
-                {couponUnavailable
-                  ? "The coupon on your cart is no longer available. Remove it to review your order."
-                  : shippingMethodUnavailable
-                    ? "The selected shipping method is no longer available. Clear it and choose an available method to review your order."
-                    : sellingCountryRequired
-                      ? "Enter a billing country supported by this store to review your order."
-                      : billingDestinationRequired
-                        ? "The store calculates tax from the billing location. Enter your billing location before reviewing totals."
-                        : "Your cart has no available quote. Browse the catalog or try again."}
+                {accountRequired
+                  ? "Sign in to your store account to complete checkout."
+                  : couponUnavailable
+                    ? "The coupon on your cart is no longer available. Remove it to review your order."
+                    : shippingMethodUnavailable
+                      ? "The selected shipping method is no longer available. Clear it and choose an available method to review your order."
+                      : sellingCountryRequired
+                        ? "Enter a billing country supported by this store to review your order."
+                        : billingDestinationRequired
+                          ? "The store calculates tax from the billing location. Enter your billing location before reviewing totals."
+                          : "Your cart has no available quote. Browse the catalog or try again."}
               </p>
               {billingDestinationRequired &&
                 (billingDestinationInputEnabled ? (
@@ -1022,6 +1029,7 @@ function Checkout() {
   async function submit() {
     if (
       !review ||
+      "accountRequired" in review ||
       "couponUnavailable" in review ||
       "shippingMethodUnavailable" in review ||
       "billingDestinationRequired" in review
