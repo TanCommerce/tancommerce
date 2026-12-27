@@ -2452,6 +2452,16 @@ it("waives only verified packages for the seller owning a free-shipping coupon",
   });
   await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow();
 
+  resolveAdjustments.mockResolvedValueOnce({
+    shipping: 700,
+    discount: 0,
+    tax: 0,
+    marketplaceShippingPackages: packages,
+  });
+  await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow(
+    "Marketplace checkout is unavailable",
+  );
+
   const quote = await getCheckoutQuote("tancommerce", "shopper:first", pricing);
   expect(resolveAdjustments).toHaveBeenLastCalledWith(
     expect.objectContaining({

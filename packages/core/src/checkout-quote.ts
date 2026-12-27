@@ -1437,7 +1437,9 @@ export async function priceCheckoutCart(
       if (
         marketplaceFreeShippingSellerIds.size ||
         (marketplace.allocateSellerShipping && shippableIds.size) ||
-        (marketplace.allocateSellerTax && shippingTax > 0)
+        (marketplace.allocateSellerTax &&
+          (shippingTax > 0 ||
+            marketplaceShippingPackages?.some(({ taxAmount }) => (taxAmount ?? 0) > 0)))
       ) {
         const verified = verifyMarketplaceShippingPackages({
           owners: new Map(resolved.lines.map((line) => [line.variantId, line.sellerId])),
@@ -1461,13 +1463,18 @@ export async function priceCheckoutCart(
       let taxAllocations:
         | Array<{ componentId: string; sellerId?: string; amount: number }>
         | undefined;
+      if (
+        marketplace.allocateSellerTax &&
+        safeSum(shippingTaxAllocations.map(({ amount }) => amount)) !== shippingTax
+      ) {
+        throw new Error("Seller shipping tax allocation does not match the checkout breakdown");
+      }
       if (marketplace.allocateSellerTax && adjustments.tax > 0) {
         const breakdown = adjustments.taxBreakdown;
         if (
           !breakdown ||
           breakdown.priceBasis !== "exclusive" ||
-          (shippingTax > 0 && !shippingAllocations) ||
-          safeSum(shippingTaxAllocations.map(({ amount }) => amount)) !== shippingTax
+          (shippingTax > 0 && !shippingAllocations)
         ) {
           throw new Error(
             "Seller tax allocation requires a reconciled exclusive checkout breakdown",
