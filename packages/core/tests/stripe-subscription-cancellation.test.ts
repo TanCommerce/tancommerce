@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
 import Stripe from "stripe";
-import { expect, it, vi } from "vite-plus/test";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import {
+  createStorefrontStripeBilling,
   createStripeBillingReconciler,
   readStorefrontStripeRenewal,
   setStorefrontStripeCancellation,
   startStorefrontStripeSubscription,
 } from "../src/stripe-billing-store.ts";
 import "./checkout-fixture.ts";
+
+afterEach(() => vi.unstubAllGlobals());
 
 it("changes renewal only for the bound customer and verifies the provider state", async () => {
   const signupId = randomUUID();
@@ -21,9 +24,24 @@ it("changes renewal only for the bound customer and verifies the provider state"
     status: "active",
     cancel_at_period_end: false,
   };
+  const preview = vi.fn(() =>
+    Response.json({
+      livemode: false,
+      currency: "usd",
+      amount_due: 1234,
+      customer: "cus_fixture",
+      parent: { subscription_details: { subscription: "sub_fixture" } },
+    }),
+  );
   const updates: Array<{ body: URLSearchParams; key: string | null }> = [];
   const fetch = vi.fn<typeof globalThis.fetch>(async (request, options) => {
     const path = new URL(String(request)).pathname;
+    if (path === "/v1/account") {
+      return Response.json({ id: scope.account });
+    }
+    if (path === "/v1/invoices/create_preview") {
+      return preview();
+    }
     if (path === "/v1/checkout/sessions") {
       return Response.json({
         id: "cs_test_fixture",
@@ -88,4 +106,24 @@ it("changes renewal only for the bound customer and verifies the provider state"
   subscription.status = "canceled";
   expect(await setStorefrontStripeCancellation(stripe, scope, input)).toBe(false);
   expect(updates).toHaveLength(2);
+  subscription.status = "active";
+  vi.stubGlobal("fetch", fetch);
+  const billing = createStorefrontStripeBilling({
+    secretKey: "sk_test_fixture",
+    webhookSecret: "whsec_fixture",
+    priceId: "price_fixture",
+  });
+  await expect(billing.renewal({ ...input, owner: "other" })).resolves.toBeNull();
+  expect(preview).not.toHaveBeenCalled();
+  await expect(billing.renewal(input)).resolves.toEqual({
+    cancelAtPeriodEnd: false,
+    estimate: { amount: 1234, currency: "USD" },
+  });
+  preview.mockReturnValueOnce(
+    Response.json({ error: { message: "No upcoming invoice" } }, { status: 400 }),
+  );
+  await expect(billing.renewal(input)).resolves.toEqual({ cancelAtPeriodEnd: false });
+  subscription.cancel_at_period_end = true;
+  await expect(billing.renewal(input)).resolves.toEqual({ cancelAtPeriodEnd: true });
+  expect(preview).toHaveBeenCalledTimes(2);
 });

@@ -2,7 +2,7 @@ import { AdminShell } from "@tanstack/cms-ui-react/primitives";
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
-import { formatMoney } from "tancommerce/money";
+import { formatStripeMoney } from "../stripe-money.ts";
 import { privateHeaders } from "../checkout-client.ts";
 import { stripeRecurringRevenue } from "../stripe-billing.server.ts";
 import "../admin-commerce.css";
@@ -15,14 +15,6 @@ export const Route = createFileRoute("/admin/recurring-revenue")({
   head: () => ({ meta: [{ title: "Recurring revenue · Admin" }] }),
   component: RecurringRevenueScreen,
 });
-
-function formatRecurringRevenue(row: { amount: number; currency: string }) {
-  const formatter = new Intl.NumberFormat("en-US", { style: "currency", currency: row.currency });
-  const currencyDigits = formatter.resolvedOptions().maximumFractionDigits;
-  // Stripe stores ISK and UGX prices with two digits for backward compatibility.
-  const stripeDigits = row.currency === "ISK" || row.currency === "UGX" ? 2 : (currencyDigits ?? 2);
-  return formatMoney(row, "en-US", stripeDigits);
-}
 
 function RecurringRevenueScreen() {
   const result = Route.useLoaderData();
@@ -61,7 +53,7 @@ function RecurringRevenueScreen() {
                     <tr key={row.currency}>
                       <th scope="row">{row.currency}</th>
                       <td>{row.subscriptions}</td>
-                      <td>{formatRecurringRevenue(row)}</td>
+                      <td>{formatStripeMoney(row)}</td>
                     </tr>
                   ))}
                 </tbody>
