@@ -33,6 +33,7 @@ import type { HostedCheckoutInput } from "../src/payment-provider/types.ts";
 /** Opt into the single-store withdrawal fixture before the test suite starts. */
 export const withdrawalFixture = { enabled: false };
 export const stripeRefundFixture = { enabled: false };
+export const checkoutReportOrders = new Set<string>();
 
 export const owner = randomUUID();
 export const otherShopper = randomUUID();
@@ -518,6 +519,7 @@ export const renewalDisputeRecipients =
   >();
 
 beforeEach(async () => {
+  checkoutReportOrders.clear();
   renewalDisputeRecipients.mockReset().mockReturnValue([]);
   disputeRecipients.mockReset().mockReturnValue([]);
   marketplaceShippingGrant.mockReset().mockReturnValue(false);
@@ -609,7 +611,10 @@ beforeEach(async () => {
         },
         abandonedCart: { origin, delayMinutes: 1 },
         orderAdministration: {
-          listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+          listAuthorizedOrders: async () => ({
+            orderIds: [...checkoutReportOrders],
+            nextCursor: null,
+          }),
           authorize: async ({ session }) => session.user?.id === "staff",
         },
         providerCheckout: providerCheckoutConfig,

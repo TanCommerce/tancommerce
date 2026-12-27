@@ -296,6 +296,7 @@ function readOrderFields(
 
 async function readAuthorizedStoreOrderRecord(value: {
   orderId: string;
+  includeDisputeBalance?: boolean;
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
   const orderId = idSchema.parse(value.orderId);
@@ -363,7 +364,12 @@ async function readAuthorizedStoreOrderRecord(value: {
     const detail = readOrderFields(orderId, order.doc, refundMethod, refundComponents);
     const mode = z.object({ livemode: z.boolean() }).safeParse(attempt?.doc.stripeSessionOptions);
     const account = attempt?.doc.stripeAccountId;
-    if (refundMethod === "stripe" && mode.success && typeof account === "string") {
+    if (
+      value.includeDisputeBalance &&
+      refundMethod === "stripe" &&
+      mode.success &&
+      typeof account === "string"
+    ) {
       const lost = await readLostStripeDisputeTotal(transaction, {
         orderId,
         account,
@@ -414,7 +420,7 @@ export async function readAuthorizedStoreOrder(value: {
   orderId: string;
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
-  return (await readAuthorizedStoreOrderRecord(value)).detail;
+  return (await readAuthorizedStoreOrderRecord({ ...value, includeDisputeBalance: true })).detail;
 }
 
 /** Read a sanitized order summary and placement timestamp for date-filtered reports. */
@@ -423,13 +429,14 @@ export async function readAuthorizedStoreOrderForReport(value: {
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
   const { detail, placedAt, pricingSnapshot, refundLedger, marketplaceRefundedAmount } =
-    await readAuthorizedStoreOrderRecord(value);
+    await readAuthorizedStoreOrderRecord({ ...value, includeDisputeBalance: true });
   if (!placedAt) {
     throw new CmsError("Order placement time is unavailable for reporting.", "CONFLICT");
   }
   return {
     summary: storeOrderSummary(detail),
     placedAt,
+    stripeDisputeLostAmount: detail.stripeDisputeBalance?.lostAmount ?? 0,
     pricingSnapshot,
     refundLedger,
     marketplaceRefundedAmount,

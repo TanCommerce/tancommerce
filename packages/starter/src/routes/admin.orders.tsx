@@ -184,6 +184,8 @@ const orderStatusReport = z.object({
       orderTotalAmount: z.int().nonnegative(),
       recordedRefundAmount: z.int().nonnegative(),
       netAfterRecordedRefunds: z.int().nonnegative(),
+      stripeDisputeLostAmount: z.int().nonnegative(),
+      netAfterRefundsAndDisputes: z.int().nonnegative(),
     }),
   ),
   shippingSummary: z.object({
@@ -1272,10 +1274,15 @@ function AdminOrders() {
                       })}
                       {" recorded refunds, "}
                       {formatMoney({
-                        amount: money.netAfterRecordedRefunds,
+                        amount: money.stripeDisputeLostAmount,
                         currency: money.currency,
                       })}
-                      {" after recorded refunds"}
+                      {" lost Stripe disputes, "}
+                      {formatMoney({
+                        amount: money.netAfterRefundsAndDisputes,
+                        currency: money.currency,
+                      })}
+                      {" after refunds and dispute losses"}
                     </li>
                   ))}
                 </ul>

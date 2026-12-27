@@ -5,6 +5,7 @@ import { setMailAdapter } from "../src/mail.ts";
 import { stripeOrderDisputeCollection } from "../src/collections/index.ts";
 import {
   checkoutEvent,
+  checkoutReportOrders,
   confirmShopper,
   disputeRecipients,
   renewalDisputeRecipients,
@@ -133,6 +134,16 @@ it("records verified Stripe dispute observations once per delivery for a capture
       idempotencyKey: expect.stringMatching(/^tancommerce-stripe-dispute-/),
     }),
   );
+  checkoutReportOrders.add(checkout.id);
+  const date = new Date().toISOString().slice(0, 10);
+  const readReport = async () => {
+    const response = await op("tancommerceGetOrderStatusReport", {
+      token: staff,
+      input: { startDate: date, endDate: date },
+    });
+    expect(response.status).toBe(200);
+    return response.json();
+  };
   dispute.status = "lost";
   dispute.amount = 1100;
   expect((await webhook(event("evt_disputelost", "charge.dispute.closed"))).status).toBe(204);
@@ -151,6 +162,19 @@ it("records verified Stripe dispute observations once per delivery for a capture
       refundedAmount: 0,
     },
   });
+  expect(await readReport()).toMatchObject({
+    result: {
+      orderMoneyByCurrency: [
+        {
+          currency: "USD",
+          orderTotalAmount: 2300,
+          recordedRefundAmount: 0,
+          stripeDisputeLostAmount: 1100,
+          netAfterRefundsAndDisputes: 1200,
+        },
+      ],
+    },
+  });
   const refund = await op("tancommerceRequestStripeOrderRefund", {
     token: staff,
     method: "POST",
@@ -166,6 +190,17 @@ it("records verified Stripe dispute observations once per delivery for a capture
   dispute.status = "lost";
   expect((await webhook(event("evt_disputelateloss", "charge.dispute.updated"))).status).toBe(204);
   expect(await readDetail()).not.toHaveProperty("result.stripeDisputeBalance");
+  expect(await readReport()).toMatchObject({
+    result: {
+      orderMoneyByCurrency: [
+        {
+          currency: "USD",
+          stripeDisputeLostAmount: 0,
+          netAfterRefundsAndDisputes: 2300,
+        },
+      ],
+    },
+  });
   dispute.status = "won";
   const { items } = await observations();
   expect(items).toHaveLength(6);

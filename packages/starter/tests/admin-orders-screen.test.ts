@@ -195,6 +195,8 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
           orderTotalAmount: 4600,
           recordedRefundAmount: 0,
           netAfterRecordedRefunds: 4600,
+          stripeDisputeLostAmount: 1100,
+          netAfterRefundsAndDisputes: 3500,
         },
       ],
       shippingSummary: {
@@ -247,7 +249,7 @@ it("renders scoped order summaries and an authorized detail in the CMS admin she
     "USD: $10.00 shipping charges, $0.00 recorded shipping refunds, $10.00 net shipping charges",
   );
   expect(html).toContain(
-    "USD: $46.00 order total, $0.00 recorded refunds, $46.00 after recorded refunds",
+    "USD: $46.00 order total, $0.00 recorded refunds, $11.00 lost Stripe disputes, $35.00 after refunds and dispute losses",
   );
   expect(html).toContain("Back to orders");
   expect(html).toContain("Mark order fulfilled");

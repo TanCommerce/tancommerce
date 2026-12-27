@@ -349,7 +349,9 @@ counted against the payment and the net collected amount after refunds. A loss r
 amount available for a new Stripe refund. A later win removes that dispute from the balance,
 and a redelivered loss cannot reapply it. Confirmed refund history continues to describe actual
 refunds, so dispute observations do not trigger refund emails, inventory restocks, or tax
-refund entries.
+refund entries. The order status report groups paid orders by their placement date and currency. Its
+net total includes confirmed refunds and the current balance of lost disputes on those orders.
+A later win updates the original order's report cohort.
 
 The owner can call `tancommerceCancelCheckout` to explicitly cancel an unpaid Session. CMS admins
 can list and retry recorded payments and fulfillment exceptions. Use `authorizeCheckoutRecovery`
