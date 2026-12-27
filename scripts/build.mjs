@@ -10,7 +10,19 @@ function run(...args) {
 // Build the plugin before Vite loads the starter's config to plan workspace tasks.
 // These package builds are deterministic and explicitly opt into Vite Task caching.
 run("run", "--cache", "--filter", "tancommerce", "build");
-run("run", "--cache", "--filter", "./packages/*", "--filter", "!tancommerce", "build");
+run(
+  "run",
+  "--cache",
+  "--filter",
+  "./packages/*",
+  "--filter",
+  "!tancommerce",
+  "--filter",
+  "!@tancommerce/create",
+  "build",
+);
+// The creator also generates gitignored templates used by npm pack and smoke tests.
+run("run", "--no-cache", "--filter", "@tancommerce/create", "build");
 
 if (process.argv[2] === "--ready") {
   run("check");

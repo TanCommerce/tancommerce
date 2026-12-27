@@ -292,6 +292,10 @@ async function smoke() {
     ],
     temp,
   );
+  if (registryCheckout) {
+    const manifest = JSON.parse(readFileSync(join(project, "package.json"), "utf8"));
+    assert.equal(manifest.dependencies.tancommerce, "0.4.0", "Registry checkout template is stale");
+  }
   if (publishedCatalog) {
     const entriesAfterGeneration = readdirSync(temp).sort((a, b) => a.localeCompare(b));
     assert.deepEqual(
