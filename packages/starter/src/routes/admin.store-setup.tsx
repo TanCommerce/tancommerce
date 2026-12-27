@@ -114,6 +114,9 @@ export function StoreSetupContent() {
           <Button className="cms-store-setup__action" render={<Link to="/admin/dimension-unit" />}>
             Configure dimension unit
           </Button>
+          <Button className="cms-store-setup__action" render={<Link to="/admin/mail-identity" />}>
+            Configure email identity
+          </Button>
           <Button className="cms-store-setup__action" render={<Link to="/admin/store-profile" />}>
             Configure store profile
           </Button>
