@@ -58,3 +58,17 @@ For an owned subscription with an open failed invoice, the handler emails the St
 The generated checkout storefront wires the single-plan flow through the optional `stripeBilling` configuration on `createStorefrontCms`. The host supplies a recurring Price and resolves an existing Stripe Customer plus a verified billing email for each authenticated shopper. TanCommerce persists the signup binding, subscription state and invoices as private CMS documents. The account page starts hosted Checkout and reads back the verified subscription state after return.
 
 Set `portalConfigurationId` to enable Stripe-hosted payment method updates, invoice history, and cancellation for mapped customers. Plan changes, trials, and entitlement fulfillment remain separate work.
+
+### Newsletter signup
+
+Mount `createNewsletterSignupHandler` on an optional POST route and inject a newsletter
+provider through `subscribe({ email })`. Supply the canonical storefront origin and a host
+admission callback, such as a storefront rate limiter. The handler accepts JSON with
+`email` and `consent: true`, or a native form with an email field and an unchecked
+`consent` checkbox. Native forms can return to a fixed same-origin page for feedback
+through the `newsletter` query parameter. Configure confirmation and unsubscribe with
+the newsletter provider. The signup handler is independent of checkout email settings.
+
+For a provider with a JSON subscription endpoint, use
+`createNewsletterWebhookSubscriber({ endpoint, bearerToken })` as the `subscribe`
+callback. Configure the HTTPS endpoint and credentials on the server.
