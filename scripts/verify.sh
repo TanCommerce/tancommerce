@@ -77,7 +77,7 @@ case "${1:-all}" in
     ;;
   smoke)
     vp run --cache --filter tancommerce build
-    vp run --cache --filter @tancommerce/create build
+  vp run --no-cache --filter @tancommerce/create build
     smoke
     ;;
   changeset)
