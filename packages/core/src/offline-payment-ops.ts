@@ -13,7 +13,11 @@ import {
   saveOfflinePaymentSettings,
 } from "./offline-payment.ts";
 import { cancelUnpaidOfflineOrder } from "./offline-order-cancellation.ts";
-import type { OfflinePaymentStaffAction, OfflinePaymentsConfig } from "./types.ts";
+import type {
+  OfflinePaymentStaffAction,
+  OfflinePaymentsConfig,
+  TanCommerceOptions,
+} from "./types.ts";
 import type { ResolveCartOwner } from "./types.ts";
 
 function staffActor(context: CmsOpContext) {
@@ -79,6 +83,7 @@ export function offlinePaymentOps(
   storeKey: string,
   resolveOwner: ResolveCartOwner,
   config: OfflinePaymentsConfig,
+  resolveShopperKind?: TanCommerceOptions["resolveShopperKind"],
 ) {
   return [
     defineOp({
@@ -105,6 +110,10 @@ export function offlinePaymentOps(
       }),
       async run({ checkoutId, method }, context) {
         const shopper = await shopperOwner(context, resolveOwner);
+        const { assertGuestCheckoutAllowed } = await import("./guest-checkout-settings.ts");
+        await assertGuestCheckoutAllowed(
+          resolveShopperKind ? await resolveShopperKind(shopper.request) : undefined,
+        );
         return createOfflineOrder(storeKey, shopper.owner, checkoutId, method);
       },
     }),
