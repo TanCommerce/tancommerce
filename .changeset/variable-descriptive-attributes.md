@@ -1,6 +1,5 @@
 ---
 "tancommerce": minor
-"@tancommerce/starter": patch
 ---
 
 Preserve visible descriptive attributes on variable catalog imports and display
