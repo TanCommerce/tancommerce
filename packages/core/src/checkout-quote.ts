@@ -462,6 +462,7 @@ export async function priceCheckoutCart(
         outOfStockThreshold: stockSettings.outOfStockThreshold,
         transaction,
         attributeTermIds,
+        requestedCurrency: cart.selectedCurrency,
       }),
     ),
   );
