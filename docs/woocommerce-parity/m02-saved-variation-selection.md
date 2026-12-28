@@ -16,6 +16,15 @@ limits, conflicting wildcard selections and list preservation. The starter's
 `packages/starter/tests/saved-product-options.test.tsx` covers on-demand
 loading, form submission and unavailable choices.
 
-Guest lists, sharing, bulk transfers, multiple different choices for one
-wildcard variant, independent host verification and published-artifact
-verification remain outside this slice.
+The starter also offers a batch selection form for up to 100 saved products.
+Shoppers can select simple products and one set of choices per variable product.
+The server rechecks ownership, membership and each variation before committing
+one cart revision. A failed selection or stock check leaves the cart unchanged.
+The existing simple-only batch operation remains available.
+
+The mixed batch is covered by the CMS integration test in
+`packages/core/tests/shopper-product-lists.test.ts` and the starter form tests
+in `packages/starter/tests/saved-product-batch.test.tsx`. Guest lists, sharing,
+multiple different choices for one wildcard variant, independent host
+verification and published-artifact verification remain open. A network failure
+after a successful write requires checking the cart before retrying.

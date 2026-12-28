@@ -502,7 +502,7 @@
         "m02-saved-variation-selection.md",
         "m02-saved-product-batch.md"
       ],
-      "remainingGaps": "Account lists, saved cart lines, selected variations and simple product batches are locally covered. Guest lists, sharing, bulk variation selection, multiple choices per wildcard variant, independent host and published artifact verification remain open.",
+      "remainingGaps": "Account lists, saved cart lines, selected variations and mixed product batches are locally covered. Guest lists, sharing, multiple choices per wildcard variant, independent host and published artifact verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
