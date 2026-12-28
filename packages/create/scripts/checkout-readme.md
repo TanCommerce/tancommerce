@@ -49,6 +49,10 @@ For marketplace seller order notices, set `marketplaceSellerOrderEmail.resolveRe
 
 Set `allowImmediateCancellation: true` to offer immediate Stripe cancellation as a separate confirmed action. It ends the subscription without creating a final invoice, proration, or refund. Stripe can stop automatic collection on finalized invoices for the Stripe customer, so enable this only when that behavior fits your billing policy.
 
+### Stripe marketplace seller activation email
+
+Set `marketplaceOnboarding.activationEmail` with the marketplace ID and a resolver for the seller's current verified email and host subject. TanCommerce sends the notice after a verified Stripe transfer capability becomes active. The resolver can return null to skip the seller. Configure a mail adapter that honors idempotency keys so repeated delivery produces one notice for the same seller association.
+
 ### Paystack and Flutterwave subscriptions
 
 A checkout storefront can display and manage an existing provider subscription from `/account/subscription`. Pass `providerSubscriptions` to `createStorefrontCms` and configure an HTTPS site origin and authenticated shopper identities. Each enabled provider takes a `client` and a `resolveBinding(owner)` function that returns the shopper's verified billing record. Use the optional `signInUrl(returnTo)` callback to link the host sign-in flow.
