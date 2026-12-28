@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 import { planHistoricalPaidOrders } from "./migration-historical-paid-orders.mjs";
 import {
+  planHistoricalAdjustedRefundedOrders,
   planHistoricalRefundedOrders,
   planHistoricalShippingRefundedOrders,
 } from "./migration-historical-refunded-orders.mjs";
@@ -13,7 +14,11 @@ export function reconcileHistoricalPayments({ manifest, mappings, targets }) {
     manifest?.refundObservations !== undefined
       ? manifest?.source?.orders?.some((order) => Number(order.shipping_total) > 0)
         ? planHistoricalShippingRefundedOrders(manifest)
-        : planHistoricalRefundedOrders(manifest)
+        : manifest?.source?.orders?.some(
+              (order) => Number(order.discount_total) > 0 || Number(order.total_tax) > 0,
+            )
+          ? planHistoricalAdjustedRefundedOrders(manifest)
+          : planHistoricalRefundedOrders(manifest)
       : planHistoricalPaidOrders(manifest);
   if (
     !plan.request ||
@@ -75,6 +80,23 @@ export function reconcileHistoricalPayments({ manifest, mappings, targets }) {
       }
       if (order.shipping && !isDeepStrictEqual(target.historicalShipping, order.shipping)) {
         differences.push("shipping_evidence");
+      }
+      if (order.refund && order.tax) {
+        const lines = target.pricing?.adjustments?.taxBreakdown?.lines?.map(
+          ({ variantId, taxClass, taxes }) => ({ variantId, taxClass, taxes }),
+        );
+        if (!isDeepStrictEqual(lines, order.tax.lines)) {
+          differences.push("tax_evidence");
+        }
+      }
+      if (order.refund && order.discount) {
+        const coupon = target.pricing?.coupon;
+        const { code, discountType, ruleRevision, lineDiscounts } = coupon ?? {};
+        if (
+          !isDeepStrictEqual({ code, discountType, ruleRevision, lineDiscounts }, order.discount)
+        ) {
+          differences.push("coupon_evidence");
+        }
       }
     }
     return { sourceOrderId: order.sourceId, targetOrderId, differences };

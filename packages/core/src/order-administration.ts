@@ -548,7 +548,15 @@ export async function readAuthorizedStoreOrderMigrationEvidence(
   const refund = historicalRefundSchema.safeParse(historicalRefund);
   const shipping = historicalShippingSchema.safeParse(historicalShipping);
   const amount = z.int().nonnegative().safe();
-  const taxPart = z.object({ variantId: z.string().min(1), taxAmount: amount });
+  const taxPart = z.object({
+    variantId: z.string().min(1),
+    taxAmount: amount,
+    taxClass: z.string().optional(),
+    taxes: z
+      .array(z.object({ rateId: z.string().min(1), amount }))
+      .max(100)
+      .optional(),
+  });
   const snapshot = z
     .object({
       currency: z.string().regex(/^[A-Z]{3}$/),
@@ -573,6 +581,9 @@ export async function readAuthorizedStoreOrderMigrationEvidence(
       }),
       coupon: z
         .object({
+          code: z.string().optional(),
+          discountType: z.enum(["percent", "fixed_product", "fixed_cart"]).optional(),
+          ruleRevision: z.int().positive().safe().optional(),
           discount: amount,
           lineDiscounts: z.array(z.object({ variantId: z.string().min(1), amount })).max(500),
         })

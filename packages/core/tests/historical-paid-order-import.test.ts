@@ -574,7 +574,11 @@ async function verifyPaidCoupon(withTax: boolean) {
 it("imports a paid historical coupon through its own grant", () => verifyPaidCoupon(false));
 it("imports paid coupon and tax through the combined grant", () => verifyPaidCoupon(true));
 
-async function verifyHistoricalRefund(full: boolean, withShipping = false) {
+async function verifyHistoricalRefund(
+  full: boolean,
+  withShipping = false,
+  adjustment?: "tax" | "discount" | "discountTax",
+) {
   const manifestPath = fileURLToPath(
     new URL("../../../scripts/woocommerce-parity/fixtures/historical-paid.json", import.meta.url),
   );
@@ -590,6 +594,7 @@ async function verifyHistoricalRefund(full: boolean, withShipping = false) {
                 total: z.string(),
                 shipping_total: z.string(),
                 shipping_lines: z.array(z.unknown()),
+                line_items: z.array(z.object({ total: z.string() }).loose()),
               })
               .loose(),
           ),
@@ -616,8 +621,52 @@ async function verifyHistoricalRefund(full: boolean, withShipping = false) {
     ];
     manifest.payments[0].capturedAmount = 2900;
   }
-  const refundedAmount = full ? (withShipping ? 2900 : 2400) : 600;
-  const refundTotal = full ? (withShipping ? "29.00" : "24.00") : "6.00";
+  if (adjustment) {
+    const hasDiscount = adjustment !== "tax";
+    const hasTax = adjustment !== "discount";
+    const net = hasDiscount ? "21.60" : "24.00";
+    const tax = hasDiscount ? "2.16" : "2.40";
+    if (hasDiscount) {
+      Object.assign(order, {
+        discount_total: "2.40",
+        discount_tax: hasTax ? "0.24" : "0",
+        coupon_lines: [{ code: "save10", discount: "2.40", discount_tax: hasTax ? "0.24" : "0" }],
+      });
+      order.line_items[0].total = net;
+      Object.assign(manifest, {
+        couponRules: [
+          {
+            sourceCode: "save10",
+            targetCode: "SAVE10",
+            discountType: "percent",
+            ruleRevision: 3,
+            freeShipping: false,
+          },
+        ],
+      });
+    }
+    if (hasTax) {
+      Object.assign(order, {
+        total_tax: tax,
+        tax_lines: [{ rate_id: 4, tax_total: tax, shipping_tax_total: "0", compound: false }],
+      });
+      Object.assign(order.line_items[0], {
+        tax_class: "",
+        subtotal_tax: "2.40",
+        total_tax: tax,
+        taxes: [{ id: 4, subtotal: "2.40", total: tax }],
+      });
+      Object.assign(manifest, {
+        taxRates: [{ sourceRateId: 4, targetRateId: "rate-1" }],
+        taxClasses: [{ targetVariantId: "sand", sourceTaxClass: "", targetTaxClass: "" }],
+      });
+    }
+    order.total = adjustment === "tax" ? "26.40" : adjustment === "discount" ? "21.60" : "23.76";
+    manifest.payments[0].capturedAmount =
+      adjustment === "tax" ? 2640 : adjustment === "discount" ? 2160 : 2376;
+  }
+  const refundedAmount = full ? manifest.payments[0].capturedAmount : 600;
+  const refundTotal = full ? (refundedAmount / 100).toFixed(2) : "6.00";
   order.status = full ? "refunded" : "processing";
   order.refunds = [{ id: 11, total: "-" + refundTotal }];
   manifest.source.refunds = [
@@ -653,9 +702,11 @@ async function verifyHistoricalRefund(full: boolean, withShipping = false) {
     writeFileSync(path, JSON.stringify(manifest));
     const script = fileURLToPath(
       new URL(
-        withShipping
-          ? "../../../scripts/woocommerce-parity/migration-historical-shipping-refunded-orders.mjs"
-          : "../../../scripts/woocommerce-parity/migration-historical-refunded-orders.mjs",
+        adjustment
+          ? "../../../scripts/woocommerce-parity/migration-historical-adjusted-refunded-orders.mjs"
+          : withShipping
+            ? "../../../scripts/woocommerce-parity/migration-historical-shipping-refunded-orders.mjs"
+            : "../../../scripts/woocommerce-parity/migration-historical-refunded-orders.mjs",
         import.meta.url,
       ),
     );
@@ -704,6 +755,39 @@ async function verifyHistoricalRefund(full: boolean, withShipping = false) {
         403,
       );
     }
+    if (adjustment) {
+      expect(saved?.doc).toMatchObject({
+        amount: manifest.payments[0].capturedAmount,
+        pricingSnapshot: {
+          adjustments: {
+            discount: adjustment === "tax" ? 0 : 240,
+            tax: adjustment === "tax" ? 240 : adjustment === "discount" ? 0 : 216,
+          },
+        },
+      });
+      const changed = structuredClone(plan.request);
+      const changedOrder = z
+        .object({
+          tax: z
+            .object({
+              lines: z.array(
+                z.object({ taxes: z.array(z.object({ rateId: z.string() }).loose()) }).loose(),
+              ),
+            })
+            .loose()
+            .optional(),
+          discount: z.object({ code: z.string() }).loose().optional(),
+        })
+        .loose()
+        .parse(changed.orders[0]);
+      if (changedOrder.tax) {
+        changedOrder.tax.lines[0].taxes[0].rateId = "unverified-rate";
+      } else if (changedOrder.discount) {
+        changedOrder.discount.code = "OTHER";
+      }
+      changed.orders[0] = changedOrder;
+      expect((await invoke({ ...changed, apply: true })).status).toBe(403);
+    }
     expect((await storage.getDocument("product_variant", "sand"))?.doc).toEqual(stock?.doc);
     expect((await invoke({ ...plan.request, apply: true })).status).toBe(200);
     const detail = await op("tancommerceGetAdminOrder", { token: staff, input: { orderId: id } });
@@ -750,6 +834,52 @@ async function verifyHistoricalRefund(full: boolean, withShipping = false) {
         ),
       ).matches,
     ).toBe(true);
+    if (adjustment) {
+      const alteredEvidence = z
+        .object({
+          pricing: z
+            .object({
+              adjustments: z
+                .object({
+                  taxBreakdown: z
+                    .object({
+                      lines: z.array(
+                        z
+                          .object({ taxes: z.array(z.object({ rateId: z.string() }).loose()) })
+                          .loose(),
+                      ),
+                    })
+                    .loose()
+                    .optional(),
+                })
+                .loose(),
+              coupon: z.object({ code: z.string() }).loose().optional(),
+            })
+            .loose(),
+        })
+        .loose()
+        .parse(financialTarget);
+      if (alteredEvidence.pricing.adjustments.taxBreakdown) {
+        alteredEvidence.pricing.adjustments.taxBreakdown.lines[0].taxes[0].rateId = "other";
+      } else if (alteredEvidence.pricing.coupon) {
+        alteredEvidence.pricing.coupon.code = "OTHER";
+      }
+      writeFileSync(
+        paymentComparison,
+        JSON.stringify({
+          manifest,
+          mappings: [{ sourceOrderId: 10, targetOrderId: id }],
+          targets: [alteredEvidence],
+        }),
+      );
+      const mismatch = spawnSync(process.execPath, [paymentReconcile, paymentComparison], {
+        encoding: "utf8",
+      });
+      expect(mismatch.status).toBe(1);
+      expect(mismatch.stdout).toContain(
+        adjustment === "discount" ? "coupon_evidence" : "tax_evidence",
+      );
+    }
     const parsed = z.object({ source: z.unknown() }).parse(manifest);
     const sourcePath = join(directory, "source.json");
     const mappingPath = join(directory, "mappings.json");
@@ -822,3 +952,11 @@ it("imports a partial historical refund with independently verified shipping", (
   verifyHistoricalRefund(false, true));
 it("imports a full historical refund with independently verified shipping", () =>
   verifyHistoricalRefund(true, true));
+it.each(["tax", "discount", "discountTax"] as const)(
+  "imports a historical refund with independently verified %s",
+  (adjustment) => verifyHistoricalRefund(false, false, adjustment),
+);
+it.each(["tax", "discount", "discountTax"] as const)(
+  "imports a full historical refund with independently verified %s",
+  (adjustment) => verifyHistoricalRefund(true, false, adjustment),
+);
