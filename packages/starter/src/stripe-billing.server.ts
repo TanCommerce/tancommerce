@@ -227,7 +227,7 @@ export async function submitSubscription(request: Request) {
       };
       const changed =
         intent === "stripe-change-plan"
-          ? await config.billing.changePlan({
+          ? await config.billing.requestPlanChange({
               ...binding,
               priceId: body.get("priceId") ?? "",
               quantity,

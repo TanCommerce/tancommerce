@@ -377,13 +377,14 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
   });
   const recoveryChange = { ...input, requestId: randomUUID(), priceId: currentPrice.id };
   const payment = { invoiceUrl: "https://invoice.stripe.com/i/test" };
-  await expect(recovery.changePlan(recoveryChange)).resolves.toEqual(payment);
+  await expect(recovery.requestPlanChange(recoveryChange)).resolves.toEqual(payment);
   const pendingUpdateRequest = updates.at(-1);
-  await expect(recovery.changePlan(recoveryChange)).resolves.toEqual(payment);
+  await expect(recovery.requestPlanChange(recoveryChange)).resolves.toEqual(payment);
   expect(updates.at(-1)).toBe(pendingUpdateRequest);
   expect(pendingUpdateRequest?.body.get("payment_behavior")).toBe("pending_if_incomplete");
   expect(subscription.items.data[0]?.price.id).toBe(annualPrice.id);
   await expect(recovery.pendingPlanPayment(input)).resolves.toBe(payment.invoiceUrl);
+  await expect(recovery.changePlan(recoveryChange)).resolves.toBe(false);
   await expect(recovery.pendingPlanPayment({ ...input, owner: "other" })).resolves.toBeNull();
   pendingInvoiceCustomer = "cus_other";
   await expect(recovery.pendingPlanPayment(input)).resolves.toBeNull();
@@ -391,5 +392,5 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
   subscription.items.data[0] = pendingItem;
   subscription.pending_update = null;
   await expect(recovery.pendingPlanPayment(input)).resolves.toBeNull();
-  await expect(recovery.changePlan(recoveryChange)).resolves.toBe(true);
+  await expect(recovery.requestPlanChange(recoveryChange)).resolves.toBe(true);
 });

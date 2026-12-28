@@ -548,6 +548,111 @@ export function createStorefrontStripeBilling(options: {
     }
     return url.href;
   }
+  type PlanChangeInput = {
+    owner: string;
+    customerId: string;
+    signupId: string;
+    requestId: string;
+    priceId: string;
+    quantity?: number;
+  };
+
+  async function submitPlanChange(input: PlanChangeInput, allowPaymentRecovery: boolean) {
+    if (!plansById.has(input.priceId)) {
+      return false;
+    }
+    const requestId = z.uuid().parse(input.requestId);
+    const account = await scope();
+    const subscription = await readStorefrontStripeRenewal(stripe, account, input);
+    if (subscription?.pending_update && allowPaymentRecovery) {
+      const invoiceUrl = await planPaymentUrl(subscription, {
+        priceId: input.priceId,
+        quantity: input.quantity ?? subscription.items.data[0]?.quantity,
+      });
+      return invoiceUrl ? { invoiceUrl } : false;
+    }
+    const current = subscription && eligiblePlanItem(subscription);
+    if (!subscription || !current) {
+      return false;
+    }
+    const { item } = current;
+    const quantity = input.quantity ?? current.quantity;
+    if (
+      !planQuantity.safeParse(quantity).success ||
+      (quantity !== current.quantity && (quantityLimit === undefined || quantity > quantityLimit))
+    ) {
+      return false;
+    }
+    if (item.price.id !== input.priceId || quantity !== current.quantity) {
+      const candidate = await stripe.prices.retrieve(input.priceId);
+      if (
+        candidate.id !== input.priceId ||
+        !compatiblePlan(item.price, candidate, livemode, allowIntervalChange) ||
+        !Number.isSafeInteger((candidate.unit_amount ?? 0) * quantity)
+      ) {
+        return false;
+      }
+      const id = key(account, "signup", input.signupId);
+      const row = await getRow(id);
+      const signup = signupSchema.safeParse(row?.doc.data);
+      if (
+        !row ||
+        row.deletedAt ||
+        !signup.success ||
+        signup.data.owner !== input.owner ||
+        signup.data.customerId !== input.customerId ||
+        signup.data.subscriptionId !== subscription.id
+      ) {
+        return false;
+      }
+      if (!matchesSignupPrice(signup.data, candidate.id)) {
+        await save(
+          id,
+          {
+            ...signup.data,
+            approvedPriceIds: [...(signup.data.approvedPriceIds ?? []), candidate.id],
+          },
+          z.int().positive().parse(row.doc._revision),
+        );
+      }
+      const resetsBillingDate = resetsPlanBillingDate(item.price, candidate);
+      await stripe.subscriptions.update(
+        subscription.id,
+        {
+          ...(resetsBillingDate ? { billing_cycle_anchor: { type: "now" as const } } : null),
+          items: [{ id: item.id, price: candidate.id, quantity }],
+          proration_behavior: planChangeProration,
+          ...(resetsBillingDate || planChangeProration === "always_invoice"
+            ? {
+                payment_behavior: allowPaymentRecovery
+                  ? ("pending_if_incomplete" as const)
+                  : ("error_if_incomplete" as const),
+              }
+            : null),
+        },
+        {
+          idempotencyKey: `tancommerce-plan-${subscription.id}-${candidate.id}-${quantity}-${requestId}`,
+        },
+      );
+    }
+    const confirmed = await readStorefrontStripeRenewal(stripe, account, input);
+    if (confirmed?.pending_update && allowPaymentRecovery) {
+      const invoiceUrl = await planPaymentUrl(confirmed, { priceId: input.priceId, quantity });
+      if (invoiceUrl) {
+        return { invoiceUrl };
+      }
+    }
+    const confirmedItem = confirmed?.items.data[0];
+    if (
+      !confirmed ||
+      confirmedItem?.price.id !== input.priceId ||
+      confirmedItem.quantity !== quantity
+    ) {
+      throw new Error("Stripe plan change could not be confirmed.");
+    }
+    await createStripeBillingReconciler(stripe, account)(confirmed);
+    return true;
+  }
   return {
     portalEnabled: Boolean(portalConfigurationId),
     pauseEnabled: options.allowSelfServicePause === true,
@@ -783,108 +888,11 @@ export function createStorefrontStripeBilling(options: {
       const subscription = await readStorefrontStripeRenewal(stripe, await scope(), input);
       return subscription ? planPaymentUrl(subscription) : null;
     },
-    async changePlan(input: {
-      owner: string;
-      customerId: string;
-      signupId: string;
-      requestId: string;
-      priceId: string;
-      quantity?: number;
-    }) {
-      if (!plansById.has(input.priceId)) {
-        return false;
-      }
-      const requestId = z.uuid().parse(input.requestId);
-      const account = await scope();
-      const subscription = await readStorefrontStripeRenewal(stripe, account, input);
-      if (subscription?.pending_update && options.allowPlanPaymentRecovery) {
-        const invoiceUrl = await planPaymentUrl(subscription, {
-          priceId: input.priceId,
-          quantity: input.quantity ?? subscription.items.data[0]?.quantity,
-        });
-        return invoiceUrl ? { invoiceUrl } : false;
-      }
-      const current = subscription && eligiblePlanItem(subscription);
-      if (!subscription || !current) {
-        return false;
-      }
-      const { item } = current;
-      const quantity = input.quantity ?? current.quantity;
-      if (
-        !planQuantity.safeParse(quantity).success ||
-        (quantity !== current.quantity && (quantityLimit === undefined || quantity > quantityLimit))
-      ) {
-        return false;
-      }
-      if (item.price.id !== input.priceId || quantity !== current.quantity) {
-        const candidate = await stripe.prices.retrieve(input.priceId);
-        if (
-          candidate.id !== input.priceId ||
-          !compatiblePlan(item.price, candidate, livemode, allowIntervalChange) ||
-          !Number.isSafeInteger((candidate.unit_amount ?? 0) * quantity)
-        ) {
-          return false;
-        }
-        const id = key(account, "signup", input.signupId);
-        const row = await getRow(id);
-        const signup = signupSchema.safeParse(row?.doc.data);
-        if (
-          !row ||
-          row.deletedAt ||
-          !signup.success ||
-          signup.data.owner !== input.owner ||
-          signup.data.customerId !== input.customerId ||
-          signup.data.subscriptionId !== subscription.id
-        ) {
-          return false;
-        }
-        if (!matchesSignupPrice(signup.data, candidate.id)) {
-          await save(
-            id,
-            {
-              ...signup.data,
-              approvedPriceIds: [...(signup.data.approvedPriceIds ?? []), candidate.id],
-            },
-            z.int().positive().parse(row.doc._revision),
-          );
-        }
-        const resetsBillingDate = resetsPlanBillingDate(item.price, candidate);
-        await stripe.subscriptions.update(
-          subscription.id,
-          {
-            ...(resetsBillingDate ? { billing_cycle_anchor: { type: "now" as const } } : null),
-            items: [{ id: item.id, price: candidate.id, quantity }],
-            proration_behavior: planChangeProration,
-            ...(resetsBillingDate || planChangeProration === "always_invoice"
-              ? {
-                  payment_behavior: options.allowPlanPaymentRecovery
-                    ? ("pending_if_incomplete" as const)
-                    : ("error_if_incomplete" as const),
-                }
-              : null),
-          },
-          {
-            idempotencyKey: `tancommerce-plan-${subscription.id}-${candidate.id}-${quantity}-${requestId}`,
-          },
-        );
-      }
-      const confirmed = await readStorefrontStripeRenewal(stripe, account, input);
-      if (confirmed?.pending_update && options.allowPlanPaymentRecovery) {
-        const invoiceUrl = await planPaymentUrl(confirmed, { priceId: input.priceId, quantity });
-        if (invoiceUrl) {
-          return { invoiceUrl };
-        }
-      }
-      const confirmedItem = confirmed?.items.data[0];
-      if (
-        !confirmed ||
-        confirmedItem?.price.id !== input.priceId ||
-        confirmedItem.quantity !== quantity
-      ) {
-        throw new Error("Stripe plan change could not be confirmed.");
-      }
-      await createStripeBillingReconciler(stripe, account)(confirmed);
-      return true;
+    async changePlan(input: PlanChangeInput): Promise<boolean> {
+      return (await submitPlanChange(input, false)) === true;
+    },
+    async requestPlanChange(input: PlanChangeInput) {
+      return submitPlanChange(input, options.allowPlanPaymentRecovery === true);
     },
     async setCancellation(input: {
       owner: string;
