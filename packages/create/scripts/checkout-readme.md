@@ -1,6 +1,6 @@
 # TanCommerce checkout starter
 
-This is a single-tenant TanStack Start storefront using the `tancommerce` version recorded in `package.json`. If you selected a local core tarball, keep that file available for future installs. This 0.x example supports platform-owned Stripe checkout; marketplace functionality is not included.
+This is a single-tenant TanStack Start storefront using the `tancommerce` version recorded in `package.json`. If you selected a local core tarball, keep that file available for future installs. The generated store starts with platform-owned Stripe checkout. Marketplace features require host configuration.
 
 Use Node 22.18+, Git, npm and the pnpm version in `package.json`:
 
@@ -79,3 +79,14 @@ Paid and zero-total single-store orders generate a plain-text and HTML confirmat
 CMS staff can set the positive whole-number stock hold duration at `/admin/stock-hold`. New confirmed unpaid checkouts use the configured duration, which defaults to 60 minutes. Existing holds retain their recorded expiry. Zero-minute or disabled stock holds are unsupported because TanCommerce must reserve managed inventory to prevent concurrent overselling. Stripe Checkout session expiry and other providers' payment windows are separate, and a verified late payment follows the checkout fulfillment-exception flow.
 
 Build with `pnpm run build` and serve with `pnpm run start`. This candidate supports platform-owned Stripe checkout only. Marketplace seller isolation, allocations and payouts require separate implementation and verification.
+
+## Marketplace seller applications
+
+Configure `marketplaceSellerApplications` in `createStorefrontCms` to enable `/seller/apply`
+for verified seller accounts and `/admin/seller-applications` for authorized marketplace
+staff. Applicants submit their seller name and description, then return to see the
+decision. Staff can filter and page through pending, approved, and declined applications.
+
+The host resolves the seller identity and email and grants staff review access. Set
+`marketplaceOnboarding.requireApprovedSellerApplication` when a seller must be approved
+before provider onboarding.

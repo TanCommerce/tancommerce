@@ -1,3 +1,4 @@
+import { marketplaceSellerApplicationOps } from "./marketplace-seller-applications.ts";
 import { catalogCurrencies } from "./catalog-currency-prices.ts";
 import type { storeVisibilityOps } from "./store-visibility-ops.ts";
 import { CmsError, defineOp } from "@tanstack/cms-core";
@@ -62,6 +63,7 @@ export function createCartOps(
     | "orderAdministration"
     | "orderRefunds"
     | "marketplaceOnboarding"
+    | "marketplaceSellerApplications"
     | "stripeMarketplace"
     | "providerCheckout"
     | "providerConnectionChecks"
@@ -435,6 +437,9 @@ export function createCartOps(
                 ...orderRefundOps(options.orderRefunds),
                 ...stripeOrderRefundOps(options.orderRefunds),
               ]
+            : []),
+          ...(options.marketplaceSellerApplications
+            ? marketplaceSellerApplicationOps(options.marketplaceSellerApplications)
             : []),
           ...(options.marketplaceOnboarding
             ? marketplaceOnboardingOps(options.marketplaceOnboarding)

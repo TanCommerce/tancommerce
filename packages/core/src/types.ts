@@ -561,8 +561,36 @@ export type MarketplaceRecoveryConfig = {
   }) => boolean | Promise<boolean>;
 };
 
+/** Server-owned seller identity and application review permissions. */
+export type MarketplaceSellerApplicationConfig = {
+  marketplaceId: string;
+  origin: string;
+  /** Send application receipts and decisions to the verified applicant through the host mail adapter. */
+  emailNotifications?: { statusUrl?: string };
+  /** Require a payout country selected from this host-managed list of two-letter country codes. */
+  payoutCountries?: ReadonlyArray<string>;
+  /** Read country eligibility for the active payout account. An empty list closes intake. */
+  resolvePayoutCountries?: () => Promise<ReadonlyArray<string>>;
+  resolveApplicant: (input: {
+    request: Request;
+    transaction: StorageOps;
+  }) =>
+    | { sellerSubject: string; verifiedEmail: string }
+    | null
+    | Promise<{ sellerSubject: string; verifiedEmail: string } | null>;
+  authorizeStaff: (input: {
+    request: Request;
+    session: CmsSession;
+    transaction: StorageOps;
+    marketplaceId: string;
+    action: "list" | "decide";
+  }) => boolean | Promise<boolean>;
+};
+
 /** The host must lock the staff grant and seller identity until the transaction commits. */
 export type MarketplaceOnboardingConfig = {
+  /** Require staff approval for the resolved seller identity before provider onboarding. */
+  requireApprovedSellerApplication?: true;
   /** Send an invitation to the authenticated seller area operated by this host. */
   invitation?: {
     sellerPortalUrl: string;
@@ -603,6 +631,8 @@ export type MarketplaceOnboardingConfig = {
     sellerSubject: string;
     providerId: string;
     currency: string;
+    /** Country recorded on the approved application, when the approval gate is enabled. */
+    payoutCountry?: string;
     token: string;
   }) => Promise<null | {
     providerAccountRef: string;
@@ -933,6 +963,7 @@ export type TanCommerceOptions = {
   orderAdministration?: OrderAdministrationConfig;
   orderRefunds?: OrderRefundConfig;
   marketplaceOnboarding?: MarketplaceOnboardingConfig;
+  marketplaceSellerApplications?: MarketplaceSellerApplicationConfig;
   stripePayoutEmail?: StripePayoutEmailOptions;
   stripeMarketplace?: StripeMarketplaceOptions;
   providerCheckout?: ProviderCheckoutOptions;

@@ -15,6 +15,8 @@ import type { MailAdapter } from "tancommerce";
 import { commerce, definition, theme } from "./cms.definition.ts";
 import { abandonedCartOptions, recoveryOptions, siteOrigin } from "./checkout-host.ts";
 import { configureQuantityGuidance } from "./quantity-guidance.server.ts";
+import { configureSellerEnrollment } from "./seller-enrollment.server.ts";
+import type { SellerEnrollmentOptions } from "./seller-enrollment.server.ts";
 import { configureShopperIdentity, getShopperKind, getShopperOwner } from "./shopper-session.ts";
 import { staffCheckoutDefinition } from "./staff-checkout.definition.ts";
 import { configureProviderWebhooks } from "./provider-webhooks.server.ts";
@@ -89,6 +91,8 @@ export function createStorefrontCms(options: {
   marketplace?: TanCommerceOptions["marketplace"];
   marketplaceAudit?: TanCommerceOptions["marketplaceAudit"];
   marketplaceOnboarding?: TanCommerceOptions["marketplaceOnboarding"];
+  marketplaceSellerApplications?: TanCommerceOptions["marketplaceSellerApplications"];
+  sellerEnrollment?: SellerEnrollmentOptions;
   stripePayoutEmail?: TanCommerceOptions["stripePayoutEmail"];
   marketplaceFulfillment?: TanCommerceOptions["marketplaceFulfillment"];
   marketplaceRefund?: TanCommerceOptions["marketplaceRefund"];
@@ -133,6 +137,9 @@ export function createStorefrontCms(options: {
       })
     : definition;
   configureShopperIdentity(options.resolveShopperOwner);
+  configureSellerEnrollment(
+    options.marketplaceSellerApplications ? options.sellerEnrollment : undefined,
+  );
   configureProviderWebhooks(options.providerWebhooks);
   configureStripeBilling(options.stripeBilling);
   configureProviderSubscriptions(options.providerSubscriptions);
@@ -168,6 +175,7 @@ export function createStorefrontCms(options: {
         marketplace: options.marketplace,
         marketplaceAudit: options.marketplaceAudit,
         marketplaceOnboarding: options.marketplaceOnboarding,
+        marketplaceSellerApplications: options.marketplaceSellerApplications,
         stripePayoutEmail: options.stripePayoutEmail,
         marketplaceFulfillment: options.marketplaceFulfillment,
         marketplaceRefund: options.marketplaceRefund,
