@@ -2268,6 +2268,14 @@ export const cartCollection = defineCollection({
       access: { read: [], write: [] },
     },
     {
+      name: "selectedCurrency",
+      label: "Selected Currency",
+      // An optional select field defaults to its first option in CMS storage.
+      // Legacy carts must have no explicit currency until the shopper chooses one.
+      type: "text",
+      access: { read: [], write: [] },
+    },
+    {
       name: "couponCode",
       label: "Applied Coupon Code",
       type: "text",
@@ -2813,6 +2821,25 @@ export const stripeOrderDisputeCollection = defineCollection({
     { name: "amount", label: "Disputed Amount (minor units)", type: "number", required: true },
     { name: "currency", label: "Currency", type: "text", required: true },
     { name: "evidenceDueAt", label: "Evidence Deadline", type: "text" },
+  ],
+});
+
+export const stripeConnectPayoutCollection = defineCollection({
+  name: "stripe_connect_payout",
+  label: "Stripe Connect Payout",
+  titleField: "sellerId",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Stripe Connect payouts must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "sellerId", label: "Seller", type: "text", required: true, index: true },
+    { name: "payout", label: "Payout", type: "json", required: true },
   ],
 });
 
