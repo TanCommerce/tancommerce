@@ -162,3 +162,28 @@ void test("maps whole-day variation sale schedules using verified store and GMT 
     assert.equal(planWooVariableCatalog(copy.source, copy.mappings, copy.options).request, null);
   }
 });
+
+void test("maps visible descriptive attributes separately from variation choices", async () => {
+  const f = await fixture();
+  f.source.products[0].attributes.push({
+    id: 3,
+    name: "Material",
+    visible: true,
+    variation: false,
+    options: ["Cotton"],
+  });
+  f.mappings[0].attributes.push({
+    sourceAttributeId: 3,
+    sourceName: "Material",
+    targetAttributeId: "material",
+    terms: [{ option: "Cotton", targetTermId: "cotton" }],
+  });
+  const plan = planWooVariableCatalog(f.source, f.mappings, f.options);
+  assert.deepEqual(plan.diagnostics, []);
+  const product = plan.request.products[0];
+  assert.deepEqual(product.descriptiveBindings, [{ attributeId: "material", termIds: ["cotton"] }]);
+  assert.equal(product.termIds.includes("cotton"), false);
+  assert.equal(product.attributeBindings.length, 2);
+  f.source.products[0].default_attributes = [{ id: 3, name: "Material", option: "Cotton" }];
+  assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
+});

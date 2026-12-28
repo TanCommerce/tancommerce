@@ -10,6 +10,7 @@ export type CompatibleCatalogApi = {
   readCatalog: () => Promise<Array<CatalogProduct>>;
   readCatalogAttributes?: () => Promise<Array<CatalogAttribute>>;
   readCatalogVariationOptions?: (id: string) => Promise<Array<CatalogAttribute>>;
+  readCatalogProductDescriptiveAttributes?: (id: string) => Promise<Array<CatalogAttribute>>;
   readCatalogDefaultVariationTerms?: (id: string) => Promise<Array<string>>;
   resolveCatalogVariation?: (
     id: string,

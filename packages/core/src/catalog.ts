@@ -144,6 +144,58 @@ export async function readCatalogAttributes(): Promise<Array<CatalogAttribute>> 
     .sort(compareAttributeNames);
 }
 
+/** Read published descriptive values without adding them to variation choices. */
+export async function readCatalogProductDescriptiveAttributes(
+  productId: string,
+): Promise<Array<CatalogAttribute>> {
+  if (!productId) {
+    return [];
+  }
+  const product = await getAs(publicContext(), {
+    collection: productCollection.name,
+    id: productId,
+    populate: false,
+  });
+  if (!product || product.doc.published !== true || product.doc.productType !== "variable") {
+    return [];
+  }
+  const fields = (await readProtectedCatalogFields(productCollection.name, [product])).get(
+    productId,
+  );
+  const assigned = fields?.descriptiveAttributeTerms;
+  if (
+    !Array.isArray(assigned) ||
+    assigned.length > 1000 ||
+    !assigned.every((term): term is string => typeof term === "string") ||
+    new Set(assigned).size !== assigned.length
+  ) {
+    return [];
+  }
+  if (!assigned.length) {
+    return [];
+  }
+  const attributes = await readCatalogAttributes();
+  const byTerm = new Map(
+    attributes.flatMap((attribute) =>
+      attribute.terms.map((term) => [term.id, { attribute, term }] as const),
+    ),
+  );
+  const selected = new Map<string, CatalogAttribute>();
+  for (const id of assigned) {
+    const match = byTerm.get(id);
+    if (!match) {
+      return [];
+    }
+    const group: CatalogAttribute = selected.get(match.attribute.id) ?? {
+      ...match.attribute,
+      terms: [],
+    };
+    group.terms.push(match.term);
+    selected.set(group.id, group);
+  }
+  return [...selected.values()];
+}
+
 export interface CatalogProductReview {
   id: string;
   title?: string;

@@ -33,6 +33,7 @@ import {
   quantityGuidanceVariantIds,
 } from "../quantity-guidance.ts";
 import { VariationSelection } from "../variation-selection.tsx";
+import { ProductDescriptiveAttributes } from "../product-descriptive-attributes.tsx";
 import { VariationGallery } from "../variation-gallery.tsx";
 import "./storefront.css";
 
@@ -68,12 +69,14 @@ const loadProduct = createServerFn({ method: "GET" })
         ? null
         : ((await api.readCatalogProductReviews?.(data.id, { page: 1, pageSize: 10 })) ?? null);
     const { hasStorefrontStockNotifications } = await import("../checkout-server.ts");
-    const [links, related, variationOptions, quantityGuidance] = await Promise.all([
-      api.readCatalogProductLinks?.(product.id).catch(() => null),
-      api.readCatalogRelatedProducts?.(product.id, 4).catch(() => []),
-      product.productType === "variable" ? api.readCatalogVariationOptions?.(product.id) : [],
-      loadQuantityGuidance(request, quantityGuidanceVariantIds([product])),
-    ]);
+    const [links, related, variationOptions, quantityGuidance, descriptiveAttributes] =
+      await Promise.all([
+        api.readCatalogProductLinks?.(product.id).catch(() => null),
+        api.readCatalogRelatedProducts?.(product.id, 4).catch(() => []),
+        product.productType === "variable" ? api.readCatalogVariationOptions?.(product.id) : [],
+        loadQuantityGuidance(request, quantityGuidanceVariantIds([product])),
+        api.readCatalogProductDescriptiveAttributes?.(product.id),
+      ]);
     const defaultTerms =
       variationOptions?.length && api.readCatalogDefaultVariationTerms
         ? await api.readCatalogDefaultVariationTerms(product.id)
@@ -85,6 +88,7 @@ const loadProduct = createServerFn({ method: "GET" })
     return {
       product: presentation.products[0] ?? product,
       variationOptions: variationOptions ?? [],
+      descriptiveAttributes: descriptiveAttributes ?? [],
       defaultTerms,
       defaultVariantId: defaultVariant?.id ?? null,
       quantityGuidance,
@@ -125,6 +129,7 @@ function ProductDetail() {
   const {
     product,
     variationOptions = [],
+    descriptiveAttributes = [],
     defaultTerms = [],
     defaultVariantId = null,
     upsells,
@@ -195,6 +200,7 @@ function ProductDetail() {
                 quantityGuidance={quantityGuidance}
               />
             )}
+            <ProductDescriptiveAttributes attributes={descriptiveAttributes} />
             {variationOptions.length > 0 && (
               <VariationSelection
                 key={product.id}

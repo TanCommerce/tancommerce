@@ -9,6 +9,8 @@ import { z } from "zod";
 import {
   readCatalogDefaultVariationTerms,
   readCatalogProduct,
+  readCatalogProductDescriptiveAttributes,
+  readCatalogVariationOptions,
   resolveCatalogVariation,
   searchCatalog,
 } from "../src/catalog.ts";
@@ -566,4 +568,64 @@ it("requires matching store time zones for scheduled variation sales", async () 
   ).not.toBe(200);
   Object.assign(scheduled.products[0].variants[0], { saleStartsOn: "2026-03-09" });
   expect((await importCatalog({ ...scheduled, apply: true })).status).not.toBe(200);
+});
+
+it("imports descriptive attributes without making them variation choices", async () => {
+  await attributes();
+  await commitDocument("product_attribute", "material", { name: "Material", published: true });
+  await commitDocument("product_attribute_term", "cotton", {
+    name: "Cotton",
+    attribute: "material",
+    published: true,
+  });
+  await commitDocument("product_attribute_term", "hidden-material", {
+    name: "Hidden",
+    attribute: "material",
+    published: false,
+  });
+  const input = fixture();
+  const mapped = {
+    ...input,
+    products: [
+      {
+        ...input.products[0],
+        descriptiveBindings: [{ attributeId: "material", termIds: ["cotton"] }],
+      },
+    ],
+  };
+  for (const binding of [
+    { attributeId: "material", termIds: ["red"] },
+    { attributeId: "material", termIds: ["hidden-material"] },
+    { attributeId: "color", termIds: ["red"] },
+  ]) {
+    expect(
+      (
+        await importCatalog({
+          ...input,
+          products: [{ ...input.products[0], descriptiveBindings: [binding] }],
+          apply: true,
+        })
+      ).status,
+    ).toBe(409);
+  }
+  const response = await importCatalog({ ...mapped, apply: true });
+  expect(response.status, await response.clone().text()).toBe(200);
+  const result = responseSchema.parse(await response.json()).result;
+  const id = result.mappings[0].productId;
+  expect(await readCatalogProductDescriptiveAttributes(id)).toEqual([
+    { id: "material", name: "Material", terms: [{ id: "cotton", name: "Cotton" }] },
+  ]);
+  expect((await readCatalogVariationOptions(id)).map(({ id }) => id).sort()).toEqual([
+    "color",
+    "size",
+  ]);
+  expect(await resolveCatalogVariation(id, ["red", "large", "cotton"])).toBeNull();
+  expect((await importCatalog({ ...mapped, apply: true })).status).toBe(200);
+  expect((await importCatalog({ ...input, apply: true })).status).toBe(409);
+  await commitDocument("product_attribute_term", "cotton", {
+    name: "Cotton",
+    attribute: "material",
+    published: false,
+  });
+  expect(await readCatalogProductDescriptiveAttributes(id)).toEqual([]);
 });
