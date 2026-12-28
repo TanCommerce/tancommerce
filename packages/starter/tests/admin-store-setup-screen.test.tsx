@@ -84,7 +84,31 @@ it("exposes supported settings, records host-owned gaps, and lets an agent open 
 
 it("withholds setup details from a CMS session without content.read", async () => {
   const { Route } = await import("../src/routes/admin.store-setup.tsx");
-  vi.spyOn(Route, "useLoaderData").mockReturnValue(null);
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    revenue: { byCurrency: [{ currency: "USD", sevenDay: 1200, thirtyDay: 2600 }] },
+    low: {
+      items: [
+        {
+          variantId: "private-variant",
+          productTitle: "Private inventory",
+          sku: "PRIVATE",
+          quantity: 1,
+        },
+      ],
+    },
+    out: null,
+    orders: {
+      items: [
+        {
+          orderId: "private",
+          orderNumber: "Private order",
+          status: "pending",
+          amount: 1000,
+          currency: "USD",
+        },
+      ],
+    },
+  });
   const session = normalizeSession({
     id: "staff-without-content-read",
     name: "Restricted staff",
@@ -112,5 +136,51 @@ it("withholds setup details from a CMS session without content.read", async () =
 
   expect(screen.getByRole("heading", { name: /access required/i })).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Store setup" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Net order revenue" })).toBeNull();
+  expect(screen.queryByText(/Private inventory/)).toBeNull();
+  expect(screen.queryByText("Private order")).toBeNull();
   expect(screen.queryByRole("link", { name: "Manage shipping zones" })).toBeNull();
+});
+
+it("previews low stock with actionable report and variant links", () => {
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(StoreSetupContent, {
+        revenue: { byCurrency: [{ currency: "USD", sevenDay: 1200, thirtyDay: 2600 }] },
+        orders: {
+          items: [
+            {
+              orderId: "abc",
+              orderNumber: "TC-100",
+              status: "processing",
+              amount: 1400,
+              currency: "USD",
+            },
+          ],
+        },
+        stock: {
+          low: {
+            items: [{ variantId: "variant", productTitle: "Cup", sku: "CUP-1", quantity: 1 }],
+          },
+          out: null,
+        },
+      }),
+    }),
+  );
+  expect(screen.getByRole("link", { name: "TC-100" }).getAttribute("href")).toBe(
+    "/admin/orders?orderId=abc",
+  );
+  expect(screen.getByText(/processing.*14.00/)).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Inventory alerts" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Cup (CUP-1)" }).getAttribute("href")).toBe(
+    "/admin/edit/product_variant/variant",
+  );
+  expect(screen.getByText(/1 unit in stock/)).toBeTruthy();
+  expect(screen.getByText("Stock preview unavailable.")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "View low-stock report" }).getAttribute("href")).toBe(
+    "/admin/stock-report?filter=low",
+  );
 });

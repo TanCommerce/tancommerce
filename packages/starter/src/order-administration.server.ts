@@ -43,11 +43,15 @@ async function listAuthorizedStarterOrders({
   amountMin,
   amountMax,
   search,
+  sort,
   placedAtFrom,
   placedAtBefore,
   paymentWindow,
 }: StarterOrderListInput) {
-  if (!canReadOrders(session)) {
+  if (
+    !canReadOrders(session) ||
+    (sort === "recent" && session.role !== "admin" && session.role !== "editor")
+  ) {
     return { orderIds: [], nextCursor: null };
   }
   const storage = await getStorage();
@@ -125,8 +129,8 @@ async function listAuthorizedStarterOrders({
   const page = await storage.queryDocuments({
     collections: ["order"],
     where,
-    sort: { field: "id", dir: "asc" },
-    limit: limit + 1,
+    sort: sort === "recent" ? { field: "placedAt", dir: "desc" } : { field: "id", dir: "asc" },
+    limit: sort === "recent" ? limit : limit + 1,
     ...(terms?.length ? { textQuery: { fields: searchFields, terms } } : null),
   });
   const rows = page.items.slice(0, limit);
