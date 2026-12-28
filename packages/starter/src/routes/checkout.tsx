@@ -1,3 +1,4 @@
+import { paymentElementHandoff, StripePaymentElementForm } from "../stripe-payment-element.tsx";
 import { CartReminderConsent } from "../cart-reminder-consent.tsx";
 import { checkoutPaymentSelection } from "../checkout-payment-selection.ts";
 import { createCheckoutUpdateLock } from "../checkout-update-lock.ts";
@@ -190,6 +191,13 @@ const availableShippingMethod = z.object({
   currency: z.string(),
   pickup: pickupDetails.optional(),
 });
+const listDeliveryAreas = createServerFn({ method: "GET" })
+  .validator(checkoutDestination)
+  .handler(async ({ data }) => {
+    const { loadDeliveryAreas } = await import("../checkout-delivery-areas.server.ts");
+    return loadDeliveryAreas(data);
+  });
+
 const saveCheckoutDestination = createServerFn({ method: "POST" })
   .validator(z.strictObject({ destination: checkoutDestination.nullable() }))
   .handler(async ({ data }) => {
@@ -732,10 +740,30 @@ function CheckoutDestinationForm({
 }) {
   const router = useRouter();
   const saveDestination = useServerFn(saveCheckoutDestination);
+  const listAreas = useServerFn(listDeliveryAreas);
   const [country, setCountry] = useState(initialDestination?.country ?? "");
   const [region, setRegion] = useState(initialDestination?.region ?? "");
   const [postcode, setPostcode] = useState(initialDestination?.postcode ?? "");
   const [city, setCity] = useState(initialDestination?.city ?? "");
+  const [areaOptions, setAreaOptions] = useState<{ key: string; cities: Array<string> }>();
+  const areaKey = JSON.stringify([country, region, postcode]);
+  const areaRequest = useRef(0);
+  const cities = areaOptions?.key === areaKey ? areaOptions.cities : [];
+  async function suggestAreas() {
+    const parsed = checkoutDestination.safeParse({ country, region, postcode });
+    if (!parsed.success || areaOptions?.key === areaKey) {
+      return;
+    }
+    try {
+      const request = ++areaRequest.current;
+      const suggestions = await listAreas({ data: parsed.data });
+      if (request === areaRequest.current) {
+        setAreaOptions({ key: areaKey, cities: suggestions });
+      }
+    } catch {
+      // Manual city entry remains available if suggestions cannot be loaded.
+    }
+  }
   const [hasSavedDestination, setHasSavedDestination] = useState(Boolean(initialDestination));
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -832,11 +860,20 @@ function CheckoutDestinationForm({
             <Input
               id="checkout-destination-city"
               name="city"
+              list={cities.length ? "checkout-delivery-areas" : undefined}
+              onFocus={() => void suggestAreas()}
               autoComplete="address-level2"
               maxLength={128}
               value={city}
               onChange={(event) => setCity(event.currentTarget.value)}
             />
+            {cities.length > 0 && (
+              <datalist id="checkout-delivery-areas">
+                {cities.map((area) => (
+                  <option key={area} value={area} />
+                ))}
+              </datalist>
+            )}
           </Field>
         </FieldGroup>
         <div className="flex flex-wrap gap-3">
@@ -893,6 +930,7 @@ function Checkout() {
   const [shippingMethodBusy, setShippingMethodBusy] = useState(false);
   const [couponCode, setCouponCode] = useState("");
   const [notice, setNotice] = useState("");
+  const [stripePayment, setStripePayment] = useState<z.infer<typeof paymentElementHandoff>>();
   const [confirmedId, setConfirmedId] = useState<string>();
   const [email, setEmail] = useState("");
   const [customerNote, setCustomerNote] = useState("");
@@ -1043,8 +1081,15 @@ function Checkout() {
             customerEmail: email.trim(),
             ...(explicitlySelected ? { paymentMethodSelected: true as const } : null),
           },
-          z.object({ url: z.url() }),
+          z.union([
+            z.object({ url: z.url() }),
+            z.object({ paymentElement: paymentElementHandoff }),
+          ]),
         );
+    if ("paymentElement" in payment) {
+      setStripePayment(payment.paymentElement);
+      return;
+    }
     window.location.assign(payment.url);
   }
   async function continueWithPaymentChoice(
@@ -1295,6 +1340,24 @@ function Checkout() {
       setBusy(false);
       finishUpdate();
     }
+  }
+
+  if (stripePayment) {
+    return (
+      <StoreShell>
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 py-10 sm:py-16">
+          <h1 className="m-0 text-3xl font-semibold">Pay for your order</h1>
+          <p>
+            Total:{" "}
+            <PresentedMoney
+              value={{ amount: stripePayment.amount, currency: stripePayment.currency }}
+            />
+          </p>
+          <StripePaymentElementForm payment={stripePayment} email={email.trim()} />
+          <a href={stripePayment.returnUrl}>View order status</a>
+        </div>
+      </StoreShell>
+    );
   }
 
   return (

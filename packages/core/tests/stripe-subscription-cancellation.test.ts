@@ -71,7 +71,7 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
     }),
   );
   const fetch = vi.fn<typeof globalThis.fetch>(async (request, options) => {
-    const path = new URL(String(request)).pathname;
+    const { pathname: path, searchParams } = new URL(String(request));
     if (path === "/v1/prices/price_next") {
       return Response.json(nextPrice);
     }
@@ -86,8 +86,11 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
     }
     if (path === "/v1/subscriptions") {
       return Response.json({
-        has_more: true,
-        data: [subscription, { ...subscription, id: "sub_unbound" }],
+        has_more: !searchParams.has("starting_after"),
+        data:
+          searchParams.get("starting_after") === "sub_unbound"
+            ? [subscription]
+            : [subscription, { ...subscription, id: "sub_unbound" }],
       });
     }
     if (path === "/v1/checkout/sessions") {
@@ -146,20 +149,43 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
     webhookSecret: "whsec_fixture",
     priceId: "price_fixture",
   });
-  await expect(billing.listShopperSubscriptions("shopper", "cus_fixture")).resolves.toEqual({
+  const current = await billing.listShopperSubscriptions("shopper", "cus_fixture");
+  expect(current).toMatchObject({
     hasMore: true,
     subscriptions: [{ signupId, status: "active", startedAt: subscription.start_date }],
   });
-  await expect(billing.listShopperSubscriptions("other", "cus_fixture")).resolves.toEqual({
+  if (!current.nextCursor) {
+    throw new Error("Expected a cursor for the next Stripe page.");
+  }
+  expect(JSON.stringify(current)).not.toContain("sub_unbound");
+  expect(Buffer.from(current.nextCursor, "base64url").includes("sub_unbound")).toBe(false);
+  await expect(
+    billing.listShopperSubscriptions("shopper", "cus_fixture", false, current.nextCursor),
+  ).resolves.toEqual({
+    hasMore: false,
+    subscriptions: [{ signupId, status: "active", startedAt: subscription.start_date }],
+  });
+  await expect(billing.listShopperSubscriptions("other", "cus_fixture")).resolves.toMatchObject({
     hasMore: true,
     subscriptions: [],
   });
+  await expect(
+    billing.listShopperSubscriptions("other", "cus_fixture", false, current.nextCursor),
+  ).rejects.toThrow("page is unavailable");
+  await expect(
+    billing.listShopperSubscriptions("shopper", "cus_fixture", true, current.nextCursor),
+  ).rejects.toThrow("page is unavailable");
+  const tampered = (current.nextCursor[0] === "A" ? "B" : "A") + current.nextCursor.slice(1);
+  await expect(
+    billing.listShopperSubscriptions("shopper", "cus_fixture", false, tampered),
+  ).rejects.toThrow("page is unavailable");
   const listRequests = fetch.mock.calls
     .map(([request]) => new URL(String(request)))
     .filter((request) => request.pathname === "/v1/subscriptions");
-  expect(listRequests.map((request) => request.searchParams.get("customer"))).toEqual([
-    "cus_fixture",
-    "cus_fixture",
+  expect(listRequests.map(({ searchParams }) => Object.fromEntries(searchParams))).toEqual([
+    { customer: "cus_fixture", limit: "100" },
+    { customer: "cus_fixture", limit: "100", starting_after: "sub_unbound" },
+    { customer: "cus_fixture", limit: "100" },
   ]);
   const before = fetch.mock.calls.length;
   expect(await setStorefrontStripeCancellation(stripe, scope, { ...input, owner: "other" })).toBe(
@@ -191,11 +217,14 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
   await expect(billing.listShopperSubscriptions("shopper", "cus_fixture")).resolves.toMatchObject({
     subscriptions: [],
   });
+  const archive = await billing.listShopperSubscriptions("shopper", "cus_fixture", true);
+  expect(archive.subscriptions).toMatchObject([{ signupId, status: "canceled" }]);
+  if (!archive.nextCursor) {
+    throw new Error("Expected a cursor for the next canceled Stripe page.");
+  }
   await expect(
-    billing.listShopperSubscriptions("shopper", "cus_fixture", true),
-  ).resolves.toMatchObject({
-    subscriptions: [{ signupId, status: "canceled" }],
-  });
+    billing.listShopperSubscriptions("shopper", "cus_fixture", true, archive.nextCursor),
+  ).resolves.toMatchObject({ hasMore: false, subscriptions: [{ signupId, status: "canceled" }] });
   await expect(
     billing.listShopperSubscriptions("other", "cus_fixture", true),
   ).resolves.toMatchObject({

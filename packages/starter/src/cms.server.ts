@@ -15,6 +15,10 @@ export const cms = createStorefrontCms({
   migrationConnectionString: process.env.DATABASE_URL_UNPOOLED,
   dev,
   auth: dev ? createMockAuthConfig() : undefined,
+  stripePaymentElement:
+    process.env.TANCOMMERCE_STRIPE_PAYMENT_ELEMENT === "true"
+      ? { publishableKey: process.env.STRIPE_PUBLISHABLE_KEY?.trim() ?? "" }
+      : undefined,
   offlinePayments: { authorize: authorizeStarterOfflinePayments },
   orderAdministration: starterOrderAdministration,
   orderRefunds: starterOrderRefunds,

@@ -574,6 +574,13 @@ beforeEach(async () => {
             resolveRecipient: onboardingInvitationRecipient,
           },
         },
+        stripePayoutEmail: {
+          marketplaceId: "market-test",
+          resolveRecipient: async ({ sellerId }) =>
+            sellerId === "seller-test"
+              ? { email: "seller@example.test", sellerSubject: "seller-subject" }
+              : null,
+        },
         stripeMarketplace:
           withdrawalFixture.enabled || posFixture.enabled
             ? undefined
