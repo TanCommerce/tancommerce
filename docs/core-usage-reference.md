@@ -558,3 +558,65 @@ flow. See [the scope and acceptance evidence](./woocommerce-parity/m06-order-wit
 ### Catalog attribute counts
 
 Import `readCatalogAttributeCounts` from `tancommerce/catalog` to obtain published attribute values with distinct public product counts. Pass the same search, category, tag, attribute and browse filters used for the catalog. Each attribute's counts omit its own selection and retain the other selections. Unknown or unpublished selected values return no facets. Zero-count values are included. See [the reference and limitations](./woocommerce-parity/m02-catalog-attribute-counts.md).
+
+## Marketplace seller applications
+
+Set `marketplaceSellerApplications` with the marketplace ID, HTTPS storefront origin,
+`resolveApplicant`, and `authorizeStaff`. The host resolves the applicant's stable seller
+subject and verified email from the current account. The public form only submits the
+seller name and description. One account can submit one application per marketplace.
+Repeating an identical submission returns the existing application.
+
+The host uses `tancommerceSubmitSellerApplication` and `tancommerceGetSellerApplication`
+for applicant access. Staff use `tancommerceListSellerApplications` to filter by status and
+`tancommerceDecideSellerApplication` with the displayed revision to approve or decline a
+pending submission. Admission and review require a host grant. Applicants see their own
+status, while authorized staff can see the verified contact details for that marketplace.
+Decision records are private and include the deciding staff account and time.
+
+Set `marketplaceOnboarding.requireApprovedSellerApplication` to require approval before
+the provider onboarding challenge can begin or complete. The host's existing onboarding
+authorization still binds the seller account and payout scope. An approval allows that
+authorized onboarding flow to proceed.
+
+Set `marketplaceSellerApplications.emailNotifications` to send the applicant a receipt and
+the staff decision through the configured mail adapter. The link defaults to
+`/seller/apply`. Set `emailNotifications.statusUrl` for a custom page on the same storefront
+origin. The link leads to the authenticated application view. The application save and
+notification job commit together. Configure the CMS event dispatcher and use a mail
+adapter that honors `idempotencyKey` on retries.
+
+Set `marketplaceSellerApplications.payoutCountries` to the two-letter country
+codes supported by the host's payout setup. When supplied, the starter shows a
+required country selector and the submit operation validates the selection.
+The selected country and optional HTTP(S) website appear in the staff review
+queue. Provider onboarding still checks payout eligibility independently.
+
+For provider-backed discovery, set `resolvePayoutCountries` to read the
+active payout account's supported country codes. When both options are set,
+the application uses the intersection with the host list. An empty result
+closes intake. Provider errors also stop new submissions until discovery
+recovers. The resolver runs when a verified applicant opens the form and
+again before a new submission is saved. Hosts can cache provider reads with
+an account-scoped key and a bounded TTL.
+
+Stripe hosts can use `listStripeSellerPayoutCountries` from
+`tancommerce/payment-provider` in the resolver. Pass the server-side key for
+the active integration and the payout countries confirmed for that platform.
+The helper intersects that policy with Stripe's
+[Country Specs](https://docs.stripe.com/api/country_specs/list). Country Specs
+describes countries where Stripe supports accounts. Platform-specific payout
+permissions still come from the host's policy and provider onboarding.
+
+Paystack hosts can call `listPaystackSellerPayoutCountries` from
+`@tancommerce/paystack` inside the same resolver with the active account's
+server-side API key. It reads the account balance, uses a recognized local
+currency to identify the payout country, and ignores shared currencies such
+as USD. An unknown or ambiguous balance closes new intake. This read does
+not establish individual subaccount eligibility.
+
+With `requireApprovedSellerApplication` enabled, onboarding passes the
+approved application's payout country to the host verifier when recorded.
+The provider evidence must confirm the same country before associating
+the account. Older applications without a recorded country still use the
+existing provider verification rules.
