@@ -6,7 +6,11 @@ import { fileURLToPath } from "node:url";
 import { commitDocument, getStorage } from "@tanstack/cms-core/server";
 import { expect, it } from "vite-plus/test";
 import { z } from "zod";
-import { readCatalogDefaultVariationTerms, resolveCatalogVariation } from "../src/catalog.ts";
+import {
+  readCatalogDefaultVariationTerms,
+  readCatalogProduct,
+  resolveCatalogVariation,
+} from "../src/catalog.ts";
 import { op, staff, viewer } from "./checkout-fixture.ts";
 
 const responseSchema = z.object({
@@ -320,6 +324,61 @@ it("serializes simultaneous imports without duplicating products or variants", a
   expect(results.map((result) => result.products).reduce((sum, count) => sum + count, 0)).toBe(1);
   expect(results.map((result) => result.unchanged).reduce((sum, count) => sum + count, 0)).toBe(1);
   expect(results[0].mappings).toEqual(results[1].mappings);
+});
+
+it("imports variation MPN text independently of the parent", async () => {
+  await attributes();
+  const input = fixture();
+  const product = input.products[0];
+  const request = {
+    ...input,
+    apply: true,
+    products: [
+      {
+        ...product,
+        mpn: "PARENT-001",
+        variants: [{ ...product.variants[0], mpn: "0000123400" }, product.variants[1]],
+      },
+    ],
+  };
+  const response = await importCatalog(request);
+  expect(response.status, await response.clone().text()).toBe(200);
+  const result = responseSchema.parse(await response.json()).result;
+  const storage = await getStorage();
+  expect((await storage.getDocument("product", result.mappings[0].productId))?.doc.mpn).toBe(
+    "PARENT-001",
+  );
+  expect(
+    (await storage.getDocument("product_variant", result.mappings[0].variants[0].variantId))?.doc
+      .mpn,
+  ).toBe("0000123400");
+  expect(
+    (await storage.getDocument("product_variant", result.mappings[0].variants[1].variantId))?.doc
+      .mpn ?? "",
+  ).toBe("");
+  const catalog = await readCatalogProduct(result.mappings[0].productId);
+  expect(catalog?.mpn).toBe("PARENT-001");
+  expect(
+    catalog?.variants.find((variant) => variant.id === result.mappings[0].variants[0].variantId)
+      ?.mpn,
+  ).toBe("0000123400");
+  expect(
+    catalog?.variants.find((variant) => variant.id === result.mappings[0].variants[1].variantId),
+  ).not.toHaveProperty("mpn");
+  expect((await importCatalog(request)).status).toBe(200);
+  expect(
+    (
+      await importCatalog({
+        ...request,
+        products: [
+          {
+            ...request.products[0],
+            variants: [{ ...product.variants[0], mpn: "123400" }, product.variants[1]],
+          },
+        ],
+      })
+    ).status,
+  ).toBe(409);
 });
 
 it("imports and reconciles parent-managed stock alongside independent variations", async () => {

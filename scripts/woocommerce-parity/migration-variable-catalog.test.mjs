@@ -110,3 +110,14 @@ void test("maps parent-managed and independently managed variations without copy
   f.source.variations[0].data.manage_stock = false;
   assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
 });
+
+void test("preserves variation MPN text and rejects numeric or malformed values", async () => {
+  const f = await fixture();
+  f.source.variations[0].data.mpn = "0000123400";
+  const plan = planWooVariableCatalog(f.source, f.mappings, f.options);
+  assert.equal(plan.request.products[0].variants[0].mpn, "0000123400");
+  for (const value of [123_400, " 0000123400", "x".repeat(201)]) {
+    f.source.variations[0].data.mpn = value;
+    assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
+  }
+});

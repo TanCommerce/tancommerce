@@ -520,8 +520,8 @@
       "acceptance": "Save and export product and variation MPNs with leading zeros intact; import them without coercion.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m02-product-mpn.md"],
-      "remainingGaps": "Verify variation CSV mapping and released consumer. Independent host and released-artifact evidence remain open.",
+      "evidenceFiles": ["m02-product-mpn.md", "m16-variable-catalog-migration.md"],
+      "remainingGaps": "Mapped REST variation MPN import and reconciliation are locally covered. Variation CSV mapping, independent host and released-artifact verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
