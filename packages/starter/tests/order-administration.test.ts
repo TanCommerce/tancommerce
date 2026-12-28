@@ -1,3 +1,4 @@
+import { parseStoreSearch, stringifyStoreSearch } from "../src/store-search.ts";
 import { normalizeSession } from "@tanstack/cms-core";
 import { commitDocument, getStorage } from "@tanstack/cms-core/server";
 import { expect, it } from "vite-plus/test";
@@ -6,9 +7,22 @@ import {
   starterOrderAdministrationWithBackgroundExport,
   starterOrderRefunds,
 } from "../src/order-administration.server.ts";
-import { context, origin } from "./checkout-host-fixture.ts";
+import { cmsOperation, context, origin } from "./checkout-host-fixture.ts";
 
-const order = (id: string, orderNumber: string, status: "processing" | "fulfilled") =>
+const order = (
+  id: string,
+  orderNumber: string,
+  status: "processing" | "fulfilled",
+  input?:
+    | string
+    | {
+        amount?: number;
+        currency?: string;
+        placedAt?: string;
+        paymentStatus?: "paid" | "unpaid" | "no_payment_required";
+        salesChannel?: "online" | "pos";
+      },
+) =>
   commitDocument(
     "order",
     id,
@@ -16,11 +30,13 @@ const order = (id: string, orderNumber: string, status: "processing" | "fulfille
       checkoutAttemptId: `checkout-${id}`,
       placedAt: "2026-03-08T05:00:00.000Z",
       orderNumber,
+      ...(typeof input === "string" ? { customerEmail: input } : null),
       amount: 4600,
       currency: "USD",
       items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
       status,
       paymentStatus: "paid",
+      ...(typeof input === "object" ? input : null),
       fulfillmentStatus: "ready",
       published: false,
     },
@@ -251,5 +267,120 @@ it("grants refund operations only to publishing staff with the same authorized o
     await expect(authorize(agent)).resolves.toBe(false);
     await expect(authorize(apiKey)).resolves.toBe(false);
     await expect(authorize(outOfScope)).resolves.toBe(false);
+  });
+});
+
+it("filters payment and channel before pagination and includes legacy online orders", async () => {
+  await order("filter-channel-a", "TC-FILTER-1", "processing", { salesChannel: "pos" });
+  await order("filter-channel-b", "TC-FILTER-2", "processing", { paymentStatus: "unpaid" });
+  await order("filter-channel-c", "TC-FILTER-3", "processing");
+  await order("filter-channel-d", "TC-FILTER-4", "processing", { salesChannel: "online" });
+  const query = { search: "TC-FILTER", paymentStatus: "paid", salesChannel: "online", limit: 1 };
+  const first = await cmsOperation("tancommerceListAdminOrders", query, "test-staff=admin");
+  expect(first.status).toBe(200);
+  expect(await first.json()).toMatchObject({
+    result: {
+      items: [{ orderNumber: "TC-FILTER-3" }],
+      nextCursor: "filter-channel-c",
+    },
+  });
+  const second = await cmsOperation(
+    "tancommerceListAdminOrders",
+    {
+      ...query,
+      cursor: "filter-channel-c",
+    },
+    "test-staff=admin",
+  );
+  expect(await second.json()).toMatchObject({
+    result: {
+      items: [{ orderNumber: "TC-FILTER-4" }],
+      nextCursor: null,
+    },
+  });
+  const pos = await cmsOperation(
+    "tancommerceListAdminOrders",
+    {
+      ...query,
+      salesChannel: "pos",
+    },
+    "test-staff=admin",
+  );
+  expect(await pos.json()).toMatchObject({ result: { items: [{ orderNumber: "TC-FILTER-1" }] } });
+});
+
+it("applies date, currency, and inclusive total bounds before paging", async () => {
+  await order("total-filter-a", "TC-TOTAL-1", "processing", { amount: 500, currency: "EUR" });
+  await order("total-filter-b", "TC-TOTAL-2", "processing", { amount: 500 });
+  await order("total-filter-c", "TC-TOTAL-3", "processing", { amount: 501, currency: "EUR" });
+  await order("total-filter-d", "TC-TOTAL-4", "processing", {
+    amount: 500,
+    currency: "EUR",
+    placedAt: "2026-03-09T12:00:00.000Z",
+  });
+  const result = await cmsOperation(
+    "tancommerceListAdminOrders",
+    {
+      search: "TC-TOTAL",
+      placedFrom: "2026-03-08",
+      placedThrough: "2026-03-08",
+      currency: "EUR",
+      minTotal: "5",
+      maxTotal: "5.00",
+      limit: 1,
+    },
+    "test-staff=admin",
+  );
+  expect(result.status).toBe(200);
+  expect(await result.json()).toMatchObject({
+    result: { items: [{ orderNumber: "TC-TOTAL-1" }], nextCursor: null },
+  });
+});
+
+it("preserves the original decimal text in order filter navigation", () => {
+  const input = "?minTotal=1.25000000000000001&maxTotal=1.250&categoryIds=12&categoryIds=01";
+  const result = parseStoreSearch(input);
+  expect(result).toMatchObject({
+    minTotal: "1.25000000000000001",
+    maxTotal: "1.250",
+    categoryIds: ["12", "01"],
+  });
+  const totals = { minTotal: result.minTotal, maxTotal: result.maxTotal, currency: "KWD" };
+  expect(parseStoreSearch(stringifyStoreSearch(totals))).toEqual(totals);
+});
+
+it("searches checkout email for admin and editor while preserving order-number search and private summaries", async () => {
+  await order("email-search-a", "TC-LOOKUP-1", "processing", "Matching.Email@example.test");
+  await order("email-search-b", "TC-LOOKUP-2", "processing", "matching.email+second@example.test");
+  await order("email-search-c", "TC-LOOKUP-3", "fulfilled", "matching.email+done@example.test");
+
+  const filter = { search: "MATCHING.EMAIL", status: "processing", limit: 1 };
+  const first = await cmsOperation("tancommerceListAdminOrders", filter, "test-staff=admin");
+  expect(first.status).toBe(200);
+  const body: unknown = await first.json();
+  expect(body).toMatchObject({
+    result: { items: [{ orderNumber: "TC-LOOKUP-1" }], nextCursor: "email-search-a" },
+  });
+  expect(JSON.stringify(body)).not.toContain("Matching.Email@example.test");
+
+  const second = await cmsOperation(
+    "tancommerceListAdminOrders",
+    { ...filter, cursor: "email-search-a" },
+    "test-staff=editor",
+  );
+  expect(await second.json()).toMatchObject({
+    result: { items: [{ orderNumber: "TC-LOOKUP-2" }], nextCursor: null },
+  });
+
+  const viewer = await cmsOperation("tancommerceListAdminOrders", filter, "test-staff=viewer");
+  expect(await viewer.json()).toMatchObject({ result: { items: [] } });
+
+  const byNumber = await cmsOperation(
+    "tancommerceListAdminOrders",
+    { search: "TC-LOOKUP-3" },
+    "test-staff=viewer",
+  );
+  expect(await byNumber.json()).toMatchObject({
+    result: { items: [{ orderNumber: "TC-LOOKUP-3" }] },
   });
 });
