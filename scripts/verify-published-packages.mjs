@@ -13,7 +13,12 @@ export async function verifyPublishedPackage(entry, fetcher = fetch) {
   }
   const response = await fetcher(
     registry + "/" + encodeURIComponent(entry.name) + "/" + entry.version,
-    { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30_000) },
+    {
+      cache: "no-store",
+      headers: { "cache-control": "no-cache" },
+      redirect: "error",
+      signal: AbortSignal.timeout(30_000),
+    },
   );
   if (!response.ok) {
     throw new Error("Registry metadata returned HTTP " + response.status);
@@ -29,6 +34,7 @@ export async function verifyPublishedPackage(entry, fetcher = fetch) {
   }
   const archive = await fetcher(tarball, {
     cache: "no-store",
+    headers: { "cache-control": "no-cache" },
     redirect: "error",
     signal: AbortSignal.timeout(30_000),
   });
