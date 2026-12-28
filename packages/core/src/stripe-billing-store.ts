@@ -402,6 +402,7 @@ export function createStorefrontStripeBilling(options: {
   trialDays?: number;
   allowSelfServicePause?: boolean;
   planChanges?: Array<{ priceId: string; label: string }>;
+  allowImmediateCancellation?: boolean;
   planChangeProration?: "none" | "create_prorations" | "always_invoice";
 }) {
   const apiKey = z
@@ -508,6 +509,7 @@ export function createStorefrontStripeBilling(options: {
   return {
     portalEnabled: Boolean(portalConfigurationId),
     pauseEnabled: options.allowSelfServicePause === true,
+    immediateCancellationEnabled: options.allowImmediateCancellation === true,
     trialDays,
     async openPortal(customerId: string, returnUrl: string) {
       if (!portalConfigurationId) {
@@ -828,6 +830,28 @@ export function createStorefrontStripeBilling(options: {
       cancel: boolean;
     }) {
       return setStorefrontStripeCancellation(stripe, await scope(), input);
+    },
+    async cancelImmediately(input: { owner: string; customerId: string; signupId: string }) {
+      if (options.allowImmediateCancellation !== true) {
+        return false;
+      }
+      const account = await scope();
+      const current = await readStorefrontStripeRenewal(stripe, account, input);
+      if (!current || current.schedule || current.pending_update) {
+        return false;
+      }
+      if (current.status !== "canceled") {
+        if (current.status !== "active" && current.status !== "trialing") {
+          return false;
+        }
+        await stripe.subscriptions.cancel(current.id, { invoice_now: false, prorate: false });
+      }
+      const confirmed = await readStorefrontStripeRenewal(stripe, account, input);
+      if (confirmed?.status !== "canceled") {
+        throw new Error("Stripe immediate cancellation could not be confirmed.");
+      }
+      await createStripeBillingReconciler(stripe, account)(confirmed);
+      return true;
     },
     async setCollectionPaused(
       owner: string,
