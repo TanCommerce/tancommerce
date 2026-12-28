@@ -128,6 +128,71 @@ export function shopperProductListOps(
       },
     }),
     defineOp({
+      name: "tancommerceAddSavedSelectionsToCart",
+      method: "POST",
+      access: "public",
+      description: "Add selected saved products and variations in one cart update.",
+      input: z.strictObject({
+        listId: z.uuid(),
+        selections: z
+          .array(
+            z.strictObject({
+              productId: z.string().min(1).max(200),
+              attributeTermIds: variationTermIdsSchema.optional(),
+            }),
+          )
+          .min(1)
+          .max(100)
+          .refine(
+            (items) => new Set(items.map(({ productId }) => productId)).size === items.length,
+          ),
+      }),
+      async run({ listId, selections }, context) {
+        const { owner, request } = await requireAccountShopper(context, resolveOwner, resolveKind);
+        const lists = await listSavedProducts(storeId, owner);
+        const list = lists.find(({ id }) => id === listId);
+        if (!list || !selections.every(({ productId }) => list.productIds.includes(productId))) {
+          throw new CmsError("Saved products are unavailable.", "NOT_FOUND");
+        }
+        const { readCatalogProduct, resolveCatalogVariation } = await import("./catalog.ts");
+        const resolved: Array<{
+          productId: string;
+          variantId: string;
+          selectionTerms?: Array<string>;
+        }> = [];
+        for (let offset = 0; offset < selections.length; offset += 8) {
+          const batch = await Promise.all(
+            selections.slice(offset, offset + 8).map(async (selection) => {
+              const product = await readCatalogProduct(selection.productId);
+              const terms = selection.attributeTermIds;
+              if (product?.productType === "variable" && terms) {
+                const variant = await resolveCatalogVariation(product.id, terms);
+                if (variant) {
+                  return { productId: product.id, variantId: variant.id, selectionTerms: terms };
+                }
+              } else if (
+                product?.productType === "simple" &&
+                product.variants.length === 1 &&
+                !terms
+              ) {
+                return { productId: product.id, variantId: product.variants[0].id };
+              }
+              throw new CmsError(
+                "Select available product options before adding to the cart.",
+                "CONFLICT",
+                {
+                  reason: "SAVED_PRODUCT_SELECTION_REQUIRED",
+                },
+              );
+            }),
+          );
+          resolved.push(...batch);
+        }
+        const { addSelectedProductsCartItems } = await import("./cart-store.ts");
+        return addSelectedProductsCartItems(storeId, owner, resolved, request, extensions);
+      },
+    }),
+    defineOp({
       name: "tancommerceRenameMyProductList",
       method: "POST",
       access: "public",

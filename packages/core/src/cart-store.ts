@@ -608,13 +608,31 @@ export async function addSimpleProductsCartItems(
   );
 }
 
+/** Add server-resolved saved products and their choices in one cart revision. */
+export async function addSelectedProductsCartItems(
+  name: string,
+  owner: string,
+  selections: Array<{ productId: string; variantId: string; selectionTerms?: Array<string> }>,
+  request: Request,
+  extensions?: Array<CommerceValidationExtension>,
+) {
+  return addSimpleCartItems(
+    name,
+    owner,
+    { products: selections },
+    selections.map(({ variantId }) => ({ variantId, quantity: 1 })),
+    request,
+    extensions,
+  );
+}
+
 async function addSimpleCartItems(
   name: string,
   owner: string,
   source:
     | { groupId: string }
     | { productId: string; selectionTerms?: Array<string> }
-    | { products: Array<{ productId: string; variantId: string }> },
+    | { products: Array<{ productId: string; variantId: string; selectionTerms?: Array<string> }> },
   selections: ReadonlyArray<{ variantId: string; quantity: number }>,
   request: Request,
   extensions?: Array<CommerceValidationExtension>,
@@ -658,11 +676,16 @@ async function addSimpleCartItems(
     const items = [...current.items];
     for (const selection of selections) {
       const index = items.findIndex((line) => line.variantId === selection.variantId);
-      const terms = "selectionTerms" in source ? source.selectionTerms : undefined;
+      const productSelection =
+        "products" in source
+          ? source.products.find(({ variantId }) => variantId === selection.variantId)
+          : undefined;
+      const terms =
+        "selectionTerms" in source ? source.selectionTerms : productSelection?.selectionTerms;
+      const selectedProductId =
+        "productId" in source ? source.productId : productSelection?.productId;
       const match =
-        terms && "productId" in source
-          ? await resolveCatalogVariation(source.productId, terms)
-          : null;
+        terms && selectedProductId ? await resolveCatalogVariation(selectedProductId, terms) : null;
       if (
         terms &&
         (!match ||
