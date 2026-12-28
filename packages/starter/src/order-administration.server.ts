@@ -46,6 +46,7 @@ async function listAuthorizedStarterOrders({
   sort,
   placedAtFrom,
   placedAtBefore,
+  paymentWindow,
 }: StarterOrderListInput) {
   if (
     !canReadOrders(session) ||
@@ -86,6 +87,39 @@ async function listAuthorizedStarterOrders({
   }
   if (placedAtBefore) {
     where.push({ field: "placedAt", op: "lt", value: placedAtBefore, scalar: true });
+  }
+  if (paymentWindow) {
+    const { from, through } = paymentWindow;
+    where.push(
+      {
+        field: "paymentStatus",
+        op: "in",
+        value: ["paid", "partially_refunded", "refunded"],
+        scalar: true,
+      },
+      {
+        or: [
+          {
+            and: [
+              { field: "paidAt", op: "gte", value: from, scalar: true },
+              { field: "paidAt", op: "lte", value: through, scalar: true },
+            ],
+          },
+          {
+            and: [
+              {
+                or: [
+                  { field: "paidAt", op: "exists", value: false, scalar: true },
+                  { field: "paidAt", op: "eq", value: "", scalar: true },
+                ],
+              },
+              { field: "placedAt", op: "gte", value: from, scalar: true },
+              { field: "placedAt", op: "lte", value: through, scalar: true },
+            ],
+          },
+        ],
+      },
+    );
   }
   const terms = search?.trim().split(/\s+/).filter(Boolean);
   const searchFields =

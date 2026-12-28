@@ -30,6 +30,7 @@ type OrderOverrides = Partial<{
   offlineStoreKey: string;
   offlinePayment: unknown;
   placedAt: string;
+  paidAt: string;
   orderNumber: string;
   customerEmail: string;
   shopperKind: unknown;
@@ -5892,4 +5893,61 @@ it("restricts profit reporting to authorized staff and rechecks order access", a
     }),
   );
   await expect(operation.run(input, { ...staffContext(), actor: "agent" })).rejects.toThrow();
+});
+
+it("reports rolling net paid revenue by currency and uses the payment date before placement", async () => {
+  const now = Date.now();
+  const daysAgo = (days: number) => new Date(now - days * 86_400_000).toISOString();
+  await order("late-payment", {
+    placedAt: daysAgo(40),
+    paidAt: daysAgo(3),
+    amount: 1400,
+    refundedAmount: 300,
+  });
+  await order("legacy-payment", { placedAt: daysAgo(20), amount: 2600 });
+  await order("other-currency", {
+    placedAt: daysAgo(2),
+    paidAt: daysAgo(1),
+    amount: 900,
+    currency: "EUR",
+  });
+  await order("outside", { placedAt: daysAgo(2), paidAt: daysAgo(31), amount: 3000 });
+  await order("future", { paidAt: daysAgo(-2), amount: 4000 });
+  await order("unpaid", { placedAt: daysAgo(1), paymentStatus: "unpaid", amount: 5000 });
+  await order("foreign", { paidAt: daysAgo(1), amount: 6000 });
+  const listAuthorizedOrders = vi
+    .fn()
+    .mockResolvedValueOnce({
+      orderIds: ["late-payment", "legacy-payment", "other-currency"],
+      nextCursor: "next",
+    })
+    .mockResolvedValueOnce({
+      orderIds: ["outside", "future", "unpaid", "foreign"],
+      nextCursor: null,
+    });
+  const operations = orderAdministrationOps({
+    listAuthorizedOrders,
+    authorize: async ({ orderId }) => orderId !== "foreign",
+  });
+  type RevenueOperation = typeof operations extends readonly [...Array<unknown>, infer Last]
+    ? Last
+    : never;
+  const operation = operations.find(
+    (op): op is RevenueOperation => op.name === "tancommerceGetOrderRevenueSnapshot",
+  );
+  if (!operation) {
+    throw new Error("Missing revenue operation");
+  }
+  expect(await operation.run({}, staffContext())).toEqual({
+    byCurrency: [
+      { currency: "EUR", sevenDay: 900, thirtyDay: 900 },
+      { currency: "USD", sevenDay: 1100, thirtyDay: 3700 },
+    ],
+  });
+  expect(listAuthorizedOrders).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      cursor: "next",
+      paymentWindow: { from: expect.any(String), through: expect.any(String) },
+    }),
+  );
 });
