@@ -1,3 +1,4 @@
+import { requireApprovedMarketplaceApplication } from "./marketplace-seller-applications.ts";
 import { createHash } from "node:crypto";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
 import { CmsError, defineOp } from "@tanstack/cms-core";
@@ -57,7 +58,14 @@ export function marketplaceOnboardingOps(config: MarketplaceOnboardingConfig) {
     if (!result.success) {
       throw new CmsError("Marketplace onboarding access is required.", "FORBIDDEN");
     }
-    return result.data;
+    const payoutCountry = config.requireApprovedSellerApplication
+      ? await requireApprovedMarketplaceApplication(
+          transaction,
+          result.data.scope.marketplace,
+          result.data.sellerSubject,
+        )
+      : undefined;
+    return { ...result.data, payoutCountry };
   }
   const invitation = config.invitation;
   return [
@@ -77,7 +85,8 @@ export function marketplaceOnboardingOps(config: MarketplaceOnboardingConfig) {
           return beginSellerOnboarding(
             {
               ...input,
-              ...resolved,
+              scope: resolved.scope,
+              sellerSubject: resolved.sellerSubject,
               actor: context.actor,
               expiresInMs: 600_000,
             },
@@ -110,7 +119,14 @@ export function marketplaceOnboardingOps(config: MarketplaceOnboardingConfig) {
           ...resolved,
           token: input.token,
           expectedActor: context.actor,
-          verify: (value) => config.verify(value),
+          verify: async (value) => {
+            const proof = await config.verify(
+              resolved.payoutCountry ? { ...value, payoutCountry: resolved.payoutCountry } : value,
+            );
+            return resolved.payoutCountry && proof?.country !== resolved.payoutCountry
+              ? null
+              : proof;
+          },
           authorizeCommit: async (tx) => {
             const current = await resolve(selection, context, tx, "complete");
             return JSON.stringify(current) === JSON.stringify(resolved);

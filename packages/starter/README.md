@@ -578,3 +578,12 @@ same Paystack integration as the configured client. The page rechecks
 each distinct subscription through the client and counts the
 [Paystack attention status](https://paystack.com/docs/payments/subscriptions/#understanding-subscription-statuses).
 A failed read displays the count as unavailable.
+
+### Seller account enrollment
+
+When enabling marketplace seller applications, pass a `sellerEnrollment`
+option to `createStorefrontCms`. Supply `signUpUrl` and/or `signInUrl` callbacks that
+accept the local return path and point to your host account pages. Each
+callback receives `/seller/apply`. Use HTTPS and have your account flow
+return the shopper to that path after verification. The storefront then
+uses the verified host account to submit the private application.
