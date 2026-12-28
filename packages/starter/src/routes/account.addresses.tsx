@@ -15,7 +15,10 @@ import { Card, CardContent } from "../components/ui/card.tsx";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "../components/ui/field.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { cmsCheckoutRequest, saveShopperAddress } from "../checkout-host.ts";
-import { privateHeaders } from "../checkout-client.ts";
+import { readSavedShippingAddresses } from "../saved-shipping-addresses.server.ts";
+import { savedAddressLabel, savedShippingAddresses } from "../saved-shipping-addresses.ts";
+import type { SavedShippingAddresses } from "../saved-shipping-addresses.ts";
+import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
 import { getShopperIdentity } from "../shopper-session.ts";
 import { StoreShell } from "../store-shell.tsx";
 import "./storefront.css";
@@ -45,6 +48,7 @@ const loadAddresses = createServerFn({ method: "GET" }).handler(async () => {
         result: z.strictObject({
           configured: z.literal(true),
           billing: shopperAddressBookSchema.shape.billing,
+          billingConfigured: z.boolean().optional(),
           shipping: shopperAddressBookSchema.shape.shipping,
         }),
       })
@@ -52,7 +56,11 @@ const loadAddresses = createServerFn({ method: "GET" }).handler(async () => {
     if (!addresses.success) {
       return { status: "unavailable" as const, billing: null, shipping: null };
     }
-    return { status: "ready" as const, ...addresses.data.result };
+    return {
+      status: "ready" as const,
+      ...addresses.data.result,
+      shippingBook: await readSavedShippingAddresses(request),
+    };
   } catch {
     return { status: "unavailable" as const, billing: null, shipping: null };
   }
@@ -155,12 +163,22 @@ function ShopperAddresses() {
           <p role="status">Saved addresses are unavailable right now. Try again later.</p>
         ) : (
           <>
-            <p className="m-0 text-sm text-muted-foreground">
-              Your host application stores these addresses with your account. Email and sign-in
-              details remain managed by the host.
-            </p>
-            <AddressForm kind="billing" address={result.billing} />
-            <AddressForm kind="shipping" address={result.shipping} />
+            {result.billingConfigured === undefined && (
+              <p className="m-0 text-sm text-muted-foreground">
+                Your host application stores these addresses with your account. Email and sign-in
+                details remain managed by the host.
+              </p>
+            )}
+            {result.billingConfigured !== false && (
+              <AddressForm kind="billing" address={result.billing} />
+            )}
+            {result.shippingBook ? (
+              <ShippingAddressBook book={result.shippingBook} />
+            ) : result.billingConfigured !== undefined ? (
+              <p role="status">Saved shipping addresses are unavailable right now.</p>
+            ) : (
+              <AddressForm kind="shipping" address={result.shipping} />
+            )}
           </>
         )}
       </div>
@@ -168,12 +186,133 @@ function ShopperAddresses() {
   );
 }
 
+function ShippingAddressBook({ book }: { book: SavedShippingAddresses }) {
+  const router = useRouter();
+  const [editing, setEditing] = useState<string | "new" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const entry = book.addresses.find(({ id }) => id === editing);
+
+  async function update(operation: string, input: { id: string }, success: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      await checkoutCommand(operation, input, savedShippingAddresses);
+      if (editing === input.id && operation === "tancommerceDeleteMyShippingAddress") {
+        setEditing(null);
+      }
+      await router.invalidate();
+      setMessage(success);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The address could not be updated.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="shipping-address-book" className="flex flex-col gap-4">
+      <h2 id="shipping-address-book" className="m-0 text-xl font-semibold">
+        Saved shipping addresses
+      </h2>
+      {book.addresses.length === 0 && <p>No saved shipping addresses.</p>}
+      <ul className="m-0 flex list-none flex-col gap-3 p-0">
+        {book.addresses.map(({ id, address }) => (
+          <li key={id}>
+            <Card>
+              <CardContent className="flex flex-col gap-3">
+                <p className="m-0">
+                  {savedAddressLabel(address)}
+                  {book.defaultId === id ? " (default)" : ""}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    disabled={busy || editing !== null}
+                    onClick={() => setEditing(id)}
+                    aria-label={`Edit ${address.address1}`}
+                  >
+                    Edit
+                  </Button>
+                  {book.defaultId !== id && (
+                    <Button
+                      variant="outline"
+                      disabled={busy || editing !== null}
+                      onClick={() =>
+                        void update(
+                          "tancommerceSetDefaultShippingAddress",
+                          { id },
+                          "Default shipping address updated.",
+                        )
+                      }
+                      aria-label={`Make ${address.address1} default`}
+                    >
+                      Make default
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    disabled={busy || editing !== null}
+                    onClick={() =>
+                      void update(
+                        "tancommerceDeleteMyShippingAddress",
+                        { id },
+                        "Shipping address removed.",
+                      )
+                    }
+                    aria-label={`Delete ${address.address1}`}
+                  >
+                    Delete
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </li>
+        ))}
+      </ul>
+      {editing === null && (
+        <Button
+          className="self-start"
+          variant="outline"
+          disabled={busy || book.addresses.length >= 10}
+          onClick={() => setEditing("new")}
+        >
+          Add shipping address
+        </Button>
+      )}
+      {editing !== null && (
+        <AddressForm
+          key={editing}
+          kind="shipping"
+          address={entry?.address ?? null}
+          onCancel={() => setEditing(null)}
+          onSave={async (address) => {
+            await checkoutCommand(
+              "tancommerceSaveMyShippingAddress",
+              { id: entry?.id, address: { ...address }, makeDefault: book.addresses.length === 0 },
+              savedShippingAddresses,
+            );
+            await router.invalidate();
+            setEditing(null);
+            setMessage("Shipping address saved.");
+          }}
+        />
+      )}
+      {message && <p role="status">{message}</p>}
+    </section>
+  );
+}
+
 function AddressForm({
   kind,
   address,
+  onSave,
+  onCancel,
 }: {
   kind: ShopperAddressKind;
   address: ShopperAddress | null;
+  onSave?: (address: ShopperAddress) => Promise<void>;
+  onCancel?: () => void;
 }) {
   const router = useRouter();
   const save = useServerFn(saveAddress);
@@ -194,9 +333,13 @@ function AddressForm({
     }
     setBusy(true);
     try {
-      await save({ data: { kind, address: parsed.data } });
-      setMessage(`${label} address saved.`);
-      await router.invalidate();
+      if (onSave) {
+        await onSave(parsed.data);
+      } else {
+        await save({ data: { kind, address: parsed.data } });
+        setMessage(`${label} address saved.`);
+        await router.invalidate();
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : `${label} address could not be saved.`);
     } finally {
@@ -240,12 +383,10 @@ function AddressForm({
                     maxLength={field.max}
                     required={"required" in field && field.required}
                     value={values[field.key]}
-                    onChange={(event) =>
-                      setValues((current) => ({
-                        ...current,
-                        [field.key]: event.currentTarget.value,
-                      }))
-                    }
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      setValues((current) => ({ ...current, [field.key]: value }));
+                    }}
                     disabled={busy}
                   />
                   {field.key === "country" ? (
@@ -261,8 +402,13 @@ function AddressForm({
             <Button type="submit" disabled={busy}>
               Save {label.toLowerCase()} address
             </Button>
-            <Button type="button" variant="outline" disabled={busy} onClick={() => void clear()}>
-              Clear {label.toLowerCase()} address
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={onCancel ?? (() => void clear())}
+            >
+              {onCancel ? "Cancel" : `Clear ${label.toLowerCase()} address`}
             </Button>
             {message ? (
               <p role="status" className="m-0 text-sm text-muted-foreground">
