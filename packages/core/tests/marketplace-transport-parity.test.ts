@@ -44,6 +44,7 @@ const deny = vi.fn(async () => false);
 
 const inputByName = {
   tancommerceGetCart: {},
+  tancommerceSetCartCurrency: { currency: "EUR" },
   tancommerceSetCartItem: { variantId: "sku-a", quantity: 1 },
   tancommerceAddGroupedCartItems: {
     groupId: "group-missing",
@@ -65,6 +66,19 @@ const inputByName = {
   tancommerceListMyOrders: { limit: 10 },
   tancommerceGetMyOrder: { orderId: checkoutId },
   tancommerceGetMyAddresses: {},
+  tancommerceListMyShippingAddresses: {},
+  tancommerceSaveMyShippingAddress: {
+    address: {
+      firstName: "Alex",
+      lastName: "Example",
+      address1: "1 Market Road",
+      city: "Lagos",
+      country: "NG",
+    },
+  },
+  tancommerceDeleteMyShippingAddress: { id: requestId },
+  tancommerceSetDefaultShippingAddress: { id: requestId },
+  tancommerceUseMyShippingAddress: { id: requestId },
   tancommerceGetMyProductLists: {},
   tancommerceSaveMyProductList: { name: "Favorites", productIds: [] },
   tancommerceAddSavedProductToCart: { listId: requestId, productId: "product" },
@@ -83,6 +97,7 @@ const inputByName = {
   },
   tancommerceListMyOrderNotes: { orderId: checkoutId },
   tancommerceListMyDownloads: { orderId: checkoutId },
+  tancommerceListMyDownloadLibrary: {},
   tancommerceCancelCheckout: { checkoutId },
   tancommerceListCheckoutRecovery: { kind: "payment" },
   tancommerceRetryPaymentConfirmation: { confirmationId: "confirmation-missing" },
@@ -92,6 +107,12 @@ const inputByName = {
   tancommerceReconcileProviderCheckout: { checkoutId },
   tancommerceListPaymentProviderConnections: {},
   tancommerceCheckPaymentProviderConnection: { providerId: "fixture" },
+  tancommerceInviteSellerOnboarding: {
+    sellerId: "seller-a",
+    providerId: "fixture",
+    currency: "USD",
+    requestId: "11111111-1111-4111-8111-111111111111",
+  },
   tancommerceBeginSellerOnboarding: {
     sellerId: "seller-a",
     providerId: "fixture",
@@ -318,6 +339,7 @@ function configuredOptions(definition: ReturnType<typeof createTancommerceDefini
     definition,
     resolveCartOwner: () => null,
     resolveShopperKind: () => "account",
+    nativeShippingAddressBook: true,
     authorizeCheckoutRecovery: deny,
     authorizeGlobalMarketplaceRecovery: deny,
     stripeCheckout: {
@@ -364,6 +386,7 @@ function configuredOptions(definition: ReturnType<typeof createTancommerceDefini
       authorize: deny,
     },
     marketplaceOnboarding: {
+      invitation: { sellerPortalUrl: origin + "/seller", resolveRecipient: async () => null },
       authorizeAndResolve: onboardingAuthorize,
       verify: onboardingVerify,
     },

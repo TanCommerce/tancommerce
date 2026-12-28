@@ -51,9 +51,43 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     amount_paid: 0,
     hosted_invoice_url: "https://invoice.stripe.com/i/fixture",
   };
+  const refund = {
+    id: "re_fixture",
+    payment_intent: "pi_fixture",
+    currency: "usd",
+    amount: 300,
+    status: "succeeded",
+  };
+  const invoicePayment = {
+    id: "inpay_fixture",
+    invoice: "in_fixture",
+    amount_paid: 1100,
+    currency: "usd",
+    status: "paid",
+    livemode: false,
+    payment: { type: "payment_intent", payment_intent: "pi_fixture" },
+  };
+  let ambiguousPayment = false;
+  let incompleteInvoicePayments = false;
   let invoiceReads = 0;
+  const invoiceListRequests: Array<URLSearchParams> = [];
   const fetch = vi.fn<typeof globalThis.fetch>(async (request, init) => {
-    const path = new URL(String(request)).pathname;
+    const { pathname: path, searchParams } = new URL(String(request));
+    if (path === "/v1/refunds/re_fixture") {
+      return Response.json(refund);
+    }
+    if (path === "/v1/refunds") {
+      return Response.json({
+        data: [refund, { ...refund, id: "re_pending", status: "pending" }],
+        has_more: false,
+      });
+    }
+    if (path === "/v1/invoice_payments") {
+      return Response.json({
+        data: [invoicePayment],
+        has_more: ambiguousPayment || (incompleteInvoicePayments && searchParams.has("invoice")),
+      });
+    }
     if (path === "/v1/account") {
       return Response.json({ id: scope.account });
     }
@@ -67,6 +101,25 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
           : null;
       }
       return Response.json(subscription);
+    }
+    if (path === "/v1/invoices") {
+      invoiceListRequests.push(searchParams);
+      const after = searchParams.get("starting_after");
+      const current = { ...invoice, number: "INV-NEW", total: 1100, created: 1_800_000_000 };
+      return Response.json({
+        data: after
+          ? [{ ...current, id: "in_older", number: "INV-OLD" }]
+          : [current, { ...current, id: "in_draft", status: "draft", number: null }],
+        has_more: !after,
+      });
+    }
+    if (path === "/v1/invoices/in_draft" || path === "/v1/invoices/in_foreign") {
+      const id = path.split("/").at(-1);
+      return Response.json({
+        ...invoice,
+        id,
+        customer: id === "in_foreign" ? "cus_other" : subscription.customer,
+      });
     }
     if (path.startsWith("/v1/invoices/")) {
       invoiceReads += 1;
@@ -153,6 +206,37 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     priceId: signup.priceId,
     webhookSecret: secret,
   });
+  const history = { owner: signup.owner, customerId: signup.customerId, signupId: requestId };
+  await expect(billing.listShopperInvoices(history)).resolves.toMatchObject({
+    invoices: [{ number: "INV-NEW" }],
+    nextCursor: "in_draft",
+    hasMore: true,
+  });
+  await expect(
+    billing.listShopperInvoices({ ...history, after: "in_draft" }),
+  ).resolves.toMatchObject({
+    invoices: [{ number: "INV-OLD" }],
+    hasMore: false,
+  });
+  await expect(
+    billing.listShopperInvoices({ ...history, after: "in_foreign" }),
+  ).resolves.toBeNull();
+  await expect(
+    billing.listShopperInvoices({ ...history, owner: "other", after: "in_draft" }),
+  ).resolves.toBeNull();
+  await expect(
+    billing.listShopperInvoices({ ...history, after: "not-an-invoice" }),
+  ).resolves.toBeNull();
+  expect(invoiceListRequests.map((params) => Object.fromEntries(params))).toEqual([
+    { customer: subscription.customer, subscription: subscription.id, limit: "12" },
+    {
+      customer: subscription.customer,
+      subscription: subscription.id,
+      limit: "12",
+      starting_after: "in_draft",
+    },
+  ]);
+
   await expect(billing.details("other", requestId)).resolves.toBeNull();
   await expect(billing.details(signup.owner, requestId)).resolves.toMatchObject({
     status: "trialing",
@@ -307,4 +391,43 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
   } finally {
     clock.mockRestore();
   }
+  invoice.id = "in_fixture";
+  invoice.amount_paid = 1100;
+  invoice.status = "paid";
+  invoice.billing_reason = "subscription_cycle";
+  async function refundEvent(type: "refund.created" | "refund.updated") {
+    const payload = JSON.stringify({
+      type,
+      livemode: false,
+      data: { object: { object: "refund", id: refund.id } },
+    });
+    const signature = Stripe.webhooks.generateTestHeaderString({ payload, secret });
+    return billing.webhook(
+      new Request("https://store.example.test/api/stripe/billing", {
+        method: "POST",
+        body: payload,
+        headers: { "stripe-signature": signature },
+      }),
+    );
+  }
+  refund.status = "pending";
+  expect((await refundEvent("refund.created")).status).toBe(204);
+  expect(await record("invoice", invoice.id)).toMatchObject({ data: { amountRefunded: 0 } });
+  refund.status = "succeeded";
+  expect((await refundEvent("refund.updated")).status).toBe(204);
+  expect(await record("invoice", invoice.id)).toMatchObject({ data: { amountRefunded: 300 } });
+  expect(send).toHaveBeenCalledTimes(4);
+  await deliver("invoice.paid", "invoice", invoice.id);
+  expect(await record("invoice", invoice.id)).toMatchObject({ data: { amountRefunded: 300 } });
+
+  incompleteInvoicePayments = true;
+  refund.amount = 450;
+  expect((await refundEvent("refund.updated")).status).toBe(204);
+  expect(await record("invoice", invoice.id)).toMatchObject({ data: { amountRefunded: 300 } });
+  incompleteInvoicePayments = false;
+
+  ambiguousPayment = true;
+  refund.amount = 500;
+  expect((await refundEvent("refund.updated")).status).toBe(204);
+  expect(await record("invoice", invoice.id)).toMatchObject({ data: { amountRefunded: 300 } });
 });

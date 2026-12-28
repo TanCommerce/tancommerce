@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,10 +7,12 @@ import { defineCmsDefinition } from "@tanstack/cms-core/definition";
 import { closeStore, commitDocument, listAs, publicContext } from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it, vi } from "vite-plus/test";
+import { parseCatalogVariant } from "../src/catalog-variant.ts";
 import { loadCatalogSelection } from "../src/cart-store.ts";
 import { readCatalogProduct } from "../src/catalog.ts";
 import { getCheckoutQuote } from "../src/checkout-quote.ts";
-import { setCartItem } from "../src/cart-store.ts";
+import { confirmCheckout } from "../src/checkout-store.ts";
+import { getCart, setCartCurrency, setCartItem } from "../src/cart-store.ts";
 import { saleMetadataDates, storeCalendarDateRange } from "../src/sale-pricing.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 
@@ -41,6 +44,7 @@ async function addVariant(
     salePriceEnabled?: unknown;
     salePriceCents?: unknown;
     saleStartsOn?: unknown;
+    additionalCurrencyPrices?: unknown;
     saleEndsOn?: unknown;
   } = {},
   id = "cup-variant",
@@ -277,4 +281,63 @@ it("maps optional sale metadata boundaries across DST and rejects invalid dates"
   });
   expect(saleMetadataDates({ startsOn: "2026-02-30", timeZone: "UTC" })).toEqual({});
   expect(saleMetadataDates({ endsOn: "2026-12-17", timeZone: "invalid" })).toEqual({});
+});
+
+it("publishes fixed additional currency prices and resolves only explicitly configured amounts", async () => {
+  await setup();
+  await addVariant({ additionalCurrencyPrices: [{ currency: "EUR", amount: 4200 }] });
+  expect(await readCatalogProduct("cup")).toMatchObject({
+    variants: [
+      {
+        price: { currency: "USD", amount: 5000 },
+        additionalCurrencyPrices: [{ currency: "EUR", amount: 4200 }],
+      },
+    ],
+  });
+  const variant = {
+    id: "cup-variant",
+    doc: {
+      product: "cup",
+      sku: "CUP",
+      inventory: 3,
+      currency: "USD",
+      priceCents: 5000,
+      additionalCurrencyPrices: [{ currency: "EUR", amount: 0 }],
+    },
+  };
+  expect(parseCatalogVariant(variant, { requestedCurrency: "EUR" })).toMatchObject({
+    currency: "EUR",
+    amount: 0,
+  });
+  expect(parseCatalogVariant(variant, { requestedCurrency: "GBP" })).toBeNull();
+});
+
+it("persists a shopper's chosen currency and reprices cart updates and checkout quotes", async () => {
+  await setup();
+  await addVariant({ additionalCurrencyPrices: [{ currency: "EUR", amount: 4200 }] });
+  await addVariant({}, "usd-only");
+  const request = new Request("https://store.example.test");
+  await setCartItem("shop", "shopper", "cup-variant", 1, request);
+  const previous = await getCheckoutQuote("shop", "shopper", { request });
+
+  await expect(setCartCurrency("shop", "shopper", "EUR", request)).resolves.toMatchObject({
+    currency: "EUR",
+    items: [{ currency: "EUR", unitAmount: 4200 }],
+  });
+  await expect(setCartCurrency("shop", "shopper", "GBP", request)).rejects.toMatchObject({
+    code: "CONFLICT",
+  });
+  await expect(setCartItem("shop", "shopper", "usd-only", 1, request)).rejects.toMatchObject({
+    code: "CONFLICT",
+  });
+  await expect(
+    confirmCheckout("shop", "shopper", previous.version, randomUUID(), { request }),
+  ).rejects.toMatchObject({ details: { reason: "QUOTE_CHANGED" } });
+  await setCartItem("shop", "shopper", "cup-variant", 2, request);
+  const current = await getCheckoutQuote("shop", "shopper", { request });
+  expect(current).toMatchObject({ currency: "EUR", subtotal: 8400 });
+  expect(current.version).not.toBe(previous.version);
+  await setCartItem("shop", "shopper", "cup-variant", 0, request);
+  await expect(getCart("shop", "shopper")).resolves.toMatchObject({ items: [], currency: "EUR" });
+  await expect(getCart("shop", "other")).resolves.toMatchObject({ items: [], currency: null });
 });

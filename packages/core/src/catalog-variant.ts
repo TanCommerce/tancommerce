@@ -1,5 +1,5 @@
 import type { ReadResult } from "@tanstack/cms-core";
-import { catalogCurrencies } from "./collections/index.ts";
+import { additionalCurrencyPricesSchema, catalogCurrencies } from "./catalog-currency-prices.ts";
 import { activeSalePrice } from "./sale-pricing.ts";
 
 type BackorderPolicy = "no" | "notify" | "allow";
@@ -12,6 +12,7 @@ export function parseCatalogVariant(
     timeZone?: string;
     outOfStockThreshold?: number;
     productBackorders?: unknown;
+    requestedCurrency?: string;
   } = {},
 ) {
   const {
@@ -83,22 +84,42 @@ export function parseCatalogVariant(
     return null;
   }
 
-  const salePrice = activeSalePrice({
-    regularPrice: priceCents,
-    enabled: doc.salePriceEnabled === true,
-    salePrice: doc.salePriceCents,
-    startsOn: doc.saleStartsOn,
-    endsOn: doc.saleEndsOn,
-    ...options,
-  });
+  const additionalPrices = additionalCurrencyPricesSchema.safeParse(
+    doc.additionalCurrencyPrices ?? [],
+  );
+  const prices = additionalPrices.success
+    ? additionalPrices.data.filter((price) => price.currency !== supportedCurrency)
+    : [];
+  const requestedPrice =
+    options.requestedCurrency && options.requestedCurrency !== supportedCurrency
+      ? prices.find((price) => price.currency === options.requestedCurrency)
+      : undefined;
+  if (
+    options.requestedCurrency &&
+    options.requestedCurrency !== supportedCurrency &&
+    !requestedPrice
+  ) {
+    return null;
+  }
+  const salePrice = requestedPrice
+    ? null
+    : activeSalePrice({
+        regularPrice: priceCents,
+        enabled: doc.salePriceEnabled === true,
+        salePrice: doc.salePriceCents,
+        startsOn: doc.saleStartsOn,
+        endsOn: doc.saleEndsOn,
+        ...options,
+      });
   return {
     id,
     product,
     sku,
-    amount: salePrice ?? priceCents,
-    regularAmount: priceCents,
+    amount: requestedPrice?.amount ?? salePrice ?? priceCents,
+    regularAmount: requestedPrice?.amount ?? priceCents,
     onSale: salePrice !== null,
-    currency: supportedCurrency,
+    currency: requestedPrice?.currency ?? supportedCurrency,
+    additionalCurrencyPrices: prices,
     inventory,
     trackInventory: trackInventory !== false,
     backorders: backorderPolicy,

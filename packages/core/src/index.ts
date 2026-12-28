@@ -55,7 +55,7 @@ import type { recoverMarketplaceRefundNotices as recoverRefundNotices } from "./
 import type { processMarketplaceRefundNotice as processRefundNotice } from "./marketplace-refund-dispatch.ts";
 import type { PaystackDisputeReader } from "./marketplace-disputes.ts";
 import type { recoverMarketplaceDisputeAlerts as recoverDisputeAlerts } from "./marketplace-disputes.ts";
-import type { AuthorizedDownload } from "./download-entitlements.ts";
+import type { AuthorizedDownload, PendingDownloadDelivery } from "./download-entitlements.ts";
 import type { processPaystackMarketplaceDisputeEvent as processPaystackDispute } from "./marketplace-disputes.ts";
 import type { recoverPaymentExceptionNotifications as recoverPaymentAlerts } from "./payment-exception.ts";
 import type { PaymentProviderScope, WebhookVerifyInput } from "./payment-provider/types.ts";
@@ -121,7 +121,10 @@ export function tancommerce(options: TanCommerceOptions = {}) {
       "Enable cart in the TanCommerce definition and provide resolveCartOwner together.",
     );
   }
-  if (options.shopperAddresses && (!hasCart || !options.resolveShopperKind)) {
+  if (
+    (options.shopperAddresses || options.nativeShippingAddressBook) &&
+    (!hasCart || !options.resolveShopperKind)
+  ) {
     throw new Error(
       "Shopper addresses require a cart-enabled definition, resolveCartOwner, and resolveShopperKind.",
     );
@@ -185,6 +188,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         stripeCheckout: options.stripeCheckout,
         resolveShopperKind: options.resolveShopperKind,
         shopperAddresses: options.shopperAddresses,
+        nativeShippingAddressBook: options.nativeShippingAddressBook,
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
         authorizeGlobalMarketplaceRecovery: options.authorizeGlobalMarketplaceRecovery,
         abandonedCart: options.abandonedCart,
@@ -200,6 +204,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         paymentException: options.paymentException,
         marketplaceRecovery: options.marketplaceRecovery,
         marketplaceSellerView: options.marketplaceSellerView,
+        marketplaceSellerOrderEmail: options.marketplaceSellerOrderEmail,
         orderAdministration: options.orderAdministration,
         orderWebhooks: options.orderWebhooks,
         orderShipping: options.orderShipping,
@@ -239,6 +244,7 @@ export {
 export { createTancommerceDefinition, tancommerceDefinition, TANCOMMERCE_PLUGIN_NAME };
 
 export { createTancommerceRuntime };
+export { projectUcpCart } from "./ucp-cart-projection.ts";
 export { projectUcpCatalogProduct } from "./ucp-catalog.ts";
 export { searchUcpCatalog } from "./ucp-catalog-search.ts";
 export type { AuthorizedUcpCatalogEntry } from "./ucp-catalog-search.ts";
@@ -571,6 +577,33 @@ export async function consumeOwnedDownloadDelivery(
   const { consumeOwnedDownloadDelivery } = await import("./download-entitlements.ts");
   return consumeOwnedDownloadDelivery(storeId, owner, grantId, expectedDownloadCount);
 }
+
+export async function prepareRecoveredDownloadDelivery(
+  request: Request,
+  options: GuestOrderRecoveryOptions,
+  grantId: string,
+): Promise<PendingDownloadDelivery> {
+  const { prepareRecoveredDownloadDelivery } = await import("./download-entitlements.ts");
+  return prepareRecoveredDownloadDelivery(request, options, grantId);
+}
+
+export async function consumeRecoveredDownloadDelivery(
+  storeId: string,
+  request: Request,
+  options: GuestOrderRecoveryOptions,
+  grantId: string,
+  expectedDownloadCount: number,
+): Promise<AuthorizedDownload> {
+  const { consumeRecoveredDownloadDelivery } = await import("./download-entitlements.ts");
+  return consumeRecoveredDownloadDelivery(
+    storeId,
+    request,
+    options,
+    grantId,
+    expectedDownloadCount,
+  );
+}
+
 export {
   privateCommerceAccess,
   publicCatalogAccess,
@@ -683,6 +716,7 @@ export type {
   MarketplaceRefundConfig,
   PaymentExceptionConfig,
   MarketplaceRecoveryConfig,
+  MarketplaceSellerOrderEmailOptions,
   MarketplaceSellerViewConfig,
   OrderAdministrationConfig,
   OrderRefundConfig,
@@ -750,9 +784,16 @@ export type {
 } from "./payment-provider/types.ts";
 
 export { handleShipmentWebhook } from "./order-shipping.ts";
+export { replaceUcpCartItems } from "./cart-store.ts";
 export { sendAbandonedCartReminders } from "./abandoned-cart.ts";
 export type { AbandonedCartOptions } from "./abandoned-cart.ts";
 
+export {
+  createUcpCheckoutSession,
+  getUcpCheckoutSession,
+  cancelUcpCheckoutSession,
+} from "./ucp-checkout-session.ts";
+export type { UcpCheckoutBinding } from "./ucp-checkout-session.ts";
 export {
   startStripeSubscription,
   handleStripeSubscriptionWebhook,
@@ -772,7 +813,14 @@ export { planOrderRetention, orderRetentionPolicySchema } from "./order-retentio
 export type { OrderRetentionPolicy } from "./order-retention.ts";
 export { loadOrderRetentionPolicy } from "./order-retention.server.ts";
 
+export { projectUcpCheckoutHandoff } from "./ucp-checkout-handoff.ts";
+export { createUcpHandoffToken, verifyUcpHandoffToken } from "./ucp-handoff-token.ts";
 export { getUcpProductDetail } from "./ucp-product-detail.ts";
 export { executeUcpMutation } from "./ucp-replay.ts";
 export type { UcpReplayRequest, UcpReplayResponse } from "./ucp-replay.ts";
 export type { UcpProductDetailEntry } from "./ucp-product-detail.ts";
+export { negotiateUcpCapabilities } from "./ucp-negotiation.ts";
+
+export { buildUcpDiscoveryProfile } from "./ucp-discovery.ts";
+export { createNewsletterSignupHandler, createNewsletterWebhookSubscriber } from "./newsletter.ts";
+export type { NewsletterSignupOptions } from "./newsletter.ts";
