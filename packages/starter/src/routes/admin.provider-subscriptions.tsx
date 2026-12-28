@@ -145,9 +145,7 @@ function ProviderSubscriptions() {
                               {(((status === "active" ||
                                 (provider === "paystack" && status === "attention")) &&
                                 page.canCancel) ||
-                                ((status === "cancelled" ||
-                                  (provider === "paystack" && status === "non-renewing")) &&
-                                  page.canActivate)) && (
+                                (status === "cancelled" && page.canActivate)) && (
                                 <button
                                   type="button"
                                   disabled={Boolean(pending)}
@@ -157,17 +155,12 @@ function ProviderSubscriptions() {
                                       provider,
                                       reference,
                                       requestId: crypto.randomUUID(),
-                                      action:
-                                        status === "cancelled" || status === "non-renewing"
-                                          ? "activate"
-                                          : "cancel",
+                                      action: status === "cancelled" ? "activate" : "cancel",
                                     });
                                   }}
                                 >
-                                  {status === "cancelled" || status === "non-renewing"
-                                    ? provider === "paystack"
-                                      ? "Enable renewal"
-                                      : "Activate"
+                                  {status === "cancelled"
+                                    ? "Activate"
                                     : provider === "paystack"
                                       ? "Disable renewal"
                                       : "Deactivate"}

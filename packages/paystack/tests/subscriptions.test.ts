@@ -34,28 +34,22 @@ const subscriptionResponse = (status: string) =>
   Response.json({ status: true, data: { ...stored, status, email_token: "private-token" } });
 const accepted = () => Response.json({ status: true });
 
-it("uses only the token on the verified record and confirms disable and enable", async () => {
+it("uses only the token on the verified record and confirms disabling renewal", async () => {
   const fetch = vi
     .fn<typeof globalThis.fetch>()
     .mockResolvedValueOnce(subscriptionResponse("active"))
     .mockResolvedValueOnce(accepted())
     .mockResolvedValueOnce(subscriptionResponse("non-renewing"))
-    .mockResolvedValueOnce(subscriptionResponse("non-renewing"))
-    .mockResolvedValueOnce(accepted())
-    .mockResolvedValueOnce(subscriptionResponse("active"))
-    .mockResolvedValueOnce(subscriptionResponse("active"));
+    .mockResolvedValueOnce(subscriptionResponse("non-renewing"));
 
   const client = createPaystackSubscriptionClient({ apiKey: "sk_test_fixture", fetch });
   await expect(client.disable(binding)).resolves.toEqual({ status: "non-renewing" });
-  await expect(client.enable(binding)).resolves.toEqual({ status: "active" });
-  await expect(client.enable(binding)).resolves.toEqual({ status: "active" });
+  await expect(client.disable(binding)).resolves.toEqual({ status: "non-renewing" });
   const writes = fetch.mock.calls.filter(([, init]) => init?.method === "POST");
   expect(writes.map(([target]) => String(target))).toEqual([
     "https://api.paystack.co/subscription/disable",
-    "https://api.paystack.co/subscription/enable",
   ]);
   expect(writes.map(([, init]) => init?.body)).toEqual([
-    JSON.stringify({ code: "SUB_ex", token: "private-token" }),
     JSON.stringify({ code: "SUB_ex", token: "private-token" }),
   ]);
 });

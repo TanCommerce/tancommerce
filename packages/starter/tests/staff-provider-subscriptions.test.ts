@@ -245,5 +245,8 @@ it("disables Paystack renewal only for a resolved binding and confirms non-renew
     action: "cancel",
     actor: "editor",
   });
+  await expect(
+    updateStaffProviderSubscription(post, { ...action, action: "activate" }),
+  ).resolves.toBe("unavailable");
   expect(disable).toHaveBeenCalledExactlyOnceWith(paystackBinding);
 });

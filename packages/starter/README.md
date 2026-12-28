@@ -531,10 +531,10 @@ and confirms the result with a fresh Flutterwave read. Activation requires a cli
 `activate` method, such as the Flutterwave v3 plan subscription client.
 
 Paystack staff controls use the same `staffLifecycle` contract on the `paystack` integration.
-The Paystack client enables or disables renewal using the email token from the verified provider
-record. The token stays server-side. The starter confirms the resulting provider status, and
-disabling renewal may leave a subscription in Paystack's non-renewing state until its next
-payment date.
+The Paystack client disables renewal using the email token from the verified provider record.
+The token stays server-side. The starter confirms that the subscription is non-renewing or
+cancelled. Paystack refused reactivation of a disabled subscription in sandbox, so the staff
+screen offers disable only.
 
 ### Local Paystack checkout acceptance
 

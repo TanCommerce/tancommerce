@@ -67,22 +67,20 @@ export function createPaystackSubscriptionClient(options: {
     return { status: data.status };
   }
 
-  async function setEnabled(binding: PaystackSubscriptionBinding, enabled: boolean) {
+  async function disable(binding: PaystackSubscriptionBinding) {
     const current = await readVerified(binding);
-    const stopped = current.status === "non-renewing" || current.status === "cancelled";
-    if (enabled ? current.status === "active" : stopped) {
+    if (["non-renewing", "cancelled"].includes(current.status)) {
       return { status: current.status };
     }
     if (
-      (enabled ? !stopped : current.status !== "active" && current.status !== "attention") ||
+      !["active", "attention"].includes(current.status) ||
       typeof current.emailToken !== "string" ||
       !current.emailToken ||
       current.emailToken.length > 256
     ) {
       throw new Error("Paystack subscription change is unavailable.");
     }
-    const action = enabled ? "enable" : "disable";
-    const response = await request(new URL(`/subscription/${action}`, "https://api.paystack.co"), {
+    const response = await request(new URL("/subscription/disable", "https://api.paystack.co"), {
       method: "POST",
       headers: { ...headers, "content-type": "application/json" },
       body: JSON.stringify({ code: binding.subscriptionCode, token: current.emailToken }),
@@ -94,9 +92,7 @@ export function createPaystackSubscriptionClient(options: {
       throw new Error("Paystack subscription change was rejected.");
     }
     const latest = await read(binding);
-    if (
-      enabled ? latest.status !== "active" : !["non-renewing", "cancelled"].includes(latest.status)
-    ) {
+    if (!["non-renewing", "cancelled"].includes(latest.status)) {
       throw new Error("Paystack subscription change is unconfirmed.");
     }
     return latest;
@@ -104,8 +100,7 @@ export function createPaystackSubscriptionClient(options: {
 
   return {
     read,
-    enable: (binding: PaystackSubscriptionBinding) => setEnabled(binding, true),
-    disable: (binding: PaystackSubscriptionBinding) => setEnabled(binding, false),
+    disable,
     async managementUrl(binding: PaystackSubscriptionBinding) {
       await read(binding);
       const data = await get(`/subscription/${binding.subscriptionCode}/manage/link`);

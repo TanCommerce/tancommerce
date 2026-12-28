@@ -43,7 +43,6 @@ export type StorefrontProviderSubscriptions = {
   paystack?: SubscriptionProvider<PaystackBinding> & {
     client: {
       managementUrl: (binding: PaystackBinding) => Promise<string>;
-      enable?: (binding: PaystackBinding) => Promise<{ status: string }>;
       disable?: (binding: PaystackBinding) => Promise<{ status: string }>;
     };
     staffLifecycle?: StaffLifecycle<PaystackBinding>;
@@ -167,7 +166,7 @@ export async function readStaffProviderSubscriptions(
       ? {
           ...page,
           canCancel: Boolean(paystack?.staffLifecycle && paystack.client.disable),
-          canActivate: Boolean(paystack?.staffLifecycle && paystack.client.enable),
+          canActivate: false,
         }
       : page;
   }
@@ -241,9 +240,7 @@ export async function updateStaffProviderSubscription(request: Request, input: S
         session.user.id,
         provider,
         provider?.staffLifecycle,
-        active
-          ? provider?.client.enable?.bind(provider.client)
-          : provider?.client.disable?.bind(provider.client),
+        active ? undefined : provider?.client.disable?.bind(provider.client),
       );
     }
     const provider = configuration?.flutterwave;
