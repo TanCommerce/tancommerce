@@ -42,6 +42,12 @@ export const historicalPaymentSchema = z
     currency: z.enum(catalogCurrencies),
   })
   .refine((payment) => payment.observedAt >= payment.paidAt, "Invalid observation time.");
+const shippingSchema = z.strictObject({
+  methodId: key,
+  methodTitle: z.string().trim().min(1).max(160),
+  instanceId: z.string().regex(/^\d{1,16}$/),
+  amount: z.int().positive().safe(),
+});
 const orderSchema = z.strictObject({
   sourceId: z.int().positive().safe(),
   placedAt: timestamp,
@@ -59,6 +65,7 @@ const orderSchema = z.strictObject({
     .min(1)
     .max(500),
   payment: historicalPaymentSchema,
+  shipping: shippingSchema.optional(),
 });
 const inputSchema = z
   .strictObject({
@@ -77,8 +84,7 @@ function digest(value: unknown) {
 
 /** Import only independently verified, fully captured, unadjusted historical orders. */
 export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, storeId: string) {
-  const authorize = config.authorizePaidMigration;
-  if (!authorize) {
+  if (!config.authorizePaidMigration && !config.authorizePaidShippingMigration) {
     return [];
   }
   return [
@@ -135,23 +141,28 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
             seen.add(order.sourceId);
             payments.add(paymentKey);
             const id = "migration-order-" + digest([storeId, input.sourceKey, order.sourceId]);
-            if (
-              (await authorize({
-                session,
-                request,
-                transaction: tx,
-                sourceKey: input.sourceKey,
-                sourceOrderId: order.sourceId,
-                orderId: id,
-                variantIds: order.items.map((item) => item.variantId),
-                placedAt: order.placedAt,
-                currency: order.currency,
-                ...(order.customerEmail ? { customerEmail: order.customerEmail } : null),
-                items: order.items,
-                account: order.account,
-                payment,
-              })) !== true
-            ) {
+            const grant = {
+              session,
+              request,
+              transaction: tx,
+              sourceKey: input.sourceKey,
+              sourceOrderId: order.sourceId,
+              orderId: id,
+              variantIds: order.items.map((item) => item.variantId),
+              placedAt: order.placedAt,
+              currency: order.currency,
+              ...(order.customerEmail ? { customerEmail: order.customerEmail } : null),
+              items: order.items,
+              account: order.account,
+              payment,
+            };
+            const allowed = order.shipping
+              ? await config.authorizePaidShippingMigration?.({
+                  ...grant,
+                  shipping: order.shipping,
+                })
+              : await config.authorizePaidMigration?.(grant);
+            if (allowed !== true) {
               throw new CmsError("Historical paid order is not authorized.", "FORBIDDEN");
             }
             const matches = await tx.queryDocuments({
@@ -178,6 +189,8 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
               items.push({ ...item, productId: productId.data });
               total += BigInt(item.quantity) * BigInt(item.unitAmount);
             }
+            const subtotal = total;
+            total += BigInt(order.shipping?.amount ?? 0);
             if (total !== BigInt(payment.capturedAmount)) {
               throw new CmsError(
                 "Historical captured amount does not match the order.",
@@ -212,10 +225,11 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
               items,
               pricingSnapshot: {
                 currency: order.currency,
-                subtotal: Number(total),
-                adjustments: { shipping: 0, discount: 0, tax: 0 },
+                subtotal: Number(subtotal),
+                adjustments: { shipping: order.shipping?.amount ?? 0, discount: 0, tax: 0 },
                 payableAmount: Number(total),
               },
+              ...(order.shipping ? { historicalShipping: order.shipping } : null),
               status: "paid",
               paymentStatus: "paid",
               fulfillmentStatus: "exception",
@@ -232,6 +246,12 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
                 !isDeepStrictEqual(existing.doc.migrationIdentity, identity) ||
                 !isDeepStrictEqual(existing.doc.pricingSnapshot, document.pricingSnapshot) ||
                 !isDeepStrictEqual(existing.doc.historicalPayment, payment) ||
+                !isDeepStrictEqual(
+                  isDeepStrictEqual(existing.doc.historicalShipping, {})
+                    ? null
+                    : (existing.doc.historicalShipping ?? null),
+                  order.shipping ?? null,
+                ) ||
                 existing.doc.historicalPaymentKey !== paymentKey ||
                 (existing.doc.migrationShopperKey || null) !==
                   (document.migrationShopperKey || null))

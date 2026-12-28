@@ -924,6 +924,32 @@ export type MarketplaceSellerViewConfig = {
 };
 
 /** Host-scoped order administration. The host owns tenant filtering and per-order staff grants. */
+export type HistoricalPaidMigrationGrant = {
+  session: CmsSession;
+  request: Request;
+  transaction: StorageOps;
+  sourceKey: string;
+  sourceOrderId: number;
+  orderId: string;
+  variantIds: Array<string>;
+  placedAt: string;
+  currency: string;
+  customerEmail?: string;
+  items: Array<{ variantId: string; quantity: number; unitAmount: number }>;
+  account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
+  payment: {
+    provider: string;
+    reference: string;
+    sourceMethod: string;
+    sourceTransactionId: string;
+    paidAt: string;
+    observedAt: string;
+    evidenceRef: string;
+    capturedAmount: number;
+    currency: string;
+  };
+};
+
 export type OrderAdministrationConfig = {
   /** Return only order IDs in the current staff member's authorized tenant and filter scope. */
   listAuthorizedOrders: (input: {
@@ -1007,31 +1033,13 @@ export type OrderAdministrationConfig = {
     };
   }) => boolean | Promise<boolean>;
   /** Verify source, catalog, account and independent captured-payment evidence in the transaction. */
-  authorizePaidMigration?: (input: {
-    session: CmsSession;
-    request: Request;
-    transaction: StorageOps;
-    sourceKey: string;
-    sourceOrderId: number;
-    orderId: string;
-    variantIds: Array<string>;
-    placedAt: string;
-    currency: string;
-    customerEmail?: string;
-    items: Array<{ variantId: string; quantity: number; unitAmount: number }>;
-    account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
-    payment: {
-      provider: string;
-      reference: string;
-      sourceMethod: string;
-      sourceTransactionId: string;
-      paidAt: string;
-      observedAt: string;
-      evidenceRef: string;
-      capturedAmount: number;
-      currency: string;
-    };
-  }) => boolean | Promise<boolean>;
+  authorizePaidMigration?: (input: HistoricalPaidMigrationGrant) => boolean | Promise<boolean>;
+  /** Verify captured orders with a single historical untaxed shipping charge. */
+  authorizePaidShippingMigration?: (
+    input: HistoricalPaidMigrationGrant & {
+      shipping: { methodId: string; methodTitle: string; instanceId: string; amount: number };
+    },
+  ) => boolean | Promise<boolean>;
   /**
    * Optional scheduler-safe sales-report export boundary. Hosts re-resolve
    * the requester's current staff session by stable user ID and repeat tenant
