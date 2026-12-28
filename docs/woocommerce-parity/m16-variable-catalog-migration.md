@@ -58,6 +58,38 @@ unmapped attributes and other unsupported populated fields. The host must verify
 source completeness, attribute identities, storefront selection and target
 exports. The operation does not migrate orders or authorize cutover.
 
+## WooCommerce CSV input
+
+The [CSV planner](../../scripts/woocommerce-parity/migration-variable-csv.mjs)
+converts a bounded WooCommerce 11.4.1 variable-product export to the same
+staff-only import request. Start with the [manifest](../../scripts/woocommerce-parity/fixtures/variable-csv-manifest.json)
+and its [CSV](../../scripts/woocommerce-parity/fixtures/variable-catalog.csv).
+
+```sh
+node scripts/woocommerce-parity/migration-variable-csv.mjs /protected/manifest.json
+```
+
+Set `csvPath` relative to the manifest. Supply the source store's product IDs,
+slugs and complete variation ID lists in `sourceProducts`. Each mapping must
+also identify whether the source attribute is a variation and whether it is
+global using `variation` and `sourceGlobal`. Verify these from the source
+store before previewing. Confirm the currency precision and exclusive price
+basis in `options`. Parent links may use the exported SKU or `id:123`.
+
+The planner preserves MPN text, parent SKUs, explicit and wildcard selections,
+defaults, supported stock and virtual flags. It rejects unknown populated
+fields, missing or ambiguous links, incomplete inventories and scheduled CSV
+sales. It requires English column headings and the listed fields in the
+example. Review the output, then use the same authenticated preview and apply
+workflow as the REST planner. This tool handles creation only. It does not
+update existing products or export variable products from TanCommerce.
+
+The [WooCommerce CSV guide](https://woocommerce.com/document/product-csv-importer-exporter/)
+and [11.4.1 exporter](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/export/class-wc-product-csv-exporter.php)
+define the source format. The importer still requires a unique SKU for each
+variation. CSV does not establish source completeness or target host readiness
+on its own.
+
 ## Reconciliation
 
 Save a protected observation alongside the planner inputs as `targets`.
