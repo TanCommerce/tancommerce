@@ -93,14 +93,15 @@ export async function subscriptionPage(
       signup && customer && details.status !== "pending"
         ? { owner: identity.owner, customerId: customer.customerId, signupId: signup }
         : null;
-    const [renewal, invoiceHistory] = billingInput
+    const [renewal, invoiceHistory, planPaymentUrl] = billingInput
       ? await Promise.all([
           config.billing.renewal(billingInput).catch(() => null),
           config.billing
             .listShopperInvoices({ ...billingInput, after: invoiceAfter })
             .catch(() => null),
+          config.billing.pendingPlanPayment(billingInput).catch(() => null),
         ])
-      : [null, null];
+      : [null, null, null];
     return {
       kind: "subscription" as const,
       ...details,
@@ -123,6 +124,7 @@ export async function subscriptionPage(
       invoiceHistory,
       immediateCancellationEnabled: config.billing.immediateCancellationEnabled,
       invoiceAfter,
+      planPaymentUrl,
       renewalRequestId: renewal ? randomUUID() : null,
     };
   }
@@ -256,7 +258,7 @@ export async function submitSubscription(request: Request) {
       };
       const changed =
         intent === "stripe-change-plan"
-          ? await config.billing.changePlan({
+          ? await config.billing.requestPlanChange({
               ...binding,
               priceId: body.get("priceId") ?? "",
               quantity,
@@ -271,7 +273,8 @@ export async function submitSubscription(request: Request) {
         ? new Response(null, {
             status: 303,
             headers: {
-              location: `${url}?signup=${signup.data}`,
+              location:
+                typeof changed === "object" ? changed.invoiceUrl : `${url}?signup=${signup.data}`,
               "cache-control": "private, no-store",
             },
           })
