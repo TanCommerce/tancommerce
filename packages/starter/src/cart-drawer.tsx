@@ -9,9 +9,12 @@ import type { Money } from "tancommerce/money";
 import { Button } from "./components/ui/button.tsx";
 import { ProductImage } from "./product-image.tsx";
 import { cartSchema, createPrivateCartCollection } from "./cart-collection.ts";
-import { loadCartQuantityGuidance } from "./quantity-guidance.functions.ts";
-import { quantityGuidanceLines } from "./quantity-guidance.ts";
-import type { QuantityGuidance } from "./quantity-guidance.ts";
+import {
+  loadCartOrderQuantityGuidance,
+  loadCartQuantityGuidance,
+} from "./quantity-guidance.functions.ts";
+import { orderQuantityGuidanceLines, quantityGuidanceLines } from "./quantity-guidance.ts";
+import type { OrderQuantityGuidance, QuantityGuidance } from "./quantity-guidance.ts";
 import { loadCartProducts } from "./cart-products.functions.ts";
 import { loadCartTaxPresentation } from "./cart-tax-presentation.functions.ts";
 import { SalePrice } from "./sale-price.tsx";
@@ -62,6 +65,29 @@ export function CartDrawer({
       .sort((left, right) => left.variantId.localeCompare(right.variantId)),
   );
   const variantIds = JSON.stringify([...new Set(cart.items.map((item) => item.variantId))].sort());
+  const [orderGuidance, setOrderGuidance] = useState<{
+    signature: string;
+    rule: OrderQuantityGuidance | null;
+  } | null>(null);
+  useEffect(() => {
+    let active = true;
+    if (cart.items.length > 0) {
+      void loadCartOrderQuantityGuidance()
+        .then((rule) => {
+          if (active) {
+            setOrderGuidance({ signature: cartSignature, rule });
+          }
+        })
+        .catch(() => {
+          if (active) {
+            setOrderGuidance(null);
+          }
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [cartSignature, cart.items.length]);
   const [guidance, setGuidance] = useState<{
     ids: string;
     rules: Record<string, QuantityGuidance>;
@@ -353,6 +379,14 @@ export function CartDrawer({
             )}
           </div>
           <SheetFooter>
+            {orderQuantityGuidanceLines(
+              orderGuidance?.signature === cartSignature ? orderGuidance.rule : null,
+              cart.currency,
+            ).map((line) => (
+              <p key={line} className="m-0 text-sm text-muted-foreground">
+                {line}
+              </p>
+            ))}
             {cart.currency && cartTaxMatches && cartTaxPresentation?.available && (
               <div className="flex justify-between">
                 <strong>Items after coupons</strong>

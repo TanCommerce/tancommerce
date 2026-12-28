@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { cmsCheckoutRequest } from "./checkout-host.ts";
-import { quantityGuidanceSchema } from "./quantity-guidance.ts";
+import { orderQuantityGuidanceSchema, quantityGuidanceSchema } from "./quantity-guidance.ts";
 import type { QuantityGuidance } from "./quantity-guidance.ts";
 
 let enabled = false;
@@ -78,4 +78,23 @@ export async function loadQuantityGuidance(
     }
   }
   return Object.fromEntries(result);
+}
+
+/** Advisory only. An unavailable rule must not bypass checkout validation. */
+export async function loadOrderQuantityGuidance(request: Request) {
+  if (!enabled) {
+    return null;
+  }
+  try {
+    const response = await cmsCheckoutRequest(request, "tancommerceGetOrderQuantityRule", {});
+    if (!response.ok) {
+      return null;
+    }
+    const parsed = z
+      .object({ result: orderQuantityGuidanceSchema.nullable() })
+      .safeParse(await response.json());
+    return parsed.success ? parsed.data.result : null;
+  } catch {
+    return null;
+  }
 }

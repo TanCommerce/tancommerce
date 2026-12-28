@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import "./checkout-host-fixture.ts";
+import type { OrderQuantityGuidance } from "../src/quantity-guidance.ts";
 
 const { saveDestination } = vi.hoisted(() => ({ saveDestination: vi.fn() }));
 
@@ -30,6 +31,10 @@ afterEach(() => {
   saveDestination.mockReset();
 });
 
+function emptyOrderQuantityGuidance(): OrderQuantityGuidance | null {
+  return null;
+}
+
 function checkoutReview(checkoutDestinationInputEnabled: boolean) {
   return {
     version: "f".repeat(64),
@@ -50,6 +55,7 @@ function checkoutReview(checkoutDestinationInputEnabled: boolean) {
     adjustments: { shipping: 0, discount: 0, tax: 0 },
     priceChanges: [],
     quantityGuidance: {},
+    orderQuantityGuidance: emptyOrderQuantityGuidance(),
     checkoutDestinationInputEnabled,
     billingDestinationInputEnabled: false,
     shippingMethodSelectionEnabled: false,
@@ -338,4 +344,15 @@ it("renders public quantity guidance for the matching checkout item", async () =
   };
   await renderCheckout(false, review);
   expect(screen.getByText("Item quantity · minimum 2, maximum 5")).toBeDefined();
+});
+
+it("shows eligible order limits in the checkout summary", async () => {
+  await renderCheckout(false, {
+    ...checkoutReview(false),
+    orderQuantityGuidance: { min: 3, max: 10, minValue: 1000, currency: "USD" },
+  });
+  expect(screen.getByText("Eligible item quantity · minimum 3, maximum 10")).toBeTruthy();
+  expect(
+    screen.getByText(/Eligible merchandise before coupons, tax, shipping and fees · minimum/),
+  ).toBeTruthy();
 });

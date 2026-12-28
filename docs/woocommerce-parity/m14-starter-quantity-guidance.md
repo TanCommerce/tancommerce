@@ -35,3 +35,17 @@ calculation semantics or independent extension approval.
 The focused Min/Max integration suite also passed all 14 tests against a
 disposable local PostgreSQL 17 server on 2026-12-28, including the checkout
 serialization cases. This verifies the local database behavior only.
+
+## Order limits in the cart and checkout
+
+The cart drawer and checkout summary also show configured eligible item-count
+and merchandise-value limits from the public `tancommerceGetOrderQuantityRule`
+operation. Merchandise values use the configured currency and the TanCommerce
+pre-coupon, pre-tax, pre-shipping and pre-fee basis. A different cart currency
+shows the required currency. Excluded products may not count toward these limits.
+The display does not calculate eligibility or replace checkout validation.
+
+The CMS integration test checks order-rule retrieval and disabled configuration.
+Starter tests cover currency formatting, missing or invalid responses, cart
+rendering and checkout rendering. Browser and released-consumer verification
+remain open.
