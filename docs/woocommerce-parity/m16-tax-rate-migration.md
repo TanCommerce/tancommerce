@@ -71,6 +71,13 @@ staff-authenticated operations, exports the stored records and reconciles the
 export. It also checks that a mismatched export count fails. This is a local
 CMS test, not a production host observation.
 
+On 2026-12-28, the tax CSV operation suite passed all 13 tests against both
+PGlite and a disposable PostgreSQL 17 instance. The suite includes simultaneous
+identical imports, edited-rate conflicts and missing-lock rejection. The
+PostgreSQL run used `TANCOMMERCE_TEST_POSTGRES_URL` with
+`vp test --maxWorkers=1 packages/core/tests/tax-rate-csv-ops.test.ts`.
+The temporary database was stopped and removed afterward.
+
 This is local planning and supplied-export comparison. It cannot authenticate
 the files or prove completeness, source-to-target IDs, precedence or checkout
 calculation equivalence. No live import, target host verification, rollback
