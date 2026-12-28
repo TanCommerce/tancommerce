@@ -18,7 +18,7 @@ function canReadOrders(session: CmsSession) {
   return Boolean(
     session.isAuthenticated &&
     session.user &&
-    (session.role === "admin" || session.role === "editor") &&
+    session.role &&
     !session.agent &&
     !session.scope?.apiKeyId &&
     (!session.scope?.collections || session.scope.collections.includes("order")) &&
@@ -36,7 +36,10 @@ async function listAuthorizedStarterOrders({
   placedAtFrom,
   placedAtBefore,
 }: StarterOrderListInput) {
-  if (!canReadOrders(session)) {
+  if (
+    !canReadOrders(session) ||
+    (sort === "recent" && session.role !== "admin" && session.role !== "editor")
+  ) {
     return { orderIds: [], nextCursor: null };
   }
   const storage = await getStorage();
