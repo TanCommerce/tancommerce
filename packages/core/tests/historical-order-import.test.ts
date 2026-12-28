@@ -59,6 +59,7 @@ it("previews and imports an unpaid private order without checkout or inventory e
     amount: 2400,
     currency: "USD",
     migrationIdentity: { sourceKey: "woo-test", sourceOrderId: 10 },
+    items: [{ productId: "mug", variantId: "sand", quantity: 2, unitAmount: 1200 }],
   });
   expect(await storage.getDocument("checkout_attempt", orderId)).toBeNull();
   expect((await storage.getDocument("product_variant", "sand"))?.doc).toEqual(variant?.doc);

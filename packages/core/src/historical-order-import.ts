@@ -7,6 +7,7 @@ import { STAFF_ROLES } from "./access.ts";
 import {
   catalogCurrencies,
   orderCollection,
+  productCollection,
   productVariantCollection,
 } from "./collections/index.ts";
 import type { OrderAdministrationConfig } from "./types.ts";
@@ -87,6 +88,7 @@ export function historicalOrderImportOps(config: OrderAdministrationConfig, stor
           if (!tx.lockCollection) {
             throw new CmsError("Collection locks are required.", "NOT_CONFIGURED");
           }
+          await tx.lockCollection(productCollection.name);
           await tx.lockCollection(productVariantCollection.name);
           await tx.lockCollection(orderCollection.name);
           const seen = new Set<number>();
@@ -114,11 +116,18 @@ export function historicalOrderImportOps(config: OrderAdministrationConfig, stor
               throw new CmsError("Historical order import is not authorized.", "FORBIDDEN");
             }
             let total = 0n;
+            const items = [];
             for (const item of order.items) {
               const variant = await tx.getDocument(productVariantCollection.name, item.variantId);
-              if (!variant || variant.deletedAt) {
+              const productId = z.string().min(1).max(256).safeParse(variant?.doc.product);
+              if (!variant || variant.deletedAt || !productId.success) {
                 throw new CmsError("Unknown historical variant.", "CONFLICT");
               }
+              const product = await tx.getDocument(productCollection.name, productId.data);
+              if (!product || product.deletedAt) {
+                throw new CmsError("Unknown historical product.", "CONFLICT");
+              }
+              items.push({ ...item, productId: productId.data });
               total += BigInt(item.quantity) * BigInt(item.unitAmount);
             }
             if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
@@ -136,7 +145,7 @@ export function historicalOrderImportOps(config: OrderAdministrationConfig, stor
               currency: order.currency,
               ...(order.customerEmail ? { customerEmail: order.customerEmail } : null),
               amount: Number(total),
-              items: order.items,
+              items,
               status: "pending",
               paymentStatus: "unpaid",
               fulfillmentStatus: "exception",
