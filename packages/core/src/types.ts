@@ -955,6 +955,16 @@ export type OrderAdministrationConfig = {
     transaction: StorageOps;
     orderId: string;
   }) => boolean | Promise<boolean>;
+  /** Explicit store-scoped grant for importing unpaid historical guest orders. */
+  authorizeMigration?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    sourceKey: string;
+    sourceOrderId: number;
+    orderId: string;
+    variantIds: Array<string>;
+  }) => boolean | Promise<boolean>;
   /**
    * Optional scheduler-safe sales-report export boundary. Hosts re-resolve
    * the requester's current staff session by stable user ID and repeat tenant

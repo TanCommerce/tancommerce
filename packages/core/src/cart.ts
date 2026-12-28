@@ -20,6 +20,7 @@ import { marketplaceRecoveryOps } from "./marketplace-recovery-ops.ts";
 import { marketplaceSellerOrderOps } from "./marketplace-seller-order-ops.ts";
 import { marketplaceSellerPayoutOps } from "./marketplace-seller-payout-ops.ts";
 import { orderAdministrationOps } from "./order-administration-ops.ts";
+import { historicalOrderImportOps } from "./historical-order-import.ts";
 import { orderRefundOps } from "./order-refund-ops.ts";
 import { stripeOrderRefundOps } from "./order-stripe-refund-ops.ts";
 import { providerConnectionOps } from "./provider-connection-ops.ts";
@@ -443,7 +444,10 @@ export function createCartOps(
             ? marketplaceSellerPayoutOps(options.marketplaceSellerView)
             : []),
           ...(options.orderAdministration
-            ? orderAdministrationOps(options.orderAdministration, name)
+            ? [
+                ...orderAdministrationOps(options.orderAdministration, name),
+                ...historicalOrderImportOps(options.orderAdministration, name),
+              ]
             : []),
           ...(options.orderRefunds
             ? [

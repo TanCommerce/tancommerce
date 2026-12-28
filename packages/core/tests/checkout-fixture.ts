@@ -698,6 +698,10 @@ beforeEach(async () => {
         },
         abandonedCart: { origin, delayMinutes: 1 },
         orderAdministration: {
+          authorizeMigration: async ({ session, sourceKey, variantIds }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            variantIds.every((id) => id === "sand" || id === "slate"),
           listAuthorizedOrders: async () => ({
             orderIds: [...checkoutReportOrders],
             nextCursor: null,

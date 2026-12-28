@@ -3059,6 +3059,12 @@ export const orderCollection = defineCollection({
       type: "text",
       access: { read: [], write: [] },
     },
+    {
+      name: "migrationIdentity",
+      label: "Private Migration Identity",
+      type: "json",
+      access: { read: [], write: [] },
+    },
     { name: "amount", label: "Total (minor units)", type: "number", required: true },
     {
       name: "carrierShipmentReferences",
