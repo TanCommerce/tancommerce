@@ -44,3 +44,27 @@ it("shows a denied export without creating a download", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Export current page" }));
   await waitFor(() => expect(screen.getByRole("status").textContent).toContain("denied"));
 });
+
+it("does not download a partial matching export after access is denied", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({ result: { items: [{ orderId: "a" }], nextCursor: "next" } }),
+    )
+    .mockResolvedValueOnce(Response.json({ result: { csv: "Order number\r\nA\r\n", count: 1 } }))
+    .mockResolvedValueOnce(new Response(null, { status: 403 }));
+  vi.stubGlobal("fetch", fetch);
+  const createUrl = vi.fn();
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static createObjectURL = createUrl;
+    },
+  );
+  render(<AdminOrderSummaryExport orderIds={["a"]} filters={{ status: "paid" }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Export matching orders" }));
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toContain("No file was downloaded"),
+  );
+  expect(createUrl).not.toHaveBeenCalled();
+});

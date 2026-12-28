@@ -1,3 +1,6 @@
+import { readSavedShippingAddresses } from "../saved-shipping-addresses.server.ts";
+import { savedAddressLabel } from "../saved-shipping-addresses.ts";
+import type { SavedShippingAddresses } from "../saved-shipping-addresses.ts";
 import { CartReminderConsent } from "../cart-reminder-consent.tsx";
 import { checkoutPaymentSelection } from "../checkout-payment-selection.ts";
 import { createCheckoutUpdateLock } from "../checkout-update-lock.ts";
@@ -120,6 +123,7 @@ const quote = z.object({
   subtotal: amount,
   payableAmount: amount,
   shippingRequired: z.boolean(),
+  acceptsShippingStreet: z.literal(true).optional(),
   shippingMethodRequired: z.boolean().optional(),
   shippingMethods: z
     .array(
@@ -394,6 +398,9 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       ...(sellingCountryRequired ? { sellingCountryRequired: true as const } : null),
       billingDestinationInputEnabled,
       checkoutDestinationInputEnabled,
+      savedShippingBook: checkoutDestinationInputEnabled
+        ? await readSavedShippingAddresses(getRequest())
+        : null,
       ...(savedDestination ? { checkoutDestination: savedDestination } : null),
       ...(savedBillingDestination ? { billingDestination: savedBillingDestination } : null),
     };
@@ -545,6 +552,10 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       ...new Set(result.items.flatMap((item) => (item.productId ? [item.productId] : []))),
     ]),
     ...taxPresentation,
+    savedShippingBook:
+      checkoutDestinationInputEnabled && result.shippingRequired
+        ? await readSavedShippingAddresses(getRequest())
+        : null,
     abandonedCartEnabled: Boolean(abandonedCartOptions()),
     checkoutDestinationInputEnabled,
     billingDestinationInputEnabled,
@@ -723,6 +734,48 @@ function BillingLocationForm({
         {notice}
       </p>
     </section>
+  );
+}
+
+function SavedShippingAddressPicker({
+  book,
+  disabled,
+  onApply,
+}: {
+  book: SavedShippingAddresses;
+  disabled: boolean;
+  onApply: (id: string) => Promise<void>;
+}) {
+  const [selected, setSelected] = useState(book.defaultId ?? "");
+  const valid = book.addresses.some(({ id }) => id === selected);
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      <Field className="flex-1">
+        <FieldLabel htmlFor="checkout-saved-shipping-address">Saved shipping address</FieldLabel>
+        <select
+          id="checkout-saved-shipping-address"
+          className="rounded-md border bg-background px-3 py-2"
+          disabled={disabled}
+          value={valid ? selected : ""}
+          onChange={(event) => setSelected(event.currentTarget.value)}
+        >
+          <option value="">Choose an address</option>
+          {book.addresses.map(({ id, address }) => (
+            <option key={id} value={id}>
+              {savedAddressLabel(address)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={disabled || !valid}
+        onClick={() => void onApply(selected)}
+      >
+        Use saved address
+      </Button>
+    </div>
   );
 }
 
@@ -932,6 +985,8 @@ function Checkout() {
   const [confirmedId, setConfirmedId] = useState<string>();
   const [email, setEmail] = useState("");
   const [customerNote, setCustomerNote] = useState("");
+  const [shippingLine1, setShippingLine1] = useState("");
+  const [shippingLine2, setShippingLine2] = useState("");
   const [paymentChoices, setPaymentChoices] = useState<Array<CheckoutPaymentChoice>>([]);
   const [paymentChoicesReady, setPaymentChoicesReady] = useState(false);
   const [selectedPaymentChoice, setSelectedPaymentChoice] = useState("");
@@ -959,6 +1014,8 @@ function Checkout() {
     );
     const savedCheckoutDestination =
       review && "billingDestinationRequired" in review ? review.checkoutDestination : undefined;
+    const savedShippingBook =
+      review && "billingDestinationRequired" in review ? review.savedShippingBook : null;
     return (
       <StoreShell>
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 py-10 sm:py-16">
@@ -1016,8 +1073,16 @@ function Checkout() {
                     store tax policy.
                   </p>
                 ))}
+              {savedShippingBook?.addresses.length ? (
+                <SavedShippingAddressPicker
+                  book={savedShippingBook}
+                  disabled={updating}
+                  onApply={applySavedShippingAddress}
+                />
+              ) : null}
               {billingDestinationRequired && checkoutDestinationInputEnabled && (
                 <CheckoutDestinationForm
+                  key={JSON.stringify(savedCheckoutDestination)}
                   initialDestination={savedCheckoutDestination}
                   onStart={beginUpdate}
                   onFinish={finishUpdate}
@@ -1131,6 +1196,26 @@ function Checkout() {
       finishUpdate();
     }
   }
+  async function applySavedShippingAddress(id: string) {
+    if (!beginUpdate()) {
+      return;
+    }
+    setNotice("");
+    try {
+      await checkoutCommand(
+        "tancommerceUseMyShippingAddress",
+        { id },
+        z.object({ checkoutDestination }),
+      );
+      await router.invalidate();
+      setNotice("Shipping destination updated.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "The saved address could not be applied.");
+    } finally {
+      finishUpdate();
+    }
+  }
+
   async function updateCurrency(currency: string) {
     if (!beginUpdate()) {
       return;
@@ -1189,6 +1274,10 @@ function Checkout() {
       finishUpdate();
     }
   }
+  const showShippingStreet = Boolean(
+    review.checkoutDestinationInputEnabled && review.acceptsShippingStreet,
+  );
+
   async function submit() {
     if (
       !review ||
@@ -1236,7 +1325,15 @@ function Checkout() {
           quoteVersion: review.version,
           requestId: request.requestId,
           ...(email.trim() ? { customerEmail: email.trim() } : null),
-          ...(sendNote ? { customerNote: customerNote.trim() } : null),
+          ...(sendNote && customerNote.trim() ? { customerNote: customerNote.trim() } : null),
+          ...(showShippingStreet && shippingLine1.trim()
+            ? {
+                shippingStreet: {
+                  line1: shippingLine1.trim(),
+                  ...(shippingLine2.trim() ? { line2: shippingLine2.trim() } : null),
+                },
+              }
+            : null),
         },
         z.object({ id: z.string(), status: z.enum(["reserved", "completed"]) }),
       );
@@ -1548,8 +1645,16 @@ function Checkout() {
               </div>
             </section>
             {review.abandonedCartEnabled && <CartReminderConsent />}
+            {review.savedShippingBook?.addresses.length ? (
+              <SavedShippingAddressPicker
+                book={review.savedShippingBook}
+                disabled={updating}
+                onApply={applySavedShippingAddress}
+              />
+            ) : null}
             {review.checkoutDestinationInputEnabled && (
               <CheckoutDestinationForm
+                key={JSON.stringify(review.checkoutDestination)}
                 initialDestination={review.checkoutDestination}
                 onStart={beginUpdate}
                 onFinish={finishUpdate}
@@ -1710,6 +1815,35 @@ function Checkout() {
                 saved with a completed order.
               </FieldDescription>
             </Field>
+            {showShippingStreet && (
+              <>
+                <Field>
+                  <FieldLabel htmlFor="checkout-shipping-line1">Delivery street address</FieldLabel>
+                  <Input
+                    id="checkout-shipping-line1"
+                    autoComplete="section-shipping shipping address-line1"
+                    maxLength={200}
+                    required={Boolean(shippingLine2.trim())}
+                    disabled={Boolean(confirmedId)}
+                    value={shippingLine1}
+                    onChange={(event) => setShippingLine1(event.currentTarget.value)}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="checkout-shipping-line2">
+                    Apartment, suite, etc. (optional)
+                  </FieldLabel>
+                  <Input
+                    id="checkout-shipping-line2"
+                    autoComplete="section-shipping shipping address-line2"
+                    maxLength={200}
+                    disabled={Boolean(confirmedId)}
+                    value={shippingLine2}
+                    onChange={(event) => setShippingLine2(event.currentTarget.value)}
+                  />
+                </Field>
+              </>
+            )}
             <Field>
               <FieldLabel htmlFor="checkout-note">Order notes (optional)</FieldLabel>
               <textarea
