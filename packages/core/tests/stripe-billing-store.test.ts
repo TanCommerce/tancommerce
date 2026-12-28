@@ -109,13 +109,31 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
       });
     }
     if (path.startsWith("/v1/subscriptions/")) {
+      if (init?.method === "DELETE") {
+        subscription.status = "canceled";
+      }
+
       if (init?.method === "POST") {
         const body = new URLSearchParams(String(init.body));
-        subscription.metadata.tancommercePause = body.get("metadata[tancommercePause]") ?? "";
-        const resumeAt = body.get("pause_collection[resumes_at]");
-        subscription.pause_collection = body.has("pause_collection[behavior]")
-          ? { behavior: "void", resumes_at: resumeAt ? Number(resumeAt) : null }
-          : null;
+        if (body.has("metadata[tancommerceStaffEndIntent]")) {
+          Object.assign(subscription.metadata, {
+            tancommerceStaffEndIntent: body.get("metadata[tancommerceStaffEndIntent]"),
+          });
+        } else if (body.has("cancel_at_period_end")) {
+          subscription.cancel_at_period_end = body.get("cancel_at_period_end") === "true";
+          Object.assign(subscription.metadata, {
+            tancommerceStaffCancellation: body.get("metadata[tancommerceStaffCancellation]"),
+          });
+        } else {
+          Object.assign(subscription.metadata, {
+            tancommerceStaffCollection: body.get("metadata[tancommerceStaffCollection]"),
+          });
+          subscription.metadata.tancommercePause = body.get("metadata[tancommercePause]") ?? "";
+          const resumeAt = body.get("pause_collection[resumes_at]");
+          subscription.pause_collection = body.has("pause_collection[behavior]")
+            ? { behavior: "void", resumes_at: resumeAt ? Number(resumeAt) : null }
+            : null;
+        }
       }
       return Response.json(subscription);
     }
@@ -269,6 +287,9 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
         status: "trialing",
         collectionPaused: false,
         cancelAtPeriodEnd: false,
+        canScheduleCancellation: true,
+        canCancelImmediately: false,
+        canChangeCollection: true,
         plan: "price_fixture",
       },
     ],
@@ -325,6 +346,21 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     additionalSubscriptions[24]?.metadata.tancommerceSignup,
   ]);
   expect(second.nextCursor).toBeNull();
+
+  const staffInput = { actor: "staff-fixture", signupId: requestId, requestId: randomUUID() };
+  await expect(billing.setStaffCancellation({ ...staffInput, cancel: true })).resolves.toBe(true);
+  expect(subscription.cancel_at_period_end).toBe(true);
+  expect(subscription.metadata).toMatchObject({
+    tancommerceStaffCancellation: JSON.stringify({
+      actor: createHash("sha256").update(staffInput.actor).digest("hex"),
+      requestId: staffInput.requestId,
+      action: "schedule-cancel",
+    }),
+  });
+  await expect(
+    billing.setStaffCancellation({ ...staffInput, requestId: randomUUID(), cancel: false }),
+  ).resolves.toBe(true);
+  expect(subscription.cancel_at_period_end).toBe(false);
 
   subscription.cancel_at_period_end = true;
   subscription.cancel_at = 1_800_100_000;
@@ -399,12 +435,33 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
   });
   const change = (paused: boolean, owner = signup.owner, customer = signup.customerId) =>
     pauseBilling.setCollectionPaused(owner, requestId, customer, paused);
+  subscription.cancel_at_period_end = false;
+  subscription.cancel_at = null;
+  const staffPause = (paused: boolean) =>
+    billing.setStaffCollectionPaused({ ...staffInput, requestId: randomUUID(), paused });
+  await expect(staffPause(true)).resolves.toBe("updated");
+  expect(subscription.metadata).toMatchObject({ tancommercePause: `staff:${requestId}` });
+  await expect(change(false)).resolves.toBe("unavailable");
+  await expect(staffPause(false)).resolves.toBe("updated");
+  expect(subscription.pause_collection).toBeNull();
+  expect(subscription.metadata).toMatchObject({
+    tancommerceStaffCollection: expect.stringContaining('"action":"resume"'),
+  });
+  subscription.pause_collection = { behavior: "keep_as_draft", resumes_at: null };
+  await expect(staffPause(false)).resolves.toBe("unavailable");
+  expect(subscription.pause_collection.behavior).toBe("keep_as_draft");
+  subscription.pause_collection = null;
+  subscription.cancel_at_period_end = true;
+  await expect(staffPause(true)).resolves.toBe("unavailable");
+  const previousWrites = fetch.mock.calls.length;
   const writes = () =>
-    fetch.mock.calls.filter(
-      ([request, init]) =>
-        new URL(String(request)).pathname.startsWith("/v1/subscriptions/") &&
-        init?.method === "POST",
-    );
+    fetch.mock.calls
+      .slice(previousWrites)
+      .filter(
+        ([request, init]) =>
+          new URL(String(request)).pathname.startsWith("/v1/subscriptions/") &&
+          init?.method === "POST",
+      );
   await expect(
     billing.setCollectionPaused(signup.owner, requestId, signup.customerId, true),
   ).resolves.toBe("forbidden");
@@ -511,4 +568,21 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
   refund.amount = 500;
   expect((await refundEvent("refund.updated")).status).toBe(204);
   expect(await record("invoice", invoice.id)).toMatchObject({ data: { amountRefunded: 300 } });
+  const end = { actor: staffInput.actor, signupId: requestId, requestId: randomUUID() };
+  await expect(billing.cancelStaffSubscriptionImmediately(end)).resolves.toBe(false);
+  const immediateBilling = createStorefrontStripeBilling({
+    secretKey: "sk_test_fixture",
+    priceId: signup.priceId,
+    webhookSecret: secret,
+    allowStaffImmediateCancellation: true,
+  });
+  await expect(immediateBilling.cancelStaffSubscriptionImmediately(end)).resolves.toBe(true);
+  await expect(immediateBilling.cancelStaffSubscriptionImmediately(end)).resolves.toBe(true);
+  expect(await record("subscription", subscription.id)).toMatchObject({
+    data: { status: "canceled" },
+  });
+  const deletes = fetch.mock.calls.filter(([, init]) => init?.method === "DELETE");
+  expect(deletes).toHaveLength(1);
+  expect(new URL(String(deletes[0]?.[0])).searchParams.get("invoice_now")).toBe("false");
+  expect(new URL(String(deletes[0]?.[0])).searchParams.get("prorate")).toBe("false");
 });

@@ -1,10 +1,17 @@
 import { AdminShell } from "@tanstack/cms-ui-react/primitives";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { hasPermission } from "@tanstack/cms-core";
+import { useState } from "react";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { privateHeaders } from "../checkout-client.ts";
-import { stripeStaffSubscriptions } from "../stripe-billing.server.ts";
+import {
+  stripeStaffCancellation,
+  stripeStaffCollection,
+  stripeStaffImmediateCancellation,
+  stripeStaffSubscriptions,
+} from "../stripe-billing.server.ts";
 import "../admin-commerce.css";
 
 const statusFilter = z.enum([
@@ -30,6 +37,54 @@ const load = createServerFn({ method: "GET" })
   .validator(search)
   .handler(({ data }) => stripeStaffSubscriptions(getRequest(), data));
 
+const actions = {
+  cancel: {
+    label: "Cancel at period end",
+    confirmation: "End this subscription at the end of the current billing period?",
+    success: "Cancellation scheduled.",
+  },
+  end: {
+    label: "Cancel immediately",
+    confirmation:
+      "Cancel this subscription now? Access ends immediately. Stripe may stop automatic collection of the customer’s finalized invoices. This action issues no refund.",
+    success: "Subscription canceled.",
+  },
+  keep: {
+    label: "Keep subscription",
+    confirmation: "Keep this subscription and continue billing at the next renewal?",
+    success: "Scheduled cancellation removed.",
+  },
+  pause: {
+    label: "Pause billing",
+    confirmation:
+      "Pause payment collection for this subscription? Stripe will void invoices generated during the pause.",
+    success: "Payment collection paused.",
+  },
+  resume: {
+    label: "Resume billing",
+    confirmation: "Resume payment collection for future invoices?",
+    success: "Payment collection resumed.",
+  },
+} as const;
+type Action = keyof typeof actions;
+
+const changeSubscription = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      signupId: z.uuid(),
+      requestId: z.uuid(),
+      action: z.enum(["cancel", "end", "keep", "pause", "resume"]),
+    }),
+  )
+  .handler(({ data: { action, ...input } }) => {
+    if (action === "end") {
+      return stripeStaffImmediateCancellation(getRequest(), input);
+    }
+    return action === "cancel" || action === "keep"
+      ? stripeStaffCancellation(getRequest(), { ...input, cancel: action === "cancel" })
+      : stripeStaffCollection(getRequest(), { ...input, paused: action === "pause" });
+  });
+
 export const Route = createFileRoute("/admin/stripe-subscriptions")({
   validateSearch: search,
   loaderDeps: ({ search }) => search,
@@ -42,6 +97,38 @@ export const Route = createFileRoute("/admin/stripe-subscriptions")({
 function StaffStripeSubscriptions() {
   const result = Route.useLoaderData();
   const { status, cursor } = Route.useSearch();
+  const { session } = Route.useRouteContext();
+  const router = useRouter();
+  const [pending, setPending] = useState<{ signupId: string; requestId: string; action: Action }>();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const canManage = hasPermission(session, "content.publish");
+
+  async function confirmChange() {
+    if (!pending || busy) {
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const outcome = await changeSubscription({
+        data: pending,
+      });
+      setMessage(
+        outcome === "updated"
+          ? actions[pending.action].success
+          : "The subscription could not be updated.",
+      );
+      if (outcome === "updated") {
+        setPending(undefined);
+        await router.invalidate();
+      }
+    } catch {
+      setMessage("The subscription could not be refreshed. Reload to check its current status.");
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <AdminShell>
       <main className="cms-commerce-admin">
@@ -53,6 +140,18 @@ function StaffStripeSubscriptions() {
         )}
         {result.kind === "list" && (
           <>
+            <p role="status">{message}</p>
+            {pending && (
+              <section aria-label="Confirm subscription change">
+                <p>{actions[pending.action].confirmation}</p>
+                <button type="button" disabled={busy} onClick={() => void confirmChange()}>
+                  Confirm
+                </button>
+                <button type="button" disabled={busy} onClick={() => setPending(undefined)}>
+                  Go back
+                </button>
+              </section>
+            )}
             <p>{result.list.livemode ? "Live Stripe account" : "Stripe sandbox"}</p>
             <form method="get">
               <label htmlFor="subscription-status">Subscription status</label>
@@ -75,6 +174,7 @@ function StaffStripeSubscriptions() {
                     <th scope="col">Signup</th>
                     <th scope="col">Plan</th>
                     <th scope="col">Status</th>
+                    {canManage && <th scope="col">Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -87,6 +187,35 @@ function StaffStripeSubscriptions() {
                         {row.collectionPaused && " · Payment collection paused"}
                         {row.cancelAtPeriodEnd && " · Ends at period end"}
                       </td>
+                      {canManage && (
+                        <td>
+                          {[
+                            ...(row.canScheduleCancellation
+                              ? ([row.cancelAtPeriodEnd ? "keep" : "cancel"] as const)
+                              : []),
+                            ...(row.canCancelImmediately ? (["end"] as const) : []),
+                            ...(row.canChangeCollection
+                              ? ([row.collectionPaused ? "resume" : "pause"] as const)
+                              : []),
+                          ].map((action) => (
+                            <button
+                              key={action}
+                              type="button"
+                              disabled={Boolean(pending)}
+                              onClick={() => {
+                                setMessage("");
+                                setPending({
+                                  signupId: row.signupId,
+                                  requestId: crypto.randomUUID(),
+                                  action,
+                                });
+                              }}
+                            >
+                              {actions[action].label}
+                            </button>
+                          ))}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
