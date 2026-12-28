@@ -194,3 +194,35 @@ void test("maps only fully reconciled historical exclusive tax allocations", asy
   input.taxRates = [];
   assert.equal(planHistoricalTaxOrders(input).request, null);
 });
+
+void test("maps a single verified coupon and rejects unbalanced discounts", async () => {
+  const { planHistoricalDiscountOrders } =
+    await import("./migration-historical-discount-orders.mjs");
+  const input = fixture();
+  const order = input.source.orders[0];
+  order.total = "21.60";
+  order.discount_total = "2.40";
+  order.coupon_lines = [{ code: "save10", discount: "2.40", discount_tax: "0", meta_data: [] }];
+  order.line_items[0].total = "21.60";
+  input.couponRules = [
+    {
+      sourceCode: "save10",
+      targetCode: "SAVE10",
+      discountType: "percent",
+      ruleRevision: 3,
+      freeShipping: false,
+    },
+  ];
+  const plan = planHistoricalDiscountOrders(input);
+  assert.deepEqual(plan.request.orders[0].discount, {
+    code: "SAVE10",
+    discountType: "percent",
+    ruleRevision: 3,
+    lineDiscounts: [{ variantId: "sand", amount: 240 }],
+  });
+  order.line_items[0].total = "21.61";
+  assert.equal(planHistoricalDiscountOrders(input).request, null);
+  order.line_items[0].total = "21.60";
+  order.coupon_lines.push({ ...order.coupon_lines[0] });
+  assert.equal(planHistoricalDiscountOrders(input).request, null);
+});

@@ -736,6 +736,23 @@ beforeEach(async () => {
               (line) =>
                 line.taxClass === "" && line.taxes.every((entry) => entry.rateId === "rate-1"),
             ),
+          authorizeDiscountMigration: async ({
+            session,
+            sourceKey,
+            variantIds,
+            account,
+            discount,
+          }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            (!account ||
+              (account.sourceCustomerId === 7 &&
+                account.targetCustomerId === "customer-7" &&
+                account.shopperOwner === "shopper:first")) &&
+            variantIds.every((id) => id === "sand" || id === "slate") &&
+            discount.code === "SAVE10" &&
+            discount.discountType === "percent" &&
+            discount.ruleRevision === 3,
           listAuthorizedOrders: async () => ({
             orderIds: [...checkoutReportOrders],
             nextCursor: null,
