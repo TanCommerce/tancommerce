@@ -485,7 +485,7 @@
       "assessment": "bounded_local_evidence",
       "assessmentRevision": "25312b7a7fce7dbe926f647ad9b1fcdb9f373687",
       "evidenceFiles": ["m02-shopper-product-lists.md", "m02-save-for-later.md"],
-      "remainingGaps": "Account product lists and opt-in saved cart lines are locally covered. Guest lists, sharing, list-to-cart transfer, independent host verification and published artifact verification remain open.",
+      "remainingGaps": "Account product lists and opt-in saved cart lines are locally covered. Guest lists, sharing, bulk and variable-product list-to-cart transfer, independent host verification and published artifact verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
