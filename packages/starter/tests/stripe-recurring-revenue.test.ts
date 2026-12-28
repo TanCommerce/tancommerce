@@ -1,5 +1,6 @@
 import { requirePermission } from "@tanstack/cms-core/server";
 import { afterEach, expect, it, vi } from "vite-plus/test";
+import { configureProviderSubscriptions } from "../src/provider-subscriptions.server.ts";
 import {
   configureStripeBilling,
   stripeRecurringRevenue,
@@ -35,6 +36,7 @@ vi.mock("tancommerce", async (importOriginal) => ({
 
 afterEach(() => {
   configureStripeBilling();
+  configureProviderSubscriptions();
   vi.resetAllMocks();
   vi.unstubAllEnvs();
 });
@@ -191,4 +193,46 @@ it("allows only unscoped interactive staff to read invoice evidence", async () =
   listStaffInvoices.mockResolvedValueOnce(result);
   await expect(stripeStaffInvoices(request, input)).resolves.toEqual(result);
   expect(listStaffInvoices).toHaveBeenCalledExactlyOnceWith(input);
+});
+
+it("reports Paystack attention with verified bindings when Stripe is disabled", async () => {
+  const first = { subscriptionCode: "SUB_one", customerCode: "CUS_one", planCode: "PLN_plan" };
+  const second = { subscriptionCode: "SUB_two", customerCode: "CUS_two", planCode: "PLN_plan" };
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce({ status: "attention" })
+    .mockResolvedValueOnce({ status: "active" });
+  const listReportBindings = vi.fn(async function* () {
+    yield first;
+    yield first;
+    yield second;
+  });
+  configureProviderSubscriptions({
+    paystack: {
+      resolveBinding: async () => null,
+      listReportBindings,
+      client: { read, managementUrl: async () => "" },
+    },
+  });
+  const request = new Request("https://store.example.test/admin/recurring-revenue");
+  vi.mocked(requirePermission).mockRejectedValueOnce(new Error("Forbidden"));
+  await expect(stripeRecurringRevenue(request)).resolves.toEqual({ kind: "forbidden" });
+  expect(listReportBindings).not.toHaveBeenCalled();
+  vi.mocked(requirePermission).mockResolvedValue({
+    isAuthenticated: true,
+    isAdmin: false,
+    user: { id: "editor", role: "editor" },
+    role: "editor",
+    permissions: ["content.read"],
+  });
+  await expect(stripeRecurringRevenue(request)).resolves.toEqual({
+    kind: "unconfigured",
+    paystack: { count: 1 },
+  });
+  expect(read.mock.calls).toEqual([[first], [second]]);
+  read.mockRejectedValueOnce(new Error("Provider unavailable"));
+  await expect(stripeRecurringRevenue(request)).resolves.toEqual({
+    kind: "unconfigured",
+    paystack: null,
+  });
 });
