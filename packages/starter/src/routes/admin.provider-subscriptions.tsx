@@ -7,9 +7,9 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { privateHeaders } from "../checkout-client.ts";
 import {
-  flutterwaveStaffAction,
+  staffSubscriptionAction,
   readStaffProviderSubscriptions,
-  updateStaffFlutterwaveSubscription,
+  updateStaffProviderSubscription,
 } from "../provider-subscriptions.server.ts";
 import "../admin-commerce.css";
 
@@ -23,8 +23,8 @@ const load = createServerFn({ method: "GET" })
   .handler(({ data }) => readStaffProviderSubscriptions(getRequest(), data));
 
 const change = createServerFn({ method: "POST" })
-  .validator(flutterwaveStaffAction)
-  .handler(({ data }) => updateStaffFlutterwaveSubscription(getRequest(), data));
+  .validator(staffSubscriptionAction)
+  .handler(({ data }) => updateStaffProviderSubscription(getRequest(), data));
 
 export const Route = createFileRoute("/admin/provider-subscriptions")({
   validateSearch: search,
@@ -40,10 +40,13 @@ function ProviderSubscriptions() {
   const { provider, cursor } = Route.useSearch();
   const { session } = Route.useRouteContext();
   const router = useRouter();
-  const [pending, setPending] = useState<z.infer<typeof flutterwaveStaffAction>>();
+  const [pending, setPending] = useState<z.infer<typeof staffSubscriptionAction>>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const canManage = provider === "flutterwave" && hasPermission(session, "content.publish");
+  const canManage =
+    hasPermission(session, "content.publish") &&
+    page.kind === "list" &&
+    (page.canActivate || page.canCancel);
 
   async function submitChange() {
     if (!pending || busy) {
@@ -54,7 +57,11 @@ function ProviderSubscriptions() {
       const outcome = await change({ data: pending });
       if (outcome === "updated") {
         setMessage(
-          pending.action === "activate" ? "Subscription activated." : "Subscription deactivated.",
+          pending.action === "activate"
+            ? "Subscription activated."
+            : pending.provider === "paystack"
+              ? "Subscription renewal disabled."
+              : "Subscription deactivated.",
         );
         setPending(undefined);
         await router.invalidate();
@@ -77,15 +84,23 @@ function ProviderSubscriptions() {
         ) : (
           <>
             <nav aria-label="Subscription providers">
-              <Link to="/admin/provider-subscriptions" search={{ provider: "paystack" }}>
+              <Link
+                to="/admin/provider-subscriptions"
+                search={{ provider: "paystack" }}
+                onClick={() => setPending(undefined)}
+              >
                 Paystack
               </Link>{" "}
-              <Link to="/admin/provider-subscriptions" search={{ provider: "flutterwave" }}>
+              <Link
+                to="/admin/provider-subscriptions"
+                search={{ provider: "flutterwave" }}
+                onClick={() => setPending(undefined)}
+              >
                 Flutterwave
               </Link>
             </nav>
             <p role="status">{message}</p>
-            {canManage && pending && (
+            {canManage && pending?.provider === provider && (
               <section aria-label="Confirm subscription change">
                 <p>
                   {pending.action === "activate"
@@ -127,21 +142,35 @@ function ProviderSubscriptions() {
                           <td>{status}</td>
                           {canManage && (
                             <td>
-                              {((status === "active" && page.canCancel) ||
-                                (status === "cancelled" && page.canActivate)) && (
+                              {(((status === "active" ||
+                                (provider === "paystack" && status === "attention")) &&
+                                page.canCancel) ||
+                                ((status === "cancelled" ||
+                                  (provider === "paystack" && status === "non-renewing")) &&
+                                  page.canActivate)) && (
                                 <button
                                   type="button"
                                   disabled={Boolean(pending)}
                                   onClick={() => {
                                     setMessage("");
                                     setPending({
+                                      provider,
                                       reference,
                                       requestId: crypto.randomUUID(),
-                                      action: status === "active" ? "cancel" : "activate",
+                                      action:
+                                        status === "cancelled" || status === "non-renewing"
+                                          ? "activate"
+                                          : "cancel",
                                     });
                                   }}
                                 >
-                                  {status === "active" ? "Deactivate" : "Activate"}
+                                  {status === "cancelled" || status === "non-renewing"
+                                    ? provider === "paystack"
+                                      ? "Enable renewal"
+                                      : "Activate"
+                                    : provider === "paystack"
+                                      ? "Disable renewal"
+                                      : "Deactivate"}
                                 </button>
                               )}
                             </td>

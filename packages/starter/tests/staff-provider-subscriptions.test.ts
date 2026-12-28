@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 import {
   configureProviderSubscriptions,
   readStaffProviderSubscriptions,
-  updateStaffFlutterwaveSubscription,
+  updateStaffProviderSubscription,
 } from "../src/provider-subscriptions.server.ts";
 
 vi.mock("@tanstack/cms-core/server", { spy: true });
@@ -180,23 +180,70 @@ it("records publishing staff intent and reads back the result before confirming 
   });
   const post = (origin: string) =>
     new Request(request.url, { method: "POST", headers: { origin } });
-  const action = { reference, requestId: next, action: "activate" as const };
+  const action = {
+    provider: "flutterwave" as const,
+    reference,
+    requestId: next,
+    action: "activate" as const,
+  };
   const sameOrigin = new URL(request.url).origin;
-  await expect(
-    updateStaffFlutterwaveSubscription(post("https://example.org"), action),
-  ).resolves.toBe("forbidden");
-  await expect(updateStaffFlutterwaveSubscription(post(sameOrigin), action)).resolves.toBe(
+  await expect(updateStaffProviderSubscription(post("https://example.org"), action)).resolves.toBe(
+    "forbidden",
+  );
+  await expect(updateStaffProviderSubscription(post(sameOrigin), action)).resolves.toBe(
     "forbidden",
   );
   expect(resolveBinding).not.toHaveBeenCalled();
-  await expect(updateStaffFlutterwaveSubscription(post(sameOrigin), action)).resolves.toBe(
+  await expect(updateStaffProviderSubscription(post(sameOrigin), action)).resolves.toBe(
     "unavailable",
   );
-  await expect(updateStaffFlutterwaveSubscription(post(sameOrigin), action)).resolves.toBe(
-    "updated",
-  );
+  await expect(updateStaffProviderSubscription(post(sameOrigin), action)).resolves.toBe("updated");
   expect(requirePermission).toHaveBeenLastCalledWith("content.publish", expect.any(Request));
-  expect(recordIntent).toHaveBeenCalledWith({ ...action, actor: "editor" });
+  expect(recordIntent).toHaveBeenCalledWith({
+    reference,
+    requestId: next,
+    action: "activate",
+    actor: "editor",
+  });
   expect(activate).toHaveBeenCalledWith(flutterwaveBinding);
   expect(cancel).not.toHaveBeenCalled();
+});
+
+it("disables Paystack renewal only for a resolved binding and confirms non-renewing", async () => {
+  const origin = new URL(request.url).origin;
+  vi.stubEnv("TANCOMMERCE_SITE_ORIGIN", origin);
+  vi.mocked(requirePermission).mockResolvedValue(staff);
+  const resolveBinding = vi.fn(async (id: string) => (id === reference ? paystackBinding : null));
+  const recordIntent = vi.fn(async () => {});
+  const disable = vi.fn(async () => ({ status: "non-renewing" }));
+  configureProviderSubscriptions({
+    paystack: {
+      resolveBinding: async () => null,
+      staffLifecycle: { resolveBinding, recordIntent },
+      client: {
+        read: async () => ({ status: "non-renewing" }),
+        managementUrl: async () => "",
+        disable,
+      },
+    },
+  });
+  const post = new Request(request.url, { method: "POST", headers: { origin } });
+  const action = {
+    provider: "paystack" as const,
+    reference,
+    requestId: next,
+    action: "cancel" as const,
+  };
+  await expect(updateStaffProviderSubscription(post, { ...action, reference: next })).resolves.toBe(
+    "unavailable",
+  );
+  expect(disable).not.toHaveBeenCalled();
+  await expect(updateStaffProviderSubscription(post, action)).resolves.toBe("updated");
+  expect(recordIntent).toHaveBeenCalledExactlyOnceWith({
+    reference,
+    requestId: next,
+    action: "cancel",
+    actor: "editor",
+  });
+  expect(disable).toHaveBeenCalledExactlyOnceWith(paystackBinding);
 });
