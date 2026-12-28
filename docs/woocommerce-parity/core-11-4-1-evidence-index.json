@@ -104,9 +104,10 @@
       "evidenceFiles": [
         "m02-exact-variation-selection.md",
         "m02-wildcard-variation-selection.md",
-        "m02-variation-media.md"
+        "m02-variation-media.md",
+        "m02-default-variation-choices.md"
       ],
-      "remainingGaps": "Variation media is locally covered. All supported attribute configurations, independent host and released-artifact evidence remain open.",
+      "remainingGaps": "Variation media and default choices are locally covered. All supported attribute configurations, independent host and released-artifact evidence remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

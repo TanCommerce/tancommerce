@@ -74,9 +74,19 @@ const loadProduct = createServerFn({ method: "GET" })
       product.productType === "variable" ? api.readCatalogVariationOptions?.(product.id) : [],
       loadQuantityGuidance(request, quantityGuidanceVariantIds([product])),
     ]);
+    const defaultTerms =
+      variationOptions?.length && api.readCatalogDefaultVariationTerms
+        ? await api.readCatalogDefaultVariationTerms(product.id)
+        : [];
+    const defaultVariant =
+      defaultTerms.length && defaultTerms.length === variationOptions?.length
+        ? ((await api.resolveCatalogVariation?.(product.id, defaultTerms)) ?? null)
+        : null;
     return {
       product: presentation.products[0] ?? product,
       variationOptions: variationOptions ?? [],
+      defaultTerms,
+      defaultVariantId: defaultVariant?.id ?? null,
       quantityGuidance,
       socialPreview: productSocialPreview(
         presentation.products[0] ?? product,
@@ -115,6 +125,8 @@ function ProductDetail() {
   const {
     product,
     variationOptions = [],
+    defaultTerms = [],
+    defaultVariantId = null,
     upsells,
     related,
     priceDisplaySuffix,
@@ -124,11 +136,12 @@ function ProductDetail() {
     quantityGuidance,
     socialPreview,
   } = Route.useLoaderData();
-  const [selection, setSelection] = useState<{ productId: string; variantId: string } | null>(null);
-  const selectedVariant =
-    selection?.productId === product.id
-      ? product.variants.find(({ id }) => id === selection.variantId)
-      : undefined;
+  const [selection, setSelection] = useState<{
+    productId: string;
+    variantId: string | null;
+  } | null>(null);
+  const selectedId = selection?.productId === product.id ? selection.variantId : defaultVariantId;
+  const selectedVariant = product.variants.find(({ id }) => id === selectedId);
   const loadReviews = useServerFn(loadProductReviews);
   return (
     <StoreShell products={[product]} taxDisplayMessage={taxDisplayMessage}>
@@ -187,9 +200,8 @@ function ProductDetail() {
                 key={product.id}
                 productId={product.id}
                 attributes={variationOptions}
-                onResolved={(variantId) =>
-                  setSelection(variantId ? { productId: product.id, variantId } : null)
-                }
+                defaultTerms={defaultTerms}
+                onResolved={(variantId) => setSelection({ productId: product.id, variantId })}
               />
             )}
             {product.variants.map((variant) => (
