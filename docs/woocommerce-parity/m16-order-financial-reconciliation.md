@@ -11,7 +11,9 @@ Read each target through the host-authorized
 `tancommerceGetAdminOrderMigrationEvidence` operation. Save the successful
 response's `result` as a target entry. The operation requires staff order-read
 access and the host's authorization for that order. It returns financial fields
-and omits customer and payment credentials. Protect the resulting files as
+and omits customer and payment credentials. For captured historical imports it
+also returns private payment reference and observation fields for reconciliation.
+Treat these results as private merchant data. Protect the resulting files as
 private merchant data.
 
 Create a manifest with `source` containing `woocommerceVersion`,

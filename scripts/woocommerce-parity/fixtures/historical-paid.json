@@ -1,0 +1,75 @@
+{
+  "sourceKey": "woo-test",
+  "source": {
+    "woocommerceVersion": "11.4.1",
+    "currencyDecimals": {
+      "USD": 2
+    },
+    "orders": [
+      {
+        "id": 10,
+        "status": "processing",
+        "customer_id": 0,
+        "currency": "USD",
+        "total": "24.00",
+        "discount_total": "0",
+        "discount_tax": "0",
+        "shipping_tax": "0",
+        "shipping_total": "0",
+        "total_tax": "0",
+        "refunds": [],
+        "fee_lines": [],
+        "shipping_lines": [],
+        "coupon_lines": [],
+        "prices_include_tax": false,
+        "date_created_gmt": "2026-12-01T12:00:00",
+        "date_paid": "2026-12-01T12:01:00",
+        "date_paid_gmt": "2026-12-01T12:01:00",
+        "transaction_id": "ch_test_1",
+        "payment_method": "stripe",
+        "payment_method_title": "Card",
+        "billing": {
+          "email": "guest@example.test"
+        },
+        "shipping": {},
+        "line_items": [
+          {
+            "product_id": 2,
+            "variation_id": 0,
+            "quantity": 2,
+            "subtotal": "24.00",
+            "total": "24.00",
+            "subtotal_tax": "0",
+            "total_tax": "0",
+            "meta_data": []
+          }
+        ]
+      }
+    ]
+  },
+  "mappings": {
+    "variants": [
+      {
+        "productId": 2,
+        "variationId": 0,
+        "targetVariantId": "sand"
+      }
+    ],
+    "customers": []
+  },
+  "payments": [
+    {
+      "sourceOrderId": 10,
+      "provider": "stripe",
+      "reference": "pi_test_1",
+      "sourceMethod": "stripe",
+      "sourceTransactionId": "ch_test_1",
+      "paidAt": "2026-12-01T12:01:00.000Z",
+      "observedAt": "2026-12-02T12:00:00.000Z",
+      "evidenceRef": "verified-1",
+      "capturedAmount": 2400,
+      "currency": "USD",
+      "status": "captured"
+    }
+  ]
+}

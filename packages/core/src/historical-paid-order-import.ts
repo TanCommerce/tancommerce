@@ -1,0 +1,293 @@
+import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { CmsError, defineOp } from "@tanstack/cms-core";
+import { z } from "zod";
+import { STAFF_ROLES } from "./access.ts";
+import { cartId } from "./cart-store.ts";
+import {
+  catalogCurrencies,
+  orderCollection,
+  productCollection,
+  productVariantCollection,
+} from "./collections/index.ts";
+import type { OrderAdministrationConfig } from "./types.ts";
+
+const key = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/);
+const timestamp = z.iso
+  .datetime({ offset: false })
+  .refine((value) => Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value);
+const accountSchema = z.strictObject({
+  sourceCustomerId: z.int().positive().safe(),
+  targetCustomerId: z
+    .string()
+    .min(1)
+    .max(256)
+    .refine((value) => value === value.trim()),
+  shopperOwner: z
+    .string()
+    .min(1)
+    .max(512)
+    .refine((value) => value === value.trim()),
+});
+export const historicalPaymentSchema = z
+  .strictObject({
+    provider: key,
+    reference: key,
+    sourceMethod: key,
+    sourceTransactionId: key,
+    paidAt: timestamp,
+    observedAt: timestamp,
+    evidenceRef: key,
+    capturedAmount: z.int().positive().safe(),
+    currency: z.enum(catalogCurrencies),
+  })
+  .refine((payment) => payment.observedAt >= payment.paidAt, "Invalid observation time.");
+const shippingSchema = z.strictObject({
+  methodId: key,
+  methodTitle: z.string().trim().min(1).max(160),
+  instanceId: z.string().regex(/^\d{1,16}$/),
+  amount: z.int().positive().safe(),
+});
+const orderSchema = z.strictObject({
+  sourceId: z.int().positive().safe(),
+  placedAt: timestamp,
+  currency: z.enum(catalogCurrencies),
+  customerEmail: z.email().max(254).optional(),
+  account: accountSchema.nullable(),
+  items: z
+    .array(
+      z.strictObject({
+        variantId: z.string().min(1).max(200),
+        quantity: z.int().positive().safe(),
+        unitAmount: z.int().nonnegative().safe(),
+      }),
+    )
+    .min(1)
+    .max(500),
+  payment: historicalPaymentSchema,
+  shipping: shippingSchema.optional(),
+});
+const inputSchema = z
+  .strictObject({
+    sourceKey: key,
+    orders: z.array(orderSchema).min(1).max(100),
+    apply: z.boolean().default(false),
+  })
+  .refine(
+    (input) => input.orders.reduce((count, order) => count + order.items.length, 0) <= 500,
+    "Import at most 500 order lines per batch.",
+  );
+
+function digest(value: unknown) {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
+/** Import only independently verified, fully captured, unadjusted historical orders. */
+export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, storeId: string) {
+  if (!config.authorizePaidMigration && !config.authorizePaidShippingMigration) {
+    return [];
+  }
+  return [
+    defineOp({
+      name: "tancommerceImportHistoricalPaidOrders",
+      method: "POST",
+      access: "public",
+      description: "Preview or import host-verified fully captured historical orders.",
+      input: inputSchema,
+      async run(input, context) {
+        const { request, session } = context;
+        if (
+          !request ||
+          !["api", "human"].includes(context.actor) ||
+          session.agent ||
+          !session.isAuthenticated ||
+          !session.user?.id ||
+          !STAFF_ROLES.some((role) => role === session.role) ||
+          !session.permissions.includes("content.publish") ||
+          session.scope?.apiKeyId ||
+          session.scope?.collections
+        ) {
+          throw new CmsError(
+            "Historical paid order import requires authorized staff.",
+            "FORBIDDEN",
+          );
+        }
+        const actor = session.user.id;
+        const { getCheckoutStorage } = await import("./checkout-store.ts");
+        const { commitDocument, systemContext } = await import("@tanstack/cms-core/server");
+        const storage = await getCheckoutStorage();
+        return storage.transaction(async (tx) => {
+          if (!tx.lockCollection) {
+            throw new CmsError("Collection locks are required.", "NOT_CONFIGURED");
+          }
+          await tx.lockCollection(productCollection.name);
+          await tx.lockCollection(productVariantCollection.name);
+          await tx.lockCollection(orderCollection.name);
+          const seen = new Set<number>();
+          const payments = new Set<string>();
+          const plans = [];
+          for (const order of input.orders) {
+            const { payment } = order;
+            const paymentKey = digest([storeId, payment.provider, payment.reference]);
+            if (
+              seen.has(order.sourceId) ||
+              payments.has(paymentKey) ||
+              new Set(order.items.map((item) => item.variantId)).size !== order.items.length ||
+              payment.currency !== order.currency ||
+              payment.paidAt < order.placedAt
+            ) {
+              throw new CmsError("Historical payment or order is inconsistent.", "CONFLICT");
+            }
+            seen.add(order.sourceId);
+            payments.add(paymentKey);
+            const id = "migration-order-" + digest([storeId, input.sourceKey, order.sourceId]);
+            const grant = {
+              session,
+              request,
+              transaction: tx,
+              sourceKey: input.sourceKey,
+              sourceOrderId: order.sourceId,
+              orderId: id,
+              variantIds: order.items.map((item) => item.variantId),
+              placedAt: order.placedAt,
+              currency: order.currency,
+              ...(order.customerEmail ? { customerEmail: order.customerEmail } : null),
+              items: order.items,
+              account: order.account,
+              payment,
+            };
+            const allowed = order.shipping
+              ? await config.authorizePaidShippingMigration?.({
+                  ...grant,
+                  shipping: order.shipping,
+                })
+              : await config.authorizePaidMigration?.(grant);
+            if (allowed !== true) {
+              throw new CmsError("Historical paid order is not authorized.", "FORBIDDEN");
+            }
+            const matches = await tx.queryDocuments({
+              collections: [orderCollection.name],
+              includeDeleted: true,
+              where: [{ field: "historicalPaymentKey", value: paymentKey, scalar: true }],
+              limit: 2,
+            });
+            if (matches.items.some((item) => item.id !== id)) {
+              throw new CmsError("Historical payment belongs to another order.", "CONFLICT");
+            }
+            let total = 0n;
+            const items = [];
+            for (const item of order.items) {
+              const variant = await tx.getDocument(productVariantCollection.name, item.variantId);
+              const productId = z.string().min(1).max(256).safeParse(variant?.doc.product);
+              if (!variant || variant.deletedAt || !productId.success) {
+                throw new CmsError("Unknown historical variant.", "CONFLICT");
+              }
+              const product = await tx.getDocument(productCollection.name, productId.data);
+              if (!product || product.deletedAt) {
+                throw new CmsError("Unknown historical product.", "CONFLICT");
+              }
+              items.push({ ...item, productId: productId.data });
+              total += BigInt(item.quantity) * BigInt(item.unitAmount);
+            }
+            const subtotal = total;
+            total += BigInt(order.shipping?.amount ?? 0);
+            if (total !== BigInt(payment.capturedAmount)) {
+              throw new CmsError(
+                "Historical captured amount does not match the order.",
+                "CONFLICT",
+              );
+            }
+            const identity = {
+              sourceKey: input.sourceKey,
+              sourceOrderId: order.sourceId,
+              ...(order.account
+                ? {
+                    sourceCustomerId: order.account.sourceCustomerId,
+                    targetCustomerId: order.account.targetCustomerId,
+                  }
+                : null),
+              fingerprint: digest(order),
+            };
+            const document = {
+              checkoutAttemptId: id,
+              orderNumber: "WC-" + id.slice(-16),
+              placedAt: order.placedAt,
+              paidAt: payment.paidAt,
+              currency: order.currency,
+              ...(order.customerEmail ? { customerEmail: order.customerEmail } : null),
+              ...(order.account
+                ? {
+                    shopperKind: "account",
+                    migrationShopperKey: cartId(storeId, order.account.shopperOwner),
+                  }
+                : null),
+              amount: Number(total),
+              items,
+              pricingSnapshot: {
+                currency: order.currency,
+                subtotal: Number(subtotal),
+                adjustments: { shipping: order.shipping?.amount ?? 0, discount: 0, tax: 0 },
+                payableAmount: Number(total),
+              },
+              ...(order.shipping ? { historicalShipping: order.shipping } : null),
+              status: "paid",
+              paymentStatus: "paid",
+              fulfillmentStatus: "exception",
+              historicalPayment: payment,
+              historicalPaymentKey: paymentKey,
+              migrationIdentity: identity,
+              published: false,
+            };
+            const existing = await tx.getDocument(orderCollection.name, id);
+            if (
+              existing &&
+              (existing.deletedAt ||
+                existing.doc._revision !== 1 ||
+                !isDeepStrictEqual(existing.doc.migrationIdentity, identity) ||
+                !isDeepStrictEqual(existing.doc.pricingSnapshot, document.pricingSnapshot) ||
+                !isDeepStrictEqual(existing.doc.historicalPayment, payment) ||
+                !isDeepStrictEqual(
+                  isDeepStrictEqual(existing.doc.historicalShipping, {})
+                    ? null
+                    : (existing.doc.historicalShipping ?? null),
+                  order.shipping ?? null,
+                ) ||
+                existing.doc.historicalPaymentKey !== paymentKey ||
+                (existing.doc.migrationShopperKey || null) !==
+                  (document.migrationShopperKey || null))
+            ) {
+              throw new CmsError(
+                "Historical order changed. Reconcile it before retrying.",
+                "CONFLICT",
+              );
+            }
+            plans.push({ id, document, existing: Boolean(existing) });
+          }
+          if (input.apply) {
+            for (const plan of plans) {
+              if (plan.existing) {
+                continue;
+              }
+              await commitDocument(orderCollection.name, plan.id, plan.document, {
+                actor,
+                ctx: systemContext("Import authorized captured historical orders"),
+                expectedRevision: 0,
+                expectedPendingVersion: 0,
+                summary: "Imported captured historical order.",
+              });
+            }
+          }
+          return {
+            status: input.apply ? "imported" : "ready",
+            created: input.apply ? plans.filter((plan) => !plan.existing).length : 0,
+            unchanged: plans.filter((plan) => plan.existing).length,
+            mappings: plans.map((plan, index) => ({
+              sourceId: input.orders[index].sourceId,
+              orderId: plan.id,
+            })),
+          };
+        });
+      },
+    }),
+  ] as const;
+}

@@ -23,6 +23,7 @@ import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
 import { readOrderRefundComponentOptions } from "./order-refund-components.ts";
 import { summarizeOrderCosts } from "./cogs.ts";
 import { putTransactionalDocument } from "./transactional-document.ts";
+import { historicalPaymentSchema } from "./historical-paid-order-import.ts";
 
 const revisionSchema = z.int().positive().safe();
 const orderAdministrationContext = systemContext("complete an authorized single-store order");
@@ -507,6 +508,7 @@ async function readAuthorizedStoreOrderRecord(value: {
       ...(placedAt.success ? { placedAt: placedAt.data } : null),
       ...(paidAt.success ? { paidAt: paidAt.data } : null),
       shopperKind: shopperKind.success ? shopperKind.data : null,
+      historicalPayment: order.doc.historicalPayment,
       pricingSnapshot: order.doc.pricingSnapshot,
       refundLedger: order.doc.refundLedger,
       marketplaceRefundedAmount: order.doc.marketplaceRefundedAmount,
@@ -528,7 +530,9 @@ export async function readAuthorizedStoreOrder(value: {
 export async function readAuthorizedStoreOrderMigrationEvidence(
   value: Parameters<typeof readAuthorizedStoreOrderRecord>[0],
 ) {
-  const { detail, pricingSnapshot } = await readAuthorizedStoreOrderRecord(value);
+  const { detail, pricingSnapshot, historicalPayment, paidAt } =
+    await readAuthorizedStoreOrderRecord(value);
+  const payment = historicalPaymentSchema.safeParse(historicalPayment);
   const amount = z.int().nonnegative().safe();
   const taxPart = z.object({ variantId: z.string().min(1), taxAmount: amount });
   const snapshot = z
@@ -570,6 +574,7 @@ export async function readAuthorizedStoreOrderMigrationEvidence(
     amount: detail.amount,
     status: detail.status,
     paymentStatus: detail.paymentStatus,
+    ...(payment.success && paidAt ? { historicalPayment: payment.data, paidAt } : null),
     items: detail.items.map(({ variantId, quantity, unitAmount }) => ({
       variantId,
       quantity,
