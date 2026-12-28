@@ -68,6 +68,8 @@ export interface CatalogProduct {
   galleryImages?: Array<string>;
   /** Published brand name when exactly one brand is assigned. */
   brand?: string;
+  /** Parent SKU for variable products, when configured. */
+  sku?: string;
   /** Product-level manufacturer part number, when configured. */
   mpn?: string;
   variants: Array<CatalogVariant>;
@@ -709,7 +711,10 @@ async function readCatalogSelection(
     options.includeAttributeTerms
       ? products
       : products.filter(
-          ({ doc }) => doc.productType === "external" || doc.productType === "grouped",
+          ({ doc }) =>
+            doc.productType === "external" ||
+            doc.productType === "grouped" ||
+            doc.productType === "variable",
         );
   const productLinks = protectedProducts.length
     ? await readProtectedCatalogFields(productCollection.name, protectedProducts)
@@ -1084,6 +1089,11 @@ async function readCatalogSelection(
           {
             id,
             productType: doc.productType === "variable" ? "variable" : "simple",
+            ...(doc.productType === "variable" &&
+            typeof protectedDoc?.sku === "string" &&
+            protectedDoc.sku
+              ? { sku: protectedDoc.sku }
+              : null),
             title: doc.title,
             description: typeof doc.description === "string" ? doc.description : "",
             image: typeof doc.image === "string" && doc.image ? doc.image : null,

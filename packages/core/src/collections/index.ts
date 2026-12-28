@@ -621,6 +621,27 @@ export const productCollection = defineCollection({
       },
     },
     {
+      name: "sku",
+      label: "Parent SKU",
+      description: "Optional identifier for a variable product. Variations retain their own SKUs.",
+      type: "text",
+      showWhen: { field: "productType", equals: "variable" },
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        if (value === undefined || value === "") {
+          return;
+        }
+        if (
+          doc.productType !== "variable" ||
+          typeof value !== "string" ||
+          value !== value.trim() ||
+          value.length > 200
+        ) {
+          return "Enter a trimmed variable product SKU of at most 200 characters.";
+        }
+      },
+    },
+    {
       name: "sharedStockEnabled",
       label: "Manage shared variation stock",
       description: "Allow variations to draw stock from this product.",

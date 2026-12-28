@@ -40,7 +40,8 @@ void test("blocks incomplete mappings, unsupported fields and malformed source r
         { id: 1, name: "Color", option: "Red" },
         { id: 1, name: "Color", option: "Blue" },
       ]),
-    (f) => (f.source.products[0].sku = "PARENT-SKU"),
+    (f) => (f.source.products[0].sku = " SHIRT"),
+    (f) => (f.source.products[0].sku = "SHIRT-RED"),
     (f) => (f.source.products[0].stock_status = "outofstock"),
     (f) => (f.source.products[0].regular_price = 0),
     (f) => (f.source.variations[0].parentId = 99),
@@ -118,6 +119,19 @@ void test("preserves variation MPN text and rejects numeric or malformed values"
   assert.equal(plan.request.products[0].variants[0].mpn, "0000123400");
   for (const value of [123_400, " 0000123400", "x".repeat(201)]) {
     f.source.variations[0].data.mpn = value;
+    assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
+  }
+});
+
+void test("preserves parent SKUs and rejects malformed or conflicting identifiers", async () => {
+  const f = await fixture();
+  f.source.products[0].sku = "SHIRT-PARENT";
+  assert.equal(
+    planWooVariableCatalog(f.source, f.mappings, f.options).request.products[0].sku,
+    "SHIRT-PARENT",
+  );
+  for (const sku of ["SHIRT-ANY", "x".repeat(201), " SHIRT-PARENT", null]) {
+    f.source.products[0].sku = sku;
     assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
   }
 });

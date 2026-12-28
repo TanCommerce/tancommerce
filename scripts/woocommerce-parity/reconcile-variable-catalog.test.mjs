@@ -104,3 +104,14 @@ void test("compares variation MPNs without numeric coercion", async () => {
   input.targets.products[0].variants[0].document.mpn = 123_400;
   assert.equal(reconcileVariableCatalog(input).reconciled, false);
 });
+
+void test("compares parent SKUs and rejects unexpected target identifiers", async () => {
+  const input = await fixture();
+  input.targets.products[0].document.sku = "UNEXPECTED";
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+  input.source.products[0].sku = "SHIRT-PARENT";
+  input.targets.products[0].document.sku = "SHIRT-PARENT";
+  assert.equal(reconcileVariableCatalog(input).reconciled, true);
+  input.targets.products[0].document.sku = "CHANGED";
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+});

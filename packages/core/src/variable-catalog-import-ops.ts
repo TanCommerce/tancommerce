@@ -58,6 +58,7 @@ const productInput = z
       .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
       .max(96),
     description: text,
+    sku: z.string().trim().min(1).max(200).optional(),
     mpn: z.string().max(200),
     published: z.boolean(),
     visibility: z.enum(["visible", "catalog", "search", "hidden"]),
@@ -173,6 +174,7 @@ export function variableCatalogProductDocument(product: ProductInput) {
     title: product.title,
     slug: product.slug,
     description: product.description,
+    ...(product.sku ? { sku: product.sku } : null),
     mpn: product.mpn,
     published: product.published,
     productType: "variable",
@@ -228,6 +230,8 @@ function matches(
   return (
     !document.deletedAt &&
     document.doc._revision === 1 &&
+    (!("attributeTerms" in expected) ||
+      ("sku" in expected ? document.doc.sku === expected.sku : !document.doc.sku)) &&
     (!("attributeTerms" in expected) ||
       isDeepStrictEqual(
         document.doc.defaultVariationTerms ?? [],
@@ -396,10 +400,17 @@ export function variableCatalogImportOps() {
             const document = variableCatalogProductDocument(product);
             const existing = await tx.getDocument(productCollection.name, productId);
             if (
+              (product.sku &&
+                (skus.has(product.sku) ||
+                  products.some((row) => row.id !== productId && row.doc.sku === product.sku) ||
+                  variants.some((row) => row.doc.sku === product.sku))) ||
               (existing && !matches(existing, document)) ||
               products.some((row) => row.id !== productId && row.doc.slug === product.slug)
             ) {
               throw new CmsError("A product conflicts with the mapped catalog.", "CONFLICT");
+            }
+            if (product.sku) {
+              skus.add(product.sku);
             }
             const entries = [];
             for (const variant of product.variants) {
@@ -417,6 +428,7 @@ export function variableCatalogImportOps() {
               const prior = await tx.getDocument(productVariantCollection.name, variantId);
               if (
                 (prior && !matches(prior, variantDoc)) ||
+                products.some((row) => row.doc.sku === variant.sku) ||
                 variants.some((row) => row.id !== variantId && row.doc.sku === variant.sku)
               ) {
                 throw new CmsError("A variant conflicts with the mapped catalog.", "CONFLICT");

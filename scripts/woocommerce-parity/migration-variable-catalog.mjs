@@ -281,7 +281,9 @@ export function planWooVariableCatalog(source, mappings, options) {
         typeof product.manage_stock !== "boolean" ||
         product.virtual !== false ||
         product.downloadable !== false ||
-        product.sku !== "" ||
+        typeof product.sku !== "string" ||
+        product.sku !== product.sku.trim() ||
+        product.sku.length > 200 ||
         product.regular_price !== "" ||
         product.sale_price !== "" ||
         !["instock", "outofstock", "onbackorder"].includes(product.stock_status) ||
@@ -333,6 +335,12 @@ export function planWooVariableCatalog(source, mappings, options) {
         reject("duplicate_slug");
       }
       seenSlugs.add(product.slug);
+      if (product.sku) {
+        if (seenSkus.has(product.sku)) {
+          reject("duplicate_sku");
+        }
+        seenSkus.add(product.sku);
+      }
       const rows = source.variations.filter((row) => row.parentId === sourceId);
       if (
         rows.length !== product.variations.length ||
@@ -366,6 +374,7 @@ export function planWooVariableCatalog(source, mappings, options) {
         title: product.name.trim(),
         slug: product.slug,
         description: product.description,
+        ...(product.sku ? { sku: product.sku } : null),
         mpn: product.mpn ?? "",
         published: product.status === "publish",
         visibility: product.catalog_visibility,
