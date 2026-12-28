@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 import {
   configureProviderSubscriptions,
   readStaffProviderSubscriptions,
+  updateStaffFlutterwaveSubscription,
 } from "../src/provider-subscriptions.server.ts";
 
 vi.mock("@tanstack/cms-core/server", { spy: true });
@@ -31,6 +32,7 @@ const flutterwaveBinding = {
 afterEach(() => {
   configureProviderSubscriptions();
   vi.resetAllMocks();
+  vi.unstubAllEnvs();
 });
 
 it("pages verified bindings and returns only local references and provider status", async () => {
@@ -62,6 +64,8 @@ it("pages verified bindings and returns only local references and provider statu
   });
 
   await expect(readStaffProviderSubscriptions(request, { provider: "paystack" })).resolves.toEqual({
+    canCancel: false,
+    canActivate: false,
     kind: "list",
     items: [{ reference, status: "attention" }],
     nextCursor: next,
@@ -69,6 +73,8 @@ it("pages verified bindings and returns only local references and provider statu
   await expect(
     readStaffProviderSubscriptions(request, { provider: "paystack", cursor: next }),
   ).resolves.toEqual({
+    canCancel: false,
+    canActivate: false,
     kind: "list",
     items: [],
     nextCursor: null,
@@ -78,6 +84,8 @@ it("pages verified bindings and returns only local references and provider statu
   await expect(
     readStaffProviderSubscriptions(request, { provider: "flutterwave" }),
   ).resolves.toEqual({
+    canCancel: false,
+    canActivate: false,
     kind: "list",
     items: [{ reference, status: "active" }],
     nextCursor: null,
@@ -142,8 +150,53 @@ it("distinguishes absent host configuration, invalid pages, and a failed provide
     kind: "unavailable",
   });
   await expect(readStaffProviderSubscriptions(request, input)).resolves.toEqual({
+    canCancel: false,
+    canActivate: false,
     kind: "list",
     items: [{ reference, status: "unavailable" }],
     nextCursor: null,
   });
+});
+
+it("records publishing staff intent and reads back the result before confirming a Flutterwave change", async () => {
+  vi.stubEnv("TANCOMMERCE_SITE_ORIGIN", request.url.split("/admin")[0]);
+  vi.mocked(requirePermission)
+    .mockRejectedValueOnce(new Error("publishing permission required"))
+    .mockResolvedValue(staff);
+  const resolveBinding = vi.fn(async () => flutterwaveBinding);
+  const recordIntent = vi.fn(async () => {});
+  const activate = vi.fn(async () => ({ status: "active" }));
+  const cancel = vi.fn(async () => ({ status: "cancelled" }));
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce({ status: "cancelled" })
+    .mockResolvedValueOnce({ status: "active" });
+  configureProviderSubscriptions({
+    flutterwave: {
+      resolveBinding: async () => null,
+      staffLifecycle: { resolveBinding, recordIntent },
+      client: { read, cancel, activate },
+    },
+  });
+  const post = (origin: string) =>
+    new Request(request.url, { method: "POST", headers: { origin } });
+  const action = { reference, requestId: next, action: "activate" as const };
+  const sameOrigin = new URL(request.url).origin;
+  await expect(
+    updateStaffFlutterwaveSubscription(post("https://example.org"), action),
+  ).resolves.toBe("forbidden");
+  await expect(updateStaffFlutterwaveSubscription(post(sameOrigin), action)).resolves.toBe(
+    "forbidden",
+  );
+  expect(resolveBinding).not.toHaveBeenCalled();
+  await expect(updateStaffFlutterwaveSubscription(post(sameOrigin), action)).resolves.toBe(
+    "unavailable",
+  );
+  await expect(updateStaffFlutterwaveSubscription(post(sameOrigin), action)).resolves.toBe(
+    "updated",
+  );
+  expect(requirePermission).toHaveBeenLastCalledWith("content.publish", expect.any(Request));
+  expect(recordIntent).toHaveBeenCalledWith({ ...action, actor: "editor" });
+  expect(activate).toHaveBeenCalledWith(flutterwaveBinding);
+  expect(cancel).not.toHaveBeenCalled();
 });
