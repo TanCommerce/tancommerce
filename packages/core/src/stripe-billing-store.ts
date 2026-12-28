@@ -7,7 +7,10 @@ import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import Stripe from "stripe";
 import { z } from "zod";
 import { getCheckoutStorage } from "./checkout-store.ts";
-import { readStripeRecurringRevenue } from "./stripe-recurring-revenue.ts";
+import {
+  readStripePastDueSubscriptions,
+  readStripeRecurringRevenue,
+} from "./stripe-recurring-revenue.ts";
 import { stripeBillingRecordCollection } from "./collections/index.ts";
 import {
   handleStripeSubscriptionWebhook,
@@ -482,6 +485,26 @@ export function createStorefrontStripeBilling(options: {
       selfServicePaused: false,
     };
   }
+  async function ownsSubscription(
+    account: Awaited<ReturnType<typeof scope>>,
+    subscription: Stripe.Subscription,
+  ) {
+    const requestId = z.uuid().safeParse(subscription.metadata.tancommerceSignup);
+    if (!requestId.success || subscription.livemode !== account.livemode) {
+      return false;
+    }
+    const row = await getRow(key(account, "signup", requestId.data));
+    const signup = signupSchema.safeParse(row?.doc.data);
+    return Boolean(
+      row &&
+      !row.deletedAt &&
+      signup.success &&
+      signup.data.subscriptionId === subscription.id &&
+      signup.data.customerId === customerId(subscription.customer) &&
+      matchesSignupPrice(signup.data, subscription.items.data[0]?.price.id),
+    );
+  }
+
   return {
     portalEnabled: Boolean(portalConfigurationId),
     pauseEnabled: options.allowSelfServicePause === true,
@@ -868,22 +891,16 @@ export function createStorefrontStripeBilling(options: {
     },
     async recurringRevenue() {
       const account = await scope();
-      const report = await readStripeRecurringRevenue(stripe, async (subscription) => {
-        const requestId = z.uuid().safeParse(subscription.metadata.tancommerceSignup);
-        if (!requestId.success || subscription.livemode !== account.livemode) {
-          return false;
-        }
-        const row = await getRow(key(account, "signup", requestId.data));
-        const signup = signupSchema.safeParse(row?.doc.data);
-        return Boolean(
-          row &&
-          !row.deletedAt &&
-          signup.success &&
-          signup.data.subscriptionId === subscription.id &&
-          signup.data.customerId === customerId(subscription.customer) &&
-          matchesSignupPrice(signup.data, subscription.items.data[0]?.price.id),
-        );
-      });
+      const report = await readStripeRecurringRevenue(stripe, (subscription) =>
+        ownsSubscription(account, subscription),
+      );
+      return { ...report, livemode: account.livemode };
+    },
+    async pastDueSubscriptions() {
+      const account = await scope();
+      const report = await readStripePastDueSubscriptions(stripe, (subscription) =>
+        ownsSubscription(account, subscription),
+      );
       return { ...report, livemode: account.livemode };
     },
     webhook(request: Request) {
