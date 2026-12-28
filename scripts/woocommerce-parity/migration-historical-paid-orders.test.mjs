@@ -86,3 +86,25 @@ void test("plans a single untaxed shipping charge with matching captured total",
   order.shipping_lines[0].total_tax = "1.00";
   assert.equal(planHistoricalPaidOrders(manifest).request, null);
 });
+
+void test("plans exclusive paid tax only with mapped, balanced rate allocations", () => {
+  const manifest = paidManifest();
+  const order = manifest.source.orders[0];
+  order.total = "26.40";
+  order.total_tax = "2.40";
+  order.tax_lines = [{ rate_id: 4, tax_total: "2.40", shipping_tax_total: "0", compound: false }];
+  Object.assign(order.line_items[0], {
+    tax_class: "",
+    total_tax: "2.40",
+    subtotal_tax: "2.40",
+    taxes: [{ id: 4, subtotal: "2.40", total: "2.40" }],
+  });
+  manifest.taxRates = [{ sourceRateId: 4, targetRateId: "rate-1" }];
+  manifest.taxClasses = [{ targetVariantId: "sand", sourceTaxClass: "", targetTaxClass: "" }];
+  manifest.payments[0].capturedAmount = 2640;
+  assert.deepEqual(planHistoricalPaidOrders(manifest).request.orders[0].tax, {
+    lines: [{ variantId: "sand", taxClass: "", taxes: [{ rateId: "rate-1", amount: 240 }] }],
+  });
+  order.tax_lines[0].compound = true;
+  assert.equal(planHistoricalPaidOrders(manifest).request, null);
+});

@@ -318,3 +318,106 @@ it("imports verified paid shipping through its separate grant and reconciles tot
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+it("imports paid exclusive tax with separately authorized rate allocations", async () => {
+  const manifestPath = fileURLToPath(
+    new URL("../../../scripts/woocommerce-parity/fixtures/historical-paid.json", import.meta.url),
+  );
+  const manifest = z
+    .object({
+      source: z
+        .object({
+          orders: z.array(
+            z
+              .object({
+                total: z.string(),
+                total_tax: z.string(),
+                line_items: z.array(z.object({}).loose()),
+              })
+              .loose(),
+          ),
+        })
+        .loose(),
+      payments: z.array(z.object({ capturedAmount: z.number() }).loose()),
+    })
+    .loose()
+    .parse(JSON.parse(readFileSync(manifestPath, "utf8")));
+  const order = manifest.source.orders[0];
+  order.total = "26.40";
+  order.total_tax = "2.40";
+  order.tax_lines = [{ rate_id: 4, tax_total: "2.40", shipping_tax_total: "0", compound: false }];
+  Object.assign(order.line_items[0], {
+    tax_class: "",
+    total_tax: "2.40",
+    subtotal_tax: "2.40",
+    taxes: [{ id: 4, subtotal: "2.40", total: "2.40" }],
+  });
+  manifest.taxRates = [{ sourceRateId: 4, targetRateId: "rate-1" }];
+  manifest.taxClasses = [{ targetVariantId: "sand", sourceTaxClass: "", targetTaxClass: "" }];
+  manifest.payments[0].capturedAmount = 2640;
+  const directory = mkdtempSync(join(tmpdir(), "tancommerce-paid-tax-"));
+  try {
+    const path = join(directory, "manifest.json");
+    writeFileSync(path, JSON.stringify(manifest));
+    const script = fileURLToPath(
+      new URL(
+        "../../../scripts/woocommerce-parity/migration-historical-paid-orders.mjs",
+        import.meta.url,
+      ),
+    );
+    const plan = z
+      .object({
+        request: z.object({
+          sourceKey: z.string(),
+          orders: z.array(z.unknown()),
+          apply: z.boolean(),
+        }),
+      })
+      .parse(JSON.parse(execFileSync(process.execPath, [script, path], { encoding: "utf8" })));
+    const response = await invoke({ ...plan.request, apply: true });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const id = result.parse(await response.json()).result.mappings[0].orderId;
+    const storage = await getStorage();
+    expect((await storage.getDocument("order", id))?.doc).toMatchObject({
+      amount: 2640,
+      pricingSnapshot: {
+        subtotal: 2400,
+        payableAmount: 2640,
+        adjustments: {
+          tax: 240,
+          taxBreakdown: {
+            priceBasis: "exclusive",
+            lines: [{ variantId: "sand", netAmount: 2400, taxAmount: 240, grossAmount: 2640 }],
+          },
+        },
+      },
+    });
+    expect((await invoke({ ...plan.request, apply: true })).status).toBe(200);
+    const invalid = z
+      .object({
+        orders: z.array(
+          z
+            .object({
+              tax: z.object({
+                lines: z.array(
+                  z
+                    .object({
+                      taxes: z.array(z.object({ rateId: z.string(), amount: z.number() })),
+                    })
+                    .loose(),
+                ),
+              }),
+            })
+            .loose(),
+        ),
+      })
+      .parse(plan.request);
+    invalid.orders[0].tax.lines[0].taxes.push({ rateId: "rate-1", amount: 1 });
+    expect((await invoke({ ...plan.request, orders: invalid.orders, apply: true })).status).toBe(
+      409,
+    );
+    expect(await storage.getDocument("checkout_attempt", id)).toBeNull();
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
