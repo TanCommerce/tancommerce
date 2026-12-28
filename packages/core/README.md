@@ -73,6 +73,12 @@ For a provider with a JSON subscription endpoint, use
 `createNewsletterWebhookSubscriber({ endpoint, bearerToken })` as the `subscribe`
 callback. Configure the HTTPS endpoint and credentials on the server.
 
+GudLetter hosts can pass `createGudLetterNewsletterSubscriber({ mode: "subscriptions", publicationId, apiKey })`
+as the `subscribe` callback. Use `mode: "contacts"` to post to a publication's contacts endpoint.
+For a public GudLetter form, pass `{ mode: "form", formUrl }`. The adapter fetches the
+form token, waits before submitting, and follows a single provider-requested retry.
+Credentials and publication IDs belong in server configuration.
+
 ### Stripe Tax calculations
 
 `calculateStripeTax` from `tancommerce/payment-provider` accepts server-priced,
