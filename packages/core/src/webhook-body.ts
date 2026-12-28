@@ -2,6 +2,7 @@ const maxWebhookBodyBytes = 1024 * 1024;
 
 export async function readWebhookBody(
   request: Request,
+  maxBytes = maxWebhookBodyBytes,
 ): Promise<{ kind: "ok"; bytes: Uint8Array } | { kind: "too_large" } | { kind: "invalid" }> {
   if (!request.body || request.body.locked) {
     return { kind: "invalid" };
@@ -21,7 +22,7 @@ export async function readWebhookBody(
         return { kind: "invalid" };
       }
       length += value.byteLength;
-      if (length > maxWebhookBodyBytes) {
+      if (length > maxBytes) {
         await reader.cancel();
         return { kind: "too_large" };
       }

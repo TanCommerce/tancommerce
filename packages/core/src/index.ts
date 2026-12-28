@@ -822,3 +822,5 @@ export type { UcpProductDetailEntry } from "./ucp-product-detail.ts";
 export { negotiateUcpCapabilities } from "./ucp-negotiation.ts";
 
 export { buildUcpDiscoveryProfile } from "./ucp-discovery.ts";
+export { createNewsletterSignupHandler, createNewsletterWebhookSubscriber } from "./newsletter.ts";
+export type { NewsletterSignupOptions } from "./newsletter.ts";
