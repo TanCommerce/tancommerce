@@ -796,14 +796,14 @@ async function readCatalogSelection(
           ? productBackorderSettings.get(row.doc.product)?.backorders
           : undefined,
     });
-    const productId = typeof row.doc.product === "string" ? row.doc.product : "";
-    const productDoc = productBackorderSettings.get(productId);
+    const variantProductId = typeof row.doc.product === "string" ? row.doc.product : "";
+    const productDoc = productBackorderSettings.get(variantProductId);
     const parsed =
       base && productDoc
         ? resolveVariationStock(
             base,
             row.doc,
-            { id: productId, doc: productDoc },
+            { id: variantProductId, doc: productDoc },
             stockAlertSettings.outOfStockThreshold,
           )
         : null;
