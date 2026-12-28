@@ -8,7 +8,13 @@ type StarterOrderAdministration = NonNullable<TanCommerceOptions["orderAdministr
 type StarterOrderListInput = Omit<
   Parameters<StarterOrderAdministration["listAuthorizedOrders"]>[0],
   "request"
->;
+> & {
+  paymentStatus?: string;
+  salesChannel?: "online" | "pos";
+  currency?: string;
+  amountMin?: number;
+  amountMax?: number;
+};
 type StarterOrderAuthorizeInput = Omit<
   Parameters<StarterOrderAdministration["authorize"]>[0],
   "request"
@@ -31,6 +37,11 @@ async function listAuthorizedStarterOrders({
   cursor,
   limit,
   status,
+  paymentStatus,
+  salesChannel,
+  currency,
+  amountMin,
+  amountMax,
   search,
   placedAtFrom,
   placedAtBefore,
@@ -45,6 +56,26 @@ async function listAuthorizedStarterOrders({
   }
   if (status) {
     where.push({ field: "status", op: "eq", value: status, scalar: true });
+  }
+  if (paymentStatus) {
+    where.push({ field: "paymentStatus", op: "eq", value: paymentStatus, scalar: true });
+  }
+  if (salesChannel) {
+    const channel = { field: "salesChannel", op: "eq", value: salesChannel, scalar: true } as const;
+    where.push(
+      salesChannel === "online"
+        ? { or: [channel, { field: "salesChannel", op: "exists", value: false }] }
+        : channel,
+    );
+  }
+  if (currency) {
+    where.push({ field: "currency", op: "eq", value: currency, scalar: true });
+  }
+  if (amountMin !== undefined) {
+    where.push({ field: "amount", op: "gte", value: amountMin, scalar: true });
+  }
+  if (amountMax !== undefined) {
+    where.push({ field: "amount", op: "lte", value: amountMax, scalar: true });
   }
   if (placedAtFrom) {
     where.push({ field: "placedAt", op: "gte", value: placedAtFrom, scalar: true });

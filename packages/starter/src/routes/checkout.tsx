@@ -123,6 +123,7 @@ const quote = z.object({
   subtotal: amount,
   payableAmount: amount,
   shippingRequired: z.boolean(),
+  acceptsShippingStreet: z.literal(true).optional(),
   shippingMethodRequired: z.boolean().optional(),
   shippingMethods: z
     .array(
@@ -984,6 +985,8 @@ function Checkout() {
   const [confirmedId, setConfirmedId] = useState<string>();
   const [email, setEmail] = useState("");
   const [customerNote, setCustomerNote] = useState("");
+  const [shippingLine1, setShippingLine1] = useState("");
+  const [shippingLine2, setShippingLine2] = useState("");
   const [paymentChoices, setPaymentChoices] = useState<Array<CheckoutPaymentChoice>>([]);
   const [paymentChoicesReady, setPaymentChoicesReady] = useState(false);
   const [selectedPaymentChoice, setSelectedPaymentChoice] = useState("");
@@ -1271,6 +1274,10 @@ function Checkout() {
       finishUpdate();
     }
   }
+  const showShippingStreet = Boolean(
+    review.checkoutDestinationInputEnabled && review.acceptsShippingStreet,
+  );
+
   async function submit() {
     if (
       !review ||
@@ -1318,7 +1325,15 @@ function Checkout() {
           quoteVersion: review.version,
           requestId: request.requestId,
           ...(email.trim() ? { customerEmail: email.trim() } : null),
-          ...(sendNote ? { customerNote: customerNote.trim() } : null),
+          ...(sendNote && customerNote.trim() ? { customerNote: customerNote.trim() } : null),
+          ...(showShippingStreet && shippingLine1.trim()
+            ? {
+                shippingStreet: {
+                  line1: shippingLine1.trim(),
+                  ...(shippingLine2.trim() ? { line2: shippingLine2.trim() } : null),
+                },
+              }
+            : null),
         },
         z.object({ id: z.string(), status: z.enum(["reserved", "completed"]) }),
       );
@@ -1800,6 +1815,35 @@ function Checkout() {
                 saved with a completed order.
               </FieldDescription>
             </Field>
+            {showShippingStreet && (
+              <>
+                <Field>
+                  <FieldLabel htmlFor="checkout-shipping-line1">Delivery street address</FieldLabel>
+                  <Input
+                    id="checkout-shipping-line1"
+                    autoComplete="section-shipping shipping address-line1"
+                    maxLength={200}
+                    required={Boolean(shippingLine2.trim())}
+                    disabled={Boolean(confirmedId)}
+                    value={shippingLine1}
+                    onChange={(event) => setShippingLine1(event.currentTarget.value)}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="checkout-shipping-line2">
+                    Apartment, suite, etc. (optional)
+                  </FieldLabel>
+                  <Input
+                    id="checkout-shipping-line2"
+                    autoComplete="section-shipping shipping address-line2"
+                    maxLength={200}
+                    disabled={Boolean(confirmedId)}
+                    value={shippingLine2}
+                    onChange={(event) => setShippingLine2(event.currentTarget.value)}
+                  />
+                </Field>
+              </>
+            )}
             <Field>
               <FieldLabel htmlFor="checkout-note">Order notes (optional)</FieldLabel>
               <textarea
