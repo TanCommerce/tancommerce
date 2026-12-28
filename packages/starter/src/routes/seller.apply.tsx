@@ -8,19 +8,27 @@ import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { Button } from "../components/ui/button.tsx";
 import { sellerApplication, sellerApplicationStatusLabel } from "../seller-application.ts";
+import { sellerEnrollmentLinks } from "../seller-enrollment.server.ts";
 import { StoreShell } from "../store-shell.tsx";
 import "./storefront.css";
 
 const load = createServerFn({ method: "GET" }).handler(async () => {
-  const response = await cmsCheckoutRequest(getRequest(), "tancommerceGetSellerApplication", {});
+  const request = getRequest();
+  const response = await cmsCheckoutRequest(request, "tancommerceGetSellerApplication", {});
   if (!response.ok) {
-    return { available: false as const };
+    return {
+      available: false as const,
+      enrollment:
+        response.status === 401 || response.status === 403
+          ? await sellerEnrollmentLinks(request)
+          : null,
+    };
   }
   const body: unknown = await response.json();
   const parsed = z.object({ result: sellerApplication.nullable() }).safeParse(body);
   return parsed.success
     ? { available: true as const, application: parsed.data.result }
-    : { available: false as const };
+    : { available: false as const, enrollment: null };
 });
 
 export const Route = createFileRoute("/seller/apply")({
@@ -100,6 +108,20 @@ function SellerApplication() {
               </Button>
             </form>
           )
+        ) : result.enrollment ? (
+          <section className="flex flex-col items-start gap-3">
+            <p role="status">Use a verified account to apply to sell.</p>
+            {result.enrollment.signUp && (
+              <a className="underline" href={result.enrollment.signUp}>
+                Create an account
+              </a>
+            )}
+            {result.enrollment.signIn && (
+              <a className="underline" href={result.enrollment.signIn}>
+                Sign in
+              </a>
+            )}
+          </section>
         ) : (
           <p role="status">
             Seller applications require a verified account and must be enabled by the store.
