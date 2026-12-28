@@ -80,3 +80,33 @@ void test("requires the pinned version and explicit exclusive currency precision
   f.source.woocommerceVersion = "11.3.2";
   assert.throws(() => planWooVariableCatalog(f.source, f.mappings, f.options));
 });
+
+void test("maps parent-managed and independently managed variations without copying stock", async () => {
+  const f = await fixture();
+  Object.assign(f.source.products[0], {
+    manage_stock: true,
+    stock_quantity: 3,
+    backorders: "notify",
+  });
+  Object.assign(f.source.variations[0].data, {
+    manage_stock: "parent",
+    stock_quantity: 3,
+    backorders: "notify",
+  });
+  Object.assign(f.source.variations[1].data, { manage_stock: true, stock_quantity: 5 });
+  const plan = planWooVariableCatalog(f.source, f.mappings, f.options);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.products[0].sharedStock, { quantity: 3, backorders: "notify" });
+  const shared = plan.request.products[0].variants[0];
+  assert.equal(shared.stockSource, "product");
+  assert.equal(shared.trackInventory, false);
+  assert.equal(shared.inventory, 0);
+  assert.equal(shared.backorders, "no");
+  assert.equal(plan.request.products[0].variants[1].inventory, 5);
+  assert.equal(plan.request.products[0].variants[1].stockSource, undefined);
+  f.source.variations[0].data.stock_quantity = 4;
+  assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
+  f.source.variations[0].data.stock_quantity = 3;
+  f.source.variations[0].data.manage_stock = false;
+  assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
+});
