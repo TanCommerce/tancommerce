@@ -34,6 +34,7 @@ it("lists and changes only the server-authorized seller's coupons", async () => 
     status: "active" as const,
     discountType: "percent" as const,
     amount: 1000,
+    freeShipping: false,
     usageLimit: 1,
     startsAt: "2027-01-01T00:00:00Z",
   };
@@ -81,4 +82,19 @@ it("lists and changes only the server-authorized seller's coupons", async () => 
     items: [{ code: terms.code, amount: 1250, status: "disabled", startsAt: undefined }],
   });
   await expect(save.run({ ...terms, ...created }, seller("seller-a"))).rejects.toThrow("changed");
+  const waiver = { ...terms, code: "MY-FREE-SHIPPING", amount: 0, freeShipping: true };
+  await expect(save.run(waiver, seller("seller-a"))).rejects.toThrow("valid coupon terms");
+  const [listWithShipping, saveWithShipping] = marketplaceSellerCouponOps(
+    async () => ({ sellerId: "a", marketplaceId: "market-a" }),
+    true,
+  );
+  await expect(saveWithShipping.run(waiver, seller("seller-a"))).resolves.toHaveProperty(
+    "couponId",
+  );
+  expect(await listWithShipping.run({ offset: 0 }, seller("seller-a"))).toMatchObject({
+    sellerFreeShipping: true,
+    items: expect.arrayContaining([
+      expect.objectContaining({ code: waiver.code, freeShipping: true }),
+    ]),
+  });
 });

@@ -1,5 +1,10 @@
+import { calculateMarketplaceRefund } from "../src/marketplace-refund-allocation.ts";
 import { applyCouponToCart } from "../src/coupon.ts";
-import type { MarketplaceCheckoutConfig } from "../src/types.ts";
+import type {
+  CheckoutAdjustmentResolution,
+  MarketplaceCheckoutConfig,
+  StripeCheckoutOptions,
+} from "../src/types.ts";
 import { randomUUID } from "node:crypto";
 import {
   commitDocument,
@@ -15,6 +20,7 @@ import { z } from "zod";
 import { getCheckoutQuote } from "../src/checkout-quote.ts";
 import { createCartOps } from "../src/cart.ts";
 import {
+  calculateCheckoutTax,
   processStripeMarketplaceOrder,
   processStripeMarketplaceSellerMovement,
   recoverStripeMarketplaceOrders,
@@ -57,7 +63,10 @@ import {
   reconcileStripeSellerMovement,
   recoverStripeSellerMovementClaim,
 } from "../src/marketplace-stripe-movement.ts";
-import { reserveMarketplaceRefund } from "../src/marketplace-refund-reservation.ts";
+import {
+  previewMarketplaceRefund,
+  reserveMarketplaceRefund,
+} from "../src/marketplace-refund-reservation.ts";
 import { marketplaceRecoveryOps } from "../src/marketplace-recovery-ops.ts";
 import { marketplaceSellerOrderOps } from "../src/marketplace-seller-order-ops.ts";
 import {
@@ -104,6 +113,11 @@ async function setup() {
     randomUUID(),
     pricing,
   );
+  await prepareMarketplaceSellers();
+  return attempt.id;
+}
+
+async function prepareMarketplaceSellers() {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (value: string | Request | URL) => {
@@ -156,11 +170,10 @@ async function setup() {
       (await refreshStripeSellerCapability({ ...identity, secretKey: "sk_test_fixture" })).status,
     ).toBe("capability_active");
   }
-  return attempt.id;
 }
 
-async function paidMarketplace() {
-  const checkoutId = await setup();
+async function paidMarketplace(confirmedCheckoutId?: string) {
+  const checkoutId = confirmedCheckoutId ?? (await setup());
   const args = { checkoutId, scope, resolveSellerSubjects: async () => sellerSubjects };
   expect(await bindStripeMarketplaceDestinations(args)).toMatchObject({ status: "bound" });
   const stripe = stripeFixture();
@@ -2278,10 +2291,435 @@ it("prices a seller coupon against only that seller's lines and freezes the exac
   const saved = await getAs(context, { collection: "checkout_attempt", id: attempt.id });
   expect(saved?.doc.marketplaceAllocation).toMatchObject({
     payableAmount: 4370,
-    discounts: [{ amount: 230, eligibleLineIds: ["sand"] }],
+    discounts: [{ amount: 230, eligibleLineIds: ["sand"], sellerFunded: true }],
+    sellers: [
+      { sellerId: "a", amount: 1449 },
+      { sellerId: "b", amount: 1610 },
+    ],
     ranges: expect.arrayContaining([
-      expect.objectContaining({ lineId: "sand", sellerId: "a", paid: 2070 }),
+      expect.objectContaining({ lineId: "sand", sellerId: "a", paid: 2070, commission: 621 }),
       expect.objectContaining({ lineId: "slate", sellerId: "b", paid: 2300 }),
     ]),
   });
+  expect(
+    calculateMarketplaceRefund(
+      saved?.doc.marketplaceAllocation,
+      { units: [], shipping: 0, tax: 0 },
+      { kind: "partial", lines: [{ lineId: "sand", quantity: 1 }], shipping: 0, tax: 0 },
+    ),
+  ).toMatchObject({
+    amount: 2070,
+    platformAdjustment: 621,
+    sellers: [{ sellerId: "a", recovery: 1449, commission: 621 }],
+  });
+
+  await prepareMarketplaceSellers();
+  const { stripe } = await paidMarketplace(attempt.id);
+  expect(stripe.creates[0]?.form.get("line_items[0][price_data][unit_amount]")).toBe("4370");
+  await recordMarketplaceFulfillment({
+    orderId: attempt.id,
+    sellerId: "a",
+    actor: "staff",
+    expectedRevision: 0,
+    evidenceRevision: "v1",
+    units: [{ lineId: "sand", quantity: 1 }],
+  });
+  expect(
+    await claimStripeSellerMovement({
+      orderId: attempt.id,
+      sellerId: "a",
+      scope,
+      resolveSellerSubject: sellerSubject,
+    }),
+  ).toMatchObject({ status: "claimed" });
+  const rows = (await listAs(context, { collection: "marketplace_seller_movement" })).items;
+  expect(rows[0]?.doc.movement).toMatchObject({ sellerId: "a", amount: 1449, paymentAmount: 4370 });
+});
+
+it("waives only verified packages for the seller owning a free-shipping coupon", async () => {
+  await setItem(owner, "sand", 1);
+  await setItem(owner, "slate", 1);
+  await commitDocument("coupon", "seller-shipping", {
+    code: "SELLER-SHIPPING",
+    discountType: "fixed_cart",
+    amount: 0,
+    freeShipping: true,
+    marketplaceSeller: { marketplaceId: "market-a", sellerId: "a" },
+    published: false,
+  });
+  expect(
+    (
+      await op("tancommerceSetCheckoutDestination", {
+        token: owner,
+        method: "POST",
+        input: { destination: { country: "US" } },
+      })
+    ).status,
+  ).toBe(200);
+  const request = new Request(origin);
+  const lines = [
+    { variantId: "sand", sellerId: "a" },
+    { variantId: "slate", sellerId: "b" },
+  ];
+  const marketplace: MarketplaceCheckoutConfig = {
+    sellerFreeShipping: true,
+    allocateSellerShipping: true,
+    allocateSellerTax: true,
+    lockForCheckout: async () => {},
+    resolveCouponOwners: async () => ({ marketplaceId: "market-a", lines }),
+    resolve: async () => ({
+      marketplaceId: "market-a",
+      policyRevision: "v1",
+      defaultCommissionBps: 3000,
+      feeBearer: "platform",
+      routing: "fulfillment",
+      lines,
+      discounts: [],
+    }),
+  };
+  await expect(
+    applyCouponToCart("tancommerce", "shopper:first", "SELLER-SHIPPING", {
+      request,
+      marketplace: { ...marketplace, sellerFreeShipping: undefined },
+    }),
+  ).rejects.toThrow("This coupon could not be applied");
+  await applyCouponToCart("tancommerce", "shopper:first", "SELLER-SHIPPING", {
+    request,
+    marketplace,
+  });
+
+  const packages = [
+    { id: "seller-a", variantIds: ["sand"], amount: 0, undiscountedAmount: 500, taxAmount: 0 },
+    { id: "seller-b", variantIds: ["slate"], amount: 700, undiscountedAmount: 700, taxAmount: 35 },
+  ];
+  const taxBreakdown = {
+    priceBasis: "exclusive" as const,
+    lines: [
+      {
+        variantId: "sand",
+        taxClass: "",
+        amount: 2300,
+        netAmount: 2300,
+        taxAmount: 230,
+        grossAmount: 2530,
+        taxes: [{ rateId: "rate-a", amount: 230 }],
+      },
+      {
+        variantId: "slate",
+        taxClass: "",
+        amount: 2300,
+        netAmount: 2300,
+        taxAmount: 115,
+        grossAmount: 2415,
+        taxes: [{ rateId: "rate-b", amount: 115 }],
+      },
+    ],
+    shipping: {
+      taxClass: "",
+      amount: 700,
+      netAmount: 700,
+      taxAmount: 35,
+      grossAmount: 735,
+      taxes: [{ rateId: "rate-shipping", amount: 35 }],
+    },
+    taxAmount: 380,
+  };
+  const resolveAdjustments = vi.fn(async (): Promise<CheckoutAdjustmentResolution> => ({
+    shipping: 700,
+    discount: 0,
+    tax: 380,
+    taxBreakdown,
+    marketplaceShippingPackages: packages,
+  }));
+  const pricing = { request, marketplace, resolveAdjustments };
+  resolveAdjustments.mockResolvedValueOnce({
+    shipping: 0,
+    discount: 0,
+    tax: 0,
+    marketplaceShippingPackages: [{ ...packages[0], variantIds: ["sand", "slate"] }],
+  });
+  await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow();
+
+  resolveAdjustments.mockResolvedValueOnce({
+    shipping: 0,
+    discount: 0,
+    tax: 0,
+    marketplaceShippingPackages: [packages[0], { ...packages[1], amount: 0 }],
+  });
+  await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow();
+
+  resolveAdjustments.mockResolvedValueOnce({
+    shipping: 700,
+    discount: 0,
+    tax: 380,
+    taxBreakdown,
+    marketplaceShippingPackages: [packages[0], { ...packages[1], taxAmount: 34 }],
+  });
+  await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow();
+
+  resolveAdjustments.mockResolvedValueOnce({
+    shipping: 700,
+    discount: 0,
+    tax: 0,
+    marketplaceShippingPackages: packages,
+  });
+  await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow(
+    "Marketplace checkout is unavailable",
+  );
+
+  const quote = await getCheckoutQuote("tancommerce", "shopper:first", pricing);
+  expect(resolveAdjustments).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      marketplaceFreeShippingSellerIds: ["a"],
+      coupons: [expect.objectContaining({ code: "SELLER-SHIPPING", freeShipping: false })],
+    }),
+  );
+  expect(quote).toMatchObject({
+    payableAmount: 5680,
+    adjustments: {
+      shipping: 700,
+      discount: 0,
+      shippingPackages: [
+        { id: "seller-a", amount: 0 },
+        { id: "seller-b", amount: 700 },
+      ],
+    },
+  });
+  expect(JSON.stringify(quote)).not.toContain("undiscountedAmount");
+  expect(JSON.stringify(quote)).not.toContain("sellerFreeShippingId");
+
+  const attempt = await confirmCheckout(
+    "tancommerce",
+    "shopper:first",
+    quote.version,
+    randomUUID(),
+    pricing,
+  );
+  const saved = await getAs(context, { collection: "checkout_attempt", id: attempt.id });
+  expect(saved?.doc.marketplaceAllocation).toMatchObject({
+    shipping: 700,
+    payableAmount: 5680,
+    shippingAllocations: [
+      { packageId: "seller-a", sellerId: "a", amount: 0 },
+      { packageId: "seller-b", sellerId: "b", amount: 700 },
+    ],
+    sellers: [
+      { sellerId: "a", amount: 1840 },
+      { sellerId: "b", amount: 2460 },
+    ],
+    platformAmount: 1380,
+  });
+  await prepareMarketplaceSellers();
+  await paidMarketplace(attempt.id);
+  await recordMarketplaceFulfillment({
+    orderId: attempt.id,
+    sellerId: "b",
+    actor: "staff",
+    expectedRevision: 0,
+    evidenceRevision: "v1",
+    units: [{ lineId: "slate", quantity: 1 }],
+  });
+  expect(
+    await claimStripeSellerMovement({
+      orderId: attempt.id,
+      sellerId: "b",
+      scope,
+      resolveSellerSubject: sellerSubject,
+    }),
+  ).toMatchObject({ status: "claimed" });
+  const rows = (await listAs(context, { collection: "marketplace_seller_movement" })).items;
+  expect(rows[0]?.doc.movement).toMatchObject({ sellerId: "b", amount: 2460, paymentAmount: 5680 });
+  const refund = (packageId: string, shipping: number) => ({
+    orderId: attempt.id,
+    actor: "staff",
+    requestId: randomUUID(),
+    exposureAcknowledged: true,
+    selection: {
+      kind: "partial" as const,
+      lines: [],
+      shipping,
+      tax: 0,
+      shippingPackages: [{ packageId, amount: shipping }],
+    },
+  });
+  await expect(reserveMarketplaceRefund(refund("seller-a", 1))).rejects.toThrow();
+  await expect(reserveMarketplaceRefund(refund("seller-b", 300))).resolves.toMatchObject({
+    amount: 300,
+  });
+  const remaining = await previewMarketplaceRefund({
+    orderId: attempt.id,
+    actor: "staff",
+    selection: {
+      kind: "partial",
+      shipping: 400,
+      lines: [],
+      tax: 0,
+      shippingPackages: [{ packageId: "seller-b", amount: 400 }],
+    },
+  });
+  expect(remaining).toMatchObject({
+    amount: 400,
+    sellerRecovery: [{ sellerId: "b", recovery: 400, commission: 0 }],
+  });
+  await expect(reserveMarketplaceRefund(refund("seller-b", 401))).rejects.toThrow();
+  const taxRefund = {
+    orderId: attempt.id,
+    actor: "staff",
+    exposureAcknowledged: true,
+    selection: {
+      kind: "partial" as const,
+      lines: [],
+      shipping: 0,
+      tax: 35,
+      taxComponents: [{ componentId: "shipping:seller-b", amount: 35 }],
+    },
+  };
+  await expect(previewMarketplaceRefund(taxRefund)).resolves.toMatchObject({
+    amount: 35,
+    sellerRecovery: [{ sellerId: "b", recovery: 35, commission: 0 }],
+  });
+  await expect(
+    reserveMarketplaceRefund({ ...taxRefund, requestId: randomUUID() }),
+  ).resolves.toMatchObject({ amount: 35 });
+  await expect(
+    reserveMarketplaceRefund({ ...taxRefund, requestId: randomUUID() }),
+  ).rejects.toThrow();
+  expect(
+    await previewMarketplaceRefund({
+      orderId: attempt.id,
+      actor: "staff",
+      selection: { kind: "full" },
+    }),
+  ).toMatchObject({
+    amount: 5345,
+    sellerRecovery: [
+      { sellerId: "a", recovery: 1840, commission: 690 },
+      { sellerId: "b", recovery: 2125, commission: 690 },
+    ],
+  });
+});
+
+it("settles and refunds two sellers using destination gross for inclusive prices", async () => {
+  await setItem(owner, "sand", 2);
+  await setItem(owner, "slate", 1);
+  await commitDocument("coupon", "seller-inclusive", {
+    code: "SELLER-INCLUSIVE",
+    discountType: "percent",
+    amount: 1000,
+    marketplaceSeller: { marketplaceId: "market-a", sellerId: "a" },
+    published: false,
+  });
+  const lines = [
+    { variantId: "sand", sellerId: "a" },
+    { variantId: "slate", sellerId: "b" },
+  ];
+  const request = new Request(origin);
+  const marketplace: MarketplaceCheckoutConfig = {
+    allocateSellerTax: true,
+    lockForCheckout: async () => {},
+    resolveCouponOwners: async () => ({ marketplaceId: "market-a", lines }),
+    resolve: async () => ({
+      marketplaceId: "market-a",
+      policyRevision: "v1",
+      defaultCommissionBps: 3000,
+      feeBearer: "platform",
+      routing: "fulfillment",
+      lines,
+      discounts: [],
+    }),
+  };
+  await applyCouponToCart("tancommerce", "shopper:first", "SELLER-INCLUSIVE", {
+    request,
+    marketplace,
+  });
+  const pricing = {
+    request,
+    marketplace,
+    resolveAdjustments: async (
+      input: Parameters<NonNullable<StripeCheckoutOptions["resolveAdjustments"]>>[0],
+    ): Promise<CheckoutAdjustmentResolution> => {
+      const applied = input.coupons?.[0] ?? input.coupon;
+      const discounts = new Map(
+        applied?.lineDiscounts.map(({ variantId, amount }) => [variantId, amount]),
+      );
+      const coupon = applied && {
+        discount: applied.discount,
+        lineDiscounts: input.items.map(({ variantId }) => ({
+          variantId,
+          amount: discounts.get(variantId) ?? 0,
+        })),
+      };
+      const taxBreakdown = calculateCheckoutTax({
+        items: input.items,
+        ...(coupon ? { coupon } : null),
+        taxClassSlugs: [],
+        rates: [
+          { id: "uk-standard", country: "GB", priority: 1, rateBps: 2000 },
+          { id: "fr-standard", country: "FR", priority: 1, rateBps: 1900 },
+        ],
+        baseDestination: { country: "GB" },
+        destination: { country: "FR" },
+        priceBasis: "inclusive",
+        shipping: { amount: 0, taxClass: { mode: "none" } },
+      });
+      return { shipping: 0, discount: 0, tax: taxBreakdown.taxAmount, taxBreakdown };
+    },
+  };
+  const quote = await getCheckoutQuote("tancommerce", "shopper:first", pricing);
+  const gross = new Map(
+    quote.adjustments.taxBreakdown?.lines.map((line) => [line.variantId, line.grossAmount]),
+  );
+  const sellerAGross = gross.get("sand") ?? 0;
+  const sellerBGross = gross.get("slate") ?? 0;
+  expect(sellerAGross).toBe(4106);
+  expect(sellerBGross).toBe(2281);
+  expect(quote.payableAmount).toBe(sellerAGross + sellerBGross);
+  const attempt = await confirmCheckout(
+    "tancommerce",
+    "shopper:first",
+    quote.version,
+    randomUUID(),
+    pricing,
+  );
+  await prepareMarketplaceSellers();
+  const { stripe } = await paidMarketplace(attempt.id);
+  expect(stripe.creates[0]?.form.get("line_items[0][price_data][unit_amount]")).toBe(
+    String(quote.payableAmount),
+  );
+  await recordMarketplaceFulfillment({
+    orderId: attempt.id,
+    sellerId: "a",
+    actor: "staff",
+    expectedRevision: 0,
+    evidenceRevision: "v1",
+    units: [{ lineId: "sand", quantity: 2 }],
+  });
+  await expect(
+    claimStripeSellerMovement({
+      orderId: attempt.id,
+      sellerId: "a",
+      scope,
+      resolveSellerSubject: sellerSubject,
+    }),
+  ).resolves.toMatchObject({ status: "claimed" });
+  const rows = (await listAs(context, { collection: "marketplace_seller_movement" })).items;
+  expect(rows[0]?.doc.movement).toMatchObject({
+    sellerId: "a",
+    amount: 2874,
+    paymentAmount: quote.payableAmount,
+  });
+  const first = await reserveMarketplaceRefund({
+    orderId: attempt.id,
+    actor: "staff",
+    requestId: randomUUID(),
+    exposureAcknowledged: true,
+    selection: { kind: "partial", lines: [{ lineId: "sand", quantity: 1 }], shipping: 0, tax: 0 },
+  });
+  expect(first).toMatchObject({ amount: 2053 });
+  const remainder = await previewMarketplaceRefund({
+    orderId: attempt.id,
+    actor: "staff",
+    selection: { kind: "full" },
+  });
+  expect(first.amount + remainder.amount).toBe(quote.payableAmount);
 });

@@ -21,7 +21,8 @@ const scopeSchema = z.strictObject({ marketplaceId: id, sellerId: id });
 const terms = z.object({
   status: z.enum(["active", "disabled"]),
   discountType: z.enum(["percent", "fixed_product", "fixed_cart"]),
-  amount: z.int().positive().safe(),
+  amount: z.int().nonnegative().safe(),
+  freeShipping: z.boolean().default(false),
   currency: z.preprocess(
     (value) => (value === "" || value === null ? undefined : value),
     z.enum(catalogCurrencies).optional(),
@@ -84,7 +85,10 @@ function ownsCoupon(doc: { marketplaceSeller?: unknown }, scope: z.infer<typeof 
 
 const projection = terms.extend({ code: z.string(), _revision: z.int().positive() });
 
-export function marketplaceSellerCouponOps(resolveAccess: ResolveAccess) {
+export function marketplaceSellerCouponOps(
+  resolveAccess: ResolveAccess,
+  sellerFreeShipping = false,
+) {
   return [
     defineOp({
       name: "tancommerceListSellerCoupons",
@@ -125,6 +129,7 @@ export function marketplaceSellerCouponOps(resolveAccess: ResolveAccess) {
           });
           return {
             items,
+            ...(sellerFreeShipping ? { sellerFreeShipping: true as const } : null),
             nextOffset:
               page.items.length > limit && offset + limit <= 100_000 ? offset + limit : null,
           };
@@ -141,7 +146,9 @@ export function marketplaceSellerCouponOps(resolveAccess: ResolveAccess) {
         const { couponId, revision, code, ...coupon } = saveInput.parse(input);
         if (
           (coupon.discountType === "percent" && coupon.amount > 10_000) ||
-          (coupon.discountType !== "percent" && !coupon.currency) ||
+          (coupon.discountType !== "percent" && coupon.amount > 0 && !coupon.currency) ||
+          (coupon.freeShipping && !sellerFreeShipping) ||
+          (coupon.amount === 0 && !coupon.freeShipping) ||
           (coupon.startsAt &&
             coupon.expiresAt &&
             Date.parse(coupon.startsAt) > Date.parse(coupon.expiresAt))

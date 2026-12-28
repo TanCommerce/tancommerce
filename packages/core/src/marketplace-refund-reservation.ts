@@ -1,3 +1,5 @@
+import { checkoutAdjustmentsSchema } from "./checkout-quote.ts";
+import { matchesMarketplaceQuoteTax } from "./marketplace-allocation.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
@@ -34,7 +36,15 @@ const allocationSchema = z.strictObject({
   currency: z.string().regex(/^[A-Z]{3}$/),
   amount,
   shipping: amount,
+  shippingPackages: z
+    .array(z.strictObject({ packageId: id, amount: z.int().positive() }))
+    .max(20)
+    .optional(),
   tax: amount,
+  taxComponents: z
+    .array(z.strictObject({ componentId: z.string().min(1).max(300), amount: z.int().positive() }))
+    .max(100_000)
+    .optional(),
   platformAdjustment: z.int(),
   sellers: z.array(z.strictObject({ sellerId: id, recovery: amount, commission: amount })),
   units: z.array(
@@ -86,7 +96,12 @@ export const marketplaceRefundLedgerSchema = z.strictObject({
 const quoteSchema = z.object({
   currency: z.string(),
   payableAmount: amount,
-  adjustments: z.object({ shipping: amount, discount: amount, tax: amount }),
+  adjustments: checkoutAdjustmentsSchema.pick({
+    shipping: true,
+    discount: true,
+    tax: true,
+    taxBreakdown: true,
+  }),
   items: z.array(
     z.object({
       variantId: id,
@@ -101,6 +116,8 @@ type Input = z.input<typeof inputSchema>;
 type RefundOccupancy = {
   units: Array<{ lineId: string; start: number; end: number }>;
   shipping: number;
+  shippingPackages?: Array<{ packageId: string; amount: number }>;
+  taxComponents?: Array<{ componentId: string; amount: number }>;
   tax: number;
 };
 
@@ -109,7 +126,13 @@ function normalizedAllocation(value: z.infer<typeof allocationSchema>) {
     value.currency,
     value.amount,
     value.shipping,
+    ...(value.shippingPackages
+      ? [value.shippingPackages.map(({ packageId, amount }) => [packageId, amount])]
+      : []),
     value.tax,
+    ...(value.taxComponents
+      ? [value.taxComponents.map(({ componentId, amount }) => [componentId, amount])]
+      : []),
     value.platformAdjustment,
     value.sellers.map((seller) => [seller.sellerId, seller.recovery, seller.commission]),
     value.units.map((unit) => [
@@ -159,6 +182,20 @@ async function evaluateMarketplaceRefund(
       ? input.selection
       : {
           ...input.selection,
+          ...(input.selection.shippingPackages
+            ? {
+                shippingPackages: input.selection.shippingPackages.toSorted((a, b) =>
+                  a.packageId < b.packageId ? -1 : a.packageId > b.packageId ? 1 : 0,
+                ),
+              }
+            : null),
+          ...(input.selection.taxComponents
+            ? {
+                taxComponents: input.selection.taxComponents.toSorted((a, b) =>
+                  a.componentId < b.componentId ? -1 : a.componentId > b.componentId ? 1 : 0,
+                ),
+              }
+            : null),
           lines: [...input.selection.lines].sort((a, b) =>
             a.lineId < b.lineId ? -1 : a.lineId > b.lineId ? 1 : 0,
           ),
@@ -214,7 +251,7 @@ async function evaluateMarketplaceRefund(
       snapshot.currency !== quote.data.currency ||
       snapshot.payableAmount !== quote.data.payableAmount ||
       snapshot.shipping !== quote.data.adjustments.shipping ||
-      snapshot.tax !== quote.data.adjustments.tax ||
+      !matchesMarketplaceQuoteTax(snapshot, quote.data.adjustments) ||
       snapshot.discounts.reduce((total, discount) => total + BigInt(discount.amount), 0n) !==
         BigInt(quote.data.adjustments.discount) ||
       [...allocationLines].some(([lineId, range]) => {
@@ -282,6 +319,30 @@ async function evaluateMarketplaceRefund(
           })),
         );
         occupied.shipping += rebuilt.shipping;
+        if (rebuilt.shippingPackages) {
+          const packages = new Map(
+            occupied.shippingPackages?.map(({ packageId, amount }) => [packageId, amount]),
+          );
+          for (const { packageId, amount } of rebuilt.shippingPackages) {
+            packages.set(packageId, (packages.get(packageId) ?? 0) + amount);
+          }
+          occupied.shippingPackages = [...packages].map(([packageId, amount]) => ({
+            packageId,
+            amount,
+          }));
+        }
+        if (rebuilt.taxComponents) {
+          const components = new Map(
+            occupied.taxComponents?.map(({ componentId, amount }) => [componentId, amount]),
+          );
+          for (const { componentId, amount } of rebuilt.taxComponents) {
+            components.set(componentId, (components.get(componentId) ?? 0) + amount);
+          }
+          occupied.taxComponents = [...components].map(([componentId, amount]) => ({
+            componentId,
+            amount,
+          }));
+        }
         occupied.tax += rebuilt.tax;
       }
     } catch {

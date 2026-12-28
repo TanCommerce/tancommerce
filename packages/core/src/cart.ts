@@ -427,7 +427,10 @@ export function createCartOps(
             : []),
           ...(options.marketplaceSellerView?.resolveCouponAccess &&
           options.marketplace?.resolveCouponOwners
-            ? marketplaceSellerCouponOps(options.marketplaceSellerView.resolveCouponAccess)
+            ? marketplaceSellerCouponOps(
+                options.marketplaceSellerView.resolveCouponAccess,
+                options.marketplace.sellerFreeShipping === true,
+              )
             : []),
           ...(options.marketplaceSellerView?.resolvePayoutAccess
             ? marketplaceSellerPayoutOps(options.marketplaceSellerView)

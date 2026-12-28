@@ -15,7 +15,8 @@ const terms = z.object({
   code: z.string(),
   status: z.enum(["active", "disabled"]),
   discountType: z.enum(["percent", "fixed_product", "fixed_cart"]),
-  amount: z.int().positive(),
+  amount: z.int().nonnegative(),
+  freeShipping: z.boolean().optional(),
   currency: z.string().optional(),
   usageLimit: z.int().nonnegative(),
   startsAt: z.iso.datetime({ offset: true }).optional(),
@@ -26,6 +27,7 @@ type Coupon = z.infer<typeof savedCoupon>;
 const page = z.object({
   items: z.array(savedCoupon),
   nextOffset: z.int().nonnegative().nullable(),
+  sellerFreeShipping: z.literal(true).optional(),
 });
 const searchSchema = z.object({ offset: z.int().nonnegative().max(100_000).default(0) });
 const load = createServerFn({ method: "GET" })
@@ -101,6 +103,9 @@ function SellerCoupons() {
       status: fields.get("status"),
       discountType: fields.get("discountType"),
       amount: Number(fields.get("amount")),
+      ...(result?.sellerFreeShipping
+        ? { freeShipping: fields.get("freeShipping") === "on" }
+        : null),
       usageLimit: Number(fields.get("usageLimit")),
       currency: currency || undefined,
       startsAt: utcTimestamp(startsAt),
@@ -236,20 +241,30 @@ function SellerCoupons() {
                       id="coupon-amount"
                       name="amount"
                       type="number"
-                      min={1}
+                      min={result.sellerFreeShipping ? 0 : 1}
                       max={type === "percent" ? 10_000 : undefined}
                       step={1}
                       required
                       defaultValue={editing ? String(editing.amount) : ""}
                     />
                   </Field>
+                  {result.sellerFreeShipping && (
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        name="freeShipping"
+                        defaultChecked={editing?.freeShipping}
+                      />
+                      Waive shipping on my packages
+                    </label>
+                  )}
                   {type !== "percent" && (
                     <Field>
                       <FieldLabel htmlFor="coupon-currency">Currency code</FieldLabel>
                       <Input
                         id="coupon-currency"
                         name="currency"
-                        required
+                        required={!result.sellerFreeShipping}
                         pattern="[A-Z]{3}"
                         placeholder="USD"
                         defaultValue={editing?.currency}
