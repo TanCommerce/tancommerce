@@ -33,6 +33,7 @@ type OrderOverrides = Partial<{
   orderNumber: string;
   customerEmail: string;
   shopperKind: unknown;
+  salesChannel: "online" | "pos";
   amount: number;
   currency: string;
   refundLedger: unknown;
@@ -635,6 +636,85 @@ it("lists only host-authorized orders with a redacted overview and validated fil
   expect(authorize).toHaveBeenCalledTimes(2);
 });
 
+it("rechecks staff filters after host discovery", async () => {
+  await order("filter-legacy-paid");
+  await order("filter-pos-paid", { salesChannel: "pos" });
+  await order("filter-online-unpaid", { salesChannel: "online", paymentStatus: "unpaid" });
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["filter-legacy-paid", "filter-pos-paid", "filter-online-unpaid"],
+    nextCursor: null,
+  }));
+  const [list] = orderAdministrationOps({ authorize: async () => true, listAuthorizedOrders });
+  const filters = { paymentStatus: "paid", salesChannel: "online" } as const;
+  const result = await list.run(filters, staffContext());
+  expect(listAuthorizedOrders).toHaveBeenCalledWith(expect.objectContaining(filters));
+  expect(result).toMatchObject({
+    items: [{ orderId: "filter-legacy-paid" }],
+    nextCursor: null,
+  });
+});
+
+it("filters authorized orders by local date and exact currency-specific minor units", async () => {
+  await commitDocument(
+    "store_settings",
+    "time-zone",
+    { key: "time_zone", valueJson: "America/New_York", published: false },
+    { ctx: context },
+  );
+  await order("range-kwd", { placedAt: "2026-03-08T05:00:00.000Z", currency: "KWD", amount: 1250 });
+  await order("range-currency", { placedAt: "2026-03-08T05:00:00.000Z", amount: 1250 });
+  await order("range-amount", {
+    placedAt: "2026-03-08T05:00:00.000Z",
+    currency: "KWD",
+    amount: 1251,
+  });
+  await order("range-before", {
+    placedAt: "2026-03-08T04:59:59.999Z",
+    currency: "KWD",
+    amount: 1250,
+  });
+  await order("range-after", {
+    placedAt: "2026-03-09T04:00:00.000Z",
+    currency: "KWD",
+    amount: 1250,
+  });
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["range-kwd", "range-currency", "range-amount", "range-before", "range-after"],
+    nextCursor: null,
+  }));
+  const [list] = orderAdministrationOps({ authorize: async () => true, listAuthorizedOrders });
+  await expect(
+    list.run(
+      {
+        placedFrom: "2026-03-08",
+        placedThrough: "2026-03-08",
+        currency: "kwd",
+        minTotal: "1.25",
+        maxTotal: "1.250",
+      },
+      staffContext(),
+    ),
+  ).resolves.toMatchObject({ items: [{ orderId: "range-kwd" }], nextCursor: null });
+  expect(listAuthorizedOrders).toHaveBeenCalledWith(
+    expect.objectContaining({
+      currency: "KWD",
+      amountMin: 1250,
+      amountMax: 1250,
+      placedAtFrom: "2026-03-08T05:00:00.000Z",
+      placedAtBefore: "2026-03-09T04:00:00.000Z",
+    }),
+  );
+  await expect(list.run({ minTotal: "1.00" }, staffContext())).rejects.toThrow("Choose a currency");
+  await expect(list.run({ currency: "JPY", minTotal: "1.1" }, staffContext())).rejects.toThrow(
+    "precision",
+  );
+  await expect(
+    list.run({ currency: "USD", minTotal: "3", maxTotal: "2" }, staffContext()),
+  ).rejects.toThrow("range");
+  await expect(
+    list.run({ placedFrom: "2026-03-09", placedThrough: "2026-03-08" }, staffContext()),
+  ).rejects.toThrow("range");
+});
 it("reports authorized order and payment states for inclusive store-local dates", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-03-08T12:00:00.000Z"));

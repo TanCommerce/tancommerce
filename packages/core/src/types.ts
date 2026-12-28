@@ -846,10 +846,16 @@ export type OrderAdministrationConfig = {
     cursor?: string;
     limit: number;
     status?: OrderStatus;
+    paymentStatus?: PaymentStatus | "no_payment_required";
+    salesChannel?: "online" | "pos";
     search?: string;
-    /** Inclusive lower bound on trusted order placement time for staff order reports. */
+    currency?: string;
+    /** Inclusive order-total bounds in the specified currency's minor units. */
+    amountMin?: number;
+    amountMax?: number;
+    /** Inclusive lower bound on trusted order placement time. */
     placedAtFrom?: string;
-    /** Exclusive upper bound on trusted order placement time for staff order reports. */
+    /** Exclusive upper bound on trusted order placement time. */
     placedAtBefore?: string;
   }) => Promise<{ orderIds: Array<string>; nextCursor: string | null }>;
   /** Recheck the selected order's host grant within its read or completion transaction. */
