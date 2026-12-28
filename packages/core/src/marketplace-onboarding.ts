@@ -87,10 +87,18 @@ function contextOf(identity: Identity) {
 function challengeId(token: string) {
   return `onboarding-${hash(token)}`;
 }
-function sellerAssociationKey(identity: ReturnType<typeof contextOf>) {
+function sellerAssociationKey(
+  identity: Pick<ReturnType<typeof contextOf>, "providerId" | "scope" | "sellerId" | "currency">,
+) {
   return `seller-${hash(JSON.stringify([identity.providerId, identity.scope.marketplace, identity.scope.account, identity.scope.environment, identity.sellerId, identity.currency]))}`;
 }
-function accountAssociationKey(identity: ReturnType<typeof contextOf>, account: string) {
+function accountAssociationKey(
+  identity: {
+    providerId: string;
+    scope: Pick<ReturnType<typeof contextOf>["scope"], "account" | "environment">;
+  },
+  account: string,
+) {
   return `account-${hash(JSON.stringify([identity.providerId, identity.scope.account, identity.scope.environment, account]))}`;
 }
 function matches(state: z.infer<typeof stateSchema>, identity: ReturnType<typeof contextOf>) {
@@ -946,6 +954,44 @@ export function readFlutterwaveMarketplaceRouting(
     feeBearer: allocation.feeBearer,
     routing: allocation.routing,
   };
+}
+
+/** Resolve the private, bidirectional account association for a verified Connect event. */
+export async function resolveStripePayoutSeller(
+  transaction: StorageOps,
+  platformAccount: string,
+  environment: "live" | "test",
+  connectedAccount: string,
+) {
+  const scope = { account: platformAccount, environment };
+  const key = accountAssociationKey({ providerId: "stripe", scope }, connectedAccount);
+  const collection = marketplaceSellerAccountCollection.name;
+  const row = await transaction.getDocument(collection, key);
+  const association = associationSchema.safeParse(row?.doc.association);
+  if (!row || row.deletedAt || !association.success) {
+    return null;
+  }
+  const account = association.data;
+  if (
+    account.kind !== "account" ||
+    account.providerId !== "stripe" ||
+    account.scope.account !== platformAccount ||
+    account.scope.environment !== environment ||
+    account.providerAccountRef !== connectedAccount
+  ) {
+    return null;
+  }
+  const seller = await transaction.getDocument(collection, sellerAssociationKey(account));
+  const sellerAssociation = associationSchema.safeParse(seller?.doc.association);
+  if (
+    !seller ||
+    seller.deletedAt ||
+    !sellerAssociation.success ||
+    JSON.stringify(sellerAssociation.data) !== JSON.stringify({ ...account, kind: "seller" })
+  ) {
+    return null;
+  }
+  return { scope: account.scope, sellerId: account.sellerId, subjectHash: account.subjectHash };
 }
 
 /** Called under the movement transaction after the host locks the seller's identity mapping. */

@@ -484,6 +484,11 @@ is not a v4 credential.
 
 Subscribe the Stripe destination to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `checkout.session.expired`. After adding an item, review the server-priced total at `/checkout`. The Stripe return opens the persisted status at `/checkout/result`, where the owner can explicitly cancel an unpaid session.
 
+For Stripe marketplace payouts, create a connected-account event destination for
+`payout.created`, `payout.updated`, `payout.paid`, `payout.failed`, and `payout.canceled`.
+Point it at `/api/stripe/webhook` and set `STRIPE_CONNECT_WEBHOOK_SECRET` to its signing secret.
+The storefront uses the platform API key to retrieve each payout on the associated seller account.
+
 ### Guest order recovery
 
 To enable delivery from `/checkout/recovery` and customer order notes, pass your mail adapter from
