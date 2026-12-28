@@ -1,5 +1,5 @@
 import { CmsError } from "@tanstack/cms-core";
-import { commitDocument, systemContext } from "@tanstack/cms-core/server";
+import { commitDocument, isCmsError, systemContext } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { cartId } from "./cart-store.ts";
@@ -321,6 +321,31 @@ export async function listOwnedDownloadGrants(
     }
     return grants;
   });
+}
+
+/** List private download grants grouped by the shopper's existing order pages. */
+export async function listShopperDownloadLibrary(storeId: string, owner: string, cursor?: string) {
+  const { listShopperOrders } = await import("./shopper-order-history.ts");
+  const page = await listShopperOrders(storeId, owner, { cursor, limit: 10 });
+  const orders: Array<{
+    orderId: string;
+    orderNumber: string;
+    downloads: Array<ShopperDownloadGrant>;
+  }> = [];
+  for (const { orderId, orderNumber } of page.items) {
+    try {
+      const downloads = await listOwnedDownloadGrants(storeId, owner, orderId);
+      if (downloads.length > 0) {
+        orders.push({ orderId, orderNumber, downloads });
+      }
+    } catch (error) {
+      // A physical, refunded, or concurrently withdrawn order has no accessible grants.
+      if (!isCmsError(error) || error.code !== "NOT_FOUND") {
+        throw error;
+      }
+    }
+  }
+  return { orders, nextCursor: page.nextCursor };
 }
 
 export type AuthorizedDownload = {

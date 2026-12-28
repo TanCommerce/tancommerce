@@ -25,7 +25,7 @@ function setup(
 ) {
   const fetcher = vi.fn<typeof fetch>(async (value) => {
     const url = String(value);
-    if (url.includes("idp.flutterwave.com")) {
+    if (url === "https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token") {
       return Response.json({
         access_token: "fixture-token",
         token_type: "Bearer",
@@ -187,7 +187,7 @@ it("rejects unsafe inputs before token or refund requests", async () => {
 
 it("uses live API only for live configuration and redacts token failures", async () => {
   const fetcher = vi.fn<typeof fetch>(async (value) =>
-    String(value).includes("idp.flutterwave.com")
+    String(value) === "https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token"
       ? Response.json({ access_token: "fixture-token", token_type: "Bearer", expires_in: 600 })
       : Response.json(data),
   );
@@ -208,7 +208,10 @@ it("uses live API only for live configuration and redacts token failures", async
 it("freezes refund identity and amount before awaiting authentication", async () => {
   const mutable = { ...refund, amount: { ...refund.amount } };
   const fetcher = vi.fn<typeof fetch>(async (value) => {
-    if (String(value).includes("idp.flutterwave.com")) {
+    if (
+      String(value) ===
+      "https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token"
+    ) {
       mutable.chargeId = "chg_other";
       mutable.amount.amount = 1;
       mutable.requestId = "refund-altered-123";

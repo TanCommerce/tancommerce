@@ -29,6 +29,7 @@ type CatalogDocument = Readonly<{ id: string; doc: unknown }>;
 type CostableOrderItem = Readonly<{ variantId: string; quantity: number }>;
 const variantCostDocumentSchema = z.object({
   product: idSchema.optional(),
+  currency: z.string().optional(),
   costOverrideEnabled: z.boolean().optional(),
   costCents: z.unknown().optional(),
 });
@@ -89,11 +90,13 @@ export function buildOrderCostSnapshot(input: {
     const productId = variant?.product;
     const product = productId ? products.get(productId) : undefined;
     const unitCostAmount =
-      variant?.costOverrideEnabled === true
-        ? costAmount(variant.costCents, false)
-        : product
-          ? costAmount(product.costCents, true)
-          : null;
+      variant?.currency && variant.currency !== currency
+        ? null
+        : variant?.costOverrideEnabled === true
+          ? costAmount(variant.costCents, false)
+          : product
+            ? costAmount(product.costCents, true)
+            : null;
     return { variantId, quantity, unitCostAmount };
   });
   return orderCostSnapshotSchema.parse({ version: 1, currency, items: snapshotItems });

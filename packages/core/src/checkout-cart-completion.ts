@@ -36,6 +36,7 @@ export async function clearConfirmedCart(
     expectedRevision: revision.data,
     document: {
       items: [],
+      ...(cart.doc.selectedCurrency ? { selectedCurrency: cart.doc.selectedCurrency } : null),
       couponCode: "",
       couponCodes: [],
       checkoutDestination: null,

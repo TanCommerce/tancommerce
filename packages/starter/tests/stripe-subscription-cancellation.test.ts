@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { configureShopperIdentity } from "../src/shopper-session.ts";
-import { configureStripeBilling, submitSubscription } from "../src/stripe-billing.server.ts";
+import {
+  configureStripeBilling,
+  subscriptionPage,
+  submitSubscription,
+} from "../src/stripe-billing.server.ts";
 
 const origin = "https://store.example.test";
 
@@ -38,4 +42,37 @@ it("rejects untrusted cancellation forms before contacting Stripe", async () => 
   expect((await submitSubscription(post(origin, "other", randomUUID()))).status).toBe(403);
   expect((await submitSubscription(post(origin, "shopper", "invalid"))).status).toBe(400);
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it("offers a host account recovery link with a local subscription return path", async () => {
+  vi.stubEnv("TANCOMMERCE_SITE_ORIGIN", origin);
+  configureShopperIdentity(() => null);
+  const signup = randomUUID();
+  const resolveCustomer = vi.fn(async () => null);
+  const accountRecoveryUrl = vi.fn(
+    (returnTo: string) => `/recover?returnTo=${encodeURIComponent(returnTo)}`,
+  );
+  const options = {
+    secretKey: "sk_test_fixture",
+    webhookSecret: "whsec_fixture",
+    priceId: "price_fixture",
+    planLabel: "Plan",
+    resolveCustomer,
+    accountRecoveryUrl,
+  };
+  configureStripeBilling(options);
+  const request = new Request(`${origin}/account/subscription`);
+  const page = await subscriptionPage(request, signup, true);
+  const returnTo = `/account/subscription?signup=${signup}&history=true`;
+  expect(accountRecoveryUrl).toHaveBeenCalledExactlyOnceWith(returnTo);
+  expect(page).toMatchObject({
+    kind: "sign-in",
+    recoveryUrl: `${origin}/recover?returnTo=${encodeURIComponent(returnTo)}`,
+  });
+  expect(resolveCustomer).not.toHaveBeenCalled();
+  configureStripeBilling({
+    ...options,
+    accountRecoveryUrl: () => "https://user:password@example.test/recovery",
+  });
+  expect(await subscriptionPage(request)).not.toHaveProperty("recoveryUrl");
 });

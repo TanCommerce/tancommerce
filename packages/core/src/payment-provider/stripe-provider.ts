@@ -123,6 +123,9 @@ export function createStripeCheckoutClient(secretKey = process.env.STRIPE_SECRET
       const account = await stripe.accounts.retrieveCurrent();
       return account.id;
     },
+    retrieveDispute(id: string) {
+      return stripe.disputes.retrieve(id);
+    },
     createSession(input: StripeCheckoutInput) {
       if (!input.idempotencyKey || !input.expiresAt) {
         throw new Error("Stripe checkout requires a stable idempotency key and an expiration.");
