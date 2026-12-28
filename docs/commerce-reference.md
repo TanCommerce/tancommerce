@@ -449,6 +449,16 @@ protected from logs and other users. Administrators require a grant; agent and A
 are denied. A successful association remains unchecked for eligibility and does not enable
 marketplace checkout or money movement.
 
+To invite a seller, configure `marketplaceOnboarding.invitation` with an HTTPS
+`sellerPortalUrl` on the host's authenticated seller site and a `resolveRecipient` callback.
+The host verifies the current recipient email and returns it with the same seller subject used
+by its onboarding grant. Authorized staff call `tancommerceInviteSellerOnboarding` with a
+seller ID, provider ID, currency, and request UUID. Reuse the UUID when retrying the same
+invitation so a mail adapter that supports idempotency can deduplicate delivery. The email
+opens the host seller portal. The host checks the signed-in seller before starting provider
+onboarding and generates provider links there. Adapter acceptance does not establish inbox
+delivery.
+
 For Stripe Accounts v2, a trusted server may use `createStripeRecipientForOnboardingOnce` from
 `tancommerce/payment-provider` after it has authorized the seller and persisted an account-creation
 intent. Supply the host-verified seller `contactEmail` for Stripe’s required account contact field.

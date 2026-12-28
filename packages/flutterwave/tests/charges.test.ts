@@ -20,7 +20,7 @@ const data = {
 };
 function setup(responder: () => Response | Promise<Response> = () => Response.json(data)) {
   const fetcher = vi.fn<typeof fetch>(async (url) =>
-    String(url).includes("idp.flutterwave.com")
+    String(url) === "https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token"
       ? Response.json({ access_token: "token-fixture", token_type: "Bearer", expires_in: 600 })
       : responder(),
   );
@@ -86,7 +86,9 @@ it("redacts transport failures and rejects invalid input before authentication",
 it("freezes expected money and reference while authentication is in flight", async () => {
   const mutable = { ...expected, amount: { ...expected.amount } };
   const fetcher = vi.fn<typeof fetch>(async (url) => {
-    if (String(url).includes("idp.flutterwave.com")) {
+    if (
+      String(url) === "https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token"
+    ) {
       mutable.reference = "other-reference";
       mutable.chargeId = "chg_other";
       mutable.amount.amount = 1;
@@ -109,7 +111,7 @@ it("freezes expected money and reference while authentication is in flight", asy
 
 it("selects the live endpoint only for a live scoped client and preserves pending status", async () => {
   const fetcher = vi.fn<typeof fetch>(async (url) =>
-    String(url).includes("idp.flutterwave.com")
+    String(url) === "https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token"
       ? Response.json({ access_token: "token-fixture", token_type: "Bearer", expires_in: 600 })
       : Response.json({ ...data, data: { ...data.data, status: "pending" } }),
   );
