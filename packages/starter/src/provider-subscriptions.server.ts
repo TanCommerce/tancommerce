@@ -41,6 +41,8 @@ type StaffLifecycle<Binding> = {
 export type StorefrontProviderSubscriptions = {
   signInUrl?: (returnTo: string) => string;
   paystack?: SubscriptionProvider<PaystackBinding> & {
+    /** Enumerate verified subscription bindings belonging to this store's Paystack integration. */
+    listReportBindings?: () => AsyncIterable<PaystackBinding>;
     client: {
       managementUrl: (binding: PaystackBinding) => Promise<string>;
       disable?: (binding: PaystackBinding) => Promise<{ status: string }>;
@@ -87,6 +89,31 @@ export async function readProviderSubscriptions(owner: string) {
     currentStatus(owner, configuration?.flutterwave),
   ]);
   return { paystack, flutterwave };
+}
+
+/** Staff report source. The caller must authorize staff before invoking it. */
+export async function readPaystackSubscriptionAttention() {
+  const provider = configuration?.paystack;
+  if (!provider?.listReportBindings) {
+    return undefined;
+  }
+  try {
+    const checked = new Set<string>();
+    let count = 0;
+    for await (const binding of provider.listReportBindings()) {
+      if (checked.has(binding.subscriptionCode)) {
+        continue;
+      }
+      const result = await provider.client.read(binding);
+      checked.add(binding.subscriptionCode);
+      if (result.status === "attention") {
+        count++;
+      }
+    }
+    return { count };
+  } catch {
+    return null;
+  }
 }
 
 const staffPageLimit = 25;
