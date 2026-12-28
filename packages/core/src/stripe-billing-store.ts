@@ -206,6 +206,31 @@ function matchesSignup(
   );
 }
 
+/** Verify an initial invoice against a signup saved before hosted Checkout started. */
+export async function hasStripeBillingSignup(
+  scope: Scope,
+  subscription: Stripe.Subscription,
+  invoiceCustomerId: string,
+) {
+  const requestId = z.uuid().safeParse(subscription.metadata.tancommerceSignup);
+  if (!requestId.success) {
+    return false;
+  }
+  const row = await getRow(key(scope, "signup", requestId.data));
+  const signup = signupSchema.safeParse(row?.doc.data);
+  return (
+    row?.doc.published === false &&
+    !row.deletedAt &&
+    signup.success &&
+    signup.data.customerId === invoiceCustomerId &&
+    (!signup.data.subscriptionId || signup.data.subscriptionId === subscription.id) &&
+    matchesSignup(subscription, scope, requestId.data, {
+      ...signup.data,
+      subscriptionId: subscription.id,
+    })
+  );
+}
+
 /** Read the provider state only for a subscription bound to this host account. */
 export async function readStorefrontStripeRenewal(
   stripe: Pick<Stripe, "subscriptions">,
