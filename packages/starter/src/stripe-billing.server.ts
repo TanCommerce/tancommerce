@@ -290,7 +290,11 @@ export async function stripeRecurringRevenue(request: Request) {
     return { kind: "unconfigured" as const };
   }
   try {
-    return { kind: "report" as const, report: await configured.billing.recurringRevenue() };
+    const [report, pastDue] = await Promise.all([
+      configured.billing.recurringRevenue(),
+      configured.billing.pastDueSubscriptions().catch(() => null),
+    ]);
+    return { kind: "report" as const, report, pastDue };
   } catch {
     return { kind: "unavailable" as const };
   }
