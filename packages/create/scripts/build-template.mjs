@@ -384,6 +384,11 @@ const stableCheckoutServerSource = readFileSync(stableCheckoutServer, "utf8")
     "setMailAdapter(options.mailAdapter);",
   );
 writeFileSync(stableCheckoutServer, stableCheckoutServerSource);
+// The pinned core supports manual destination entry.
+writeFileSync(
+  join(stableCheckout, "src/checkout-delivery-areas.server.ts"),
+  "export async function loadDeliveryAreas(_destination: object): Promise<Array<string>> { return []; }\n",
+);
 // These optional provider adapters are unavailable in the pinned registry core.
 writeFileSync(
   join(stableCheckout, "src/stripe-billing.server.ts"),

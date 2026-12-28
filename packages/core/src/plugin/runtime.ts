@@ -80,6 +80,7 @@ export function createTancommerceRuntime(
     orderShipping?: TanCommerceOptions["orderShipping"];
     orderRefunds?: TanCommerceOptions["orderRefunds"];
     marketplaceOnboarding?: TanCommerceOptions["marketplaceOnboarding"];
+    stripePayoutEmail?: TanCommerceOptions["stripePayoutEmail"];
     stripeMarketplace?: TanCommerceOptions["stripeMarketplace"];
     providerCheckout?: TanCommerceOptions["providerCheckout"];
     providerConnectionChecks?: TanCommerceOptions["providerConnectionChecks"];
@@ -93,6 +94,7 @@ export function createTancommerceRuntime(
   productCsv = false,
 ): CmsPluginRuntime {
   const recovery = cart?.guestOrderRecovery;
+  const payoutEmail = cart?.stripePayoutEmail;
   const customerOrderNotesEnabled = Boolean(cart?.orderAdministration);
   const productCsvExtensions = (cart?.validationExtensions ?? []).flatMap((extension) =>
     extension.productCsv ? [extension.productCsv] : [],
@@ -176,6 +178,19 @@ export function createTancommerceRuntime(
 
       ...(cart?.marketplaceOnboarding?.activationEmail
         ? [stripeSellerActivationEmailHandler(cart.marketplaceOnboarding.activationEmail)]
+        : []),
+      ...(payoutEmail && cart.checkout
+        ? [
+            defineEventHandler({
+              id: `tancommerce.stripe-payout-email.${cart.name}`,
+              on: "tancommerce.stripe-connect-payout.paid",
+              maxAttempts: 10,
+              async run({ event }) {
+                const { deliverStripePayoutEmail } = await import("../stripe-connect-payout.ts");
+                await deliverStripePayoutEmail(event.payload, payoutEmail);
+              },
+            }),
+          ]
         : []),
       ...(cart?.orderWebhooks ? orderWebhookEventHandlers(cart.name, cart.orderWebhooks) : []),
       ...(cart?.orderWithdrawal ? [withdrawalEventHandler(cart.name, cart.orderWithdrawal)] : []),
