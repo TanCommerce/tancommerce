@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import type { CmsOpContext } from "@tanstack/cms-core";
-import { getStorage, listAs, publicContext, runEventDispatch } from "@tanstack/cms-core/server";
+import {
+  commitDocument,
+  getStorage,
+  listAs,
+  publicContext,
+  runEventDispatch,
+} from "@tanstack/cms-core/server";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { productStockNotificationCollection } from "../src/collections/index.ts";
 import { setMailAdapter } from "../src/mail.ts";
@@ -35,6 +41,62 @@ async function records(variantId: string) {
     limit: 10,
   });
 }
+
+it("notifies a shared-stock variation when its product is restocked", async () => {
+  const sent: Array<MailMessage> = [];
+  setMailAdapter({
+    send: async (message) => {
+      sent.push(message);
+      return { id: `mail-${sent.length}` };
+    },
+  });
+  const product = {
+    title: "Shared",
+    productType: "variable",
+    published: true,
+    sharedStockEnabled: true,
+    sharedStockQuantity: 0,
+  };
+  await commitDocument("product", "shared", product);
+  await commitDocument("product_variant", "shared-red", {
+    product: "shared",
+    sku: "RED",
+    currency: "USD",
+    priceCents: 100,
+    inventory: 99,
+    trackInventory: true,
+    stockSource: "product",
+    published: true,
+    isActive: true,
+  });
+  expect(
+    await requestProductStockNotification(
+      storeId,
+      "shared-red",
+      "shopper@example.test",
+      new Request(origin),
+      options,
+      1000,
+    ),
+  ).toEqual({ status: "accepted" });
+  const pending = (await records("shared-red")).items[0];
+  if (!pending) {
+    throw new Error("Missing notification.");
+  }
+  expect(
+    (await processDueProductStockNotifications(storeId, options, { now: 2000 })).confirmed,
+  ).toBe(1);
+  expect(
+    await actOnProductStockNotification(storeId, String(pending.doc.token), "confirm", 3000),
+  ).toEqual({ status: "confirmed" });
+  await commitDocument("product", "shared", { ...product, sharedStockQuantity: 2 });
+  await runEventDispatch();
+  expect((await records("shared-red")).items[0]?.doc.status).toBe("queued");
+  expect(
+    (await processDueProductStockNotifications(storeId, options, { now: Date.now() + 1000 })).sent,
+  ).toBe(1);
+  expect(sent.at(-1)?.to).toBe("shopper@example.test");
+}, 45_000);
 
 it("double-confirms privately, notifies once after an out-to-in stock transition, and unsubscribes", async () => {
   const sent: Array<MailMessage> = [];
