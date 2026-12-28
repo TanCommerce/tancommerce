@@ -27,6 +27,8 @@ With seed data, open `/` to see the Stoneware Mug with an in-stock variant and a
 
 For a scheduled sale, enable **Enable sale price**, enter a lower amount in **Sale price (minor units)**, and optionally set **Sale starts on** and **Sale ends on**. Enter only the amount digits, without a currency symbol. Those dates use the store time zone. Add a private **Store Settings** record with id `time-zone`, key `time_zone`, and an IANA zone such as `Africa/Lagos` if the default UTC calendar is not the store's calendar. On the storefront and grouped-product list, an active sale shows the regular amount and sale amount. Cart and checkout prices are recalculated from current server-side catalog data, so a sale that starts or ends while an item is in the cart appears as a quote price change.
 
+To offer checkout in another currency, add a fixed amount in **Additional currency prices** on each eligible variant. Checkout offers currencies available for all items in the cart. Changing the currency refreshes prices, taxes, and shipping rates. Shoppers with a shipping address choose an available shipping method again before payment.
+
 With TanCommerce 0.1.0 and the current workspace, new demo variants are seeded with inventory tracking disabled; the slate mug is marked out of stock. Existing catalog records are preserved by the seed script and can be updated in the CMS admin. These settings are included in the stable 0.x release.
 
 Add a product image using the **Product image** field in the CMS. Published images appear on the storefront; products without an image show a placeholder. The demo seed includes a locally bundled mug image for new demo records and does not overwrite existing products.
@@ -482,6 +484,11 @@ is not a v4 credential.
 
 Subscribe the Stripe destination to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `checkout.session.expired`. After adding an item, review the server-priced total at `/checkout`. The Stripe return opens the persisted status at `/checkout/result`, where the owner can explicitly cancel an unpaid session.
 
+For Stripe marketplace payouts, create a connected-account event destination for
+`payout.created`, `payout.updated`, `payout.paid`, `payout.failed`, and `payout.canceled`.
+Point it at `/api/stripe/webhook` and set `STRIPE_CONNECT_WEBHOOK_SECRET` to its signing secret.
+The storefront uses the platform API key to retrieve each payout on the associated seller account.
+
 ### Guest order recovery
 
 To enable delivery from `/checkout/recovery` and customer order notes, pass your mail adapter from
@@ -498,6 +505,22 @@ Provide `mailAdapter` from a server-only module. For guest recovery, the adapter
 verified by Stripe. Customer note delivery uses the order's saved customer email. Use an
 inbox-capturing adapter for local tests. See the [checkout smoke test](https://github.com/TanCommerce/tancommerce/blob/main/packages/create/scripts/smoke.mjs)
 for replay, stock, and recovery scenarios.
+
+The recovered order page lists purchased files while the recovery session is valid.
+Downloads require a private media adapter and honor the original order’s limits and expiry.
+
+### Paystack and Flutterwave staff subscriptions
+
+The staff subscription screen accepts an optional `listStaffBindings({ cursor, limit })` callback
+on each configured `providerSubscriptions` integration. Enumerate verified bindings from the
+current store’s private billing records. Return `{ items, nextCursor }` with each item shaped as
+`{ reference, binding }`. The reference and optional next cursor are local UUIDs. Return null
+for the last page and honor the requested limit, currently 25. Use stable pagination and validate
+cursor ownership in the host query.
+
+The starter verifies each row through the configured provider client. The staff response includes
+the local reference and provider status. Access requires an interactive admin or editor session
+with content-read permission.
 
 ### Local Paystack checkout acceptance
 

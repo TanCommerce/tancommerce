@@ -115,3 +115,76 @@ export async function readStripeRecurringRevenue(
   }
   throw new Error("Stripe recurring revenue exceeded the report scan limit.");
 }
+
+/** Count owned past-due subscriptions and show a bounded, customer-free price preview. */
+export async function readStripePastDueSubscriptions(
+  stripe: Pick<Stripe, "subscriptions">,
+  owns: (subscription: Stripe.Subscription) => Promise<boolean>,
+) {
+  const prices: Array<{
+    currency: string;
+    amount: number;
+    interval: string;
+    intervalCount: number;
+  }> = [];
+  let count = 0;
+  let after: string | undefined;
+  for (let page = 0; page < 10; page++) {
+    const result = await stripe.subscriptions.list({
+      status: "past_due",
+      limit: 100,
+      ...(after ? { starting_after: after } : null),
+    });
+    for (const subscription of result.data) {
+      if (subscription.status !== "past_due" || !(await owns(subscription))) {
+        continue;
+      }
+      count++;
+      if (
+        prices.length >= 5 ||
+        subscription.items.has_more ||
+        subscription.items.data.length !== 1
+      ) {
+        continue;
+      }
+      const item = subscription.items.data[0];
+      const price = item?.price;
+      const recurring = price?.recurring;
+      if (
+        price?.billing_scheme !== "per_unit" ||
+        !recurring ||
+        recurring.usage_type !== "licensed" ||
+        price.transform_quantity ||
+        price.unit_amount === null ||
+        !Number.isSafeInteger(price.unit_amount) ||
+        price.unit_amount < 0 ||
+        !item.quantity ||
+        !Number.isSafeInteger(item.quantity) ||
+        item.quantity < 1 ||
+        !Number.isSafeInteger(recurring.interval_count) ||
+        recurring.interval_count < 1 ||
+        !/^[a-z]{3}$/.test(price.currency)
+      ) {
+        continue;
+      }
+      const amount = price.unit_amount * item.quantity;
+      if (!Number.isSafeInteger(amount)) {
+        continue;
+      }
+      prices.push({
+        amount,
+        currency: price.currency.toUpperCase(),
+        interval: recurring.interval,
+        intervalCount: recurring.interval_count,
+      });
+    }
+    if (!result.has_more) {
+      return { count, prices };
+    }
+    after = result.data.at(-1)?.id;
+    if (!after) {
+      break;
+    }
+  }
+  throw new Error("Stripe past-due subscriptions exceeded the report scan limit.");
+}

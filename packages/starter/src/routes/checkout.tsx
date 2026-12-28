@@ -273,6 +273,67 @@ async function startOfflinePayment(
   );
   navigateTo("/checkout/result?checkoutId=" + encodeURIComponent(created.orderId));
 }
+const checkoutCartSchema = z.object({
+  result: z.object({
+    currency: z.string().nullable(),
+    items: z.array(z.object({ productId: z.string(), variantId: z.string() })),
+  }),
+});
+
+async function readCheckoutCart(request: Request) {
+  const response = await cmsCheckoutRequest(request, "tancommerceGetCart", {});
+  return response.ok ? checkoutCartSchema.safeParse(await response.json()).data?.result : undefined;
+}
+
+async function checkoutCatalogProducts(
+  api: CompatibleCatalogApi,
+  request: Request,
+  cart?: z.infer<typeof checkoutCartSchema>["result"],
+) {
+  if (!api.readCatalogProduct) {
+    return api.readCatalog();
+  }
+  const lookup = api.readCatalogProduct;
+  const items = (cart ?? (await readCheckoutCart(request)))?.items ?? [];
+  const ids = [...new Set(items.map(({ productId }) => productId))];
+  const products = [];
+  for (let offset = 0; offset < ids.length; offset += 32) {
+    const rows = await Promise.all(ids.slice(offset, offset + 32).map((id) => lookup(id)));
+    products.push(...rows.filter((product) => product !== null));
+  }
+  return products;
+}
+
+function availableCartCurrencies(
+  items: ReadonlyArray<{ variantId: string }>,
+  variants: ReadonlyMap<
+    string,
+    {
+      price: { currency: string };
+      additionalCurrencyPrices?: ReadonlyArray<{ currency: string }>;
+    }
+  >,
+  currentCurrency: string | null,
+) {
+  const supportedCurrencies = items.map(({ variantId }) => {
+    const variant = variants.get(variantId);
+    return new Set(
+      variant
+        ? [
+            variant.price.currency,
+            ...(variant.additionalCurrencyPrices ?? []).map(({ currency }) => currency),
+          ]
+        : [],
+    );
+  });
+  return [...(supportedCurrencies[0] ?? [])]
+    .filter(
+      (currency) =>
+        currency !== currentCurrency && supportedCurrencies.every((set) => set.has(currency)),
+    )
+    .sort();
+}
+
 const load = createServerFn({ method: "GET" }).handler(async () => {
   const response = await cmsCheckoutRequest(getRequest(), "tancommerceGetCheckoutQuote", {});
   const body: unknown = await response.json();
@@ -283,6 +344,19 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
     .safeParse(body).data?.error;
   if (error?.details?.reason === "ACCOUNT_REQUIRED") {
     return { accountRequired: true as const };
+  }
+  if (error?.details?.reason === "CART_CURRENCY_PRICE_UNAVAILABLE") {
+    const request = getRequest();
+    const cart = await readCheckoutCart(request);
+    const api: CompatibleCatalogApi = await import("tancommerce/catalog");
+    const products = cart ? await checkoutCatalogProducts(api, request, cart) : [];
+    const variants = new Map(
+      products.flatMap(({ variants }) => variants.map((variant) => [variant.id, variant] as const)),
+    );
+    return {
+      currencyUnavailable: true as const,
+      currencyChoices: availableCartCurrencies(cart?.items ?? [], variants, cart?.currency ?? null),
+    };
   }
   const sellingCountryRequired =
     error?.details?.reason === "SELLING_COUNTRY_REQUIRED" ||
@@ -415,23 +489,7 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       attribute.terms.map((term) => [term.id, `${attribute.name}: ${term.name}`]),
     ),
   );
-  let products;
-  if (typeof api.readCatalogProduct === "function") {
-    const lookup = api.readCatalogProduct;
-    const cartResponse = await cmsCheckoutRequest(getRequest(), "tancommerceGetCart", {});
-    const cartBody: unknown = cartResponse.ok ? await cartResponse.json() : null;
-    const cart = z
-      .object({ result: z.object({ items: z.array(z.object({ productId: z.string() })) }) })
-      .safeParse(cartBody).data?.result;
-    const ids = [...new Set(cart?.items.map((item) => item.productId) ?? [])];
-    products = [];
-    for (let offset = 0; offset < ids.length; offset += 32) {
-      const rows = await Promise.all(ids.slice(offset, offset + 32).map((id) => lookup(id)));
-      products.push(...rows.filter((product) => product !== null));
-    }
-  } else {
-    products = await api.readCatalog();
-  }
+  const products = await checkoutCatalogProducts(api, getRequest());
   const productDetails = new Map(
     products.flatMap((product) =>
       product.variants.map(
@@ -443,11 +501,13 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
               image: product.image,
               price: variant.price,
               regularPrice: variant.regularPrice,
+              additionalCurrencyPrices: variant.additionalCurrencyPrices,
             },
           ] as const,
       ),
     ),
   );
+  const currencyChoices = availableCartCurrencies(result.items, productDetails, result.currency);
   const privacyResponse = await cmsCheckoutRequest(
     getRequest(),
     "tancommerceGetCheckoutPrivacyNotice",
@@ -478,6 +538,7 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       result.items.map((item) => item.variantId),
     ),
     requirePaymentSelection,
+    currencyChoices,
     privacyNotice,
     crossSells: await checkoutCrossSells(api, [
       ...new Set(result.items.flatMap((item) => (item.productId ? [item.productId] : []))),
@@ -510,7 +571,8 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       title: productDetails.get(item.variantId)?.title ?? item.variantId,
       image: productDetails.get(item.variantId)?.image ?? null,
       ...(taxPresentation.taxPriceBasis === taxPresentation.taxDisplayCart &&
-      productDetails.get(item.variantId)?.price?.amount === item.unitAmount &&
+      productDetails.get(item.variantId)?.price.currency === result.currency &&
+      productDetails.get(item.variantId)?.price.amount === item.unitAmount &&
       productDetails.get(item.variantId)?.regularPrice
         ? {
             regularUnitAmount: productDetails.get(item.variantId)?.regularPrice?.amount,
@@ -892,11 +954,13 @@ function Checkout() {
   if (
     !review ||
     "accountRequired" in review ||
+    "currencyUnavailable" in review ||
     "couponUnavailable" in review ||
     "shippingMethodUnavailable" in review ||
     "billingDestinationRequired" in review
   ) {
     const accountRequired = Boolean(review && "accountRequired" in review);
+    const currencyUnavailable = Boolean(review && "currencyUnavailable" in review);
     const couponUnavailable = Boolean(review && "couponUnavailable" in review);
     const shippingMethodUnavailable = Boolean(review && "shippingMethodUnavailable" in review);
     const billingDestinationRequired = Boolean(review && "billingDestinationRequired" in review);
@@ -923,16 +987,34 @@ function Checkout() {
               <p>
                 {accountRequired
                   ? "Sign in to your store account to complete checkout."
-                  : couponUnavailable
-                    ? "The coupon on your cart is no longer available. Remove it to review your order."
-                    : shippingMethodUnavailable
-                      ? "The selected shipping method is no longer available. Clear it and choose an available method to review your order."
-                      : sellingCountryRequired
-                        ? "Enter a billing country supported by this store to review your order."
-                        : billingDestinationRequired
-                          ? "The store calculates tax from the billing location. Enter your billing location before reviewing totals."
-                          : "Your cart has no available quote. Browse the catalog or try again."}
+                  : currencyUnavailable
+                    ? "One or more cart items are no longer priced in your selected currency."
+                    : couponUnavailable
+                      ? "The coupon on your cart is no longer available. Remove it to review your order."
+                      : shippingMethodUnavailable
+                        ? "The selected shipping method is no longer available. Clear it and choose an available method to review your order."
+                        : sellingCountryRequired
+                          ? "Enter a billing country supported by this store to review your order."
+                          : billingDestinationRequired
+                            ? "The store calculates tax from the billing location. Enter your billing location before reviewing totals."
+                            : "Your cart has no available quote. Browse the catalog or try again."}
               </p>
+              {review &&
+                "currencyUnavailable" in review &&
+                (review.currencyChoices?.length ?? 0) > 0 && (
+                  <div className="flex flex-wrap gap-3">
+                    {review.currencyChoices?.map((currency) => (
+                      <Button
+                        key={currency}
+                        variant="outline"
+                        disabled={updating}
+                        onClick={() => void updateCurrency(currency)}
+                      >
+                        Switch to {currency}
+                      </Button>
+                    ))}
+                  </div>
+                )}
               {billingDestinationRequired &&
                 (billingDestinationInputEnabled ? (
                   <BillingLocationForm
@@ -1076,25 +1158,33 @@ function Checkout() {
     }
   }
   async function applySavedShippingAddress(id: string) {
-    if (!beginUpdate()) {
-      return;
-    }
+    if (!beginUpdate()) return;
     setNotice("");
     try {
-      await checkoutCommand(
-        "tancommerceUseMyShippingAddress",
-        { id },
-        z.object({ checkoutDestination }),
-      );
+      await checkoutCommand("tancommerceUseMyShippingAddress", { id }, z.object({ checkoutDestination }));
       await router.invalidate();
       setNotice("Shipping destination updated.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "The saved address could not be applied.");
-    } finally {
-      finishUpdate();
-    }
+    } finally { finishUpdate(); }
   }
 
+  async function updateCurrency(currency: string) {
+    if (!beginUpdate()) return;
+    setNotice("");
+    try {
+      await checkoutCommand("tancommerceSetCartCurrency", { currency }, z.object({ currency: z.literal(currency) }));
+      retry.current = undefined;
+      saveCheckoutBookmark();
+      setPaymentChoices([]);
+      setPaymentChoicesReady(false);
+      setSelectedPaymentChoice("");
+      await router.invalidate();
+      setNotice("Currency updated. Your totals have been refreshed.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "The currency could not be updated.");
+    } finally { finishUpdate(); }
+  }
   async function updateShippingMethod(shippingMethodId: string) {
     if (!beginUpdate()) {
       return;
@@ -1133,6 +1223,7 @@ function Checkout() {
     if (
       !review ||
       "accountRequired" in review ||
+      "currencyUnavailable" in review ||
       "couponUnavailable" in review ||
       "shippingMethodUnavailable" in review ||
       "billingDestinationRequired" in review
@@ -1281,6 +1372,25 @@ function Checkout() {
           Check your items and total before{" "}
           {review.payableAmount === 0 ? "completing your order." : "continuing to secure payment."}
         </p>
+        {(review.currencyChoices?.length ?? 0) > 0 && (
+          <div className="flex flex-wrap items-center gap-3">
+            <label htmlFor="checkout-currency">Currency</label>
+            <select
+              id="checkout-currency"
+              className="rounded-md border bg-background px-3 py-2"
+              value={review.currency}
+              disabled={updating || Boolean(confirmedId)}
+              onChange={(event) => void updateCurrency(event.currentTarget.value)}
+            >
+              <option value={review.currency}>{review.currency}</option>
+              {review.currencyChoices?.map((currency) => (
+                <option key={currency} value={currency}>
+                  {currency}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <Card aria-label="Order summary">
           <CardContent className="flex flex-col gap-4">
             <h2 className="m-0 text-lg font-semibold">Order summary</h2>
