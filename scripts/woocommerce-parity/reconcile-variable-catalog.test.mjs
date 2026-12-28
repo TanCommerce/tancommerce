@@ -131,3 +131,34 @@ void test("compares scheduled variation dates and blocks unexpected schedules", 
   target.saleStartsOn = "2026-03-09";
   assert.equal(reconcileVariableCatalog(input).reconciled, false);
 });
+
+void test("checks descriptive values and their published ownership", async () => {
+  const input = await fixture();
+  input.source.products[0].attributes.push({
+    id: 3,
+    name: "Material",
+    visible: true,
+    variation: false,
+    options: ["Cotton"],
+  });
+  input.mappings[0].attributes.push({
+    sourceAttributeId: 3,
+    sourceName: "Material",
+    targetAttributeId: "material",
+    terms: [{ option: "Cotton", targetTermId: "cotton" }],
+  });
+  input.targets.attributes.push({ id: "material", name: "Material", published: true });
+  input.targets.terms.push({
+    id: "cotton",
+    name: "Cotton",
+    attribute: "material",
+    published: true,
+  });
+  input.targets.products[0].document.descriptiveAttributeTerms = ["cotton"];
+  assert.equal(reconcileVariableCatalog(input).reconciled, true);
+  input.targets.products[0].document.descriptiveAttributeTerms = [];
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+  input.targets.products[0].document.descriptiveAttributeTerms = ["cotton"];
+  input.targets.terms.at(-1).published = false;
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+});

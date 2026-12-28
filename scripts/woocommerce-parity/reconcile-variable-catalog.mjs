@@ -158,6 +158,10 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
     if (
       row?.productId !== productId ||
       !matches(row.document, variableCatalogProductDocument(product)) ||
+      !isDeepStrictEqual(
+        row.document.descriptiveAttributeTerms ?? [],
+        product.descriptiveBindings?.flatMap((binding) => binding.termIds) ?? [],
+      ) ||
       (!product.sku && !empty(row.document.sku)) ||
       !isDeepStrictEqual(
         row.document.defaultVariationTerms ?? [],

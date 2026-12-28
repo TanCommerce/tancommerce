@@ -34,6 +34,12 @@ and virtual flags. Parent-managed variations must explicitly report `manage_stoc
 as `parent` and match the parent’s quantity, backorder policy and stock status.
 Mixed independent variations retain their own stock. Ambiguous inherited values
 are blocked for review.
+Visible, non-variation attributes are mapped to published descriptive values.
+They appear on the starter product page and do not become variation choices.
+Map each source attribute and option to a published target identity. Hidden
+attributes and unmapped values remain unsupported. A missing or unpublished
+target value blocks the import or public projection.
+
 It preserves optional parent SKUs separately from variation SKUs. Parent and
 variation SKU conflicts in the import batch or existing catalog block the
 import. The simple-product CSV importer also rejects a SKU assigned to a

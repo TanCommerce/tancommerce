@@ -75,7 +75,7 @@ function attributesFor(product, mapping) {
       attribute.id < 0 ||
       typeof attribute.name !== "string" ||
       !attribute.name ||
-      attribute.variation !== true ||
+      typeof attribute.variation !== "boolean" ||
       attribute.visible !== true ||
       !Array.isArray(attribute.options) ||
       !attribute.options.length ||
@@ -109,8 +109,11 @@ function attributesFor(product, mapping) {
       terms.set(option, termId);
       targetTerms.add(termId);
     }
-    attributes.set(key, { id: binding.targetAttributeId, terms });
+    attributes.set(key, { id: binding.targetAttributeId, terms, variation: attribute.variation });
     targetAttributes.add(binding.targetAttributeId);
+  }
+  if (![...attributes.values()].some((attribute) => attribute.variation)) {
+    reject("unsupported_attribute");
   }
   return attributes;
 }
@@ -127,7 +130,7 @@ function defaultTermsFor(product, attributes) {
   for (const selection of product.default_attributes) {
     const key = JSON.stringify([selection?.id, selection?.name]);
     const attribute = attributes.get(key);
-    if (!attribute || seen.has(key) || typeof selection.option !== "string") {
+    if (!attribute?.variation || seen.has(key) || typeof selection.option !== "string") {
       reject("default_attributes");
     }
     seen.add(key);
@@ -270,7 +273,7 @@ function planVariation(row, attributes, parent, currency, timeZone) {
   for (const selection of variation.attributes) {
     const key = JSON.stringify([selection?.id, selection?.name]);
     const attribute = attributes.get(key);
-    if (!attribute || seen.has(key) || typeof selection.option !== "string") {
+    if (!attribute?.variation || seen.has(key) || typeof selection.option !== "string") {
       reject("variation_attribute");
     }
     seen.add(key);
@@ -369,7 +372,13 @@ export function planWooVariableCatalog(source, mappings, options) {
         reject("product_mapping");
       }
       const attributes = attributesFor(product, matches[0]);
-      const defaultTermIds = defaultTermsFor(product, attributes);
+      const variationAttributes = new Map(
+        [...attributes].filter(([, attribute]) => attribute.variation),
+      );
+      const descriptiveAttributes = [...attributes.values()].filter(
+        (attribute) => !attribute.variation,
+      );
+      const defaultTermIds = defaultTermsFor(product, variationAttributes);
       // Reuse the simple-product validator for shared parent fields. Variable
       // pricing and stock belong to its variations.
       const parent = { ...product };
@@ -409,7 +418,13 @@ export function planWooVariableCatalog(source, mappings, options) {
         reject("variation_references");
       }
       const variants = rows.map((row) => {
-        const variant = planVariation(row, attributes, product, options.currency, options.timeZone);
+        const variant = planVariation(
+          row,
+          variationAttributes,
+          product,
+          options.currency,
+          options.timeZone,
+        );
         if (seenVariations.has(variant.sourceId) || seenSkus.has(variant.sku)) {
           reject("duplicate_variation");
         }
@@ -451,14 +466,22 @@ export function planWooVariableCatalog(source, mappings, options) {
               },
             }
           : null),
-        termIds: [...attributes.values()]
+        termIds: [...variationAttributes.values()]
           .flatMap((attribute) => [...attribute.terms.values()])
           .sort((left, right) => left.localeCompare(right)),
         ...(defaultTermIds.length ? { defaultTermIds } : null),
-        attributeBindings: [...attributes.values()].map((attribute) => ({
+        attributeBindings: [...variationAttributes.values()].map((attribute) => ({
           attributeId: attribute.id,
           termIds: [...attribute.terms.values()].sort((left, right) => left.localeCompare(right)),
         })),
+        ...(descriptiveAttributes.length
+          ? {
+              descriptiveBindings: descriptiveAttributes.map((attribute) => ({
+                attributeId: attribute.id,
+                termIds: [...attribute.terms.values()],
+              })),
+            }
+          : null),
         variants,
       });
     } catch (error) {
