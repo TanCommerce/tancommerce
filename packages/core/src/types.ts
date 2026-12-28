@@ -557,6 +557,12 @@ export type MarketplaceRecoveryConfig = {
 export type MarketplaceSellerApplicationConfig = {
   marketplaceId: string;
   origin: string;
+  /** Send application receipts and decisions to the verified applicant through the host mail adapter. */
+  emailNotifications?: { statusUrl?: string };
+  /** Require a payout country selected from this host-managed list of two-letter country codes. */
+  payoutCountries?: ReadonlyArray<string>;
+  /** Read country eligibility for the active payout account. An empty list closes intake. */
+  resolvePayoutCountries?: () => Promise<ReadonlyArray<string>>;
   resolveApplicant: (input: {
     request: Request;
     transaction: StorageOps;
@@ -617,6 +623,8 @@ export type MarketplaceOnboardingConfig = {
     sellerSubject: string;
     providerId: string;
     currency: string;
+    /** Country recorded on the approved application, when the approval gate is enabled. */
+    payoutCountry?: string;
     token: string;
   }) => Promise<null | {
     providerAccountRef: string;

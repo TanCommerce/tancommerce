@@ -562,3 +562,12 @@ recovery and external mail delivery remain separate verification steps.
 ### Catalog page size
 
 Open **Store catalog** in the CMS admin to set the default number of products per storefront page, from 1 to 100. The default is 12. Search and category or tag filters apply before pagination.
+
+### Seller account enrollment
+
+When enabling marketplace seller applications, pass a `sellerEnrollment`
+option to `createStorefrontCms`. Supply `signUpUrl` and/or `signInUrl` callbacks that
+accept the local return path and point to your host account pages. Each
+callback receives `/seller/apply`. Use HTTPS and have your account flow
+return the shopper to that path after verification. The storefront then
+uses the verified host account to submit the private application.

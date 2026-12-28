@@ -138,6 +138,10 @@ export const onboardingInvitationRecipient = vi.fn(
 );
 export const sellerApplicationFixture = {
   enabled: false,
+  emailNotifications: false,
+  payoutCountries: undefined as ReadonlyArray<string> | undefined,
+  discoverCountries: vi.fn<() => Promise<ReadonlyArray<string>>>(),
+  discoveryEnabled: false,
   review: vi.fn(() => false),
 };
 export const onboardingGrant = vi.fn(
@@ -534,6 +538,7 @@ beforeEach(async () => {
   onboardingInvitationRecipient.mockReset().mockResolvedValue(null);
   onboardingGrant.mockReset().mockResolvedValue(null);
   sellerApplicationFixture.review.mockReset().mockReturnValue(false);
+  sellerApplicationFixture.discoverCountries.mockReset().mockResolvedValue(["US", "GB"]);
   onboardingVerifier.mockReset().mockResolvedValue(null);
   fulfillmentGrant.mockReset().mockResolvedValue(false);
   fulfillmentEvidence.mockReset().mockResolvedValue(null);
@@ -573,6 +578,11 @@ beforeEach(async () => {
           ? {
               marketplaceId: "market-a",
               origin,
+              payoutCountries: sellerApplicationFixture.payoutCountries,
+              resolvePayoutCountries: sellerApplicationFixture.discoveryEnabled
+                ? sellerApplicationFixture.discoverCountries
+                : undefined,
+              ...(sellerApplicationFixture.emailNotifications ? { emailNotifications: {} } : null),
               resolveApplicant: ({ request }) => {
                 const token = session(request);
                 if (token === owner) {

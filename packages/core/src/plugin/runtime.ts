@@ -1,3 +1,4 @@
+import { marketplaceSellerApplicationEmailHandler } from "../marketplace-seller-applications.ts";
 import { marketplaceSellerOrderEmailHandlers } from "../marketplace-seller-order-email.ts";
 import { stripeSellerActivationEmailHandler } from "../marketplace-onboarding.ts";
 import { catalogReadinessOps } from "../catalog-readiness.ts";
@@ -214,6 +215,9 @@ export function createTancommerceRuntime(
       ...(cart ? customerBackorderEmailEventHandlers(cart.name) : []),
       ...(cart?.orderAdministration
         ? productSalesReportCsvExportEventHandlers(cart.name, cart.orderAdministration)
+        : []),
+      ...(cart?.marketplaceSellerApplications?.emailNotifications
+        ? [marketplaceSellerApplicationEmailHandler(cart.marketplaceSellerApplications)]
         : []),
       ...(cart?.marketplaceSellerOrderEmail && (cart.marketplace || cart.stripeMarketplace)
         ? marketplaceSellerOrderEmailHandlers(cart.name, cart.marketplaceSellerOrderEmail)
