@@ -19,6 +19,8 @@ afterEach(() => {
 
 it("shows the staff stock report in the CMS admin shell with stock filters and edit links", async () => {
   const { Route } = await import("../src/routes/admin.stock-report.tsx");
+  const search = { filter: "low", q: "widget" } as const;
+  expect(Route.options.loaderDeps?.({ search })).toEqual(search);
   const session = normalizeSession({
     id: "staff-1",
     name: "Store Admin",
