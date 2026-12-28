@@ -2,13 +2,18 @@ import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 import { planHistoricalPaidOrders } from "./migration-historical-paid-orders.mjs";
-import { planHistoricalRefundedOrders } from "./migration-historical-refunded-orders.mjs";
+import {
+  planHistoricalRefundedOrders,
+  planHistoricalShippingRefundedOrders,
+} from "./migration-historical-refunded-orders.mjs";
 
 /** Compare independently reviewed capture observations with authorized target evidence. */
 export function reconcileHistoricalPayments({ manifest, mappings, targets }) {
   const plan =
     manifest?.refundObservations !== undefined
-      ? planHistoricalRefundedOrders(manifest)
+      ? manifest?.source?.orders?.some((order) => Number(order.shipping_total) > 0)
+        ? planHistoricalShippingRefundedOrders(manifest)
+        : planHistoricalRefundedOrders(manifest)
       : planHistoricalPaidOrders(manifest);
   if (
     !plan.request ||
@@ -67,6 +72,9 @@ export function reconcileHistoricalPayments({ manifest, mappings, targets }) {
       }
       if (order.refund && !isDeepStrictEqual(target.historicalRefund, order.refund)) {
         differences.push("refund_evidence");
+      }
+      if (order.shipping && !isDeepStrictEqual(target.historicalShipping, order.shipping)) {
+        differences.push("shipping_evidence");
       }
     }
     return { sourceOrderId: order.sourceId, targetOrderId, differences };
