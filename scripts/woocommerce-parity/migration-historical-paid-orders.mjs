@@ -85,8 +85,7 @@ export function planHistoricalPaidOrders(input) {
         payment.capturedAmount !== total ||
         order.payment_method !== payment.sourceMethod ||
         order.transaction_id !== payment.sourceTransactionId ||
-        typeof order.date_paid !== "string" ||
-        !order.date_paid.length
+        !instant(order.date_paid, true)
       ) {
         throw new Error("Payment evidence mismatch.");
       }

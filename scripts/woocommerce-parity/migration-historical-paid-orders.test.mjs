@@ -28,6 +28,7 @@ void test("rejects inconsistent, missing, duplicate and adjusted evidence", () =
     (m) => (m.source.orders[0].discount_total = "1.00"),
     (m) => (m.source.orders[0].customer_id = 7),
     (m) => (m.source.orders[0].status = "completed"),
+    (m) => (m.source.orders[0].date_paid = "not-a-date"),
   ]) {
     const manifest = paidManifest();
     change(manifest);
@@ -40,4 +41,21 @@ void test("rejects inconsistent, missing, duplicate and adjusted evidence", () =
   const duplicate = paidManifest();
   duplicate.payments.push({ ...duplicate.payments[0], sourceOrderId: 11 });
   assert.throws(() => planHistoricalPaidOrders(duplicate));
+});
+
+void test("requires explicit one-to-one ownership for paid account orders", () => {
+  const manifest = paidManifest();
+  manifest.source.orders[0].customer_id = 7;
+  manifest.mappings.customers = [{ sourceId: 7, targetId: "customer-7" }];
+  manifest.accountOwners = [
+    { sourceCustomerId: 7, targetCustomerId: "customer-7", shopperOwner: "shopper:first" },
+  ];
+  assert.deepEqual(
+    planHistoricalPaidOrders(manifest).request.orders[0].account,
+    manifest.accountOwners[0],
+  );
+  manifest.accountOwners[0].targetCustomerId = "customer-other";
+  assert.equal(planHistoricalPaidOrders(manifest).request, null);
+  manifest.accountOwners.push({ ...manifest.accountOwners[0] });
+  assert.equal(planHistoricalPaidOrders(manifest).request, null);
 });

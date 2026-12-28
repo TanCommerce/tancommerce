@@ -170,7 +170,18 @@ it("rejects unverified, inconsistent, duplicate and conflicting payment evidence
         orders: [{ ...body.orders[0], customerEmail: "changed@example.test" }],
       })
     ).status,
-  ).toBe(409);
+  ).toBe(403);
+  expect(
+    (
+      await invoke({
+        ...body,
+        apply: true,
+        orders: [
+          { ...body.orders[0], items: [{ variantId: "sand", quantity: 1, unitAmount: 2400 }] },
+        ],
+      })
+    ).status,
+  ).toBe(403);
 });
 
 it("binds paid account history only to the verified owner", async () => {
