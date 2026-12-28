@@ -988,6 +988,24 @@ export type OrderAdministrationConfig = {
     account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
     shipping: { methodId: string; methodTitle: string; instanceId: string; amount: number };
   }) => boolean | Promise<boolean>;
+  /** Verify source tax allocations and target rate identities before historical import. */
+  authorizeTaxMigration?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    sourceKey: string;
+    sourceOrderId: number;
+    orderId: string;
+    variantIds: Array<string>;
+    account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
+    tax: {
+      lines: Array<{
+        variantId: string;
+        taxClass: string;
+        taxes: Array<{ rateId: string; amount: number }>;
+      }>;
+    };
+  }) => boolean | Promise<boolean>;
   /**
    * Optional scheduler-safe sales-report export boundary. Hosts re-resolve
    * the requester's current staff session by stable user ID and repeat tenant

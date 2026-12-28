@@ -546,3 +546,162 @@ it("imports only explicitly authorized untaxed historical shipping and verifies 
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+const invokeTax = (input: object, token: string) =>
+  op("tancommerceImportHistoricalTaxOrders", { token, method: "POST", input });
+
+it("imports reconciled historical tax allocations and verifies native financial evidence", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "tancommerce-historical-tax-"));
+  try {
+    const manifest = join(directory, "manifest.json");
+    const source = {
+      woocommerceVersion: "11.4.1",
+      currencyDecimals: { USD: 2 },
+      orders: [
+        {
+          id: 10,
+          status: "pending",
+          customer_id: 7,
+          currency: "USD",
+          total: "26.40",
+          discount_total: "0",
+          discount_tax: "0",
+          shipping_total: "0",
+          shipping_tax: "0",
+          total_tax: "2.40",
+          refunds: [],
+          fee_lines: [],
+          shipping_lines: [],
+          coupon_lines: [],
+          prices_include_tax: false,
+          date_created_gmt: "2026-12-01T12:00:00",
+          date_paid: null,
+          date_paid_gmt: null,
+          transaction_id: "",
+          payment_method: "",
+          payment_method_title: "",
+          billing: { email: "account@example.test" },
+          shipping: {},
+          tax_lines: [{ rate_id: 4, tax_total: "2.40", shipping_tax_total: "0", compound: false }],
+          line_items: [
+            {
+              product_id: 2,
+              variation_id: 0,
+              quantity: 2,
+              subtotal: "24.00",
+              total: "24.00",
+              tax_class: "",
+              subtotal_tax: "2.40",
+              total_tax: "2.40",
+              taxes: [{ id: 4, subtotal: "2.40", total: "2.40" }],
+            },
+          ],
+        },
+      ],
+    };
+    const mappings = {
+      variants: [{ productId: 2, variationId: 0, targetVariantId: "sand" }],
+      customers: [{ sourceId: 7, targetId: "customer-7" }],
+      orders: [] as Array<{
+        sourceOrderId: number;
+        sourceStatus: string;
+        targetOrderId: string;
+        expectedStatus: string;
+      }>,
+    };
+    writeFileSync(
+      manifest,
+      JSON.stringify({
+        sourceKey: "woo-test",
+        source,
+        mappings,
+        accountOwners: [
+          { sourceCustomerId: 7, targetCustomerId: "customer-7", shopperOwner: "shopper:first" },
+        ],
+        taxRates: [{ sourceRateId: 4, targetRateId: "rate-1" }],
+        taxClasses: [{ targetVariantId: "sand", sourceTaxClass: "", targetTaxClass: "" }],
+      }),
+    );
+    const plan = z
+      .object({
+        request: z.object({
+          sourceKey: z.string(),
+          orders: z.array(z.unknown()),
+          apply: z.boolean(),
+        }),
+      })
+      .parse(
+        JSON.parse(
+          execFileSync(
+            process.execPath,
+            [scriptPath("migration-historical-tax-orders.mjs"), manifest],
+            { encoding: "utf8" },
+          ),
+        ),
+      );
+    expect((await invokeTax(plan.request, viewer)).status).toBe(403);
+    const imported = await invokeTax({ ...plan.request, apply: true }, staff);
+    expect(imported.status, await imported.clone().text()).toBe(200);
+    const id = resultSchema.parse(await imported.json()).result.mappings[0].orderId;
+    const retry = await invokeTax({ ...plan.request, apply: true }, staff);
+    expect(retry.status, await retry.clone().text()).toBe(200);
+    const evidence = await op("tancommerceGetAdminOrderMigrationEvidence", {
+      token: staff,
+      input: { orderId: id },
+    });
+    expect(evidence.status, await evidence.clone().text()).toBe(200);
+    const target = z.object({ result: z.unknown() }).parse(await evidence.json()).result;
+    mappings.orders.push({
+      sourceOrderId: 10,
+      sourceStatus: "pending",
+      targetOrderId: id,
+      expectedStatus: "pending",
+    });
+    writeFileSync(manifest, JSON.stringify({ source, mappings, targets: [target] }));
+    const report = JSON.parse(
+      execFileSync(process.execPath, [scriptPath("reconcile-order-financials.mjs"), manifest], {
+        encoding: "utf8",
+      }),
+    ) as unknown;
+    expect(z.object({ matches: z.boolean() }).parse(report).matches).toBe(true);
+    const { owner, otherShopper } = await import("./checkout-fixture.ts");
+    expect(
+      (await op("tancommerceGetMyOrder", { token: owner, input: { orderId: id } })).status,
+    ).toBe(200);
+    expect(
+      (await op("tancommerceGetMyOrder", { token: otherShopper, input: { orderId: id } })).status,
+    ).toBe(404);
+    expect(
+      (
+        await invokeTax(
+          {
+            sourceKey: "woo-test",
+            apply: true,
+            orders: [
+              {
+                ...fixture().orders[0],
+                account: {
+                  sourceCustomerId: 7,
+                  targetCustomerId: "customer-7",
+                  shopperOwner: "shopper:first",
+                },
+                tax: {
+                  lines: [
+                    {
+                      variantId: "sand",
+                      taxClass: "",
+                      taxes: [{ rateId: "other-rate", amount: 240 }],
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+          staff,
+        )
+      ).status,
+    ).toBe(403);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

@@ -11,6 +11,7 @@ import {
   productCollection,
   productVariantCollection,
 } from "./collections/index.ts";
+import { isCanonicalTaxClass } from "./tax-class.ts";
 import type { OrderAdministrationConfig } from "./types.ts";
 
 const key = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/);
@@ -53,6 +54,18 @@ const shippingSchema = z.strictObject({
   instanceId: z.string().regex(/^\d{1,16}$/),
   amount: amount.positive(),
 });
+const taxSchema = z.strictObject({
+  lines: z
+    .array(
+      z.strictObject({
+        variantId: z.string().min(1).max(200),
+        taxClass: z.string().refine(isCanonicalTaxClass),
+        taxes: z.array(z.strictObject({ rateId: key, amount: amount.positive() })).max(100),
+      }),
+    )
+    .min(1)
+    .max(500),
+});
 const batch = <T extends z.ZodType>(order: T) =>
   z.strictObject({
     sourceKey: key,
@@ -76,9 +89,16 @@ const shippingInput = batch(
   (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
   "Import at most 500 order lines per batch.",
 );
+const taxInput = batch(
+  orderSchema.extend({ account: accountSchema.nullable(), tax: taxSchema }),
+).refine(
+  (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
+  "Import at most 500 order lines per batch.",
+);
 type ImportOrder = z.infer<typeof orderSchema> & {
   account?: z.infer<typeof accountSchema> | null;
   shipping?: z.infer<typeof shippingSchema>;
+  tax?: z.infer<typeof taxSchema>;
 };
 
 function digest(value: unknown) {
@@ -92,6 +112,7 @@ async function importOrders(
     input: Parameters<NonNullable<OrderAdministrationConfig["authorizeMigration"]>>[0] & {
       account: z.infer<typeof accountSchema> | null;
       shipping: z.infer<typeof shippingSchema> | null;
+      tax: z.infer<typeof taxSchema> | null;
     },
   ) => boolean | Promise<boolean>,
   storeId: string,
@@ -143,6 +164,7 @@ async function importOrders(
           variantIds: order.items.map((item) => item.variantId),
           account: order.account ?? null,
           shipping: order.shipping ?? null,
+          tax: order.tax ?? null,
         })) !== true
       ) {
         throw new CmsError("Historical order import is not authorized.", "FORBIDDEN");
@@ -163,7 +185,75 @@ async function importOrders(
         total += BigInt(item.quantity) * BigInt(item.unitAmount);
       }
       const subtotal = total;
-      total += BigInt(order.shipping?.amount ?? 0);
+      let taxAmount = 0n;
+      let taxBreakdown:
+        | {
+            priceBasis: "exclusive";
+            lines: Array<{
+              variantId: string;
+              taxClass: string;
+              amount: number;
+              netAmount: number;
+              taxes: Array<{ rateId: string; amount: number }>;
+              taxAmount: number;
+              grossAmount: number;
+            }>;
+            shipping: {
+              taxClass: null;
+              amount: number;
+              netAmount: number;
+              taxes: Array<{ rateId: string; amount: number }>;
+              taxAmount: number;
+              grossAmount: number;
+            };
+            taxAmount: number;
+          }
+        | undefined;
+      if (order.tax) {
+        const byVariant = new Map(order.tax.lines.map((line) => [line.variantId, line]));
+        if (
+          byVariant.size !== order.items.length ||
+          order.tax.lines.length !== order.items.length
+        ) {
+          throw new CmsError("Historical tax lines do not match order items.", "CONFLICT");
+        }
+        const lines = items.map((item) => {
+          const line = byVariant.get(item.variantId);
+          if (!line || new Set(line.taxes.map((tax) => tax.rateId)).size !== line.taxes.length) {
+            throw new CmsError("Historical tax allocation is invalid.", "CONFLICT");
+          }
+          const net = BigInt(item.quantity) * BigInt(item.unitAmount);
+          const tax = line.taxes.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
+          if (net + tax > BigInt(Number.MAX_SAFE_INTEGER)) {
+            throw new CmsError("Historical tax exceeds supported bounds.", "CONFLICT");
+          }
+          taxAmount += tax;
+          return {
+            ...line,
+            amount: Number(net),
+            netAmount: Number(net),
+            taxAmount: Number(tax),
+            grossAmount: Number(net + tax),
+          };
+        });
+        if (taxAmount === 0n || taxAmount > BigInt(Number.MAX_SAFE_INTEGER)) {
+          throw new CmsError("Historical tax exceeds supported bounds.", "CONFLICT");
+        }
+        taxBreakdown = {
+          priceBasis: "exclusive",
+          lines,
+          shipping: {
+            taxClass: null,
+            amount: 0,
+            netAmount: 0,
+            taxes: [],
+            taxAmount: 0,
+            grossAmount: 0,
+          },
+          taxAmount: Number(taxAmount),
+        };
+      }
+      total += BigInt(order.shipping?.amount ?? 0) + taxAmount;
       if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
         throw new CmsError("Historical order total exceeds supported bounds.", "CONFLICT");
       }
@@ -195,7 +285,12 @@ async function importOrders(
         pricingSnapshot: {
           currency: order.currency,
           subtotal: Number(subtotal),
-          adjustments: { shipping: order.shipping?.amount ?? 0, discount: 0, tax: 0 },
+          adjustments: {
+            shipping: order.shipping?.amount ?? 0,
+            discount: 0,
+            tax: Number(taxAmount),
+            ...(taxBreakdown ? { taxBreakdown } : null),
+          },
           payableAmount: Number(total),
         },
         ...(order.shipping ? { historicalShipping: order.shipping } : null),
@@ -255,6 +350,7 @@ export function historicalOrderImportOps(config: OrderAdministrationConfig, stor
   const guestAuthorize = config.authorizeMigration;
   const accountAuthorize = config.authorizeAccountMigration;
   const shippingAuthorize = config.authorizeShippingMigration;
+  const taxAuthorize = config.authorizeTaxMigration;
   return [
     ...(guestAuthorize
       ? [
@@ -309,6 +405,29 @@ export function historicalOrderImportOps(config: OrderAdministrationConfig, stor
                     return false;
                   }
                   return shippingAuthorize({ ...grant, shipping: grant.shipping });
+                },
+                storeId,
+              ),
+          }),
+        ]
+      : []),
+    ...(taxAuthorize
+      ? [
+          defineOp({
+            name: "tancommerceImportHistoricalTaxOrders",
+            method: "POST",
+            access: "public",
+            description: "Import authorized unpaid orders with verified exclusive tax allocations.",
+            input: taxInput,
+            run: (input, context) =>
+              importOrders(
+                input,
+                context,
+                (grant) => {
+                  if (!grant.tax) {
+                    return false;
+                  }
+                  return taxAuthorize({ ...grant, tax: grant.tax });
                 },
                 storeId,
               ),

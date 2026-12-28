@@ -165,3 +165,32 @@ void test("prepares only reconciled untaxed historical shipping charges", async 
   order.shipping_lines[0].meta_data.push({ key: "unmapped" });
   assert.equal(planHistoricalShippingOrders(input).request, null);
 });
+
+void test("maps only fully reconciled historical exclusive tax allocations", async () => {
+  const { planHistoricalTaxOrders } = await import("./migration-historical-tax-orders.mjs");
+  const input = fixture();
+  const order = input.source.orders[0];
+  order.total = "26.40";
+  order.total_tax = "2.40";
+  order.tax_lines = [{ rate_id: 4, tax_total: "2.40", shipping_tax_total: "0", compound: false }];
+  Object.assign(order.line_items[0], {
+    tax_class: "",
+    total_tax: "2.40",
+    subtotal_tax: "2.40",
+    taxes: [{ id: 4, subtotal: "2.40", total: "2.40" }],
+  });
+  input.taxRates = [{ sourceRateId: 4, targetRateId: "rate-1" }];
+  input.taxClasses = [{ targetVariantId: "sand", sourceTaxClass: "", targetTaxClass: "" }];
+  const plan = planHistoricalTaxOrders(input);
+  assert.deepEqual(plan.request.orders[0].tax, {
+    lines: [{ variantId: "sand", taxClass: "", taxes: [{ rateId: "rate-1", amount: 240 }] }],
+  });
+  order.tax_lines[0].tax_total = "2.39";
+  assert.equal(planHistoricalTaxOrders(input).request, null);
+  order.tax_lines[0].tax_total = "2.40";
+  order.prices_include_tax = true;
+  assert.equal(planHistoricalTaxOrders(input).request, null);
+  order.prices_include_tax = false;
+  input.taxRates = [];
+  assert.equal(planHistoricalTaxOrders(input).request, null);
+});
