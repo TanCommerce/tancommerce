@@ -212,7 +212,7 @@ it("rejects inclusive-price marketplace checkout before resolving seller allocat
   };
 
   await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow(
-    "Inclusive product tax is not supported for marketplace checkout.",
+    "Inclusive product tax requires seller tax allocation for marketplace checkout.",
   );
   expect(resolve).not.toHaveBeenCalled();
 }, 20_000);
@@ -263,7 +263,7 @@ it("keeps exempt inclusive-price checkout outside marketplace allocation", async
   };
 
   await expect(getCheckoutQuote("tancommerce", "shopper:first", pricing)).rejects.toThrow(
-    "Inclusive product tax is not supported for marketplace checkout.",
+    "Inclusive product tax requires seller tax allocation for marketplace checkout.",
   );
   expect(resolve).not.toHaveBeenCalled();
 }, 20_000);

@@ -30,26 +30,29 @@ Follow the generated README and `.env.example`. Keep Stripe credentials and webh
 
 ## Add TanCommerce to an existing CMS app
 
-Use Node.js 22.18 or newer and a compatible TanStack CMS installation. TanCommerce declares `@tanstack/cms-core@0.1.0` as a peer dependency. That CMS package is not published to npm, so a registry-only install into an empty project cannot resolve the peer. The commands below pack the published TanCommerce 0.x package from npm, then use its preparation script to build the matching CMS peer from source for an existing host:
+Use Node.js 22.18 or newer. TanCommerce and its provider adapters are installable from npm without the unpublished CMS package because `@tanstack/cms-core@0.1.0` is an optional peer for package resolution. This does not remove the runtime requirement. A host must provide a compatible CMS core before it imports or configures TanCommerce.
+
+### npm host
 
 ```bash
+npm install tancommerce@latest @tancommerce/paystack@latest @tancommerce/flutterwave@latest
+node ./node_modules/tancommerce/scripts/prepare-cms.mjs
 build_dir=$(mktemp -d)
-(cd "$build_dir" && npm pack tancommerce@latest)
-tar -xzf "$build_dir"/tancommerce-*.tgz -C "$build_dir"
-node "$build_dir/package/scripts/prepare-cms.mjs"
-pnpm add @tanstack/cms-core@file:.tanstack-cms/core "$build_dir"/tancommerce-*.tgz
+cms_peer_tarball=$(npm pack --silent --pack-destination "$build_dir" ./.tanstack-cms/core)
+npm install "$build_dir/$cms_peer_tarball"
 ```
 
-Keep the downloaded tarball available for future installs because the dependency points to that file. Installing the same archive used for preparation keeps the core package and CMS revision aligned. The preparation script builds the TanStack CMS source revision used for this TanCommerce release into `.tanstack-cms`. Install other required CMS packages from their corresponding directories there, and configure pnpm overrides so the app uses the same CMS runtime.
+Remove either adapter when the host does not use it. The preparation script builds the CMS source revision pinned by the installed TanCommerce release into `.tanstack-cms` before the matching CMS core tarball is installed.
 
-For an npm host, run these commands in the same shell after the preparation commands above. Pack the prepared CMS core and install both local tarballs with the provider adapters:
+### pnpm host
 
 ```bash
-cms_peer_tarball=$(npm pack --silent --pack-destination "$build_dir" ./.tanstack-cms/core)
-npm install "$build_dir"/tancommerce-*.tgz "$build_dir/$cms_peer_tarball" @tancommerce/paystack@latest @tancommerce/flutterwave@latest
+pnpm add tancommerce@latest @tancommerce/paystack@latest @tancommerce/flutterwave@latest
+node ./node_modules/tancommerce/scripts/prepare-cms.mjs
+pnpm add @tanstack/cms-core@file:.tanstack-cms/core
 ```
 
-This npm path still needs the source-prepared CMS peer. A registry-only install into an empty project remains unavailable while `@tanstack/cms-core@0.1.0` is unpublished. Remove either adapter from the command when the host only needs one.
+Install other required CMS packages from the same prepared checkout and configure package-manager overrides so the host uses one compatible CMS runtime and dependency graph.
 
 Add the commerce definition to the CMS definition:
 
@@ -480,8 +483,44 @@ Return the marketplace ID and one owner per cart variant from the same trusted d
 as `marketplace.resolve`. Use the existing checkout lock to protect that data during confirmation.
 Staff set **Marketplace Seller** on a coupon to target one seller in that marketplace. Coupons
 without a seller target platform-owned lines. TanCommerce verifies that the final ownership
-matches the pricing lookup and assigns each discount to its priced order line. Seller-scoped
-free shipping and seller self-service authoring remain separate work.
+matches the pricing lookup and assigns each discount to its priced order line. Configure
+`marketplaceSellerView.resolveCouponAccess` to authorize seller self-service inside the
+CMS transaction. The seller portal at `/seller/coupons` supports listing, creating,
+editing, and disabling merchandise coupons. The host resolves both the seller and
+marketplace from the signed-in session, and checkout uses the saved scope. Coupon codes
+stay fixed after creation to preserve usage history. Seller-funded merchandise discounts reduce
+that seller's commission basis and settlement amount. A refund uses the saved discounted
+seller share when calculating the corresponding recovery amount.
+
+For seller-scoped free shipping, enable `marketplace.sellerFreeShipping` and use
+`marketplaceFreeShippingSellerIds` in the checkout adjustment resolver. Return
+`marketplaceShippingPackages` with each package's shippable variant IDs, regular price,
+and effective price. Each package must contain one seller's or the platform's lines.
+The resolver uses effective shipping for tax. TanCommerce verifies the waiver, coverage
+of the shippable cart, and the shipping total. Seller coupon waivers apply to their
+verified packages. The saved package retains its ID, effective shipping charge, and carrier.
+
+Hosts can enable `marketplace.allocateSellerShipping` to credit the verified package charge
+to its seller. This uses the same package evidence for orders with or without a waiver.
+Commission is calculated on merchandise; the shipping amount is added to the seller share.
+Partial marketplace shipping refunds supply `shippingPackages` with package IDs and amounts
+that add up to the requested shipping refund. Full refunds use the remaining balances on all
+packages. Seller recovery follows the refunded package owner.
+
+Hosts can enable `marketplace.allocateSellerTax` to credit verified exclusive merchandise
+tax to the seller that owns each line. Shipping tax also requires
+`marketplace.allocateSellerShipping` and server-resolved package tax amounts that add up
+to the verified shipping tax. Tax stays with the platform by default. Partial marketplace
+tax refunds on orders with seller tax allocation supply `taxComponents` with component IDs
+from the saved allocation and minor-unit amounts that add up to the requested tax refund.
+Full refunds use each component's remaining balance.
+
+With `marketplace.allocateSellerTax` enabled, inclusive merchandise uses the verified
+destination gross after correcting the store-base tax. Embedded tax stays in the product
+amount for settlement and is recovered when the corresponding units are refunded. Only
+separately added shipping tax uses the tax component balance in this mode. Seller
+commission uses the adjusted merchandise price and keeps the existing treatment of
+seller-funded and platform-funded discounts.
 
 Reproduce the source comparison with `scripts/reference/woocommerce-11.3.2-coupon-rounding.sh`. It downloads the tagged discount class, number utility, rounding constants, and precision helpers into a temporary directory, then runs those WooCommerce methods in PHP 8.3 with minimal WordPress hook stubs. The fixtures cover a three-cent half-down tie, four one-cent lines, a multi-unit line, percentage and fixed-product item limits, sequential percentage calculation, and fixed-cart remainder allocation. The matching checkout acceptance cases are in [`tests/coupon-checkout.test.ts`](../packages/core/tests/coupon-checkout.test.ts).
 

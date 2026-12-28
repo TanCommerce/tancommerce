@@ -3,12 +3,14 @@ import { publicContext } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
 import { shopperPrivacyOps } from "../src/shopper-privacy-ops.ts";
 import { listShopperOrders } from "../src/shopper-order-history.ts";
+import type { shopperOrderIdSchema } from "../src/shopper-order-history.ts";
 
 vi.mock("../src/shopper-product-lists.ts", () => ({
   exportSavedProductLists: vi.fn(async () => []),
 }));
 
-vi.mock("../src/shopper-order-history.ts", () => ({
+vi.mock("../src/shopper-order-history.ts", async (importOriginal) => ({
+  ...(await importOriginal<{ shopperOrderIdSchema: typeof shopperOrderIdSchema }>()),
   listShopperOrders: vi.fn(),
   exportShopperOrder: vi.fn(),
 }));

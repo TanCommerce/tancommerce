@@ -19,6 +19,7 @@ import {
 } from "../src/store-calendar-schema.ts";
 import { context, writeVariant } from "./checkout-fixture.ts";
 import { reconcileOrders } from "../../../scripts/woocommerce-parity/reconcile-orders.mjs";
+import { reconcileOrderFinancials } from "../../../scripts/woocommerce-parity/reconcile-order-financials.mjs";
 
 const refundLedgerTestSchema = z.object({
   entries: z.array(z.object({ refundedAt: z.number().optional() })),
@@ -30,6 +31,7 @@ type OrderOverrides = Partial<{
   offlineStoreKey: string;
   offlinePayment: unknown;
   placedAt: string;
+  paidAt: string;
   orderNumber: string;
   customerEmail: string;
   shopperKind: unknown;
@@ -5892,4 +5894,164 @@ it("restricts profit reporting to authorized staff and rechecks order access", a
     }),
   );
   await expect(operation.run(input, { ...staffContext(), actor: "agent" })).rejects.toThrow();
+});
+
+it("reports rolling net paid revenue by currency and uses the payment date before placement", async () => {
+  const now = Date.now();
+  const daysAgo = (days: number) => new Date(now - days * 86_400_000).toISOString();
+  await order("late-payment", {
+    placedAt: daysAgo(40),
+    paidAt: daysAgo(3),
+    amount: 1400,
+    refundedAmount: 300,
+  });
+  await order("legacy-payment", { placedAt: daysAgo(20), amount: 2600 });
+  await order("other-currency", {
+    placedAt: daysAgo(2),
+    paidAt: daysAgo(1),
+    amount: 900,
+    currency: "EUR",
+  });
+  await order("outside", { placedAt: daysAgo(2), paidAt: daysAgo(31), amount: 3000 });
+  await order("future", { paidAt: daysAgo(-2), amount: 4000 });
+  await order("unpaid", { placedAt: daysAgo(1), paymentStatus: "unpaid", amount: 5000 });
+  await order("foreign", { paidAt: daysAgo(1), amount: 6000 });
+  const listAuthorizedOrders = vi
+    .fn()
+    .mockResolvedValueOnce({
+      orderIds: ["late-payment", "legacy-payment", "other-currency"],
+      nextCursor: "next",
+    })
+    .mockResolvedValueOnce({
+      orderIds: ["outside", "future", "unpaid", "foreign"],
+      nextCursor: null,
+    });
+  const operations = orderAdministrationOps({
+    listAuthorizedOrders,
+    authorize: async ({ orderId }) => orderId !== "foreign",
+  });
+  type RevenueOperation = typeof operations extends readonly [...Array<unknown>, infer Last]
+    ? Last
+    : never;
+  const operation = operations.find(
+    (op): op is RevenueOperation => op.name === "tancommerceGetOrderRevenueSnapshot",
+  );
+  if (!operation) {
+    throw new Error("Missing revenue operation");
+  }
+  expect(await operation.run({}, staffContext())).toEqual({
+    byCurrency: [
+      { currency: "EUR", sevenDay: 900, thirtyDay: 900 },
+      { currency: "USD", sevenDay: 1100, thirtyDay: 3700 },
+    ],
+  });
+  expect(listAuthorizedOrders).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      cursor: "next",
+      paymentWindow: { from: expect.any(String), through: expect.any(String) },
+    }),
+  );
+});
+
+it("reconciles adjusted Woo amounts from host-authorized financial evidence", async () => {
+  await order("financial-order", {
+    amount: 2750,
+    items: [{ variantId: "variant-1", quantity: 2, unitAmount: 1000 }],
+    pricingSnapshot: {
+      currency: "USD",
+      subtotal: 2000,
+      payableAmount: 2750,
+      adjustments: {
+        shipping: 500,
+        discount: 200,
+        tax: 250,
+        fees: [{ name: "Handling", amount: 200, taxAmount: 20 }],
+        taxBreakdown: {
+          priceBasis: "exclusive",
+          taxAmount: 250,
+          lines: [{ variantId: "variant-1", taxAmount: 180 }],
+          shipping: { taxAmount: 50 },
+        },
+      },
+      coupon: { discount: 200, lineDiscounts: [{ variantId: "variant-1", amount: 200 }] },
+    },
+  });
+  const operations = orderAdministrationOps({
+    authorize: async ({ orderId }) => orderId === "financial-order",
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  });
+  const operation = operations.find(
+    (entry) => entry.name === "tancommerceGetAdminOrderMigrationEvidence",
+  );
+  if (!operation || operation.name !== "tancommerceGetAdminOrderMigrationEvidence") {
+    throw new Error("Missing migration evidence operation.");
+  }
+  const evidence = await operation.run({ orderId: "financial-order" }, staffContext());
+  expect(evidence).not.toHaveProperty("customerEmail");
+  expect(evidence).not.toHaveProperty("providerPaymentIdentity");
+  const report = reconcileOrderFinancials({
+    source: {
+      woocommerceVersion: "11.4.1",
+      currencyDecimals: { USD: 2 },
+      orders: [
+        {
+          id: 10,
+          prices_include_tax: false,
+          status: "processing",
+          currency: "USD",
+          total: "27.50",
+          discount_total: "2.00",
+          discount_tax: "0.20",
+          shipping_total: "5.00",
+          shipping_tax: "0.50",
+          total_tax: "2.50",
+          refunds: [],
+          line_items: [
+            {
+              product_id: 2,
+              variation_id: 0,
+              quantity: 2,
+              subtotal: "20.00",
+              total: "18.00",
+              subtotal_tax: "2.00",
+              total_tax: "1.80",
+            },
+          ],
+          shipping_lines: [{ total: "5.00", total_tax: "0.50" }],
+          fee_lines: [{ name: "Handling", total: "2.00", total_tax: "0.20" }],
+          coupon_lines: [{ discount: "2.00", discount_tax: "0.20" }],
+        },
+      ],
+    },
+    mappings: {
+      variants: [{ productId: 2, variationId: 0, targetVariantId: "variant-1" }],
+      orders: [
+        {
+          sourceOrderId: 10,
+          sourceStatus: "processing",
+          targetOrderId: "financial-order",
+          expectedStatus: "processing",
+        },
+      ],
+    },
+    targets: [evidence],
+  });
+  expect(report).toMatchObject({ matches: true, canCutOver: false });
+  await expect(
+    operation.run(
+      { orderId: "financial-order" },
+      {
+        ...staffContext(),
+        session: { ...staffContext().session, isAuthenticated: false },
+      },
+    ),
+  ).rejects.toThrow();
+  const denied = orderAdministrationOps({
+    authorize: async () => false,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+  }).find((entry) => entry.name === "tancommerceGetAdminOrderMigrationEvidence");
+  if (!denied || denied.name !== "tancommerceGetAdminOrderMigrationEvidence") {
+    throw new Error("Missing operation.");
+  }
+  await expect(denied.run({ orderId: "financial-order" }, staffContext())).rejects.toThrow();
 });

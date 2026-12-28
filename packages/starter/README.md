@@ -544,6 +544,20 @@ The starter verifies each row through the configured provider client. The staff 
 the local reference and provider status. Access requires an interactive admin or editor session
 with content-read permission.
 
+To enable Flutterwave staff activation and deactivation, configure `flutterwave.staffLifecycle`.
+Its `resolveBinding(reference)` callback must resolve the local UUID in the current store's
+private billing records. Its `recordIntent` callback must durably record the staff actor,
+reference, action, and request UUID before returning. Make this callback idempotent and reject
+reuse of a request UUID with different details. The starter requests the change after that write
+and confirms the result with a fresh Flutterwave read. Activation requires a client with the
+`activate` method, such as the Flutterwave v3 plan subscription client.
+
+Paystack staff controls use the same `staffLifecycle` contract on the `paystack` integration.
+The Paystack client disables renewal using the email token from the verified provider record.
+The token stays server-side. The starter confirms that the subscription is non-renewing or
+cancelled. Paystack refused reactivation of a disabled subscription in sandbox, so the staff
+screen offers disable only.
+
 ### Local Paystack checkout acceptance
 
 The `packages/starter/scripts/paystack-acceptance-local.mts` runner uses the test credentials in
@@ -593,6 +607,21 @@ host's public signup limits. `subscribe({ email })` submits the address to a
 newsletter provider, which manages confirmation and unsubscribe. The footer links
 to `/newsletter` when signup is configured. The form requires the shopper to
 select the consent checkbox.
+
+### Stripe Tax checkout in sandbox
+
+Pass `stripeCheckoutTax: { account, environment: "test", addressSource: "shipping" }`
+to `createStorefrontCms` with a Stripe sandbox key for that account. Enable the
+checkout destination form with `TANCOMMERCE_CHECKOUT_DESTINATION_INPUT=true`. For
+`addressSource: "billing"`, enable `TANCOMMERCE_CHECKOUT_BILLING_DESTINATION_INPUT=true`.
+A host can also provide `taxCodeForItem` and `shippingTaxCode`. Stripe Tax uses the
+reviewed quote's discounted line amounts and selected shipping charge.
+
+This sandbox option supports single-store Stripe checkout with exclusive tax and
+server-allocated coupon discounts. Existing tax resolvers, marketplace allocation,
+and additional host fees require separate pricing support. Keep CMS event dispatch
+running so verified Stripe payments can record the confirmed calculation. Production
+enablement and automated refund reversals remain open.
 
 To include Paystack subscription alerts in the staff recurring revenue page,
 set `providerSubscriptions.paystack.listReportBindings` in your server-side

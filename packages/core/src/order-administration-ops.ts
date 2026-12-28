@@ -23,6 +23,8 @@ import {
   readAuthorizedStoreOrder,
   readAuthorizedStoreOrderCustomerReport,
   readAuthorizedStoreOrderForReport,
+  readAuthorizedStoreOrderMigrationEvidence,
+  readAuthorizedStoreOrderForRevenue,
   readAuthorizedStoreOrderProductSalesForReport,
   readAuthorizedStoreOrderRefundActivity,
   readAuthorizedStoreOrderTaxForReport,
@@ -4094,6 +4096,118 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           cursor = page.nextCursor;
         }
         return buildOrderProfitReport({ orders, startDate, endDate, timeZone });
+      },
+    }),
+    defineOp({
+      name: "tancommerceGetAdminOrderMigrationEvidence",
+      method: "GET",
+      access: "public",
+      description: "Read financial evidence for one host-authorized order migration comparison.",
+      input: readInputSchema,
+      async run(input, context) {
+        const staff = requireStaffOrderAccess(context);
+        const { orderId } = readInputSchema.parse(input);
+        return readAuthorizedStoreOrderMigrationEvidence({
+          orderId,
+          authorize: ({ transaction, orderId: authorizedOrderId }) =>
+            config.authorize({ ...staff, transaction, orderId: authorizedOrderId }),
+        });
+      },
+    }),
+    defineOp({
+      name: "tancommerceGetOrderRevenueSnapshot",
+      method: "GET",
+      access: "public",
+      description: "Read net paid order totals over the last seven and thirty days by currency.",
+      input: z.strictObject({}),
+      async run(_input, context) {
+        const staff = requireStaffOrderAccess(context);
+        if (!STAFF_ROLES.some((role) => role === staff.session.role)) {
+          throw new CmsError("Staff revenue access is required.", "FORBIDDEN");
+        }
+        const now = Date.now();
+        const sevenAgo = now - 7 * 86_400_000;
+        const thirtyAgo = now - 30 * 86_400_000;
+        const paymentWindow = {
+          from: new Date(thirtyAgo).toISOString(),
+          through: new Date(now).toISOString(),
+        };
+        const seenIds = new Set<string>();
+        const seenCursors = new Set<string>();
+        const totals = new Map<string, { sevenDay: bigint; thirtyDay: bigint }>();
+        let cursor: string | undefined;
+        while (true) {
+          const page = z
+            .strictObject({
+              orderIds: z.array(idSchema).max(50),
+              nextCursor: z.string().min(1).max(1024).nullable(),
+            })
+            .safeParse(
+              await config.listAuthorizedOrders({ ...staff, cursor, limit: 50, paymentWindow }),
+            );
+          if (
+            !page.success ||
+            (page.data.nextCursor !== null &&
+              (!page.data.orderIds.length || seenCursors.has(page.data.nextCursor)))
+          ) {
+            throw new CmsError("Authorized revenue discovery is unavailable.", "INTERNAL");
+          }
+          for (const orderId of page.data.orderIds) {
+            if (seenIds.has(orderId)) {
+              throw new CmsError("Authorized revenue discovery repeated an order.", "INTERNAL");
+            }
+            seenIds.add(orderId);
+            let order: Awaited<ReturnType<typeof readAuthorizedStoreOrderForRevenue>>;
+            try {
+              order = await readAuthorizedStoreOrderForRevenue({
+                orderId,
+                authorize: ({ transaction, orderId: authorizedOrderId }) =>
+                  config.authorize({ ...staff, transaction, orderId: authorizedOrderId }),
+              });
+            } catch (error) {
+              if (error instanceof CmsError && error.code === "NOT_FOUND") {
+                continue;
+              }
+              throw error;
+            }
+            const { paymentStatus, amount, refundedAmount, currency } = order.summary;
+            if (
+              !["paid", "partially_refunded", "refunded"].includes(paymentStatus) ||
+              !order.paymentTime
+            ) {
+              continue;
+            }
+            const timestamp = Date.parse(order.paymentTime);
+            if (timestamp < thirtyAgo || timestamp > now) {
+              continue;
+            }
+            if (refundedAmount > amount) {
+              throw new CmsError("Order refund totals exceed the order amount.", "CONFLICT");
+            }
+            const net = BigInt(amount) - BigInt(refundedAmount);
+            const total = totals.get(currency) ?? { sevenDay: 0n, thirtyDay: 0n };
+            total.thirtyDay += net;
+            if (timestamp >= sevenAgo) {
+              total.sevenDay += net;
+            }
+            totals.set(currency, total);
+          }
+          if (page.data.nextCursor === null) {
+            break;
+          }
+          cursor = page.data.nextCursor;
+          seenCursors.add(cursor);
+        }
+        return {
+          byCurrency: [...totals]
+            .toSorted(([left], [right]) => left.localeCompare(right))
+            .map(([currency, { sevenDay, thirtyDay }]) => {
+              if (thirtyDay > BigInt(Number.MAX_SAFE_INTEGER)) {
+                throw new CmsError("Order revenue exceeds supported bounds.", "CONFLICT");
+              }
+              return { currency, sevenDay: Number(sevenDay), thirtyDay: Number(thirtyDay) };
+            }),
+        };
       },
     }),
   ] as const;

@@ -311,6 +311,15 @@ export type CheckoutAdjustments = {
 
 /** Additional trusted inputs used to evaluate free-shipping thresholds. */
 export type CheckoutAdjustmentResolution = CheckoutAdjustments & {
+  /** Package evidence for a seller-scoped shipping waiver. Shipping and tax use the effective amounts. */
+  marketplaceShippingPackages?: ReadonlyArray<{
+    id: string;
+    variantIds: ReadonlyArray<string>;
+    undiscountedAmount: number;
+    amount: number;
+    taxAmount?: number;
+    carrier?: "chowdeck-relay" | "fez-delivery";
+  }>;
   /** Fresh server offers for configured host-resolved shipping methods. */
   shippingOffers?: ReadonlyArray<{
     methodId: string;
@@ -334,6 +343,12 @@ export type CheckoutAdjustmentResolution = CheckoutAdjustments & {
 export type MarketplaceCheckoutConfig = {
   /** Lock host data read by resolve in the confirmation transaction; core locks its records too. */
   lockForCheckout: (transaction: StorageOps) => Promise<void>;
+  /** Enable seller shipping waivers when the shipping resolver returns package evidence. */
+  sellerFreeShipping?: true;
+  /** Credit seller-owned shipping using verified package evidence from checkout. */
+  allocateSellerShipping?: true;
+  /** Credit verified exclusive checkout taxes to their line or package owner. */
+  allocateSellerTax?: true;
   /** Enable marketplace coupons using the same trusted ownership source as resolve. */
   resolveCouponOwners?: (input: {
     request: Request;
@@ -494,7 +509,9 @@ export type MarketplaceRefundSelection =
       kind: "partial";
       lines: Array<{ lineId: string; quantity: number }>;
       shipping: number;
+      shippingPackages?: Array<{ packageId: string; amount: number }>;
       tax: number;
+      taxComponents?: Array<{ componentId: string; amount: number }>;
     };
 
 /** Host must lock permission and seller-scope data until the transaction commits. */
@@ -677,6 +694,15 @@ export type PointOfSaleOptions = {
   resolveCouponPricing?: CheckoutCouponPricingResolver;
 };
 
+export type StripeCheckoutTaxOptions = {
+  account: string;
+  /** Sandbox-only checkout integration until tax refunds are wired. */
+  environment: "test";
+  addressSource: "shipping" | "billing";
+  taxCodeForItem?: (item: Readonly<CheckoutAdjustmentItem>) => string | undefined;
+  shippingTaxCode?: string;
+};
+
 export type StripePayoutEmailOptions = {
   marketplaceId: string;
   /** Resolve an opted-in or transactional recipient from the host's current seller identity. */
@@ -688,6 +714,7 @@ export type StripePayoutEmailOptions = {
 };
 
 export type StripeCheckoutOptions = {
+  stripeTax?: StripeCheckoutTaxOptions;
   /** Opt into the Stripe Payment Element and provide its public key for this account and mode. */
   paymentElement?: { publishableKey: string };
   successUrl: string;
@@ -727,6 +754,8 @@ export type StripeCheckoutOptions = {
     coupon?: Readonly<CheckoutCoupon>;
     /** All validated coupons in their cart application order. */
     coupons?: ReadonlyArray<Readonly<CheckoutCoupon>>;
+    /** Verified seller scopes with a shipping waiver. Apply only to those sellers' packages. */
+    marketplaceFreeShippingSellerIds?: ReadonlyArray<string>;
     /** Trusted pricing basis returned by `resolveCouponPricing`. */
     couponPricing?: Readonly<CheckoutCouponPricingResolution>;
   }) => CheckoutAdjustmentResolution | null | Promise<CheckoutAdjustmentResolution | null>;
@@ -866,6 +895,13 @@ export type MarketplaceSellerViewConfig = {
     cursor?: string;
     limit: number;
   }) => Promise<{ orderIds: Array<string>; nextCursor: string | null }>;
+  /** Resolve the seller and marketplace allowed to manage coupon terms under the transaction. */
+  resolveCouponAccess?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    action: "list" | "save";
+  }) => Promise<null | { marketplaceId: string; sellerId: string }>;
   /** Resolve a seller's Stripe payout identity from trusted host state under a transaction lock. */
   resolvePayoutAccess?: (input: {
     session: CmsSession;
@@ -888,6 +924,32 @@ export type MarketplaceSellerViewConfig = {
 };
 
 /** Host-scoped order administration. The host owns tenant filtering and per-order staff grants. */
+export type HistoricalPaidMigrationGrant = {
+  session: CmsSession;
+  request: Request;
+  transaction: StorageOps;
+  sourceKey: string;
+  sourceOrderId: number;
+  orderId: string;
+  variantIds: Array<string>;
+  placedAt: string;
+  currency: string;
+  customerEmail?: string;
+  items: Array<{ variantId: string; quantity: number; unitAmount: number }>;
+  account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
+  payment: {
+    provider: string;
+    reference: string;
+    sourceMethod: string;
+    sourceTransactionId: string;
+    paidAt: string;
+    observedAt: string;
+    evidenceRef: string;
+    capturedAmount: number;
+    currency: string;
+  };
+};
+
 export type OrderAdministrationConfig = {
   /** Return only order IDs in the current staff member's authorized tenant and filter scope. */
   listAuthorizedOrders: (input: {
@@ -909,6 +971,8 @@ export type OrderAdministrationConfig = {
     placedAtFrom?: string;
     /** Exclusive upper bound on trusted order placement time. */
     placedAtBefore?: string;
+    /** Filter paid orders by confirmation time, using placement time for legacy orders. */
+    paymentWindow?: { from: string; through: string };
   }) => Promise<{ orderIds: Array<string>; nextCursor: string | null }>;
   /** Recheck the selected order's host grant within its read or completion transaction. */
   authorize: (input: {
@@ -917,6 +981,106 @@ export type OrderAdministrationConfig = {
     transaction: StorageOps;
     orderId: string;
   }) => boolean | Promise<boolean>;
+  /** Explicit store-scoped grant for importing unpaid historical guest orders. */
+  authorizeMigration?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    sourceKey: string;
+    sourceOrderId: number;
+    orderId: string;
+    variantIds: Array<string>;
+  }) => boolean | Promise<boolean>;
+  /** Independently verify the source customer, target account and host shopper identity. */
+  authorizeAccountMigration?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    sourceKey: string;
+    sourceOrderId: number;
+    orderId: string;
+    variantIds: Array<string>;
+    account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string };
+  }) => boolean | Promise<boolean>;
+  /** Verify historical shipping and any account binding before importing an adjusted order. */
+  authorizeShippingMigration?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    sourceKey: string;
+    sourceOrderId: number;
+    orderId: string;
+    variantIds: Array<string>;
+    account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
+    shipping: { methodId: string; methodTitle: string; instanceId: string; amount: number };
+  }) => boolean | Promise<boolean>;
+  /** Verify source tax allocations and target rate identities before historical import. */
+  authorizeTaxMigration?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    sourceKey: string;
+    sourceOrderId: number;
+    orderId: string;
+    variantIds: Array<string>;
+    account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
+    tax: {
+      lines: Array<{
+        variantId: string;
+        taxClass: string;
+        taxes: Array<{ rateId: string; amount: number }>;
+      }>;
+    };
+  }) => boolean | Promise<boolean>;
+  /** Verify the historical coupon rule and its line allocations before import. */
+  authorizeDiscountMigration?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    sourceKey: string;
+    sourceOrderId: number;
+    orderId: string;
+    variantIds: Array<string>;
+    account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
+    discount: {
+      code: string;
+      discountType: "percent" | "fixed_product" | "fixed_cart";
+      ruleRevision: number;
+      lineDiscounts: Array<{ variantId: string; amount: number }>;
+    };
+  }) => boolean | Promise<boolean>;
+  /** Verify both the historical coupon and exclusive tax allocations together. */
+  authorizeDiscountTaxMigration?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    sourceKey: string;
+    sourceOrderId: number;
+    orderId: string;
+    variantIds: Array<string>;
+    account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
+    discount: {
+      code: string;
+      discountType: "percent" | "fixed_product" | "fixed_cart";
+      ruleRevision: number;
+      lineDiscounts: Array<{ variantId: string; amount: number }>;
+    };
+    tax: {
+      lines: Array<{
+        variantId: string;
+        taxClass: string;
+        taxes: Array<{ rateId: string; amount: number }>;
+      }>;
+    };
+  }) => boolean | Promise<boolean>;
+  /** Verify source, catalog, account and independent captured-payment evidence in the transaction. */
+  authorizePaidMigration?: (input: HistoricalPaidMigrationGrant) => boolean | Promise<boolean>;
+  /** Verify captured orders with a single historical untaxed shipping charge. */
+  authorizePaidShippingMigration?: (
+    input: HistoricalPaidMigrationGrant & {
+      shipping: { methodId: string; methodTitle: string; instanceId: string; amount: number };
+    },
+  ) => boolean | Promise<boolean>;
   /**
    * Optional scheduler-safe sales-report export boundary. Hosts re-resolve
    * the requester's current staff session by stable user ID and repeat tenant

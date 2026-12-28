@@ -112,8 +112,8 @@ function ReviewSettings() {
           <p>
             {current.pendingReviewCount} pending{" "}
             {current.pendingReviewCount === 1 ? "review" : "reviews"}.{" "}
-            <Link to="/admin/content" search={{ collection: "review" }}>
-              Open reviews
+            <Link to="/admin/review-moderation" search={{ status: "pending", offset: 0 }}>
+              Open review queue
             </Link>
           </p>
           <form onSubmit={(event) => void save(event)}>

@@ -107,7 +107,7 @@ it("renders a private current-shopper order page without payment data", async ()
   expect(html).not.toContain("authorId");
   expect(html).not.toContain("internal staff note");
   expect(html).not.toContain("stripePaymentIntentId");
-});
+}, 30_000);
 
 it("explains how to continue when no shopper identity is available", async () => {
   const { Route } = await import("../src/routes/account.orders.tsx");

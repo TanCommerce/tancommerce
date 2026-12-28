@@ -24,6 +24,7 @@ import { createCartOps } from "../cart.ts";
 import { taxRateCsvOps } from "../tax-rate-csv-ops.ts";
 import { productCsvOps } from "../product-csv-ops.ts";
 import { productCsvImportOps } from "../product-csv-import-ops.ts";
+import { variableCatalogImportOps } from "../variable-catalog-import-ops.ts";
 import { reviewSettingsOps } from "../review-settings-ops.ts";
 import { stockDisplaySettingsOps } from "../stock-display.ts";
 import { stockAlertSettingsOps, stockAlertEventHandlers } from "../stock-alert.ts";
@@ -162,12 +163,29 @@ export function createTancommerceRuntime(
       ...(reviewSettings ? taxSettingsOps() : []),
       ...(taxRates ? taxRateCsvOps() : []),
       ...(productCsv
-        ? [...productCsvOps(productCsvExtensions), ...productCsvImportOps(productCsvExtensions)]
+        ? [
+            ...productCsvOps(productCsvExtensions),
+            ...productCsvImportOps(productCsvExtensions),
+            ...variableCatalogImportOps(),
+          ]
         : []),
     ],
     eventHandlers: [
       ...(cart?.checkout && cart.stripeDisputeAlert
         ? [stripeDisputeAlertHandler(cart.name, cart.stripeDisputeAlert)]
+        : []),
+      ...(cart?.checkout
+        ? [
+            defineEventHandler({
+              id: "tancommerce.stripe-tax-refund",
+              on: "tancommerce.stripe-tax.refund-recorded",
+              maxAttempts: 10,
+              async run({ event }) {
+                const { deliverStripeTaxRefund } = await import("../stripe-tax-refund-dispatch.ts");
+                await deliverStripeTaxRefund(event.payload);
+              },
+            }),
+          ]
         : []),
       ...(cart?.checkout
         ? [

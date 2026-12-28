@@ -1,0 +1,91 @@
+import { readFile } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
+import { pathToFileURL } from "node:url";
+import { planHistoricalPaidOrders } from "./migration-historical-paid-orders.mjs";
+
+/** Compare independently reviewed capture observations with authorized target evidence. */
+export function reconcileHistoricalPayments({ manifest, mappings, targets }) {
+  const plan = planHistoricalPaidOrders(manifest);
+  if (
+    !plan.request ||
+    !Array.isArray(mappings) ||
+    !Array.isArray(targets) ||
+    mappings.length > 100 ||
+    targets.length > 100
+  ) {
+    throw new Error("Invalid comparison inputs.");
+  }
+  const bySource = new Map();
+  const byTarget = new Map();
+  const evidence = new Map();
+  for (const row of mappings) {
+    if (
+      !Number.isSafeInteger(row?.sourceOrderId) ||
+      typeof row.targetOrderId !== "string" ||
+      !row.targetOrderId ||
+      bySource.has(row.sourceOrderId) ||
+      byTarget.has(row.targetOrderId)
+    ) {
+      throw new Error("Invalid order mapping.");
+    }
+    bySource.set(row.sourceOrderId, row.targetOrderId);
+    byTarget.set(row.targetOrderId, row.sourceOrderId);
+  }
+  for (const row of targets) {
+    if (typeof row?.orderId !== "string" || !row.orderId || evidence.has(row.orderId)) {
+      throw new Error("Invalid target evidence.");
+    }
+    evidence.set(row.orderId, row);
+  }
+  const rows = plan.request.orders.map((order) => {
+    const targetOrderId = bySource.get(order.sourceId) ?? null;
+    const target = evidence.get(targetOrderId);
+    const differences = [];
+    if (!target) {
+      differences.push("missing_target");
+    } else {
+      if (target.status !== "paid" || target.paymentStatus !== "paid") {
+        differences.push("status");
+      }
+      if (target.currency !== order.currency || target.amount !== order.payment.capturedAmount) {
+        differences.push("amount_or_currency");
+      }
+      if (
+        target.paidAt !== order.payment.paidAt ||
+        !isDeepStrictEqual(target.historicalPayment, order.payment)
+      ) {
+        differences.push("payment_evidence");
+      }
+    }
+    return { sourceOrderId: order.sourceId, targetOrderId, differences };
+  });
+  const expected = new Set(plan.request.orders.map((order) => order.sourceId));
+  const extraMappings = [...bySource.keys()].filter((id) => !expected.has(id));
+  const extraTargets = [...evidence.keys()].filter((id) => !byTarget.has(id));
+  const matched = rows.filter((row) => !row.differences.length).length;
+  return {
+    referenceVersion: "11.4.1",
+    matches: matched === rows.length && !extraMappings.length && !extraTargets.length,
+    matched,
+    rows,
+    extraMappings,
+    extraTargets,
+    canCutOver: false,
+  };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    if (process.argv.length !== 3) {
+      throw new Error("Expected a manifest.");
+    }
+    const result = reconcileHistoricalPayments(JSON.parse(await readFile(process.argv[2], "utf8")));
+    process.stdout.write(JSON.stringify(result, null, 2) + "\n");
+    if (!result.matches) {
+      process.exitCode = 1;
+    }
+  } catch {
+    process.stderr.write("Unable to compare historical payment evidence.\n");
+    process.exitCode = 2;
+  }
+}

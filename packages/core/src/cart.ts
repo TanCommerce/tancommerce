@@ -1,3 +1,4 @@
+import { marketplaceSellerCouponOps } from "./marketplace-seller-coupon-ops.ts";
 import { marketplaceSellerApplicationOps } from "./marketplace-seller-applications.ts";
 import { catalogCurrencies } from "./catalog-currency-prices.ts";
 import type { storeVisibilityOps } from "./store-visibility-ops.ts";
@@ -19,6 +20,8 @@ import { marketplaceRecoveryOps } from "./marketplace-recovery-ops.ts";
 import { marketplaceSellerOrderOps } from "./marketplace-seller-order-ops.ts";
 import { marketplaceSellerPayoutOps } from "./marketplace-seller-payout-ops.ts";
 import { orderAdministrationOps } from "./order-administration-ops.ts";
+import { historicalPaidOrderImportOps } from "./historical-paid-order-import.ts";
+import { historicalOrderImportOps } from "./historical-order-import.ts";
 import { orderRefundOps } from "./order-refund-ops.ts";
 import { stripeOrderRefundOps } from "./order-stripe-refund-ops.ts";
 import { providerConnectionOps } from "./provider-connection-ops.ts";
@@ -185,6 +188,7 @@ export function createCartOps(
           request: shopper.request,
           resolveCouponPricing: stripeCheckout?.resolveCouponPricing,
           resolveAdjustments: stripeCheckout?.resolveAdjustments,
+          stripeTax: stripeCheckout?.stripeTax,
           validationExtensions: options.validationExtensions,
           marketplace: options.marketplace,
         });
@@ -288,6 +292,7 @@ export function createCartOps(
                   request: shopper.request,
                   resolveCouponPricing: stripeCheckout?.resolveCouponPricing,
                   resolveAdjustments: stripeCheckout?.resolveAdjustments,
+                  stripeTax: stripeCheckout?.stripeTax,
                   validationExtensions: options.validationExtensions,
                   marketplace: options.marketplace,
                 },
@@ -429,11 +434,22 @@ export function createCartOps(
           ...(options.marketplaceSellerView
             ? marketplaceSellerOrderOps(options.marketplaceSellerView)
             : []),
+          ...(options.marketplaceSellerView?.resolveCouponAccess &&
+          options.marketplace?.resolveCouponOwners
+            ? marketplaceSellerCouponOps(
+                options.marketplaceSellerView.resolveCouponAccess,
+                options.marketplace.sellerFreeShipping === true,
+              )
+            : []),
           ...(options.marketplaceSellerView?.resolvePayoutAccess
             ? marketplaceSellerPayoutOps(options.marketplaceSellerView)
             : []),
           ...(options.orderAdministration
-            ? orderAdministrationOps(options.orderAdministration, name)
+            ? [
+                ...orderAdministrationOps(options.orderAdministration, name),
+                ...historicalOrderImportOps(options.orderAdministration, name),
+                ...historicalPaidOrderImportOps(options.orderAdministration, name),
+              ]
             : []),
           ...(options.orderRefunds
             ? [

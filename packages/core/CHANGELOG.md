@@ -1,5 +1,105 @@
 # tancommerce
 
+## 0.11.0
+
+### Minor Changes
+
+- 47d1c87: List digital downloads across the signed-in shopper's orders using the same entitlement checks as the per-order view. The starter adds a downloads page linked from order history.
+- a50b3e1: Add opt-in, staff-authorized marketplace seller invitations through the host mail adapter. Invitations point to the host's authenticated seller portal.
+- 8b28eb3: Allow shipping zones to restrict delivery to configured cities or districts. City rules are combined with location and postcode rules using the existing merchant-configured zone order.
+- e9d685f: Expose city and district suggestions for the checkout destination without returning private shipping zone documents. The starter offers these suggestions alongside manual city entry.
+- 823239d: Allow signed-in shoppers to switch to host-approved Stripe prices for their existing subscription.
+- 4be6aea: Let guests retrieve purchased files from a verified order recovery session, using the same private delivery checks and download limits as signed-in shoppers.
+- 2314c8e: Include confirmed single-store refund history in authorized order detail so staff can review separate refunds, methods, reasons, and recorded dates.
+- 29ed906: Let marketplace hosts notify sellers by email when verified paid orders are ready for fulfillment.
+- 10fdc29: Show canceled Stripe subscriptions in the signed-in shopper's subscription history.
+- 459ce64: Add a shopper-owned cart currency operation that reprices existing items from merchant-authored prices and uses the selection in checkout quotes. Clear the shipping selection so the shopper can choose a rate in the new currency.
+- 438959b: Let hosts opt in to immediate cancellation for their shoppers' Stripe subscriptions.
+- 3de7661: Add a host-configured newsletter signup handler with explicit consent, JSON and native form support, and an injectable subscription provider.
+- acc1fc0: Let shoppers choose an optional automatic resume date when pausing Stripe payment collection.
+- 62a836d: Paginate current and canceled Stripe subscriptions in the shopper account. Continuation cursors are scoped to the shopper, Stripe customer and account, and selected history view.
+- 6c42e46: Reconcile confirmed Stripe refunds against verified subscription invoices when payment attribution is unambiguous.
+- ab8d8bc: Allow hosts to notify sellers after Stripe confirms their marketplace transfer capability.
+- 67485b4: Add Stripe Tax transaction recording for previously calculated and verified paid orders, with calculation revalidation and a stable reference for retries.
+- c1b1ff4: Add an opt-in, CMS-backed shipping address book with multiple addresses and a selectable default for signed-in shoppers. The existing single-address API projects the default shipping address for existing hosts that enable the book.
+- bfdb9f5: Show recent Stripe invoice history on the signed-in shopper's subscription page.
+- 693aa25: Allow staff order lists to filter by store-local placement dates and currency-specific totals.
+- 693aa25: Filter staff order listings by payment status and sales channel, including legacy online orders.
+- b27bf11: Allow publishing staff to schedule or undo Stripe subscription cancellation at period end, with attribution on the provider update.
+- b27bf11: Add an opt-in immediate Stripe cancellation action for publishing staff.
+- b27bf11: Allow authorized staff to inspect finalized subscription invoices and confirmed Stripe refunds without exposing hosted invoice links.
+- 9167fb2: Display authorized Stripe order dispute evidence and response deadlines in staff order detail.
+- b27bf11: Allow publishing staff to pause Stripe payment collection and resume TanCommerce-managed pauses.
+- b27bf11: Add a staff-only Stripe subscription list with status filters and pagination for verified store signups.
+- 14aafcb: Let shoppers browse older invoices on their Stripe subscription. Validate the page cursor against the signed-in customer's bound subscription before requesting older records.
+- 4354f3c: Allow marketplaces to email the verified seller when Stripe marks a connected-account payout paid. Queue the notice with the payout update and use a stable delivery key for mail adapters that support idempotency.
+- 5d9a0b4: Add a server-side Stripe Tax calculation API for exclusive taxes on already-discounted line amounts and shipping. Verify the Stripe account, mode, currency, calculation expiry, and total before returning the result.
+- 3639a4b: Allow sandbox checkout hosts to opt into exclusive Stripe Tax. Reprice at confirmation, retain the calculation privately, and bind the reviewed total to Stripe payment and tax settlement.
+- 3639a4b: Retain verified Stripe Tax item and shipping allocations in checkout pricing snapshots so component refunds can use the original net and tax amounts.
+- 3639a4b: Add Stripe Tax reversal recording for verified full and amount-only partial Stripe refunds, using a stable idempotency reference for each refund.
+- 3639a4b: Reverse item and shipping refunds against their matching original Stripe Tax transaction components, preserving the locally recorded net and tax amounts. Flag unmatched allocations for reconciliation.
+- dfe7590: Allow merchants to publish additional currency prices for catalog variants. The default catalog and checkout continue to use the variant's primary price.
+- 6c13395: Add UCP capability version intersection and extension pruning for host-validated profiles.
+- 661fa22: Add a checked UCP cart response projection for server-priced quotes.
+- 1d68bfc: Add revision-checked server-priced item replacement for host-authorized UCP carts.
+- d8d11ef: Add a checked store-only UCP checkout handoff response projection.
+- 5da6cbb: Add private owner-bound UCP checkout handoff sessions with expiry and cancellation.
+- 1d7409d: Add an opt-in UCP REST discovery profile builder for host-verified capabilities.
+- 4222f0d: Add a private durable UCP mutation replay primitive for authenticated host integrations.
+- b043c62: Support Japanese yen prices in the catalog and checkout. Product CSV, storefront price filters and metadata, and point-of-sale receipt amounts use whole yen.
+
+### Patch Changes
+
+- 5ba3bef: Require provider onboarding evidence to match the payout country on the approved seller application when the approval gate is enabled.
+- 18faedb: Add staff bulk review decisions with per-review revision checks and storefront publication tied to approval.
+- ca8ae31: Use each product CSV row's currency to interpret and serialize price and cost amounts. Preserve exact minor-unit amounts through the safe integer limit.
+- 3639a4b: Queue Stripe Tax reversal recording alongside successful Stripe checkout refunds. Keep provider reversal IDs and reconciliation references on the private checkout attempt.
+- caf7210: Queue tax recording with verified Stripe checkout settlement when a confirmed attempt carries private Stripe Tax calculation evidence. Keep the recording result and reconciliation reference private.
+- 7acb790: Settle inclusive marketplace prices at the verified destination gross and use those amounts for seller commission and partial refunds.
+- 5ba3bef: Queue seller application receipts and decisions for the verified applicant through the configured mail adapter.
+- 5ba3bef: Add private marketplace seller applications, scoped staff review, and an optional approval requirement for provider onboarding.
+- 84ff7d2: Support opt-in marketplace merchandise coupons scoped to trusted seller-owned or platform-owned lines.
+- 7acb790: Credit verified marketplace package shipping to its seller and track partial shipping refunds by package.
+- 7acb790: Allow hosts to allocate verified marketplace merchandise and package tax to sellers, show the seller tax share, and recover refunded tax from the owning seller.
+- ed567fb: Record when an order's payment was first confirmed in TanCommerce across hosted providers, cash POS, and offline receipts. Use the signed Stripe paid event time when available so delayed delivery does not shift a payment into a later reporting window.
+- e863b58: Add a host-scoped seven- and thirty-day net order revenue report grouped by currency.
+- a77dcd2: Expose the pending product review count to authorized staff and link the storefront review settings to the CMS review collection.
+- 88f4e44: Include the full approved rating summary and star distribution alongside paginated product reviews.
+- bc1eb28: Use each currency's standard minor-unit scale when formatting money and merchant-configured currency displays. Keep explicit scale overrides available for callers that use a different storage convention.
+- dafa38e: Expose whether a billing address adapter is configured when the host enables the native shipping address book. The starter uses that capability to show applicable account address controls.
+- fa5c341: Allow staff order previews to request the newest authorized orders by placement time.
+- 59dd635: Support scheduled coupon activation with a staff-managed start time and server-side checkout validation.
+- 5ba3bef: Add optional seller application websites and host-configured payout country validation for marketplace applications.
+- 7acb790: Let marketplace hosts authorize seller self-service for creating, updating, and disabling seller-owned coupons.
+- 5ba3bef: Allow host payout-country discovery for marketplace seller applications and recheck eligibility at submission.
+- 7acb790: Support seller free-shipping coupons on verified marketplace packages without reducing another seller's shipping charge.
+- 7acb790: Calculate settlement commission, seller shares, and refund recovery after seller-funded coupon discounts.
+- 322ca48: Prefer the most specific shipping destination rule among zones with the same configured priority.
+- 6c7d027: Persist provider checkout state outside enclosing CMS transactions while retaining optimistic revision guards.
+- 693aa25: Save the confirmed checkout shipping location and show it in authorized staff order detail.
+- 693aa25: Show the confirmed local pickup location, hours, and instructions in authorized staff order detail.
+- 693aa25: Allow shoppers to add delivery street lines to a confirmed shipping destination and show them in authorized staff order detail.
+- 18faedb: Add a staff-only paginated product review queue with server-side status, product, rating, buyer verification, and submission date filters.
+- 1277687: Apply product and variant low-stock overrides in the inventory report using the same threshold policy as stock alert emails.
+- 3ded7df: Reconcile Stripe Connect payouts against the associated connected account and retain private payout records independently of seller transfers.
+- 985a5f7: Let hosts send merchant email alerts for Stripe order disputes when first observed.
+- 985a5f7: Block new bookings and fulfillment for single-store Stripe orders whose collected balance was exhausted by a confirmed dispute loss.
+- 985a5f7: Include confirmed Stripe dispute losses and reversals in order status report totals by currency.
+- 985a5f7: Request Stripe retries for verified checkout disputes delivered before the order has settled.
+- 985a5f7: Reflect confirmed Stripe dispute losses and reversals in the staff order balance and remaining Stripe refund capacity.
+- 985a5f7: Account for confirmed Stripe Connect dispute losses and reversals in staff order totals and marketplace refund capacity.
+- 985a5f7: Verify and record platform-collected Stripe Connect order disputes and support marketplace-scoped staff alerts.
+- 0249e8c: Record verified Stripe dispute observations and evidence deadlines for captured single-store orders.
+- b51d1de: Show staff the count and a private-data-free price preview of TanCommerce-owned past-due Stripe subscriptions.
+- cf9f09f: Allow custom storefronts to start Stripe Payment Element sessions from a confirmed checkout using the normal payment settlement path.
+- 83097e5: Allow hosts to offer Stripe subscription plan changes across billing intervals with immediate invoicing and a new renewal date.
+- 83097e5: Let hosts enable Stripe-hosted payment recovery for pending subscription plan changes.
+- c3bbcc5: Let hosts choose how Stripe invoices prorations for approved subscription plan changes.
+- 83097e5: Preserve Stripe subscription quantities during approved plan changes and let hosts enable shopper quantity changes with a configured limit.
+- 985a5f7: Record and alert on Stripe subscription renewal disputes after verifying their invoice and local billing association.
+- 5ba3bef: Provide a Stripe Country Specs resolver for marketplace seller applications with a host-confirmed platform payout country list.
+- 985a5f7: Verify disputes on initial Stripe subscription invoices and support account-scoped merchant signup dispute alerts.
+
 ## 0.10.0
 
 ### Minor Changes

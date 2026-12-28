@@ -403,7 +403,8 @@ const stableCheckoutServerSource = readFileSync(stableCheckoutServer, "utf8")
     (line) =>
       !line.includes("newsletter.server.ts") &&
       !line.includes("newsletter?: StorefrontNewsletterOptions") &&
-      !line.includes("configureNewsletter(origin, options.newsletter)"),
+      !line.includes("configureNewsletter(origin, options.newsletter)") &&
+      !line.includes("stripeCheckoutTax"),
   )
   .join("\n")
   .replace(

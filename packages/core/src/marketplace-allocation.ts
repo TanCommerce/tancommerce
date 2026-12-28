@@ -7,8 +7,11 @@ export type MarketplaceAllocationInput = {
   feeBearer: "platform" | "seller" | "customer";
   routing: "payment" | "fulfillment";
   shipping: number;
+  shippingAllocations?: ReadonlyArray<{ packageId: string; sellerId?: string; amount: number }>;
   tax: number;
+  taxAllocations?: ReadonlyArray<{ componentId: string; sellerId?: string; amount: number }>;
   payableAmount: number;
+  inclusivePriceAdjustments?: ReadonlyArray<{ lineId: string; amount: number }>;
   lines: ReadonlyArray<{
     id: string;
     sellerId?: string;
@@ -16,7 +19,12 @@ export type MarketplaceAllocationInput = {
     unitAmount: number;
     commissionBps?: number;
   }>;
-  discounts: ReadonlyArray<{ id: string; amount: number; eligibleLineIds: ReadonlyArray<string> }>;
+  discounts: ReadonlyArray<{
+    id: string;
+    amount: number;
+    eligibleLineIds: ReadonlyArray<string>;
+    sellerFunded?: true;
+  }>;
 };
 
 export type MarketplaceAllocationRange = {
@@ -27,6 +35,8 @@ export type MarketplaceAllocationRange = {
   unitAmount: number;
   commissionBps: number;
   commission: number;
+  sellerFundedDiscount?: number;
+  inclusivePriceAdjustment?: number;
   discounts: Array<{ id: string; amount: number }>;
   paid: number;
 };
@@ -56,6 +66,56 @@ function comparePosition(a: MarketplaceAllocationRange, b: MarketplaceAllocation
   return (a.lineId < b.lineId ? -1 : a.lineId > b.lineId ? 1 : 0) || a.start - b.start;
 }
 
+export function marketplaceSellerUnitShare(range: MarketplaceAllocationRange) {
+  return range.sellerId ? marketplaceCommissionBasis(range) - range.commission : 0;
+}
+
+function marketplaceCommissionBasis(range: MarketplaceAllocationRange) {
+  return asNumber(
+    BigInt(range.unitAmount) -
+      BigInt(range.sellerFundedDiscount ?? 0) +
+      BigInt(range.inclusivePriceAdjustment ?? 0),
+  );
+}
+
+type MarketplaceTaxBreakdown = {
+  priceBasis?: "inclusive" | "exclusive";
+  shipping: { taxAmount: number };
+  lines: ReadonlyArray<{ variantId: string; amount: number; grossAmount: number }>;
+};
+
+export function marketplaceQuoteTax(adjustments: {
+  tax: number;
+  taxBreakdown?: MarketplaceTaxBreakdown;
+}) {
+  const breakdown = adjustments.taxBreakdown;
+  if (breakdown?.priceBasis !== "inclusive") {
+    return { tax: adjustments.tax, inclusivePriceAdjustments: [] };
+  }
+  return {
+    tax: breakdown.shipping.taxAmount,
+    inclusivePriceAdjustments: breakdown.lines.flatMap((line) =>
+      line.grossAmount === line.amount
+        ? []
+        : [{ lineId: line.variantId, amount: line.grossAmount - line.amount }],
+    ),
+  };
+}
+
+export function matchesMarketplaceQuoteTax(
+  allocation: Pick<MarketplaceAllocationInput, "tax" | "inclusivePriceAdjustments">,
+  adjustments: Parameters<typeof marketplaceQuoteTax>[0],
+) {
+  const expected = marketplaceQuoteTax(adjustments);
+  const saved = allocation.inclusivePriceAdjustments ?? [];
+  const byLine = new Map(saved.map(({ lineId, amount }) => [lineId, amount]));
+  return (
+    allocation.tax === expected.tax &&
+    saved.length === expected.inclusivePriceAdjustments.length &&
+    expected.inclusivePriceAdjustments.every(({ lineId, amount }) => byLine.get(lineId) === amount)
+  );
+}
+
 /** Calculate lossless unit-index ranges without expanding large quantities. */
 export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
   if (
@@ -75,7 +135,7 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
   ) {
     throw new Error("Invalid marketplace allocation input");
   }
-  const lines = new Set<string>();
+  const lines = new Map<string, string | undefined>();
   const sellerRates = new Map<string, number>();
   const sellerGroups = new Map<string, Array<MarketplaceAllocationRange>>();
   const ranges: Array<MarketplaceAllocationRange> = [];
@@ -92,7 +152,7 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
     ) {
       throw new Error("Invalid marketplace allocation line");
     }
-    lines.add(line.id);
+    lines.set(line.id, line.sellerId);
     const rate =
       line.sellerId === undefined ? 0 : (line.commissionBps ?? input.defaultCommissionBps);
     if (
@@ -148,34 +208,42 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
     }
     apply(range);
   }
-  for (const groups of sellerGroups.values()) {
-    let exact = 0n;
-    let floorTotal = 0n;
-    const ranked = groups.map((range) => {
-      const value = BigInt(range.unitAmount) * BigInt(range.commissionBps);
-      range.commission = Number(value / denominator);
-      const quantity = BigInt(range.end - range.start);
-      exact += value * quantity;
-      floorTotal += BigInt(range.commission) * quantity;
-      return { range, remainder: value % denominator };
-    });
-    let remaining = (exact + denominator / 2n) / denominator - floorTotal;
-    ranked.sort((a, b) =>
-      a.remainder === b.remainder
-        ? comparePosition(a.range, b.range)
-        : a.remainder > b.remainder
-          ? -1
-          : 1,
-    );
-    for (const { range } of ranked) {
-      const count = Number(
-        remaining < BigInt(range.end - range.start) ? remaining : BigInt(range.end - range.start),
-      );
-      incrementFirst(range, count, (value) => {
-        value.commission += 1;
+  function allocateCommissions(
+    groupsBySeller: ReadonlyMap<string, Array<MarketplaceAllocationRange>>,
+  ) {
+    for (const groups of groupsBySeller.values()) {
+      let exact = 0n;
+      let floorTotal = 0n;
+      const ranked = groups.map((range) => {
+        const value = BigInt(marketplaceCommissionBasis(range)) * BigInt(range.commissionBps);
+        range.commission = Number(value / denominator);
+        const quantity = BigInt(range.end - range.start);
+        exact += value * quantity;
+        floorTotal += BigInt(range.commission) * quantity;
+        return { range, remainder: value % denominator };
       });
-      remaining -= BigInt(count);
+      let remaining = (exact + denominator / 2n) / denominator - floorTotal;
+      ranked.sort((a, b) =>
+        a.remainder === b.remainder
+          ? comparePosition(a.range, b.range)
+          : a.remainder > b.remainder
+            ? -1
+            : 1,
+      );
+      for (const { range } of ranked) {
+        const count = Number(
+          remaining < BigInt(range.end - range.start) ? remaining : BigInt(range.end - range.start),
+        );
+        incrementFirst(range, count, (value) => {
+          value.commission += 1;
+        });
+        remaining -= BigInt(count);
+      }
     }
+  }
+  const hasSellerFundedDiscounts = input.discounts.some((discount) => discount.sellerFunded);
+  if (!hasSellerFundedDiscounts && !input.inclusivePriceAdjustments) {
+    allocateCommissions(sellerGroups);
   }
   const discountIds = new Set<string>();
   let discountTotal = 0n;
@@ -194,6 +262,12 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
       discount.eligibleLineIds.some((id) => !lines.has(id))
     ) {
       throw new Error("Invalid marketplace discount");
+    }
+    if (discount.sellerFunded) {
+      const owners = new Set(discount.eligibleLineIds.map((id) => lines.get(id)));
+      if (owners.size !== 1 || owners.has(undefined)) {
+        throw new Error("Seller-funded discounts must belong to one seller");
+      }
     }
     discountIds.add(discount.id);
     discountTotal += BigInt(discount.amount);
@@ -217,6 +291,9 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
       const remainder = numerator % total;
       range.paid -= share;
       if (share) {
+        if (discount.sellerFunded) {
+          range.sellerFundedDiscount = (range.sellerFundedDiscount ?? 0) + share;
+        }
         range.discounts.push({ id: discount.id, amount: share });
       }
       floorTotal += BigInt(share) * BigInt(range.end - range.start);
@@ -236,6 +313,9 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
       );
       incrementFirst(range, count, (value) => {
         value.paid -= 1;
+        if (discount.sellerFunded) {
+          value.sellerFundedDiscount = (value.sellerFundedDiscount ?? 0) + 1;
+        }
         const entry = value.discounts.find((item) => item.id === discount.id);
         if (entry) {
           entry.amount += 1;
@@ -246,7 +326,76 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
       remaining -= BigInt(count);
     }
   }
-  const total = subtotal - discountTotal + BigInt(input.shipping) + BigInt(input.tax);
+  let priceAdjustmentTotal = 0n;
+  if (input.inclusivePriceAdjustments) {
+    const byLine = new Map<string, Array<MarketplaceAllocationRange>>();
+    for (const range of ranges) {
+      const group = byLine.get(range.lineId) ?? [];
+      group.push(range);
+      byLine.set(range.lineId, group);
+    }
+    const seen = new Set<string>();
+    for (const { lineId, amount } of input.inclusivePriceAdjustments) {
+      const group = byLine.get(lineId);
+      if (!group || seen.has(lineId) || !Number.isSafeInteger(amount) || amount === 0) {
+        throw new Error("Invalid inclusive marketplace price adjustment");
+      }
+      seen.add(lineId);
+      priceAdjustmentTotal += BigInt(amount);
+      const removing = amount < 0;
+      const magnitude = BigInt(Math.abs(amount));
+      const weightTotal = group.reduce(
+        (sum, range) => sum + BigInt(removing ? range.paid : 1) * BigInt(range.end - range.start),
+        0n,
+      );
+      if (removing && magnitude > weightTotal) {
+        throw new Error("Inclusive adjustment exceeds paid merchandise");
+      }
+      let distributed = 0n;
+      const ranked = group.map((range) => {
+        const numerator = magnitude * BigInt(removing ? range.paid : 1);
+        const share = numerator / weightTotal;
+        const delta = Number(share) * (removing ? -1 : 1);
+        range.paid = asNumber(BigInt(range.paid) + BigInt(delta));
+        if (delta) {
+          range.inclusivePriceAdjustment = delta;
+        }
+        distributed += share * BigInt(range.end - range.start);
+        return { range, remainder: numerator % weightTotal };
+      });
+      ranked.sort((a, b) =>
+        a.remainder === b.remainder
+          ? comparePosition(a.range, b.range)
+          : a.remainder > b.remainder
+            ? -1
+            : 1,
+      );
+      for (const { range } of ranked) {
+        const remaining = magnitude - distributed;
+        const quantity = BigInt(range.end - range.start);
+        const count = remaining < quantity ? remaining : quantity;
+        incrementFirst(range, Number(count), (value) => {
+          const delta = removing ? -1 : 1;
+          value.paid = asNumber(BigInt(value.paid) + BigInt(delta));
+          value.inclusivePriceAdjustment = (value.inclusivePriceAdjustment ?? 0) + delta;
+        });
+        distributed += count;
+      }
+    }
+  }
+  if (hasSellerFundedDiscounts || input.inclusivePriceAdjustments) {
+    const updatedGroups = new Map<string, Array<MarketplaceAllocationRange>>();
+    for (const range of ranges) {
+      if (range.sellerId) {
+        const groups = updatedGroups.get(range.sellerId) ?? [];
+        groups.push(range);
+        updatedGroups.set(range.sellerId, groups);
+      }
+    }
+    allocateCommissions(updatedGroups);
+  }
+  const total =
+    subtotal - discountTotal + priceAdjustmentTotal + BigInt(input.shipping) + BigInt(input.tax);
   if (asNumber(total) !== input.payableAmount) {
     throw new Error("Allocation does not match payable amount");
   }
@@ -256,8 +405,75 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
       sellerAmounts.set(
         range.sellerId,
         (sellerAmounts.get(range.sellerId) ?? 0n) +
-          BigInt(range.unitAmount - range.commission) * BigInt(range.end - range.start),
+          BigInt(marketplaceSellerUnitShare(range)) * BigInt(range.end - range.start),
       );
+    }
+  }
+  if (input.shippingAllocations) {
+    const ids = new Set<string>();
+    let allocatedShipping = 0n;
+    if (input.shippingAllocations.length === 0 || input.shippingAllocations.length > 20) {
+      throw new Error("Invalid marketplace shipping packages");
+    }
+    for (const entry of input.shippingAllocations) {
+      if (
+        !/^[a-zA-Z0-9_-]{1,100}$/.test(entry.packageId) ||
+        ids.has(entry.packageId) ||
+        !nonnegative(entry.amount) ||
+        (entry.sellerId !== undefined && !sellerRates.has(entry.sellerId))
+      ) {
+        throw new Error("Invalid marketplace shipping allocation");
+      }
+      ids.add(entry.packageId);
+      allocatedShipping += BigInt(entry.amount);
+      if (entry.sellerId) {
+        sellerAmounts.set(
+          entry.sellerId,
+          (sellerAmounts.get(entry.sellerId) ?? 0n) + BigInt(entry.amount),
+        );
+      }
+    }
+    if (allocatedShipping !== BigInt(input.shipping)) {
+      throw new Error("Marketplace shipping does not match the payment");
+    }
+  }
+  if (input.taxAllocations) {
+    const ids = new Set<string>();
+    let allocatedTax = 0n;
+    const packageOwners = new Map(
+      input.shippingAllocations?.map(({ packageId, sellerId }) => [packageId, sellerId]),
+    );
+    if (!input.taxAllocations.length || input.taxAllocations.length > limit) {
+      throw new Error("Invalid marketplace tax components");
+    }
+    for (const entry of input.taxAllocations) {
+      if (
+        entry.componentId.length > 300 ||
+        !/^(?:item|shipping):[^\n\r]+$/.test(entry.componentId) ||
+        entry.componentId !== entry.componentId.trim() ||
+        ids.has(entry.componentId) ||
+        !nonnegative(entry.amount) ||
+        (entry.sellerId !== undefined && !sellerRates.has(entry.sellerId)) ||
+        (entry.componentId.startsWith("item:") &&
+          (!lines.has(entry.componentId.slice(5)) ||
+            lines.get(entry.componentId.slice(5)) !== entry.sellerId)) ||
+        (entry.componentId.startsWith("shipping:") &&
+          (!packageOwners.has(entry.componentId.slice(9)) ||
+            packageOwners.get(entry.componentId.slice(9)) !== entry.sellerId))
+      ) {
+        throw new Error("Invalid marketplace tax allocation");
+      }
+      ids.add(entry.componentId);
+      allocatedTax += BigInt(entry.amount);
+      if (entry.sellerId) {
+        sellerAmounts.set(
+          entry.sellerId,
+          (sellerAmounts.get(entry.sellerId) ?? 0n) + BigInt(entry.amount),
+        );
+      }
+    }
+    if (allocatedTax !== BigInt(input.tax)) {
+      throw new Error("Marketplace tax does not match the payment");
     }
   }
   const sellers = [...sellerRates.keys()]
@@ -272,11 +488,22 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
     feeBearer: input.feeBearer,
     routing: input.routing,
     shipping: input.shipping,
+    ...(input.shippingAllocations
+      ? { shippingAllocations: input.shippingAllocations.map((entry) => ({ ...entry })) }
+      : null),
     tax: input.tax,
+    ...(input.taxAllocations
+      ? { taxAllocations: input.taxAllocations.map((entry) => ({ ...entry })) }
+      : null),
     discounts: input.discounts.map((discount) => ({
       ...discount,
       eligibleLineIds: [...discount.eligibleLineIds],
     })),
+    ...(input.inclusivePriceAdjustments
+      ? {
+          inclusivePriceAdjustments: input.inclusivePriceAdjustments.map((entry) => ({ ...entry })),
+        }
+      : null),
     payableAmount: input.payableAmount,
     platformAmount,
     sellers,

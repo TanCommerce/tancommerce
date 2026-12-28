@@ -68,7 +68,7 @@ it("renders the revisioned store review setting with an accessible control", asy
   expect(html).toContain("Review settings");
   expect(html).toContain("revision 2");
   expect(html).toContain("2 pending reviews");
-  expect(html).toContain("/admin/content?collection=review");
+  expect(html).toContain("/admin/review-moderation");
   expect(html).toContain('for="product-reviews-enabled"');
   expect(html).toContain('for="product-reviews-verified-only"');
   expect(html).toContain('for="product-reviews-show-verified-label"');

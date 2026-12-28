@@ -1,3 +1,4 @@
+import { matchesMarketplaceQuoteTax } from "./marketplace-allocation.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { defineEventHandler } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
@@ -637,7 +638,7 @@ async function prepareMarketplaceDestinations(
         (provider === "flutterwave" && allocation.routing !== "fulfillment") ||
         !reservation.quote.adjustments ||
         allocation.shipping !== reservation.quote.adjustments.shipping ||
-        allocation.tax !== reservation.quote.adjustments.tax ||
+        !matchesMarketplaceQuoteTax(allocation, reservation.quote.adjustments) ||
         allocation.discounts.reduce((sum, item) => sum + BigInt(item.amount), 0n) !==
           BigInt(reservation.quote.adjustments.discount) ||
         quoteLines.size !== quote.items.length ||
@@ -878,7 +879,7 @@ function readMarketplaceRouting(
     allocation.payableAmount !== reservation.quote.payableAmount ||
     !reservation.quote.adjustments ||
     allocation.shipping !== reservation.quote.adjustments.shipping ||
-    allocation.tax !== reservation.quote.adjustments.tax ||
+    !matchesMarketplaceQuoteTax(allocation, reservation.quote.adjustments) ||
     allocation.discounts.reduce((sum, item) => sum + BigInt(item.amount), 0n) !==
       BigInt(reservation.quote.adjustments.discount) ||
     quoteLines.size !== quote.items.length ||

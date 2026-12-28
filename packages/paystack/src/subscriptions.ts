@@ -17,9 +17,10 @@ export function createPaystackSubscriptionClient(options: {
   }
   const mode = apiKey.startsWith("sk_test_") ? "test" : "live";
   const request = options.fetch ?? globalThis.fetch;
+  const headers = { authorization: `Bearer ${apiKey}`, accept: "application/json" };
   async function get(path: string) {
     const response = await request(new URL(path, "https://api.paystack.co"), {
-      headers: { authorization: `Bearer ${apiKey}`, accept: "application/json" },
+      headers,
       redirect: "error",
       signal: AbortSignal.timeout(10_000),
     });
@@ -30,7 +31,7 @@ export function createPaystackSubscriptionClient(options: {
     return result.data;
   }
 
-  async function read(binding: PaystackSubscriptionBinding) {
+  async function readVerified(binding: PaystackSubscriptionBinding) {
     if (
       !/^SUB_[A-Za-z0-9]+$/.test(binding.subscriptionCode) ||
       !/^CUS_[A-Za-z0-9]+$/.test(binding.customerCode) ||
@@ -55,11 +56,51 @@ export function createPaystackSubscriptionClient(options: {
     ) {
       throw new Error("Paystack subscription does not match the billing record.");
     }
+    return {
+      status: data.status,
+      emailToken: "email_token" in data ? data.email_token : undefined,
+    };
+  }
+
+  async function read(binding: PaystackSubscriptionBinding) {
+    const data = await readVerified(binding);
     return { status: data.status };
+  }
+
+  async function disable(binding: PaystackSubscriptionBinding) {
+    const current = await readVerified(binding);
+    if (["non-renewing", "cancelled"].includes(current.status)) {
+      return { status: current.status };
+    }
+    if (
+      !["active", "attention"].includes(current.status) ||
+      typeof current.emailToken !== "string" ||
+      !current.emailToken ||
+      current.emailToken.length > 256
+    ) {
+      throw new Error("Paystack subscription change is unavailable.");
+    }
+    const response = await request(new URL("/subscription/disable", "https://api.paystack.co"), {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ code: binding.subscriptionCode, token: current.emailToken }),
+      redirect: "error",
+      signal: AbortSignal.timeout(10_000),
+    });
+    const result = await readPaystackResponse(response);
+    if (result.status !== true) {
+      throw new Error("Paystack subscription change was rejected.");
+    }
+    const latest = await read(binding);
+    if (!["non-renewing", "cancelled"].includes(latest.status)) {
+      throw new Error("Paystack subscription change is unconfirmed.");
+    }
+    return latest;
   }
 
   return {
     read,
+    disable,
     async managementUrl(binding: PaystackSubscriptionBinding) {
       await read(binding);
       const data = await get(`/subscription/${binding.subscriptionCode}/manage/link`);

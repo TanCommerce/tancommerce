@@ -99,19 +99,22 @@ export function createFlutterwaveV3PlanSubscriptionClient(options: {
     }
     throw new Error("Flutterwave subscription does not match the billing record.");
   }
+  async function setActive(binding: FlutterwavePlanSubscriptionBinding, active: boolean) {
+    const desired = active ? "active" : "cancelled";
+    const existing = await read(binding);
+    if (existing.status === desired) {
+      return existing;
+    }
+    const action = active ? "activate" : "cancel";
+    const response = await call(`/v3/subscriptions/${binding.subscriptionId}/${action}`, "PUT");
+    if (matches(response.data, binding)?.status !== desired) {
+      throw new Error("Flutterwave subscription change is unconfirmed.");
+    }
+    return { status: desired };
+  }
   return {
     read,
-    async cancel(binding: FlutterwavePlanSubscriptionBinding) {
-      const existing = await read(binding);
-      if (existing.status === "cancelled") {
-        return existing;
-      }
-      const response = await call(`/v3/subscriptions/${binding.subscriptionId}/cancel`, "PUT");
-      const cancelled = matches(response.data, binding);
-      if (cancelled?.status !== "cancelled") {
-        throw new Error("Flutterwave subscription cancellation is unconfirmed.");
-      }
-      return cancelled;
-    },
+    cancel: (binding: FlutterwavePlanSubscriptionBinding) => setActive(binding, false),
+    activate: (binding: FlutterwavePlanSubscriptionBinding) => setActive(binding, true),
   };
 }

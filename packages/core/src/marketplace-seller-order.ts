@@ -1,3 +1,4 @@
+import { marketplaceSellerUnitShare } from "./marketplace-allocation.ts";
 import { CmsError } from "@tanstack/cms-core";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
@@ -137,7 +138,7 @@ export async function readMarketplaceSellerOrder(value: {
       };
       current.quantity += quantity;
       current.commission += range.commission * quantity;
-      current.sellerShare += (range.unitAmount - range.commission) * quantity;
+      current.sellerShare += marketplaceSellerUnitShare(range) * quantity;
       if (
         ![current.quantity, current.commission, current.sellerShare].every(Number.isSafeInteger)
       ) {
@@ -145,10 +146,20 @@ export async function readMarketplaceSellerOrder(value: {
       }
       lines.set(range.lineId, current);
     }
+    const shippingShare = (snapshot.shippingAllocations ?? []).reduce(
+      (total, parcel) => total + (parcel.sellerId === sellerId ? BigInt(parcel.amount) : 0n),
+      0n,
+    );
+    const taxShare = (snapshot.taxAllocations ?? []).reduce(
+      (total, component) =>
+        total + (component.sellerId === sellerId ? BigInt(component.amount) : 0n),
+      0n,
+    );
     const ordered = [...lines.values()].sort((a, b) => a.lineId.localeCompare(b.lineId));
     if (
       ordered.some((line) => quoteLines.get(line.lineId)?.quantity !== line.quantity) ||
-      ordered.reduce((sum, line) => sum + BigInt(line.sellerShare), 0n) !== BigInt(seller.amount)
+      ordered.reduce((sum, line) => sum + BigInt(line.sellerShare), shippingShare + taxShare) !==
+        BigInt(seller.amount)
     ) {
       throw new CmsError("Seller order is unavailable.", "CONFLICT");
     }
@@ -205,6 +216,8 @@ export async function readMarketplaceSellerOrder(value: {
       currency: snapshot.currency,
       allocationStatus: "allocated" as const,
       sellerShare: seller.amount,
+      ...(snapshot.shippingAllocations ? { shippingShare: Number(shippingShare) } : null),
+      ...(snapshot.taxAllocations ? { taxShare: Number(taxShare) } : null),
       lines: ordered,
       ...(transfer && { transfer }),
       ...(split && { split }),

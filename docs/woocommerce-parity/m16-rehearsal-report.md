@@ -1,0 +1,72 @@
+# M16 combined migration rehearsal
+
+The read-only coordinator runs the existing WooCommerce 11.4.1 planners and
+reconciliation tools against one protected local manifest. It never connects to
+a store or payment provider and never authorizes cutover.
+
+```sh
+node scripts/woocommerce-parity/migration-rehearsal.mjs /protected/rehearsal.json
+```
+
+Exit 0 means the supplied bounded checks passed. Exit 1 means a check was
+blocked or a mismatch was found. Exit 2 means the manifest could not be read
+or validated. The CLI accepts one file of at most 32 MiB and at most 5,000
+records per section. Keep the manifest and underlying exports private.
+
+## Manifest
+
+Use `mappingVersion` and `sourceSnapshotRef` as opaque references to the
+independently reviewed mapping and source export. Supply the following fields.
+
+- `source` contains the [snapshot fields](./m16-migration-preview.md),
+  including explicit `products`, `variations`, `customers`, `orders`,
+  `refunds`, `taxRates`, `currencyDecimals` and `woocommerceVersion`.
+- `productOptions` contains the confirmed `currency` and
+  `priceBasis: "exclusive"` used by the [product converter](./m16-simple-product-mapping.md).
+  `knownTaxClasses` lists the target's existing nonstandard tax-class slugs.
+- `mappings.variants` contains `productId`, `variationId` and
+  `targetVariantId`. `mappings.customers` contains `sourceId` and
+  `targetId`. `mappings.orders` and `mappings.refunds` use the
+  [order](./m16-order-reconciliation.md) and
+  [refund](./m16-refund-reconciliation.md) mapping formats.
+- `targets.products` is an array of complete authenticated simple-product
+  export responses with non-overlapping selections. `targets.taxRates` is the
+  authenticated tax export response, or null when the source has no rates.
+- `targets.catalogBindings` records independently observed `productId`,
+  `targetVariantId`, `sku`, `observedAt` and `evidenceRef` for each
+  source product or variation. For variations, include `variationId`.
+  Read the target variant and its SKU from the host.
+- For variable products, provide `variableCatalog` with `mappings`, `options`
+  and `targets` as described in the [variable catalog guide](./m16-variable-catalog-migration.md).
+  Its currency and price basis must match `productOptions`. Include each
+  variation in `mappings.variants` and `targets.catalogBindings`.
+- `targets.customers` contains [host identity observations](./m16-customer-reconciliation.md).
+  `targets.orders` contains complete authorized staff order reads.
+  `targets.payments` contains [payment observations](./m16-order-payment-reconciliation.md).
+- For adjusted orders, supply `orderFinancialEvidence` as the array of
+  authorized [financial evidence](./m16-order-financial-reconciliation.md)
+  responses. The coordinator verifies all source orders against it before
+  planning adjusted orders. Payment and ownership checks remain required.
+- `targets.orderBindings` contains `sourceOrderId`, `targetOrderId`,
+  `targetCustomerId` (null for a guest), `observedAt` and `evidenceRef`.
+  Obtain ownership from the host's authorized identity binding. Staff order
+  reads alone do not prove shopper ownership.
+
+Observation timestamps use UTC ISO strings with milliseconds. References
+identify separately retained evidence and must contain no credentials.
+The [executable fixture](../../scripts/woocommerce-parity/migration-rehearsal.test.mjs)
+shows the full shape. The [CMS restore test](../../packages/core/tests/migration-catalog-tax-restore.test.ts)
+runs the coordinator against actual restored product and tax exports.
+
+## Limits
+
+The coordinator does not authenticate supplied files, confirm source export
+completeness, or establish provider settlement. Variable products require
+the separate bounded mapping and host observations. Adjusted orders require
+the separate financial evidence. Refunded orders remain blocked even when an
+individual refund comparison succeeds. Use the individual [refund comparison](./m16-refund-reconciliation.md)
+to investigate historical refunds separately. Empty snapshots cannot pass.
+
+`canCutOver` is always false. A passing local report still requires independent
+source and identity review, host authorization tests, backup and rollback
+rehearsal, provider and extension verification, and separate cutover approval.

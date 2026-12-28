@@ -16,6 +16,7 @@ const evidence = scope.extend({
   currency: z.string().regex(/^[A-Z]{3}$/),
   amountTotal: z.int().positive(),
   tax: z.int().nonnegative(),
+  expiresAt: z.int().positive().optional(),
 });
 const eventPayload = z.object({ checkoutId: z.string().regex(/^checkout-[a-f0-9]{64}$/) });
 const disposition = z.discriminatedUnion("status", [

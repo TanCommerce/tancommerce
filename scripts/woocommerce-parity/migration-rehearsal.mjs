@@ -1,0 +1,338 @@
+import { readFile, stat } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+import { planWooOrders } from "./migration-order-plan.mjs";
+import { planWooProductCsv } from "./migration-product-csv.mjs";
+import { previewWooMigration } from "./migration-preview.mjs";
+import { reconcileCustomers } from "./reconcile-customers.mjs";
+import { reconcileOrderPayments } from "./reconcile-order-payments.mjs";
+import { reconcileOrderFinancials } from "./reconcile-order-financials.mjs";
+import { reconcileOrders } from "./reconcile-orders.mjs";
+import { reconcileProductCsv } from "./reconcile-product-csv.mjs";
+import { reconcileRefunds } from "./reconcile-refunds.mjs";
+import { reconcileTaxRates } from "./reconcile-tax-rates.mjs";
+import { reconcileVariableCatalog } from "./reconcile-variable-catalog.mjs";
+
+const entities = ["products", "variations", "customers", "orders", "refunds", "taxRates"];
+const opaqueRef = (value) =>
+  typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
+const validTimestamp = (value) =>
+  typeof value === "string" &&
+  Number.isFinite(Date.parse(value)) &&
+  new Date(value).toISOString() === value;
+const result = (matches, counts) => ({
+  status: matches ? "passed" : "blocked",
+  ...(counts ? { counts } : null),
+});
+const empty = (values) => result(values.every((value) => Array.isArray(value) && !value.length));
+
+/**
+ * Run the existing bounded comparisons against one supplied snapshot.
+ * A passing local report never authorizes cutover or authenticates evidence.
+ */
+export function rehearseWooMigration(input) {
+  const { source, mappings, targets, productOptions, knownTaxClasses } = input ?? {};
+  if (
+    !opaqueRef(input?.mappingVersion) ||
+    !opaqueRef(input?.sourceSnapshotRef) ||
+    source?.woocommerceVersion !== "11.4.1" ||
+    entities.some((key) => !Array.isArray(source[key]) || source[key].length > 5000) ||
+    !mappings ||
+    !targets ||
+    !Array.isArray(mappings.variants) ||
+    !Array.isArray(mappings.customers) ||
+    !Array.isArray(mappings.orders) ||
+    !Array.isArray(mappings.refunds) ||
+    !Array.isArray(targets.products) ||
+    !Array.isArray(targets.catalogBindings) ||
+    !Array.isArray(targets.customers) ||
+    !Array.isArray(targets.orders) ||
+    !Array.isArray(targets.orderBindings) ||
+    !Array.isArray(targets.payments) ||
+    !Array.isArray(knownTaxClasses) ||
+    [
+      mappings.variants,
+      mappings.customers,
+      mappings.orders,
+      mappings.refunds,
+      targets.products,
+      targets.catalogBindings,
+      targets.customers,
+      targets.orders,
+      targets.orderBindings,
+      targets.payments,
+      knownTaxClasses,
+    ].some((rows) => rows.length > 5000)
+  ) {
+    throw new Error("Invalid rehearsal manifest.");
+  }
+
+  const checks = {};
+  const run = (name, check) => {
+    try {
+      checks[name] = check();
+    } catch {
+      checks[name] = { status: "blocked", reason: "invalid_or_unsupported_input" };
+    }
+  };
+
+  run("sourceIdentityAndMoney", () => {
+    const preview = previewWooMigration(source);
+    const counts = Object.fromEntries(
+      Object.entries(preview.counts).map(([key, value]) => [key, value]),
+    );
+    return result(
+      entities.some((key) => source[key].length > 0) &&
+        Object.values(counts).every((count) => count.unmapped === 0) &&
+        JSON.stringify(preview.sourceMoney) === JSON.stringify(preview.plannedMoney),
+      counts,
+    );
+  });
+
+  const simpleProducts = source.products.filter((product) => product?.type === "simple");
+  const variableProducts = source.products.filter((product) => product?.type === "variable");
+  let variableReport;
+  run("products", () => {
+    if (!simpleProducts.length) {
+      return empty([targets.products]);
+    }
+    const plan = planWooProductCsv({ ...source, products: simpleProducts }, productOptions);
+    if (!plan.csv) {
+      return { status: "blocked", reason: "unmapped_products" };
+    }
+    const report = reconcileProductCsv(plan.csv, targets.products);
+    return result(report.reconciled, report.counts);
+  });
+  run("variations", () => {
+    if (!variableProducts.length) {
+      return result(!source.variations.length);
+    }
+    const bundle = input.variableCatalog;
+    if (
+      !bundle ||
+      bundle.options?.currency !== productOptions?.currency ||
+      bundle.options?.priceBasis !== productOptions?.priceBasis
+    ) {
+      return { status: "blocked", reason: "variable_catalog_evidence_required" };
+    }
+    variableReport = reconcileVariableCatalog({
+      source: { ...source, products: variableProducts },
+      mappings: bundle.mappings,
+      options: bundle.options,
+      targets: bundle.targets,
+    });
+    return result(variableReport.reconciled, variableReport.counts);
+  });
+  run("catalogBindings", () => {
+    if (variableProducts.length && !variableReport?.reconciled) {
+      return { status: "blocked", reason: "variable_catalog_unverified" };
+    }
+    if (new Set(source.products.map((product) => product.slug)).size !== source.products.length) {
+      return { status: "blocked", reason: "duplicate_catalog_slug" };
+    }
+    const expected = new Map();
+    const add = (productId, variationId, sku, targetVariantId) => {
+      const key = productId + ":" + variationId;
+      if (expected.has(key) || !opaqueRef(targetVariantId)) {
+        return false;
+      }
+      expected.set(key, { sku, targetVariantId });
+      return true;
+    };
+    const mapped = new Map();
+    const targetIds = new Set();
+    for (const row of mappings.variants) {
+      const key = row?.productId + ":" + row?.variationId;
+      if (
+        !Number.isSafeInteger(row?.productId) ||
+        !Number.isSafeInteger(row?.variationId) ||
+        row.variationId < 0 ||
+        !opaqueRef(row.targetVariantId) ||
+        mapped.has(key) ||
+        targetIds.has(row.targetVariantId)
+      ) {
+        return { status: "blocked", reason: "invalid_catalog_mapping" };
+      }
+      mapped.set(key, row.targetVariantId);
+      targetIds.add(row.targetVariantId);
+    }
+    for (const product of simpleProducts) {
+      const id = mapped.get(product.id + ":0");
+      if (!add(product.id, 0, product.sku, id)) {
+        return { status: "blocked", reason: "invalid_catalog_mapping" };
+      }
+    }
+    if (variableProducts.length) {
+      for (const product of input.variableCatalog.targets.products) {
+        for (const variant of product.variants) {
+          const sourceVariant = source.variations.find(
+            (row) => row.parentId === product.sourceId && row.data?.id === variant.sourceId,
+          );
+          if (
+            !sourceVariant ||
+            !add(product.sourceId, variant.sourceId, sourceVariant.data.sku, variant.variantId)
+          ) {
+            return { status: "blocked", reason: "invalid_catalog_mapping" };
+          }
+        }
+      }
+    }
+    if (
+      expected.size !== mapped.size ||
+      [...expected].some(([key, value]) => mapped.get(key) !== value.targetVariantId)
+    ) {
+      return { status: "blocked", reason: "invalid_catalog_mapping" };
+    }
+    const observed = new Set();
+    for (const binding of targets.catalogBindings) {
+      const key = binding?.productId + ":" + (binding?.variationId ?? 0);
+      const match = expected.get(key);
+      if (
+        !opaqueRef(binding?.evidenceRef) ||
+        !validTimestamp(binding.observedAt) ||
+        observed.has(key) ||
+        !match ||
+        binding.sku !== match.sku ||
+        binding.targetVariantId !== match.targetVariantId
+      ) {
+        return { status: "blocked", reason: "catalog_binding_mismatch" };
+      }
+      observed.add(key);
+    }
+    return result(observed.size === expected.size, {
+      source: expected.size,
+      observed: observed.size,
+    });
+  });
+  run("taxRates", () => {
+    if (!source.taxRates.length) {
+      return result(targets.taxRates === null);
+    }
+    const report = reconcileTaxRates(source, knownTaxClasses, targets.taxRates);
+    return result(report.reconciled, report.counts);
+  });
+  run("customers", () => {
+    const report = reconcileCustomers(source, mappings, targets.customers);
+    return result(report.matches, report.counts);
+  });
+
+  let orderPlan;
+  run("orderFinancials", () => {
+    if (input.orderFinancialEvidence === undefined) {
+      return { status: "not_requested" };
+    }
+    const report = reconcileOrderFinancials({
+      source,
+      mappings,
+      targets: input.orderFinancialEvidence,
+    });
+    return result(report.matches, {
+      source: source.orders.length,
+      matched: report.rows.filter((row) => !row.differences.length).length,
+    });
+  });
+  run("orders", () => {
+    if (!source.orders.length) {
+      return empty([mappings.orders, targets.orders]);
+    }
+    orderPlan = planWooOrders(source, mappings, {
+      financialEvidence: input.orderFinancialEvidence,
+    });
+    if (!orderPlan.orders) {
+      return { status: "blocked", reason: "unmapped_orders" };
+    }
+    const report = reconcileOrders(orderPlan, mappings.orders, targets.orders);
+    return result(report.matches, { matched: report.matched, source: source.orders.length });
+  });
+  run("payments", () => {
+    if (!source.orders.length) {
+      return empty([targets.payments]);
+    }
+    if (!orderPlan?.orders) {
+      return { status: "blocked", reason: "order_plan_unavailable" };
+    }
+    const report = reconcileOrderPayments(
+      orderPlan,
+      mappings.orders,
+      targets.orders,
+      targets.payments,
+    );
+    return result(report.matches, { matched: report.matched, source: source.orders.length });
+  });
+  run("orderOwnership", () => {
+    if (!source.orders.length) {
+      return empty([targets.orderBindings]);
+    }
+    if (!orderPlan?.orders) {
+      return { status: "blocked", reason: "order_plan_unavailable" };
+    }
+    const expected = new Map(orderPlan.orders.map((order) => [order.sourceOrderId, order]));
+    const orderMappings = new Map(mappings.orders.map((row) => [row.sourceOrderId, row]));
+    const observed = new Set();
+    for (const binding of targets.orderBindings) {
+      const order = expected.get(binding?.sourceOrderId);
+      if (
+        !order ||
+        observed.has(binding.sourceOrderId) ||
+        !opaqueRef(binding.evidenceRef) ||
+        !validTimestamp(binding.observedAt) ||
+        binding.targetOrderId !== orderMappings.get(binding.sourceOrderId)?.targetOrderId ||
+        binding.targetCustomerId !== order.customerId
+      ) {
+        return { status: "blocked", reason: "order_ownership_mismatch" };
+      }
+      observed.add(binding.sourceOrderId);
+    }
+    return result(observed.size === expected.size, {
+      source: expected.size,
+      observed: observed.size,
+    });
+  });
+  run("refunds", () => {
+    if (!source.refunds.length) {
+      return empty([mappings.refunds]);
+    }
+    const refundTargets = targets.orders.filter((order) =>
+      mappings.refunds.some((mapping) => mapping.targetOrderId === order?.orderId),
+    );
+    const report = reconcileRefunds(source, mappings.refunds, refundTargets);
+    return result(report.matches, { source: source.refunds.length, orders: report.rows.length });
+  });
+  return {
+    referenceVersion: "11.4.1",
+    scope: "bounded-field-reconciliation",
+    mappingVersion: input.mappingVersion,
+    sourceSnapshotRef: input.sourceSnapshotRef,
+    localChecksPassed: Object.values(checks).every((check) =>
+      ["passed", "not_requested"].includes(check.status),
+    ),
+    canCutOver: false,
+    checks,
+    externalGates: [
+      "source_export_completeness_and_identity_review",
+      "host_authentication_and_private_access",
+      "unmapped_order_fields_and_adjustments",
+      "backup_restore_and_rollback",
+      "provider_and_extension_verification",
+      "separate_cutover_approval",
+    ],
+  };
+}
+
+async function main() {
+  const [path, ...extra] = process.argv.slice(2);
+  if (!path || extra.length || (await stat(path)).size > 32 * 1024 * 1024) {
+    throw new Error("Invalid manifest path or size.");
+  }
+  const report = rehearseWooMigration(JSON.parse(await readFile(path, "utf8")));
+  process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+  if (!report.localChecksPassed) {
+    process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(() => {
+    process.stderr.write("Unable to validate the migration rehearsal manifest.\n");
+    process.exitCode = 2;
+  });
+}
