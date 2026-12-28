@@ -77,7 +77,7 @@ async function paystackGet<T extends z.ZodType>(path: string, dataSchema: T): Pr
   if (!response.ok || !envelope.success) {
     throw new Error("Paystack account readback failed");
   }
-  return dataSchema.parse(envelope.data);
+  return dataSchema.parse(envelope.data.data);
 }
 
 mkdirSync(dataDir, { recursive: true, mode: 0o700 });

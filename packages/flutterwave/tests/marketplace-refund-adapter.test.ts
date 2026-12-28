@@ -16,7 +16,7 @@ const marker = createHash("sha256")
 function setup(assertAccount: () => boolean | Promise<boolean> = () => true) {
   const fetcher = vi.fn<typeof fetch>(async (value) => {
     const url = String(value);
-    if (url.includes("idp.flutterwave.com")) {
+    if (url === "https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token") {
       return Response.json({
         access_token: "fixture-token",
         token_type: "Bearer",
