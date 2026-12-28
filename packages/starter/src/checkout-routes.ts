@@ -25,6 +25,7 @@ export const checkoutRoutes = [
   route("/api/downloads/$grantId", "./api.downloads.$grantId.ts"),
   route("/seller/orders", "./seller.orders.tsx"),
   route("/seller/coupons", "./seller.coupons.tsx"),
+  route("/seller/apply", "./seller.apply.tsx"),
   route("/api/shipping/webhook/$carrier", "./api.shipping.webhook.$carrier.ts"),
   route("/account/subscription", "./account.subscription.tsx"),
   route("/api/stripe/billing", "./api.stripe.billing.ts"),

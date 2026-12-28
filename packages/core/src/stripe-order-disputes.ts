@@ -36,6 +36,11 @@ const disputeSchema = z.object({
   amount: z.int().positive(),
   currency: z.string().regex(/^[a-z]{3}$/),
   status: z.string().regex(/^[a-z_]+$/),
+  reason: z
+    .string()
+    .max(64)
+    .regex(/^[a-z_]+$/)
+    .optional(),
   evidence_details: z.object({ due_by: z.int().nonnegative().max(253_402_300_799).nullable() }),
 });
 
@@ -137,6 +142,7 @@ export async function observeStripeOrderDispute(event: unknown, stripe: StripeCh
         eventId,
         eventCreated,
         status: dispute.status,
+        ...(dispute.reason ? { reason: dispute.reason } : null),
         amount: dispute.amount,
         currency,
         ...(dueBy ? { evidenceDueAt: new Date(dueBy * 1000).toISOString() } : null),

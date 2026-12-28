@@ -412,6 +412,16 @@ The server returns the active sale as the catalog `price`, with `regularPrice` a
 
 ## Checkout requirements
 
+For a custom storefront using Stripe's Payment Element with Checkout Sessions, set
+`stripeCheckout.paymentElement.publishableKey` to the public key for the configured Stripe
+account and mode. After the shopper confirms their quote, call the normal
+`tancommerceStartCheckout` operation. It returns `checkoutId` and a `paymentElement`
+object with `publishableKey`, `clientSecret`, and `returnUrl` for Stripe.js. Keep the
+client secret in browser memory for that checkout and out of logs and persistent storage.
+The operation reuses the same open session on retry. Stripe confirmation and the normal
+webhook settle the saved quote. See [Stripe's Payment Element guide](https://docs.stripe.com/payments/accept-a-payment).
+Use the hosted URL response when Payment Element mode is absent.
+
 Checkout amounts are calculated on the server. Client-sent prices and totals do not determine what is charged. A hosted store needs storage that supports atomic transactions and collection locks. Use the transaction-capable PostgreSQL adapter for hosted checkout. PGlite is for local development.
 
 The host must provide the shopper session resolver, server-only Stripe credentials, checkout URLs, and the original Stripe webhook request. Use `resolveAdjustments` for host-specific discounts, taxes, destination validation, and shipping rates. The callback's items include the current product's server-derived `taxStatus` (`taxable`, `shipping`, or `none`) and `taxClass` slug, with an empty class representing WooCommerce's standard class. Product variants inherit this metadata from their parent product. These staff-only fields are omitted from public catalog, cart, and quote data, and the quote version changes when they change. Staff manage additional classes in the private `tax_class` collection. A non-empty product class must match a published class, otherwise checkout fails before trusted pricing or payment. The product field remains a slug entry, so staff choose its value from the class catalog. The starter tax resolver can use private store tax settings for the address basis and price basis, or the host can override either with server callbacks. Validate any shopper-provided location before using it. TanCommerce does not provide tax registration or advice, live carrier rates, or a hosted application. Keep payment secrets out of CMS documents and browser code.
@@ -513,7 +523,7 @@ Reproduce the source comparison with `scripts/reference/woocommerce-11.3.2-coupo
 
 ### Shipping zones and methods
 
-Hosts can load saved shipping zones with `loadShippingZones()` and select the first matching zone with `resolveShippingZone({ zones, destination })`. Staff configure country, region, or continent locations plus optional postcode rules in the private `shipping_zone` collection. Continent membership and overlap precedence follow WooCommerce 11.3.2's pinned country mapping. Saved private settings are active regardless of editorial publication state; deleted records are ignored. Supported postcode forms are exact values, trailing `*` prefixes, and `...` ranges, including the WooCommerce 11.3.1+ US ZIP+4 behavior. Zones are ordered by their configured `order` and then CMS ID; one zone with no locations acts as the rest-of-world fallback. The resolver requires a valid two-letter destination code and returns only the matched zone ID and name. Core quotes configured fixed flat rates, fixed local-pickup charges, and eligible free-shipping options, then validates the selected method at checkout. The host still chooses and saves the shipping address, and may resolve dynamic rates through its checkout adjustment resolver. Carrier or weight-based rate calculation is not covered by this resolver. The comparison follows the [WooCommerce 11.3.2 zone matcher](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/data-stores/class-wc-shipping-zone-data-store.php#L1662-L1732), [continent mapping](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/i18n/continents.php), [country-to-continent precedence](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-countries.php), and [shipping-zone documentation](https://woocommerce.com/document/setting-up-shipping-zones/); the CMS ID tie-break remains a TanCommerce-specific boundary.
+Hosts can load saved shipping zones with `loadShippingZones()` and select the first matching zone with `resolveShippingZone({ zones, destination })`. Staff configure country, region, or continent locations plus optional postcode rules in the private `shipping_zone` collection. Continent membership follows WooCommerce 11.3.2's pinned country mapping. Saved private settings are active regardless of editorial publication state; deleted records are ignored. Supported postcode forms are exact values, trailing `*` prefixes, and `...` ranges, including the WooCommerce 11.3.1+ US ZIP+4 behavior. Zones are ordered by their configured `order`. Equal-order matches prefer city or district, postcode, region, country, then continent. The CMS ID breaks remaining ties. One zone with no locations acts as the rest-of-world fallback. The resolver requires a valid two-letter destination code and returns only the matched zone ID and name. Core quotes configured fixed flat rates, fixed local-pickup charges, and eligible free-shipping options, then validates the selected method at checkout. The host still chooses and saves the shipping address, and may resolve dynamic rates through its checkout adjustment resolver. Carrier or weight-based rate calculation is not covered by this resolver. The comparison follows the [WooCommerce 11.3.2 zone matcher](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/data-stores/class-wc-shipping-zone-data-store.php#L1662-L1732), [continent mapping](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/i18n/continents.php), [country-to-continent precedence](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-countries.php), and [shipping-zone documentation](https://woocommerce.com/document/setting-up-shipping-zones/).
 
 After resolving a zone, a server host can call `loadShippingMethodsForZone(zone.id)` to list that zone's enabled saved methods in configured order. The loader excludes deleted, disabled and other-zone methods, returns the method ID/name/type/order, tax status, and supported server-side rate settings. It ignores editorial publication state because these are private operational settings. Checkout quotes list configured flat rates, local-pickup methods, and eligible free-shipping methods in that same order. A non-zero pickup cost is a fixed cart-wide minor-unit amount with a required supported currency. It must match the shopper cart currency, and checkout revalidates the current saved amount and method revision. The host resolver receives the selected pickup method tax status and must return the same configured pickup amount. Shopper quotes expose only the method name and calculated amount, not private cost settings. Free shipping supports no requirement, a minimum amount, a validated free-shipping coupon, either condition, or both. Minimum rules with a non-zero threshold are omitted unless the trusted host resolver supplies the displayed subtotal, discount tax, and tax-inclusion mode. A mismatched threshold currency, unmet requirement, or invalid method configuration fails closed. `tancommerceSetCheckoutShippingMethod` stores the shopper's selected method ID on the private cart after validating that it is enabled in the destination's matched zone. When a saved destination matches a zone with enabled methods, a quote without an owner-saved selection is incomplete, even if a host resolver proposes a default method, and confirmation fails until the shopper chooses one. A destination change clears the selection. Product shipping classes are staff-managed in the private `shipping_class` collection. A variant may override its product's class, otherwise it inherits the product class. Additional tax classes are staff-managed in the private `tax_class` collection. Their non-negative `order` field sets inherited shipping-tax priority, with lower values considered first and names breaking ties. When the policy inherits from cart items, a standard-class product takes priority; otherwise the first matching additional class in this configured order supplies shipping tax. A cart without taxable items has no inherited shipping tax class. The store-wide shipping policy is a private `store_settings` record with id `shipping-tax-class`, key `shipping_tax_class`, and value `inherit`, `standard`, or `class:<published tax-class slug>`. A missing or deleted setting defaults to `inherit`. If a saved explicit class is later soft-deleted, the starter resolver retains that selection and applies no class-specific shipping rates. The checkout resolver receives the current `shippingTaxClass` policy, and its configuration revision is included in the quote version. A selected shipping method with tax status `none` still requires the host resolver to return zero shipping tax. Product and variant weights are private, validated decimal strings in the store's selected weight unit. A blank variant weight inherits the product weight, while an explicit zero remains zero. The store unit is saved as a private `store_settings` document with id `weight-unit`, key `weight_unit`, and value `kg`, `g`, `lbs`, or `oz`. Stores without this setting default to `lbs`, matching the WooCommerce 11.3.2 US-locale fallback. TanCommerce does not convert existing product values when the store unit changes, and a unit change invalidates the reviewed quote. This uses strings because TanStack CMS currently defaults an optional number field to zero, which cannot distinguish an inherited blank from an explicit zero.
 
@@ -584,3 +594,65 @@ flow. See [the scope and acceptance evidence](./woocommerce-parity/m06-order-wit
 ### Catalog attribute counts
 
 Import `readCatalogAttributeCounts` from `tancommerce/catalog` to obtain published attribute values with distinct public product counts. Pass the same search, category, tag, attribute and browse filters used for the catalog. Each attribute's counts omit its own selection and retain the other selections. Unknown or unpublished selected values return no facets. Zero-count values are included. See [the reference and limitations](./woocommerce-parity/m02-catalog-attribute-counts.md).
+
+## Marketplace seller applications
+
+Set `marketplaceSellerApplications` with the marketplace ID, HTTPS storefront origin,
+`resolveApplicant`, and `authorizeStaff`. The host resolves the applicant's stable seller
+subject and verified email from the current account. The public form only submits the
+seller name and description. One account can submit one application per marketplace.
+Repeating an identical submission returns the existing application.
+
+The host uses `tancommerceSubmitSellerApplication` and `tancommerceGetSellerApplication`
+for applicant access. Staff use `tancommerceListSellerApplications` to filter by status and
+`tancommerceDecideSellerApplication` with the displayed revision to approve or decline a
+pending submission. Admission and review require a host grant. Applicants see their own
+status, while authorized staff can see the verified contact details for that marketplace.
+Decision records are private and include the deciding staff account and time.
+
+Set `marketplaceOnboarding.requireApprovedSellerApplication` to require approval before
+the provider onboarding challenge can begin or complete. The host's existing onboarding
+authorization still binds the seller account and payout scope. An approval allows that
+authorized onboarding flow to proceed.
+
+Set `marketplaceSellerApplications.emailNotifications` to send the applicant a receipt and
+the staff decision through the configured mail adapter. The link defaults to
+`/seller/apply`. Set `emailNotifications.statusUrl` for a custom page on the same storefront
+origin. The link leads to the authenticated application view. The application save and
+notification job commit together. Configure the CMS event dispatcher and use a mail
+adapter that honors `idempotencyKey` on retries.
+
+Set `marketplaceSellerApplications.payoutCountries` to the two-letter country
+codes supported by the host's payout setup. When supplied, the starter shows a
+required country selector and the submit operation validates the selection.
+The selected country and optional HTTP(S) website appear in the staff review
+queue. Provider onboarding still checks payout eligibility independently.
+
+For provider-backed discovery, set `resolvePayoutCountries` to read the
+active payout account's supported country codes. When both options are set,
+the application uses the intersection with the host list. An empty result
+closes intake. Provider errors also stop new submissions until discovery
+recovers. The resolver runs when a verified applicant opens the form and
+again before a new submission is saved. Hosts can cache provider reads with
+an account-scoped key and a bounded TTL.
+
+Stripe hosts can use `listStripeSellerPayoutCountries` from
+`tancommerce/payment-provider` in the resolver. Pass the server-side key for
+the active integration and the payout countries confirmed for that platform.
+The helper intersects that policy with Stripe's
+[Country Specs](https://docs.stripe.com/api/country_specs/list). Country Specs
+describes countries where Stripe supports accounts. Platform-specific payout
+permissions still come from the host's policy and provider onboarding.
+
+Paystack hosts can call `listPaystackSellerPayoutCountries` from
+`@tancommerce/paystack` inside the same resolver with the active account's
+server-side API key. It reads the account balance, uses a recognized local
+currency to identify the payout country, and ignores shared currencies such
+as USD. An unknown or ambiguous balance closes new intake. This read does
+not establish individual subaccount eligibility.
+
+With `requireApprovedSellerApplication` enabled, onboarding passes the
+approved application's payout country to the host verifier when recorded.
+The provider evidence must confirm the same country before associating
+the account. Older applications without a recorded country still use the
+existing provider verification rules.

@@ -578,8 +578,36 @@ export type MarketplaceRecoveryConfig = {
   }) => boolean | Promise<boolean>;
 };
 
+/** Server-owned seller identity and application review permissions. */
+export type MarketplaceSellerApplicationConfig = {
+  marketplaceId: string;
+  origin: string;
+  /** Send application receipts and decisions to the verified applicant through the host mail adapter. */
+  emailNotifications?: { statusUrl?: string };
+  /** Require a payout country selected from this host-managed list of two-letter country codes. */
+  payoutCountries?: ReadonlyArray<string>;
+  /** Read country eligibility for the active payout account. An empty list closes intake. */
+  resolvePayoutCountries?: () => Promise<ReadonlyArray<string>>;
+  resolveApplicant: (input: {
+    request: Request;
+    transaction: StorageOps;
+  }) =>
+    | { sellerSubject: string; verifiedEmail: string }
+    | null
+    | Promise<{ sellerSubject: string; verifiedEmail: string } | null>;
+  authorizeStaff: (input: {
+    request: Request;
+    session: CmsSession;
+    transaction: StorageOps;
+    marketplaceId: string;
+    action: "list" | "decide";
+  }) => boolean | Promise<boolean>;
+};
+
 /** The host must lock the staff grant and seller identity until the transaction commits. */
 export type MarketplaceOnboardingConfig = {
+  /** Require staff approval for the resolved seller identity before provider onboarding. */
+  requireApprovedSellerApplication?: true;
   /** Send an invitation to the authenticated seller area operated by this host. */
   invitation?: {
     sellerPortalUrl: string;
@@ -620,6 +648,8 @@ export type MarketplaceOnboardingConfig = {
     sellerSubject: string;
     providerId: string;
     currency: string;
+    /** Country recorded on the approved application, when the approval gate is enabled. */
+    payoutCountry?: string;
     token: string;
   }) => Promise<null | {
     providerAccountRef: string;
@@ -675,6 +705,8 @@ export type StripePayoutEmailOptions = {
 };
 
 export type StripeCheckoutOptions = {
+  /** Opt into the Stripe Payment Element and provide its public key for this account and mode. */
+  paymentElement?: { publishableKey: string };
   successUrl: string;
   cancelUrl: string;
   /**
@@ -782,6 +814,7 @@ export type CheckoutQuote = {
   payableAmount: number;
   /** False when every product in the cart is virtual. */
   shippingRequired: boolean;
+  acceptsShippingStreet?: true;
   /** True until the shopper chooses an enabled method in the matched zone. */
   shippingMethodRequired?: boolean;
   /** Eligible flat-rate and free-shipping choices for this cart and matched destination. */
@@ -889,10 +922,16 @@ export type OrderAdministrationConfig = {
     cursor?: string;
     limit: number;
     status?: OrderStatus;
+    paymentStatus?: PaymentStatus | "no_payment_required";
+    salesChannel?: "online" | "pos";
     search?: string;
-    /** Inclusive lower bound on trusted order placement time for staff order reports. */
+    currency?: string;
+    /** Inclusive order-total bounds in the specified currency's minor units. */
+    amountMin?: number;
+    amountMax?: number;
+    /** Inclusive lower bound on trusted order placement time. */
     placedAtFrom?: string;
-    /** Exclusive upper bound on trusted order placement time for staff order reports. */
+    /** Exclusive upper bound on trusted order placement time. */
     placedAtBefore?: string;
   }) => Promise<{ orderIds: Array<string>; nextCursor: string | null }>;
   /** Recheck the selected order's host grant within its read or completion transaction. */
@@ -957,6 +996,7 @@ export type TanCommerceOptions = {
   orderAdministration?: OrderAdministrationConfig;
   orderRefunds?: OrderRefundConfig;
   marketplaceOnboarding?: MarketplaceOnboardingConfig;
+  marketplaceSellerApplications?: MarketplaceSellerApplicationConfig;
   stripePayoutEmail?: StripePayoutEmailOptions;
   stripeMarketplace?: StripeMarketplaceOptions;
   providerCheckout?: ProviderCheckoutOptions;

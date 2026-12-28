@@ -346,3 +346,47 @@ it("requires the configured city, region and postcode together and rejects city-
     }),
   ).toThrow("Shipping-zone configuration is invalid.");
 });
+
+it("breaks equal priority by matched address specificity and keeps explicit merchant order", () => {
+  const country = zone("a-country", { locations: [{ type: "country", countryCode: "ES" }] });
+  const continent = zone("a-continent", {
+    locations: [{ type: "continent", continentCode: "EU" }],
+  });
+  const region = zone("b-region", {
+    locations: [
+      { type: "region", countryCode: "ES", regionCode: "MA" },
+      { type: "country", countryCode: "ES" },
+    ],
+  });
+  const postcode = zone("c-postcode", { ...country, postcodes: ["290*"] });
+  const city = { ...zone("z-city", country), cities: ["Málaga Centro"] };
+  const alternateCity = { ...city, id: "y-city", name: "Earlier ID" };
+  const world = zone("world");
+  const zones = [world, city, postcode, region, country, continent, alternateCity];
+  const destination = { country: "ES", region: "MA", postcode: "29001", city: "  malaga centro " };
+
+  expect(resolveShippingZone({ zones, destination })?.id).toBe("y-city");
+  expect(
+    resolveShippingZone({ zones, destination: { ...destination, city: "Marbella" } })?.id,
+  ).toBe("c-postcode");
+  expect(
+    resolveShippingZone({
+      zones,
+      destination: { ...destination, city: "Marbella", postcode: "18001" },
+    })?.id,
+  ).toBe("b-region");
+  expect(resolveShippingZone({ zones, destination: { country: "ES", region: "CA" } })?.id).toBe(
+    "a-country",
+  );
+  expect(resolveShippingZone({ zones, destination: { country: "FR" } })?.id).toBe("a-continent");
+  expect(resolveShippingZone({ zones, destination: { country: "US" } })?.id).toBe("world");
+  expect(
+    resolveShippingZone({
+      zones: [
+        { ...country, order: 0 },
+        { ...city, order: 1 },
+      ],
+      destination,
+    })?.id,
+  ).toBe("a-country");
+});

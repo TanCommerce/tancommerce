@@ -2354,6 +2354,18 @@ export const checkoutAttemptCollection = defineCollection({
       access: { read: [], write: [] },
     },
     {
+      name: "shippingDestination",
+      label: "Private Confirmed Shipping Destination",
+      type: "json",
+      access: { read: [], write: [] },
+    },
+    {
+      name: "shippingStreet",
+      label: "Private Confirmed Delivery Street",
+      type: "json",
+      access: { read: [], write: [] },
+    },
+    {
       name: "billingCountry",
       label: "Private Confirmed Billing Country",
       type: "text",
@@ -2758,6 +2770,27 @@ export const marketplacePolicyCollection = defineCollection({
   fields: [{ name: "policy", label: "Policy State", type: "json", required: true }],
 });
 
+export const marketplaceSellerApplicationCollection = defineCollection({
+  name: "marketplace_seller_application",
+  label: "Marketplace Seller Applications",
+  titleField: "displayName",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Seller applications must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "marketplaceId", label: "Marketplace", type: "text", required: true, index: true },
+    { name: "status", label: "Status", type: "text", required: true, index: true },
+    { name: "displayName", label: "Seller name", type: "text", required: true },
+    { name: "application", label: "Application", type: "json", required: true },
+  ],
+});
+
 export const marketplaceSellerCollection = defineCollection({
   name: "marketplace_seller",
   label: "Marketplace Seller",
@@ -2846,6 +2879,7 @@ export const stripeOrderDisputeCollection = defineCollection({
     { name: "eventId", label: "Stripe Event", type: "text", required: true },
     { name: "eventCreated", label: "Stripe Event Time", type: "number", required: true },
     { name: "status", label: "Stripe Dispute Status", type: "text", required: true },
+    { name: "reason", label: "Stripe Dispute Reason", type: "text" },
     { name: "amount", label: "Disputed Amount (minor units)", type: "number", required: true },
     { name: "currency", label: "Currency", type: "text", required: true },
     { name: "evidenceDueAt", label: "Evidence Deadline", type: "text" },

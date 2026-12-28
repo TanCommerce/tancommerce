@@ -170,24 +170,54 @@ function SubscriptionPage() {
       {page.kind === "subscription" && page.renewal?.estimate && (
         <p>Estimated next invoice: {formatStripeMoney(page.renewal.estimate)}.</p>
       )}
+      {page.kind === "subscription" && page.planPaymentUrl && (
+        <p>
+          Your current plan stays active until payment succeeds.{" "}
+          <a href={page.planPaymentUrl}>Complete plan payment on Stripe</a>
+        </p>
+      )}
       {page.kind === "subscription" && page.planOptions.length > 0 && page.renewalRequestId && (
         <details>
           <summary>Change subscription plan</summary>
-          <p>The current renewal date stays the same.</p>
           {page.planOptions.map((plan) => (
             <form key={plan.priceId} method="post" action="/account/subscription">
               <input type="hidden" name="signup" value={page.signup} />
               <input type="hidden" name="requestId" value={page.renewalRequestId ?? undefined} />
               <input type="hidden" name="priceId" value={plan.priceId} />
               <p>
-                {plan.proration === "always_invoice"
-                  ? "Stripe invoices any prorated charge or credit now."
-                  : plan.proration === "create_prorations"
-                    ? "Stripe includes any prorated charge or credit on a later invoice."
-                    : "The new price applies at renewal without prorating the current period."}
+                {plan.resetsBillingDate
+                  ? "The new billing period starts now. Stripe invoices the new period immediately."
+                  : "The current renewal date stays the same."}
               </p>
+              {(!plan.resetsBillingDate || plan.proration !== "none") && (
+                <p>
+                  {plan.resetsBillingDate
+                    ? "Any prorated credit for unused time is applied to the new invoice."
+                    : plan.proration === "always_invoice"
+                      ? "Stripe invoices any prorated charge or credit now."
+                      : plan.proration === "create_prorations"
+                        ? "Stripe includes any prorated charge or credit on a later invoice."
+                        : "The new price applies at renewal without prorating the current period."}
+                </p>
+              )}
+              {plan.resetsBillingDate && plan.proration === "none" && (
+                <p>Unused time in the current period is not credited.</p>
+              )}
+              <p>Current quantity: {plan.quantity}.</p>
+              {plan.quantityLimit !== undefined && (
+                <label>
+                  New quantity (optional)
+                  <input
+                    type="number"
+                    name="planQuantity"
+                    min={1}
+                    max={plan.quantityLimit}
+                    step={1}
+                  />
+                </label>
+              )}
               <button type="submit" name="intent" value="stripe-change-plan">
-                Switch to {plan.label} for {formatStripeMoney(plan)} per{" "}
+                Select {plan.label} at {formatStripeMoney(plan)} per unit per{" "}
                 {plan.intervalCount === 1
                   ? plan.interval
                   : `${plan.intervalCount} ${plan.interval}s`}
