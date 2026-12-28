@@ -206,16 +206,14 @@ const scope = {
 const accountListSchema = z.object({ data: z.array(z.object({ id: z.string() })) });
 const accountList = accountListSchema.parse(await stripeRead("/v1/accounts?limit=100"));
 const eligibleRecipients = [] as Array<z.infer<typeof stripeRecipientSchema>>;
-const resumingLocalRun = accountList.data.length === 2;
 for (const account of accountList.data) {
   const recipient = await readStripeRecipient(account.id);
   const capability =
     recipient.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status;
   const metadata = recipient.metadata ?? {};
-  const metadataIsSafeToReplace =
+  const metadataIsSafeToRestore =
     Object.keys(metadata).length === 0 ||
-    (resumingLocalRun &&
-      Object.keys(metadata).length === 1 &&
+    (Object.keys(metadata).length === 1 &&
       /^[a-f0-9]{64}$/.test(metadata.tancommerce_onboarding_binding ?? ""));
   if (
     recipient.livemode === false &&
@@ -226,7 +224,7 @@ for (const account of accountList.data) {
     recipient.defaults?.currency?.toUpperCase() === "USD" &&
     recipient.configuration?.recipient?.applied === true &&
     capability === "active" &&
-    metadataIsSafeToReplace
+    metadataIsSafeToRestore
   ) {
     eligibleRecipients.push(recipient);
   }
@@ -248,6 +246,7 @@ const sellers = [
 ] as const;
 const sellerSubjects = new Map<string, string>();
 const recipientIds = new Map<string, string>();
+const originalRecipientBindings = new Map<string, string | null>();
 const accountRequests = new Map<string, string>();
 const testBindingDigests = new Map<string, string>();
 const variantsToSellers = new Map<string, string>(
@@ -440,6 +439,10 @@ try {
       throw new Error("The test seller has no preselected Stripe recipient.");
     }
     recipientIds.set(sellerId, recipient.id);
+    originalRecipientBindings.set(
+      recipient.id,
+      recipient.metadata?.tancommerce_onboarding_binding ?? null,
+    );
     const binding = stripeRecipientBinding({
       sellerSubject,
       challengeToken: challenge.token,
@@ -853,12 +856,14 @@ try {
     if (!recipient) {
       throw new Error("The Stripe test recipient cleanup target is unavailable.");
     }
-    const restored = await updateStripeRecipientMetadata(recipient, null);
-    if (restored.metadata?.tancommerce_onboarding_binding) {
-      throw new Error("Stripe test recipient metadata cleanup could not be verified.");
+    const originalBinding = originalRecipientBindings.get(recipientId) ?? null;
+    const restored = await updateStripeRecipientMetadata(recipient, originalBinding);
+    if ((restored.metadata?.tancommerce_onboarding_binding ?? null) !== originalBinding) {
+      throw new Error("Stripe test recipient metadata restoration could not be verified.");
     }
   }
   recipientIds.clear();
+  originalRecipientBindings.clear();
 
   const dispatch = await runEventDispatch();
   if (dispatch.deadLettered || dispatch.retried) {
@@ -868,10 +873,22 @@ try {
     `stripe_sandbox_acceptance=passed\nstripe_payment=paid,amount=10000,currency=USD\nstripe_signed_webhook=delivered,http=${webhookStatus}\nstripe_seller_transfers=2,amount_each=4500,currency=USD\nstripe_marketplace_refund=observed,kind=${refundCase},amount=${expectedRefundAmount},currency=USD,provider_status=succeeded,seller_recovery=manual_review_required,seller_count=${expectedRecoveryCount}\nstripe_local_evidence_dir=${dataDir}\n`,
   );
 } finally {
+  let recipientRestoreFailed = false;
   for (const recipientId of recipientIds.values()) {
     const recipient = acceptanceRecipients.find((candidate) => candidate.id === recipientId);
-    if (recipient) {
-      await updateStripeRecipientMetadata(recipient, null).catch(() => {});
+    if (!recipient) {
+      recipientRestoreFailed = true;
+      continue;
+    }
+    try {
+      const originalBinding = originalRecipientBindings.get(recipientId) ?? null;
+      await updateStripeRecipientMetadata(recipient, originalBinding);
+      const restored = await readStripeRecipient(recipientId);
+      if ((restored.metadata?.tancommerce_onboarding_binding ?? null) !== originalBinding) {
+        recipientRestoreFailed = true;
+      }
+    } catch {
+      recipientRestoreFailed = true;
     }
   }
   if (stripeCli && stripeCli.exitCode === null && stripeCli.signalCode === null) {
@@ -892,5 +909,9 @@ try {
         resolve();
       });
     });
+  }
+  if (recipientRestoreFailed) {
+    process.stderr.write("Stripe test recipient metadata restoration could not be verified.\n");
+    process.exitCode = 1;
   }
 }
