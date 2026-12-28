@@ -13,6 +13,10 @@ import {
   saveOfflinePaymentSettings,
 } from "./offline-payment.ts";
 import { cancelUnpaidOfflineOrder } from "./offline-order-cancellation.ts";
+import {
+  bulkOfflineCancellationInput,
+  runBulkOfflineCancellation,
+} from "./bulk-offline-order-cancellation.ts";
 import type {
   OfflinePaymentStaffAction,
   OfflinePaymentsConfig,
@@ -184,6 +188,28 @@ export function offlinePaymentOps(
           currency,
           "collected",
           String(staff.session.user?.id ?? ""),
+        );
+      },
+    }),
+    defineOp({
+      name: "tancommerceBulkCancelUnpaidOfflineOrders",
+      method: "POST",
+      access: "public",
+      description:
+        "Cancel up to 25 individually authorized unpaid offline orders after confirmation.",
+      input: bulkOfflineCancellationInput,
+      async run(input, context) {
+        staffActor(context);
+        return runBulkOfflineCancellation(
+          bulkOfflineCancellationInput.parse(input),
+          async (orderId) => {
+            const staff = await authorize(config, context, "cancel_order", storeKey, orderId);
+            return cancelUnpaidOfflineOrder(
+              storeKey,
+              orderId,
+              String(staff.session.user?.id ?? ""),
+            );
+          },
         );
       },
     }),
