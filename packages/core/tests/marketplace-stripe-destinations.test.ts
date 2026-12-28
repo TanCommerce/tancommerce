@@ -2359,3 +2359,72 @@ it("observes a dispute on the verified Connect platform payment and alerts only 
     (await storage.queryDocuments({ collections: ["marketplace_seller_movement"] })).items,
   ).toHaveLength(0);
 });
+
+it("prices a seller coupon against only that seller's lines and freezes the exact allocation", async () => {
+  await setItem(owner, "sand", 1);
+  await setItem(owner, "slate", 1);
+  await commitDocument("coupon", "seller-promo", {
+    code: "SELLER-PROMO",
+    discountType: "percent",
+    amount: 1000,
+    marketplaceSeller: { marketplaceId: "market-a", sellerId: "a" },
+    published: false,
+  });
+  const request = new Request(origin);
+  const lines = [
+    { variantId: "sand", sellerId: "a" },
+    { variantId: "slate", sellerId: "b" },
+  ];
+  let marketplaceId = "market-a";
+  let finalSeller = "a";
+  const marketplace: MarketplaceCheckoutConfig = {
+    lockForCheckout: async () => {},
+    resolveCouponOwners: async () => ({ marketplaceId, lines }),
+    resolve: async () => ({
+      marketplaceId: "market-a",
+      policyRevision: "v1",
+      defaultCommissionBps: 3000,
+      feeBearer: "platform",
+      routing: "fulfillment",
+      lines: [{ variantId: "sand", sellerId: finalSeller }, lines[1]],
+      discounts: [],
+    }),
+  };
+  const apply = (code: string) =>
+    applyCouponToCart("tancommerce", "shopper:first", code, { request, marketplace });
+  await expect(applyCouponToCart("tancommerce", "shopper:first", "SELLER-PROMO")).rejects.toThrow(
+    "This coupon could not be applied",
+  );
+  marketplaceId = "foreign-marketplace";
+  await expect(apply("SELLER-PROMO")).rejects.toThrow("This coupon could not be applied");
+  marketplaceId = "market-a";
+  await apply("SELLER-PROMO");
+  const pricing = { request, marketplace };
+  const quote = await getCheckoutQuote("tancommerce", "shopper:first", pricing);
+  expect(quote).toMatchObject({
+    payableAmount: 4370,
+    adjustments: { discount: 230 },
+    coupons: [{ code: "SELLER-PROMO", discount: 230 }],
+  });
+  finalSeller = "b";
+  await expect(
+    confirmCheckout("tancommerce", "shopper:first", quote.version, randomUUID(), pricing),
+  ).rejects.toThrow("Marketplace checkout is unavailable");
+  finalSeller = "a";
+  const attempt = await confirmCheckout(
+    "tancommerce",
+    "shopper:first",
+    quote.version,
+    randomUUID(),
+    pricing,
+  );
+  const saved = await getAs(context, { collection: "checkout_attempt", id: attempt.id });
+  expect(saved?.doc.marketplaceAllocation).toMatchObject({
+    payableAmount: 4370,
+    discounts: [{ amount: 230, eligibleLineIds: ["sand"] }],
+    ranges: expect.arrayContaining([
+      expect.objectContaining({ lineId: "sand", sellerId: "a", paid: 2070 }),
+      expect.objectContaining({ lineId: "slate", sellerId: "b", paid: 2300 }),
+    ]),
+  });
+});
