@@ -1,6 +1,6 @@
 import { hasPermission } from "@tanstack/cms-core";
 import { AdminShell } from "@tanstack/cms-ui-react/primitives";
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { useState } from "react";
@@ -21,6 +21,7 @@ const settingsSchema = z.object({
   revision: z.number().int().nonnegative(),
   reviewRequestsAvailable: z.boolean(),
 });
+const reviewOverviewSchema = settingsSchema.extend({ pendingReviewCount: z.int().nonnegative() });
 const load = createServerFn({ method: "GET" }).handler(async () => {
   const response = await cmsCheckoutRequest(
     getRequest(),
@@ -31,7 +32,7 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
     return null;
   }
   const body: unknown = await response.json();
-  return z.object({ result: settingsSchema }).parse(body).result;
+  return z.object({ result: reviewOverviewSchema }).parse(body).result;
 });
 
 export const Route = createFileRoute("/admin/review-settings")({
@@ -107,6 +108,13 @@ function ReviewSettings() {
           <p>
             Store-wide review policy, revision {current.revision}. Product-level availability is
             managed in each product editor. Shopper reviews remain pending until staff approve them.
+          </p>
+          <p>
+            {current.pendingReviewCount} pending{" "}
+            {current.pendingReviewCount === 1 ? "review" : "reviews"}.{" "}
+            <Link to="/admin/content" search={{ collection: "review" }}>
+              Open reviews
+            </Link>
           </p>
           <form onSubmit={(event) => void save(event)}>
             <label className="cms-commerce-check" htmlFor="product-reviews-enabled">

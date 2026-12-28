@@ -121,6 +121,7 @@ export async function subscriptionPage(
               .catch(() => [])
           : [],
       invoiceHistory,
+      immediateCancellationEnabled: config.billing.immediateCancellationEnabled,
       invoiceAfter,
       renewalRequestId: renewal ? randomUUID() : null,
     };
@@ -227,7 +228,12 @@ export async function submitSubscription(request: Request) {
         headers: { location, "cache-control": "private, no-store" },
       });
     }
-    if (intent === "stripe-cancel" || intent === "stripe-keep" || intent === "stripe-change-plan") {
+    if (
+      intent === "stripe-cancel" ||
+      intent === "stripe-keep" ||
+      intent === "stripe-change-plan" ||
+      intent === "stripe-cancel-now"
+    ) {
       const signup = z.uuid().safeParse(body.get("signup"));
       const requestId = z.uuid().safeParse(body.get("requestId"));
       if (!signup.success || !requestId.success) {
@@ -255,10 +261,12 @@ export async function submitSubscription(request: Request) {
               priceId: body.get("priceId") ?? "",
               quantity,
             })
-          : await config.billing.setCancellation({
-              ...binding,
-              cancel: intent === "stripe-cancel",
-            });
+          : intent === "stripe-cancel-now"
+            ? await config.billing.cancelImmediately(binding)
+            : await config.billing.setCancellation({
+                ...binding,
+                cancel: intent === "stripe-cancel",
+              });
       return changed
         ? new Response(null, {
             status: 303,
@@ -314,7 +322,11 @@ export async function stripeRecurringRevenue(request: Request) {
     return { kind: "unconfigured" as const };
   }
   try {
-    return { kind: "report" as const, report: await configured.billing.recurringRevenue() };
+    const [report, pastDue] = await Promise.all([
+      configured.billing.recurringRevenue(),
+      configured.billing.pastDueSubscriptions().catch(() => null),
+    ]);
+    return { kind: "report" as const, report, pastDue };
   } catch {
     return { kind: "unavailable" as const };
   }

@@ -220,6 +220,21 @@ function SubscriptionPage() {
           </form>
         </details>
       )}
+      {page.kind === "subscription" &&
+        page.immediateCancellationEnabled &&
+        page.renewalRequestId && (
+          <details>
+            <summary>Cancel subscription immediately</summary>
+            <form method="post" action="/account/subscription">
+              <input type="hidden" name="signup" value={page.signup} />
+              <input type="hidden" name="requestId" value={page.renewalRequestId} />
+              <p>Your subscription ends immediately. This action does not issue a refund.</p>
+              <button type="submit" name="intent" value="stripe-cancel-now">
+                Confirm immediate cancellation
+              </button>
+            </form>
+          </details>
+        )}
       {page.kind === "subscription" && page.renewal?.cancelAtPeriodEnd && (
         <p role="status">Cancellation is scheduled for the end of the billing period.</p>
       )}

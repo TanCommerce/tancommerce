@@ -45,6 +45,7 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
       parent: { subscription_details: { subscription: "sub_fixture" } },
     }),
   );
+  const deletes: Array<URLSearchParams> = [];
   const updates: Array<{ body: URLSearchParams; key: string | null }> = [];
   let rejectImmediatePayment = false;
   const invoice = {
@@ -96,6 +97,10 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
       });
     }
     if (path === "/v1/subscriptions/sub_fixture") {
+      if (options?.method === "DELETE") {
+        deletes.push(new URL(String(request)).searchParams);
+        subscription.status = "canceled";
+      }
       if (options?.method === "POST") {
         const body = new URLSearchParams(String(options.body));
         updates.push({ body, key: new Headers(options.headers).get("idempotency-key") });
@@ -311,4 +316,20 @@ it.each(prorationModes)("verifies owned renewal with %s proration", async (prora
   await expect(readStorefrontStripeRenewal(stripe, scope, input)).resolves.toMatchObject({
     items: { data: [{ quantity: 3, price: { id: nextPrice.id } }] },
   });
+  subscription.items.data[0] = { id: "si_fixture", quantity: 1, price: currentPrice };
+  await expect(billing.cancelImmediately(input)).resolves.toBe(false);
+  const immediate = createStorefrontStripeBilling({
+    secretKey: "sk_test_fixture",
+    webhookSecret: "whsec_fixture",
+    priceId: "price_fixture",
+    allowImmediateCancellation: true,
+  });
+  await expect(immediate.cancelImmediately({ ...input, owner: "other" })).resolves.toBe(false);
+  expect(deletes).toHaveLength(0);
+  await expect(immediate.cancelImmediately(input)).resolves.toBe(true);
+  await expect(immediate.cancelImmediately(input)).resolves.toBe(true);
+  expect(deletes).toHaveLength(1);
+  expect(deletes[0]?.get("invoice_now")).toBe("false");
+  expect(deletes[0]?.get("prorate")).toBe("false");
+  await expect(immediate.status(input.owner, signupId)).resolves.toBe("canceled");
 });
