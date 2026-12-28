@@ -27,6 +27,10 @@ const couponRuleSchema = z
     amount: z.number().int().nonnegative().safe(),
     freeShipping: z.boolean().default(false),
     currency: z.preprocess((value) => (value === "" ? undefined : value), z.string().optional()),
+    startsAt: z.preprocess(
+      (value) => (value === "" || value === null ? undefined : value),
+      z.string().optional(),
+    ),
     expiresAt: z.preprocess((value) => (value === "" ? undefined : value), z.string().optional()),
     includedProductIds: z.array(z.string().min(1)).default([]),
     excludedProductIds: z.array(z.string().min(1)).default([]),
@@ -94,9 +98,19 @@ const genericCouponError = () =>
     reason: "COUPON_UNAVAILABLE",
   });
 
-function couponHasExpired(expiresAt: string, now: number): boolean {
-  const expiration = Date.parse(expiresAt);
-  return !Number.isFinite(expiration) || Math.floor(now / 1000) > Math.floor(expiration / 1000);
+function couponIsOutsideSchedule(
+  startsAt: string | undefined,
+  expiresAt: string | undefined,
+  now: number,
+) {
+  const start = startsAt === undefined ? undefined : Date.parse(startsAt);
+  const expiration = expiresAt === undefined ? undefined : Date.parse(expiresAt);
+  return (
+    (start !== undefined && (!Number.isFinite(start) || now < start)) ||
+    (expiration !== undefined &&
+      (!Number.isFinite(expiration) || Math.floor(now / 1000) > Math.floor(expiration / 1000))) ||
+    (start !== undefined && expiration !== undefined && start > expiration)
+  );
 }
 
 const couponCalculationModeSchema = z.enum(["independent", "sequential"]);
@@ -422,7 +436,7 @@ async function findCoupon(code: string, transaction?: StorageOps) {
     parsed.data.code !== code ||
     parsed.data.status !== "active" ||
     (parsed.data.discountType === "percent" && parsed.data.amount > 10_000) ||
-    (parsed.data.expiresAt !== undefined && couponHasExpired(parsed.data.expiresAt, Date.now()))
+    couponIsOutsideSchedule(parsed.data.startsAt, parsed.data.expiresAt, Date.now())
   ) {
     throw genericCouponError();
   }

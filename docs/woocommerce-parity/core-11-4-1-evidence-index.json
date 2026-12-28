@@ -986,8 +986,16 @@
       "acceptance": "Verify protocol discovery and checkout authorization and idempotency for the supported integration.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m15-ucp-catalog-projection.md", "m15-ucp-replay-protection.md"],
-      "remainingGaps": "Catalog projections and replay have local evidence only. Discovery, authenticated HTTP transport, consent, session ownership, checkout handoff and released-host verification remain open.",
+      "evidenceFiles": [
+        "m15-ucp-catalog-projection.md",
+        "m15-ucp-replay-protection.md",
+        "m15-ucp-negotiation.md",
+        "m15-ucp-cart-projection.md",
+        "m15-ucp-checkout-sessions.md",
+        "m15-ucp-checkout-handoff.md",
+        "m15-ucp-handoff-integration.md"
+      ],
+      "remainingGaps": "Catalog, negotiation, replay, cart projection and store handoff have bounded local evidence. Public discovery, authenticated HTTP transport, consent, full session updates and released-host verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

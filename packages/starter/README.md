@@ -27,6 +27,8 @@ With seed data, open `/` to see the Stoneware Mug with an in-stock variant and a
 
 For a scheduled sale, enable **Enable sale price**, enter a lower amount in **Sale price (minor units)**, and optionally set **Sale starts on** and **Sale ends on**. Enter only the amount digits, without a currency symbol. Those dates use the store time zone. Add a private **Store Settings** record with id `time-zone`, key `time_zone`, and an IANA zone such as `Africa/Lagos` if the default UTC calendar is not the store's calendar. On the storefront and grouped-product list, an active sale shows the regular amount and sale amount. Cart and checkout prices are recalculated from current server-side catalog data, so a sale that starts or ends while an item is in the cart appears as a quote price change.
 
+To offer checkout in another currency, add a fixed amount in **Additional currency prices** on each eligible variant. Checkout offers currencies available for all items in the cart. Changing the currency refreshes prices, taxes, and shipping rates. Shoppers with a shipping address choose an available shipping method again before payment.
+
 With TanCommerce 0.1.0 and the current workspace, new demo variants are seeded with inventory tracking disabled; the slate mug is marked out of stock. Existing catalog records are preserved by the seed script and can be updated in the CMS admin. These settings are included in the stable 0.x release.
 
 Add a product image using the **Product image** field in the CMS. Published images appear on the storefront; products without an image show a placeholder. The demo seed includes a locally bundled mug image for new demo records and does not overwrite existing products.
@@ -117,6 +119,10 @@ does not support that key and a worker crashes after the provider accepts the em
 manual CMS event dispatch must run the dispatcher and monitor dead letters. This follows TanStack
 CMS's [staff and customer actor boundary](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/actors.md)
 and [operation registry](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/mcp/operations-registry.md).
+
+Signed-in shoppers can open **Your downloads** at `/account/downloads` to browse eligible
+downloads grouped by order. The view uses the same private grant check and delivery route as
+order details. Guests can still use the per-order links in their checkout session.
 
 Shoppers can open **Your orders** at `/account/orders`. The page lists and inspects only orders
 linked to the active host-resolved shopper identity, and its response omits customer email and
@@ -520,6 +526,11 @@ the integration scope from Paystack account readbacks and polls the persisted or
 payment. This one-item checkout does not establish seller split or payout acceptance; keep those
 claims gated until same-account two-seller checkout, notification, payout, refund, and recovery
 scenarios have passed with eligible test sellers.
+
+On 2026-12-27, a test-mode hosted NGN 100.00 charge completed and Paystack's transaction
+verification endpoint returned `success` for the exact NGN 100.00 reference. No valid signed
+webhook was observed, so the TanCommerce order remained pending. This establishes provider charge
+acceptance only, not application settlement or marketplace split acceptance.
 
 For an app outside the monorepo, use the [scaffold CLI](../create/README.md).
 The CLI's default template is catalog-only. Use `--checkout` with the published creator for a single-merchant checkout example. The [checkout example guide](../create/README.md#create-a-checkout-example)
