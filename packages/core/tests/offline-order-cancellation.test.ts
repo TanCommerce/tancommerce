@@ -11,25 +11,27 @@ import {
   setItem,
 } from "./offline-payment-fixture.ts";
 
-async function bankOrder(quantity = 1) {
+async function bankOrder(quantity = 1, configure = true) {
   offlineStaffAuthorization.mockResolvedValue(true);
-  const settings = await operation("tancommerceSaveOfflinePaymentSettings", {
-    token: admin,
-    method: "POST",
-    input: {
-      method: "bank_transfer",
-      settings: {
-        expectedRevision: 0,
-        enabled: true,
-        title: "Bank transfer",
-        description: "Transfer",
-        instructions: "Use the order reference.",
-        bankAccounts: [{ accountName: "Store", accountNumber: "123", bankName: "Bank" }],
-        allowedShippingMethodIds: [],
+  if (configure) {
+    const settings = await operation("tancommerceSaveOfflinePaymentSettings", {
+      token: admin,
+      method: "POST",
+      input: {
+        method: "bank_transfer",
+        settings: {
+          expectedRevision: 0,
+          enabled: true,
+          title: "Bank transfer",
+          description: "Transfer",
+          instructions: "Use the order reference.",
+          bankAccounts: [{ accountName: "Store", accountNumber: "123", bankName: "Bank" }],
+          allowedShippingMethodIds: [],
+        },
       },
-    },
-  });
-  expect(settings.status).toBe(200);
+    });
+    expect(settings.status).toBe(200);
+  }
   await setItem(owner, "offline-variant", quantity);
   const checkout = await confirmShopper(owner);
   const response = await operation("tancommerceCreateOfflineOrder", {
@@ -40,6 +42,52 @@ async function bankOrder(quantity = 1) {
   expect(response.status).toBe(200);
   return checkout.id;
 }
+
+it("cancels only independently authorized unpaid orders in a bulk request", async () => {
+  const first = await bankOrder();
+  const second = await bankOrder(2, false);
+  const bulk = (token = admin, confirmNoFundsReceived = true, orderIds = [first, second]) =>
+    operation("tancommerceBulkCancelUnpaidOfflineOrders", {
+      token,
+      method: "POST",
+      input: { orderIds, confirmNoFundsReceived },
+    });
+  expect((await bulk(owner)).status).toBe(403);
+  expect((await bulk(admin, false)).status).toBe(400);
+  expect((await bulk(admin, true, [first, first])).status).toBe(400);
+  offlineStaffAuthorization.mockImplementation(
+    async ({ session, orderId }) => session.user?.id === "offline-admin" && orderId === first,
+  );
+  const response = await bulk();
+  expect(response.status, await response.clone().text()).toBe(200);
+  expect(await response.json()).toMatchObject({
+    result: {
+      results: [
+        { orderId: first, status: "cancelled" },
+        { orderId: second, status: "not_found" },
+      ],
+    },
+  });
+  expect(await inventory()).toBe(3);
+  expect((await getAs(context, { collection: "order", id: second }))?.doc.status).toBe("on-hold");
+  offlineStaffAuthorization.mockResolvedValue(true);
+  const receipt = await operation("tancommerceRecordOfflineReceipt", {
+    token: admin,
+    method: "POST",
+    input: { orderId: second, requestId: randomUUID(), amount: 5000, currency: "USD" },
+  });
+  expect(receipt.status).toBe(200);
+  const retry = await bulk();
+  expect(await retry.json()).toMatchObject({
+    result: {
+      results: [
+        { orderId: first, status: "cancelled" },
+        { orderId: second, status: "ineligible" },
+      ],
+    },
+  });
+  expect(await inventory()).toBe(3);
+}, 60_000);
 function cancel(orderId: string, token = admin, confirmNoFundsReceived = true) {
   return operation("tancommerceCancelUnpaidOfflineOrder", {
     token,
