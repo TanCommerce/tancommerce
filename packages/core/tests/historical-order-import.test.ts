@@ -839,3 +839,167 @@ it("imports a verified historical coupon and reconciles its native pricing", asy
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+const invokeDiscountTax = (input: object, token: string) =>
+  op("tancommerceImportHistoricalDiscountTaxOrders", { token, method: "POST", input });
+
+it("reconciles combined historical coupon and tax on discounted line amounts", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "tancommerce-historical-discount-tax-"));
+  try {
+    const manifest = join(directory, "manifest.json");
+    const source = {
+      woocommerceVersion: "11.4.1",
+      currencyDecimals: { USD: 2 },
+      orders: [
+        {
+          id: 10,
+          status: "pending",
+          customer_id: 0,
+          currency: "USD",
+          total: "23.76",
+          discount_total: "2.40",
+          discount_tax: "0.24",
+          shipping_total: "0",
+          shipping_tax: "0",
+          total_tax: "2.16",
+          refunds: [],
+          fee_lines: [],
+          shipping_lines: [],
+          coupon_lines: [{ code: "save10", discount: "2.40", discount_tax: "0.24" }],
+          tax_lines: [{ rate_id: 4, tax_total: "2.16", shipping_tax_total: "0", compound: false }],
+          prices_include_tax: false,
+          date_created_gmt: "2026-12-01T12:00:00",
+          date_paid: null,
+          date_paid_gmt: null,
+          transaction_id: "",
+          payment_method: "",
+          payment_method_title: "",
+          billing: {},
+          shipping: {},
+          line_items: [
+            {
+              product_id: 2,
+              variation_id: 0,
+              quantity: 2,
+              subtotal: "24.00",
+              total: "21.60",
+              tax_class: "",
+              subtotal_tax: "2.40",
+              total_tax: "2.16",
+              taxes: [{ id: 4, subtotal: "2.40", total: "2.16" }],
+              meta_data: [],
+            },
+          ],
+        },
+      ],
+    };
+    const mappings = {
+      variants: [{ productId: 2, variationId: 0, targetVariantId: "sand" }],
+      customers: [],
+      orders: [] as Array<{
+        sourceOrderId: number;
+        sourceStatus: string;
+        targetOrderId: string;
+        expectedStatus: string;
+      }>,
+    };
+    writeFileSync(
+      manifest,
+      JSON.stringify({
+        sourceKey: "woo-test",
+        source,
+        mappings,
+        couponRules: [
+          {
+            sourceCode: "save10",
+            targetCode: "SAVE10",
+            discountType: "percent",
+            ruleRevision: 3,
+            freeShipping: false,
+          },
+        ],
+        taxRates: [{ sourceRateId: 4, targetRateId: "rate-1" }],
+        taxClasses: [{ targetVariantId: "sand", sourceTaxClass: "", targetTaxClass: "" }],
+      }),
+    );
+    const plan = z
+      .object({
+        request: z.object({
+          sourceKey: z.string(),
+          orders: z.array(z.unknown()),
+          apply: z.boolean(),
+        }),
+      })
+      .parse(
+        JSON.parse(
+          execFileSync(
+            process.execPath,
+            [scriptPath("migration-historical-discount-tax-orders.mjs"), manifest],
+            { encoding: "utf8" },
+          ),
+        ),
+      );
+    expect((await invokeDiscountTax(plan.request, viewer)).status).toBe(403);
+    const imported = await invokeDiscountTax({ ...plan.request, apply: true }, staff);
+    expect(imported.status, await imported.clone().text()).toBe(200);
+    const id = resultSchema.parse(await imported.json()).result.mappings[0].orderId;
+    expect((await invokeDiscountTax({ ...plan.request, apply: true }, staff)).status).toBe(200);
+    const invalid = {
+      sourceId: 11,
+      placedAt: "2026-12-01T12:00:00.000Z",
+      currency: "USD",
+      account: null,
+      items: [{ variantId: "sand", quantity: 2, unitAmount: 1200 }],
+      discount: {
+        code: "SAVE10",
+        discountType: "percent",
+        ruleRevision: 3,
+        lineDiscounts: [{ variantId: "sand", amount: 2401 }],
+      },
+      tax: {
+        lines: [{ variantId: "sand", taxClass: "", taxes: [{ rateId: "rate-1", amount: 216 }] }],
+      },
+    };
+    expect(
+      (await invokeDiscountTax({ sourceKey: "woo-test", orders: [invalid], apply: true }, staff))
+        .status,
+    ).toBe(409);
+
+    const saved = await (await getStorage()).getDocument("order", id);
+    expect(saved?.doc).toMatchObject({
+      amount: 2376,
+      pricingSnapshot: {
+        subtotal: 2400,
+        payableAmount: 2376,
+        adjustments: {
+          discount: 240,
+          tax: 216,
+          taxBreakdown: {
+            lines: [{ variantId: "sand", netAmount: 2160, taxAmount: 216, grossAmount: 2376 }],
+          },
+        },
+      },
+    });
+    const evidence = await op("tancommerceGetAdminOrderMigrationEvidence", {
+      token: staff,
+      input: { orderId: id },
+    });
+    expect(evidence.status, await evidence.clone().text()).toBe(200);
+    const target = z.object({ result: z.unknown() }).parse(await evidence.json()).result;
+    mappings.orders.push({
+      sourceOrderId: 10,
+      sourceStatus: "pending",
+      targetOrderId: id,
+      expectedStatus: "pending",
+    });
+    writeFileSync(manifest, JSON.stringify({ source, mappings, targets: [target] }));
+    const report = JSON.parse(
+      execFileSync(process.execPath, [scriptPath("reconcile-order-financials.mjs"), manifest], {
+        encoding: "utf8",
+      }),
+    ) as unknown;
+    expect(z.object({ matches: z.boolean() }).parse(report).matches).toBe(true);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

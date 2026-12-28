@@ -226,3 +226,39 @@ void test("maps a single verified coupon and rejects unbalanced discounts", asyn
   order.coupon_lines.push({ ...order.coupon_lines[0] });
   assert.equal(planHistoricalDiscountOrders(input).request, null);
 });
+
+void test("reconciles coupon tax reductions with exclusive line tax", async () => {
+  const { planHistoricalDiscountTaxOrders } =
+    await import("./migration-historical-discount-tax-orders.mjs");
+  const input = fixture();
+  const order = input.source.orders[0];
+  order.total = "23.76";
+  order.discount_total = "2.40";
+  order.discount_tax = "0.24";
+  order.total_tax = "2.16";
+  order.coupon_lines = [{ code: "save10", discount: "2.40", discount_tax: "0.24" }];
+  order.tax_lines = [{ rate_id: 4, tax_total: "2.16", shipping_tax_total: "0", compound: false }];
+  Object.assign(order.line_items[0], {
+    total: "21.60",
+    tax_class: "",
+    subtotal_tax: "2.40",
+    total_tax: "2.16",
+    taxes: [{ id: 4, subtotal: "2.40", total: "2.16" }],
+  });
+  input.couponRules = [
+    {
+      sourceCode: "save10",
+      targetCode: "SAVE10",
+      discountType: "percent",
+      ruleRevision: 3,
+      freeShipping: false,
+    },
+  ];
+  input.taxRates = [{ sourceRateId: 4, targetRateId: "rate-1" }];
+  input.taxClasses = [{ targetVariantId: "sand", sourceTaxClass: "", targetTaxClass: "" }];
+  const plan = planHistoricalDiscountTaxOrders(input);
+  assert.equal(plan.request.orders[0].discount.lineDiscounts[0].amount, 240);
+  assert.equal(plan.request.orders[0].tax.lines[0].taxes[0].amount, 216);
+  order.discount_tax = "0.23";
+  assert.equal(planHistoricalDiscountTaxOrders(input).request, null);
+});

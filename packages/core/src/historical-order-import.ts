@@ -113,6 +113,16 @@ const discountInput = batch(
   (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
   "Import at most 500 order lines per batch.",
 );
+const discountTaxInput = batch(
+  orderSchema.extend({
+    account: accountSchema.nullable(),
+    discount: discountSchema,
+    tax: taxSchema,
+  }),
+).refine(
+  (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
+  "Import at most 500 order lines per batch.",
+);
 type ImportOrder = z.infer<typeof orderSchema> & {
   account?: z.infer<typeof accountSchema> | null;
   shipping?: z.infer<typeof shippingSchema>;
@@ -210,10 +220,10 @@ async function importOrders(
         throw new CmsError("Historical subtotal exceeds supported bounds.", "CONFLICT");
       }
       let discountAmount = 0n;
+      const discounts = new Map(
+        order.discount?.lineDiscounts.map((line) => [line.variantId, line.amount]) ?? [],
+      );
       if (order.discount) {
-        const discounts = new Map(
-          order.discount.lineDiscounts.map((line) => [line.variantId, line.amount]),
-        );
         if (
           discounts.size !== items.length ||
           order.discount.lineDiscounts.length !== items.length
@@ -271,7 +281,9 @@ async function importOrders(
           if (!line || new Set(line.taxes.map((tax) => tax.rateId)).size !== line.taxes.length) {
             throw new CmsError("Historical tax allocation is invalid.", "CONFLICT");
           }
-          const net = BigInt(item.quantity) * BigInt(item.unitAmount);
+          const net =
+            BigInt(item.quantity) * BigInt(item.unitAmount) -
+            BigInt(discounts.get(item.variantId) ?? 0);
           const tax = line.taxes.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
           if (net + tax > BigInt(Number.MAX_SAFE_INTEGER)) {
             throw new CmsError("Historical tax exceeds supported bounds.", "CONFLICT");
@@ -410,6 +422,7 @@ export function historicalOrderImportOps(config: OrderAdministrationConfig, stor
   const shippingAuthorize = config.authorizeShippingMigration;
   const taxAuthorize = config.authorizeTaxMigration;
   const discountAuthorize = config.authorizeDiscountMigration;
+  const discountTaxAuthorize = config.authorizeDiscountTaxMigration;
   return [
     ...(guestAuthorize
       ? [
@@ -510,6 +523,34 @@ export function historicalOrderImportOps(config: OrderAdministrationConfig, stor
                     return false;
                   }
                   return discountAuthorize({ ...grant, discount: grant.discount });
+                },
+                storeId,
+              ),
+          }),
+        ]
+      : []),
+    ...(discountTaxAuthorize
+      ? [
+          defineOp({
+            name: "tancommerceImportHistoricalDiscountTaxOrders",
+            method: "POST",
+            access: "public",
+            description:
+              "Import authorized unpaid orders with verified coupon and exclusive tax allocations.",
+            input: discountTaxInput,
+            run: (input, context) =>
+              importOrders(
+                input,
+                context,
+                (grant) => {
+                  if (!grant.discount || !grant.tax) {
+                    return false;
+                  }
+                  return discountTaxAuthorize({
+                    ...grant,
+                    discount: grant.discount,
+                    tax: grant.tax,
+                  });
                 },
                 storeId,
               ),
