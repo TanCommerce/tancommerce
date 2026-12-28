@@ -28,9 +28,9 @@ request returns the existing mappings without writing. Editing an imported
 record or changing the variant set blocks a retry for manual reconciliation.
 The operation creates records only and never updates an existing catalog.
 
-The converter supports explicit and wildcard variation selections, unscheduled
-prices, per-variant stock, backorders and virtual flags. It blocks parent-managed
-stock, parent SKUs, default selections, scheduled sales, downloads, images,
+The converter supports explicit and wildcard variation selections, mapped default
+choices, unscheduled prices, per-variant stock, backorders and virtual flags.
+It blocks parent-managed stock, parent SKUs, scheduled sales, downloads, images,
 unmapped attributes and other unsupported populated fields. The host must verify
 source completeness, attribute identities, storefront selection and target
 exports. The operation does not migrate orders or authorize cutover.

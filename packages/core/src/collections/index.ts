@@ -435,6 +435,33 @@ export const productCollection = defineCollection({
       access: { read: STAFF_ROLES },
     },
     {
+      name: "defaultVariationTerms",
+      label: "Default variation values",
+      description:
+        "Choose at most one assigned value per attribute. Leave blank for shopper selection.",
+      type: "relation",
+      collection: "product_attribute_term",
+      many: true,
+      required: false,
+      showWhen: { field: "productType", equals: "variable" },
+      access: staffOnlyEditorFieldAccess,
+      validate(value, { doc }) {
+        if (value === undefined || value === null) {
+          return;
+        }
+        const assigned = Array.isArray(doc.attributeTerms) ? doc.attributeTerms : [];
+        if (
+          !Array.isArray(value) ||
+          value.length > 100 ||
+          new Set(value).size !== value.length ||
+          !value.every((term) => typeof term === "string" && assigned.includes(term)) ||
+          (value.length > 0 && doc.productType !== "variable")
+        ) {
+          return "Choose distinct values assigned to this variable product.";
+        }
+      },
+    },
+    {
       name: "upsells",
       label: "Upsells",
       description: "Alternative products shown on the product page.",

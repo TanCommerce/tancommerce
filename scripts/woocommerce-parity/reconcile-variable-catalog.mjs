@@ -161,6 +161,10 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
     if (
       row?.productId !== productId ||
       !matches(row.document, variableCatalogProductDocument(product)) ||
+      !isDeepStrictEqual(
+        row.document.defaultVariationTerms ?? [],
+        [...(product.defaultTermIds ?? [])].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+      ) ||
       productExtras.some((key) => !empty(row.document[key])) ||
       (row.document.backorders !== undefined && row.document.backorders !== "no") ||
       (row.document.lowStockAmountOverride !== undefined &&

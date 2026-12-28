@@ -22,10 +22,12 @@ const resolveVariationPreview = createServerFn({ method: "POST" })
 export function VariationSelection({
   productId,
   attributes,
+  defaultTerms = [],
   onResolved,
 }: {
   productId: string;
   attributes: Array<CatalogAttribute>;
+  defaultTerms?: Array<string>;
   onResolved?: (id: string | null) => void;
 }) {
   const requestVersion = useRef(0);
@@ -72,7 +74,7 @@ export function VariationSelection({
             id={`variation-${attribute.id}`}
             name="attributeTermId"
             required
-            defaultValue=""
+            defaultValue={attribute.terms.find(({ id }) => defaultTerms.includes(id))?.id ?? ""}
             className="rounded-md border border-input bg-background px-3 py-2 text-foreground"
           >
             <option value="">Choose {attribute.name}</option>

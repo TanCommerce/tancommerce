@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { commitDocument, getStorage } from "@tanstack/cms-core/server";
 import { expect, it } from "vite-plus/test";
 import { z } from "zod";
-import { resolveCatalogVariation } from "../src/catalog.ts";
+import { readCatalogDefaultVariationTerms, resolveCatalogVariation } from "../src/catalog.ts";
 import { op, staff, viewer } from "./checkout-fixture.ts";
 
 const responseSchema = z.object({
@@ -107,6 +107,27 @@ function fixture() {
 function importCatalog(input: object, token: string = staff) {
   return op("tancommerceImportVariableCatalog", { token, method: "POST", input });
 }
+
+it("imports assigned default values and rejects conflicting defaults", async () => {
+  await attributes();
+  const input = fixture();
+  const product = { ...input.products[0], defaultTermIds: ["red", "large"] };
+  const request = { ...input, products: [product], apply: true };
+  for (const defaultTermIds of [["red", "blue"], ["foreign"], ["red", "red"]]) {
+    expect(
+      (await importCatalog({ ...request, products: [{ ...product, defaultTermIds }] })).status,
+    ).not.toBe(200);
+  }
+  const applied = await importCatalog(request);
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const result = responseSchema.parse(await applied.json()).result;
+  expect(await readCatalogDefaultVariationTerms(result.mappings[0].productId)).toEqual([
+    "red",
+    "large",
+  ]);
+  expect((await importCatalog(request)).status).toBe(200);
+  expect((await importCatalog({ ...request, products: [input.products[0]] })).status).toBe(409);
+});
 
 it("previews, imports, resolves and safely retries mapped variable products", async () => {
   await attributes();

@@ -13,6 +13,38 @@ afterEach(() => {
   resolvePreview.mockReset();
 });
 
+it("preselects only supplied values and lets the shopper change them", async () => {
+  resolvePreview.mockResolvedValueOnce("blue-shirt");
+  const onResolved = vi.fn();
+  render(
+    <VariationSelection
+      productId="shirt"
+      defaultTerms={["red"]}
+      attributes={[
+        {
+          id: "color",
+          name: "Color",
+          terms: [
+            { id: "red", name: "Red" },
+            { id: "blue", name: "Blue" },
+          ],
+        },
+        { id: "size", name: "Size", terms: [{ id: "large", name: "Large" }] },
+      ]}
+      onResolved={onResolved}
+    />,
+  );
+  expect(screen.getByLabelText("Color")).toHaveProperty("value", "red");
+  expect(screen.getByLabelText("Size")).toHaveProperty("value", "");
+  fireEvent.change(screen.getByLabelText("Color"), { target: { value: "blue" } });
+  expect(resolvePreview).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Size"), { target: { value: "large" } });
+  await waitFor(() => expect(onResolved).toHaveBeenCalledWith("blue-shirt"));
+  expect(resolvePreview).toHaveBeenLastCalledWith({
+    data: { productId: "shirt", terms: ["blue", "large"] },
+  });
+});
+
 it("resolves complete selections and ignores stale preview responses", async () => {
   const first: { resolve?: (id: string) => void } = {};
   const pending = new Promise<string>((resolve) => {

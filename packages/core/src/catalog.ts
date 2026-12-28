@@ -1745,6 +1745,32 @@ export async function readCatalogVariationOptions(
     : [];
 }
 
+/** Read valid published defaults for the currently available variation choices. */
+export async function readCatalogDefaultVariationTerms(productId: string): Promise<Array<string>> {
+  const options = await readCatalogVariationOptions(productId);
+  if (!options.length) {
+    return [];
+  }
+  const fields = (
+    await readProtectedCatalogFields(productCollection.name, [{ id: productId }])
+  ).get(productId);
+  const defaults = fields?.defaultVariationTerms;
+  if (
+    !Array.isArray(defaults) ||
+    defaults.length > 100 ||
+    !defaults.every((id): id is string => typeof id === "string") ||
+    new Set(defaults).size !== defaults.length
+  ) {
+    return [];
+  }
+  const selected = new Set(defaults);
+  const matched = options.map(({ terms }) => terms.filter(({ id }) => selected.has(id)));
+  if (matched.some((terms) => terms.length > 1) || matched.flat().length !== selected.size) {
+    return [];
+  }
+  return matched.flat().map(({ id }) => id);
+}
+
 /**
  * Resolve a published variation from one term per assigned attribute.
  * Explicit wildcard attributes match any assigned term. Ties, incomplete and

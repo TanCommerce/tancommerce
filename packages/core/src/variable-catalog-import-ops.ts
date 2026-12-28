@@ -62,6 +62,7 @@ const productInput = z.strictObject({
   soldIndividually: z.boolean(),
   menuOrder: quantity,
   termIds: z.array(id).min(1).max(1000),
+  defaultTermIds: z.array(id).max(100).optional(),
   attributeBindings: z
     .array(
       z.strictObject({
@@ -165,6 +166,9 @@ export function variableCatalogProductDocument(product: ProductInput) {
     soldIndividually: product.soldIndividually,
     menuOrder: product.menuOrder,
     attributeTerms: [...product.termIds].sort(),
+    ...(product.defaultTermIds?.length
+      ? { defaultVariationTerms: [...product.defaultTermIds].sort() }
+      : null),
   };
 }
 
@@ -198,6 +202,11 @@ function matches(
   return (
     !document.deletedAt &&
     document.doc._revision === 1 &&
+    (!("attributeTerms" in expected) ||
+      isDeepStrictEqual(
+        document.doc.defaultVariationTerms ?? [],
+        expected.defaultVariationTerms ?? [],
+      )) &&
     Object.entries(expected).every(([key, value]) => isDeepStrictEqual(document.doc[key], value))
   );
 }
@@ -227,6 +236,15 @@ function validateSelections(
   }
   if (boundTerms.size !== assigned.size) {
     return false;
+  }
+  const defaults = product.defaultTermIds ?? [];
+  const defaultAttributes = new Set<string>();
+  for (const term of defaults) {
+    const attribute = terms.get(term);
+    if (!assigned.has(term) || !attribute || defaultAttributes.has(attribute)) {
+      return false;
+    }
+    defaultAttributes.add(attribute);
   }
   const groups = new Set<string>();
   for (const term of assigned) {
