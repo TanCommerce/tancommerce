@@ -325,18 +325,29 @@ export function stripeBillingWebhook(request: Request) {
   return configured?.billing.webhook(request) ?? new Response(null, { status: 503 });
 }
 
-export async function stripeRecurringRevenue(request: Request) {
+async function staffBillingSession(
+  request: Request,
+  permission: "content.read" | "content.publish" = "content.read",
+) {
   try {
-    const session = await requirePermission("content.read", request);
+    const session = await requirePermission(permission, request);
     if (
+      !session.user ||
       (!session.isAdmin && session.role !== "editor") ||
       session.agent ||
       session.scope?.apiKeyId ||
       session.scope?.collections
     ) {
-      return { kind: "forbidden" as const };
+      return null;
     }
+    return session;
   } catch {
+    return null;
+  }
+}
+
+export async function stripeRecurringRevenue(request: Request) {
+  if (!(await staffBillingSession(request))) {
     return { kind: "forbidden" as const };
   }
   if (!configured) {
@@ -350,5 +361,99 @@ export async function stripeRecurringRevenue(request: Request) {
     return { kind: "report" as const, report, pastDue };
   } catch {
     return { kind: "unavailable" as const };
+  }
+}
+
+export async function stripeStaffSubscriptions(
+  request: Request,
+  input: Parameters<ReturnType<typeof createStorefrontStripeBilling>["listStaffSubscriptions"]>[0],
+) {
+  if (!(await staffBillingSession(request))) {
+    return { kind: "forbidden" as const };
+  }
+  if (!configured) {
+    return { kind: "unconfigured" as const };
+  }
+  try {
+    return { kind: "list" as const, list: await configured.billing.listStaffSubscriptions(input) };
+  } catch {
+    return { kind: "unavailable" as const };
+  }
+}
+
+async function staffBillingWriter(request: Request) {
+  const origin = siteOrigin();
+  if (request.method !== "POST" || !origin || request.headers.get("origin") !== origin) {
+    return null;
+  }
+  return staffBillingSession(request, "content.publish");
+}
+
+export async function stripeStaffCancellation(
+  request: Request,
+  input: { signupId: string; requestId: string; cancel: boolean },
+) {
+  const session = await staffBillingWriter(request);
+  if (!session?.user) {
+    return "forbidden";
+  }
+  try {
+    return (await configured?.billing.setStaffCancellation({ ...input, actor: session.user.id }))
+      ? "updated"
+      : "unavailable";
+  } catch {
+    return "unavailable";
+  }
+}
+
+export async function stripeStaffCollection(
+  request: Request,
+  input: { signupId: string; requestId: string; paused: boolean },
+) {
+  const session = await staffBillingWriter(request);
+  if (!session?.user) {
+    return "forbidden";
+  }
+  try {
+    return (
+      (await configured?.billing.setStaffCollectionPaused({ ...input, actor: session.user.id })) ??
+      "unavailable"
+    );
+  } catch {
+    return "unavailable";
+  }
+}
+
+export async function stripeStaffImmediateCancellation(
+  request: Request,
+  input: { signupId: string; requestId: string },
+) {
+  const session = await staffBillingWriter(request);
+  if (!session?.user) {
+    return "forbidden";
+  }
+  try {
+    return (await configured?.billing.cancelStaffSubscriptionImmediately({
+      ...input,
+      actor: session.user.id,
+    }))
+      ? "updated"
+      : "unavailable";
+  } catch {
+    return "unavailable";
+  }
+}
+
+export async function stripeStaffInvoices(
+  request: Request,
+  input: { signupId: string; after?: string },
+) {
+  if (!(await staffBillingSession(request))) {
+    return null;
+  }
+  try {
+    return (await configured?.billing.listStaffInvoices(input)) ?? null;
+  } catch {
+    return null;
   }
 }
