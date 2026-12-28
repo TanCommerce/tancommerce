@@ -483,9 +483,9 @@
       "acceptance": "Shopper creates, edits and removes own saved product list; foreign list and inaccessible product data are denied; saved list is not confused with a priced cart/order.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "assessmentRevision": "983e7cf07379c0f7cde77db6c82346dcfa46addd",
-      "evidenceFiles": ["m02-shopper-product-lists.md"],
-      "remainingGaps": "Account-scoped saved product lists only. Guest lists, sharing, list-to-cart and released host verification remain open.",
+      "assessmentRevision": "25312b7a7fce7dbe926f647ad9b1fcdb9f373687",
+      "evidenceFiles": ["m02-shopper-product-lists.md", "m02-save-for-later.md"],
+      "remainingGaps": "Account product lists and opt-in saved cart lines are locally covered. Guest lists, sharing, list-to-cart transfer, independent host verification and published artifact verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
