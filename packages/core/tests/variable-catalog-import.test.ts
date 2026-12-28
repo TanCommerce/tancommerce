@@ -12,6 +12,7 @@ import {
   resolveCatalogVariation,
   searchCatalog,
 } from "../src/catalog.ts";
+import { activeSalePrice } from "../src/sale-pricing.ts";
 import { op, staff, viewer } from "./checkout-fixture.ts";
 
 const responseSchema = z.object({
@@ -501,4 +502,68 @@ it("preserves parent SKUs and rejects collisions with products or variations", a
   expect(catalogProduct?.sku).toBe("UNIQUE-PARENT");
   expect(searchCatalog(catalogProduct ? [catalogProduct] : [], "UNIQUE-PARENT")).toHaveLength(1);
   expect((await importCatalog({ ...withSku, apply: true })).status).toBe(200);
+});
+
+it("requires matching store time zones for scheduled variation sales", async () => {
+  await attributes();
+  const input = fixture();
+  const scheduled = {
+    ...input,
+    saleTimeZone: "America/New_York",
+    products: [
+      {
+        ...input.products[0],
+        variants: [
+          {
+            ...input.products[0].variants[0],
+            saleStartsOn: "2026-03-08",
+            saleEndsOn: "2026-03-08",
+          },
+          input.products[0].variants[1],
+        ],
+      },
+    ],
+  };
+  expect((await importCatalog({ ...scheduled, apply: true })).status).toBe(409);
+  await commitDocument("store_settings", "time-zone", {
+    key: "time_zone",
+    valueJson: "America/New_York",
+    published: false,
+  });
+  const response = await importCatalog({ ...scheduled, apply: true });
+  expect(response.status, await response.clone().text()).toBe(200);
+  const result = responseSchema.parse(await response.json()).result;
+  const storage = await getStorage();
+  const variant = await storage.getDocument(
+    "product_variant",
+    result.mappings[0].variants[0].variantId,
+  );
+  expect(variant?.doc).toMatchObject({ saleStartsOn: "2026-03-08", saleEndsOn: "2026-03-08" });
+  for (const [instant, price] of [
+    ["2026-03-08T04:59:59Z", null],
+    ["2026-03-08T05:00:00Z", 1000],
+    ["2026-03-09T03:59:59Z", 1000],
+    ["2026-03-09T04:00:00Z", null],
+  ] as const) {
+    expect(
+      activeSalePrice({
+        regularPrice: 1200,
+        enabled: true,
+        salePrice: variant?.doc.salePriceCents,
+        startsOn: variant?.doc.saleStartsOn,
+        endsOn: variant?.doc.saleEndsOn,
+        timeZone: "America/New_York",
+        now: Date.parse(instant),
+      }),
+    ).toBe(price);
+  }
+  expect((await importCatalog({ ...scheduled, apply: true })).status).toBe(200);
+  expect(
+    (await importCatalog({ ...input, saleTimeZone: "America/New_York", apply: true })).status,
+  ).toBe(409);
+  expect(
+    (await importCatalog({ ...scheduled, saleTimeZone: undefined, apply: true })).status,
+  ).not.toBe(200);
+  Object.assign(scheduled.products[0].variants[0], { saleStartsOn: "2026-03-09" });
+  expect((await importCatalog({ ...scheduled, apply: true })).status).not.toBe(200);
 });

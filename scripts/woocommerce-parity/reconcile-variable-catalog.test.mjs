@@ -115,3 +115,19 @@ void test("compares parent SKUs and rejects unexpected target identifiers", asyn
   input.targets.products[0].document.sku = "CHANGED";
   assert.equal(reconcileVariableCatalog(input).reconciled, false);
 });
+
+void test("compares scheduled variation dates and blocks unexpected schedules", async () => {
+  const input = await fixture();
+  const source = input.source.variations[0].data;
+  const target = input.targets.products[0].variants[0].document;
+  target.saleStartsOn = "2026-03-08";
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+  input.options.timeZone = "UTC";
+  Object.assign(source, {
+    date_on_sale_from: "2026-03-08T00:00:00",
+    date_on_sale_from_gmt: "2026-03-08T00:00:00",
+  });
+  assert.equal(reconcileVariableCatalog(input).reconciled, true);
+  target.saleStartsOn = "2026-03-09";
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+});

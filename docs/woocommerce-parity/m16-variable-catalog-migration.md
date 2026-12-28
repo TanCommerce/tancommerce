@@ -29,7 +29,7 @@ record or changing the variant set blocks a retry for manual reconciliation.
 The operation creates records only and never updates an existing catalog.
 
 The converter supports explicit and wildcard variation selections, mapped default
-choices, variation MPN text, unscheduled prices, per-variant and parent-managed stock, backorders
+choices, variation MPN text, whole-day sale schedules, per-variant and parent-managed stock, backorders
 and virtual flags. Parent-managed variations must explicitly report `manage_stock`
 as `parent` and match the parent’s quantity, backorder policy and stock status.
 Mixed independent variations retain their own stock. Ambiguous inherited values
@@ -39,7 +39,15 @@ variation SKU conflicts in the import batch or existing catalog block the
 import. The simple-product CSV importer also rejects a SKU assigned to a
 variable parent. Parent SKUs are searchable in the public catalog.
 
-It blocks scheduled sales, downloads, images,
+For scheduled variation sales, provide `options.timeZone` as the source
+store's IANA time zone. Each supplied local timestamp must have a matching GMT
+timestamp and represent the start or end of a whole local day. The target
+store time zone must match. Partial-day schedules, missing GMT values and
+ambiguous boundaries are blocked. The [WooCommerce 11.4.1 CSV importer](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/import/class-wc-product-csv-importer.php)
+defines the date-only end-of-day convention. The [REST variation properties](https://woocommerce.github.io/woocommerce-rest-api-docs/#product-variation-properties)
+describe the local and GMT fields.
+
+It blocks downloads, images,
 unmapped attributes and other unsupported populated fields. The host must verify
 source completeness, attribute identities, storefront selection and target
 exports. The operation does not migrate orders or authorize cutover.

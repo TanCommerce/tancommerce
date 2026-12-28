@@ -135,3 +135,30 @@ void test("preserves parent SKUs and rejects malformed or conflicting identifier
     assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
   }
 });
+
+void test("maps whole-day variation sale schedules using verified store and GMT dates", async () => {
+  const f = await fixture();
+  f.options.timeZone = "America/New_York";
+  Object.assign(f.source.variations[0].data, {
+    date_on_sale_from: "2026-03-08T00:00:00",
+    date_on_sale_from_gmt: "2026-03-08T05:00:00",
+    date_on_sale_to: "2026-03-08T23:59:59",
+    date_on_sale_to_gmt: "2026-03-09T03:59:59",
+  });
+  const plan = planWooVariableCatalog(f.source, f.mappings, f.options);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.equal(plan.request.saleTimeZone, "America/New_York");
+  assert.equal(plan.request.products[0].variants[0].saleStartsOn, "2026-03-08");
+  assert.equal(plan.request.products[0].variants[0].saleEndsOn, "2026-03-08");
+  for (const change of [
+    (input) => (input.options.timeZone = "UTC"),
+    (input) => (input.options.timeZone = undefined),
+    (input) => (input.source.variations[0].data.date_on_sale_from = "2026-03-08T01:00:00"),
+    (input) => (input.source.variations[0].data.date_on_sale_to_gmt = null),
+    (input) => (input.source.variations[0].data.sale_price = ""),
+  ]) {
+    const copy = structuredClone(f);
+    change(copy);
+    assert.equal(planWooVariableCatalog(copy.source, copy.mappings, copy.options).request, null);
+  }
+});
