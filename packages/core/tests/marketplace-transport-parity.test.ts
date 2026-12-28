@@ -96,6 +96,7 @@ const inputByName = {
   },
   tancommerceListMyOrderNotes: { orderId: checkoutId },
   tancommerceListMyDownloads: { orderId: checkoutId },
+  tancommerceListMyDownloadLibrary: {},
   tancommerceCancelCheckout: { checkoutId },
   tancommerceListCheckoutRecovery: { kind: "payment" },
   tancommerceRetryPaymentConfirmation: { confirmationId: "confirmation-missing" },
@@ -105,6 +106,12 @@ const inputByName = {
   tancommerceReconcileProviderCheckout: { checkoutId },
   tancommerceListPaymentProviderConnections: {},
   tancommerceCheckPaymentProviderConnection: { providerId: "fixture" },
+  tancommerceInviteSellerOnboarding: {
+    sellerId: "seller-a",
+    providerId: "fixture",
+    currency: "USD",
+    requestId: "11111111-1111-4111-8111-111111111111",
+  },
   tancommerceBeginSellerOnboarding: {
     sellerId: "seller-a",
     providerId: "fixture",
@@ -378,6 +385,7 @@ function configuredOptions(definition: ReturnType<typeof createTancommerceDefini
       authorize: deny,
     },
     marketplaceOnboarding: {
+      invitation: { sellerPortalUrl: origin + "/seller", resolveRecipient: async () => null },
       authorizeAndResolve: onboardingAuthorize,
       verify: onboardingVerify,
     },

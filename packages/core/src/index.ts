@@ -204,6 +204,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         paymentException: options.paymentException,
         marketplaceRecovery: options.marketplaceRecovery,
         marketplaceSellerView: options.marketplaceSellerView,
+        marketplaceSellerOrderEmail: options.marketplaceSellerOrderEmail,
         orderAdministration: options.orderAdministration,
         orderWebhooks: options.orderWebhooks,
         orderShipping: options.orderShipping,
@@ -243,6 +244,7 @@ export {
 export { createTancommerceDefinition, tancommerceDefinition, TANCOMMERCE_PLUGIN_NAME };
 
 export { createTancommerceRuntime };
+export { projectUcpCart } from "./ucp-cart-projection.ts";
 export { projectUcpCatalogProduct } from "./ucp-catalog.ts";
 export { searchUcpCatalog } from "./ucp-catalog-search.ts";
 export type { AuthorizedUcpCatalogEntry } from "./ucp-catalog-search.ts";
@@ -687,6 +689,7 @@ export type {
   MarketplaceRefundConfig,
   PaymentExceptionConfig,
   MarketplaceRecoveryConfig,
+  MarketplaceSellerOrderEmailOptions,
   MarketplaceSellerViewConfig,
   OrderAdministrationConfig,
   OrderRefundConfig,
@@ -754,9 +757,16 @@ export type {
 } from "./payment-provider/types.ts";
 
 export { handleShipmentWebhook } from "./order-shipping.ts";
+export { replaceUcpCartItems } from "./cart-store.ts";
 export { sendAbandonedCartReminders } from "./abandoned-cart.ts";
 export type { AbandonedCartOptions } from "./abandoned-cart.ts";
 
+export {
+  createUcpCheckoutSession,
+  getUcpCheckoutSession,
+  cancelUcpCheckoutSession,
+} from "./ucp-checkout-session.ts";
+export type { UcpCheckoutBinding } from "./ucp-checkout-session.ts";
 export {
   startStripeSubscription,
   handleStripeSubscriptionWebhook,
@@ -776,8 +786,12 @@ export { planOrderRetention, orderRetentionPolicySchema } from "./order-retentio
 export type { OrderRetentionPolicy } from "./order-retention.ts";
 export { loadOrderRetentionPolicy } from "./order-retention.server.ts";
 
+export { projectUcpCheckoutHandoff } from "./ucp-checkout-handoff.ts";
+export { createUcpHandoffToken, verifyUcpHandoffToken } from "./ucp-handoff-token.ts";
 export { getUcpProductDetail } from "./ucp-product-detail.ts";
 export { executeUcpMutation } from "./ucp-replay.ts";
 export type { UcpReplayRequest, UcpReplayResponse } from "./ucp-replay.ts";
 export type { UcpProductDetailEntry } from "./ucp-product-detail.ts";
 export { negotiateUcpCapabilities } from "./ucp-negotiation.ts";
+
+export { buildUcpDiscoveryProfile } from "./ucp-discovery.ts";

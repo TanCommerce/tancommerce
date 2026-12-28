@@ -1,7 +1,8 @@
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import { z } from "zod";
-import type { ResolveCartOwner } from "./types.ts";
+import { requireAccountShopper } from "./shopper-account.ts";
+import type { ResolveCartOwner, TanCommerceOptions } from "./types.ts";
 import {
   getShopperOrder,
   listShopperOrderNotes,
@@ -45,7 +46,11 @@ async function requireShopperOwner(context: CmsOpContext, resolveOwner: ResolveC
   return owner;
 }
 
-export function shopperOrderHistoryOps(name: string, resolveOwner: ResolveCartOwner) {
+export function shopperOrderHistoryOps(
+  name: string,
+  resolveOwner: ResolveCartOwner,
+  resolveKind?: TanCommerceOptions["resolveShopperKind"],
+) {
   return [
     defineOp({
       name: "tancommerceListMyOrders",
@@ -98,6 +103,18 @@ export function shopperOrderHistoryOps(name: string, resolveOwner: ResolveCartOw
           orderId,
           items: await listOwnedDownloadGrants(name, owner, orderId),
         };
+      },
+    }),
+    defineOp({
+      name: "tancommerceListMyDownloadLibrary",
+      method: "GET",
+      access: "public",
+      description: "List downloads across the signed-in shopper's orders.",
+      input: z.strictObject({ cursor: checkoutIdSchema.optional() }),
+      async run({ cursor }, context) {
+        const { owner } = await requireAccountShopper(context, resolveOwner, resolveKind);
+        const { listShopperDownloadLibrary } = await import("./download-entitlements.ts");
+        return listShopperDownloadLibrary(name, owner, cursor);
       },
     }),
   ] as const;

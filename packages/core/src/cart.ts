@@ -356,7 +356,7 @@ export function createCartOps(
               return getCheckoutStatus(name, checkoutId, owner, staff);
             },
           }),
-          ...shopperOrderHistoryOps(name, resolveOwner),
+          ...shopperOrderHistoryOps(name, resolveOwner, options.resolveShopperKind),
           ...(options.orderWithdrawal ? orderWithdrawalOps(name, options.orderWithdrawal) : []),
           ...shopperAddressOps(
             resolveOwner,
