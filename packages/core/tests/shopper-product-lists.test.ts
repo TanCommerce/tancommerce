@@ -449,3 +449,101 @@ it("adds selected saved variations and simple products atomically", async () => 
     { id, name: "Batch", productIds: ["cup", "shirt"] },
   ]);
 }, 45_000);
+
+const setSavedSelection = (token: string, input: object) =>
+  op("tancommerceSetMySavedProductSelection", { token, input, method: "POST" });
+
+it("persists a selected variation for a saved product and revalidates it when moving to the cart", async () => {
+  await commitDocument(
+    "product_attribute",
+    "color",
+    { name: "Color", published: true },
+    { ctx: context },
+  );
+  for (const id of ["blue", "red"]) {
+    await commitDocument(
+      "product_attribute_term",
+      id,
+      { name: id, attribute: "color", published: true },
+      { ctx: context },
+    );
+  }
+  await commitDocument(
+    "product",
+    "shirt",
+    {
+      title: "Shirt",
+      productType: "variable",
+      attributeTerms: ["blue", "red"],
+      published: true,
+    },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product_variant",
+    "any-shirt",
+    {
+      product: "shirt",
+      sku: "ANY-SHIRT",
+      variationAnyAttributes: ["color"],
+      currency: "USD",
+      priceCents: 1500,
+      inventory: 2,
+      isActive: true,
+      published: true,
+    },
+    { ctx: context },
+  );
+  const response = await save(owner, { name: "Shirts", productIds: ["shirt"] });
+  const { id } = z
+    .object({ result: z.object({ id: z.uuid() }) })
+    .parse(await response.json()).result;
+  const input = { listId: id, productId: "shirt", attributeTermIds: ["blue"] };
+  expect((await setSavedSelection(guest, input)).status).toBe(401);
+  expect((await setSavedSelection(otherShopper, input)).status).toBe(404);
+  expect((await setSavedSelection(owner, { ...input, attributeTermIds: ["foreign"] })).status).toBe(
+    409,
+  );
+  expect((await setSavedSelection(owner, { ...input, variantId: "forged" })).status).toBe(400);
+  expect((await setSavedSelection(owner, input)).status).toBe(200);
+  expect(await (await read(owner)).json()).toMatchObject({
+    result: [
+      {
+        id,
+        productIds: ["shirt"],
+        selections: [{ productId: "shirt", attributeTermIds: ["blue"] }],
+      },
+    ],
+  });
+  expect((await save(owner, { id, name: "Renamed", productIds: ["shirt"] })).status).toBe(200);
+  expect((await setSavedSelection(owner, { ...input, attributeTermIds: ["red"] })).status).toBe(
+    200,
+  );
+  expect(await (await read(owner)).json()).toMatchObject({
+    result: [
+      {
+        selections: [
+          { productId: "shirt", attributeTermIds: ["blue"] },
+          { productId: "shirt", attributeTermIds: ["red"] },
+        ],
+      },
+    ],
+  });
+  expect((await addSaved(owner, { listId: id, productId: "shirt" })).status).toBe(409);
+  expect(
+    (await addSavedSelections(owner, { listId: id, selections: [{ productId: "shirt" }] })).status,
+  ).toBe(409);
+  expect(
+    (await setSavedSelection(owner, { ...input, attributeTermIds: ["red"], remove: true })).status,
+  ).toBe(200);
+  const added = await addSavedSelections(owner, {
+    listId: id,
+    selections: [{ productId: "shirt" }],
+  });
+  expect(added.status).toBe(200);
+  expect(await added.json()).toMatchObject({
+    result: { items: [{ variantId: "any-shirt", attributeTermIds: ["blue"], quantity: 1 }] },
+  });
+  expect((await setSavedSelection(owner, { ...input, attributeTermIds: null })).status).toBe(200);
+  expect((await addSaved(owner, { listId: id, productId: "shirt" })).status).toBe(409);
+}, 45_000);

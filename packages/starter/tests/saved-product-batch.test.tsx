@@ -63,3 +63,44 @@ it("allows retry after options cannot be loaded", async () => {
     await screen.findByRole("button", { name: "Add selected products to cart" }),
   ).toHaveProperty("disabled", true);
 });
+
+it("restores a single saved variation in the batch form", async () => {
+  loadOptions.mockResolvedValue([
+    {
+      productId: "shirt",
+      options: [
+        {
+          id: "color",
+          name: "Color",
+          terms: [
+            { id: "blue", name: "Blue" },
+            { id: "red", name: "Red" },
+          ],
+        },
+      ],
+      available: true,
+    },
+  ]);
+  const onAdd = vi.fn(async () => {});
+  render(
+    <SavedProductBatch
+      productIds={["shirt"]}
+      disabled={false}
+      onAdd={onAdd}
+      savedSelections={[{ productId: "shirt", attributeTermIds: ["blue"] }]}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Choose products for cart" }));
+  fireEvent.click(await screen.findByLabelText("shirt"));
+  expect(screen.getByLabelText("Color")).toHaveProperty("value", "blue");
+  const form = screen
+    .getByRole("button", { name: "Add selected products to cart" })
+    .closest("form");
+  if (!form) {
+    throw new Error("Missing batch form");
+  }
+  fireEvent.submit(form);
+  await waitFor(() =>
+    expect(onAdd).toHaveBeenCalledWith([{ productId: "shirt", attributeTermIds: ["blue"] }]),
+  );
+});

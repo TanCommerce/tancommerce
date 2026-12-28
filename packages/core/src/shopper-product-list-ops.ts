@@ -7,6 +7,7 @@ import {
   renameProductList,
   saveProductList,
   saveProductListSchema,
+  setSavedProductSelection,
 } from "./shopper-product-lists.ts";
 import type { ResolveCartOwner, TanCommerceOptions } from "./types.ts";
 import { variationTermIdsSchema } from "./variation-selection-schema.ts";
@@ -53,9 +54,20 @@ export function shopperProductListOps(
       async run({ listId, productId, attributeTermIds }, context) {
         const { owner, request } = await requireAccountShopper(context, resolveOwner, resolveKind);
         const lists = await listSavedProducts(storeId, owner);
-        if (!lists.some((list) => list.id === listId && list.productIds.includes(productId))) {
+        const list = lists.find(
+          (list) => list.id === listId && list.productIds.includes(productId),
+        );
+        if (!list) {
           throw new CmsError("Saved product is unavailable.", "NOT_FOUND");
         }
+        const savedSelections =
+          list.selections?.filter((entry) => entry.productId === productId) ?? [];
+        if (!attributeTermIds && savedSelections.length > 1) {
+          throw new CmsError("Choose a saved variation.", "CONFLICT", {
+            reason: "SAVED_PRODUCT_SELECTION_REQUIRED",
+          });
+        }
+        attributeTermIds ??= savedSelections[0]?.attributeTermIds;
         const { readCatalogProduct } = await import("./catalog.ts");
         const product = await readCatalogProduct(productId);
         if (product?.productType === "variable" && attributeTermIds) {
@@ -164,7 +176,14 @@ export function shopperProductListOps(
           const batch = await Promise.all(
             selections.slice(offset, offset + 8).map(async (selection) => {
               const product = await readCatalogProduct(selection.productId);
-              const terms = selection.attributeTermIds;
+              const saved =
+                list.selections?.filter((entry) => entry.productId === selection.productId) ?? [];
+              if (!selection.attributeTermIds && saved.length > 1) {
+                throw new CmsError("Choose a saved variation.", "CONFLICT", {
+                  reason: "SAVED_PRODUCT_SELECTION_REQUIRED",
+                });
+              }
+              const terms = selection.attributeTermIds ?? saved[0]?.attributeTermIds;
               if (product?.productType === "variable" && terms) {
                 const variant = await resolveCatalogVariation(product.id, terms);
                 if (variant) {
@@ -190,6 +209,29 @@ export function shopperProductListOps(
         }
         const { addSelectedProductsCartItems } = await import("./cart-store.ts");
         return addSelectedProductsCartItems(storeId, owner, resolved, request, extensions);
+      },
+    }),
+    defineOp({
+      name: "tancommerceSetMySavedProductSelection",
+      method: "POST",
+      access: "public",
+      description: "Save or clear the selected variation for an owned list product.",
+      input: z.strictObject({
+        listId: z.uuid(),
+        productId: z.string().min(1).max(200),
+        attributeTermIds: variationTermIdsSchema.nullable(),
+        remove: z.boolean().optional(),
+      }),
+      async run({ listId, productId, attributeTermIds, remove }, context) {
+        const { owner } = await requireAccountShopper(context, resolveOwner, resolveKind);
+        return setSavedProductSelection(
+          storeId,
+          owner,
+          listId,
+          productId,
+          attributeTermIds,
+          remove,
+        );
       },
     }),
     defineOp({
