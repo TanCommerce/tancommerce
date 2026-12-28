@@ -24,6 +24,7 @@ export function ProductReviews({
   loadPage: (page: number) => Promise<CatalogProductReviewPage>;
 }) {
   const [reviewPage, setReviewPage] = useState(initialPage);
+  const summary = reviewPage.ratingsEnabled !== false ? reviewPage.ratingSummary : undefined;
   const [loadingPage, setLoadingPage] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [pageError, setPageError] = useState("");
@@ -98,6 +99,32 @@ export function ProductReviews({
           </p>
         </div>
       </div>
+
+      {summary && (
+        <details className="mb-6 rounded-lg border border-border p-4">
+          <summary className="cursor-pointer font-medium">
+            {summary.averageRating.toFixed(1)} out of 5 from {summary.count}{" "}
+            {summary.count === 1 ? "rating" : "ratings"}
+          </summary>
+          <ul className="mb-0 mt-3 grid gap-2 text-sm">
+            {([5, 4, 3, 2, 1] as const).map((stars) => (
+              <li key={stars} className="grid grid-cols-[4rem_1fr_2rem] items-center gap-3">
+                <span>
+                  {stars} {stars === 1 ? "star" : "stars"}
+                </span>
+                <meter
+                  className="w-full"
+                  min={0}
+                  max={summary.count}
+                  value={summary.distribution[stars]}
+                  aria-label={`${stars}-star ratings`}
+                />
+                <span>{summary.distribution[stars]}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       {reviewPage.items.length > 0 && (
         <div className="divide-y divide-border">

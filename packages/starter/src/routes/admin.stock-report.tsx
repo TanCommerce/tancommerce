@@ -29,6 +29,7 @@ const stockReportSchema = z.object({
       productTitle: z.string().min(1),
       sku: z.string().min(1),
       quantity: z.int().nonnegative().safe(),
+      lowStockThreshold: z.int().nonnegative().safe().optional(),
       stockStatus: z.enum(["in_stock", "out_of_stock", "on_backorder"]),
     }),
   ),
@@ -110,9 +111,8 @@ function StockReportScreen() {
     <main className="cms-commerce-admin">
       <h1>Stock report</h1>
       <p>
-        Current quantities for published variants with inventory tracking enabled. The low and out
-        filters use the store&apos;s stock alert thresholds. Untracked variants and unpublished
-        products are excluded.
+        Current quantities for published variants with inventory tracking enabled. Low stock uses
+        variant overrides first, then product overrides, then the store default.
       </p>
       <nav aria-label="Stock report filters">
         <a href={reportHref("all", query)} aria-current={filter === "all" ? "page" : undefined}>
@@ -146,7 +146,7 @@ function StockReportScreen() {
       {report ? (
         <>
           <p>
-            Low stock at or below {report.lowStockThreshold} units. Out of stock at or below{" "}
+            Default low-stock threshold: {report.lowStockThreshold} units. Out of stock at or below{" "}
             {report.outOfStockThreshold} units.
           </p>
           <AdminDataTable
@@ -157,6 +157,11 @@ function StockReportScreen() {
               { id: "product", label: "Product", render: (row) => row.productTitle },
               { id: "sku", label: "SKU", render: (row) => row.sku },
               { id: "quantity", label: "Units in stock", render: (row) => row.quantity },
+              {
+                id: "low-stock-threshold",
+                label: "Low-stock threshold",
+                render: (row) => row.lowStockThreshold ?? report.lowStockThreshold,
+              },
               {
                 id: "status",
                 label: "Stock status",

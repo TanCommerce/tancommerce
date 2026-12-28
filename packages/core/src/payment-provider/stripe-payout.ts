@@ -34,25 +34,23 @@ function validate(input: StripeConnectedPayoutInput): PaymentProviderScope | nul
   }
 }
 
+export const stripePayoutSchema = z.object({
+  id: z.string().regex(/^po_[a-zA-Z0-9]+$/),
+  object: z.literal("payout"),
+  amount: z.number().int().safe(),
+  arrival_date: z.number().int().positive().nullable(),
+  created: z.number().int().positive(),
+  currency: z.string().regex(/^[a-z]{3}$/),
+  livemode: z.boolean(),
+  status: z.enum(["pending", "in_transit", "paid", "failed", "canceled"]),
+  method: z.enum(["standard", "instant"]),
+  type: z.enum(["bank_account", "card", "fpx"]),
+});
+
 const payoutPageSchema = z.object({
   object: z.literal("list"),
   has_more: z.boolean(),
-  data: z
-    .array(
-      z.object({
-        id: z.string().regex(/^po_[a-zA-Z0-9]+$/),
-        object: z.literal("payout"),
-        amount: z.number().int().safe(),
-        arrival_date: z.number().int().positive().nullable(),
-        created: z.number().int().positive(),
-        currency: z.string().regex(/^[a-z]{3}$/),
-        livemode: z.boolean(),
-        status: z.enum(["pending", "in_transit", "paid", "failed", "canceled"]),
-        method: z.enum(["standard", "instant"]),
-        type: z.enum(["bank_account", "card", "fpx"]),
-      }),
-    )
-    .max(100),
+  data: z.array(stripePayoutSchema).max(100),
 });
 
 /** Read a seller's connected-account payout status without treating it as transfer or payment proof. */

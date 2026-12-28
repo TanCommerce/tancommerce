@@ -25,6 +25,18 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       currency: z.string(),
       amount: z.int(),
       fulfillmentStatus: z.string(),
+      downloads: z
+        .array(
+          z.object({
+            grantId: z.string().regex(/^download-[a-f0-9]{64}$/),
+            fileName: z.string(),
+            available: z.boolean(),
+            downloadLimit: z.int().nonnegative(),
+            authorizedDownloads: z.int().nonnegative(),
+            expiresAt: z.iso.datetime().nullable(),
+          }),
+        )
+        .optional(),
       items: z.array(
         z.object({
           variantId: z.string(),
@@ -72,6 +84,24 @@ function RecoveredOrder() {
                   </li>
                 ))}
               </ul>
+              {order.downloads?.length ? (
+                <section aria-labelledby="recovered-order-downloads">
+                  <h2 id="recovered-order-downloads">Digital downloads</h2>
+                  <ul>
+                    {order.downloads.map((download) => (
+                      <li key={download.grantId}>
+                        {download.available ? (
+                          <a href={`/checkout/recovery/download/${download.grantId}`}>
+                            Download {download.fileName}
+                          </a>
+                        ) : (
+                          <span>{download.fileName} is unavailable</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
               <DeliveryStatus delivery={order} />
               <p>
                 Total paid{" "}

@@ -167,6 +167,22 @@ manual commission edits, and commission payout scheduling are not provided by th
 `marketplace.policyManagement` off until these callbacks are bound to the host's real authorization,
 identity, and product data.
 
+### Shopper shipping address book
+
+Set `nativeShippingAddressBook: true` on a checkout-enabled host with a verified shopper
+account resolver to store up to ten shipping addresses per shopper. The optional
+`shopperAddresses` adapter continues to own billing addresses. Its existing shipping address
+appears as the default until the shopper first updates the new address book, which saves the
+initial address together with the update.
+
+Use `tancommerceListMyShippingAddresses` to load the entries,
+`tancommerceSaveMyShippingAddress` to add or edit one,
+`tancommerceDeleteMyShippingAddress` to remove one, and
+`tancommerceSetDefaultShippingAddress` to select or clear the default. Deleting the default
+clears the selection. The single-address API reads and updates the current default when the
+host enables the native book. The shopper's commerce export includes the saved entries.
+Use `tancommerceUseMyShippingAddress` to apply an owned address's country, region, postcode, and city to checkout. The selected address does not change the saved default. Storefront controls for managing and selecting saved entries are tracked separately.
+
 For a private audit view, enable `marketplaceAudit` with the same marketplace ID, an optional
 `retentionDays` override (365 by default), and an `authorize` callback that grants `read`,
 `set_hold`, `release_hold`, and `purge` independently. This registers staff-only audit operations;
@@ -324,6 +340,14 @@ controls. The callback may return `{ allowed: false, retryAfterSeconds }` to res
 503 and a `Retry-After` header; an unavailable callback also returns 503 so Stripe can retry.
 Derive network identity from trusted host infrastructure, reserve capacity for genuine retries,
 and do not consume the request body in the callback. No limiter is installed by default.
+
+To capture dispute history for paid single-store orders, subscribe the same Stripe account
+endpoint to `charge.dispute.created`, `charge.dispute.updated`, and `charge.dispute.closed`.
+TanCommerce retrieves the current dispute from Stripe and records the status, amount, and evidence
+deadline when the payment intent belongs to a captured order in the configured account and mode.
+Each Stripe delivery produces at most one private observation. The observation timestamps
+describe the webhook event and the local read separately. Use the Stripe Dashboard for evidence
+submission.
 
 The owner can call `tancommerceCancelCheckout` to explicitly cancel an unpaid Session. CMS admins
 can list and retry recorded payments and fulfillment exceptions. Use `authorizeCheckoutRecovery`

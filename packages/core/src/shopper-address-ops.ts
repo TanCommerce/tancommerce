@@ -22,7 +22,23 @@ export function shopperAddressOps(
   resolveOwner: ResolveCartOwner,
   resolveKind: TanCommerceOptions["resolveShopperKind"],
   addressBook: TanCommerceOptions["shopperAddresses"],
+  nativeShippingStore?: string,
 ) {
+  async function readLegacy(shopper: { owner: string; request: Request }) {
+    try {
+      return addressBook
+        ? shopperAddressBookSchema.parse(await addressBook.read(shopper))
+        : { billing: null, shipping: null };
+    } catch {
+      throw new CmsError("Saved shopper addresses are unavailable.", "INTERNAL");
+    }
+  }
+
+  const shippingInput = (store: string, shopper: { owner: string; request: Request }) => ({
+    store,
+    owner: shopper.owner,
+    readLegacy: async () => (await readLegacy(shopper)).shipping,
+  });
   return [
     defineOp({
       name: "tancommerceGetMyAddresses",
@@ -32,20 +48,24 @@ export function shopperAddressOps(
       input: emptyInput,
       async run(_input, context) {
         const shopper = await requireAccountShopper(context, resolveOwner, resolveKind);
-        if (!addressBook) {
+        if (!addressBook && !nativeShippingStore) {
           return { configured: false, billing: null, shipping: null };
         }
-        try {
-          const addresses = shopperAddressBookSchema.safeParse(
-            await addressBook.read({ request: shopper.request, owner: shopper.owner }),
-          );
-          if (!addresses.success) {
-            throw new Error("Host address data does not match the public address contract.");
-          }
-          return { configured: true, ...addresses.data };
-        } catch {
-          throw new CmsError("Saved shopper addresses are unavailable.", "INTERNAL");
+        const addresses = await readLegacy(shopper);
+        if (!nativeShippingStore) {
+          return { configured: true, ...addresses };
         }
+        const { readShippingAddressBook } = await import("./shopper-shipping-address-book.ts");
+        const book = await readShippingAddressBook({
+          store: nativeShippingStore,
+          owner: shopper.owner,
+          readLegacy: async () => addresses.shipping,
+        });
+        return {
+          configured: true,
+          billing: addresses.billing,
+          shipping: book.addresses.find(({ id }) => id === book.defaultId)?.address ?? null,
+        };
       },
     }),
     defineOp({
@@ -56,6 +76,14 @@ export function shopperAddressOps(
       input: saveInput,
       async run({ kind, address }, context) {
         const shopper = await requireAccountShopper(context, resolveOwner, resolveKind);
+        if (kind === "shipping" && nativeShippingStore) {
+          const { mutateShippingAddressBook } = await import("./shopper-shipping-address-book.ts");
+          await mutateShippingAddressBook(shippingInput(nativeShippingStore, shopper), {
+            action: "legacy-save",
+            address,
+          });
+          return { saved: true };
+        }
         if (!addressBook) {
           throw unavailableAddressStore();
         }
@@ -67,5 +95,104 @@ export function shopperAddressOps(
         return { saved: true };
       },
     }),
+    ...(nativeShippingStore
+      ? ([
+          defineOp({
+            name: "tancommerceListMyShippingAddresses",
+            method: "GET",
+            access: "public",
+            description: "Read saved shipping addresses and the current default.",
+            input: emptyInput,
+            async run(_input, context) {
+              const shopper = await requireAccountShopper(context, resolveOwner, resolveKind);
+              const { readShippingAddressBook } =
+                await import("./shopper-shipping-address-book.ts");
+              return readShippingAddressBook(shippingInput(nativeShippingStore, shopper));
+            },
+          }),
+          defineOp({
+            name: "tancommerceSaveMyShippingAddress",
+            method: "POST",
+            access: "public",
+            description:
+              "Add or update an owned shipping address and optionally make it the default.",
+            input: z.strictObject({
+              id: z.uuid().optional(),
+              address: shopperAddressSchema,
+              makeDefault: z.boolean().default(false),
+            }),
+            async run(input, context) {
+              const shopper = await requireAccountShopper(context, resolveOwner, resolveKind);
+              const { mutateShippingAddressBook } =
+                await import("./shopper-shipping-address-book.ts");
+              return mutateShippingAddressBook(shippingInput(nativeShippingStore, shopper), {
+                ...input,
+                action: "save",
+              });
+            },
+          }),
+          defineOp({
+            name: "tancommerceDeleteMyShippingAddress",
+            method: "POST",
+            access: "public",
+            description: "Delete an owned shipping address and clear it if it was the default.",
+            input: z.strictObject({ id: z.uuid() }),
+            async run(input, context) {
+              const shopper = await requireAccountShopper(context, resolveOwner, resolveKind);
+              const { mutateShippingAddressBook } =
+                await import("./shopper-shipping-address-book.ts");
+              return mutateShippingAddressBook(shippingInput(nativeShippingStore, shopper), {
+                ...input,
+                action: "delete",
+              });
+            },
+          }),
+          defineOp({
+            name: "tancommerceUseMyShippingAddress",
+            method: "POST",
+            access: "public",
+            description: "Apply a saved address's destination to the shopper's checkout.",
+            input: z.strictObject({ id: z.uuid() }),
+            async run({ id }, context) {
+              const shopper = await requireAccountShopper(context, resolveOwner, resolveKind);
+              const { readShippingAddressBook } =
+                await import("./shopper-shipping-address-book.ts");
+              const book = await readShippingAddressBook(
+                shippingInput(nativeShippingStore, shopper),
+              );
+              const entry = book.addresses.find((address) => address.id === id);
+              if (!entry) {
+                throw new CmsError("Saved shipping address not found.", "NOT_FOUND");
+              }
+              const { checkoutDestinationSchema } = await import("./checkout-destination.ts");
+              const { updateCheckoutDestination } = await import("./cart-store.ts");
+              const { country, region, postcode, city } = entry.address;
+              const destination = checkoutDestinationSchema.parse({
+                country,
+                region,
+                postcode,
+                city,
+              });
+              return updateCheckoutDestination(nativeShippingStore, shopper.owner, destination);
+            },
+          }),
+          defineOp({
+            name: "tancommerceSetDefaultShippingAddress",
+            method: "POST",
+            access: "public",
+            description: "Choose or clear the default shipping address for the signed-in shopper.",
+            input: z.strictObject({ id: z.uuid().nullable() }),
+            async run(input, context) {
+              const shopper = await requireAccountShopper(context, resolveOwner, resolveKind);
+              const { mutateShippingAddressBook } =
+                await import("./shopper-shipping-address-book.ts");
+              return mutateShippingAddressBook(shippingInput(nativeShippingStore, shopper), {
+                ...input,
+                action: "default",
+              });
+            },
+          }),
+        ] as const)
+      : []),
   ] as const;
 }

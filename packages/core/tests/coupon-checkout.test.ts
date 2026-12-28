@@ -45,6 +45,7 @@ async function createCoupon(
     amount: number;
     currency?: string;
     status?: "active" | "disabled";
+    startsAt?: string;
     expiresAt?: string;
     includedProductIds?: Array<string>;
     excludedProductIds?: Array<string>;
@@ -1183,6 +1184,65 @@ it("normalizes coupon codes before uniqueness checks and rejects client price fi
   });
   expect(response.status).toBe(400);
 });
+
+it("activates a scheduled coupon at its saved start and rejects a reviewed quote after rescheduling", async () => {
+  const startsAt = Math.floor(Date.now() / 1000) * 1000 + 123;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(startsAt - 1);
+  const coupon = {
+    code: "SCHEDULED",
+    discountType: "percent" as const,
+    amount: 1000,
+    startsAt: new Date(startsAt).toISOString(),
+    expiresAt: new Date(startsAt + 120_000).toISOString(),
+  };
+  try {
+    await writeVariant("sand", { priceCents: 2300, inventory: 10 });
+    await setItem(owner, "sand", 1);
+    await expect(
+      createCoupon("inverted-schedule", {
+        ...coupon,
+        code: "INVERTED-SCHEDULE",
+        startsAt: new Date(startsAt + 180_000).toISOString(),
+      }),
+    ).rejects.toThrow(/Coupon start must be at or before expiry|validation/i);
+    await createCoupon("scheduled", coupon);
+    const early = await op("tancommerceApplyCoupon", {
+      token: owner,
+      method: "POST",
+      input: { code: coupon.code },
+    });
+    expect(early.status).toBe(409);
+    expect(await (await checkoutQuote(owner)).json()).toMatchObject({
+      result: { adjustments: { discount: 0 } },
+    });
+
+    clock.mockReturnValue(startsAt);
+    await applyCoupon(coupon.code);
+    expect((await readCouponDiscountQuote()).adjustments.discount).toBe(230);
+    const version = await getQuoteVersion(owner);
+
+    const saved = await getAs(context, { collection: "coupon", id: "scheduled" });
+    if (!saved) {
+      throw new Error("Scheduled coupon fixture is missing.");
+    }
+    await commitDocument(
+      "coupon",
+      "scheduled",
+      {
+        ...saved.doc,
+        startsAt: new Date(startsAt + 60_000).toISOString(),
+      },
+      { ctx: context, expectedRevision: z.int().positive().parse(saved.doc._revision) },
+    );
+    const requestId = crypto.randomUUID();
+    const confirmation = await confirm(owner, version, requestId);
+    expect(confirmation.status).toBe(409);
+    expect(await confirmation.text()).toContain("This coupon could not be applied to your cart.");
+    expect(await getAs(context, { collection: "checkout_attempt", id: requestId })).toBeNull();
+  } finally {
+    clock.mockRestore();
+  }
+}, 30_000);
 
 it("matches WooCommerce fixed-product and fixed-cart allocation examples", async () => {
   await writeVariant("sand", { priceCents: 2000, inventory: 10 });
