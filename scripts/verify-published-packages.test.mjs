@@ -9,7 +9,8 @@ const bytes = "test archive";
 const integrity = "sha512-" + createHash("sha512").update(bytes).digest("base64");
 
 function registry(metadata = {}, archive = bytes) {
-  return async (url) => {
+  return async (url, init) => {
+    assert.equal(new Headers(init?.headers).get("cache-control"), "no-cache");
     if (String(url) === tarball) {
       return new Response(archive);
     }
