@@ -14,8 +14,14 @@ import {
 } from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
+import { storeSettingsCollection } from "../src/collections/index.ts";
 import { readCatalogProductReviews } from "../src/catalog.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
+import { defaultProductReviewSettings } from "../src/review-settings-schema.ts";
+import {
+  STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
+  STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY,
+} from "../src/review-settings.ts";
 
 let dataDir: string | undefined;
 
@@ -206,3 +212,46 @@ it("rejects unsafe review pagination and reports an empty page beyond the last r
     items: [],
   });
 }, 30_000);
+
+it("returns the full approved rating distribution across pages and hides it when ratings are disabled", async () => {
+  await setupReviewCatalog();
+  await commitReview("five", "mug", { rating: 5 });
+  await commitReview("four", "mug", { rating: 4 });
+  await commitReview("unrated", "mug", { rating: 0 });
+  await commitReview("pending-rating", "mug", { rating: 1, status: "pending" });
+  await commitReview("unpublished-rating", "mug", { rating: 1, published: false });
+  await commitReview("different-product-rating", "plate", { rating: 1 });
+  await commitDocument("review", "rating-only", {
+    product: "mug",
+    status: "approved",
+    published: true,
+    rating: 3,
+  });
+
+  const ratingSummary = {
+    averageRating: 4,
+    count: 3,
+    distribution: { 1: 0, 2: 0, 3: 1, 4: 1, 5: 1 },
+  };
+  for (const page of [1, 2, 3, 4]) {
+    expect(await readCatalogProductReviews("mug", { page, pageSize: 1 })).toMatchObject({
+      total: 3,
+      page,
+      ratingSummary,
+    });
+  }
+
+  await commitDocument(storeSettingsCollection.name, STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID, {
+    key: STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY,
+    valueJson: JSON.stringify({
+      ...defaultProductReviewSettings,
+      ratingsEnabled: false,
+      ratingRequired: false,
+    }),
+    published: false,
+  });
+  const disabled = await readCatalogProductReviews("mug");
+  expect(disabled).toMatchObject({ total: 3, ratingsEnabled: false });
+  expect(disabled).not.toHaveProperty("ratingSummary");
+  expect(disabled.items.every((review) => !("rating" in review))).toBe(true);
+});

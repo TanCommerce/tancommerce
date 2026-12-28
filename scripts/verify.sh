@@ -50,11 +50,12 @@ postgres() {
   vp test tests/min-max-integration.test.ts --maxWorkers=1
   vp test tests/external-checkout-race.test.ts --maxWorkers=1
   vp test tests/coupon-usage-postgres.test.ts --maxWorkers=1
-  vp test tests/checkout-payment.test.ts --testNamePattern='processes concurrent duplicate signed events once across PostgreSQL transactions' --maxWorkers=1
+  vp test tests/checkout-payment.test.ts --maxWorkers=1 \
+    --testNamePattern='processes concurrent duplicate signed events once across PostgreSQL transactions|serializes concurrent legacy Stripe identity backfills on PostgreSQL|serializes concurrent duplicate Stripe session claims on PostgreSQL'
   vp test tests/paystack-event-recovery.test.ts --testNamePattern='settles duplicate provider work once across overlapping PostgreSQL transactions' --maxWorkers=1
   vp test tests/marketplace-refund-reservation.test.ts --testNamePattern='PostgreSQL transactions' --maxWorkers=1
   vp test tests/marketplace-fulfillment.test.ts --testNamePattern='PostgreSQL transaction' --maxWorkers=1
-  vp test tests/marketplace-stripe-destinations.test.ts --testNamePattern='claims one seller movement across overlapping PostgreSQL transactions' --maxWorkers=1
+  vp test tests/marketplace-stripe-destinations.test.ts --testNamePattern='PostgreSQL (connections|transactions)' --maxWorkers=1
 }
 
 case "${1:-all}" in

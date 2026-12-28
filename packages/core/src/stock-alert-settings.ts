@@ -77,3 +77,47 @@ export async function loadStoreStockAlertSettings(
     throw unavailableSettings();
   }
 }
+
+function lowStockAmountOverride(enabled: unknown, amount: unknown, source: "product" | "variant") {
+  if (enabled !== true) {
+    return undefined;
+  }
+  const parsed = z.int().nonnegative().safeParse(amount);
+  if (!parsed.success) {
+    throw new CmsError("The configured low-stock amount override is invalid.", "CONFLICT", {
+      reason: "LOW_STOCK_AMOUNT_INVALID",
+      source,
+    });
+  }
+  return parsed.data;
+}
+
+function productLowStockAmountOverride(value: unknown) {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  const parsed = z.object({ enabled: z.boolean(), amount: z.unknown() }).safeParse(value);
+  if (!parsed.success) {
+    throw new CmsError("The configured low-stock amount override is invalid.", "CONFLICT", {
+      reason: "LOW_STOCK_AMOUNT_INVALID",
+      source: "product",
+    });
+  }
+  return lowStockAmountOverride(parsed.data.enabled, parsed.data.amount, "product");
+}
+
+export function resolveLowStockThreshold(
+  variant: { lowStockAmountOverrideEnabled?: unknown; lowStockAmount?: unknown },
+  product: { lowStockAmountOverride?: unknown },
+  defaultThreshold: number,
+) {
+  return (
+    lowStockAmountOverride(
+      variant.lowStockAmountOverrideEnabled,
+      variant.lowStockAmount,
+      "variant",
+    ) ??
+    productLowStockAmountOverride(product.lowStockAmountOverride) ??
+    defaultThreshold
+  );
+}
