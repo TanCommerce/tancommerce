@@ -325,6 +325,14 @@ controls. The callback may return `{ allowed: false, retryAfterSeconds }` to res
 Derive network identity from trusted host infrastructure, reserve capacity for genuine retries,
 and do not consume the request body in the callback. No limiter is installed by default.
 
+To capture dispute history for paid single-store orders, subscribe the same Stripe account
+endpoint to `charge.dispute.created`, `charge.dispute.updated`, and `charge.dispute.closed`.
+TanCommerce retrieves the current dispute from Stripe and records the status, amount, and evidence
+deadline when the payment intent belongs to a captured order in the configured account and mode.
+Each Stripe delivery produces at most one private observation. The observation timestamps
+describe the webhook event and the local read separately. Use the Stripe Dashboard for evidence
+submission.
+
 The owner can call `tancommerceCancelCheckout` to explicitly cancel an unpaid Session. CMS admins
 can list and retry recorded payments and fulfillment exceptions. Use `authorizeCheckoutRecovery`
 to grant that access to other staff. This legacy recovery queue is store-wide. If marketplace
