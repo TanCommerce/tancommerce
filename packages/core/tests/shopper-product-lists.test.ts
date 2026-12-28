@@ -224,11 +224,16 @@ it("adds a selected saved variation with server validation and preserves the lis
       variationAnyAttributes: ["color"],
       currency: "USD",
       priceCents: 1500,
-      inventory: 2,
+      inventory: 3,
       isActive: true,
       published: true,
     },
     { ctx: context },
   );
+  const repriced = await addSaved(owner, input);
+  expect(repriced.status).toBe(200);
+  expect(await repriced.json()).toMatchObject({
+    result: { items: [{ variantId: "any-color", quantity: 3, unitAmount: 1500 }] },
+  });
   expect((await addSaved(owner, input)).status).toBe(409);
 }, 45_000);
