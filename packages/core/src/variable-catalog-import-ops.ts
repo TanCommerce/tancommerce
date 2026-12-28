@@ -90,6 +90,10 @@ const productInput = z
       )
       .min(1)
       .max(100),
+    descriptiveBindings: z
+      .array(z.strictObject({ attributeId: id, termIds: z.array(id).min(1).max(100) }))
+      .max(100)
+      .optional(),
     variants: z.array(variantInput).min(1).max(500),
   })
   .refine(
@@ -97,6 +101,12 @@ const productInput = z
       Boolean(product.sharedStock) ===
       product.variants.some((variant) => variant.stockSource === "product"),
     "Shared stock must have at least one matching variation.",
+  )
+  .refine(
+    (product) =>
+      (product.descriptiveBindings ?? []).reduce((n, binding) => n + binding.termIds.length, 0) <=
+      1000,
+    "Use at most 1000 descriptive attribute values.",
   );
 const inputSchema = z
   .strictObject({
@@ -207,6 +217,13 @@ export function variableCatalogProductDocument(product: ProductInput) {
         }
       : null),
     attributeTerms: [...product.termIds].sort(),
+    ...(product.descriptiveBindings?.length
+      ? {
+          descriptiveAttributeTerms: product.descriptiveBindings.flatMap(
+            (binding) => binding.termIds,
+          ),
+        }
+      : null),
     ...(product.defaultTermIds?.length
       ? { defaultVariationTerms: [...product.defaultTermIds].sort() }
       : null),
@@ -251,6 +268,11 @@ function matches(
       ((document.doc.saleStartsOn ?? "") === (expected.saleStartsOn ?? "") &&
         (document.doc.saleEndsOn ?? "") === (expected.saleEndsOn ?? ""))) &&
     (!("attributeTerms" in expected) ||
+      isDeepStrictEqual(
+        document.doc.descriptiveAttributeTerms ?? [],
+        expected.descriptiveAttributeTerms ?? [],
+      )) &&
+    (!("attributeTerms" in expected) ||
       ("sku" in expected ? document.doc.sku === expected.sku : !document.doc.sku)) &&
     (!("attributeTerms" in expected) ||
       isDeepStrictEqual(
@@ -286,6 +308,23 @@ function validateSelections(
   }
   if (boundTerms.size !== assigned.size) {
     return false;
+  }
+  const descriptiveTerms = new Set<string>();
+  for (const binding of product.descriptiveBindings ?? []) {
+    if (boundAttributes.has(binding.attributeId) || !attributes.has(binding.attributeId)) {
+      return false;
+    }
+    boundAttributes.add(binding.attributeId);
+    for (const term of binding.termIds) {
+      if (
+        assigned.has(term) ||
+        descriptiveTerms.has(term) ||
+        terms.get(term) !== binding.attributeId
+      ) {
+        return false;
+      }
+      descriptiveTerms.add(term);
+    }
   }
   const defaults = product.defaultTermIds ?? [];
   const defaultAttributes = new Set<string>();

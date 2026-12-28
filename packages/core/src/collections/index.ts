@@ -435,6 +435,33 @@ export const productCollection = defineCollection({
       access: { read: STAFF_ROLES },
     },
     {
+      name: "descriptiveAttributeTerms",
+      label: "Descriptive attribute values",
+      description:
+        "Published values displayed on the product page without creating variation choices.",
+      type: "relation",
+      collection: "product_attribute_term",
+      many: true,
+      required: false,
+      showWhen: { field: "productType", equals: "variable" },
+      access: staffOnlyEditorFieldAccess,
+      validate(value, { doc }) {
+        if (value === undefined || value === null) {
+          return;
+        }
+        const variationTerms = Array.isArray(doc.attributeTerms) ? doc.attributeTerms : [];
+        if (
+          !Array.isArray(value) ||
+          value.length > 1000 ||
+          new Set(value).size !== value.length ||
+          !value.every((term) => typeof term === "string" && !variationTerms.includes(term)) ||
+          (value.length > 0 && doc.productType !== "variable")
+        ) {
+          return "Choose distinct descriptive values outside the variation choices.";
+        }
+      },
+    },
+    {
       name: "defaultVariationTerms",
       label: "Default variation values",
       description:
