@@ -79,8 +79,9 @@
       "acceptance": "Attribute selections resolve to a unique published variation with its price and stock; invalid combination rejected. Existing 004 is authoritative.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m02-wildcard-variation-selection.md"],
-      "remainingGaps": "Complete variation media, conflicts and host configurations remain to be verified. Independent host and released-artifact evidence remain open.",
+      "assessmentRevision": "58108dc8d3811788ae0b4a061581519d7226ea70",
+      "evidenceFiles": ["m02-wildcard-variation-selection.md", "m02-variation-media.md"],
+      "remainingGaps": "Variation galleries and server-resolved preview are locally covered. Remaining variation conflicts, host configurations and released-artifact verification remain open.",
       "countingRole": "capability",
       "coveredBy": [],
       "deltaSources": [
@@ -99,8 +100,13 @@
       "acceptance": "Variation-specific SKU, price, media and inventory are selectable; reconcile documentation to tag.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m02-exact-variation-selection.md", "m02-wildcard-variation-selection.md"],
-      "remainingGaps": "Verify variation-specific media and all supported attribute configurations. Independent host and released-artifact evidence remain open.",
+      "assessmentRevision": "58108dc8d3811788ae0b4a061581519d7226ea70",
+      "evidenceFiles": [
+        "m02-exact-variation-selection.md",
+        "m02-wildcard-variation-selection.md",
+        "m02-variation-media.md"
+      ],
+      "remainingGaps": "Variation media is locally covered. All supported attribute configurations, independent host and released-artifact evidence remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
