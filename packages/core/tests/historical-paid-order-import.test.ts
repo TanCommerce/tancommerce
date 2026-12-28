@@ -1,0 +1,190 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { getStorage } from "@tanstack/cms-core/server";
+import { expect, it } from "vite-plus/test";
+import { z } from "zod";
+import { guest, op, otherShopper, owner, staff, viewer } from "./checkout-fixture.ts";
+
+const account = {
+  sourceCustomerId: 7,
+  targetCustomerId: "customer-7",
+  shopperOwner: "shopper:first",
+};
+function input() {
+  return {
+    sourceKey: "woo-test",
+    orders: [
+      {
+        sourceId: 10,
+        placedAt: "2026-12-01T12:00:00.000Z",
+        currency: "USD",
+        customerEmail: "guest@example.test",
+        account: null as typeof account | null,
+        items: [{ variantId: "sand", quantity: 2, unitAmount: 1200 }],
+        payment: {
+          provider: "stripe",
+          reference: "pi_test_1",
+          sourceMethod: "stripe",
+          sourceTransactionId: "ch_test_1",
+          paidAt: "2026-12-01T12:01:00.000Z",
+          observedAt: "2026-12-02T12:00:00.000Z",
+          evidenceRef: "verified-1",
+          capturedAmount: 2400,
+          currency: "USD",
+        },
+      },
+    ],
+  };
+}
+const result = z.object({
+  result: z.object({
+    created: z.number(),
+    unchanged: z.number(),
+    mappings: z.array(z.object({ sourceId: z.number(), orderId: z.string() })),
+  }),
+});
+function invoke(body: object, token = staff) {
+  return op("tancommerceImportHistoricalPaidOrders", { token, method: "POST", input: body });
+}
+
+it("imports the reviewed Woo plan without creating checkout or changing stock", async () => {
+  const script = fileURLToPath(
+    new URL(
+      "../../../scripts/woocommerce-parity/migration-historical-paid-orders.mjs",
+      import.meta.url,
+    ),
+  );
+  const manifest = fileURLToPath(
+    new URL("../../../scripts/woocommerce-parity/fixtures/historical-paid.json", import.meta.url),
+  );
+  const plan = z
+    .object({
+      request: z.object({
+        sourceKey: z.string(),
+        orders: z.array(z.unknown()),
+        apply: z.boolean(),
+      }),
+    })
+    .parse(JSON.parse(execFileSync(process.execPath, [script, manifest], { encoding: "utf8" })));
+  const storage = await getStorage();
+  const stock = await storage.getDocument("product_variant", "sand");
+  const preview = await invoke(plan.request);
+  expect(preview.status, await preview.clone().text()).toBe(200);
+  const id = result.parse(await preview.json()).result.mappings[0].orderId;
+  expect(await storage.getDocument("order", id)).toBeNull();
+  const applied = await invoke({ ...plan.request, apply: true });
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  expect(result.parse(await applied.json()).result).toMatchObject({ created: 1, unchanged: 0 });
+  const saved = await storage.getDocument("order", id);
+  expect(saved?.doc).toMatchObject({
+    status: "paid",
+    paymentStatus: "paid",
+    paidAt: "2026-12-01T12:01:00.000Z",
+    fulfillmentStatus: "exception",
+    amount: 2400,
+    published: false,
+    historicalPayment: { reference: "pi_test_1", capturedAmount: 2400 },
+  });
+  expect(saved?.doc.providerPaymentKey).toBeFalsy();
+  expect(await storage.getDocument("checkout_attempt", id)).toBeNull();
+  expect((await storage.getDocument("product_variant", "sand"))?.doc).toEqual(stock?.doc);
+  const retry = await invoke({ ...plan.request, apply: true });
+  expect(retry.status, await retry.clone().text()).toBe(200);
+  expect(result.parse(await retry.json()).result).toMatchObject({ created: 0, unchanged: 1 });
+  const evidence = await op("tancommerceGetAdminOrderMigrationEvidence", {
+    token: staff,
+    input: { orderId: id },
+  });
+  expect(evidence.status, await evidence.clone().text()).toBe(200);
+  const target = z.object({ result: z.unknown() }).parse(await evidence.json()).result;
+  const directory = mkdtempSync(join(tmpdir(), "tancommerce-paid-reconcile-"));
+  try {
+    const comparison = join(directory, "comparison.json");
+    writeFileSync(
+      comparison,
+      JSON.stringify({
+        manifest: JSON.parse(readFileSync(manifest, "utf8")),
+        mappings: [{ sourceOrderId: 10, targetOrderId: id }],
+        targets: [target],
+      }),
+    );
+    const reconcile = fileURLToPath(
+      new URL(
+        "../../../scripts/woocommerce-parity/reconcile-historical-payments.mjs",
+        import.meta.url,
+      ),
+    );
+    const report = z
+      .object({ matches: z.boolean(), matched: z.number(), canCutOver: z.boolean() })
+      .parse(
+        JSON.parse(execFileSync(process.execPath, [reconcile, comparison], { encoding: "utf8" })),
+      );
+    expect(report).toMatchObject({ matches: true, matched: 1, canCutOver: false });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+it("rejects unverified, inconsistent, duplicate and conflicting payment evidence", async () => {
+  const body = input();
+  expect((await invoke({ ...body, apply: true }, viewer)).status).toBe(403);
+  for (const changes of [
+    { reference: "pi_other" },
+    { evidenceRef: "other" },
+    { capturedAmount: 2399 },
+    { currency: "EUR" },
+    { paidAt: "2026-11-01T12:01:00.000Z" },
+    { observedAt: "2026-11-01T12:01:00.000Z" },
+  ]) {
+    const response = await invoke({
+      ...body,
+      apply: true,
+      orders: [{ ...body.orders[0], payment: { ...body.orders[0].payment, ...changes } }],
+    });
+    expect(response.status).not.toBe(200);
+  }
+  const storage = await getStorage();
+  expect(
+    (await storage.queryDocuments({ collections: ["order"], publishedOnly: false })).items,
+  ).toHaveLength(0);
+  const responses = await Promise.all([
+    invoke({ ...body, apply: true }),
+    invoke({ ...body, apply: true }),
+  ]);
+  expect(responses.map((response) => response.status)).toEqual([200, 200]);
+  const results = await Promise.all(
+    responses.map(async (response) => result.parse(await response.json()).result),
+  );
+  expect(results.reduce((sum, row) => sum + row.created, 0)).toBe(1);
+  expect(
+    (await invoke({ ...body, apply: true, orders: [{ ...body.orders[0], sourceId: 11 }] })).status,
+  ).toBe(409);
+  expect(
+    (
+      await invoke({
+        ...body,
+        apply: true,
+        orders: [{ ...body.orders[0], customerEmail: "changed@example.test" }],
+      })
+    ).status,
+  ).toBe(409);
+});
+
+it("binds paid account history only to the verified owner", async () => {
+  const body = input();
+  body.orders[0].account = { ...account, shopperOwner: "shopper:second" };
+  expect((await invoke({ ...body, apply: true })).status).toBe(403);
+  body.orders[0].account = account;
+  const response = await invoke({ ...body, apply: true });
+  expect(response.status, await response.clone().text()).toBe(200);
+  const id = result.parse(await response.json()).result.mappings[0].orderId;
+  expect((await op("tancommerceGetMyOrder", { token: owner, input: { orderId: id } })).status).toBe(
+    200,
+  );
+  for (const token of [otherShopper, guest]) {
+    expect((await op("tancommerceGetMyOrder", { token, input: { orderId: id } })).status).toBe(404);
+  }
+});
