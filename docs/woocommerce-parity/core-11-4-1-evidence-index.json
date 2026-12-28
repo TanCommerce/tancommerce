@@ -415,8 +415,12 @@
       "acceptance": "Authorized staff edits stock, SKU, stock status and sold-individually fields; when sold individually is enabled, shopper cart quantity is at most one per product per order, including across variants; shoppers cannot mutate stock or policy through submitted line data.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m02-inventory-editor.md", "m02-shared-variation-stock.md"],
-      "remainingGaps": "Local CMS saves, cart limits and shared variation stock allocation and restoration are covered. Browser editor, other host adapters, parent-managed stock migration and released consumers remain unverified.",
+      "evidenceFiles": [
+        "m02-inventory-editor.md",
+        "m02-shared-variation-stock.md",
+        "m16-variable-catalog-migration.md"
+      ],
+      "remainingGaps": "Local CMS saves, cart limits, shared variation stock allocation and restoration, and bounded parent-managed stock migration are covered. Browser editor, other host adapters and released consumers remain unverified.",
       "countingRole": "capability",
       "coveredBy": []
     },

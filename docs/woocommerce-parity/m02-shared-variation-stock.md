@@ -17,6 +17,7 @@ and shopper restock notifications observe product stock changes.
 
 Local tests cover shared and independent quantities, competing holds,
 zero-total completion, settlement and restoration, changed owners, reporting,
-and notification delivery. Provider and independent host verification,
-WooCommerce migration of parent-managed stock, and released-consumer proof
-remain open. A full inventory or milestone parity claim is still pending.
+and notification delivery. The [variable catalog migration](./m16-variable-catalog-migration.md)
+also covers explicit parent-managed stock and mixed ownership locally.
+Provider and independent host verification and released-consumer proof remain
+open. A full inventory or milestone parity claim is still pending.

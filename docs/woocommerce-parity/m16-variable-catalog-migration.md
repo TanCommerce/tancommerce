@@ -29,8 +29,12 @@ record or changing the variant set blocks a retry for manual reconciliation.
 The operation creates records only and never updates an existing catalog.
 
 The converter supports explicit and wildcard variation selections, mapped default
-choices, unscheduled prices, per-variant stock, backorders and virtual flags.
-It blocks parent-managed stock, parent SKUs, scheduled sales, downloads, images,
+choices, unscheduled prices, per-variant and parent-managed stock, backorders
+and virtual flags. Parent-managed variations must explicitly report `manage_stock`
+as `parent` and match the parent’s quantity, backorder policy and stock status.
+Mixed independent variations retain their own stock. Ambiguous inherited values
+are blocked for review.
+It blocks parent SKUs, scheduled sales, downloads, images,
 unmapped attributes and other unsupported populated fields. The host must verify
 source completeness, attribute identities, storefront selection and target
 exports. The operation does not migrate orders or authorize cutover.

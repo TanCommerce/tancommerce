@@ -321,3 +321,96 @@ it("serializes simultaneous imports without duplicating products or variants", a
   expect(results.map((result) => result.unchanged).reduce((sum, count) => sum + count, 0)).toBe(1);
   expect(results[0].mappings).toEqual(results[1].mappings);
 });
+
+it("imports and reconciles parent-managed stock alongside independent variations", async () => {
+  await attributes();
+  const fixturePath = fileURLToPath(
+    new URL("../../../scripts/woocommerce-parity/fixtures/variable-catalog.json", import.meta.url),
+  );
+  const script = fileURLToPath(
+    new URL("../../../scripts/woocommerce-parity/migration-variable-catalog.mjs", import.meta.url),
+  );
+  const source = JSON.parse(readFileSync(fixturePath, "utf8"));
+  Object.assign(source.source.products[0], {
+    manage_stock: true,
+    stock_quantity: 3,
+    backorders: "notify",
+  });
+  Object.assign(source.source.variations[0].data, {
+    manage_stock: "parent",
+    stock_quantity: 3,
+    backorders: "notify",
+  });
+  Object.assign(source.source.variations[1].data, { manage_stock: true, stock_quantity: 5 });
+  const directory = mkdtempSync(join(tmpdir(), "tancommerce-shared-import-"));
+  try {
+    const manifest = join(directory, "manifest.json");
+    writeFileSync(manifest, JSON.stringify(source));
+    const plan = z
+      .object({ request: z.object({ products: z.array(z.unknown()), sourceKey: z.string() }) })
+      .parse(JSON.parse(execFileSync(process.execPath, [script, manifest], { encoding: "utf8" })));
+    const response = await importCatalog({ ...plan.request, apply: true });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const result = responseSchema.parse(await response.json()).result;
+    const product = result.mappings[0];
+    const storage = await getStorage();
+    const document = (await storage.getDocument("product", product.productId))?.doc;
+    const shared = (await storage.getDocument("product_variant", product.variants[0].variantId))
+      ?.doc;
+    const independent = (
+      await storage.getDocument("product_variant", product.variants[1].variantId)
+    )?.doc;
+    expect(document).toMatchObject({
+      sharedStockEnabled: true,
+      sharedStockQuantity: 3,
+      backorders: "notify",
+    });
+    expect(shared).toMatchObject({ stockSource: "product", inventory: 0 });
+    expect(independent).toMatchObject({ trackInventory: true, inventory: 5 });
+    expect((await importCatalog({ ...plan.request, apply: true })).status).toBe(200);
+    const observed = {
+      evidenceRef: "local-shared-import",
+      observedAt: "2026-12-28T00:00:00.000Z",
+      attributes: await Promise.all(
+        ["color", "size"].map(async (id) => ({
+          id,
+          ...(await storage.getDocument("product_attribute", id))?.doc,
+        })),
+      ),
+      terms: await Promise.all(
+        ["red", "blue", "large"].map(async (id) => ({
+          id,
+          ...(await storage.getDocument("product_attribute_term", id))?.doc,
+        })),
+      ),
+      products: [
+        {
+          sourceId: 10,
+          productId: product.productId,
+          document,
+          variants: [
+            { sourceId: 11, variantId: product.variants[0].variantId, document: shared },
+            { sourceId: 12, variantId: product.variants[1].variantId, document: independent },
+          ],
+        },
+      ],
+    };
+    const reconcile = fileURLToPath(
+      new URL(
+        "../../../scripts/woocommerce-parity/reconcile-variable-catalog.mjs",
+        import.meta.url,
+      ),
+    );
+    writeFileSync(manifest, JSON.stringify({ ...source, targets: observed }));
+    expect(
+      JSON.parse(execFileSync(process.execPath, [reconcile, manifest], { encoding: "utf8" })),
+    ).toMatchObject({ reconciled: true, canCutOver: false });
+    observed.products[0].document = document ? { ...document, sharedStockQuantity: 4 } : undefined;
+    writeFileSync(manifest, JSON.stringify({ ...source, targets: observed }));
+    expect(() =>
+      execFileSync(process.execPath, [reconcile, manifest], { stdio: "pipe" }),
+    ).toThrow();
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

@@ -34,6 +34,7 @@ const variantInput = z
     priceCents: quantity,
     salePriceCents: quantity.nullable(),
     trackInventory: z.boolean(),
+    stockSource: z.literal("product").optional(),
     inventory: quantity,
     stockStatus: z.enum(["in_stock", "out_of_stock", "on_backorder"]),
     backorders: z.enum(["no", "notify", "allow"]),
@@ -42,38 +43,53 @@ const variantInput = z
   .refine(
     (value) =>
       (value.salePriceCents === null || value.salePriceCents < value.priceCents) &&
-      (value.trackInventory || value.backorders === "no"),
+      (value.trackInventory || value.backorders === "no") &&
+      (!value.stockSource ||
+        (!value.trackInventory && value.inventory === 0 && value.backorders === "no")),
     "Invalid sale price or backorder policy.",
   );
-const productInput = z.strictObject({
-  sourceId: z.int().positive().safe(),
-  title: z.string().trim().min(1).max(200),
-  slug: z
-    .string()
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
-    .max(96),
-  description: text,
-  mpn: z.string().max(200),
-  published: z.boolean(),
-  visibility: z.enum(["visible", "catalog", "search", "hidden"]),
-  taxStatus: z.enum(["taxable", "shipping", "none"]),
-  taxClass: z.string().max(100),
-  reviewsEnabled: z.boolean(),
-  soldIndividually: z.boolean(),
-  menuOrder: quantity,
-  termIds: z.array(id).min(1).max(1000),
-  defaultTermIds: z.array(id).max(100).optional(),
-  attributeBindings: z
-    .array(
-      z.strictObject({
-        attributeId: id,
-        termIds: z.array(id).min(1).max(100),
-      }),
-    )
-    .min(1)
-    .max(100),
-  variants: z.array(variantInput).min(1).max(500),
-});
+const productInput = z
+  .strictObject({
+    sourceId: z.int().positive().safe(),
+    title: z.string().trim().min(1).max(200),
+    slug: z
+      .string()
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+      .max(96),
+    description: text,
+    mpn: z.string().max(200),
+    published: z.boolean(),
+    visibility: z.enum(["visible", "catalog", "search", "hidden"]),
+    taxStatus: z.enum(["taxable", "shipping", "none"]),
+    taxClass: z.string().max(100),
+    reviewsEnabled: z.boolean(),
+    soldIndividually: z.boolean(),
+    menuOrder: quantity,
+    sharedStock: z
+      .strictObject({
+        quantity,
+        backorders: z.enum(["no", "notify", "allow"]),
+      })
+      .optional(),
+    termIds: z.array(id).min(1).max(1000),
+    defaultTermIds: z.array(id).max(100).optional(),
+    attributeBindings: z
+      .array(
+        z.strictObject({
+          attributeId: id,
+          termIds: z.array(id).min(1).max(100),
+        }),
+      )
+      .min(1)
+      .max(100),
+    variants: z.array(variantInput).min(1).max(500),
+  })
+  .refine(
+    (product) =>
+      Boolean(product.sharedStock) ===
+      product.variants.some((variant) => variant.stockSource === "product"),
+    "Shared stock must have at least one matching variation.",
+  );
 const inputSchema = z
   .strictObject({
     sourceKey: id,
@@ -165,6 +181,13 @@ export function variableCatalogProductDocument(product: ProductInput) {
     reviewsEnabled: product.reviewsEnabled,
     soldIndividually: product.soldIndividually,
     menuOrder: product.menuOrder,
+    ...(product.sharedStock
+      ? {
+          sharedStockEnabled: true,
+          sharedStockQuantity: product.sharedStock.quantity,
+          backorders: product.sharedStock.backorders,
+        }
+      : null),
     attributeTerms: [...product.termIds].sort(),
     ...(product.defaultTermIds?.length
       ? { defaultVariationTerms: [...product.defaultTermIds].sort() }
@@ -186,6 +209,7 @@ export function variableCatalogVariantDocument(variant: VariantInput, productId:
     salePriceEnabled: variant.salePriceCents !== null,
     salePriceCents: variant.salePriceCents === null ? "" : String(variant.salePriceCents),
     trackInventory: variant.trackInventory,
+    ...(variant.stockSource ? { stockSource: variant.stockSource } : null),
     inventory: variant.inventory,
     stockStatus: variant.stockStatus,
     backorders: variant.backorders,

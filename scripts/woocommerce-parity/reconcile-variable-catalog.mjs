@@ -166,7 +166,12 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
         [...(product.defaultTermIds ?? [])].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
       ) ||
       productExtras.some((key) => !empty(row.document[key])) ||
-      (row.document.backorders !== undefined && row.document.backorders !== "no") ||
+      (!product.sharedStock &&
+        ((row.document.backorders !== undefined && row.document.backorders !== "no") ||
+          (row.document.sharedStockEnabled !== undefined &&
+            row.document.sharedStockEnabled !== false) ||
+          (row.document.sharedStockQuantity !== undefined &&
+            row.document.sharedStockQuantity !== 0))) ||
       (row.document.lowStockAmountOverride !== undefined &&
         row.document.lowStockAmountOverride?.enabled !== false)
     ) {
@@ -197,6 +202,9 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
       if (
         actual?.variantId !== variantId ||
         !matches(actual.document, variableCatalogVariantDocument(variant, productId)) ||
+        (!variant.stockSource &&
+          actual.document.stockSource !== undefined &&
+          actual.document.stockSource !== "variant") ||
         variantExtras.some((key) => !empty(actual.document[key]))
       ) {
         block("variant_mismatch");
