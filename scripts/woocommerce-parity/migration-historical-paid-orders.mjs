@@ -7,6 +7,8 @@ import {
 import { minorUnits } from "./migration-preview.mjs";
 import { planHistoricalShippingOrders } from "./migration-historical-shipping-orders.mjs";
 import { planHistoricalTaxOrders } from "./migration-historical-tax-orders.mjs";
+import { planHistoricalDiscountOrders } from "./migration-historical-discount-orders.mjs";
+import { planHistoricalDiscountTaxOrders } from "./migration-historical-discount-tax-orders.mjs";
 
 const opaque = (value) =>
   typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
@@ -106,12 +108,17 @@ export function planHistoricalPaidOrders(input) {
       const projectedInput = { ...input, source: { ...source, orders: [projected] } };
       const shipping = minorUnits(order.shipping_total, 2);
       const tax = minorUnits(order.total_tax, 2);
+      const discount = minorUnits(order.discount_total, 2);
       const plan =
-        tax > 0
-          ? planHistoricalTaxOrders(projectedInput)
-          : shipping > 0
-            ? planHistoricalShippingOrders(projectedInput)
-            : planner(projectedInput);
+        discount > 0 && tax > 0
+          ? planHistoricalDiscountTaxOrders(projectedInput)
+          : discount > 0
+            ? planHistoricalDiscountOrders(projectedInput)
+            : tax > 0
+              ? planHistoricalTaxOrders(projectedInput)
+              : shipping > 0
+                ? planHistoricalShippingOrders(projectedInput)
+                : planner(projectedInput);
       if (!plan.request || paidAt < plan.request.orders[0].placedAt) {
         throw new Error("Unsupported order.");
       }
