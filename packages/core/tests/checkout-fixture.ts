@@ -753,6 +753,86 @@ beforeEach(async () => {
             payment.sourceMethod === "stripe" &&
             payment.sourceTransactionId === "ch_test_1" &&
             payment.evidenceRef === "verified-1",
+          authorizePaidDiscountMigration: async ({
+            session,
+            sourceKey,
+            variantIds,
+            payment,
+            discount,
+            placedAt,
+            currency,
+            customerEmail,
+            items,
+            account,
+          }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            (!account ||
+              (account.sourceCustomerId === 7 &&
+                account.targetCustomerId === "customer-7" &&
+                account.shopperOwner === "shopper:first")) &&
+            variantIds.length === 1 &&
+            variantIds[0] === "sand" &&
+            placedAt === "2026-12-01T12:00:00.000Z" &&
+            currency === "USD" &&
+            customerEmail === "guest@example.test" &&
+            items.length === 1 &&
+            items[0].quantity === 2 &&
+            items[0].unitAmount === 1200 &&
+            payment.provider === "stripe" &&
+            payment.reference === "pi_test_1" &&
+            payment.sourceMethod === "stripe" &&
+            payment.sourceTransactionId === "ch_test_1" &&
+            payment.evidenceRef === "verified-1" &&
+            discount.code === "SAVE10" &&
+            discount.discountType === "percent" &&
+            discount.ruleRevision === 3 &&
+            discount.lineDiscounts.length === 1 &&
+            discount.lineDiscounts[0].variantId === "sand" &&
+            discount.lineDiscounts[0].amount === 240,
+          authorizePaidDiscountTaxMigration: async ({
+            session,
+            sourceKey,
+            variantIds,
+            payment,
+            discount,
+            tax,
+            placedAt,
+            currency,
+            customerEmail,
+            items,
+            account,
+          }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            (!account ||
+              (account.sourceCustomerId === 7 &&
+                account.targetCustomerId === "customer-7" &&
+                account.shopperOwner === "shopper:first")) &&
+            variantIds.length === 1 &&
+            variantIds[0] === "sand" &&
+            placedAt === "2026-12-01T12:00:00.000Z" &&
+            currency === "USD" &&
+            customerEmail === "guest@example.test" &&
+            items.length === 1 &&
+            items[0].quantity === 2 &&
+            items[0].unitAmount === 1200 &&
+            payment.provider === "stripe" &&
+            payment.reference === "pi_test_1" &&
+            payment.sourceMethod === "stripe" &&
+            payment.sourceTransactionId === "ch_test_1" &&
+            payment.evidenceRef === "verified-1" &&
+            discount.code === "SAVE10" &&
+            discount.discountType === "percent" &&
+            discount.ruleRevision === 3 &&
+            discount.lineDiscounts.length === 1 &&
+            discount.lineDiscounts[0].variantId === "sand" &&
+            discount.lineDiscounts[0].amount === 240 &&
+            tax.lines.length === 1 &&
+            tax.lines[0].taxClass === "" &&
+            tax.lines[0].taxes.length === 1 &&
+            tax.lines[0].taxes[0].rateId === "rate-1" &&
+            tax.lines[0].taxes[0].amount === 216,
           authorizePaidTaxMigration: async ({
             session,
             sourceKey,

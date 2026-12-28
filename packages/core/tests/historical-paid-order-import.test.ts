@@ -412,6 +412,11 @@ it("imports paid exclusive tax with separately authorized rate allocations", asy
         ),
       })
       .parse(plan.request);
+    invalid.orders[0].tax.lines[0].taxes[0].rateId = "unverified-rate";
+    expect((await invoke({ ...plan.request, orders: invalid.orders, apply: true })).status).toBe(
+      403,
+    );
+    invalid.orders[0].tax.lines[0].taxes[0].rateId = "rate-1";
     invalid.orders[0].tax.lines[0].taxes.push({ rateId: "rate-1", amount: 1 });
     expect((await invoke({ ...plan.request, orders: invalid.orders, apply: true })).status).toBe(
       409,
@@ -421,3 +426,150 @@ it("imports paid exclusive tax with separately authorized rate allocations", asy
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+async function verifyPaidCoupon(withTax: boolean) {
+  const manifestPath = fileURLToPath(
+    new URL("../../../scripts/woocommerce-parity/fixtures/historical-paid.json", import.meta.url),
+  );
+  const manifest = z
+    .object({
+      source: z
+        .object({
+          orders: z.array(
+            z
+              .object({
+                total: z.string(),
+                total_tax: z.string(),
+                discount_total: z.string(),
+                discount_tax: z.string(),
+                line_items: z.array(z.object({ total: z.string() }).loose()),
+                coupon_lines: z.array(z.unknown()),
+              })
+              .loose(),
+          ),
+        })
+        .loose(),
+      payments: z.array(z.object({ capturedAmount: z.number() }).loose()),
+      mappings: z.object({ variants: z.unknown() }).loose(),
+    })
+    .loose()
+    .parse(JSON.parse(readFileSync(manifestPath, "utf8")));
+  const order = manifest.source.orders[0];
+  order.total = withTax ? "23.76" : "21.60";
+  order.discount_total = "2.40";
+  order.discount_tax = withTax ? "0.24" : "0";
+  order.coupon_lines = [{ code: "save10", discount: "2.40", discount_tax: order.discount_tax }];
+  order.line_items[0].total = "21.60";
+  manifest.couponRules = [
+    {
+      sourceCode: "save10",
+      targetCode: "SAVE10",
+      discountType: "percent",
+      ruleRevision: 3,
+      freeShipping: false,
+    },
+  ];
+  if (withTax) {
+    order.total_tax = "2.16";
+    order.tax_lines = [{ rate_id: 4, tax_total: "2.16", shipping_tax_total: "0", compound: false }];
+    Object.assign(order.line_items[0], {
+      tax_class: "",
+      subtotal_tax: "2.40",
+      total_tax: "2.16",
+      taxes: [{ id: 4, subtotal: "2.40", total: "2.16" }],
+    });
+    manifest.taxRates = [{ sourceRateId: 4, targetRateId: "rate-1" }];
+    manifest.taxClasses = [{ targetVariantId: "sand", sourceTaxClass: "", targetTaxClass: "" }];
+  }
+  manifest.payments[0].capturedAmount = withTax ? 2376 : 2160;
+  const directory = mkdtempSync(join(tmpdir(), "tancommerce-paid-coupon-"));
+  try {
+    const path = join(directory, "manifest.json");
+    writeFileSync(path, JSON.stringify(manifest));
+    const script = fileURLToPath(
+      new URL(
+        "../../../scripts/woocommerce-parity/migration-historical-paid-orders.mjs",
+        import.meta.url,
+      ),
+    );
+    const plan = z
+      .object({
+        request: z.object({
+          sourceKey: z.string(),
+          orders: z.array(z.unknown()),
+          apply: z.boolean(),
+        }),
+      })
+      .parse(JSON.parse(execFileSync(process.execPath, [script, path], { encoding: "utf8" })));
+    const response = await invoke({ ...plan.request, apply: true });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const id = result.parse(await response.json()).result.mappings[0].orderId;
+    const storage = await getStorage();
+    expect((await storage.getDocument("order", id))?.doc).toMatchObject({
+      amount: withTax ? 2376 : 2160,
+      pricingSnapshot: {
+        subtotal: 2400,
+        adjustments: { discount: 240, tax: withTax ? 216 : 0 },
+        coupon: { code: "SAVE10", discount: 240, ruleRevision: 3 },
+      },
+    });
+    const parsed = z
+      .object({
+        orders: z.array(
+          z
+            .object({
+              discount: z.object({ code: z.string() }).loose(),
+            })
+            .loose(),
+        ),
+      })
+      .parse(plan.request);
+    parsed.orders[0].discount.code = "OTHER";
+    expect((await invoke({ ...plan.request, orders: parsed.orders, apply: true })).status).toBe(
+      403,
+    );
+    expect((await invoke({ ...plan.request, apply: true })).status).toBe(200);
+    expect(await storage.getDocument("checkout_attempt", id)).toBeNull();
+    const evidence = await op("tancommerceGetAdminOrderMigrationEvidence", {
+      token: staff,
+      input: { orderId: id },
+    });
+    expect(evidence.status, await evidence.clone().text()).toBe(200);
+    const target = z.object({ result: z.unknown() }).parse(await evidence.json()).result;
+    writeFileSync(
+      path,
+      JSON.stringify({
+        source: manifest.source,
+        mappings: {
+          variants: manifest.mappings.variants,
+          orders: [
+            {
+              sourceOrderId: 10,
+              sourceStatus: "processing",
+              targetOrderId: id,
+              expectedStatus: "paid",
+            },
+          ],
+        },
+        targets: [target],
+      }),
+    );
+    const reconcile = fileURLToPath(
+      new URL(
+        "../../../scripts/woocommerce-parity/reconcile-order-financials.mjs",
+        import.meta.url,
+      ),
+    );
+    expect(
+      z
+        .object({ matches: z.boolean() })
+        .parse(JSON.parse(execFileSync(process.execPath, [reconcile, path], { encoding: "utf8" })))
+        .matches,
+    ).toBe(true);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+it("imports a paid historical coupon through its own grant", () => verifyPaidCoupon(false));
+it("imports paid coupon and tax through the combined grant", () => verifyPaidCoupon(true));

@@ -2,7 +2,8 @@
 
 The WooCommerce 11.4.1 planner supports processing orders with a single fully
 captured payment and tax-exclusive line totals. Supported adjustments are a
-single untaxed shipping charge or mapped exclusive line taxes. It requires a
+single untaxed shipping charge, one mapped coupon, or mapped exclusive line taxes
+with or without that coupon. It requires a
 separate, independently reviewed payment observation for every order. The
 [example manifest](../../scripts/woocommerce-parity/fixtures/historical-paid.json)
 contains synthetic data only.
@@ -26,7 +27,12 @@ For orders with shipping, configure `authorizePaidShippingMigration` separately
 and verify the method, instance and charge. For exclusive line taxes, configure
 `authorizePaidTaxMigration` and verify the mapped rate identities, classes and
 allocations. The manifest uses the same `taxRates` and `taxClasses` mappings as
-the [unpaid tax guide](./m16-historical-tax-orders.md). The host must
+the [unpaid tax guide](./m16-historical-tax-orders.md).
+For a coupon, configure
+`authorizePaidDiscountMigration` or, when tax is present,
+`authorizePaidDiscountTaxMigration`. Verify the coupon rule revision and exact
+line allocations. Supply the `couponRules` mapping described in the
+[unpaid coupon guide](./m16-historical-discount-orders.md). The host must
 independently verify the source order and all supplied fields, catalog mappings,
 account ownership and the provider observation, including store, provider
 account, environment, capture status and uniqueness against existing live
@@ -49,6 +55,7 @@ node scripts/woocommerce-parity/reconcile-historical-payments.mjs /protected/com
 
 A match confirms stored evidence against the supplied observations. It cannot
 verify a provider independently or authorize cutover. Refunded, partially
-captured, completed, discounted, mixed-adjustment, and unsupported payment methods require separate
+captured, completed, stacked coupons, shipping combined with other adjustments,
+and unsupported payment methods require separate
 mapping and verification. Use the [financial comparison](./m16-order-financial-reconciliation.md)
 for line and total reconciliation as well.
