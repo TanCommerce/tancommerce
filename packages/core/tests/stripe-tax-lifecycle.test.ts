@@ -181,7 +181,7 @@ it("reconciles a paid checkout and its verified refund through Stripe Tax", asyn
     status: string;
     metadata: { tancommerceRefundRequest: string | null };
   } | null = null;
-  const reversalReferences: Array<string | null> = [];
+  const reversalRequests: Array<URLSearchParams> = [];
   stripe.fetchStripe.mockImplementation(async (target, init) => {
     const request = new Request(target, init);
     const path = new URL(request.url).pathname;
@@ -252,7 +252,7 @@ it("reconciles a paid checkout and its verified refund through Stripe Tax", asyn
     if (path === "/v1/tax/transactions/create_reversal") {
       const form = new URLSearchParams(await request.text());
       const reference = form.get("reference");
-      reversalReferences.push(reference);
+      reversalRequests.push(form);
       return Response.json({
         id: "tax_reversedfixture",
         object: "tax.transaction",
@@ -292,7 +292,12 @@ it("reconciles a paid checkout and its verified refund through Stripe Tax", asyn
     },
   };
   const operation = stripeOrderRefundOps({ authorize: async () => true })[0];
-  const input = { orderId: id, requestId: randomUUID(), amount: 2370 };
+  const input = {
+    orderId: id,
+    requestId: randomUUID(),
+    amount: 2370,
+    components: { items: [{ variantId: "sand", quantity: 1 }], shipping: false, fees: [] },
+  };
   await expect(operation.run(input, staff)).resolves.toMatchObject({
     status: "recorded",
     duplicate: false,
@@ -308,5 +313,13 @@ it("reconciles a paid checkout and its verified refund through Stripe Tax", asyn
       [input.requestId]: { status: "reversed", transactionId: "tax_reversedfixture" },
     });
   });
-  expect(reversalReferences).toHaveLength(1);
+  expect(reversalRequests.map((form) => Object.fromEntries(form))).toMatchObject([
+    {
+      mode: "partial",
+      original_transaction: "tax_fixture",
+      "line_items[0][original_line_item]": "tax_li_sand",
+      "line_items[0][amount]": "-2300",
+      "line_items[0][amount_tax]": "-70",
+    },
+  ]);
 }, 20_000);
