@@ -29,6 +29,7 @@ vi.mock("tancommerce", async (importOriginal) => ({
     listStaffSubscriptions,
     pastDueSubscriptions,
     setStaffCancellation,
+    listStaffInvoices,
   }),
 }));
 
