@@ -1194,7 +1194,9 @@ function Checkout() {
     }
   }
   async function applySavedShippingAddress(id: string) {
-    if (!beginUpdate()) {return;}
+    if (!beginUpdate()) {
+      return;
+    }
     setNotice("");
     try {
       await checkoutCommand(
@@ -1212,7 +1214,9 @@ function Checkout() {
   }
 
   async function updateCurrency(currency: string) {
-    if (!beginUpdate()) {return;}
+    if (!beginUpdate()) {
+      return;
+    }
     setNotice("");
     try {
       await checkoutCommand(
