@@ -562,6 +562,7 @@ beforeEach(async () => {
   shippingBook.mockReset();
   shippingLookup.mockReset();
   adjustments = noAdjustments;
+  delete stripeCheckoutConfig.stripeTax;
   stripeCheckoutConfig.resolveAdjustments = (input) => resolveAdjustment(input);
   stripeCheckoutConfig.resolveStripeCustomerId = (input) => resolveStripeCustomerId(input);
   resolveAdjustment.mockReset().mockImplementation(async () => adjustments);
@@ -799,4 +800,8 @@ export function setCheckoutAdjustmentResolverEnabled(enabled: boolean) {
   } else {
     delete stripeCheckoutConfig.resolveAdjustments;
   }
+}
+
+export function setStripeCheckoutTax(config: StripeCheckoutOptions["stripeTax"]) {
+  stripeCheckoutConfig.stripeTax = config;
 }

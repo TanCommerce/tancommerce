@@ -1,3 +1,4 @@
+import { readCheckoutStripeTax } from "./stripe-tax-settlement.ts";
 import { createHash } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
@@ -193,6 +194,9 @@ export async function startProviderCheckout(
     const row = await tx.getDocument(checkoutAttemptCollection.name, id);
     if (!row || row.deletedAt || row.doc.cartKey !== key) {
       throw new CmsError("Checkout not found.", "NOT_FOUND");
+    }
+    if (readCheckoutStripeTax(row.doc.stripeTaxCalculation)) {
+      throw new CmsError("This checkout tax calculation requires Stripe payment.", "CONFLICT");
     }
     const reservation = readReservation(row.doc);
     if (

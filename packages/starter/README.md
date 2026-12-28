@@ -585,6 +585,21 @@ recovery and external mail delivery remain separate verification steps.
 
 Open **Store catalog** in the CMS admin to set the default number of products per storefront page, from 1 to 100. The default is 12. Search and category or tag filters apply before pagination.
 
+### Stripe Tax checkout in sandbox
+
+Pass `stripeCheckoutTax: { account, environment: "test", addressSource: "shipping" }`
+to `createStorefrontCms` with a Stripe sandbox key for that account. Enable the
+checkout destination form with `TANCOMMERCE_CHECKOUT_DESTINATION_INPUT=true`. For
+`addressSource: "billing"`, enable `TANCOMMERCE_CHECKOUT_BILLING_DESTINATION_INPUT=true`.
+A host can also provide `taxCodeForItem` and `shippingTaxCode`. Stripe Tax uses the
+reviewed quote's discounted line amounts and selected shipping charge.
+
+This sandbox option supports single-store Stripe checkout with exclusive tax and
+server-allocated coupon discounts. Existing tax resolvers, marketplace allocation,
+and additional host fees require separate pricing support. Keep CMS event dispatch
+running so verified Stripe payments can record the confirmed calculation. Production
+enablement and automated refund reversals remain open.
+
 To include Paystack subscription alerts in the staff recurring revenue page,
 set `providerSubscriptions.paystack.listReportBindings` in your server-side
 `createStorefrontCms` configuration. The async iterable must yield the
