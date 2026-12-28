@@ -138,3 +138,5 @@ DashCommerce has a private [application store and decision workflow](https://git
 ### Seller coupon delivery
 
 [#560](https://github.com/TanCommerce/tancommerce/pull/560) merged scheduled activation at `59dd6359`. [#561](https://github.com/TanCommerce/tancommerce/pull/561) targets main at head `af585256`. GitHub shows the original eight seller coupon files. Core and starter production builds, workspace checks, hygiene, and 94 coupon and marketplace tests passed. A rerun of both full suites against disposable PostgreSQL 17 passed all 96 tests, including concurrent destination binding and single movement claiming across separate connections. Hosted CI and paid marketplace settlement remain open.
+
+[#586](https://github.com/TanCommerce/tancommerce/pull/586) adds the simultaneous destination binding test to the existing PostgreSQL CI selection alongside the movement claim test. The exact shared CI command passed 27 selected cases on disposable PostgreSQL 17. Hosted CI remains pending.
