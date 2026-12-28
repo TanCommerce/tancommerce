@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
-import { commitDocument, listAs } from "@tanstack/cms-core/server";
+import { commitDocument, listAs, runEventDispatch } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
+import { deliverStripePayoutEmail } from "../src/stripe-connect-payout.ts";
+import { setMailAdapter } from "../src/mail.ts";
 import { context, stripeFixture, webhook, webhookSecret } from "./checkout-fixture.ts";
 
 function event(type: string, account?: string) {
@@ -21,7 +23,7 @@ it("reconciles signed Connect payouts through the verified seller association", 
     scope,
     providerId: "stripe",
     sellerId: "seller-test",
-    subjectHash: "a".repeat(64),
+    subjectHash: createHash("sha256").update("seller-subject").digest("hex"),
     providerAccountRef: "acct_recipient",
     country: "US",
     currency: "USD",
@@ -86,8 +88,22 @@ it("reconciles signed Connect payouts through the verified seller association", 
     400,
   );
   const paid = event("payout.paid", "acct_recipient");
-  expect((await webhook(paid)).status).toBe(204);
-  expect((await webhook(paid)).status).toBe(204);
+  const send = vi.fn(async () => ({}));
+  setMailAdapter({ send });
+  try {
+    expect((await webhook(paid)).status).toBe(204);
+    expect((await webhook(paid)).status).toBe(204);
+    await runEventDispatch();
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        to: "seller@example.test",
+        subject: "Your Stripe payout is on its way",
+        idempotencyKey: expect.stringMatching(/^tancommerce-stripe-payout-[a-f0-9]{64}$/),
+      }),
+    );
+  } finally {
+    setMailAdapter(null);
+  }
   expect(accounts).toEqual(["acct_recipient", "acct_recipient"]);
   const first = (await list()).items;
   expect(first).toHaveLength(1);
@@ -96,6 +112,25 @@ it("reconciles signed Connect payouts through the verified seller association", 
     sellerId: "seller-test",
     payout: { status: "paid", amount: 1000, currency: "usd" },
   });
+  const payoutRecordId = first[0]?.id;
+  const changedRecipient = vi.fn(async () => ({
+    email: "new-seller@example.test",
+    sellerSubject: "different-subject",
+  }));
+  setMailAdapter({ send });
+  try {
+    await deliverStripePayoutEmail(
+      { payoutRecordId },
+      {
+        marketplaceId: "market-test",
+        resolveRecipient: changedRecipient,
+      },
+    );
+    expect(changedRecipient).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledTimes(1);
+  } finally {
+    setMailAdapter(null);
+  }
   expect(JSON.stringify(first)).not.toContain("private-bank-account");
   payoutStatus = "pending";
   expect((await webhook(event("payout.created", "acct_recipient"))).status).toBe(204);
