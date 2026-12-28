@@ -12,10 +12,18 @@ import "./storefront.css";
 const searchSchema = z.object({
   signup: z.uuid().optional().catch(undefined),
   history: z.boolean().optional().catch(undefined),
+  invoiceAfter: z
+    .string()
+    .max(128)
+    .regex(/^in_[A-Za-z0-9_]+$/)
+    .optional()
+    .catch(undefined),
 });
 const loadSubscription = createServerFn({ method: "GET" })
   .validator(searchSchema)
-  .handler(({ data }) => subscriptionPage(getRequest(), data.signup, data.history));
+  .handler(({ data }) =>
+    subscriptionPage(getRequest(), data.signup, data.history, data.invoiceAfter),
+  );
 
 export const Route = createFileRoute("/account/subscription")({
   // Keep the browser Origin on same-site form posts for the server’s CSRF check.
@@ -279,13 +287,14 @@ function SubscriptionPage() {
       {page.kind === "unavailable" && !providers?.paystack && !providers?.flutterwave && (
         <p>Subscription signup is unavailable for this account.</p>
       )}
-      {page.kind === "subscription" && page.invoiceHistory && (
+      {page.kind === "subscription" && (page.invoiceHistory || page.invoiceAfter) && (
         <section>
           <h2>Subscription invoices</h2>
-          {page.invoiceHistory.invoices.length === 0 && <p>No invoices are available yet.</p>}
-          {page.invoiceHistory.invoices.length > 0 && (
+          {!page.invoiceHistory && <p>This invoice page is unavailable.</p>}
+          {page.invoiceHistory?.invoices.length === 0 && <p>No finalized invoices on this page.</p>}
+          {Boolean(page.invoiceHistory?.invoices.length) && (
             <ul>
-              {page.invoiceHistory.invoices.map((invoice) => (
+              {page.invoiceHistory?.invoices.map((invoice) => (
                 <li key={invoice.url}>
                   <a href={invoice.url} rel="noreferrer">
                     Invoice {invoice.number}
@@ -311,8 +320,29 @@ function SubscriptionPage() {
               ))}
             </ul>
           )}
-          {page.invoiceHistory.hasMore && (
-            <p>Showing invoices from the 12 most recent Stripe records.</p>
+          {page.invoiceAfter && (
+            <p>
+              <Link
+                to="/account/subscription"
+                search={{ signup: page.signup, history: page.history }}
+              >
+                Latest invoices
+              </Link>
+            </p>
+          )}
+          {page.invoiceHistory?.nextCursor && (
+            <p>
+              <Link
+                to="/account/subscription"
+                search={{
+                  signup: page.signup,
+                  history: page.history,
+                  invoiceAfter: page.invoiceHistory.nextCursor,
+                }}
+              >
+                Older invoices
+              </Link>
+            </p>
           )}
         </section>
       )}

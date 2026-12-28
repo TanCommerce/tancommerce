@@ -72,6 +72,7 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
   let ambiguousPayment = false;
   let incompleteInvoicePayments = false;
   let invoiceReads = 0;
+  const invoiceListRequests: Array<URLSearchParams> = [];
   const fetch = vi.fn<typeof globalThis.fetch>(async (request, init) => {
     const { pathname: path, searchParams } = new URL(String(request));
     if (path === "/v1/refunds/re_fixture") {
@@ -127,6 +128,25 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
         }
       }
       return Response.json(subscription);
+    }
+    if (path === "/v1/invoices") {
+      invoiceListRequests.push(searchParams);
+      const after = searchParams.get("starting_after");
+      const current = { ...invoice, number: "INV-NEW", total: 1100, created: 1_800_000_000 };
+      return Response.json({
+        data: after
+          ? [{ ...current, id: "in_older", number: "INV-OLD" }]
+          : [current, { ...current, id: "in_draft", status: "draft", number: null }],
+        has_more: !after,
+      });
+    }
+    if (path === "/v1/invoices/in_draft" || path === "/v1/invoices/in_foreign") {
+      const id = path.split("/").at(-1);
+      return Response.json({
+        ...invoice,
+        id,
+        customer: id === "in_foreign" ? "cus_other" : subscription.customer,
+      });
     }
     if (path.startsWith("/v1/invoices/")) {
       invoiceReads += 1;
@@ -213,6 +233,37 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     priceId: signup.priceId,
     webhookSecret: secret,
   });
+  const history = { owner: signup.owner, customerId: signup.customerId, signupId: requestId };
+  await expect(billing.listShopperInvoices(history)).resolves.toMatchObject({
+    invoices: [{ number: "INV-NEW" }],
+    nextCursor: "in_draft",
+    hasMore: true,
+  });
+  await expect(
+    billing.listShopperInvoices({ ...history, after: "in_draft" }),
+  ).resolves.toMatchObject({
+    invoices: [{ number: "INV-OLD" }],
+    hasMore: false,
+  });
+  await expect(
+    billing.listShopperInvoices({ ...history, after: "in_foreign" }),
+  ).resolves.toBeNull();
+  await expect(
+    billing.listShopperInvoices({ ...history, owner: "other", after: "in_draft" }),
+  ).resolves.toBeNull();
+  await expect(
+    billing.listShopperInvoices({ ...history, after: "not-an-invoice" }),
+  ).resolves.toBeNull();
+  expect(invoiceListRequests.map((params) => Object.fromEntries(params))).toEqual([
+    { customer: subscription.customer, subscription: subscription.id, limit: "12" },
+    {
+      customer: subscription.customer,
+      subscription: subscription.id,
+      limit: "12",
+      starting_after: "in_draft",
+    },
+  ]);
+
   await expect(billing.details("other", requestId)).resolves.toBeNull();
   await expect(billing.details(signup.owner, requestId)).resolves.toMatchObject({
     status: "trialing",
