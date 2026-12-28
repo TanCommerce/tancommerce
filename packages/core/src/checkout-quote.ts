@@ -1172,9 +1172,7 @@ export async function priceCheckoutCart(
       } else if (adjustments.shipping !== pickupAmount) {
         throw unavailableShippingSelection();
       }
-      if (method.pickup && Object.keys(method.pickup).length) {
-        adjustments = { ...adjustments, pickup: method.pickup };
-      }
+      adjustments = { ...adjustments, pickup: method.pickup ?? {} };
     } else if (method.type === "weight" && method.weightRate) {
       const amount = weightShippingAmount(
         method.weightRate,
@@ -1396,6 +1394,9 @@ export async function priceCheckoutCart(
       adjustments,
       payableAmount,
       shippingRequired,
+      ...(shippingRequired && !adjustments.pickup && cart.checkoutDestination
+        ? { acceptsShippingStreet: true as const }
+        : null),
       ...(shippingMethodRequired ? { shippingMethodRequired: true } : null),
       ...(cart.checkoutDestination ? { shippingMethods, unsupportedShippingMethodCount } : null),
       ...(coupons.length > 0 ? { coupons } : null),

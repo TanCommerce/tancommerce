@@ -113,7 +113,7 @@ it("retries failed dunning delivery with one key and suppresses stale failures a
   expect(
     (
       await handleStripeSubscriptionWebhook(
-        webhook("customer.subscription.updated", "sub_123"),
+        webhook("customer.subscription.pending_update_applied", "sub_123"),
         options,
       )
     ).status,

@@ -27,6 +27,8 @@ import {
   readAuthorizedStoreOrderRefundActivity,
   readAuthorizedStoreOrderTaxForReport,
   storeOrderSummary,
+  staffOrderPaymentStatusSchema,
+  staffOrderSalesChannelSchema,
 } from "./order-administration.ts";
 import { buildOrderTaxReport } from "./tax-report.ts";
 import { buildOrderProfitReport } from "./order-profit-report.ts";
@@ -50,6 +52,7 @@ import { buildProductSalesCsvExport } from "./product-sales-csv.ts";
 import { buildCategorySalesCsvExport } from "./category-sales-csv.ts";
 import { buildShippingRevenueReport } from "./shipping-revenue-report.ts";
 import type { ShippingRevenueReportOrder } from "./shipping-revenue-report.ts";
+import { currencyMinorUnitDigits } from "./currency-minor-units.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
 import { loadStoreWeekStartsOn } from "./store-calendar.ts";
 import { storeCalendarDateRange } from "./sale-pricing.ts";
@@ -96,9 +99,29 @@ const statusSchema: z.ZodType<OrderStatus> = z.enum([
 const listInputSchema = z
   .strictObject({
     status: statusSchema.optional(),
+    sort: z.literal("recent").optional(),
+    paymentStatus: staffOrderPaymentStatusSchema.optional(),
+    salesChannel: staffOrderSalesChannelSchema.optional(),
+    placedFrom: z.iso.date().optional(),
+    placedThrough: z.iso.date().optional(),
+    currency: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z]{3}$/)
+      .optional(),
+    minTotal: z
+      .string()
+      .max(24)
+      .regex(/^\d+(?:\.\d+)?$/)
+      .optional(),
+    maxTotal: z
+      .string()
+      .max(24)
+      .regex(/^\d+(?:\.\d+)?$/)
+      .optional(),
     search: z.string().trim().min(1).max(100).optional(),
     cursor: z.string().min(1).max(1024).optional(),
-    sort: z.literal("recent").optional(),
     limit: z.int().min(1).max(50).optional(),
   })
   .refine(({ sort, cursor }) => !sort || !cursor, {
@@ -2714,6 +2737,46 @@ async function exportDownloadReportCsvForStore(
   });
 }
 
+function orderTotalMinorUnits(value: string | undefined, currency: string | undefined) {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!currency) {
+    throw new CmsError("Choose a currency for the order total range.", "BAD_REQUEST");
+  }
+  const digits = currencyMinorUnitDigits(currency);
+  const [whole, fraction = ""] = value.split(".");
+  const amount = Number(whole + fraction.padEnd(digits, "0"));
+  if (fraction.length > digits || !Number.isSafeInteger(amount)) {
+    throw new CmsError("The order total has invalid precision or range.", "BAD_REQUEST");
+  }
+  return amount;
+}
+
+async function resolveOrderListFilters(data: z.infer<typeof listInputSchema>) {
+  const { paymentStatus, salesChannel, currency, placedFrom, placedThrough } = data;
+  const amountMin = orderTotalMinorUnits(data.minTotal, currency);
+  const amountMax = orderTotalMinorUnits(data.maxTotal, currency);
+  if (amountMin !== undefined && amountMax !== undefined && amountMin > amountMax) {
+    throw new CmsError("The order total range is invalid.", "BAD_REQUEST");
+  }
+  const base = { paymentStatus, salesChannel, currency, amountMin, amountMax };
+  if (!placedFrom && !placedThrough) {
+    return base;
+  }
+  const startDate = placedFrom ?? placedThrough ?? "";
+  const endDate = placedThrough ?? startDate;
+  const range = storeCalendarDateRange({ startDate, endDate, timeZone: await loadStoreTimeZone() });
+  if (!range) {
+    throw new CmsError("The order placement range is invalid.", "BAD_REQUEST");
+  }
+  return {
+    ...base,
+    ...(placedFrom ? { placedAtFrom: range.startInclusive } : null),
+    ...(placedThrough ? { placedAtBefore: range.endExclusive } : null),
+  };
+}
+
 export function orderAdministrationOps(config: OrderAdministrationConfig, storeId?: string) {
   return [
     defineOp({
@@ -2726,6 +2789,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
         const staff = requireStaffOrderAccess(context);
         const data = listInputSchema.parse(input);
         const limit = data.limit ?? 25;
+        const filters = await resolveOrderListFilters(data);
         let page: { orderIds: Array<string>; nextCursor: string | null };
         try {
           page = z
@@ -2739,6 +2803,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 cursor: data.cursor,
                 limit,
                 status: data.status,
+                ...filters,
                 search: data.search,
                 ...(data.sort ? { sort: data.sort } : null),
               }),
@@ -2754,6 +2819,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           try {
             const detail = await readAuthorizedStoreOrder({
               orderId,
+              filters,
               authorize: ({ transaction, orderId: authorizedOrderId }) =>
                 config.authorize({
                   ...staff,
@@ -2782,6 +2848,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
         const { orderId } = readInputSchema.parse(input);
         return readAuthorizedStoreOrder({
           orderId,
+          includeShippingDestination: true,
           includeStripeDisputes: true,
           authorize: ({ transaction, orderId: authorizedOrderId }) =>
             config.authorize({

@@ -63,6 +63,7 @@ export function shopperAddressOps(
         });
         return {
           configured: true,
+          billingConfigured: Boolean(addressBook),
           billing: addresses.billing,
           shipping: book.addresses.find(({ id }) => id === book.defaultId)?.address ?? null,
         };

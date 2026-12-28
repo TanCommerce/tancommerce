@@ -17,6 +17,7 @@ export {
   createPaystackMarketplaceRefundAdapter,
 } from "./hosted-provider.ts";
 export type { PaystackHostedProvider, PaystackHostedProviderOptions } from "./hosted-provider.ts";
+export { listPaystackSellerPayoutCountries } from "./payout-countries.ts";
 export { verifyPaystackSplitEvent } from "./split-evidence.ts";
 
 /** Only webhook signature verification is implemented. */
