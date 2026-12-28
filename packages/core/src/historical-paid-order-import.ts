@@ -151,7 +151,8 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
     !config.authorizePaidDiscountMigration &&
     !config.authorizePaidDiscountTaxMigration &&
     !config.authorizePaidRefundMigration &&
-    !config.authorizePaidShippingRefundMigration
+    !config.authorizePaidShippingRefundMigration &&
+    !config.authorizePaidAdjustedRefundMigration
   ) {
     return [];
   }
@@ -228,9 +229,7 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
             };
             if (
               order.refund &&
-              (order.tax ||
-                order.discount ||
-                order.refund.currency !== order.currency ||
+              (order.refund.currency !== order.currency ||
                 order.refund.amount > payment.capturedAmount ||
                 order.refund.reference === payment.reference ||
                 order.refund.refundedAt < payment.paidAt)
@@ -244,13 +243,20 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
               );
             }
             const allowed = order.refund
-              ? order.shipping
-                ? await config.authorizePaidShippingRefundMigration?.({
+              ? order.tax || order.discount
+                ? await config.authorizePaidAdjustedRefundMigration?.({
                     ...grant,
                     refund: order.refund,
-                    shipping: order.shipping,
+                    ...(order.tax ? { tax: order.tax } : null),
+                    ...(order.discount ? { discount: order.discount } : null),
                   })
-                : await config.authorizePaidRefundMigration?.({ ...grant, refund: order.refund })
+                : order.shipping
+                  ? await config.authorizePaidShippingRefundMigration?.({
+                      ...grant,
+                      refund: order.refund,
+                      shipping: order.shipping,
+                    })
+                  : await config.authorizePaidRefundMigration?.({ ...grant, refund: order.refund })
               : order.discount && order.tax
                 ? await config.authorizePaidDiscountTaxMigration?.({
                     ...grant,

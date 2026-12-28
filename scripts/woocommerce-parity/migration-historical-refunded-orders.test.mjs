@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
+  planHistoricalAdjustedRefundedOrders,
   planHistoricalRefundedOrders,
   planHistoricalShippingRefundedOrders,
 } from "./migration-historical-refunded-orders.mjs";
@@ -50,6 +51,62 @@ void test("plans full and partial amount-only refunds with independent evidence"
     assert.equal(plan.request.apply, false);
     assert.equal(plan.request.orders[0].refund.amount, full ? 2400 : 600);
   }
+});
+
+function adjustedFixture(kind) {
+  const manifest = fixture();
+  const order = manifest.source.orders[0];
+  const discount = kind !== "tax";
+  const tax = kind !== "discount";
+  if (discount) {
+    order.discount_total = "2.40";
+    order.discount_tax = tax ? "0.24" : "0";
+    order.coupon_lines = [{ code: "save10", discount: "2.40", discount_tax: order.discount_tax }];
+    order.line_items[0].total = "21.60";
+    manifest.couponRules = [
+      {
+        sourceCode: "save10",
+        targetCode: "SAVE10",
+        discountType: "percent",
+        ruleRevision: 3,
+        freeShipping: false,
+      },
+    ];
+  }
+  if (tax) {
+    const amount = discount ? "2.16" : "2.40";
+    order.total_tax = amount;
+    order.tax_lines = [{ rate_id: 4, tax_total: amount, shipping_tax_total: "0", compound: false }];
+    Object.assign(order.line_items[0], {
+      tax_class: "",
+      subtotal_tax: "2.40",
+      total_tax: amount,
+      taxes: [{ id: 4, subtotal: "2.40", total: amount }],
+    });
+    manifest.taxRates = [{ sourceRateId: 4, targetRateId: "rate-1" }];
+    manifest.taxClasses = [{ targetVariantId: "sand", sourceTaxClass: "", targetTaxClass: "" }];
+  }
+  order.total = kind === "tax" ? "26.40" : kind === "discount" ? "21.60" : "23.76";
+  manifest.payments[0].capturedAmount = kind === "tax" ? 2640 : kind === "discount" ? 2160 : 2376;
+  return manifest;
+}
+
+void test("plans exclusive tax and coupon refunds with complete independent evidence", () => {
+  for (const kind of ["tax", "discount", "discountTax"]) {
+    const manifest = adjustedFixture(kind);
+    const plan = planHistoricalAdjustedRefundedOrders(manifest);
+    assert.equal(plan.canCutOver, false);
+    assert.equal(plan.request.orders[0].refund.amount, 600);
+    assert.equal(Boolean(plan.request.orders[0].tax), kind !== "discount");
+    assert.equal(Boolean(plan.request.orders[0].discount), kind !== "tax");
+    assert.throws(() => planHistoricalRefundedOrders(manifest));
+    manifest.payments[0].capturedAmount += 1;
+    assert.throws(() => planHistoricalAdjustedRefundedOrders(manifest));
+  }
+  assert.throws(() => planHistoricalAdjustedRefundedOrders(fixture()));
+  const invalid = adjustedFixture("discountTax");
+  invalid.taxRates = [];
+  assert.throws(() => planHistoricalAdjustedRefundedOrders(invalid));
 });
 
 void test("rejects missing, changed, unsupported or unverified refund evidence", () => {
