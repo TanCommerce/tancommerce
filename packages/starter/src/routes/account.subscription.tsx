@@ -12,6 +12,12 @@ import "./storefront.css";
 const searchSchema = z.object({
   signup: z.uuid().optional().catch(undefined),
   history: z.boolean().optional().catch(undefined),
+  subscriptionAfter: z
+    .string()
+    .max(216)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .optional()
+    .catch(undefined),
   invoiceAfter: z
     .string()
     .max(128)
@@ -22,7 +28,13 @@ const searchSchema = z.object({
 const loadSubscription = createServerFn({ method: "GET" })
   .validator(searchSchema)
   .handler(({ data }) =>
-    subscriptionPage(getRequest(), data.signup, data.history, data.invoiceAfter),
+    subscriptionPage(
+      getRequest(),
+      data.signup,
+      data.history,
+      data.invoiceAfter,
+      data.subscriptionAfter,
+    ),
   );
 
 export const Route = createFileRoute("/account/subscription")({
@@ -70,7 +82,7 @@ function SubscriptionPage() {
       {page.kind === "subscription" && (
         <Link
           to="/account/subscription"
-          search={{ signup: undefined, history: page.history || undefined }}
+          search={{ history: page.history || undefined, subscriptionAfter: page.subscriptionAfter }}
         >
           {page.history ? "Back to canceled subscriptions" : "View current subscriptions"}
         </Link>
@@ -236,15 +248,17 @@ function SubscriptionPage() {
           <h2>{page.history ? "Canceled Stripe subscriptions" : "Your Stripe subscriptions"}</h2>
           {page.account ? (
             <>
-              {page.history && page.account.subscriptions.length === 0 && (
-                <p>No canceled Stripe subscriptions found.</p>
-              )}
+              {page.account.subscriptions.length === 0 && <p>No subscriptions on this page.</p>}
               <ul>
                 {page.account.subscriptions.map((subscription) => (
                   <li key={subscription.signupId}>
                     <Link
                       to="/account/subscription"
-                      search={{ signup: subscription.signupId, history: page.history || undefined }}
+                      search={{
+                        signup: subscription.signupId,
+                        history: page.history || undefined,
+                        subscriptionAfter: page.subscriptionAfter,
+                      }}
                     >
                       {subscription.status.replaceAll("_", " ")} subscription
                       {subscription.startedAt && (
@@ -257,10 +271,29 @@ function SubscriptionPage() {
                   </li>
                 ))}
               </ul>
-              {page.account.hasMore && <p>Only the 100 most recent Stripe records were checked.</p>}
+              {page.account.nextCursor && (
+                <p>
+                  <Link
+                    to="/account/subscription"
+                    search={{
+                      history: page.history || undefined,
+                      subscriptionAfter: page.account.nextCursor,
+                    }}
+                  >
+                    Older subscriptions
+                  </Link>
+                </p>
+              )}
             </>
           ) : (
             <p role="alert">Stripe subscriptions are temporarily unavailable. Try refreshing.</p>
+          )}
+          {page.subscriptionAfter && (
+            <p>
+              <Link to="/account/subscription" search={{ history: page.history || undefined }}>
+                Latest subscriptions
+              </Link>
+            </p>
           )}
         </section>
       )}
@@ -324,7 +357,11 @@ function SubscriptionPage() {
             <p>
               <Link
                 to="/account/subscription"
-                search={{ signup: page.signup, history: page.history }}
+                search={{
+                  signup: page.signup,
+                  history: page.history,
+                  subscriptionAfter: page.subscriptionAfter,
+                }}
               >
                 Latest invoices
               </Link>
@@ -338,6 +375,7 @@ function SubscriptionPage() {
                   signup: page.signup,
                   history: page.history,
                   invoiceAfter: page.invoiceHistory.nextCursor,
+                  subscriptionAfter: page.subscriptionAfter,
                 }}
               >
                 Older invoices
