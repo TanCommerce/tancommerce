@@ -1,3 +1,4 @@
+import { encodeWooCsvDescription } from "../../packages/core/src/product-csv.ts";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
@@ -245,11 +246,7 @@ export function planWooProductCsv(snapshot, options = {}) {
     ) {
       errors.push("invalid_product_settings");
     }
-    if (
-      typeof product?.description !== "string" ||
-      typeof (product?.mpn ?? "") !== "string" ||
-      product?.description?.includes(String.raw`\n`)
-    ) {
+    if (typeof product?.description !== "string" || typeof (product?.mpn ?? "") !== "string") {
       errors.push("unsupported_text");
     }
     for (const [key, value] of Object.entries(product ?? {})) {
@@ -273,7 +270,7 @@ export function planWooProductCsv(snapshot, options = {}) {
       currency,
       product?.mpn ?? "",
       product?.catalog_visibility ?? "",
-      product?.description ?? "",
+      encodeWooCsvDescription(product?.description ?? ""),
       product?.tax_status ?? "",
       product?.tax_class ?? "",
       product?.manage_stock ? product.stock_quantity : "",

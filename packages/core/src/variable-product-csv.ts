@@ -1,5 +1,9 @@
 import { parseCatalogVariant } from "./catalog-variant.ts";
-import { formatProductCsvPrice, serializeProductCsvColumns } from "./product-csv.ts";
+import {
+  encodeWooCsvDescription,
+  formatProductCsvPrice,
+  serializeProductCsvColumns,
+} from "./product-csv.ts";
 import type { IndexedDocumentRecord } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 
@@ -187,7 +191,7 @@ export function variableProductCsvRows(input: {
     Name: p.title,
     Published: product.published ? "1" : "-1",
     "Visibility in catalog": p.catalogVisibility,
-    Description: p.description,
+    Description: encodeWooCsvDescription(p.description),
     "Tax status": p.taxStatus,
     "Tax class": p.taxClass,
     "In stock?":

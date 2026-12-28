@@ -16,7 +16,12 @@ import {
 import { STAFF_ROLES } from "./access.ts";
 import { parseCatalogVariant } from "./catalog-variant.ts";
 import { loadStoreWeightUnit } from "./shipping-weight.ts";
-import { formatProductCsvPrice, PRODUCT_CSV_MAX_ROWS, serializeProductCsv } from "./product-csv.ts";
+import {
+  encodeWooCsvDescription,
+  formatProductCsvPrice,
+  PRODUCT_CSV_MAX_ROWS,
+  serializeProductCsv,
+} from "./product-csv.ts";
 import type { CommerceProductCsvExtension } from "./types.ts";
 import {
   serializeVariableProductCsv,
@@ -336,9 +341,7 @@ function productRow(input: {
       "TanCommerce slug": doc.slug,
       Published: product.published ? "1" : "-1",
       "Visibility in catalog": doc.catalogVisibility,
-      Description: doc.description
-        .replaceAll(String.raw`\n`, String.raw`\\n`)
-        .replaceAll("\n", String.raw`\n`),
+      Description: encodeWooCsvDescription(doc.description),
       "Date sale price starts": variantDoc.saleStartsOn ?? "",
       "Date sale price ends": variantDoc.saleEndsOn ?? "",
       "Tax status": doc.taxStatus,

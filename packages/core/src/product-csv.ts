@@ -81,6 +81,18 @@ export function productCsvHeaders(
 
 export const PRODUCT_CSV_HEADERS: ReadonlyArray<string> = Object.freeze(productCsvHeaders("kg"));
 
+/** Match WooCommerce's CSV description newline escaping. */
+export function encodeWooCsvDescription(value: string) {
+  return value.replaceAll(String.raw`\n`, String.raw`\\n`).replaceAll("\n", String.raw`\n`);
+}
+
+export function decodeWooCsvDescription(value: string) {
+  return value
+    .split(String.raw`\\n`)
+    .map((part) => part.replaceAll(String.raw`\n`, "\n"))
+    .join(String.raw`\n`);
+}
+
 function isSpreadsheetFormula(value: string) {
   return /^[=+\-@]/.test(value.trimStart());
 }

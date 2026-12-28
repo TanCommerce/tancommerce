@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import {
+  decodeWooCsvDescription,
   PRODUCT_CSV_MAX_BYTES,
   PRODUCT_CSV_MAX_ROWS,
 } from "../../packages/core/src/product-csv.ts";
@@ -320,7 +321,7 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
       sale_price: row.get("sale price"),
       mpn: row.get("mpn"),
       catalog_visibility: row.get("visibility in catalog"),
-      description: row.get("description"),
+      description: decodeWooCsvDescription(row.get("description")),
       tax_status: row.get("tax status"),
       tax_class: row.get("tax class"),
       ...parentStock,
