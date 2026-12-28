@@ -176,7 +176,14 @@ export function shopperProductListOps(
           const batch = await Promise.all(
             selections.slice(offset, offset + 8).map(async (selection) => {
               const product = await readCatalogProduct(selection.productId);
-              const terms = selection.attributeTermIds;
+              const saved =
+                list.selections?.filter((entry) => entry.productId === selection.productId) ?? [];
+              if (!selection.attributeTermIds && saved.length > 1) {
+                throw new CmsError("Choose a saved variation.", "CONFLICT", {
+                  reason: "SAVED_PRODUCT_SELECTION_REQUIRED",
+                });
+              }
+              const terms = selection.attributeTermIds ?? saved[0]?.attributeTermIds;
               if (product?.productType === "variable" && terms) {
                 const variant = await resolveCatalogVariation(product.id, terms);
                 if (variant) {

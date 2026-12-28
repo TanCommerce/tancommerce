@@ -37,10 +37,12 @@ const loadBatchOptions = createServerFn({ method: "GET" })
 
 export function SavedProductBatch({
   productIds,
+  savedSelections = [],
   disabled,
   onAdd,
 }: {
   productIds: Array<string>;
+  savedSelections?: Array<{ productId: string; attributeTermIds: Array<string> }>;
   disabled: boolean;
   onAdd: (selections: Array<SavedBatchSelection>) => Promise<void>;
 }) {
@@ -132,7 +134,16 @@ export function SavedProductBatch({
                       <select
                         name={`term-${index}-${termIndex}`}
                         required
-                        defaultValue=""
+                        defaultValue={(() => {
+                          const saved = savedSelections.filter(
+                            ({ productId }) => productId === option.productId,
+                          );
+                          return saved.length === 1
+                            ? (attribute.terms.find(({ id }) =>
+                                saved[0].attributeTermIds.includes(id),
+                              )?.id ?? "")
+                            : "";
+                        })()}
                         className="rounded-md border border-input bg-background px-2 py-1 text-foreground"
                       >
                         <option value="">Choose {attribute.name}</option>

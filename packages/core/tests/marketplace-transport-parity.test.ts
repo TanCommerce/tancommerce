@@ -86,6 +86,7 @@ const inputByName = {
   tancommerceAddSavedSelectionsToCart: {
     listId: requestId,
     selections: [{ productId: "product" }],
+  },
   tancommerceSetMySavedProductSelection: {
     listId: requestId,
     productId: "product",

@@ -531,9 +531,15 @@ it("persists a selected variation for a saved product and revalidates it when mo
   });
   expect((await addSaved(owner, { listId: id, productId: "shirt" })).status).toBe(409);
   expect(
+    (await addSavedSelections(owner, { listId: id, selections: [{ productId: "shirt" }] })).status,
+  ).toBe(409);
+  expect(
     (await setSavedSelection(owner, { ...input, attributeTermIds: ["red"], remove: true })).status,
   ).toBe(200);
-  const added = await addSaved(owner, { listId: id, productId: "shirt" });
+  const added = await addSavedSelections(owner, {
+    listId: id,
+    selections: [{ productId: "shirt" }],
+  });
   expect(added.status).toBe(200);
   expect(await added.json()).toMatchObject({
     result: { items: [{ variantId: "any-shirt", attributeTermIds: ["blue"], quantity: 1 }] },
