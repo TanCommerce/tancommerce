@@ -9,6 +9,8 @@ import { cartSchema } from "../cart-collection.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { getShopperIdentity } from "../shopper-session.ts";
 import { StoreShell } from "../store-shell.tsx";
+import { SavedProductBatch } from "../saved-product-batch.tsx";
+import type { SavedBatchSelection } from "../saved-product-batch.tsx";
 import { SavedProductOptions } from "../saved-product-options.tsx";
 
 const listSchema = z.object({ id: z.uuid(), name: z.string(), productIds: z.array(z.string()) });
@@ -71,19 +73,17 @@ function SavedProducts() {
     }
   }
 
-  async function addListToCart(listId: string, productIds: Array<string>) {
+  async function addListToCart(listId: string, selections: Array<SavedBatchSelection>) {
     setBusy(true);
     try {
       await checkoutCommand(
-        "tancommerceAddSavedProductsToCart",
-        { listId, productIds },
+        "tancommerceAddSavedSelectionsToCart",
+        { listId, selections },
         cartSchema,
       );
       setMessage("Products added to your cart.");
     } catch {
-      setMessage(
-        "The cart update could not be confirmed. Check your cart before retrying. Choose options for variable products individually.",
-      );
+      setMessage("The cart update could not be confirmed. Check your cart before retrying.");
     } finally {
       setBusy(false);
     }
@@ -230,13 +230,12 @@ function SavedProducts() {
                   </button>
                 )}
                 {list.productIds.length > 0 && (
-                  <button
-                    type="button"
+                  <SavedProductBatch
+                    key={list.productIds.join("\u0000")}
+                    productIds={list.productIds}
                     disabled={busy}
-                    onClick={() => void addListToCart(list.id, list.productIds)}
-                  >
-                    Add list of simple products to cart
-                  </button>
+                    onAdd={(selections) => addListToCart(list.id, selections)}
+                  />
                 )}
                 <ul className="flex flex-col gap-2">
                   {list.productIds.map((id) => (
