@@ -2892,6 +2892,12 @@ export const orderCollection = defineCollection({
       access: { read: [], write: [] },
     },
     {
+      name: "paidAt",
+      label: "Verified Payment Recorded At",
+      type: "text",
+      access: { read: [], write: [] },
+    },
+    {
       name: "orderNumber",
       label: "Order Number",
       type: "text",

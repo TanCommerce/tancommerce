@@ -1726,6 +1726,10 @@ it("settles the first verified paid delivery using the confirmed order lines", a
   const orders = await listAs(context, { collection: "order" });
   expect(orders.items).toHaveLength(1);
   expect(orders.items[0]?.doc.placedAt).toBe(attempt?.doc.placedAt);
+  const paidAt = z.iso.datetime().parse(orders.items[0]?.doc.paidAt);
+  expect(paidAt >= z.iso.datetime().parse(attempt?.doc.placedAt)).toBe(true);
+  expect((await webhook(checkoutEvent("evt_firstdelivery", session))).status).toBe(204);
+  expect((await getAs(context, { collection: "order", id: checkout.id }))?.doc.paidAt).toBe(paidAt);
   expect(orders.items[0]?.doc).toMatchObject({
     checkoutAttemptId: checkout.id,
     stripePaymentIntentId: "pi_cs_test_1",

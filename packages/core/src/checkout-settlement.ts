@@ -213,9 +213,11 @@ export async function settleStripeCheckout(
           reservation.quote.items,
           readStockReservations(reservation),
         );
+        const paidAt = new Date().toISOString();
         const order = {
           checkoutAttemptId: attemptId,
-          placedAt: reservation.placedAt ?? new Date().toISOString(),
+          placedAt: reservation.placedAt ?? paidAt,
+          paidAt,
           orderNumber: attemptId,
           stripePaymentIntentId: evidence.intentId,
           amount,
