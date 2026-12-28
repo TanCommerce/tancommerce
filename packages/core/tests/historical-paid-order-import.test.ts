@@ -574,7 +574,7 @@ async function verifyPaidCoupon(withTax: boolean) {
 it("imports a paid historical coupon through its own grant", () => verifyPaidCoupon(false));
 it("imports paid coupon and tax through the combined grant", () => verifyPaidCoupon(true));
 
-async function verifyHistoricalRefund(full: boolean) {
+async function verifyHistoricalRefund(full: boolean, withShipping = false) {
   const manifestPath = fileURLToPath(
     new URL("../../../scripts/woocommerce-parity/fixtures/historical-paid.json", import.meta.url),
   );
@@ -587,6 +587,9 @@ async function verifyHistoricalRefund(full: boolean) {
               .object({
                 status: z.string(),
                 refunds: z.array(z.unknown()),
+                total: z.string(),
+                shipping_total: z.string(),
+                shipping_lines: z.array(z.unknown()),
               })
               .loose(),
           ),
@@ -594,16 +597,35 @@ async function verifyHistoricalRefund(full: boolean) {
         .loose(),
     })
     .loose()
+    .and(z.object({ payments: z.array(z.object({ capturedAmount: z.number() }).loose()) }).loose())
     .parse(JSON.parse(readFileSync(manifestPath, "utf8")));
   const order = manifest.source.orders[0];
+  if (withShipping) {
+    order.total = "29.00";
+    order.shipping_total = "5.00";
+    order.shipping_lines = [
+      {
+        method_id: "flat_rate",
+        method_title: "Flat rate",
+        instance_id: 1,
+        total: "5.00",
+        total_tax: "0",
+        taxes: [],
+        meta_data: [],
+      },
+    ];
+    manifest.payments[0].capturedAmount = 2900;
+  }
+  const refundedAmount = full ? (withShipping ? 2900 : 2400) : 600;
+  const refundTotal = full ? (withShipping ? "29.00" : "24.00") : "6.00";
   order.status = full ? "refunded" : "processing";
-  order.refunds = [{ id: 11, total: full ? "-24.00" : "-6.00" }];
+  order.refunds = [{ id: 11, total: "-" + refundTotal }];
   manifest.source.refunds = [
     {
       orderId: 10,
       data: {
         id: 11,
-        amount: full ? "24.00" : "6.00",
+        amount: refundTotal,
         date_created_gmt: "2026-12-02T12:00:00",
         line_items: [],
         reason: "",
@@ -620,7 +642,7 @@ async function verifyHistoricalRefund(full: boolean) {
       evidenceRef: "refund-verified-1",
       refundedAt: "2026-12-02T12:00:00.000Z",
       observedAt: "2026-12-03T12:00:00.000Z",
-      amount: full ? 2400 : 600,
+      amount: refundedAmount,
       currency: "USD",
       status: "succeeded",
     },
@@ -631,7 +653,9 @@ async function verifyHistoricalRefund(full: boolean) {
     writeFileSync(path, JSON.stringify(manifest));
     const script = fileURLToPath(
       new URL(
-        "../../../scripts/woocommerce-parity/migration-historical-refunded-orders.mjs",
+        withShipping
+          ? "../../../scripts/woocommerce-parity/migration-historical-shipping-refunded-orders.mjs"
+          : "../../../scripts/woocommerce-parity/migration-historical-refunded-orders.mjs",
         import.meta.url,
       ),
     );
@@ -656,14 +680,30 @@ async function verifyHistoricalRefund(full: boolean) {
     expect(saved?.doc).toMatchObject({
       status: full ? "refunded" : "partially_refunded",
       paymentStatus: full ? "refunded" : "partially_refunded",
-      refundedAmount: full ? 2400 : 600,
+      refundedAmount,
       fulfillmentStatus: "exception",
       historicalRefund: { sourceRefundId: 11, reference: "re_test_1" },
       refundLedger: {
-        entries: [{ method: "historical", status: "recorded", amount: full ? 2400 : 600 }],
+        entries: [{ method: "historical", status: "recorded", amount: refundedAmount }],
       },
     });
     expect(await storage.getDocument("checkout_attempt", id)).toBeNull();
+    if (withShipping) {
+      expect(saved?.doc).toMatchObject({
+        amount: 2900,
+        historicalShipping: { methodId: "flat_rate", amount: 500 },
+        pricingSnapshot: { adjustments: { shipping: 500 }, payableAmount: 2900 },
+      });
+      const altered = z
+        .object({
+          orders: z.array(z.object({ shipping: z.object({ amount: z.number() }).loose() }).loose()),
+        })
+        .parse(plan.request);
+      altered.orders[0].shipping.amount = 501;
+      expect((await invoke({ ...plan.request, orders: altered.orders, apply: true })).status).toBe(
+        403,
+      );
+    }
     expect((await storage.getDocument("product_variant", "sand"))?.doc).toEqual(stock?.doc);
     expect((await invoke({ ...plan.request, apply: true })).status).toBe(200);
     const detail = await op("tancommerceGetAdminOrder", { token: staff, input: { orderId: id } });
@@ -778,3 +818,7 @@ it("imports and reconciles a partial historical refund without moving money", ()
   verifyHistoricalRefund(false));
 it("imports and reconciles a full historical refund without moving money", () =>
   verifyHistoricalRefund(true));
+it("imports a partial historical refund with independently verified shipping", () =>
+  verifyHistoricalRefund(false, true));
+it("imports a full historical refund with independently verified shipping", () =>
+  verifyHistoricalRefund(true, true));

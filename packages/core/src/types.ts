@@ -1117,6 +1117,13 @@ export type OrderAdministrationConfig = {
       refund: HistoricalPaidRefund;
     },
   ) => boolean | Promise<boolean>;
+  /** Verify the capture, untaxed shipping charge and amount-only refund together. */
+  authorizePaidShippingRefundMigration?: (
+    input: HistoricalPaidMigrationGrant & {
+      refund: HistoricalPaidRefund;
+      shipping: { methodId: string; methodTitle: string; instanceId: string; amount: number };
+    },
+  ) => boolean | Promise<boolean>;
   /** Verify historical exclusive line-tax allocations on captured orders. */
   authorizePaidTaxMigration?: (
     input: HistoricalPaidMigrationGrant & {

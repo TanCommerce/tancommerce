@@ -790,6 +790,48 @@ beforeEach(async () => {
             refund.reference === "re_test_1" &&
             refund.evidenceRef === "refund-verified-1" &&
             (refund.amount === 600 || refund.amount === 2400),
+          authorizePaidShippingRefundMigration: async ({
+            session,
+            sourceKey,
+            sourceOrderId,
+            variantIds,
+            account,
+            payment,
+            refund,
+            shipping,
+            placedAt,
+            currency,
+            customerEmail,
+            items,
+          }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            ((sourceOrderId === 10 &&
+              payment.reference === "pi_test_1" &&
+              payment.sourceTransactionId === "ch_test_1") ||
+              (sourceOrderId === 12 &&
+                payment.reference === "pi_test_2" &&
+                payment.sourceTransactionId === "ch_test_2")) &&
+            account === null &&
+            variantIds.length === 1 &&
+            variantIds[0] === "sand" &&
+            placedAt === "2026-12-01T12:00:00.000Z" &&
+            currency === "USD" &&
+            customerEmail === "guest@example.test" &&
+            items.length === 1 &&
+            items[0].quantity === 2 &&
+            items[0].unitAmount === 1200 &&
+            payment.provider === "stripe" &&
+            payment.evidenceRef === "verified-1" &&
+            payment.capturedAmount === 2900 &&
+            shipping.methodId === "flat_rate" &&
+            shipping.methodTitle === "Flat rate" &&
+            shipping.instanceId === "1" &&
+            shipping.amount === 500 &&
+            refund.sourceRefundId === 11 &&
+            refund.reference === "re_test_1" &&
+            refund.evidenceRef === "refund-verified-1" &&
+            (refund.amount === 600 || refund.amount === 2900),
           authorizePaidDiscountMigration: async ({
             session,
             sourceKey,

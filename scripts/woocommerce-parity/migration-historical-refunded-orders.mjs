@@ -24,6 +24,15 @@ function timestamp(value, woo = false) {
 
 /** Plan one amount-only, independently confirmed refund per unadjusted captured order. */
 export function planHistoricalRefundedOrders(input) {
+  return planRefundedOrders(input, false);
+}
+
+/** Plan one amount-only refund on an order with one untaxed shipping charge. */
+export function planHistoricalShippingRefundedOrders(input) {
+  return planRefundedOrders(input, true);
+}
+
+function planRefundedOrders(input, withShipping) {
   const { source, refundObservations } = input ?? {};
   if (
     source?.woocommerceVersion !== "11.4.1" ||
@@ -112,9 +121,11 @@ export function planHistoricalRefundedOrders(input) {
       !Number.isSafeInteger(total) ||
       observation.amount > total ||
       order.status !== (observation.amount === total ? "refunded" : "processing") ||
-      ["shipping_total", "discount_total", "total_tax"].some(
-        (field) => minorUnits(order[field], 2) !== 0,
-      )
+      (withShipping
+        ? !Number.isSafeInteger(minorUnits(order.shipping_total, 2)) ||
+          minorUnits(order.shipping_total, 2) <= 0
+        : minorUnits(order.shipping_total, 2) !== 0) ||
+      ["discount_total", "total_tax"].some((field) => minorUnits(order[field], 2) !== 0)
     ) {
       throw new Error("Unsupported or unverified historical refund.");
     }

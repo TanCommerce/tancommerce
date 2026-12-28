@@ -46,7 +46,7 @@ export const historicalPaymentSchema = z
     currency: z.enum(catalogCurrencies),
   })
   .refine((payment) => payment.observedAt >= payment.paidAt, "Invalid observation time.");
-const shippingSchema = z.strictObject({
+export const historicalShippingSchema = z.strictObject({
   methodId: key,
   methodTitle: z.string().trim().min(1).max(160),
   instanceId: z.string().regex(/^\d{1,16}$/),
@@ -108,7 +108,7 @@ const orderSchema = z.strictObject({
     .min(1)
     .max(500),
   payment: historicalPaymentSchema,
-  shipping: shippingSchema.optional(),
+  shipping: historicalShippingSchema.optional(),
   tax: taxSchema.optional(),
   discount: discountSchema.optional(),
   refund: historicalRefundSchema.optional(),
@@ -150,7 +150,8 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
     !config.authorizePaidTaxMigration &&
     !config.authorizePaidDiscountMigration &&
     !config.authorizePaidDiscountTaxMigration &&
-    !config.authorizePaidRefundMigration
+    !config.authorizePaidRefundMigration &&
+    !config.authorizePaidShippingRefundMigration
   ) {
     return [];
   }
@@ -227,8 +228,7 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
             };
             if (
               order.refund &&
-              (order.shipping ||
-                order.tax ||
+              (order.tax ||
                 order.discount ||
                 order.refund.currency !== order.currency ||
                 order.refund.amount > payment.capturedAmount ||
@@ -244,7 +244,13 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
               );
             }
             const allowed = order.refund
-              ? await config.authorizePaidRefundMigration?.({ ...grant, refund: order.refund })
+              ? order.shipping
+                ? await config.authorizePaidShippingRefundMigration?.({
+                    ...grant,
+                    refund: order.refund,
+                    shipping: order.shipping,
+                  })
+                : await config.authorizePaidRefundMigration?.({ ...grant, refund: order.refund })
               : order.discount && order.tax
                 ? await config.authorizePaidDiscountTaxMigration?.({
                     ...grant,
