@@ -19,8 +19,9 @@ making a migration claim.
 Run `vp test --maxWorkers=2 packages/core/tests/migration-catalog-tax-restore.test.ts`
 after preparing the pinned CMS dependencies to rehearse a bounded WooCommerce
 11.4.1 catalog and tax migration. The test converts source fixtures, imports
-through authenticated CMS operations, restores a closed PGlite store, and
-reconciles the restored product and tax exports against the source. It checks
+through authenticated CMS operations, restores a closed PGlite store, retries
+both imports without creating duplicates, and reconciles the restored product
+and tax exports against the source. It checks
 that anonymous imports and exports are denied and that public reads redact
 the restored tax rate's protected fields. The original store is reopened and
 checked independently.

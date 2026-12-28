@@ -147,7 +147,10 @@ it("reconciles authenticated Woo catalog and tax imports after a closed-store re
       ["tancommerceImportProductsCsv", productCsv],
       ["tancommerceImportTaxRateCsv", taxCsv],
     ]) {
-      const response = await operation(name, { csv });
+      const response = await operation(name, {
+        csv,
+        ...(name === "tancommerceImportTaxRateCsv" ? { deduplicate: true } : null),
+      });
       expect(response.status, await response.clone().text()).toBe(200);
       expect(await response.json()).toMatchObject({ result: { status: "imported" } });
     }
@@ -155,6 +158,19 @@ it("reconciles authenticated Woo catalog and tax imports after a closed-store re
     await cp(source, backup, { recursive: true });
     await cp(backup, restored, { recursive: true });
     openStore(restored);
+    const productRetry = await operation("tancommerceImportProductsCsv", { csv: productCsv });
+    expect(productRetry.status).toBe(200);
+    expect(await productRetry.json()).toMatchObject({
+      result: { status: "imported", imported: 0, updated: 0, skipped: 1 },
+    });
+    const taxRetry = await operation("tancommerceImportTaxRateCsv", {
+      csv: taxCsv,
+      deduplicate: true,
+    });
+    expect(taxRetry.status).toBe(200);
+    expect(await taxRetry.json()).toMatchObject({
+      result: { status: "imported", count: 0, unchanged: 1 },
+    });
     const productExport = await operation("tancommerceExportProductsCsv");
     const taxExport = await operation("tancommerceExportTaxRates");
     expect(productExport.status).toBe(200);
