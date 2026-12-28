@@ -175,9 +175,11 @@ it("reconciles authenticated Woo catalog and tax imports after a closed-store re
     const taxExport = await operation("tancommerceExportTaxRates");
     expect(productExport.status).toBe(200);
     expect(taxExport.status).toBe(200);
+    const productExportData: unknown = await productExport.json();
+    const taxExportData: unknown = await taxExport.json();
     await Promise.all([
-      writeFile(productExportPath, JSON.stringify(await productExport.json())),
-      writeFile(taxExportPath, JSON.stringify(await taxExport.json())),
+      writeFile(productExportPath, JSON.stringify(productExportData)),
+      writeFile(taxExportPath, JSON.stringify(taxExportData)),
     ]);
     const productReport = JSON.parse(
       execFileSync(
@@ -199,6 +201,59 @@ it("reconciles authenticated Woo catalog and tax imports after a closed-store re
       200,
     );
     const storage = await getStorage();
+    const variants = await storage.queryDocuments({
+      collections: ["product_variant"],
+      publishedOnly: false,
+    });
+    const variant = variants.items.find((item) => item.doc.sku === "MUG-1");
+    if (!variant) {
+      throw new Error("Restored variant is missing.");
+    }
+    const manifest = {
+      mappingVersion: "fixture-v1",
+      sourceSnapshotRef: "local-fixture",
+      source: {
+        ...products,
+        taxRates: taxes.taxRates,
+        variations: [],
+        customers: [],
+        orders: [],
+        refunds: [],
+      },
+      productOptions: { currency: "USD", priceBasis: "exclusive" },
+      knownTaxClasses: [],
+      mappings: {
+        variants: [{ productId: 1, variationId: 0, targetVariantId: variant.id }],
+        customers: [],
+        orders: [],
+        refunds: [],
+      },
+      targets: {
+        products: [productExportData],
+        catalogBindings: [
+          {
+            productId: 1,
+            targetVariantId: variant.id,
+            sku: variant.doc.sku,
+            observedAt: new Date().toISOString(),
+            evidenceRef: "local-variant-read",
+          },
+        ],
+        taxRates: taxExportData,
+        customers: [],
+        orders: [],
+        orderBindings: [],
+        payments: [],
+      },
+    };
+    const manifestPath = join(root, "rehearsal.json");
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    const rehearsal = JSON.parse(
+      execFileSync(process.execPath, [script("migration-rehearsal.mjs"), manifestPath], {
+        encoding: "utf8",
+      }),
+    );
+    expect(rehearsal).toMatchObject({ localChecksPassed: true, canCutOver: false });
     const rates = await storage.queryDocuments({ collections: ["tax_rate"], publishedOnly: false });
     expect(rates.items).toHaveLength(1);
     const rateId = rates.items[0]?.id;

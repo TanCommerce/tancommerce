@@ -1,0 +1,246 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { planWooProductCsv } from "./migration-product-csv.mjs";
+import { planWooTaxCsv } from "./migration-tax-csv.mjs";
+import { rehearseWooMigration } from "./migration-rehearsal.mjs";
+
+function fixture() {
+  const source = {
+    woocommerceVersion: "11.4.1",
+    currencyDecimals: { USD: 2 },
+    products: [
+      {
+        id: 1,
+        type: "simple",
+        sku: "MUG",
+        name: "Mug",
+        slug: "mug",
+        status: "publish",
+        regular_price: "12.00",
+        sale_price: "",
+        mpn: "",
+        catalog_visibility: "visible",
+        description: "Ceramic",
+        tax_status: "taxable",
+        tax_class: "",
+        manage_stock: true,
+        stock_quantity: 3,
+        stock_status: "instock",
+        backorders: "no",
+        low_stock_amount: null,
+        virtual: false,
+        sold_individually: false,
+        reviews_allowed: true,
+        menu_order: 0,
+      },
+    ],
+    variations: [],
+    customers: [{ id: 2, email: "private@example.test" }],
+    orders: [
+      {
+        id: 3,
+        status: "processing",
+        customer_id: 2,
+        currency: "USD",
+        total: "12.00",
+        discount_total: "0",
+        shipping_total: "0",
+        total_tax: "0",
+        refunds: [],
+        fee_lines: [],
+        shipping_lines: [],
+        coupon_lines: [],
+        line_items: [
+          {
+            product_id: 1,
+            variation_id: 0,
+            quantity: 1,
+            subtotal: "12.00",
+            total: "12.00",
+            subtotal_tax: "0",
+            total_tax: "0",
+          },
+        ],
+      },
+    ],
+    refunds: [],
+    taxRates: [
+      {
+        id: 4,
+        country: "US",
+        state: "CA",
+        postcodes: [],
+        cities: [],
+        rate: "8.2500",
+        name: "California",
+        priority: 1,
+        compound: false,
+        shipping: true,
+        order: 0,
+        class: "standard",
+      },
+    ],
+  };
+  const productOptions = { currency: "USD", priceBasis: "exclusive" };
+  const observedAt = "2026-12-28T12:00:00.000Z";
+  return {
+    mappingVersion: "mapping-v1",
+    sourceSnapshotRef: "snapshot-1",
+    source,
+    productOptions,
+    knownTaxClasses: [],
+    mappings: {
+      variants: [{ productId: 1, variationId: 0, targetVariantId: "v1" }],
+      customers: [{ sourceId: 2, targetId: "c1" }],
+      orders: [
+        {
+          sourceOrderId: 3,
+          sourceStatus: "processing",
+          targetOrderId: "o1",
+          expectedStatus: "processing",
+        },
+      ],
+      refunds: [],
+    },
+    targets: {
+      products: [
+        {
+          csv: planWooProductCsv(source, productOptions).csv,
+          count: 1,
+          unsupported: [],
+          omissions: [],
+        },
+      ],
+      catalogBindings: [
+        { productId: 1, targetVariantId: "v1", sku: "MUG", observedAt, evidenceRef: "catalog-1" },
+      ],
+      taxRates: { csv: planWooTaxCsv(source).csv, count: 1 },
+      customers: [
+        {
+          targetId: "c1",
+          email: "private@example.test",
+          emailVerified: true,
+          observedAt,
+          evidenceRef: "identity-1",
+        },
+      ],
+      orders: [
+        {
+          orderId: "o1",
+          status: "processing",
+          paymentStatus: "paid",
+          currency: "USD",
+          amount: 1200,
+          refundedAmount: 0,
+          items: [{ variantId: "v1", quantity: 1, unitAmount: 1200, refundedQuantity: 0 }],
+        },
+      ],
+      orderBindings: [
+        {
+          sourceOrderId: 3,
+          targetOrderId: "o1",
+          targetCustomerId: "c1",
+          observedAt,
+          evidenceRef: "ownership-1",
+        },
+      ],
+      payments: [
+        {
+          sourceOrderId: 3,
+          status: "paid",
+          kind: "provider",
+          reference: "payment-1",
+          observedAt,
+          currency: "USD",
+          capturedAmount: 1200,
+        },
+      ],
+    },
+  };
+}
+
+void test("combines source and target checks without exposing private data or authorizing cutover", () => {
+  const report = rehearseWooMigration(fixture());
+  assert.equal(report.localChecksPassed, true, JSON.stringify(report.checks));
+  assert.equal(report.canCutOver, false);
+  assert.doesNotMatch(JSON.stringify(report), /private@example|payment-1|catalog-1/);
+  assert.ok(report.externalGates.includes("separate_cutover_approval"));
+});
+
+void test("blocks mismatched catalog identities, payment evidence and unsupported variations", () => {
+  const data = fixture();
+  data.targets.catalogBindings[0].targetVariantId = "wrong";
+  data.targets.payments[0].capturedAmount = 1199;
+  data.targets.orderBindings[0].targetCustomerId = "another-customer";
+  data.source.variations.push({ parentId: 1, data: { id: 8 } });
+  const report = rehearseWooMigration(data);
+  assert.equal(report.localChecksPassed, false);
+  assert.equal(report.checks.catalogBindings.status, "blocked");
+  assert.equal(report.checks.payments.status, "blocked");
+  assert.equal(report.checks.orderOwnership.status, "blocked");
+  assert.equal(report.checks.variations.status, "blocked");
+});
+
+void test("rejects missing sections and blocks incomplete target evidence", () => {
+  const data = fixture();
+  delete data.source.taxRates;
+  assert.throws(() => rehearseWooMigration(data));
+  const missing = fixture();
+  missing.targets.customers = [];
+  missing.targets.products = [];
+  missing.targets.taxRates.count = 2;
+  assert.equal(rehearseWooMigration(missing).localChecksPassed, false);
+});
+
+void test("does not pass an empty snapshot or unsupported refunded orders", () => {
+  const data = fixture();
+  for (const key of ["products", "variations", "customers", "orders", "refunds", "taxRates"]) {
+    data.source[key] = [];
+  }
+  for (const key of ["variants", "customers", "orders", "refunds"]) {
+    data.mappings[key] = [];
+  }
+  for (const key of [
+    "products",
+    "catalogBindings",
+    "customers",
+    "orders",
+    "orderBindings",
+    "payments",
+  ]) {
+    data.targets[key] = [];
+  }
+  data.targets.taxRates = null;
+  assert.equal(rehearseWooMigration(data).localChecksPassed, false);
+  const refunded = fixture();
+  refunded.source.orders[0].refunds = [{ id: 5 }];
+  refunded.source.refunds = [{ orderId: 3, data: { id: 5, amount: "1.00" } }];
+  const report = rehearseWooMigration(refunded);
+  assert.equal(report.localChecksPassed, false);
+  assert.equal(report.checks.orders.reason, "unmapped_orders");
+});
+
+void test("CLI distinguishes passing, blocked and invalid manifests", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "woo-rehearsal-"));
+  try {
+    const path = join(dir, "manifest.json");
+    const cli = fileURLToPath(new URL("./migration-rehearsal.mjs", import.meta.url));
+    const data = fixture();
+    await writeFile(path, JSON.stringify(data));
+    assert.equal(spawnSync(process.execPath, [cli, path]).status, 0);
+    data.targets.payments = [];
+    await writeFile(path, JSON.stringify(data));
+    assert.equal(spawnSync(process.execPath, [cli, path]).status, 1);
+    await writeFile(path, "{");
+    const invalid = spawnSync(process.execPath, [cli, path]);
+    assert.equal(invalid.status, 2);
+    assert.doesNotMatch(invalid.stderr.toString(), /manifest.json/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
