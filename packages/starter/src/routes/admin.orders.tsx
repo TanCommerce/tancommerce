@@ -75,6 +75,13 @@ const carrierBooking = z.object({
     .optional(),
 });
 const orderDetail = orderSummary.extend({
+  pickup: z
+    .object({
+      location: z.string().optional(),
+      instructions: z.string().optional(),
+      hours: z.string().optional(),
+    })
+    .optional(),
   refundHistory: z
     .array(
       z.object({
@@ -1407,6 +1414,16 @@ function AdminOrders() {
           {result.detail && (
             <section aria-labelledby="order-detail-title">
               <h2 id="order-detail-title">Order {result.detail.orderNumber}</h2>
+              {result.detail.pickup && (
+                <section aria-label="Local pickup">
+                  <h3>Local pickup</h3>
+                  <p>{result.detail.pickup.location ?? "No pickup location was recorded."}</p>
+                  {result.detail.pickup.hours && <p>{result.detail.pickup.hours}</p>}
+                  {result.detail.pickup.instructions && (
+                    <p className="whitespace-pre-wrap">{result.detail.pickup.instructions}</p>
+                  )}
+                </section>
+              )}
               <OrderShipments
                 key={result.detail.orderId}
                 order={result.detail}

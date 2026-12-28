@@ -1979,6 +1979,17 @@ it("prices a standalone weight method and offers opted-in pickup from a broader 
       },
     });
   }
+  await commitDocument("shipping_method", "collection", {
+    name: "Collection",
+    zone: "country",
+    type: "pickup",
+    order: 0,
+    enabled: true,
+    pickupAcrossZones: true,
+    published: false,
+  });
+  const defaultPickupReview = await (await quote(owner)).json();
+  expect(defaultPickupReview).toHaveProperty("result.adjustments.pickup", {});
 }, 20_000);
 
 const addGrouped = (

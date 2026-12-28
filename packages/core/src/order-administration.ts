@@ -1,7 +1,7 @@
 import { storedCheckoutNoteSchema } from "./checkout-note.ts";
 import { readOrderFulfillmentLedger } from "./order-fulfillment.ts";
 import type { OrderFulfillmentRecord } from "./order-fulfillment.ts";
-import { readOrderShipmentPackages } from "./order-shipping.ts";
+import { readOrderPickup, readOrderShipmentPackages } from "./order-shipping.ts";
 import type { OrderShipmentPackageView } from "./order-shipping.ts";
 import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
@@ -115,6 +115,7 @@ export type StoreOrderSummary = {
 export type StoreOrderDetail = StoreOrderSummary & {
   revision?: number;
   merchantReference?: string;
+  pickup?: NonNullable<ReturnType<typeof readOrderPickup>>;
   shipmentPackages?: Array<OrderShipmentPackageView>;
   fulfillments?: Array<OrderFulfillmentRecord>;
   refundMethod: z.infer<typeof refundMethodSchema>;
@@ -356,6 +357,10 @@ async function readAuthorizedStoreOrderRecord(value: {
           }) ?? undefined)
         : undefined;
     const detail = readOrderFields(orderId, order.doc, refundMethod, refundComponents);
+    const pickup = readOrderPickup(order.doc.pricingSnapshot);
+    if (pickup) {
+      detail.pickup = pickup;
+    }
     if (
       ledger.success &&
       ledger.data.orderId === orderId &&

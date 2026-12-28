@@ -2082,6 +2082,16 @@ it("serializes concurrent manual refunds against the remaining order balance", a
 
 it("reads an order detail only after rechecking host authorization in its storage transaction", async () => {
   await order("order-owned", {
+    pricingSnapshot: {
+      adjustments: {
+        pickup: {
+          location: "Main store",
+          hours: "9 am to 5 pm",
+          instructions: "Use the side door",
+        },
+        unrelated: "private adjustment",
+      },
+    },
     items: [{ variantId: "mug-blue", quantity: 2, backorderedQuantity: 1, unitAmount: 2300 }],
   });
   const authorize = vi.fn(async ({ orderId }: { orderId: string }) => orderId === "order-owned");
@@ -2104,6 +2114,7 @@ it("reads an order detail only after rechecking host authorization in its storag
     refundedAmount: 0,
     currency: "USD",
     itemCount: 1,
+    pickup: { location: "Main store", hours: "9 am to 5 pm", instructions: "Use the side door" },
     refundMethod: "unsupported",
     costTotal: null,
     refundedCostTotal: null,
