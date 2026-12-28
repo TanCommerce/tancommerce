@@ -11,6 +11,9 @@ type StarterOrderListInput = Omit<
 > & {
   paymentStatus?: string;
   salesChannel?: "online" | "pos";
+  currency?: string;
+  amountMin?: number;
+  amountMax?: number;
 };
 type StarterOrderAuthorizeInput = Omit<
   Parameters<StarterOrderAdministration["authorize"]>[0],
@@ -36,6 +39,9 @@ async function listAuthorizedStarterOrders({
   status,
   paymentStatus,
   salesChannel,
+  currency,
+  amountMin,
+  amountMax,
   search,
   placedAtFrom,
   placedAtBefore,
@@ -61,6 +67,15 @@ async function listAuthorizedStarterOrders({
         ? { or: [channel, { field: "salesChannel", op: "exists", value: false }] }
         : channel,
     );
+  }
+  if (currency) {
+    where.push({ field: "currency", op: "eq", value: currency, scalar: true });
+  }
+  if (amountMin !== undefined) {
+    where.push({ field: "amount", op: "gte", value: amountMin, scalar: true });
+  }
+  if (amountMax !== undefined) {
+    where.push({ field: "amount", op: "lte", value: amountMax, scalar: true });
   }
   if (placedAtFrom) {
     where.push({ field: "placedAt", op: "gte", value: placedAtFrom, scalar: true });

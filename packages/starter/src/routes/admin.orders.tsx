@@ -51,6 +51,11 @@ const searchSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.enum(["online", "pos"]).optional(),
   ),
+  placedFrom: z.union([z.iso.date(), z.literal("")]).optional(),
+  placedThrough: z.union([z.iso.date(), z.literal("")]).optional(),
+  currency: z.string().trim().max(3).optional(),
+  minTotal: z.string().trim().max(24).optional(),
+  maxTotal: z.string().trim().max(24).optional(),
   q: z.string().max(100).optional(),
   reportStartDate: z.iso.date().optional(),
   reportEndDate: z.iso.date().optional(),
@@ -514,16 +519,27 @@ const load = createServerFn({ method: "GET" })
     const listResponse = await cmsCheckoutRequest(getRequest(), "tancommerceListAdminOrders", {
       status: data.status,
       ...(supportsOrderListFilters
-        ? { paymentStatus: data.paymentStatus, salesChannel: data.salesChannel }
+        ? {
+            paymentStatus: data.paymentStatus,
+            salesChannel: data.salesChannel,
+            placedFrom: data.placedFrom || undefined,
+            placedThrough: data.placedThrough || undefined,
+            currency: data.currency || undefined,
+            minTotal: data.minTotal || undefined,
+            maxTotal: data.maxTotal || undefined,
+          }
         : null),
       search: data.q?.trim() || undefined,
       cursor: data.cursor,
       limit: 25,
     });
-    if (!listResponse.ok) {
+    const filterError = listResponse.status === 400;
+    if (!listResponse.ok && !filterError) {
       return null;
     }
-    const listBody: unknown = await listResponse.json();
+    const listBody: unknown = filterError
+      ? { result: { items: [], nextCursor: null } }
+      : await listResponse.json();
     const parsedPage = z.object({ result: orderPage }).safeParse(listBody);
     if (!parsedPage.success) {
       return null;
@@ -531,6 +547,7 @@ const load = createServerFn({ method: "GET" })
     if (!data.orderId) {
       return {
         page: parsedPage.data.result,
+        filterError,
         detail: null,
         detailUnavailable: false,
         notes: null,
@@ -546,6 +563,7 @@ const load = createServerFn({ method: "GET" })
     if (!detailResponse.ok) {
       return {
         page: parsedPage.data.result,
+        filterError,
         detail: null,
         detailUnavailable: true,
         notes: null,
@@ -560,6 +578,7 @@ const load = createServerFn({ method: "GET" })
     if (!parsedDetail.success) {
       return {
         page: parsedPage.data.result,
+        filterError,
         detail: null,
         detailUnavailable: true,
         notes: null,
@@ -600,6 +619,7 @@ const load = createServerFn({ method: "GET" })
     const parsedDownloads = z.object({ result: adminDownloadGrantsSchema }).safeParse(downloadBody);
     return {
       page: parsedPage.data.result,
+      filterError,
       detail: parsedDetail.data.result,
       detailUnavailable: false,
       notes: parsedNotes.success ? parsedNotes.data.result : null,
@@ -1145,51 +1165,31 @@ function AdminOrders() {
       setRefundBusy(false);
     }
   };
-  const orderLink = (item: z.infer<typeof orderSummary>) => {
-    const params = new URLSearchParams();
-    if (search.status) {
-      params.set("status", search.status);
-    }
-    if (search.paymentStatus) {
-      params.set("paymentStatus", search.paymentStatus);
-    }
-    if (search.salesChannel) {
-      params.set("salesChannel", search.salesChannel);
-    }
-    if (search.q) {
-      params.set("q", search.q);
-    }
-    if (search.reportStartDate) {
-      params.set("reportStartDate", search.reportStartDate);
-    }
-    if (search.reportEndDate) {
-      params.set("reportEndDate", search.reportEndDate);
-    }
-    params.set("orderId", item.orderId);
-    return "?" + params.toString();
+  const orderFilters: Record<string, string> = {};
+  const selectedFilters = {
+    status: search.status,
+    paymentStatus: search.paymentStatus,
+    salesChannel: search.salesChannel,
+    q: search.q,
+    placedFrom: search.placedFrom,
+    placedThrough: search.placedThrough,
+    currency: search.currency,
+    minTotal: search.minTotal,
+    maxTotal: search.maxTotal,
   };
-  const backToOrdersLink = () => {
-    const params = new URLSearchParams();
-    if (search.status) {
-      params.set("status", search.status);
+  for (const [key, value] of Object.entries(selectedFilters)) {
+    if (value) {
+      orderFilters[key] = value;
     }
-    if (search.paymentStatus) {
-      params.set("paymentStatus", search.paymentStatus);
-    }
-    if (search.salesChannel) {
-      params.set("salesChannel", search.salesChannel);
-    }
-    if (search.q) {
-      params.set("q", search.q);
-    }
-    if (search.reportStartDate) {
-      params.set("reportStartDate", search.reportStartDate);
-    }
-    if (search.reportEndDate) {
-      params.set("reportEndDate", search.reportEndDate);
-    }
-    return "?" + params.toString();
+  }
+  const orderNavigation = {
+    ...orderFilters,
+    ...(search.reportStartDate ? { reportStartDate: search.reportStartDate } : null),
+    ...(search.reportEndDate ? { reportEndDate: search.reportEndDate } : null),
   };
+  const orderLink = (item: z.infer<typeof orderSummary>) =>
+    "?" + new URLSearchParams({ ...orderNavigation, orderId: item.orderId });
+  const backToOrdersLink = () => "?" + new URLSearchParams(orderNavigation);
 
   const content = (
     <div className="cms-commerce-admin">
@@ -1246,10 +1246,51 @@ function AdminOrders() {
                     <option value="pos">Point of sale</option>
                   </select>
                 </label>
+                <label>
+                  Placed from{" "}
+                  <input type="date" name="placedFrom" defaultValue={search.placedFrom} />
+                </label>
+                <label>
+                  Placed through{" "}
+                  <input type="date" name="placedThrough" defaultValue={search.placedThrough} />
+                </label>
+                <label>
+                  Order currency{" "}
+                  <input
+                    name="currency"
+                    maxLength={3}
+                    autoCapitalize="characters"
+                    defaultValue={search.currency}
+                  />
+                </label>
+                <label>
+                  Minimum total{" "}
+                  <input
+                    name="minTotal"
+                    inputMode="decimal"
+                    maxLength={24}
+                    defaultValue={search.minTotal}
+                  />
+                </label>
+                <label>
+                  Maximum total{" "}
+                  <input
+                    name="maxTotal"
+                    inputMode="decimal"
+                    maxLength={24}
+                    defaultValue={search.maxTotal}
+                  />
+                </label>
+                <p>
+                  Placement dates use the store time zone. Choose a currency to filter by total.
+                </p>
               </>
             )}
             <button type="submit">Filter orders</button>
           </form>
+          {result.filterError && (
+            <p role="alert">Check the order dates, currency, and total range.</p>
+          )}
           <section aria-labelledby="order-status-report-title">
             <h2 id="order-status-report-title">Order status report</h2>
             <p>
@@ -1260,14 +1301,9 @@ function AdminOrders() {
               the original order date. Manually recorded refunds do not prove that funds moved.
             </p>
             <form method="get" aria-label="Order status report">
-              {search.status && <input type="hidden" name="status" value={search.status} />}
-              {search.paymentStatus && (
-                <input type="hidden" name="paymentStatus" value={search.paymentStatus} />
-              )}
-              {search.salesChannel && (
-                <input type="hidden" name="salesChannel" value={search.salesChannel} />
-              )}
-              {search.q && <input type="hidden" name="q" value={search.q} />}
+              {Object.entries(orderFilters).map(([name, value]) => (
+                <input key={name} type="hidden" name={name} value={value} />
+              ))}
               <label>
                 Start date
                 <input
@@ -1449,12 +1485,7 @@ function AdminOrders() {
               href={
                 "?" +
                 new URLSearchParams({
-                  ...(search.status ? { status: search.status } : null),
-                  ...(search.paymentStatus ? { paymentStatus: search.paymentStatus } : null),
-                  ...(search.salesChannel ? { salesChannel: search.salesChannel } : null),
-                  ...(search.q ? { q: search.q } : null),
-                  ...(search.reportStartDate ? { reportStartDate: search.reportStartDate } : null),
-                  ...(search.reportEndDate ? { reportEndDate: search.reportEndDate } : null),
+                  ...orderNavigation,
                   cursor: result.page.nextCursor,
                 })
               }
@@ -1581,14 +1612,7 @@ function AdminOrders() {
                     href={
                       "?" +
                       new URLSearchParams({
-                        ...(search.status ? { status: search.status } : null),
-                        ...(search.paymentStatus ? { paymentStatus: search.paymentStatus } : null),
-                        ...(search.salesChannel ? { salesChannel: search.salesChannel } : null),
-                        ...(search.q ? { q: search.q } : null),
-                        ...(search.reportStartDate
-                          ? { reportStartDate: search.reportStartDate }
-                          : null),
-                        ...(search.reportEndDate ? { reportEndDate: search.reportEndDate } : null),
+                        ...orderNavigation,
                         ...(search.orderId ? { orderId: search.orderId } : null),
                         notesCursor: result.notes.nextCursor,
                       })
@@ -1625,18 +1649,7 @@ function AdminOrders() {
                       href={
                         "?" +
                         new URLSearchParams({
-                          ...(search.status ? { status: search.status } : null),
-                          ...(search.paymentStatus
-                            ? { paymentStatus: search.paymentStatus }
-                            : null),
-                          ...(search.salesChannel ? { salesChannel: search.salesChannel } : null),
-                          ...(search.q ? { q: search.q } : null),
-                          ...(search.reportStartDate
-                            ? { reportStartDate: search.reportStartDate }
-                            : null),
-                          ...(search.reportEndDate
-                            ? { reportEndDate: search.reportEndDate }
-                            : null),
+                          ...orderNavigation,
                           ...(search.orderId ? { orderId: search.orderId } : null),
                           customerNotesCursor: result.customerNotes.nextCursor,
                         })

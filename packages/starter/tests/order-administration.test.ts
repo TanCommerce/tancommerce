@@ -1,3 +1,4 @@
+import { parseStoreSearch, stringifyStoreSearch } from "../src/store-search.ts";
 import { normalizeSession } from "@tanstack/cms-core";
 import { commitDocument, getStorage } from "@tanstack/cms-core/server";
 import { expect, it } from "vite-plus/test";
@@ -13,6 +14,9 @@ const order = (
   orderNumber: string,
   status: "processing" | "fulfilled",
   options?: {
+    amount?: number;
+    currency?: string;
+    placedAt?: string;
     paymentStatus?: "paid" | "unpaid" | "no_payment_required";
     salesChannel?: "online" | "pos";
   },
@@ -300,4 +304,44 @@ it("filters payment and channel before pagination and includes legacy online ord
     "test-staff=admin",
   );
   expect(await pos.json()).toMatchObject({ result: { items: [{ orderNumber: "TC-FILTER-1" }] } });
+});
+
+it("applies date, currency, and inclusive total bounds before paging", async () => {
+  await order("total-filter-a", "TC-TOTAL-1", "processing", { amount: 500, currency: "EUR" });
+  await order("total-filter-b", "TC-TOTAL-2", "processing", { amount: 500 });
+  await order("total-filter-c", "TC-TOTAL-3", "processing", { amount: 501, currency: "EUR" });
+  await order("total-filter-d", "TC-TOTAL-4", "processing", {
+    amount: 500,
+    currency: "EUR",
+    placedAt: "2026-03-09T12:00:00.000Z",
+  });
+  const result = await cmsOperation(
+    "tancommerceListAdminOrders",
+    {
+      search: "TC-TOTAL",
+      placedFrom: "2026-03-08",
+      placedThrough: "2026-03-08",
+      currency: "EUR",
+      minTotal: "5",
+      maxTotal: "5.00",
+      limit: 1,
+    },
+    "test-staff=admin",
+  );
+  expect(result.status).toBe(200);
+  expect(await result.json()).toMatchObject({
+    result: { items: [{ orderNumber: "TC-TOTAL-1" }], nextCursor: null },
+  });
+});
+
+it("preserves the original decimal text in order filter navigation", () => {
+  const input = "?minTotal=1.25000000000000001&maxTotal=1.250&categoryIds=12&categoryIds=01";
+  const result = parseStoreSearch(input);
+  expect(result).toMatchObject({
+    minTotal: "1.25000000000000001",
+    maxTotal: "1.250",
+    categoryIds: ["12", "01"],
+  });
+  const totals = { minTotal: result.minTotal, maxTotal: result.maxTotal, currency: "KWD" };
+  expect(parseStoreSearch(stringifyStoreSearch(totals))).toEqual(totals);
 });

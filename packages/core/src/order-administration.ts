@@ -74,6 +74,11 @@ export const staffOrderSalesChannelSchema = z.enum(["online", "pos"]);
 type StaffOrderFilters = {
   paymentStatus?: z.infer<typeof paymentStatusSchema>;
   salesChannel?: z.infer<typeof staffOrderSalesChannelSchema>;
+  currency?: string;
+  amountMin?: number;
+  amountMax?: number;
+  placedAtFrom?: string;
+  placedAtBefore?: string;
 };
 
 const fulfillmentStatusSchema = z.enum(["ready", "exception"]);
@@ -315,15 +320,31 @@ async function readAuthorizedStoreOrderRecord(value: {
     } catch {
       throw new CmsError("Order authorization is unavailable.", "INTERNAL");
     }
-    const { paymentStatus, salesChannel } = value.filters ?? {};
+    const {
+      paymentStatus,
+      salesChannel,
+      currency,
+      amountMin,
+      amountMax,
+      placedAtFrom,
+      placedAtBefore,
+    } = value.filters ?? {};
+    const amount = order.doc.amount;
+    const placedAt = z.iso.datetime().safeParse(order.doc.placedAt);
     if (
       !allowed ||
       (paymentStatus !== undefined && order.doc.paymentStatus !== paymentStatus) ||
-      (salesChannel !== undefined && (order.doc.salesChannel ?? "online") !== salesChannel)
+      (salesChannel !== undefined && (order.doc.salesChannel ?? "online") !== salesChannel) ||
+      (currency !== undefined && order.doc.currency !== currency) ||
+      (amountMin !== undefined && (typeof amount !== "number" || amount < amountMin)) ||
+      (amountMax !== undefined && (typeof amount !== "number" || amount > amountMax)) ||
+      (placedAtFrom !== undefined &&
+        (!placedAt.success || Date.parse(placedAt.data) < Date.parse(placedAtFrom))) ||
+      (placedAtBefore !== undefined &&
+        (!placedAt.success || Date.parse(placedAt.data) >= Date.parse(placedAtBefore)))
     ) {
       throw new CmsError("Order not found.", "NOT_FOUND");
     }
-    const placedAt = z.iso.datetime().safeParse(order.doc.placedAt);
     const shopperKind = shopperKindSchema.safeParse(order.doc.shopperKind);
     const attemptId = idSchema.safeParse(order.doc.checkoutAttemptId);
     const attempt = attemptId.success
