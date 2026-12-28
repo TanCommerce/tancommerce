@@ -535,3 +535,12 @@ recovery and external mail delivery remain separate verification steps.
 ### Catalog page size
 
 Open **Store catalog** in the CMS admin to set the default number of products per storefront page, from 1 to 100. The default is 12. Search and category or tag filters apply before pagination.
+
+To include Paystack subscription alerts in the staff recurring revenue page,
+set `providerSubscriptions.paystack.listReportBindings` in your server-side
+`createStorefrontCms` configuration. The async iterable must yield the
+store's verified subscription, customer, and plan bindings, using the
+same Paystack integration as the configured client. The page rechecks
+each distinct subscription through the client and counts the
+[Paystack attention status](https://paystack.com/docs/payments/subscriptions/#understanding-subscription-statuses).
+A failed read displays the count as unavailable.

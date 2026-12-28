@@ -27,6 +27,20 @@ function RecurringRevenueScreen() {
         {result.kind === "unavailable" && (
           <p role="alert">The Stripe recurring revenue report could not be loaded.</p>
         )}
+        {"paystack" in result && result.paystack !== undefined && (
+          <section aria-labelledby="paystack-subscription-attention">
+            <h2 id="paystack-subscription-attention">Paystack subscription alerts</h2>
+            {result.paystack === null ? (
+              <p>Paystack subscription alerts could not be loaded.</p>
+            ) : (
+              <p>
+                {result.paystack.count === 1
+                  ? "1 subscription needs payment attention."
+                  : `${result.paystack.count} subscriptions need payment attention.`}
+              </p>
+            )}
+          </section>
+        )}
         {result.kind === "report" && (
           <>
             <p>

@@ -8,6 +8,7 @@ import {
   manageProviderSubscription,
   providerSubscriptionSignInUrl,
   readProviderSubscriptions,
+  readPaystackSubscriptionAttention,
 } from "./provider-subscriptions.server.ts";
 
 export type StorefrontStripeBillingOptions = Parameters<typeof createStorefrontStripeBilling>[0] & {
@@ -272,6 +273,21 @@ export function stripeBillingWebhook(request: Request) {
   return configured?.billing.webhook(request) ?? new Response(null, { status: 503 });
 }
 
+async function stripeReport() {
+  if (!configured) {
+    return { kind: "unconfigured" as const };
+  }
+  try {
+    const [report, pastDue] = await Promise.all([
+      configured.billing.recurringRevenue(),
+      configured.billing.pastDueSubscriptions().catch(() => null),
+    ]);
+    return { kind: "report" as const, report, pastDue };
+  } catch {
+    return { kind: "unavailable" as const };
+  }
+}
+
 export async function stripeRecurringRevenue(request: Request) {
   try {
     const session = await requirePermission("content.read", request);
@@ -286,16 +302,9 @@ export async function stripeRecurringRevenue(request: Request) {
   } catch {
     return { kind: "forbidden" as const };
   }
-  if (!configured) {
-    return { kind: "unconfigured" as const };
-  }
-  try {
-    const [report, pastDue] = await Promise.all([
-      configured.billing.recurringRevenue(),
-      configured.billing.pastDueSubscriptions().catch(() => null),
-    ]);
-    return { kind: "report" as const, report, pastDue };
-  } catch {
-    return { kind: "unavailable" as const };
-  }
+  const [stripe, paystack] = await Promise.all([
+    stripeReport(),
+    readPaystackSubscriptionAttention(),
+  ]);
+  return { ...stripe, ...(paystack === undefined ? null : { paystack }) };
 }
