@@ -1,3 +1,6 @@
+import { requirePermission } from "@tanstack/cms-core/server";
+import { z } from "zod";
+
 type PaystackBinding = { subscriptionCode: string; customerCode: string; planCode: string };
 type FlutterwaveBinding = {
   subscriptionId: number;
@@ -6,9 +9,19 @@ type FlutterwaveBinding = {
   planId: number;
 };
 
+type StaffBindingPage<Binding> = {
+  items: Array<{ reference: string; binding: Binding }>;
+  nextCursor: string | null;
+};
+
 type SubscriptionProvider<Binding> = {
   /** Resolve this shopper's previously verified subscription binding on the server. */
   resolveBinding: (owner: string) => Promise<Binding | null>;
+  /** Page through verified bindings belonging to the configured store. Use local UUIDs for references and cursors. */
+  listStaffBindings?: (input: {
+    cursor?: string;
+    limit: number;
+  }) => Promise<StaffBindingPage<Binding>>;
   client: { read: (binding: Binding) => Promise<{ status: string }> };
 };
 
@@ -80,6 +93,71 @@ export async function readPaystackSubscriptionAttention() {
   } catch {
     return null;
   }
+}
+
+const staffPageLimit = 25;
+const uuid = z.uuid();
+const knownStatuses = new Set(["active", "attention", "complete", "non-renewing", "cancelled"]);
+
+async function readStaffBindingPage<Binding>(
+  provider: SubscriptionProvider<Binding> | undefined,
+  cursor?: string,
+) {
+  if (!provider?.listStaffBindings) {
+    return { kind: "unconfigured" as const };
+  }
+  try {
+    const page = await provider.listStaffBindings({ cursor, limit: staffPageLimit });
+    const nextCursor = uuid.nullable().parse(page.nextCursor);
+    const references = page.items.map(({ reference }) => uuid.parse(reference));
+    if (
+      references.length > staffPageLimit ||
+      new Set(references).size !== references.length ||
+      (nextCursor !== null && (nextCursor === cursor || references.length === 0))
+    ) {
+      return { kind: "unavailable" as const };
+    }
+    const items = await Promise.all(
+      page.items.map(async ({ reference, binding }) => {
+        try {
+          const { status } = await provider.client.read(binding);
+          return { reference, status: knownStatuses.has(status) ? status : "unknown" };
+        } catch {
+          return { reference, status: "unavailable" };
+        }
+      }),
+    );
+    return { kind: "list" as const, items, nextCursor };
+  } catch {
+    return { kind: "unavailable" as const };
+  }
+}
+
+export async function readStaffProviderSubscriptions(
+  request: Request,
+  input: { provider: "paystack" | "flutterwave"; cursor?: string },
+) {
+  try {
+    const session = await requirePermission("content.read", request);
+    if (
+      !session.user ||
+      (!session.isAdmin && session.role !== "editor") ||
+      session.agent ||
+      session.scope?.apiKeyId ||
+      session.scope?.collections
+    ) {
+      return { kind: "forbidden" as const };
+    }
+  } catch {
+    return { kind: "forbidden" as const };
+  }
+  const cursor = uuid.optional().safeParse(input.cursor);
+  if (!cursor.success) {
+    return { kind: "unavailable" as const };
+  }
+  return input.provider === "paystack"
+    ? readStaffBindingPage(configuration?.paystack, cursor.data)
+    : readStaffBindingPage(configuration?.flutterwave, cursor.data);
 }
 
 export async function manageProviderSubscription(

@@ -2,6 +2,7 @@ import {
   findStripeRefundInvoice,
   readStripeInvoiceRefundTotal,
 } from "./stripe-subscription-refunds.ts";
+import { stripeSubscriptionCursor } from "./stripe-subscription-cursor.ts";
 import { createHash } from "node:crypto";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import Stripe from "stripe";
@@ -402,6 +403,7 @@ export function createStorefrontStripeBilling(options: {
   trialDays?: number;
   allowSelfServicePause?: boolean;
   planChanges?: Array<{ priceId: string; label: string }>;
+  allowImmediateCancellation?: boolean;
   planChangeProration?: "none" | "create_prorations" | "always_invoice";
 }) {
   const apiKey = z
@@ -431,6 +433,7 @@ export function createStorefrontStripeBilling(options: {
     .parse(options.portalConfigurationId);
   const webhookSecret = z.string().min(1).parse(options.webhookSecret.trim());
   const livemode = /^(?:sk|rk)_live_/.test(apiKey);
+  const subscriptionCursor = stripeSubscriptionCursor(apiKey);
   const stripe = new Stripe(apiKey, {
     httpClient: Stripe.createFetchHttpClient(),
     timeout: 10_000,
@@ -508,6 +511,7 @@ export function createStorefrontStripeBilling(options: {
   return {
     portalEnabled: Boolean(portalConfigurationId),
     pauseEnabled: options.allowSelfServicePause === true,
+    immediateCancellationEnabled: options.allowImmediateCancellation === true,
     trialDays,
     async openPortal(customerId: string, returnUrl: string) {
       if (!portalConfigurationId) {
@@ -547,13 +551,31 @@ export function createStorefrontStripeBilling(options: {
     async status(owner: string, requestId: string) {
       return (await details(owner, requestId))?.status ?? null;
     },
-    async listShopperSubscriptions(owner: string, mappedCustomer: string, history = false) {
+    async listShopperSubscriptions(
+      owner: string,
+      mappedCustomer: string,
+      history = false,
+      after?: string,
+    ) {
       const customer = signupSchema.shape.customerId.parse(mappedCustomer);
       const account = await scope();
+      const cursorScope = JSON.stringify([
+        account.account,
+        account.livemode,
+        owner,
+        customer,
+        history,
+      ]);
+      const startingAfter =
+        after === undefined ? undefined : subscriptionCursor.open(after, cursorScope);
+      if (after !== undefined && !startingAfter) {
+        throw new Error("The Stripe subscription page is unavailable.");
+      }
       const page = await stripe.subscriptions.list({
         customer,
         limit: 100,
         status: history ? "canceled" : undefined,
+        starting_after: startingAfter,
       });
       const subscriptions: Array<{ signupId: string; status: string; startedAt?: number }> = [];
       for (const subscription of page.data) {
@@ -577,18 +599,55 @@ export function createStorefrontStripeBilling(options: {
           });
         }
       }
-      return { subscriptions, hasMore: page.has_more };
+      const last = page.data.at(-1);
+      const nextCursor =
+        page.has_more &&
+        last &&
+        last.id !== startingAfter &&
+        last.livemode === livemode &&
+        customerId(last.customer) === customer
+          ? subscriptionCursor.seal(last.id, cursorScope)
+          : undefined;
+      return { subscriptions, hasMore: page.has_more, ...(nextCursor ? { nextCursor } : null) };
     },
-    async listShopperInvoices(input: { owner: string; customerId: string; signupId: string }) {
+    async listShopperInvoices(input: {
+      owner: string;
+      customerId: string;
+      signupId: string;
+      after?: string;
+    }) {
       const account = await scope();
       const subscription = await readStorefrontStripeRenewal(stripe, account, input);
       if (!subscription) {
         return null;
       }
+      const belongsToSubscription = (invoice: Stripe.Invoice) => {
+        const customer = invoice.customer;
+        const parent = invoice.parent?.subscription_details?.subscription;
+        return (
+          invoice.livemode === livemode &&
+          (typeof customer === "string" ? customer : customer?.id) === input.customerId &&
+          (typeof parent === "string" ? parent : parent?.id) === subscription.id
+        );
+      };
+      const cursor = z
+        .string()
+        .max(128)
+        .regex(/^in_[A-Za-z0-9_]+$/);
+      if (input.after !== undefined) {
+        if (!cursor.safeParse(input.after).success) {
+          return null;
+        }
+        const previous = await stripe.invoices.retrieve(input.after);
+        if (previous.id !== input.after || !belongsToSubscription(previous)) {
+          return null;
+        }
+      }
       const page = await stripe.invoices.list({
         customer: input.customerId,
         subscription: subscription.id,
         limit: 12,
+        starting_after: input.after,
       });
       const invoices: Array<{
         number: string;
@@ -600,14 +659,10 @@ export function createStorefrontStripeBilling(options: {
         url: string;
       }> = [];
       for (const invoice of page.data) {
-        const customer = invoice.customer;
-        const parent = invoice.parent?.subscription_details?.subscription;
         const createdAt = billingTimestamp.safeParse(invoice.created).data;
         const url = URL.parse(invoice.hosted_invoice_url ?? "");
         if (
-          invoice.livemode !== livemode ||
-          (typeof customer === "string" ? customer : customer?.id) !== input.customerId ||
-          (typeof parent === "string" ? parent : parent?.id) !== subscription.id ||
+          !belongsToSubscription(invoice) ||
           !invoice.number ||
           !invoice.status ||
           invoice.status === "draft" ||
@@ -641,7 +696,13 @@ export function createStorefrontStripeBilling(options: {
           url: url.href,
         });
       }
-      return { invoices, hasMore: page.has_more };
+      // Continue from the raw list, since a page may contain filtered draft invoices.
+      const last = page.data.at(-1);
+      const nextCursor =
+        page.has_more && last && last.id !== input.after && belongsToSubscription(last)
+          ? cursor.safeParse(last.id).data
+          : undefined;
+      return { invoices, hasMore: page.has_more, ...(nextCursor ? { nextCursor } : null) };
     },
     async renewal(input: { owner: string; customerId: string; signupId: string }): Promise<{
       cancelAtPeriodEnd: boolean;
@@ -798,6 +859,28 @@ export function createStorefrontStripeBilling(options: {
       cancel: boolean;
     }) {
       return setStorefrontStripeCancellation(stripe, await scope(), input);
+    },
+    async cancelImmediately(input: { owner: string; customerId: string; signupId: string }) {
+      if (options.allowImmediateCancellation !== true) {
+        return false;
+      }
+      const account = await scope();
+      const current = await readStorefrontStripeRenewal(stripe, account, input);
+      if (!current || current.schedule || current.pending_update) {
+        return false;
+      }
+      if (current.status !== "canceled") {
+        if (current.status !== "active" && current.status !== "trialing") {
+          return false;
+        }
+        await stripe.subscriptions.cancel(current.id, { invoice_now: false, prorate: false });
+      }
+      const confirmed = await readStorefrontStripeRenewal(stripe, account, input);
+      if (confirmed?.status !== "canceled") {
+        throw new Error("Stripe immediate cancellation could not be confirmed.");
+      }
+      await createStripeBillingReconciler(stripe, account)(confirmed);
+      return true;
     },
     async setCollectionPaused(
       owner: string,

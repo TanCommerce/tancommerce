@@ -10,7 +10,12 @@ import {
 import { isValidCouponCode, normalizeCouponCode } from "./coupon-code.ts";
 import { isValidCouponBillingEmailPattern, matchesCouponBillingEmail } from "./coupon-email.ts";
 import { cartId, loadCatalogSelection, updateCartCoupons } from "./cart-store.ts";
-import type { CartItem, CheckoutCoupon, CheckoutCouponPricingResolver } from "./types.ts";
+import type {
+  CartItem,
+  CheckoutCoupon,
+  CheckoutCouponPricingResolver,
+  MarketplaceCheckoutConfig,
+} from "./types.ts";
 
 type CouponItem = CartItem & {
   lineSubtotal: number;
@@ -19,10 +24,68 @@ type CouponItem = CartItem & {
   onSale: boolean;
 };
 
+const marketplaceIdentity = z
+  .string()
+  .min(1)
+  .max(256)
+  .refine((value) => value === value.trim());
+const blankSellerCouponScope = z.strictObject({
+  marketplaceId: z.literal("").nullish(),
+  sellerId: z.literal("").nullish(),
+});
+const sellerCouponScope = z.strictObject({
+  marketplaceId: marketplaceIdentity,
+  sellerId: marketplaceIdentity,
+});
+const marketplaceCouponOwnersSchema = z.strictObject({
+  marketplaceId: marketplaceIdentity,
+  lines: z.array(
+    z.strictObject({ variantId: marketplaceIdentity, sellerId: marketplaceIdentity.optional() }),
+  ),
+});
+
+type MarketplaceCouponOwners = {
+  marketplaceId: string;
+  owners: ReadonlyMap<string, string | undefined>;
+};
+
+export async function loadMarketplaceCouponOwners(
+  marketplace: MarketplaceCheckoutConfig,
+  request: Request | undefined,
+  items: ReadonlyArray<CartItem>,
+): Promise<MarketplaceCouponOwners> {
+  if (!marketplace.resolveCouponOwners || !request) {
+    throw new CmsError("Marketplace coupons are unavailable for this checkout.", "CONFLICT", {
+      reason: "COUPON_MARKETPLACE_UNSUPPORTED",
+    });
+  }
+  try {
+    const data = marketplaceCouponOwnersSchema.parse(
+      await marketplace.resolveCouponOwners({ request, items: items.map((item) => ({ ...item })) }),
+    );
+    const owners = new Map(data.lines.map(({ variantId, sellerId }) => [variantId, sellerId]));
+    if (
+      data.lines.length !== items.length ||
+      owners.size !== items.length ||
+      items.some((item) => !owners.has(item.variantId))
+    ) {
+      throw new Error("Marketplace coupon ownership did not cover the cart.");
+    }
+    return { marketplaceId: data.marketplaceId, owners };
+  } catch {
+    throw genericCouponError();
+  }
+}
+
 const couponRuleSchema = z
   .object({
     code: z.string().min(1).max(64),
     status: z.enum(["active", "disabled", "expired"]).default("active"),
+    marketplaceSeller: z.preprocess(
+      (value) =>
+        value === null || blankSellerCouponScope.safeParse(value).success ? undefined : value,
+      sellerCouponScope.optional(),
+    ),
     discountType: z.enum(["percent", "fixed_product", "fixed_cart"]),
     amount: z.number().int().nonnegative().safe(),
     freeShipping: z.boolean().default(false),
@@ -692,6 +755,7 @@ export async function calculateCoupons(
   currency: string,
   transaction?: StorageOps,
   shopperKey?: string,
+  marketplace?: MarketplaceCouponOwners,
 ): Promise<Array<CheckoutCoupon>> {
   const codes = rawCodes.map(requireCouponCode);
   if (new Set(codes).size !== codes.length) {
@@ -745,10 +809,23 @@ export async function calculateCoupons(
   const applied: Array<{ position: number; coupon: CheckoutCoupon }> = [];
   const discountsByVariant = new Map<string, number>();
   for (const [order, { code, coupon, position }] of prepared.entries()) {
+    const seller = coupon.marketplaceSeller;
+    if (
+      (seller && seller.marketplaceId !== marketplace?.marketplaceId) ||
+      (marketplace && coupon.freeShipping)
+    ) {
+      throw genericCouponError();
+    }
+    const eligible = marketplace
+      ? items.filter(({ variantId }) => marketplace.owners.get(variantId) === seller?.sellerId)
+      : items;
+    if (eligible.length === 0) {
+      throw genericCouponError();
+    }
     const result = await calculateCouponRule(
       code,
       coupon,
-      items,
+      eligible,
       currency,
       transaction,
       shopperKey,
@@ -775,7 +852,11 @@ export async function applyCouponToCart(
   name: string,
   owner: string,
   rawCode: string,
-  options: { request?: Request; resolveCouponPricing?: CheckoutCouponPricingResolver } = {},
+  options: {
+    request?: Request;
+    resolveCouponPricing?: CheckoutCouponPricingResolver;
+    marketplace?: MarketplaceCheckoutConfig;
+  } = {},
 ) {
   const code = requireCouponCode(rawCode);
   const cart = await updateCartCoupons(name, owner, [code], async (items, currentCodes, cart) => {
@@ -880,6 +961,13 @@ export async function applyCouponToCart(
       cartCurrency,
       undefined,
       cartId(name, owner),
+      options.marketplace
+        ? await loadMarketplaceCouponOwners(
+            options.marketplace,
+            options.request,
+            selections.map(({ item }) => item),
+          )
+        : undefined,
     );
     return nextCodes;
   });

@@ -334,6 +334,14 @@ export type CheckoutAdjustmentResolution = CheckoutAdjustments & {
 export type MarketplaceCheckoutConfig = {
   /** Lock host data read by resolve in the confirmation transaction; core locks its records too. */
   lockForCheckout: (transaction: StorageOps) => Promise<void>;
+  /** Enable marketplace coupons using the same trusted ownership source as resolve. */
+  resolveCouponOwners?: (input: {
+    request: Request;
+    items: ReadonlyArray<Readonly<CartItem>>;
+  }) => Promise<{
+    marketplaceId: string;
+    lines: Array<{ variantId: string; sellerId?: string }>;
+  }>;
   /** Optional core-managed revisioned policy and seller commission overrides. */
   policyManagement?: MarketplacePolicyManagementConfig;
   resolve: (input: {
@@ -567,6 +575,15 @@ export type MarketplaceOnboardingConfig = {
       sellerSubject: string;
     }) => Promise<{ sellerSubject: string; email: string } | null>;
   };
+  activationEmail?: {
+    marketplaceId: string;
+    /** Read the seller's current host identity and verified email in the supplied transaction. */
+    resolveRecipient(input: {
+      transaction: StorageOps;
+      sellerId: string;
+      scope: { marketplace: string; account: string; environment: "test" | "live" };
+    }): Promise<{ sellerSubject: string; email: string } | null>;
+  };
   authorizeAndResolve: (input: {
     session: CmsSession;
     request: Request;
@@ -628,6 +645,16 @@ export type PointOfSaleOptions = {
   }) => string | null | Promise<string | null>;
   resolveAdjustments: NonNullable<StripeCheckoutOptions["resolveAdjustments"]>;
   resolveCouponPricing?: CheckoutCouponPricingResolver;
+};
+
+export type StripePayoutEmailOptions = {
+  marketplaceId: string;
+  /** Resolve an opted-in or transactional recipient from the host's current seller identity. */
+  resolveRecipient: (input: {
+    transaction: StorageOps;
+    sellerId: string;
+    scope: { marketplace: string; account: string; environment: "test" | "live" };
+  }) => Promise<{ email: string; sellerSubject: string } | null>;
 };
 
 export type StripeCheckoutOptions = {
@@ -904,6 +931,7 @@ export type TanCommerceOptions = {
   orderAdministration?: OrderAdministrationConfig;
   orderRefunds?: OrderRefundConfig;
   marketplaceOnboarding?: MarketplaceOnboardingConfig;
+  stripePayoutEmail?: StripePayoutEmailOptions;
   stripeMarketplace?: StripeMarketplaceOptions;
   providerCheckout?: ProviderCheckoutOptions;
   providerConnectionChecks?: ProviderConnectionChecksConfig;
@@ -923,6 +951,8 @@ export type TanCommerceOptions = {
   ) => "guest" | "account" | undefined | Promise<"guest" | "account" | undefined>;
   /** Optional host-owned billing and shipping address persistence for signed-in shoppers. */
   shopperAddresses?: ShopperAddressBook;
+  /** Enable a private CMS-backed shipping address book for signed-in shoppers. */
+  nativeShippingAddressBook?: boolean;
   authorizeCheckoutRecovery?: (
     session: CmsSession,
     request?: Request,

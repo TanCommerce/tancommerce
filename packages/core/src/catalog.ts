@@ -148,12 +148,23 @@ export interface CatalogProductReview {
   submittedAt?: string;
 }
 
+type CatalogReviewStars = 1 | 2 | 3 | 4 | 5;
+
+function isCatalogReviewRating(value: unknown): value is CatalogReviewStars {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 5;
+}
+
 export interface CatalogProductReviewPage {
   items: Array<CatalogProductReview>;
   total: number;
   page: number;
   pageSize: number;
   pageCount: number;
+  ratingSummary?: {
+    averageRating: number;
+    count: number;
+    distribution: Record<CatalogReviewStars, number>;
+  };
   reviewsEnabled?: boolean;
   ratingsEnabled?: boolean;
   ratingRequired?: boolean;
@@ -508,21 +519,23 @@ export async function readCatalogProductReviews(
     cursor = result.nextCursor;
   } while (cursor);
 
+  const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  let ratingCount = 0;
+  let ratingTotal = 0;
   const reviews = records.flatMap(({ id, doc }): Array<CatalogProductReview> => {
-    if (
-      doc.published !== true ||
-      doc.product !== productId ||
-      doc.status !== "approved" ||
-      typeof doc.body !== "string" ||
-      !doc.body.trim()
-    ) {
+    if (doc.published !== true || doc.product !== productId || doc.status !== "approved") {
       return [];
     }
-    const rating = doc.rating;
     const validRating =
-      typeof rating === "number" && Number.isInteger(rating) && rating >= 1 && rating <= 5
-        ? rating
-        : undefined;
+      reviewSettings.ratingsEnabled && isCatalogReviewRating(doc.rating) ? doc.rating : undefined;
+    if (validRating !== undefined) {
+      distribution[validRating]++;
+      ratingCount++;
+      ratingTotal += validRating;
+    }
+    if (typeof doc.body !== "string" || !doc.body.trim()) {
+      return [];
+    }
     const submittedAt =
       typeof doc.submittedAt === "string" && Number.isFinite(Date.parse(doc.submittedAt))
         ? doc.submittedAt
@@ -540,9 +553,7 @@ export async function readCatalogProductReviews(
         ...(title ? { title } : null),
         body: doc.body,
         ...(merchantReply ? { merchantReply } : null),
-        ...(reviewSettings.ratingsEnabled && validRating !== undefined
-          ? { rating: validRating }
-          : null),
+        ...(validRating !== undefined ? { rating: validRating } : null),
         ...(reviewSettings.showVerifiedOwnerLabel && doc.verifiedBuyer === true
           ? { verifiedBuyer: true as const }
           : null),
@@ -560,6 +571,15 @@ export async function readCatalogProductReviews(
   return {
     items: reviews.slice(start, start + pageSize),
     total,
+    ...(ratingCount > 0
+      ? {
+          ratingSummary: {
+            averageRating: ratingTotal / ratingCount,
+            count: ratingCount,
+            distribution,
+          },
+        }
+      : null),
     page,
     pageSize,
     pageCount,
@@ -1377,13 +1397,7 @@ async function readCatalogRatingSummaries(productIds: ReadonlyArray<string>) {
           continue;
         }
         const rating = doc.rating;
-        if (
-          !batch.includes(doc.product) ||
-          typeof rating !== "number" ||
-          !Number.isInteger(rating) ||
-          rating < 1 ||
-          rating > 5
-        ) {
+        if (!batch.includes(doc.product) || !isCatalogReviewRating(rating)) {
           continue;
         }
         const current = totals.get(doc.product) ?? { sum: 0, count: 0 };
