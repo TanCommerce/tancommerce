@@ -1,17 +1,17 @@
 import { CmsError } from "@tanstack/cms-core";
 import { resolveMediaAdapter } from "@tanstack/cms-core/server";
 import { consumeOwnedDownloadDelivery, prepareOwnedDownloadDelivery } from "tancommerce";
-import type { PendingDownloadDelivery } from "tancommerce";
+import type { AuthorizedDownload, PendingDownloadDelivery } from "tancommerce";
 import { z } from "zod";
 import { commerce } from "./cms.definition.ts";
 import { getShopperIdentity } from "./shopper-session.ts";
 
-const grantIdSchema = z.string().regex(/^download-[a-f0-9]{64}$/);
+export const grantIdSchema = z.string().regex(/^download-[a-f0-9]{64}$/);
 // Starter downloads use opaque, extensionless keys so the CMS public media
 // route cannot infer or adopt them as public assets.
 const assetKeySchema = z.string().regex(/^download-[A-Za-z0-9_-]{12,120}$/);
 
-const unavailable = () =>
+export const unavailable = () =>
   new Response("Download unavailable.", {
     status: 404,
     headers: privateDownloadHeaders,
@@ -58,9 +58,19 @@ export async function handleStarterPrivateDownload(request: Request, grantId: st
     return unavailable();
   }
 
+  return deliverPrivateDownload({
+    prepare: () => prepareOwnedDownloadDelivery(commerce.name, owner, grantId),
+    consume: (count) => consumeOwnedDownloadDelivery(commerce.name, owner, grantId, count),
+  });
+}
+
+export async function deliverPrivateDownload(access: {
+  prepare: () => Promise<PendingDownloadDelivery>;
+  consume: (count: number) => Promise<AuthorizedDownload>;
+}) {
   let pending: PendingDownloadDelivery;
   try {
-    pending = await prepareOwnedDownloadDelivery(commerce.name, owner, grantId);
+    pending = await access.prepare();
   } catch (error) {
     if (error instanceof CmsError && ["NOT_FOUND", "CONFLICT"].includes(error.code)) {
       return unavailable();
@@ -98,12 +108,7 @@ export async function handleStarterPrivateDownload(request: Request, grantId: st
       },
     });
     const response = new Response(body, { status: 200, headers });
-    await consumeOwnedDownloadDelivery(
-      commerce.name,
-      owner,
-      grantId,
-      pending.expectedDownloadCount,
-    );
+    await access.consume(pending.expectedDownloadCount);
     return response;
   } catch (error) {
     if (error instanceof CmsError && error.code === "NOT_FOUND") {

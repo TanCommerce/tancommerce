@@ -1,5 +1,5 @@
 import { CmsError } from "@tanstack/cms-core";
-import { commitDocument, systemContext } from "@tanstack/cms-core/server";
+import { commitDocument, isCmsError, systemContext } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { cartId } from "./cart-store.ts";
@@ -12,6 +12,7 @@ import {
 import { getCheckoutStorage } from "./checkout-store.ts";
 import { checkoutDownloadSnapshotSchema } from "./download-settings.ts";
 import type { CheckoutDownloadSnapshot } from "./download-settings.ts";
+import type { GuestOrderRecoveryOptions } from "./types.ts";
 
 const context = systemContext("authorize a shopper's private digital download");
 const orderIdSchema = z.string().regex(/^checkout-[a-f0-9]{64}$/);
@@ -78,13 +79,21 @@ async function ownedOrder(
   owner: string,
   orderId: string,
 ) {
+  if (!owner.trim()) {
+    return null;
+  }
   const checkout = await transaction.getDocument(checkoutAttemptCollection.name, orderId);
   if (!checkout || checkout.deletedAt || checkout.doc.cartKey !== cartId(storeId, owner)) {
     return null;
   }
   const order = await transaction.getDocument(orderCollection.name, orderId);
+  return order ? downloadableOrder(order, orderId) : null;
+}
+
+type OrderRow = NonNullable<Awaited<ReturnType<StorageOps["getDocument"]>>>;
+
+function downloadableOrder(order: OrderRow, orderId: string) {
   if (
-    !order ||
     order.deletedAt ||
     order.doc.published === true ||
     order.doc.checkoutAttemptId !== orderId ||
@@ -96,10 +105,23 @@ async function ownedOrder(
     .array(checkoutDownloadSnapshotSchema)
     .max(100)
     .safeParse(order.doc.downloadSnapshot);
-  if (!snapshot.success) {
-    return null;
-  }
-  return { order, snapshot: snapshot.data };
+  return snapshot.success ? snapshot.data : null;
+}
+
+type DownloadOrderLookup = (
+  transaction: StorageOps,
+  orderId: string,
+) => Promise<ReadonlyArray<CheckoutDownloadSnapshot> | null>;
+
+function recoveredDownloadOrder(
+  request: Request,
+  options: GuestOrderRecoveryOptions,
+): DownloadOrderLookup {
+  return async (transaction, orderId) => {
+    const { readRecoveredGuestOrder } = await import("./guest-order-recovery.ts");
+    const order = await readRecoveredGuestOrder(transaction, request, options);
+    return order?.id === orderId ? downloadableOrder(order, orderId) : null;
+  };
 }
 
 function belongsToOrder(grant: Grant, snapshot: ReadonlyArray<CheckoutDownloadSnapshot>) {
@@ -290,37 +312,76 @@ export async function listOwnedDownloadGrants(
     if (!owned) {
       unavailable();
     }
-    const page = await transaction.queryDocuments({
-      collections: [downloadGrantCollection.name],
-      where: [{ field: "order", value: orderId, scalar: true }],
-      sort: { field: "id", dir: "asc" },
-      limit: 100,
-    });
-    const now = Date.now();
-    const grants: Array<ShopperDownloadGrant> = [];
-    for (const row of page.items) {
-      if (row.deletedAt) {
-        continue;
-      }
-      const parsed = grantSchema.safeParse(row.doc);
-      if (
-        !parsed.success ||
-        parsed.data.order !== orderId ||
-        !belongsToOrder(parsed.data, owned.snapshot)
-      ) {
-        unavailable();
-      }
-      grants.push({
-        grantId: row.id,
-        fileName: parsed.data.fileName,
-        authorizedDownloads: parsed.data.downloadCount,
-        downloadLimit: parsed.data.downloadLimit,
-        expiresAt: parsed.data.expiresAt ?? null,
-        available: isAvailable(parsed.data, now),
-      });
-    }
-    return grants;
+    return listDownloadGrants(transaction, orderId, owned);
   });
+}
+
+/** The recovery order has already been authenticated in this transaction. */
+export async function listRecoveredOrderDownloads(transaction: StorageOps, order: OrderRow) {
+  const snapshot = downloadableOrder(order, order.id);
+  return snapshot ? listDownloadGrants(transaction, order.id, snapshot) : [];
+}
+
+async function listDownloadGrants(
+  transaction: StorageOps,
+  orderId: string,
+  snapshot: ReadonlyArray<CheckoutDownloadSnapshot>,
+): Promise<Array<ShopperDownloadGrant>> {
+  const page = await transaction.queryDocuments({
+    collections: [downloadGrantCollection.name],
+    where: [{ field: "order", value: orderId, scalar: true }],
+    sort: { field: "id", dir: "asc" },
+    limit: 100,
+  });
+  const now = Date.now();
+  const grants: Array<ShopperDownloadGrant> = [];
+  for (const row of page.items) {
+    if (row.deletedAt) {
+      continue;
+    }
+    const parsed = grantSchema.safeParse(row.doc);
+    if (
+      !parsed.success ||
+      parsed.data.order !== orderId ||
+      !belongsToOrder(parsed.data, snapshot)
+    ) {
+      unavailable();
+    }
+    grants.push({
+      grantId: row.id,
+      fileName: parsed.data.fileName,
+      authorizedDownloads: parsed.data.downloadCount,
+      downloadLimit: parsed.data.downloadLimit,
+      expiresAt: parsed.data.expiresAt ?? null,
+      available: isAvailable(parsed.data, now),
+    });
+  }
+  return grants;
+}
+
+/** List private download grants grouped by the shopper's existing order pages. */
+export async function listShopperDownloadLibrary(storeId: string, owner: string, cursor?: string) {
+  const { listShopperOrders } = await import("./shopper-order-history.ts");
+  const page = await listShopperOrders(storeId, owner, { cursor, limit: 10 });
+  const orders: Array<{
+    orderId: string;
+    orderNumber: string;
+    downloads: Array<ShopperDownloadGrant>;
+  }> = [];
+  for (const { orderId, orderNumber } of page.items) {
+    try {
+      const downloads = await listOwnedDownloadGrants(storeId, owner, orderId);
+      if (downloads.length > 0) {
+        orders.push({ orderId, orderNumber, downloads });
+      }
+    } catch (error) {
+      // A physical, refunded, or concurrently withdrawn order has no accessible grants.
+      if (!isCmsError(error) || error.code !== "NOT_FOUND") {
+        throw error;
+      }
+    }
+  }
+  return { orders, nextCursor: page.nextCursor };
 }
 
 export type AuthorizedDownload = {
@@ -346,7 +407,24 @@ export async function prepareOwnedDownloadDelivery(
   owner: string,
   grantId: string,
 ): Promise<PendingDownloadDelivery> {
-  if (!grantIdSchema.safeParse(grantId).success || !owner.trim()) {
+  return prepareDownloadDelivery(grantId, (transaction, orderId) =>
+    ownedOrder(transaction, storeId, owner, orderId),
+  );
+}
+
+export function prepareRecoveredDownloadDelivery(
+  request: Request,
+  options: GuestOrderRecoveryOptions,
+  grantId: string,
+) {
+  return prepareDownloadDelivery(grantId, recoveredDownloadOrder(request, options));
+}
+
+async function prepareDownloadDelivery(
+  grantId: string,
+  readOrder: DownloadOrderLookup,
+): Promise<PendingDownloadDelivery> {
+  if (!grantIdSchema.safeParse(grantId).success) {
     unavailable();
   }
   const storage = await getCheckoutStorage();
@@ -360,9 +438,9 @@ export async function prepareOwnedDownloadDelivery(
       unavailable();
     }
     const grant = parsed.data;
-    const owned = await ownedOrder(transaction, storeId, owner, grant.order);
+    const snapshot = await readOrder(transaction, grant.order);
     const now = Date.now();
-    if (!owned || !belongsToOrder(grant, owned.snapshot) || !isAvailable(grant, now)) {
+    if (!snapshot || !belongsToOrder(grant, snapshot) || !isAvailable(grant, now)) {
       unavailable();
     }
     return {
@@ -387,9 +465,34 @@ export async function consumeOwnedDownloadDelivery(
   grantId: string,
   expectedDownloadCount: number,
 ): Promise<AuthorizedDownload> {
+  return consumeDownloadDelivery(storeId, grantId, expectedDownloadCount, (transaction, orderId) =>
+    ownedOrder(transaction, storeId, owner, orderId),
+  );
+}
+
+export function consumeRecoveredDownloadDelivery(
+  storeId: string,
+  request: Request,
+  options: GuestOrderRecoveryOptions,
+  grantId: string,
+  expectedDownloadCount: number,
+) {
+  return consumeDownloadDelivery(
+    storeId,
+    grantId,
+    expectedDownloadCount,
+    recoveredDownloadOrder(request, options),
+  );
+}
+
+async function consumeDownloadDelivery(
+  storeId: string,
+  grantId: string,
+  expectedDownloadCount: number,
+  readOrder: DownloadOrderLookup,
+): Promise<AuthorizedDownload> {
   if (
     !grantIdSchema.safeParse(grantId).success ||
-    !owner.trim() ||
     !Number.isSafeInteger(expectedDownloadCount) ||
     expectedDownloadCount < 0
   ) {
@@ -406,10 +509,10 @@ export async function consumeOwnedDownloadDelivery(
       unavailable();
     }
     const grant = parsed.data;
-    const owned = await ownedOrder(transaction, storeId, owner, grant.order);
+    const snapshot = await readOrder(transaction, grant.order);
     if (
-      !owned ||
-      !belongsToOrder(grant, owned.snapshot) ||
+      !snapshot ||
+      !belongsToOrder(grant, snapshot) ||
       grant.downloadCount !== expectedDownloadCount ||
       !isAvailable(grant, Date.now())
     ) {

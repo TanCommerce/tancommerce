@@ -399,6 +399,7 @@ export function createStorefrontStripeBilling(options: {
   trialDays?: number;
   allowSelfServicePause?: boolean;
   planChanges?: Array<{ priceId: string; label: string }>;
+  planChangeProration?: "none" | "create_prorations" | "always_invoice";
 }) {
   const apiKey = z
     .string()
@@ -415,6 +416,10 @@ export function createStorefrontStripeBilling(options: {
     )
     .max(10)
     .parse(options.planChanges ?? []);
+  const planChangeProration = z
+    .enum(["none", "create_prorations", "always_invoice"])
+    .default("none")
+    .parse(options.planChangeProration);
   const plansById = new Map(changePlans.map((plan) => [plan.priceId, plan.label]));
   const portalConfigurationId = z
     .string()
@@ -551,16 +556,44 @@ export function createStorefrontStripeBilling(options: {
       }
       return { subscriptions, hasMore: page.has_more };
     },
-    async listShopperInvoices(input: { owner: string; customerId: string; signupId: string }) {
+    async listShopperInvoices(input: {
+      owner: string;
+      customerId: string;
+      signupId: string;
+      after?: string;
+    }) {
       const account = await scope();
       const subscription = await readStorefrontStripeRenewal(stripe, account, input);
       if (!subscription) {
         return null;
       }
+      const belongsToSubscription = (invoice: Stripe.Invoice) => {
+        const customer = invoice.customer;
+        const parent = invoice.parent?.subscription_details?.subscription;
+        return (
+          invoice.livemode === livemode &&
+          (typeof customer === "string" ? customer : customer?.id) === input.customerId &&
+          (typeof parent === "string" ? parent : parent?.id) === subscription.id
+        );
+      };
+      const cursor = z
+        .string()
+        .max(128)
+        .regex(/^in_[A-Za-z0-9_]+$/);
+      if (input.after !== undefined) {
+        if (!cursor.safeParse(input.after).success) {
+          return null;
+        }
+        const previous = await stripe.invoices.retrieve(input.after);
+        if (previous.id !== input.after || !belongsToSubscription(previous)) {
+          return null;
+        }
+      }
       const page = await stripe.invoices.list({
         customer: input.customerId,
         subscription: subscription.id,
         limit: 12,
+        starting_after: input.after,
       });
       const invoices: Array<{
         number: string;
@@ -572,14 +605,10 @@ export function createStorefrontStripeBilling(options: {
         url: string;
       }> = [];
       for (const invoice of page.data) {
-        const customer = invoice.customer;
-        const parent = invoice.parent?.subscription_details?.subscription;
         const createdAt = billingTimestamp.safeParse(invoice.created).data;
         const url = URL.parse(invoice.hosted_invoice_url ?? "");
         if (
-          invoice.livemode !== livemode ||
-          (typeof customer === "string" ? customer : customer?.id) !== input.customerId ||
-          (typeof parent === "string" ? parent : parent?.id) !== subscription.id ||
+          !belongsToSubscription(invoice) ||
           !invoice.number ||
           !invoice.status ||
           invoice.status === "draft" ||
@@ -613,7 +642,13 @@ export function createStorefrontStripeBilling(options: {
           url: url.href,
         });
       }
-      return { invoices, hasMore: page.has_more };
+      // Continue from the raw list, since a page may contain filtered draft invoices.
+      const last = page.data.at(-1);
+      const nextCursor =
+        page.has_more && last && last.id !== input.after && belongsToSubscription(last)
+          ? cursor.safeParse(last.id).data
+          : undefined;
+      return { invoices, hasMore: page.has_more, ...(nextCursor ? { nextCursor } : null) };
     },
     async renewal(input: { owner: string; customerId: string; signupId: string }): Promise<{
       cancelAtPeriodEnd: boolean;
@@ -672,6 +707,7 @@ export function createStorefrontStripeBilling(options: {
         currency: string;
         interval: string;
         intervalCount: number;
+        proration: typeof planChangeProration;
       }> = [];
       for (const [id, label] of plansById) {
         if (id === item.price.id) {
@@ -691,6 +727,7 @@ export function createStorefrontStripeBilling(options: {
             currency: candidate.currency.toUpperCase(),
             interval: candidate.recurring.interval,
             intervalCount: candidate.recurring.interval_count,
+            proration: planChangeProration,
           });
         }
       }
@@ -745,7 +782,10 @@ export function createStorefrontStripeBilling(options: {
           subscription.id,
           {
             items: [{ id: item.id, price: candidate.id, quantity: 1 }],
-            proration_behavior: "none",
+            proration_behavior: planChangeProration,
+            ...(planChangeProration === "always_invoice"
+              ? { payment_behavior: "error_if_incomplete" as const }
+              : null),
           },
           { idempotencyKey: `tancommerce-plan-${subscription.id}-${candidate.id}-${requestId}` },
         );

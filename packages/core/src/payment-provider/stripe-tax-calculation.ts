@@ -31,7 +31,7 @@ const taxInputSchema = z.strictObject({
   shipping: z.strictObject({ amount, taxCode: taxCode.optional() }).optional(),
 });
 
-const calculationSchema = z.object({
+export const stripeTaxCalculationSchema = z.object({
   id: z.string().regex(/^taxcalc_[a-zA-Z0-9]+$/),
   object: z.literal("tax.calculation"),
   livemode: z.boolean(),
@@ -68,14 +68,33 @@ export type StripeTaxCalculationResult =
       taxabilityReasons: Array<string>;
     };
 
+export async function scopedStripeTaxClient(
+  secretKey: string,
+  scope: {
+    account: string;
+    environment: "test" | "live";
+  },
+) {
+  const mode = /^(?:sk|rk)_(test|live)_[a-zA-Z0-9]+$/.exec(secretKey)?.[1];
+  if (mode !== scope.environment) {
+    return null;
+  }
+  const stripe = new Stripe(secretKey, {
+    httpClient: Stripe.createFetchHttpClient(),
+    maxNetworkRetries: 0,
+    timeout: 10_000,
+  });
+  const platform = await stripe.accounts.retrieveCurrent();
+  return platform.object === "account" && platform.id === scope.account ? stripe : null;
+}
+
 /** Calculate exclusive tax from trusted, already-discounted amounts in currency minor units. */
 export async function calculateStripeTax(
   input: StripeTaxCalculationInput,
 ): Promise<StripeTaxCalculationResult> {
   const { secretKey, ...request } = input;
   const parsed = taxInputSchema.safeParse(request);
-  const mode = /^(?:sk|rk)_(test|live)_[a-zA-Z0-9]+$/.exec(secretKey)?.[1];
-  if (!parsed.success || mode !== parsed.data.environment) {
+  if (!parsed.success) {
     return { status: "unavailable" };
   }
   const {
@@ -93,17 +112,12 @@ export async function calculateStripeTax(
     return { status: "unavailable" };
   }
 
-  const stripe = new Stripe(secretKey, {
-    httpClient: Stripe.createFetchHttpClient(),
-    maxNetworkRetries: 0,
-    timeout: 10_000,
-  });
   try {
-    const platform = await stripe.accounts.retrieveCurrent();
-    if (platform.object !== "account" || platform.id !== accountId) {
+    const stripe = await scopedStripeTaxClient(secretKey, { account: accountId, environment });
+    if (!stripe) {
       return { status: "unavailable" };
     }
-    const result = calculationSchema.safeParse(
+    const result = stripeTaxCalculationSchema.safeParse(
       await stripe.tax.calculations.create({
         currency: code.toLowerCase(),
         customer_details: {

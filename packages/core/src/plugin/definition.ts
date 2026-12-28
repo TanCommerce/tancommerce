@@ -2,6 +2,7 @@ import { definePluginDefinition } from "@tanstack/cms-core/definition";
 import {
   abandonedCartReminderCollection,
   cartCollection,
+  shopperShippingAddressBookCollection,
   shopperProductListsCollection,
   ucpReplayCollection,
   ucpCheckoutSessionCollection,
@@ -18,6 +19,7 @@ import {
   marketplaceAuditCollection,
   marketplaceAuditHoldCollection,
   marketplaceSellerAccountCollection,
+  stripeConnectPayoutCollection,
   marketplaceRefundLedgerCollection,
   marketplaceDisputeCollection,
   marketplaceRefundDispatchCollection,
@@ -62,6 +64,7 @@ export function createTancommerceDefinition(options: { id?: string; cart?: boole
           shippingMethodCollection,
           taxRateCollection,
           cartCollection,
+          shopperShippingAddressBookCollection,
           shopperProductListsCollection,
           ucpReplayCollection,
           ucpCheckoutSessionCollection,
@@ -96,6 +99,7 @@ export function createTancommerceDefinition(options: { id?: string; cart?: boole
           marketplacePolicyCollection,
           marketplaceSellerCollection,
           marketplaceSellerAccountCollection,
+          stripeConnectPayoutCollection,
           marketplaceAuditCollection,
           marketplaceAuditHoldCollection,
         ] as const)

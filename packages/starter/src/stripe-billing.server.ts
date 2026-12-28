@@ -16,6 +16,8 @@ export type StorefrontStripeBillingOptions = Parameters<typeof createStorefrontS
   resolveCustomer: (owner: string) => Promise<{ customerId: string; email: string } | null>;
   /** Provide the host sign-in URL and preserve the local subscription return path. */
   signInUrl?: (returnTo: string) => string;
+  /** Link to the host account recovery flow with the local subscription return path. */
+  accountRecoveryUrl?: (returnTo: string) => string;
 };
 
 let configured:
@@ -24,6 +26,7 @@ let configured:
       planLabel: string;
       resolveCustomer: StorefrontStripeBillingOptions["resolveCustomer"];
       signInUrl?: StorefrontStripeBillingOptions["signInUrl"];
+      accountRecoveryUrl?: StorefrontStripeBillingOptions["accountRecoveryUrl"];
     }
   | undefined;
 
@@ -34,17 +37,31 @@ export function configureStripeBilling(options?: StorefrontStripeBillingOptions)
         planLabel: options.planLabel,
         resolveCustomer: options.resolveCustomer,
         signInUrl: options.signInUrl,
+        accountRecoveryUrl: options.accountRecoveryUrl,
       }
     : undefined;
 }
 
-export async function subscriptionPage(request: Request, signup?: string, history = false) {
+function secureAccountUrl(value: string | undefined, base: string) {
+  const url = value ? URL.parse(value, base) : null;
+  return url?.protocol === "https:" && !url.username && !url.password ? url.href : null;
+}
+
+export async function subscriptionPage(
+  request: Request,
+  signup?: string,
+  history = false,
+  invoiceAfter?: string,
+) {
   const config = configured;
   const identity = await getShopperIdentity(request);
   if (identity?.kind !== "account") {
     const search = new URLSearchParams();
     if (signup) {
       search.set("signup", signup);
+      if (invoiceAfter) {
+        search.set("invoiceAfter", invoiceAfter);
+      }
     }
     if (history) {
       search.set("history", "true");
@@ -52,8 +69,13 @@ export async function subscriptionPage(request: Request, signup?: string, histor
     const returnTo = search.size ? `/account/subscription?${search}` : "/account/subscription";
     const configuredSignIn =
       config?.signInUrl?.(returnTo) ?? providerSubscriptionSignInUrl(returnTo);
-    const url = configuredSignIn ? URL.parse(configuredSignIn, siteOrigin() ?? request.url) : null;
-    return { kind: "sign-in" as const, signInUrl: url?.protocol === "https:" ? url.href : null };
+    const base = siteOrigin() ?? request.url;
+    const recoveryUrl = secureAccountUrl(config?.accountRecoveryUrl?.(returnTo), base);
+    return {
+      kind: "sign-in" as const,
+      signInUrl: secureAccountUrl(configuredSignIn, base),
+      ...(recoveryUrl ? { recoveryUrl } : null),
+    };
   }
   if (!siteOrigin()?.startsWith("https://")) {
     return { kind: "unavailable" as const };
@@ -74,7 +96,9 @@ export async function subscriptionPage(request: Request, signup?: string, histor
     const [renewal, invoiceHistory] = billingInput
       ? await Promise.all([
           config.billing.renewal(billingInput).catch(() => null),
-          config.billing.listShopperInvoices(billingInput).catch(() => null),
+          config.billing
+            .listShopperInvoices({ ...billingInput, after: invoiceAfter })
+            .catch(() => null),
         ])
       : [null, null];
     return {
@@ -97,6 +121,7 @@ export async function subscriptionPage(request: Request, signup?: string, histor
               .catch(() => [])
           : [],
       invoiceHistory,
+      invoiceAfter,
       renewalRequestId: renewal ? randomUUID() : null,
     };
   }

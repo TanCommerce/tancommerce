@@ -25,6 +25,7 @@ import { getCheckoutQuote } from "../src/checkout-quote.ts";
 import {
   op,
   owner,
+  guest,
   otherShopper,
   staff,
   viewer,
@@ -822,3 +823,43 @@ it("issues grants from captured Stripe and independently verified provider settl
     expect.arrayContaining(["stripe-manual-v2", "provider-manual-v3"]),
   );
 }, 30_000);
+
+async function completeDownloadLibraryFixtureOrder(token: string) {
+  expect((await setItem(token, "sand", 1)).status).toBe(200);
+  const response = await confirm(token, await getQuoteVersion(token), randomUUID());
+  expect(response.status).toBe(200);
+  return z.object({ result: z.object({ orderId: z.string() }) }).parse(await response.json()).result
+    .orderId;
+}
+
+it("lists downloads across owned orders and skips other shoppers and physical orders", async () => {
+  setAdjustments({ shipping: 0, discount: 2300, tax: 0 });
+  await completeDownloadLibraryFixtureOrder(owner);
+  const orders = [];
+  for (const name of ["First guide.pdf", "Second guide.pdf", "Other account.pdf"]) {
+    await commitDocument("product", "mug", {
+      title: "Mug",
+      published: true,
+      virtual: true,
+      downloadFiles: [{ assetId: "private-fixture", name }],
+      downloadLimit: 3,
+    });
+    const orderId = await completeDownloadLibraryFixtureOrder(
+      name === "Other account.pdf" ? otherShopper : owner,
+    );
+    orders.push({ orderId, downloads: [{ fileName: name, available: true }] });
+  }
+  const expected = orders.slice(0, 2).sort((a, b) => a.orderId.localeCompare(b.orderId));
+  const response = await op("tancommerceListMyDownloadLibrary", { token: owner });
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body).toMatchObject({ result: { orders: expected, nextCursor: null } });
+  expect(JSON.stringify(body)).not.toContain("private-fixture");
+  const continued = await op("tancommerceListMyDownloadLibrary", {
+    token: owner,
+    input: { cursor: expected[0]?.orderId },
+  });
+  expect(continued.status).toBe(200);
+  expect(await continued.json()).toMatchObject({ result: { orders: expected.slice(1) } });
+  expect((await op("tancommerceListMyDownloadLibrary", { token: guest })).status).toBe(401);
+});
