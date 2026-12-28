@@ -1,22 +1,111 @@
 import { AdminShell } from "@tanstack/cms-ui-react/primitives";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
+import { z } from "zod";
 import { Button } from "@ui-sdk/react/button";
+import { privateHeaders } from "../checkout-client.ts";
+import { cmsCheckoutRequest } from "../checkout-host.ts";
 import "../admin-commerce.css";
 
+const stockPreviewSchema = z.object({
+  items: z.array(
+    z.object({
+      variantId: z.string(),
+      productTitle: z.string(),
+      sku: z.string(),
+      quantity: z.int().nonnegative(),
+    }),
+  ),
+});
+type StockPreview = z.infer<typeof stockPreviewSchema>;
+const previewLimit = 5;
+
+async function readStockPreview(request: Request, filter: "low" | "out") {
+  try {
+    const response = await cmsCheckoutRequest(request, "tancommerceGetStockReport", {
+      filter,
+      limit: previewLimit,
+    });
+    if (!response.ok) {
+      return null;
+    }
+    return (
+      z.object({ result: stockPreviewSchema }).safeParse(await response.json()).data?.result ?? null
+    );
+  } catch {
+    return null;
+  }
+}
+
+const loadStockPreviews = createServerFn({ method: "GET" }).handler(async () => {
+  const request = getRequest();
+  const [low, out] = await Promise.all([
+    readStockPreview(request, "low"),
+    readStockPreview(request, "out"),
+  ]);
+  return { low, out };
+});
+
 export const Route = createFileRoute("/admin/store-setup")({
+  loader: () => loadStockPreviews(),
+  headers: () => privateHeaders,
   head: () => ({ meta: [{ title: "Store setup · Admin" }] }),
   component: StoreSetup,
 });
 
 function StoreSetup() {
+  const stock = Route.useLoaderData();
   return (
     <AdminShell>
-      <StoreSetupContent />
+      <StoreSetupContent stock={stock} />
     </AdminShell>
   );
 }
 
-export function StoreSetupContent() {
+function StockPreviewList({
+  filter,
+  report,
+}: {
+  filter: "low" | "out";
+  report: StockPreview | null;
+}) {
+  const title = filter === "low" ? "Low stock" : "Out of stock";
+  return (
+    <div>
+      <h3>{title}</h3>
+      {report === null ? (
+        <p>Stock preview unavailable.</p>
+      ) : report.items.length === 0 ? (
+        <p>No variants in this stock range.</p>
+      ) : (
+        <ul>
+          {report.items.map((row) => (
+            <li key={row.variantId}>
+              <Link
+                to="/admin/edit/$collection/$id"
+                params={{ collection: "product_variant", id: row.variantId }}
+              >
+                {row.productTitle} ({row.sku})
+              </Link>
+              {" · "}
+              {row.quantity} {row.quantity === 1 ? "unit" : "units"} in stock
+            </li>
+          ))}
+        </ul>
+      )}
+      <Link to="/admin/stock-report" search={{ filter }}>
+        {filter === "low" ? "View low-stock report" : "View out-of-stock report"}
+      </Link>
+    </div>
+  );
+}
+
+export function StoreSetupContent({
+  stock,
+}: {
+  stock?: { low: StockPreview | null; out: StockPreview | null };
+}) {
   return (
     <div className="cms-commerce-admin cms-store-setup">
       <h1>Store setup</h1>
@@ -25,6 +114,16 @@ export function StoreSetupContent() {
         permission checks. Host-owned configuration and unavailable WooCommerce settings are listed
         below so this page does not imply they are configured here.
       </p>
+
+      {stock && (
+        <section aria-labelledby="store-setup-stock">
+          <h2 id="store-setup-stock">Inventory alerts</h2>
+          <div className="cms-store-setup__stock">
+            <StockPreviewList filter="low" report={stock.low} />
+            <StockPreviewList filter="out" report={stock.out} />
+          </div>
+        </section>
+      )}
 
       <section aria-labelledby="store-setup-shipping">
         <h2 id="store-setup-shipping">Shipping</h2>

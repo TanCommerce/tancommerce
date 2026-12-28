@@ -10,7 +10,7 @@ import {
   RouterContextProvider,
 } from "@tanstack/react-router";
 import { createElement } from "react";
-import { afterEach, expect, it } from "vite-plus/test";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import "./checkout-host-fixture.ts";
 import { StoreSetupContent } from "../src/routes/admin.store-setup.tsx";
 
@@ -79,6 +79,19 @@ it("exposes supported settings, records host-owned gaps, and lets an agent open 
 
 it("withholds setup details from a CMS session without content.read", async () => {
   const { Route } = await import("../src/routes/admin.store-setup.tsx");
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    low: {
+      items: [
+        {
+          variantId: "private-variant",
+          productTitle: "Private inventory",
+          sku: "PRIVATE",
+          quantity: 1,
+        },
+      ],
+    },
+    out: null,
+  });
   const session = normalizeSession({
     id: "staff-without-content-read",
     name: "Restricted staff",
@@ -106,5 +119,33 @@ it("withholds setup details from a CMS session without content.read", async () =
 
   expect(screen.getByRole("heading", { name: /access required/i })).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Store setup" })).toBeNull();
+  expect(screen.queryByText(/Private inventory/)).toBeNull();
   expect(screen.queryByRole("link", { name: "Manage shipping zones" })).toBeNull();
+});
+
+it("previews low stock with actionable report and variant links", () => {
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+  render(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(StoreSetupContent, {
+        stock: {
+          low: {
+            items: [{ variantId: "variant", productTitle: "Cup", sku: "CUP-1", quantity: 1 }],
+          },
+          out: null,
+        },
+      }),
+    }),
+  );
+  expect(screen.getByRole("heading", { name: "Inventory alerts" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Cup (CUP-1)" }).getAttribute("href")).toBe(
+    "/admin/edit/product_variant/variant",
+  );
+  expect(screen.getByText(/1 unit in stock/)).toBeTruthy();
+  expect(screen.getByText("Stock preview unavailable.")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "View low-stock report" }).getAttribute("href")).toBe(
+    "/admin/stock-report?filter=low",
+  );
 });
