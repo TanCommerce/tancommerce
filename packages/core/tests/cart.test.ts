@@ -28,6 +28,13 @@ import {
   setCheckoutAdjustmentResolverEnabled,
   resolveAdjustment,
   stripeFixture,
+  stripeCheckoutConfig,
+  confirmShopper,
+  start,
+  checkoutEvent,
+  webhookSecret,
+  webhook,
+  origin,
 } from "./checkout-fixture.ts";
 
 function quote(token: string) {
@@ -700,7 +707,7 @@ it("prices a selected flat rate from server configuration when no host resolver 
   await op("tancommerceSetCheckoutDestination", {
     token: owner,
     method: "POST",
-    input: { destination: { country: "US" } },
+    input: { destination: { country: "US", city: "Albany", region: "NY", postcode: "12207" } },
   });
 
   const clientPrice = await op("tancommerceSetCheckoutShippingMethod", {
@@ -728,10 +735,36 @@ it("prices a selected flat rate from server configuration when no host resolver 
     },
   });
 
-  const confirmed = await confirm(owner, quoteVersion(review), randomUUID());
+  expect(review).toHaveProperty("result.acceptsShippingStreet", true);
+  const shippingStreet = { line1: "12 Test Street", line2: "Unit 2" };
+  const input = { quoteVersion: quoteVersion(review), requestId: randomUUID(), shippingStreet };
+  const submit = (value: typeof input) =>
+    op("tancommerceConfirmCheckout", { token: owner, method: "POST", input: value });
+  const confirmed = await submit(input);
   expect(confirmed.status).toBe(200);
-  expect(await confirmed.json()).toMatchObject({
+  const confirmation = await confirmed.json();
+  expect(confirmation).toMatchObject({
     result: { adjustments: { shipping: 850, shippingMethodId: "standard" }, payableAmount: 3150 },
+  });
+  const { id } = confirmedCheckoutSchema.parse(confirmation).result;
+  expect(confirmation).not.toHaveProperty("result.shippingDestination");
+  const attempt = await getAs(context, { collection: "checkout_attempt", id });
+  expect(attempt?.doc.shippingDestination).toEqual({
+    country: "US",
+    city: "Albany",
+    region: "NY",
+    postcode: "12207",
+  });
+  expect(attempt?.doc.shippingStreet).toEqual(shippingStreet);
+  expect(confirmation).not.toHaveProperty("result.shippingStreet");
+  expect(await (await submit(input)).json()).toEqual(confirmation);
+  const changed = await submit({
+    ...input,
+    shippingStreet: { ...shippingStreet, line1: "14 Test Street" },
+  });
+  expect(changed.status).toBe(409);
+  expect(await changed.json()).toMatchObject({
+    error: { details: { reason: "REQUEST_ID_REUSED" } },
   });
 }, 20_000);
 
@@ -1979,6 +2012,34 @@ it("prices a standalone weight method and offers opted-in pickup from a broader 
       },
     });
   }
+  await commitDocument("shipping_method", "collection", {
+    name: "Collection",
+    zone: "country",
+    type: "pickup",
+    order: 0,
+    enabled: true,
+    pickupAcrossZones: true,
+    published: false,
+  });
+  const defaultPickupReview = await (await quote(owner)).json();
+  expect(defaultPickupReview).toHaveProperty("result.adjustments.pickup", {});
+  expect(defaultPickupReview).not.toHaveProperty("result.acceptsShippingStreet");
+  const rejected = await op("tancommerceConfirmCheckout", {
+    token: owner,
+    method: "POST",
+    input: {
+      quoteVersion: quoteVersion(defaultPickupReview),
+      requestId: randomUUID(),
+      shippingStreet: { line1: "12 Test Street" },
+    },
+  });
+  expect(rejected.status).toBe(409);
+  const confirmation = await confirm(owner, quoteVersion(defaultPickupReview), randomUUID());
+  expect(confirmation.status).toBe(200);
+  const { id } = confirmedCheckoutSchema.parse(await confirmation.json()).result;
+  const attempt = await getAs(context, { collection: "checkout_attempt", id });
+  expect(attempt?.doc).toMatchObject({ quote: { adjustments: { pickup: {} } } });
+  expect(attempt?.doc.shippingDestination).toEqual({});
 }, 20_000);
 
 const addGrouped = (
@@ -2101,7 +2162,7 @@ it("starts Stripe checkout with the confirmed whole-yen amount", async () => {
 it("quotes a city-restricted zone and drops its method when the city changes", async () => {
   for (const [id, order, price, cities] of [
     ["local-city", 0, 350, ["Málaga Centro"]],
-    ["country-fallback", 1, 800, []],
+    ["country-fallback", 0, 800, []],
   ] as const) {
     await commitDocument("shipping_zone", id, {
       name: id,
@@ -2163,5 +2224,51 @@ it("quotes a city-restricted zone and drops its method when the city changes", a
   const fallback = await op("tancommerceGetCheckoutQuote", { token: owner });
   expect(await fallback.json()).toMatchObject({
     result: { shippingMethods: [{ id: "country-fallback-rate", amount: 800 }] },
+  });
+});
+
+it("starts a shopper-owned Stripe Payment Element session and settles the reviewed quote", async () => {
+  const stripe = stripeFixture();
+  vi.stubGlobal("fetch", stripe.fetchStripe);
+  stripeCheckoutConfig.paymentElement = { publishableKey: "pk_test_fixture" };
+  await setItem(owner, "sand", 1);
+  const { id } = await confirmShopper(owner);
+  expect((await start(otherShopper, id)).status).toBe(404);
+  expect(stripe.creates).toHaveLength(0);
+  const response = await start(owner, id);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  const expected = {
+    result: {
+      checkoutId: id,
+      paymentElement: {
+        publishableKey: "pk_test_fixture",
+        clientSecret: "cs_test_1_secret_fixture",
+        returnUrl: `${origin}/checkout/result?checkoutId=${id}`,
+      },
+    },
+  };
+  expect(await response.json()).toEqual(expected);
+  expect(await (await start(owner, id)).json()).toEqual(expected);
+  expect(stripe.creates).toHaveLength(1);
+  const form = stripe.creates[0]?.form;
+  expect(form?.get("ui_mode")).toBe("elements");
+  expect(form?.get("return_url")).toBe(expected.result.paymentElement.returnUrl);
+  expect(form?.has("success_url")).toBe(false);
+  expect(form?.get("line_items[0][price_data][unit_amount]")).toBe("2300");
+  const stored = await getAs(context, { collection: "checkout_attempt", id });
+  expect(JSON.stringify(stored)).not.toContain("cs_test_1_secret_fixture");
+
+  delete stripeCheckoutConfig.paymentElement;
+  expect((await start(owner, id)).status).toBe(409);
+  const session = [...stripe.created.values()][0];
+  if (!session) {
+    throw new Error("Missing Stripe fixture session");
+  }
+  stripe.capture(session);
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await webhook(checkoutEvent("evt_embeddedpaymentelement", session))).status).toBe(204);
+  expect(await getAs(context, { collection: "order", id })).toMatchObject({
+    doc: { amount: 2300, currency: "USD", paymentStatus: "paid" },
   });
 });

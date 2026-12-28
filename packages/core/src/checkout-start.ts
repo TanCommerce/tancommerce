@@ -36,6 +36,7 @@ const stripeRequestSchema = z.object({
   stripeSessionId: sessionIdSchema.nullish(),
   stripeSessionOptions: z.object({
     livemode: z.boolean(),
+    paymentElement: z.literal(true).optional(),
     successUrl: z.url(),
     cancelUrl: z.url(),
     customerEmail: z.email().max(254).optional(),
@@ -230,6 +231,18 @@ async function startCheckout(
     throw new CmsError("Stripe checkout is not configured.", "NOT_CONFIGURED");
   }
   const stripe = createStripeCheckoutClient();
+  const publishableKey = options.paymentElement?.publishableKey;
+  if (
+    options.paymentElement &&
+    (!publishableKey ||
+      !/^pk_(test|live)_[a-zA-Z0-9]+$/.test(publishableKey) ||
+      publishableKey.startsWith("pk_live_") !== stripe.livemode)
+  ) {
+    throw new CmsError(
+      "Configure a Stripe publishable key for this checkout mode.",
+      "NOT_CONFIGURED",
+    );
+  }
   const stripeAccountId = await requestStripe(() => stripe.accountId());
   if (!stripeRequestSchema.shape.stripeAccountId.safeParse(stripeAccountId).success) {
     throw new CmsError("Stripe did not return a platform account.", "INTERNAL");
@@ -274,6 +287,9 @@ async function startCheckout(
     await assertCouponBillingEmail(reservation.couponCodes, customerEmail, tx);
     const existing = readStripeRequest(row.doc);
     if (existing) {
+      if (Boolean(existing.stripeSessionOptions.paymentElement) !== Boolean(publishableKey)) {
+        throw new CmsError("This checkout uses a different payment presentation.", "CONFLICT");
+      }
       if (
         customerEmail &&
         existing.stripeSessionOptions.customerEmail &&
@@ -375,6 +391,7 @@ async function startCheckout(
       },
       stripeSessionOptions: {
         livemode: stripe.livemode,
+        ...(publishableKey ? { paymentElement: true as const } : null),
         successUrl: returnUrl(options.successUrl, id, stripe.livemode),
         cancelUrl: returnUrl(options.cancelUrl, id, stripe.livemode),
         customerEmail,
@@ -401,6 +418,7 @@ async function startCheckout(
       ? stripe.retrieveSession(prepared.stripeSessionId)
       : stripe.createSession({
           orderDraftId: id,
+          paymentElement: prepared.stripeSessionOptions.paymentElement,
           amount: { amount: prepared.payableAmount, currency: prepared.currency },
           successUrl: prepared.stripeSessionOptions.successUrl,
           cancelUrl: prepared.stripeSessionOptions.cancelUrl,
@@ -419,6 +437,7 @@ async function startCheckout(
     (prepared.stripeSessionId && session.id !== prepared.stripeSessionId) ||
     session.livemode !== prepared.stripeSessionOptions.livemode ||
     session.mode !== "payment" ||
+    (session.ui_mode === "elements") !== Boolean(publishableKey) ||
     session.metadata?.checkoutAttemptId !== id ||
     session.amount_total !== prepared.payableAmount ||
     session.currency?.toUpperCase() !== prepared.currency ||
@@ -484,20 +503,35 @@ async function startCheckout(
     finalRequest.stripeIdempotencyKey !== prepared.stripeIdempotencyKey ||
     finalRequest.stripeSessionId !== session.id ||
     finalRequest.stripeSessionOptions.livemode !== prepared.stripeSessionOptions.livemode ||
+    finalRequest.stripeSessionOptions.paymentElement !==
+      prepared.stripeSessionOptions.paymentElement ||
     (finalRequest.stripeSessionOptions.expiresAt ?? refreshed.doc.expiresAt) !== sessionExpiresAt
   ) {
     throw new CmsError("The checkout payment identity changed.", "CONFLICT");
   }
-  if (session.status !== "open" || !session.url) {
+  if (session.status !== "open") {
     throw new CmsError("The Stripe session is no longer open.", "CONFLICT", {
       reason: "SESSION_NOT_OPEN",
     });
   }
-  const url = URL.parse(session.url);
+  if (publishableKey) {
+    if (!session.client_secret?.startsWith(`${session.id}_secret_`)) {
+      throw new CmsError("Stripe did not return a client secret for this checkout.", "INTERNAL");
+    }
+    return {
+      checkoutId: id,
+      paymentElement: {
+        publishableKey,
+        clientSecret: session.client_secret,
+        returnUrl: finalRequest.stripeSessionOptions.successUrl,
+      },
+    };
+  }
+  const url = URL.parse(session.url ?? "");
   if (url?.protocol !== "https:" || url.username || url.password) {
     throw new CmsError("Stripe did not return a valid checkout URL.", "INTERNAL");
   }
-  return { checkoutId: id, url: session.url };
+  return { checkoutId: id, url: url.href };
 }
 
 /** Server-selected marketplace routing, bound before the provider request. */

@@ -1,10 +1,11 @@
+import { marketplaceSellerApplicationOps } from "./marketplace-seller-applications.ts";
 import { catalogCurrencies } from "./catalog-currency-prices.ts";
 import type { storeVisibilityOps } from "./store-visibility-ops.ts";
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsSession } from "@tanstack/cms-core";
 import { z } from "zod";
 import { checkoutNoteSchema } from "./checkout-note.ts";
-import { checkoutDestinationSchema } from "./checkout-destination.ts";
+import { checkoutDestinationSchema, checkoutShippingStreetSchema } from "./checkout-destination.ts";
 import { STAFF_ROLES } from "./access.ts";
 import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from "./types.ts";
 import { variationTermIdsSchema } from "./variation-selection-schema.ts";
@@ -62,6 +63,7 @@ export function createCartOps(
     | "orderAdministration"
     | "orderRefunds"
     | "marketplaceOnboarding"
+    | "marketplaceSellerApplications"
     | "stripeMarketplace"
     | "providerCheckout"
     | "providerConnectionChecks"
@@ -270,9 +272,10 @@ export function createCartOps(
               requestId: z.uuid(),
               customerEmail: z.string().trim().max(254).pipe(z.email()).optional(),
               customerNote: checkoutNoteSchema.optional(),
+              shippingStreet: checkoutShippingStreetSchema.optional(),
             }),
             async run(
-              { quoteVersion, requestId, customerEmail, customerNote },
+              { quoteVersion, requestId, customerEmail, customerNote, shippingStreet },
               { request, actor, session },
             ) {
               const shopper = await requireOwner(request, actor, session);
@@ -293,6 +296,8 @@ export function createCartOps(
                 await options.resolveShopperKind?.(shopper.request),
                 customerEmail,
                 customerNote,
+                undefined,
+                shippingStreet,
               );
             },
           }),
@@ -437,6 +442,9 @@ export function createCartOps(
                 ...orderRefundOps(options.orderRefunds),
                 ...stripeOrderRefundOps(options.orderRefunds),
               ]
+            : []),
+          ...(options.marketplaceSellerApplications
+            ? marketplaceSellerApplicationOps(options.marketplaceSellerApplications)
             : []),
           ...(options.marketplaceOnboarding
             ? marketplaceOnboardingOps(options.marketplaceOnboarding)

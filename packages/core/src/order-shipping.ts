@@ -121,16 +121,20 @@ const manualTrackingProjection = z.object({
   voided: z.unknown().optional(),
 });
 
+export function readOrderPickup(pricingSnapshot: unknown) {
+  return z
+    .object({
+      adjustments: z.object({ pickup: pickupDetailsSchema }),
+    })
+    .safeParse(pricingSnapshot).data?.adjustments.pickup;
+}
+
 export function readShopperDelivery(value: {
   pricingSnapshot?: unknown;
   carrierShipments?: unknown;
   fulfillmentLedger?: unknown;
 }) {
-  const pickup = z
-    .object({
-      adjustments: z.object({ pickup: pickupDetailsSchema }),
-    })
-    .safeParse(value.pricingSnapshot).data?.adjustments.pickup;
+  const pickup = readOrderPickup(value.pricingSnapshot);
   const shipments = readOrderShipmentPackages(value).flatMap(({ id, booking }) =>
     booking?.shipment
       ? [

@@ -93,6 +93,9 @@ for (const name of [
           ".DS_Store",
           "shopper-session.ts",
           "staff-checkout.definition.ts",
+          "staff-customers.server.ts",
+          "staff-customer-search.ts",
+          "admin.customers.tsx",
           "demo-inventory.ts",
           "internal.demo.reset.ts",
           "api.stripe.webhook.ts",
@@ -100,6 +103,7 @@ for (const name of [
           "account.subscription.tsx",
           "stripe-billing.server.ts",
           "admin.recurring-revenue.tsx",
+          "admin.stripe-subscriptions.tsx",
           "provider-subscriptions.server.ts",
           "api.shipping.webhook.$carrier.ts",
           "shipment-webhooks.server.ts",
@@ -289,6 +293,7 @@ for (const file of [
   "src/routes/admin.checkout-privacy.tsx",
   "src/routes/account.subscription.tsx",
   "src/routes/admin.recurring-revenue.tsx",
+  "src/routes/admin.stripe-subscriptions.tsx",
   "src/routes/api.stripe.billing.ts",
   "src/routes/api.shipping.webhook.$carrier.ts",
 ]) {
@@ -309,6 +314,7 @@ writeFileSync(
         !line.includes('"/store-visibility"') &&
         !line.includes('"/currency-presentation"') &&
         !line.includes('"/recurring-revenue"') &&
+        !line.includes('"/stripe-subscriptions"') &&
         !line.includes('"/weight-unit"') &&
         !line.includes('"/dimension-unit"') &&
         !line.includes('"/guest-checkout"') &&
@@ -364,6 +370,14 @@ if (!privacyNoticeBlock.test(stableCheckoutSource)) {
 writeFileSync(
   stableCheckoutRoute,
   stableCheckoutSource.replace(privacyNoticeBlock, '  const privacyNotice = "";\n'),
+);
+const stableOrders = join(stableCheckout, "src/routes/admin.orders.tsx");
+writeFileSync(
+  stableOrders,
+  readFileSync(stableOrders, "utf8").replace(
+    "const supportsOrderListFilters = true;",
+    "const supportsOrderListFilters = false;",
+  ),
 );
 const stableCheckoutServer = join(stableCheckout, "src/checkout-server.ts");
 const stableCheckoutServerSource = readFileSync(stableCheckoutServer, "utf8")
