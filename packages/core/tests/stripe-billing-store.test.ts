@@ -72,6 +72,7 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
   let ambiguousPayment = false;
   let incompleteInvoicePayments = false;
   let invoiceReads = 0;
+  let includeHostedInvoice = true;
   const invoiceListRequests: Array<URLSearchParams> = [];
   const fetch = vi.fn<typeof globalThis.fetch>(async (request, init) => {
     const { pathname: path, searchParams } = new URL(String(request));
@@ -122,7 +123,13 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     if (path === "/v1/invoices") {
       invoiceListRequests.push(searchParams);
       const after = searchParams.get("starting_after");
-      const current = { ...invoice, number: "INV-NEW", total: 1100, created: 1_800_000_000 };
+      const current = {
+        ...invoice,
+        hosted_invoice_url: includeHostedInvoice ? invoice.hosted_invoice_url : null,
+        number: "INV-NEW",
+        total: 1100,
+        created: 1_800_000_000,
+      };
       return Response.json({
         data: after
           ? [{ ...current, id: "in_older", number: "INV-OLD" }]
@@ -511,4 +518,24 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
   refund.amount = 500;
   expect((await refundEvent("refund.updated")).status).toBe(204);
   expect(await record("invoice", invoice.id)).toMatchObject({ data: { amountRefunded: 300 } });
+  includeHostedInvoice = false;
+  await expect(billing.listStaffInvoices({ signupId: requestId })).resolves.toEqual({
+    invoices: [
+      {
+        number: "INV-NEW",
+        createdAt: 1_800_000_000,
+        status: "paid",
+        amount: 1100,
+        amountRefunded: 300,
+        currency: "USD",
+      },
+    ],
+    nextCursor: "in_draft",
+    hasMore: true,
+  });
+  await expect(billing.listShopperInvoices(history)).resolves.toMatchObject({ invoices: [] });
+  await expect(
+    billing.listStaffInvoices({ signupId: requestId, after: "in_foreign" }),
+  ).resolves.toBeNull();
+  await expect(billing.listStaffInvoices({ signupId: randomUUID() })).resolves.toBeNull();
 });

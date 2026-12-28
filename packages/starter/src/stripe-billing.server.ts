@@ -330,3 +330,17 @@ export async function stripeStaffSubscriptions(
     return { kind: "unavailable" as const };
   }
 }
+
+export async function stripeStaffInvoices(
+  request: Request,
+  input: { signupId: string; after?: string },
+) {
+  if (!(await canReadStaffBilling(request))) {
+    return null;
+  }
+  try {
+    return (await configured?.billing.listStaffInvoices(input)) ?? null;
+  } catch {
+    return null;
+  }
+}
