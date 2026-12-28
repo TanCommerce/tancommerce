@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { planWooVariableCatalog } from "./migration-variable-catalog.mjs";
+
+async function fixture() {
+  return JSON.parse(
+    await readFile(new URL("./fixtures/variable-catalog.json", import.meta.url), "utf8"),
+  );
+}
+
+void test("maps exact and wildcard variations to native attribute identities and prices", async () => {
+  const { source, mappings, options } = await fixture();
+  const plan = planWooVariableCatalog(source, mappings, options);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.equal(plan.canCutOver, false);
+  assert.equal(plan.request.apply, false);
+  const product = plan.request.products[0];
+  assert.deepEqual(product.attributeBindings, [
+    { attributeId: "color", termIds: ["blue", "red"] },
+    { attributeId: "size", termIds: ["large"] },
+  ]);
+  assert.deepEqual(product.variants[0].termIds, ["large", "red"]);
+  assert.equal(product.variants[0].priceCents, 1200);
+  assert.equal(product.variants[0].salePriceCents, 1000);
+  assert.deepEqual(product.variants[1].anyAttributeIds, ["color"]);
+  assert.equal(product.variants[1].inventory, 0);
+});
+
+void test("blocks incomplete mappings, unsupported fields and malformed source relationships", async () => {
+  for (const change of [
+    (f) => f.mappings[0].attributes[0].terms.pop(),
+    (f) => (f.source.variations[0].data.attributes[0].option = "Unknown"),
+    (f) => (f.source.variations[0].data.manage_stock = "parent"),
+    (f) => (f.source.variations[0].data.date_on_sale_from = "2026-01-01T00:00:00"),
+    (f) => (f.source.variations[0].data.image = { id: 2, src: "https://example.test/image" }),
+    (f) => (f.source.products[0].default_attributes = [{ id: 1, option: "Red" }]),
+    (f) => (f.source.products[0].sku = "PARENT-SKU"),
+    (f) => (f.source.products[0].stock_status = "outofstock"),
+    (f) => (f.source.products[0].regular_price = 0),
+    (f) => (f.source.variations[0].parentId = 99),
+    (f) => f.source.variations.push(structuredClone(f.source.variations[0])),
+    (f) => (f.source.variations[0].data.sale_price = "99.00"),
+  ]) {
+    const f = await fixture();
+    change(f);
+    const plan = planWooVariableCatalog(f.source, f.mappings, f.options);
+    assert.equal(plan.request, null);
+    assert.ok(plan.diagnostics.length);
+  }
+});
+
+void test("requires the pinned version and explicit exclusive currency precision", async () => {
+  const f = await fixture();
+  f.options.priceBasis = "inclusive";
+  assert.throws(() => planWooVariableCatalog(f.source, f.mappings, f.options));
+  f.options.priceBasis = "exclusive";
+  f.source.currencyDecimals.USD = 0;
+  assert.throws(() => planWooVariableCatalog(f.source, f.mappings, f.options));
+  f.source.currencyDecimals.USD = 2;
+  f.source.woocommerceVersion = "11.3.2";
+  assert.throws(() => planWooVariableCatalog(f.source, f.mappings, f.options));
+});

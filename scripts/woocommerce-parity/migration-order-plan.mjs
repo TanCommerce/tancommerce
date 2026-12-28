@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { minorUnits } from "./migration-preview.mjs";
+import { reconcileOrderFinancials } from "./reconcile-order-financials.mjs";
 
 const currencies = new Set(["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"]);
 const statuses = new Set(["pending", "processing", "on-hold", "completed", "cancelled", "failed"]);
@@ -53,8 +54,8 @@ function mappings(input) {
   return { variants, customers };
 }
 
-/** Plan a bounded, tax-free, unadjusted order mapping. Never write target records. */
-export function planWooOrders(snapshot, mapping) {
+/** Plan bounded orders. Adjustments require independently supplied financial evidence. */
+export function planWooOrders(snapshot, mapping, options = {}) {
   if (
     snapshot?.woocommerceVersion !== "11.4.1" ||
     !Array.isArray(snapshot.orders) ||
@@ -63,6 +64,25 @@ export function planWooOrders(snapshot, mapping) {
     throw new Error("Expected a bounded WooCommerce 11.4.1 order snapshot.");
   }
   const { variants, customers } = mappings(mapping);
+  const hasFinancialEvidence = options.financialEvidence !== undefined;
+  if (hasFinancialEvidence) {
+    const financials = reconcileOrderFinancials({
+      source: snapshot,
+      mappings: mapping,
+      targets: options.financialEvidence,
+    });
+    if (!financials.matches) {
+      return {
+        referenceVersion: "11.4.1",
+        canCutOver: false,
+        orders: null,
+        diagnostics: snapshot.orders.map((order) => ({
+          sourceOrderId: order?.id ?? null,
+          errors: ["financial_evidence_mismatch"],
+        })),
+      };
+    }
+  }
   const counts = new Map();
   for (const order of snapshot.orders) {
     if (sourceId(order?.id)) {
@@ -89,12 +109,15 @@ export function planWooOrders(snapshot, mapping) {
       errors.push("invalid_total");
     }
     for (const field of ["discount_total", "shipping_total", "total_tax"]) {
-      if (minorUnits(order?.[field], 2) !== 0) {
+      if (!hasFinancialEvidence && minorUnits(order?.[field], 2) !== 0) {
         errors.push(`unsupported_${field}`);
       }
     }
     for (const field of ["refunds", "fee_lines", "shipping_lines", "coupon_lines"]) {
-      if (!Array.isArray(order?.[field]) || order[field].length) {
+      if (
+        !Array.isArray(order?.[field]) ||
+        (order[field].length && (!hasFinancialEvidence || field === "refunds"))
+      ) {
         errors.push(`unsupported_${field}`);
       }
     }
@@ -125,20 +148,22 @@ export function planWooOrders(snapshot, mapping) {
           !Number.isSafeInteger(quantity) ||
           quantity < 1 ||
           lineTotal === null ||
-          lineSubtotal !== lineTotal ||
-          minorUnits(line?.total_tax, 2) !== 0 ||
-          minorUnits(line?.subtotal_tax, 2) !== 0 ||
-          lineTotal % quantity !== 0
+          lineSubtotal === null ||
+          (!hasFinancialEvidence &&
+            (lineSubtotal !== lineTotal ||
+              minorUnits(line?.total_tax, 2) !== 0 ||
+              minorUnits(line?.subtotal_tax, 2) !== 0)) ||
+          lineSubtotal % quantity !== 0
         ) {
           errors.push("invalid_or_unmapped_line");
           continue;
         }
         seen.add(variant);
-        subtotal += BigInt(lineTotal);
-        items.push({ variantId: variant, quantity, unitAmount: lineTotal / quantity });
+        subtotal += BigInt(lineSubtotal);
+        items.push({ variantId: variant, quantity, unitAmount: lineSubtotal / quantity });
       }
     }
-    if (total !== null && subtotal !== BigInt(total)) {
+    if (!hasFinancialEvidence && total !== null && subtotal !== BigInt(total)) {
       errors.push("total_mismatch");
     }
     diagnostics.push({ sourceOrderId: id, errors: [...new Set(errors)] });
@@ -150,6 +175,19 @@ export function planWooOrders(snapshot, mapping) {
         currency,
         total,
         items,
+        ...(hasFinancialEvidence
+          ? {
+              financials: {
+                subtotal: Number(subtotal),
+                shipping: minorUnits(order.shipping_total, 2),
+                discount: minorUnits(order.discount_total, 2),
+                tax: minorUnits(order.total_tax, 2),
+                fees: Number(
+                  order.fee_lines.reduce((sum, fee) => sum + BigInt(minorUnits(fee.total, 2)), 0n),
+                ),
+              },
+            }
+          : null),
       });
     }
   }

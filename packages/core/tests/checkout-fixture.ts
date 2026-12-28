@@ -698,6 +698,44 @@ beforeEach(async () => {
         },
         abandonedCart: { origin, delayMinutes: 1 },
         orderAdministration: {
+          authorizeMigration: async ({ session, sourceKey, variantIds }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            variantIds.every((id) => id === "sand" || id === "slate"),
+          authorizeAccountMigration: async ({ session, sourceKey, variantIds, account }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            account.sourceCustomerId === 7 &&
+            account.targetCustomerId === "customer-7" &&
+            account.shopperOwner === "shopper:first" &&
+            variantIds.every((id) => id === "sand" || id === "slate"),
+          authorizeShippingMigration: async ({
+            session,
+            sourceKey,
+            variantIds,
+            account,
+            shipping,
+          }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            (!account ||
+              (account.sourceCustomerId === 7 &&
+                account.targetCustomerId === "customer-7" &&
+                account.shopperOwner === "shopper:first")) &&
+            shipping.methodId === "flat_rate" &&
+            variantIds.every((id) => id === "sand" || id === "slate"),
+          authorizeTaxMigration: async ({ session, sourceKey, variantIds, account, tax }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            (!account ||
+              (account.sourceCustomerId === 7 &&
+                account.targetCustomerId === "customer-7" &&
+                account.shopperOwner === "shopper:first")) &&
+            variantIds.every((id) => id === "sand" || id === "slate") &&
+            tax.lines.every(
+              (line) =>
+                line.taxClass === "" && line.taxes.every((entry) => entry.rateId === "rate-1"),
+            ),
           listAuthorizedOrders: async () => ({
             orderIds: [...checkoutReportOrders],
             nextCursor: null,

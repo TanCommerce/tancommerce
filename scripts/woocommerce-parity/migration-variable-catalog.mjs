@@ -1,0 +1,381 @@
+import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+import { minorUnits } from "./migration-preview.mjs";
+import { planWooProductCsv } from "./migration-product-csv.mjs";
+
+const positiveId = (value) => Number.isSafeInteger(value) && value > 0;
+const targetId = (value) =>
+  typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(value);
+const meaningful = (value) => {
+  if (value === null || value === undefined || value === "" || value === false || value === 0) {
+    return false;
+  }
+  if (Array.isArray(value)) {
+    return value.length > 0;
+  }
+  if (typeof value === "object") {
+    return Object.values(value).some(meaningful);
+  }
+  return true;
+};
+
+const variationFields = new Set([
+  "id",
+  "sku",
+  "status",
+  "attributes",
+  "regular_price",
+  "sale_price",
+  "manage_stock",
+  "stock_quantity",
+  "stock_status",
+  "backorders",
+  "virtual",
+  "menu_order",
+  "tax_class",
+  "downloadable",
+  "date_on_sale_from",
+  "date_on_sale_to",
+  "date_on_sale_from_gmt",
+  "date_on_sale_to_gmt",
+  "date_created",
+  "date_created_gmt",
+  "date_modified",
+  "date_modified_gmt",
+  "price",
+  "price_html",
+  "on_sale",
+  "purchasable",
+  "backorders_allowed",
+  "backordered",
+  "_links",
+  "parent_id",
+]);
+
+function reject(code) {
+  throw new Error(code);
+}
+
+function attributesFor(product, mapping) {
+  if (
+    !Array.isArray(product.attributes) ||
+    !product.attributes.length ||
+    !Array.isArray(mapping?.attributes) ||
+    mapping.attributes.length !== product.attributes.length
+  ) {
+    reject("attribute_mapping");
+  }
+  const attributes = new Map();
+  const targetAttributes = new Set();
+  const targetTerms = new Set();
+  for (const attribute of product.attributes) {
+    if (
+      !Number.isSafeInteger(attribute?.id) ||
+      attribute.id < 0 ||
+      typeof attribute.name !== "string" ||
+      !attribute.name ||
+      attribute.variation !== true ||
+      attribute.visible !== true ||
+      !Array.isArray(attribute.options) ||
+      !attribute.options.length ||
+      new Set(attribute.options).size !== attribute.options.length ||
+      attribute.options.some((option) => typeof option !== "string" || !option)
+    ) {
+      reject("unsupported_attribute");
+    }
+    const key = JSON.stringify([attribute.id, attribute.name]);
+    const matches = mapping.attributes.filter(
+      (row) => row.sourceAttributeId === attribute.id && row.sourceName === attribute.name,
+    );
+    const binding = matches[0];
+    if (
+      attributes.has(key) ||
+      matches.length !== 1 ||
+      !targetId(binding.targetAttributeId) ||
+      targetAttributes.has(binding.targetAttributeId) ||
+      !Array.isArray(binding.terms) ||
+      binding.terms.length !== attribute.options.length
+    ) {
+      reject("attribute_mapping");
+    }
+    const terms = new Map();
+    for (const option of attribute.options) {
+      const matches = binding.terms.filter((term) => term.option === option);
+      const termId = matches[0]?.targetTermId;
+      if (matches.length !== 1 || !targetId(termId) || targetTerms.has(termId)) {
+        reject("term_mapping");
+      }
+      terms.set(option, termId);
+      targetTerms.add(termId);
+    }
+    attributes.set(key, { id: binding.targetAttributeId, terms });
+    targetAttributes.add(binding.targetAttributeId);
+  }
+  return attributes;
+}
+
+function planVariation(row, attributes, parent, currency) {
+  const variation = row?.data;
+  if (
+    !positiveId(variation?.id) ||
+    !["publish", "private"].includes(variation.status) ||
+    typeof variation.sku !== "string" ||
+    !variation.sku.trim() ||
+    variation.sku !== variation.sku.trim() ||
+    !Array.isArray(variation.attributes) ||
+    variation.attributes.length !== attributes.size ||
+    typeof variation.manage_stock !== "boolean" ||
+    typeof variation.virtual !== "boolean" ||
+    variation.downloadable !== false ||
+    !Number.isSafeInteger(variation.menu_order) ||
+    variation.menu_order < 0 ||
+    !["no", "notify", "yes"].includes(variation.backorders) ||
+    !["instock", "outofstock", "onbackorder"].includes(variation.stock_status) ||
+    (variation.manage_stock &&
+      (!Number.isSafeInteger(variation.stock_quantity) || variation.stock_quantity < 0)) ||
+    (!variation.manage_stock &&
+      ((variation.stock_quantity !== null && variation.stock_quantity !== undefined) ||
+        variation.backorders !== "no")) ||
+    (variation.tax_class !== "parent" && variation.tax_class !== parent.tax_class)
+  ) {
+    reject("unsupported_variation");
+  }
+  for (const [key, value] of Object.entries(variation)) {
+    if (key === "image") {
+      if (value && (value.id || value.src)) {
+        reject("variation_image");
+      }
+    } else if (!variationFields.has(key) && meaningful(value)) {
+      reject("unsupported_variation_field");
+    }
+  }
+  for (const key of [
+    "date_on_sale_from",
+    "date_on_sale_to",
+    "date_on_sale_from_gmt",
+    "date_on_sale_to_gmt",
+  ]) {
+    if (meaningful(variation[key])) {
+      reject("scheduled_sale");
+    }
+  }
+  const priceCents = minorUnits(variation.regular_price, 2);
+  const salePriceCents = variation.sale_price === "" ? null : minorUnits(variation.sale_price, 2);
+  if (
+    priceCents === null ||
+    (variation.sale_price !== "" && salePriceCents === null) ||
+    (salePriceCents !== null && salePriceCents >= priceCents)
+  ) {
+    reject("invalid_price");
+  }
+  const termIds = [];
+  const anyAttributeIds = [];
+  const seen = new Set();
+  for (const selection of variation.attributes) {
+    const key = JSON.stringify([selection?.id, selection?.name]);
+    const attribute = attributes.get(key);
+    if (!attribute || seen.has(key) || typeof selection.option !== "string") {
+      reject("variation_attribute");
+    }
+    seen.add(key);
+    if (selection.option === "") {
+      anyAttributeIds.push(attribute.id);
+    } else {
+      const term = attribute.terms.get(selection.option);
+      if (!term) {
+        reject("variation_attribute");
+      }
+      termIds.push(term);
+    }
+  }
+  return {
+    sourceId: variation.id,
+    sku: variation.sku,
+    termIds: termIds.sort((left, right) => left.localeCompare(right)),
+    anyAttributeIds: anyAttributeIds.sort((left, right) => left.localeCompare(right)),
+    menuOrder: variation.menu_order,
+    published: variation.status === "publish",
+    active: variation.status === "publish",
+    currency,
+    priceCents,
+    salePriceCents,
+    trackInventory: variation.manage_stock,
+    inventory: variation.manage_stock ? variation.stock_quantity : 0,
+    stockStatus: { instock: "in_stock", outofstock: "out_of_stock", onbackorder: "on_backorder" }[
+      variation.stock_status
+    ],
+    backorders: { no: "no", notify: "notify", yes: "allow" }[variation.backorders],
+    virtual: variation.virtual,
+  };
+}
+
+/** Map a bounded Woo variable catalog into the native staff import contract. */
+export function planWooVariableCatalog(source, mappings, options) {
+  if (
+    source?.woocommerceVersion !== "11.4.1" ||
+    !Array.isArray(source.products) ||
+    !Array.isArray(source.variations) ||
+    !Array.isArray(mappings) ||
+    source.products.length > 100 ||
+    source.variations.length > 500 ||
+    !targetId(options?.sourceKey) ||
+    options?.priceBasis !== "exclusive" ||
+    source.currencyDecimals?.[options.currency] !== 2
+  ) {
+    throw new Error("Invalid variable catalog inputs.");
+  }
+  const products = [];
+  const diagnostics = [];
+  const seenProducts = new Set();
+  const seenVariations = new Set();
+  const seenSkus = new Set();
+  const seenSlugs = new Set();
+  for (const product of source.products) {
+    const sourceId = positiveId(product?.id) ? product.id : null;
+    try {
+      if (
+        sourceId === null ||
+        seenProducts.has(sourceId) ||
+        product.type !== "variable" ||
+        !["publish", "draft"].includes(product.status) ||
+        product.manage_stock !== false ||
+        product.virtual !== false ||
+        product.downloadable !== false ||
+        product.sku !== "" ||
+        product.regular_price !== "" ||
+        product.sale_price !== "" ||
+        !["instock", "outofstock", "onbackorder"].includes(product.stock_status) ||
+        typeof product.slug !== "string" ||
+        !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(product.slug) ||
+        (product.stock_quantity !== null && product.stock_quantity !== undefined) ||
+        (product.low_stock_amount !== null && product.low_stock_amount !== undefined) ||
+        (product.backorders !== undefined && product.backorders !== "no") ||
+        !Array.isArray(product.variations) ||
+        !product.variations.length ||
+        new Set(product.variations).size !== product.variations.length ||
+        !Array.isArray(product.default_attributes) ||
+        product.default_attributes.length
+      ) {
+        reject("unsupported_product");
+      }
+      seenProducts.add(sourceId);
+      const matches = mappings.filter((row) => row.sourceProductId === sourceId);
+      if (matches.length !== 1) {
+        reject("product_mapping");
+      }
+      const attributes = attributesFor(product, matches[0]);
+      // Reuse the simple-product validator for shared parent fields. Variable
+      // pricing and stock belong to its variations.
+      const parent = { ...product };
+      delete parent.attributes;
+      delete parent.variations;
+      delete parent.default_attributes;
+      Object.assign(parent, {
+        type: "simple",
+        sku: `VARIABLE-${sourceId}`,
+        regular_price: "0",
+        sale_price: "",
+        manage_stock: false,
+        stock_quantity: null,
+        stock_status: "instock",
+        backorders: "no",
+        low_stock_amount: null,
+      });
+      const parentPlan = planWooProductCsv({ ...source, products: [parent] }, options);
+      if (!parentPlan.csv) {
+        reject("unsupported_product_fields");
+      }
+      if (seenSlugs.has(product.slug)) {
+        reject("duplicate_slug");
+      }
+      seenSlugs.add(product.slug);
+      const rows = source.variations.filter((row) => row.parentId === sourceId);
+      if (
+        rows.length !== product.variations.length ||
+        rows.some((row) => !product.variations.includes(row.data?.id))
+      ) {
+        reject("variation_references");
+      }
+      const variants = rows.map((row) => {
+        const variant = planVariation(row, attributes, product, options.currency);
+        if (seenVariations.has(variant.sourceId) || seenSkus.has(variant.sku)) {
+          reject("duplicate_variation");
+        }
+        seenVariations.add(variant.sourceId);
+        seenSkus.add(variant.sku);
+        return variant;
+      });
+      const active = variants.filter((variant) => variant.active && variant.published);
+      const stockStatus = active.some((variant) => variant.stockStatus === "in_stock")
+        ? "instock"
+        : active.some((variant) => variant.stockStatus === "on_backorder")
+          ? "onbackorder"
+          : "outofstock";
+      if (product.stock_status !== stockStatus) {
+        reject("parent_stock_status");
+      }
+      products.push({
+        sourceId,
+        title: product.name.trim(),
+        slug: product.slug,
+        description: product.description,
+        mpn: product.mpn ?? "",
+        published: product.status === "publish",
+        visibility: product.catalog_visibility,
+        taxStatus: product.tax_status,
+        taxClass: product.tax_class,
+        reviewsEnabled: product.reviews_allowed,
+        soldIndividually: product.sold_individually,
+        menuOrder: product.menu_order,
+        termIds: [...attributes.values()]
+          .flatMap((attribute) => [...attribute.terms.values()])
+          .sort((left, right) => left.localeCompare(right)),
+        attributeBindings: [...attributes.values()].map((attribute) => ({
+          attributeId: attribute.id,
+          termIds: [...attribute.terms.values()].sort((left, right) => left.localeCompare(right)),
+        })),
+        variants,
+      });
+    } catch (error) {
+      diagnostics.push({
+        sourceId,
+        reason: error instanceof Error ? error.message : "invalid_product",
+      });
+    }
+  }
+  if (
+    seenVariations.size !== source.variations.length ||
+    mappings.length !== source.products.length
+  ) {
+    diagnostics.push({ sourceId: null, reason: "orphan_or_duplicate_mapping" });
+  }
+  return {
+    referenceVersion: "11.4.1",
+    canCutOver: false,
+    diagnostics,
+    request:
+      diagnostics.length || !products.length
+        ? null
+        : { sourceKey: options.sourceKey, products, apply: false },
+  };
+}
+
+async function main() {
+  const [path, ...extra] = process.argv.slice(2);
+  if (!path || extra.length) {
+    throw new Error("Invalid arguments.");
+  }
+  const { source, mappings, options } = JSON.parse(await readFile(path, "utf8"));
+  const plan = planWooVariableCatalog(source, mappings, options);
+  process.stdout.write(JSON.stringify(plan, null, 2) + "\n");
+  if (!plan.request) {
+    process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(() => {
+    process.stderr.write("Unable to validate variable catalog inputs.\n");
+    process.exitCode = 2;
+  });
+}

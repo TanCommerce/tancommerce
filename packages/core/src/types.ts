@@ -955,6 +955,57 @@ export type OrderAdministrationConfig = {
     transaction: StorageOps;
     orderId: string;
   }) => boolean | Promise<boolean>;
+  /** Explicit store-scoped grant for importing unpaid historical guest orders. */
+  authorizeMigration?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    sourceKey: string;
+    sourceOrderId: number;
+    orderId: string;
+    variantIds: Array<string>;
+  }) => boolean | Promise<boolean>;
+  /** Independently verify the source customer, target account and host shopper identity. */
+  authorizeAccountMigration?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    sourceKey: string;
+    sourceOrderId: number;
+    orderId: string;
+    variantIds: Array<string>;
+    account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string };
+  }) => boolean | Promise<boolean>;
+  /** Verify historical shipping and any account binding before importing an adjusted order. */
+  authorizeShippingMigration?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    sourceKey: string;
+    sourceOrderId: number;
+    orderId: string;
+    variantIds: Array<string>;
+    account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
+    shipping: { methodId: string; methodTitle: string; instanceId: string; amount: number };
+  }) => boolean | Promise<boolean>;
+  /** Verify source tax allocations and target rate identities before historical import. */
+  authorizeTaxMigration?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    sourceKey: string;
+    sourceOrderId: number;
+    orderId: string;
+    variantIds: Array<string>;
+    account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
+    tax: {
+      lines: Array<{
+        variantId: string;
+        taxClass: string;
+        taxes: Array<{ rateId: string; amount: number }>;
+      }>;
+    };
+  }) => boolean | Promise<boolean>;
   /**
    * Optional scheduler-safe sales-report export boundary. Hosts re-resolve
    * the requester's current staff session by stable user ID and repeat tenant

@@ -7,6 +7,7 @@ import { parseTaxRateCsv, serializeTaxRateCsv, TAX_RATE_CSV_MAX_BYTES } from "./
 import { taxRateCandidateFromDocument } from "./tax-rates.server.ts";
 
 const importInput = z.strictObject({ csv: z.string().min(1).max(TAX_RATE_CSV_MAX_BYTES) });
+const importWithRetryInput = importInput.extend({ deduplicate: z.boolean().optional() });
 const exportInput = z.strictObject({});
 const exportDocumentSchema = z.object({
   name: z.string().trim().min(1),
@@ -65,6 +66,34 @@ async function previewCsv(csv: string, storage: Pick<StorageOps, "queryDocuments
   return parseTaxRateCsv(csv, knownClasses);
 }
 
+async function taxCsvDigest(csv: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(csv));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function taxRateDocument(row: ReturnType<typeof parseTaxRateCsv>["rows"][number]) {
+  return {
+    name: row.name,
+    country: row.country,
+    region: row.region,
+    rateBps: row.rateBps,
+    priority: row.priority,
+    taxClass: row.taxClass,
+    postcodes: row.postcodes.map((pattern) => ({ pattern })),
+    cities: row.cities.map((city) => ({ city })),
+    compound: row.compound,
+    shipping: row.shipping,
+    published: true,
+  };
+}
+
+const retryDocumentSchema = exportDocumentSchema.extend({ published: z.literal(true) });
+
+function matchesImportedRate(document: unknown, expected: ReturnType<typeof taxRateDocument>) {
+  const parsed = retryDocumentSchema.safeParse(document);
+  return parsed.success && JSON.stringify(parsed.data) === JSON.stringify(expected);
+}
+
 export function taxRateCsvOps() {
   return [
     defineOp({
@@ -88,7 +117,7 @@ export function taxRateCsvOps() {
       method: "POST",
       access: "content.publish",
       description: "Import a validated WooCommerce tax-rate CSV atomically.",
-      input: importInput,
+      input: importWithRetryInput,
       async run(input, context) {
         const staff = await requireStaff(context, "publish");
         const { commitDocument, getStorage } = await import("@tanstack/cms-core/server");
@@ -96,41 +125,62 @@ export function taxRateCsvOps() {
         requireAtomicStorage(storage);
 
         return storage.transaction(async (transaction) => {
+          if (input.deduplicate) {
+            if (!transaction.lockCollection) {
+              throw new CmsError(
+                "Retry-safe tax imports require collection locking.",
+                "NOT_CONFIGURED",
+              );
+            }
+            await transaction.lockCollection(taxRateCollection.name);
+          }
           const parsed = await previewCsv(input.csv, transaction);
           if (parsed.errors.length > 0) {
             return { status: "invalid" as const, count: 0, errors: parsed.errors };
           }
 
-          for (const row of parsed.rows) {
-            const id = `tax-rate-${crypto.randomUUID()}`;
-            await commitDocument(
-              taxRateCollection.name,
-              id,
-              {
-                name: row.name,
-                country: row.country,
-                region: row.region,
-                rateBps: row.rateBps,
-                priority: row.priority,
-                taxClass: row.taxClass,
-                postcodes: row.postcodes.map((pattern) => ({ pattern })),
-                cities: row.cities.map((city) => ({ city })),
-                compound: row.compound,
-                shipping: row.shipping,
-                published: true,
-              },
-              {
-                actor: staff.actor,
-                session: staff.session,
-                ctx: context.access,
-                expectedRevision: 0,
-                expectedPendingVersion: 0,
-                summary: `Imported tax rate from CSV row ${row.row}.`,
-              },
-            );
+          const digest = input.deduplicate ? await taxCsvDigest(input.csv) : null;
+          let created = 0;
+          let unchanged = 0;
+          for (const [index, row] of parsed.rows.entries()) {
+            const id = digest
+              ? `tax-rate-import-${digest}-${index}`
+              : `tax-rate-${crypto.randomUUID()}`;
+            const document = taxRateDocument(row);
+            if (digest) {
+              const existing = await transaction.getDocument(taxRateCollection.name, id);
+              if (existing) {
+                if (
+                  existing.deletedAt ||
+                  !existing.published ||
+                  !matchesImportedRate(existing.doc, document)
+                ) {
+                  throw new CmsError(
+                    "A previously imported tax rate changed. Reconcile it before retrying.",
+                    "CONFLICT",
+                  );
+                }
+                unchanged++;
+                continue;
+              }
+            }
+            await commitDocument(taxRateCollection.name, id, document, {
+              actor: staff.actor,
+              session: staff.session,
+              ctx: context.access,
+              expectedRevision: 0,
+              expectedPendingVersion: 0,
+              summary: `Imported tax rate from CSV row ${row.row}.`,
+            });
+            created++;
           }
 
-          return { status: "imported" as const, count: parsed.rows.length, errors: [] };
+          return {
+            status: "imported" as const,
+            count: created,
+            ...(digest ? { unchanged } : null),
+            errors: [],
+          };
         });
       },
     }),

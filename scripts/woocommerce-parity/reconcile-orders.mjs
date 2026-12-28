@@ -87,7 +87,24 @@ export function reconcileOrders(plan, mappings, targets) {
       (total, item) => total + BigInt(item.quantity) * BigInt(item.unitAmount),
       0n,
     );
-    if (sum !== BigInt(order.total)) {
+    let expected = sum;
+    if (order.financials !== undefined) {
+      const fields = order.financials;
+      if (
+        !fields ||
+        !["subtotal", "shipping", "discount", "tax", "fees"].every((key) => amount(fields[key])) ||
+        BigInt(fields.subtotal) !== sum ||
+        fields.discount > fields.subtotal
+      ) {
+        throw new Error("Invalid planned financial adjustments.");
+      }
+      expected +=
+        BigInt(fields.shipping) +
+        BigInt(fields.tax) +
+        BigInt(fields.fees) -
+        BigInt(fields.discount);
+    }
+    if (expected !== BigInt(order.total)) {
       throw new Error("Inconsistent planned order total.");
     }
     source.set(order.sourceOrderId, order);

@@ -1,0 +1,438 @@
+import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { CmsError, defineOp } from "@tanstack/cms-core";
+import type { CmsOpContext } from "@tanstack/cms-core";
+import { z } from "zod";
+import { STAFF_ROLES } from "./access.ts";
+import { cartId } from "./cart-store.ts";
+import {
+  catalogCurrencies,
+  orderCollection,
+  productCollection,
+  productVariantCollection,
+} from "./collections/index.ts";
+import { isCanonicalTaxClass } from "./tax-class.ts";
+import type { OrderAdministrationConfig } from "./types.ts";
+
+const key = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/);
+const amount = z.int().nonnegative().safe();
+const timestamp = z.iso
+  .datetime({ offset: false })
+  .refine((value) => Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value);
+const accountSchema = z.strictObject({
+  sourceCustomerId: z.int().positive().safe(),
+  targetCustomerId: z
+    .string()
+    .min(1)
+    .max(256)
+    .refine((value) => value === value.trim()),
+  shopperOwner: z
+    .string()
+    .min(1)
+    .max(512)
+    .refine((value) => value === value.trim()),
+});
+const orderSchema = z.strictObject({
+  sourceId: z.int().positive().safe(),
+  placedAt: timestamp,
+  currency: z.enum(catalogCurrencies),
+  customerEmail: z.email().max(254).optional(),
+  items: z
+    .array(
+      z.strictObject({
+        variantId: z.string().min(1).max(200),
+        quantity: z.int().positive().safe(),
+        unitAmount: amount,
+      }),
+    )
+    .min(1)
+    .max(500),
+});
+const shippingSchema = z.strictObject({
+  methodId: key,
+  methodTitle: z.string().trim().min(1).max(160),
+  instanceId: z.string().regex(/^\d{1,16}$/),
+  amount: amount.positive(),
+});
+const taxSchema = z.strictObject({
+  lines: z
+    .array(
+      z.strictObject({
+        variantId: z.string().min(1).max(200),
+        taxClass: z.string().refine(isCanonicalTaxClass),
+        taxes: z.array(z.strictObject({ rateId: key, amount: amount.positive() })).max(100),
+      }),
+    )
+    .min(1)
+    .max(500),
+});
+const batch = <T extends z.ZodType>(order: T) =>
+  z.strictObject({
+    sourceKey: key,
+    orders: z.array(order).min(1).max(100),
+    apply: z.boolean().default(false),
+  });
+const guestInput = batch(orderSchema).refine(
+  (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
+  "Import at most 500 order lines per batch.",
+);
+const accountInput = batch(orderSchema.extend({ account: accountSchema })).refine(
+  (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
+  "Import at most 500 order lines per batch.",
+);
+const shippingInput = batch(
+  orderSchema.extend({
+    account: accountSchema.nullable(),
+    shipping: shippingSchema,
+  }),
+).refine(
+  (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
+  "Import at most 500 order lines per batch.",
+);
+const taxInput = batch(
+  orderSchema.extend({ account: accountSchema.nullable(), tax: taxSchema }),
+).refine(
+  (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
+  "Import at most 500 order lines per batch.",
+);
+type ImportOrder = z.infer<typeof orderSchema> & {
+  account?: z.infer<typeof accountSchema> | null;
+  shipping?: z.infer<typeof shippingSchema>;
+  tax?: z.infer<typeof taxSchema>;
+};
+
+function digest(value: unknown) {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
+async function importOrders(
+  input: { sourceKey: string; orders: Array<ImportOrder>; apply: boolean },
+  context: CmsOpContext,
+  authorize: (
+    input: Parameters<NonNullable<OrderAdministrationConfig["authorizeMigration"]>>[0] & {
+      account: z.infer<typeof accountSchema> | null;
+      shipping: z.infer<typeof shippingSchema> | null;
+      tax: z.infer<typeof taxSchema> | null;
+    },
+  ) => boolean | Promise<boolean>,
+  storeId: string,
+) {
+  const { request, session } = context;
+  if (
+    !request ||
+    !["api", "human"].includes(context.actor) ||
+    session.agent ||
+    !session.isAuthenticated ||
+    !session.user?.id ||
+    !STAFF_ROLES.some((role) => role === session.role) ||
+    !session.permissions.includes("content.publish") ||
+    session.scope?.apiKeyId ||
+    session.scope?.collections
+  ) {
+    throw new CmsError("Historical order import requires authorized staff.", "FORBIDDEN");
+  }
+  const actor = session.user.id;
+  const { getCheckoutStorage } = await import("./checkout-store.ts");
+  const { commitDocument, systemContext } = await import("@tanstack/cms-core/server");
+  const storage = await getCheckoutStorage();
+  return storage.transaction(async (tx) => {
+    if (!tx.lockCollection) {
+      throw new CmsError("Collection locks are required.", "NOT_CONFIGURED");
+    }
+    await tx.lockCollection(productCollection.name);
+    await tx.lockCollection(productVariantCollection.name);
+    await tx.lockCollection(orderCollection.name);
+    const seen = new Set<number>();
+    const plans = [];
+    for (const order of input.orders) {
+      if (
+        seen.has(order.sourceId) ||
+        new Set(order.items.map((item) => item.variantId)).size !== order.items.length
+      ) {
+        throw new CmsError("Duplicate historical order or variant.", "CONFLICT");
+      }
+      seen.add(order.sourceId);
+      const id = "migration-order-" + digest([storeId, input.sourceKey, order.sourceId]);
+      if (
+        (await authorize({
+          session,
+          request,
+          transaction: tx,
+          sourceKey: input.sourceKey,
+          sourceOrderId: order.sourceId,
+          orderId: id,
+          variantIds: order.items.map((item) => item.variantId),
+          account: order.account ?? null,
+          shipping: order.shipping ?? null,
+          tax: order.tax ?? null,
+        })) !== true
+      ) {
+        throw new CmsError("Historical order import is not authorized.", "FORBIDDEN");
+      }
+      let total = 0n;
+      const items = [];
+      for (const item of order.items) {
+        const variant = await tx.getDocument(productVariantCollection.name, item.variantId);
+        const productId = z.string().min(1).max(256).safeParse(variant?.doc.product);
+        if (!variant || variant.deletedAt || !productId.success) {
+          throw new CmsError("Unknown historical variant.", "CONFLICT");
+        }
+        const product = await tx.getDocument(productCollection.name, productId.data);
+        if (!product || product.deletedAt) {
+          throw new CmsError("Unknown historical product.", "CONFLICT");
+        }
+        items.push({ ...item, productId: productId.data });
+        total += BigInt(item.quantity) * BigInt(item.unitAmount);
+      }
+      const subtotal = total;
+      let taxAmount = 0n;
+      let taxBreakdown:
+        | {
+            priceBasis: "exclusive";
+            lines: Array<{
+              variantId: string;
+              taxClass: string;
+              amount: number;
+              netAmount: number;
+              taxes: Array<{ rateId: string; amount: number }>;
+              taxAmount: number;
+              grossAmount: number;
+            }>;
+            shipping: {
+              taxClass: null;
+              amount: number;
+              netAmount: number;
+              taxes: Array<{ rateId: string; amount: number }>;
+              taxAmount: number;
+              grossAmount: number;
+            };
+            taxAmount: number;
+          }
+        | undefined;
+      if (order.tax) {
+        const byVariant = new Map(order.tax.lines.map((line) => [line.variantId, line]));
+        if (
+          byVariant.size !== order.items.length ||
+          order.tax.lines.length !== order.items.length
+        ) {
+          throw new CmsError("Historical tax lines do not match order items.", "CONFLICT");
+        }
+        const lines = items.map((item) => {
+          const line = byVariant.get(item.variantId);
+          if (!line || new Set(line.taxes.map((tax) => tax.rateId)).size !== line.taxes.length) {
+            throw new CmsError("Historical tax allocation is invalid.", "CONFLICT");
+          }
+          const net = BigInt(item.quantity) * BigInt(item.unitAmount);
+          const tax = line.taxes.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
+          if (net + tax > BigInt(Number.MAX_SAFE_INTEGER)) {
+            throw new CmsError("Historical tax exceeds supported bounds.", "CONFLICT");
+          }
+          taxAmount += tax;
+          return {
+            ...line,
+            amount: Number(net),
+            netAmount: Number(net),
+            taxAmount: Number(tax),
+            grossAmount: Number(net + tax),
+          };
+        });
+        if (taxAmount === 0n || taxAmount > BigInt(Number.MAX_SAFE_INTEGER)) {
+          throw new CmsError("Historical tax exceeds supported bounds.", "CONFLICT");
+        }
+        taxBreakdown = {
+          priceBasis: "exclusive",
+          lines,
+          shipping: {
+            taxClass: null,
+            amount: 0,
+            netAmount: 0,
+            taxes: [],
+            taxAmount: 0,
+            grossAmount: 0,
+          },
+          taxAmount: Number(taxAmount),
+        };
+      }
+      total += BigInt(order.shipping?.amount ?? 0) + taxAmount;
+      if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
+        throw new CmsError("Historical order total exceeds supported bounds.", "CONFLICT");
+      }
+      const identity = {
+        sourceKey: input.sourceKey,
+        sourceOrderId: order.sourceId,
+        ...(order.account
+          ? {
+              sourceCustomerId: order.account.sourceCustomerId,
+              targetCustomerId: order.account.targetCustomerId,
+            }
+          : null),
+        fingerprint: digest(order),
+      };
+      const document = {
+        checkoutAttemptId: id,
+        orderNumber: "WC-" + id.slice(-16),
+        placedAt: order.placedAt,
+        currency: order.currency,
+        ...(order.customerEmail ? { customerEmail: order.customerEmail } : null),
+        ...(order.account
+          ? {
+              shopperKind: "account",
+              migrationShopperKey: cartId(storeId, order.account.shopperOwner),
+            }
+          : null),
+        amount: Number(total),
+        items,
+        pricingSnapshot: {
+          currency: order.currency,
+          subtotal: Number(subtotal),
+          adjustments: {
+            shipping: order.shipping?.amount ?? 0,
+            discount: 0,
+            tax: Number(taxAmount),
+            ...(taxBreakdown ? { taxBreakdown } : null),
+          },
+          payableAmount: Number(total),
+        },
+        ...(order.shipping ? { historicalShipping: order.shipping } : null),
+        status: "pending",
+        paymentStatus: "unpaid",
+        fulfillmentStatus: "exception",
+        migrationIdentity: identity,
+        published: false,
+      };
+      const existing = await tx.getDocument(orderCollection.name, id);
+      if (
+        existing &&
+        (existing.deletedAt ||
+          existing.doc._revision !== 1 ||
+          !isDeepStrictEqual(existing.doc.migrationIdentity, identity) ||
+          !isDeepStrictEqual(existing.doc.pricingSnapshot, document.pricingSnapshot) ||
+          !isDeepStrictEqual(
+            isDeepStrictEqual(existing.doc.historicalShipping, {})
+              ? null
+              : (existing.doc.historicalShipping ?? null),
+            document.historicalShipping ?? null,
+          ) ||
+          (existing.doc.migrationShopperKey || null) !== (document.migrationShopperKey || null))
+      ) {
+        throw new CmsError("Historical order changed. Reconcile it before retrying.", "CONFLICT");
+      }
+      plans.push({ id, document, existing: Boolean(existing) });
+    }
+    if (input.apply) {
+      for (const plan of plans) {
+        if (plan.existing) {
+          continue;
+        }
+        await commitDocument(orderCollection.name, plan.id, plan.document, {
+          actor,
+          ctx: systemContext("Import authorized unpaid historical orders"),
+          expectedRevision: 0,
+          expectedPendingVersion: 0,
+          summary: "Imported unpaid historical order.",
+        });
+      }
+    }
+    return {
+      status: input.apply ? "imported" : "ready",
+      created: input.apply ? plans.filter((plan) => !plan.existing).length : 0,
+      unchanged: plans.filter((plan) => plan.existing).length,
+      mappings: plans.map((plan, index) => ({
+        sourceId: input.orders[index].sourceId,
+        orderId: plan.id,
+      })),
+    };
+  });
+}
+
+/** Import unpaid orders only after the host grants source, catalog and account access. */
+export function historicalOrderImportOps(config: OrderAdministrationConfig, storeId: string) {
+  const guestAuthorize = config.authorizeMigration;
+  const accountAuthorize = config.authorizeAccountMigration;
+  const shippingAuthorize = config.authorizeShippingMigration;
+  const taxAuthorize = config.authorizeTaxMigration;
+  return [
+    ...(guestAuthorize
+      ? [
+          defineOp({
+            name: "tancommerceImportHistoricalGuestOrders",
+            method: "POST",
+            access: "public",
+            description: "Preview or create authorized unpaid historical guest orders.",
+            input: guestInput,
+            run: (input, context) => importOrders(input, context, guestAuthorize, storeId),
+          }),
+        ]
+      : []),
+    ...(accountAuthorize
+      ? [
+          defineOp({
+            name: "tancommerceImportHistoricalAccountOrders",
+            method: "POST",
+            access: "public",
+            description:
+              "Preview or create unpaid historical orders with host-verified account ownership.",
+            input: accountInput,
+            run: (input, context) =>
+              importOrders(
+                input,
+                context,
+                (grant) => {
+                  if (!grant.account) {
+                    return false;
+                  }
+                  return accountAuthorize({ ...grant, account: grant.account });
+                },
+                storeId,
+              ),
+          }),
+        ]
+      : []),
+    ...(shippingAuthorize
+      ? [
+          defineOp({
+            name: "tancommerceImportHistoricalShippingOrders",
+            method: "POST",
+            access: "public",
+            description: "Import authorized unpaid orders with one verified shipping charge.",
+            input: shippingInput,
+            run: (input, context) =>
+              importOrders(
+                input,
+                context,
+                (grant) => {
+                  if (!grant.shipping) {
+                    return false;
+                  }
+                  return shippingAuthorize({ ...grant, shipping: grant.shipping });
+                },
+                storeId,
+              ),
+          }),
+        ]
+      : []),
+    ...(taxAuthorize
+      ? [
+          defineOp({
+            name: "tancommerceImportHistoricalTaxOrders",
+            method: "POST",
+            access: "public",
+            description: "Import authorized unpaid orders with verified exclusive tax allocations.",
+            input: taxInput,
+            run: (input, context) =>
+              importOrders(
+                input,
+                context,
+                (grant) => {
+                  if (!grant.tax) {
+                    return false;
+                  }
+                  return taxAuthorize({ ...grant, tax: grant.tax });
+                },
+                storeId,
+              ),
+          }),
+        ]
+      : []),
+  ] as const;
+}
