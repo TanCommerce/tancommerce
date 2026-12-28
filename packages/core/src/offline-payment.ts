@@ -862,7 +862,13 @@ export async function recordOfflinePayment(
     await commitDocument(
       orderCollection.name,
       orderId,
-      { ...order.doc, status: "processing", paymentStatus: "paid", published: false },
+      {
+        ...order.doc,
+        status: "processing",
+        paymentStatus: "paid",
+        paidAt: recordedAt,
+        published: false,
+      },
       {
         actor: "tancommerce-offline-receipt",
         expectedRevision: checkoutRevision.parse(order.doc._revision),

@@ -24,7 +24,7 @@ import type { CommerceValidationExtension } from "./types.ts";
 import { validateCommerce } from "./validation.ts";
 import { createMarketplaceAllocation } from "./marketplace-allocation.ts";
 import { resolveMarketplaceGovernance } from "./marketplace-governance.ts";
-import { calculateCoupons } from "./coupon.ts";
+import { calculateCoupons, loadMarketplaceCouponOwners } from "./coupon.ts";
 import { freeShippingMethodRuleSchema, isFreeShippingAvailable } from "./shipping-free.ts";
 import { loadSellingCountries, requireSellingCountry } from "./store-selling-countries.ts";
 import { loadStoreStockAlertSettings } from "./stock-alert-settings.ts";
@@ -635,6 +635,7 @@ export async function priceCheckoutCart(
   }
 
   let coupons: Array<Awaited<ReturnType<typeof calculateCoupons>>[number]> = [];
+  let marketplaceCouponOwners: Awaited<ReturnType<typeof loadMarketplaceCouponOwners>> | undefined;
   let couponPricing: CheckoutCouponPricingResolution | undefined;
   const couponLineSubtotals = new Map(
     items.map(({ variantId, lineSubtotal }) => [variantId, lineSubtotal]),
@@ -645,11 +646,7 @@ export async function priceCheckoutCart(
       await assertPosCoupons(cart.couponCodes, transaction);
     }
     if (marketplace) {
-      throw new CmsError(
-        "Coupons are not available for marketplace checkout until seller discount allocation is configured.",
-        "CONFLICT",
-        { reason: "COUPON_MARKETPLACE_UNSUPPORTED" },
-      );
+      marketplaceCouponOwners = await loadMarketplaceCouponOwners(marketplace, request, items);
     }
     if (resolveCouponPricing) {
       const resolvedPricing = await resolveCouponPricing({
@@ -703,6 +700,7 @@ export async function priceCheckoutCart(
       currency,
       transaction,
       cartId(name, owner),
+      marketplaceCouponOwners,
     );
   }
   const couponDiscountByVariant = new Map<string, number>();
@@ -1415,10 +1413,24 @@ export async function priceCheckoutCart(
       }
       const lineOwners = new Map(resolved.lines.map((line) => [line.variantId, line]));
       if (
+        marketplaceCouponOwners &&
+        (marketplaceCouponOwners.marketplaceId !== resolved.marketplaceId ||
+          resolved.lines.some(
+            (line) => marketplaceCouponOwners.owners.get(line.variantId) !== line.sellerId,
+          ))
+      ) {
+        throw new Error("Marketplace ownership changed during coupon pricing");
+      }
+      const discounts = marketplaceCouponOwners
+        ? [...couponDiscountByVariant].flatMap(([lineId, amount], index) =>
+            amount > 0 ? [{ id: `coupon-line-${index}`, amount, eligibleLineIds: [lineId] }] : [],
+          )
+        : resolved.discounts;
+      if (
         lineOwners.size !== items.length ||
         resolved.lines.length !== items.length ||
         items.some((item) => !lineOwners.has(item.variantId)) ||
-        resolved.discounts.reduce((total, discount) => total + BigInt(discount.amount), 0n) !==
+        discounts.reduce((total, discount) => total + BigInt(discount.amount), 0n) !==
           BigInt(adjustments.discount)
       ) {
         throw new Error("Marketplace allocation does not match the quote");
@@ -1433,7 +1445,7 @@ export async function priceCheckoutCart(
         shipping: adjustments.shipping,
         tax: adjustments.tax,
         payableAmount,
-        discounts: resolved.discounts,
+        discounts,
         lines: items.map((item) => {
           const owner = lineOwners.get(item.variantId);
           return {

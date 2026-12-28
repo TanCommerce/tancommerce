@@ -49,6 +49,10 @@ const recordedNotice = z.object({
   checkoutAttemptId: z.string(),
   stripeSessionId: z.string(),
   stripePaymentIntentId: z.string().optional(),
+  stripePaidEventAt: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.iso.datetime().optional(),
+  ),
   amount: z.int().nonnegative().optional(),
   currency: z.string().optional(),
   livemode: z.boolean(),
@@ -99,6 +103,12 @@ function normalize(event: VerifiedEvent) {
     return null;
   }
   const data = session.data;
+  const paymentOutcome = outcome(type.data, data.payment_status);
+  const eventTime = z
+    .int()
+    .positive()
+    .max(Math.floor(Date.now() / 1000))
+    .safeParse(event.created);
   return {
     stripeEventId: event.id,
     checkoutAttemptId: data.metadata.checkoutAttemptId,
@@ -108,7 +118,10 @@ function normalize(event: VerifiedEvent) {
     amount: data.amount_total ?? undefined,
     currency: data.currency?.toUpperCase(),
     livemode: event.livemode,
-    outcome: outcome(type.data, data.payment_status),
+    outcome: paymentOutcome,
+    ...(paymentOutcome === "paid" && eventTime.success
+      ? { stripePaidEventAt: new Date(eventTime.data * 1000).toISOString() }
+      : null),
   };
 }
 

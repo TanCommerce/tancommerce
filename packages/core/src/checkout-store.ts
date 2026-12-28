@@ -699,6 +699,7 @@ export async function confirmCheckout(
         {
           checkoutAttemptId: id,
           placedAt: attempt.placedAt,
+          ...(noPaymentRequired ? null : { paidAt: attempt.placedAt }),
           orderNumber: id,
           amount: quote.payableAmount,
           currency: quote.currency,
