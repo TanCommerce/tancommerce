@@ -647,6 +647,16 @@ export type PointOfSaleOptions = {
   resolveCouponPricing?: CheckoutCouponPricingResolver;
 };
 
+export type StripePayoutEmailOptions = {
+  marketplaceId: string;
+  /** Resolve an opted-in or transactional recipient from the host's current seller identity. */
+  resolveRecipient: (input: {
+    transaction: StorageOps;
+    sellerId: string;
+    scope: { marketplace: string; account: string; environment: "test" | "live" };
+  }) => Promise<{ email: string; sellerSubject: string } | null>;
+};
+
 export type StripeCheckoutOptions = {
   successUrl: string;
   cancelUrl: string;
@@ -921,6 +931,7 @@ export type TanCommerceOptions = {
   orderAdministration?: OrderAdministrationConfig;
   orderRefunds?: OrderRefundConfig;
   marketplaceOnboarding?: MarketplaceOnboardingConfig;
+  stripePayoutEmail?: StripePayoutEmailOptions;
   stripeMarketplace?: StripeMarketplaceOptions;
   providerCheckout?: ProviderCheckoutOptions;
   providerConnectionChecks?: ProviderConnectionChecksConfig;
