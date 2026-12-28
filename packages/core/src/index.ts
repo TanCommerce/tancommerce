@@ -211,6 +211,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         orderRefunds: options.orderRefunds,
         marketplaceOnboarding: options.marketplaceOnboarding,
         marketplaceSellerApplications: options.marketplaceSellerApplications,
+        stripePayoutEmail: options.stripePayoutEmail,
         stripeMarketplace: options.stripeMarketplace,
         providerCheckout: options.providerCheckout,
         providerConnectionChecks: options.providerConnectionChecks,
@@ -682,7 +683,11 @@ export { loadStorePriceDisplaySuffix } from "./store-checkout-tax-policy.server.
 export { loadPublishedTaxRateDisplayNames } from "./tax-rates.server.ts";
 export type { ShippingZoneCandidate, ShippingZoneDestination } from "./shipping-zones.ts";
 export type { ShippingZoneLocation } from "./shipping-zone-schema.ts";
-export { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
+export {
+  loadShippingZoneCities,
+  loadShippingZones,
+  resolveShippingZone,
+} from "./shipping-zones.ts";
 export type { ShippingMethodCandidate } from "./shipping-methods.ts";
 export { loadShippingMethodsForZone } from "./shipping-methods.ts";
 export { calculateFlatRateShippingAmount } from "./shipping-class-cost.ts";
@@ -723,6 +728,7 @@ export type {
   OrderRefundConfig,
   MarketplaceRefundSelection,
   MarketplaceOnboardingConfig,
+  StripePayoutEmailOptions,
   StripeMarketplaceOptions,
   ProviderCheckoutOptions,
   ProviderCheckoutRouteOptions,
