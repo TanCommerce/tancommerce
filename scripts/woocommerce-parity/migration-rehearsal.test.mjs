@@ -220,9 +220,21 @@ void test("does not pass an empty snapshot or unsupported refunded orders", () =
   const refunded = fixture();
   refunded.source.orders[0].refunds = [{ id: 5 }];
   refunded.source.refunds = [{ orderId: 3, data: { id: 5, amount: "1.00" } }];
+  refunded.mappings.refunds = [
+    {
+      sourceOrderId: 3,
+      targetOrderId: "o1",
+      refunds: [{ sourceRefundId: 5, targetRequestId: "r1" }],
+    },
+  ];
+  refunded.targets.orders[0].refundedAmount = 100;
+  refunded.targets.orders[0].refundHistory = [{ requestId: "r1", amount: 100 }];
   const report = rehearseWooMigration(refunded);
   assert.equal(report.localChecksPassed, false);
   assert.equal(report.checks.orders.reason, "unmapped_orders");
+  assert.equal(report.checks.refunds.status, "passed");
+  refunded.targets.orders[0].refundHistory[0].amount = 99;
+  assert.equal(rehearseWooMigration(refunded).checks.refunds.status, "blocked");
 });
 
 void test("CLI distinguishes passing, blocked and invalid manifests", async () => {
