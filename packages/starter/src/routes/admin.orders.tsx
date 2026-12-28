@@ -62,6 +62,7 @@ const orderSummary = z.object({
   refundedAmount: z.int().nonnegative().default(0),
   currency: z.string().regex(/^[A-Z]{3}$/),
   itemCount: z.int().nonnegative(),
+  fulfillmentBlockedByDispute: z.literal(true).optional(),
 });
 const carrierBooking = z.object({
   packageId: z.string(),
@@ -75,6 +76,12 @@ const carrierBooking = z.object({
     .optional(),
 });
 const orderDetail = orderSummary.extend({
+  stripeDisputeBalance: z
+    .object({
+      lostAmount: z.int().nonnegative(),
+      netCollectedAmount: z.int().nonnegative(),
+    })
+    .optional(),
   refundHistory: z
     .array(
       z.object({
@@ -178,6 +185,8 @@ const orderStatusReport = z.object({
       orderTotalAmount: z.int().nonnegative(),
       recordedRefundAmount: z.int().nonnegative(),
       netAfterRecordedRefunds: z.int().nonnegative(),
+      stripeDisputeLostAmount: z.int().nonnegative(),
+      netAfterRefundsAndDisputes: z.int().nonnegative(),
     }),
   ),
   shippingSummary: z.object({
@@ -836,6 +845,7 @@ function AdminOrders() {
     (!session.scope?.collections || session.scope.collections.includes("order"));
   const eligibleBulkOrders = (result?.page.items ?? []).filter(
     (item) =>
+      !item.fulfillmentBlockedByDispute &&
       ["processing", "paid"].includes(item.status) &&
       ["paid", "no_payment_required"].includes(item.paymentStatus) &&
       item.fulfillmentStatus === "ready",
@@ -1266,10 +1276,15 @@ function AdminOrders() {
                       })}
                       {" recorded refunds, "}
                       {formatMoney({
-                        amount: money.netAfterRecordedRefunds,
+                        amount: money.stripeDisputeLostAmount,
                         currency: money.currency,
                       })}
-                      {" after recorded refunds"}
+                      {" lost Stripe disputes, "}
+                      {formatMoney({
+                        amount: money.netAfterRefundsAndDisputes,
+                        currency: money.currency,
+                      })}
+                      {" after refunds and dispute losses"}
                     </li>
                   ))}
                 </ul>
@@ -1412,6 +1427,7 @@ function AdminOrders() {
                 order={result.detail}
                 canBook={
                   canRefundOrders &&
+                  !result.detail.fulfillmentBlockedByDispute &&
                   result.detail.fulfillmentStatus === "ready" &&
                   (result.detail.paymentStatus === "paid" ||
                     result.detail.paymentStatus === "no_payment_required")
@@ -1465,6 +1481,20 @@ function AdminOrders() {
                   Confirmed refunds{" "}
                   {formatMoney({
                     amount: result.detail.refundedAmount,
+                    currency: result.detail.currency,
+                  })}
+                </p>
+              )}
+              {result.detail.stripeDisputeBalance && (
+                <p>
+                  Lost disputes{" "}
+                  {formatMoney({
+                    amount: result.detail.stripeDisputeBalance.lostAmount,
+                    currency: result.detail.currency,
+                  })}
+                  {" · "}Net collected{" "}
+                  {formatMoney({
+                    amount: result.detail.stripeDisputeBalance.netCollectedAmount,
                     currency: result.detail.currency,
                   })}
                 </p>
@@ -1674,10 +1704,10 @@ function AdminOrders() {
                     </p>
                   ) : !refundRecoveryReady ? (
                     <p role="status">Checking for a refund request that needs reconciliation.</p>
-                  ) : result.detail.refundedAmount >= result.detail.amount && !pendingRefund ? (
-                    <p role="status">
-                      The recorded refund total leaves no amount available for another refund.
-                    </p>
+                  ) : (result.detail.stripeDisputeBalance?.netCollectedAmount ??
+                      result.detail.amount - result.detail.refundedAmount) <= 0 &&
+                    !pendingRefund ? (
+                    <p role="status">There is no remaining balance available for another refund.</p>
                   ) : (
                     <form onSubmit={(event) => void handleOrderRefund(event)}>
                       <p>
@@ -1991,6 +2021,11 @@ function AdminOrders() {
                   )}
                 </section>
               )}
+              {result.detail.fulfillmentBlockedByDispute && (
+                <p role="status">
+                  A Stripe dispute loss leaves no collected balance for fulfillment.
+                </p>
+              )}
               <AdminOrderFulfillment
                 key={result.detail.orderId}
                 orderId={result.detail.orderId}
@@ -1999,6 +2034,7 @@ function AdminOrders() {
                 records={result.detail.fulfillments}
                 canRecord={
                   canCompleteOrders &&
+                  !result.detail.fulfillmentBlockedByDispute &&
                   (result.detail.status === "processing" || result.detail.status === "paid") &&
                   (result.detail.paymentStatus === "paid" ||
                     result.detail.paymentStatus === "no_payment_required") &&
@@ -2016,6 +2052,7 @@ function AdminOrders() {
                 }}
               />
               {canCompleteOrders &&
+              !result.detail.fulfillmentBlockedByDispute &&
               !result.detail.fulfillments?.length &&
               (result.detail.status === "processing" || result.detail.status === "paid") &&
               (result.detail.paymentStatus === "paid" ||

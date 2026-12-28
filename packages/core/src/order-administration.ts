@@ -1,3 +1,9 @@
+import {
+  readLostStripeDisputeTotal,
+  readMarketplaceStripeDisputeScope,
+  requireStripeBalanceForFulfillment,
+  stripeRefundableBalance,
+} from "./stripe-dispute-accounting.ts";
 import { storedCheckoutNoteSchema } from "./checkout-note.ts";
 import { readOrderFulfillmentLedger } from "./order-fulfillment.ts";
 import type { OrderFulfillmentRecord } from "./order-fulfillment.ts";
@@ -110,6 +116,7 @@ export type StoreOrderSummary = {
   refundedAmount: number;
   currency: string;
   itemCount: number;
+  fulfillmentBlockedByDispute?: true;
 };
 
 export type StoreOrderDetail = StoreOrderSummary & {
@@ -118,6 +125,7 @@ export type StoreOrderDetail = StoreOrderSummary & {
   shipmentPackages?: Array<OrderShipmentPackageView>;
   fulfillments?: Array<OrderFulfillmentRecord>;
   refundMethod: z.infer<typeof refundMethodSchema>;
+  stripeDisputeBalance?: { lostAmount: number; netCollectedAmount: number };
   refundHistory?: Array<{
     requestId: string;
     amount: number;
@@ -291,6 +299,7 @@ function readOrderFields(
 
 async function readAuthorizedStoreOrderRecord(value: {
   orderId: string;
+  includeDisputeBalance?: boolean;
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
   const orderId = idSchema.parse(value.orderId);
@@ -356,6 +365,45 @@ async function readAuthorizedStoreOrderRecord(value: {
           }) ?? undefined)
         : undefined;
     const detail = readOrderFields(orderId, order.doc, refundMethod, refundComponents);
+    const marketplaceScope =
+      refundMethod === "marketplace" ? readMarketplaceStripeDisputeScope(attempt?.doc) : null;
+    const mode = z.object({ livemode: z.boolean() }).safeParse(attempt?.doc.stripeSessionOptions);
+    const account = attempt?.doc.stripeAccountId;
+    const disputeScope =
+      marketplaceScope ??
+      (refundMethod === "stripe" && mode.success && typeof account === "string"
+        ? { account, livemode: mode.data.livemode }
+        : null);
+    if (value.includeDisputeBalance && disputeScope) {
+      const lost = await readLostStripeDisputeTotal(transaction, {
+        orderId,
+        ...disputeScope,
+        currency: detail.currency,
+      });
+      if (lost > 0n) {
+        const marketplaceRefunded = z
+          .int()
+          .nonnegative()
+          .safe()
+          .nullish()
+          .safeParse(order.doc.marketplaceRefundedAmount);
+        if (marketplaceScope && !marketplaceRefunded.success) {
+          throw new CmsError("Marketplace refund totals are unavailable.", "CONFLICT");
+        }
+        const refunded = marketplaceScope
+          ? (marketplaceRefunded.data ?? detail.refundedAmount)
+          : detail.refundedAmount;
+        const netBeforeLoss = Math.max(0, detail.amount - refunded);
+        const netCollectedAmount = stripeRefundableBalance(netBeforeLoss, 0n, 0n, lost);
+        if (!marketplaceScope && netCollectedAmount === 0) {
+          detail.fulfillmentBlockedByDispute = true;
+        }
+        detail.stripeDisputeBalance = {
+          lostAmount: netBeforeLoss - netCollectedAmount,
+          netCollectedAmount,
+        };
+      }
+    }
     if (
       ledger.success &&
       ledger.data.orderId === orderId &&
@@ -391,7 +439,7 @@ export async function readAuthorizedStoreOrder(value: {
   orderId: string;
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
-  return (await readAuthorizedStoreOrderRecord(value)).detail;
+  return (await readAuthorizedStoreOrderRecord({ ...value, includeDisputeBalance: true })).detail;
 }
 
 /** Read a sanitized order summary and placement timestamp for date-filtered reports. */
@@ -400,13 +448,15 @@ export async function readAuthorizedStoreOrderForReport(value: {
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
   const { detail, placedAt, pricingSnapshot, refundLedger, marketplaceRefundedAmount } =
-    await readAuthorizedStoreOrderRecord(value);
+    await readAuthorizedStoreOrderRecord({ ...value, includeDisputeBalance: true });
   if (!placedAt) {
     throw new CmsError("Order placement time is unavailable for reporting.", "CONFLICT");
   }
   return {
     summary: storeOrderSummary(detail),
     placedAt,
+    stripeDisputeLostAmount: detail.stripeDisputeBalance?.lostAmount ?? 0,
+    isMarketplace: detail.refundMethod === "marketplace",
     pricingSnapshot,
     refundLedger,
     marketplaceRefundedAmount,
@@ -489,6 +539,7 @@ export function storeOrderSummary(detail: StoreOrderDetail): StoreOrderSummary {
     refundedAmount: detail.refundedAmount,
     currency: detail.currency,
     itemCount: detail.itemCount,
+    ...(detail.fulfillmentBlockedByDispute ? { fulfillmentBlockedByDispute: true as const } : null),
   };
 }
 
@@ -617,6 +668,8 @@ export async function markAuthorizedStoreOrderFulfilled(value: {
     if (status.data !== "processing" && status.data !== "paid") {
       throw new CmsError("Order is not eligible for completion.", "CONFLICT");
     }
+
+    await requireStripeBalanceForFulfillment(transaction, orderId, order.doc, attempt.doc);
 
     await commitDocument(
       orderCollection.name,

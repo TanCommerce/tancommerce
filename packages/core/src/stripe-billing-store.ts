@@ -49,6 +49,25 @@ async function getRow(id: string) {
   return storage.getDocument(collection, id);
 }
 
+export async function hasStripeBillingSubscription(
+  scope: Scope,
+  subscriptionId: string,
+  customerId: string,
+) {
+  const row = await getRow(key(scope, "subscription", subscriptionId));
+  return (
+    row?.doc.published === false &&
+    !row.deletedAt &&
+    z
+      .object({
+        stripeSubscriptionId: z.literal(subscriptionId),
+        stripeCustomerId: z.literal(customerId),
+        owner: z.string().min(1),
+      })
+      .safeParse(row.doc.data).success
+  );
+}
+
 const billingTimestamp = z.int().positive().max(253_402_300_799).optional();
 const billingDetailsSchema = z.object({
   status: z.string(),
@@ -187,6 +206,31 @@ function matchesSignup(
     !subscription.items.has_more &&
     subscription.items.data.length === 1 &&
     matchesSignupPrice(signup, subscription.items.data[0]?.price.id)
+  );
+}
+
+/** Verify an initial invoice against a signup saved before hosted Checkout started. */
+export async function hasStripeBillingSignup(
+  scope: Scope,
+  subscription: Stripe.Subscription,
+  invoiceCustomerId: string,
+) {
+  const requestId = z.uuid().safeParse(subscription.metadata.tancommerceSignup);
+  if (!requestId.success) {
+    return false;
+  }
+  const row = await getRow(key(scope, "signup", requestId.data));
+  const signup = signupSchema.safeParse(row?.doc.data);
+  return (
+    row?.doc.published === false &&
+    !row.deletedAt &&
+    signup.success &&
+    signup.data.customerId === invoiceCustomerId &&
+    (!signup.data.subscriptionId || signup.data.subscriptionId === subscription.id) &&
+    matchesSignup(subscription, scope, requestId.data, {
+      ...signup.data,
+      subscriptionId: subscription.id,
+    })
   );
 }
 

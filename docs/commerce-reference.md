@@ -346,13 +346,42 @@ endpoint to `charge.dispute.created`, `charge.dispute.updated`, and `charge.disp
 TanCommerce retrieves the current dispute from Stripe and records the status, amount, and evidence
 deadline when the payment intent belongs to a captured order in the configured account and mode.
 Each Stripe delivery produces at most one private observation. The observation timestamps
-describe the webhook event and the local read separately. Use the Stripe Dashboard for evidence
+describe the webhook event and the local read separately. If Stripe already marks the associated
+Checkout Session paid but TanCommerce is still settling the verified checkout, the handler
+returns HTTP 503 so Stripe retries the dispute after settlement. Use the Stripe Dashboard for evidence
 submission.
 
 Hosts can configure `stripeDisputeAlert.resolveRecipients({ storeId, orderId })` on the
 TanCommerce runtime and inject a mail adapter to alert merchant staff at the first observed
 dispute, including a dispute Stripe has already resolved. Return an empty array to suppress mail for an order. The CMS
-outbox retries delivery, and mail adapters can use the stable per-recipient idempotency key.
+outbox retries delivery, and mail adapters can use the stable per-recipient idempotency key. For
+subscription renewals, configure `stripeDisputeAlert.resolveRenewalRecipients` to authorize
+recipients for the supplied Stripe account, mode, subscription, and invoice. TanCommerce
+requires one paid Stripe invoice payment for the disputed PaymentIntent and verifies that
+the renewal belongs to an account-scoped subscription recorded by TanCommerce. Configure
+`stripeDisputeAlert.resolveSignupRecipients` for the initial paid subscription invoice. If
+the subscription is still being reconciled, TanCommerce can verify the invoice against the
+saved signup and the subscription's Stripe customer and price.
+
+For Connect orders charged on the platform, configure
+`stripeDisputeAlert.resolveMarketplaceRecipients` with staff grants for the supplied
+marketplace and Stripe account. TanCommerce verifies the platform PaymentIntent and
+transfer group against the saved order allocation before recording the dispute. A confirmed
+loss reduces the marketplace order's net collected balance and the amount available for new
+marketplace refunds. A later win restores the balance. Staff review and initiate any
+seller-transfer reversal separately in Stripe.
+
+For captured single-store Stripe orders, the staff order view shows the lost-dispute amount
+counted against the payment and the net collected amount after refunds. A loss reduces the
+amount available for a new Stripe refund. A later win removes that dispute from the balance,
+and a redelivered loss cannot reapply it. Confirmed refund history continues to describe actual
+refunds, so dispute observations do not trigger refund emails, inventory restocks, or tax
+refund entries. The order status report groups paid orders by their placement date and currency. Its
+net total includes confirmed refunds and the current balance of lost disputes on those orders.
+A later win updates the original order's report cohort. A confirmed loss that exhausts the collected
+balance blocks new carrier bookings and staff or bulk fulfillment of the order. Staff can
+refresh tracking for existing shipments and void previous fulfillment records. A later win
+restores eligibility when the order meets the usual fulfillment requirements.
 
 The owner can call `tancommerceCancelCheckout` to explicitly cancel an unpaid Session. CMS admins
 can list and retry recorded payments and fulfillment exceptions. Use `authorizeCheckoutRecovery`

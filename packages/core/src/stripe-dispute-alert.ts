@@ -15,7 +15,19 @@ export const stripeDisputeAlertEvent = "tancommerce.stripe-dispute.observed";
 
 const observation = z.object({
   disputeId: z.string().regex(/^du_[a-zA-Z0-9]+$/),
-  orderId: z.string().min(1),
+  orderId: z.string().min(1).optional(),
+  marketplaceId: z.string().min(1).max(256).optional(),
+  subscriptionId: z
+    .string()
+    .regex(/^sub_[a-zA-Z0-9]+$/)
+    .optional(),
+  invoiceId: z
+    .string()
+    .regex(/^in_[a-zA-Z0-9]+$/)
+    .optional(),
+  invoiceKind: z.enum(["signup", "renewal"]).default("renewal"),
+  stripeAccountId: z.string().regex(/^acct_[a-zA-Z0-9]+$/),
+  livemode: z.boolean(),
   status: z.string().regex(/^[a-z_]+$/),
   evidenceDueAt: z.iso.datetime().optional(),
 });
@@ -40,24 +52,62 @@ export function stripeDisputeAlertHandler(
       if (!row || row.deletedAt || !parsed.success) {
         return;
       }
-      const { orderId, disputeId, evidenceDueAt, status } = parsed.data;
-      const order = await storage.getDocument(orderCollection.name, orderId);
-      if (!order || order.deletedAt || typeof order.doc.checkoutAttemptId !== "string") {
-        return;
-      }
-      const attempt = await storage.getDocument(
-        checkoutAttemptCollection.name,
-        order.doc.checkoutAttemptId,
-      );
-      if (!attempt || attempt.deletedAt || attempt.doc.storeId !== storeId) {
+      const {
+        orderId,
+        marketplaceId,
+        disputeId,
+        evidenceDueAt,
+        status,
+        subscriptionId,
+        invoiceId,
+        invoiceKind,
+        stripeAccountId,
+        livemode,
+      } = parsed.data;
+      let subjectTarget: string;
+      let paymentReference: string;
+      let resolve: () => ReadonlyArray<string> | Promise<ReadonlyArray<string>> | undefined;
+      if (orderId && !subscriptionId && !invoiceId) {
+        const order = await storage.getDocument(orderCollection.name, orderId);
+        if (!order || order.deletedAt || typeof order.doc.checkoutAttemptId !== "string") {
+          return;
+        }
+        const attempt = await storage.getDocument(
+          checkoutAttemptCollection.name,
+          order.doc.checkoutAttemptId,
+        );
+        if (!attempt || attempt.deletedAt || attempt.doc.storeId !== storeId) {
+          return;
+        }
+        const number = safeOrderNumber(order.doc.orderNumber, orderId);
+        subjectTarget = marketplaceId ? `marketplace order ${number}` : `order ${number}`;
+        paymentReference = `Order ${number}.`;
+        resolve = marketplaceId
+          ? () =>
+              options.resolveMarketplaceRecipients?.({
+                storeId,
+                marketplaceId,
+                stripeAccountId,
+                livemode,
+                orderId,
+              })
+          : () => options.resolveRecipients?.({ storeId, orderId });
+      } else if (!orderId && subscriptionId && invoiceId) {
+        subjectTarget = invoiceKind === "signup" ? "subscription signup" : "subscription renewal";
+        paymentReference = `Stripe invoice ${invoiceId} for subscription ${subscriptionId}.`;
+        const resolveInvoiceRecipients =
+          invoiceKind === "signup"
+            ? options.resolveSignupRecipients
+            : options.resolveRenewalRecipients;
+        resolve = () =>
+          resolveInvoiceRecipients?.({ stripeAccountId, livemode, subscriptionId, invoiceId });
+      } else {
         return;
       }
 
       let recipients: Set<string>;
       try {
-        recipients = new Set(
-          z.array(z.email().max(254)).parse(await options.resolveRecipients({ storeId, orderId })),
-        );
+        recipients = new Set(z.array(z.email().max(254)).parse((await resolve()) ?? []));
       } catch {
         throw new Error("Stripe dispute recipient resolution failed.");
       }
@@ -68,7 +118,6 @@ export function stripeDisputeAlertHandler(
       if (adapter === noopMailAdapter) {
         throw new Error("Stripe dispute mail adapter is unavailable.");
       }
-      const orderNumber = safeOrderNumber(order.doc.orderNumber, orderId);
       const needsResponse = status === "needs_response" || status === "warning_needs_response";
       const deadline =
         needsResponse && evidenceDueAt ? `Evidence is due by ${evidenceDueAt} (UTC). ` : "";
@@ -78,7 +127,9 @@ export function stripeDisputeAlertHandler(
           ["lost", "Stripe resolved the dispute in the customer's favor."],
           ["warning_closed", "Stripe closed the dispute inquiry."],
         ]).get(status) ?? `Stripe reported a dispute with status ${status.replaceAll("_", " ")}.`;
-      const text = `${outcome} Order ${orderNumber}. ${deadline}Review dispute ${disputeId} in your Stripe Dashboard.`;
+      const transferNotice =
+        marketplaceId && status === "lost" ? " Review any seller transfers separately." : "";
+      const text = `${outcome} ${paymentReference} ${deadline}Review dispute ${disputeId} in your Stripe Dashboard.${transferNotice}`;
       try {
         for (const to of recipients) {
           const key = createHash("sha256")
@@ -86,7 +137,7 @@ export function stripeDisputeAlertHandler(
             .digest("hex");
           await adapter.send({
             to,
-            subject: `Stripe dispute on order ${orderNumber}`,
+            subject: `Stripe dispute on ${subjectTarget}`,
             text,
             idempotencyKey: `tancommerce-stripe-dispute-${key}`,
           });

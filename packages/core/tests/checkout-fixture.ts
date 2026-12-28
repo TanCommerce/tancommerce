@@ -32,6 +32,8 @@ import type { HostedCheckoutInput } from "../src/payment-provider/types.ts";
 
 /** Opt into the single-store withdrawal fixture before the test suite starts. */
 export const withdrawalFixture = { enabled: false };
+export const stripeRefundFixture = { enabled: false };
+export const checkoutReportOrders = new Set<string>();
 
 export const owner = randomUUID();
 export const otherShopper = randomUUID();
@@ -346,6 +348,9 @@ export function stripeFixture(): StripeFixture {
         },
       });
     }
+    if (url.pathname === "/v1/checkout/sessions" && request.method === "GET") {
+      return Response.json({ has_more: false, data: [] });
+    }
     if (url.pathname === "/v1/checkout/sessions" && request.method === "POST") {
       const key = z.string().min(1).parse(request.headers.get("idempotency-key"));
       const form = new URLSearchParams(await request.text());
@@ -412,7 +417,7 @@ export function stripeFixture(): StripeFixture {
       const id = url.pathname.split("/").at(-1);
       const capture = [...captures.values()].find((entry) => entry.id === id);
       return capture
-        ? Response.json(capture)
+        ? Response.json({ ...capture, object: "payment_intent" })
         : Response.json({ error: { message: "Intent missing" } }, { status: 404 });
     }
     throw new Error("Unexpected Stripe request");
@@ -506,7 +511,42 @@ export function writeVariant(
 export const disputeRecipients =
   vi.fn<(input: { storeId: string; orderId: string }) => Array<string>>();
 
+export const renewalDisputeRecipients =
+  vi.fn<
+    (input: {
+      stripeAccountId: string;
+      livemode: boolean;
+      subscriptionId: string;
+      invoiceId: string;
+    }) => Array<string>
+  >();
+
+export const signupDisputeRecipients =
+  vi.fn<
+    (input: {
+      stripeAccountId: string;
+      livemode: boolean;
+      subscriptionId: string;
+      invoiceId: string;
+    }) => Array<string>
+  >();
+
+export const marketplaceDisputeRecipients =
+  vi.fn<
+    (input: {
+      storeId: string;
+      marketplaceId: string;
+      stripeAccountId: string;
+      livemode: boolean;
+      orderId: string;
+    }) => Array<string>
+  >();
+
 beforeEach(async () => {
+  checkoutReportOrders.clear();
+  renewalDisputeRecipients.mockReset().mockReturnValue([]);
+  signupDisputeRecipients.mockReset().mockReturnValue([]);
+  marketplaceDisputeRecipients.mockReset().mockReturnValue([]);
   disputeRecipients.mockReset().mockReturnValue([]);
   marketplaceShippingGrant.mockReset().mockReturnValue(false);
   shippingBook.mockReset();
@@ -547,7 +587,12 @@ beforeEach(async () => {
       tancommerce({
         definition: plugin,
         validationExtensions,
-        stripeDisputeAlert: { resolveRecipients: disputeRecipients },
+        stripeDisputeAlert: {
+          resolveRecipients: disputeRecipients,
+          resolveRenewalRecipients: renewalDisputeRecipients,
+          resolveSignupRecipients: signupDisputeRecipients,
+          resolveMarketplaceRecipients: marketplaceDisputeRecipients,
+        },
         resolveCartOwner(request) {
           return sessions.get(session(request) ?? "") ?? null;
         },
@@ -568,7 +613,12 @@ beforeEach(async () => {
                 );
               },
             }
-          : undefined,
+          : stripeRefundFixture.enabled
+            ? {
+                authorize: ({ session, action }) =>
+                  session.user?.id === "staff" && action === "request_stripe",
+              }
+            : undefined,
         marketplaceOnboarding: {
           authorizeAndResolve: onboardingGrant,
           verify: onboardingVerifier,
@@ -597,7 +647,10 @@ beforeEach(async () => {
         },
         abandonedCart: { origin, delayMinutes: 1 },
         orderAdministration: {
-          listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+          listAuthorizedOrders: async () => ({
+            orderIds: [...checkoutReportOrders],
+            nextCursor: null,
+          }),
           authorize: async ({ session }) => session.user?.id === "staff",
         },
         providerCheckout: providerCheckoutConfig,
