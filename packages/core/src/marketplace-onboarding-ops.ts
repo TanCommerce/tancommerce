@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { getMailAdapter, noopMailAdapter } from "./mail.ts";
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import type { StorageOps } from "@tanstack/cms-core/storage";
@@ -57,6 +59,7 @@ export function marketplaceOnboardingOps(config: MarketplaceOnboardingConfig) {
     }
     return result.data;
   }
+  const invitation = config.invitation;
   return [
     defineOp({
       name: "tancommerceBeginSellerOnboarding",
@@ -119,5 +122,71 @@ export function marketplaceOnboardingOps(config: MarketplaceOnboardingConfig) {
         return result;
       },
     }),
+    ...(invitation
+      ? ([
+          defineOp({
+            name: "tancommerceInviteSellerOnboarding",
+            method: "POST",
+            access: "public",
+            description: "Invite a seller to sign in to the marketplace seller area.",
+            input: selectionSchema.extend({ requestId: z.uuid() }),
+            async run({ requestId, ...selection }, ctx) {
+              const context = actor(ctx);
+              const portal = URL.parse(invitation.sellerPortalUrl);
+              const mail = getMailAdapter();
+              if (
+                !portal ||
+                portal.protocol !== "https:" ||
+                portal.username ||
+                portal.password ||
+                portal.search ||
+                portal.hash ||
+                mail === noopMailAdapter
+              ) {
+                throw new CmsError("Seller invitations are unavailable.", "CONFLICT");
+              }
+              const { getCheckoutStorage } = await import("./checkout-store.ts");
+              const storage = await getCheckoutStorage();
+              const { email, scope, sellerSubject } = await storage.transaction(
+                async (transaction) => {
+                  const resolved = await resolve(selection, context, transaction, "begin");
+                  const raw = await invitation.resolveRecipient({
+                    ...context,
+                    ...resolved,
+                    transaction,
+                    sellerId: selection.sellerId,
+                  });
+                  const recipient = z
+                    .strictObject({ email: z.email().max(254), sellerSubject: id })
+                    .safeParse(raw);
+                  if (
+                    !recipient.success ||
+                    recipient.data.sellerSubject !== resolved.sellerSubject
+                  ) {
+                    throw new CmsError("Seller invitation access is required.", "FORBIDDEN");
+                  }
+                  return { ...resolved, email: recipient.data.email };
+                },
+              );
+              const key = createHash("sha256")
+                .update(JSON.stringify([scope, sellerSubject, selection, requestId]))
+                .digest("hex");
+              try {
+                await mail.send({
+                  to: email,
+                  subject: "Your marketplace seller invitation",
+                  text: `Sign in to your marketplace seller account to continue onboarding.
+
+${portal.href}`,
+                  idempotencyKey: `tancommerce-seller-invitation-${key}`,
+                });
+              } catch {
+                throw new CmsError("Seller invitation delivery is unavailable.", "CONFLICT");
+              }
+              return { submitted: true as const };
+            },
+          }),
+        ] as const)
+      : []),
   ] as const;
 }

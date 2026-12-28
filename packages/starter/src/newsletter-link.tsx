@@ -11,17 +11,18 @@ export function NewsletterLink() {
   const [available, setAvailable] = useState(false);
   useEffect(() => {
     let active = true;
-    void checkNewsletter()
-      .then((enabled) => {
+    void (async () => {
+      try {
+        const enabled = await checkNewsletter();
         if (active) {
-          setAvailable(enabled);
+          setAvailable(enabled === true);
         }
-      })
-      .catch(() => {
+      } catch {
         if (active) {
           setAvailable(false);
         }
-      });
+      }
+    })();
     return () => {
       active = false;
     };

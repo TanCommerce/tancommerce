@@ -118,6 +118,10 @@ manual CMS event dispatch must run the dispatcher and monitor dead letters. This
 CMS's [staff and customer actor boundary](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/actors.md)
 and [operation registry](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/mcp/operations-registry.md).
 
+Signed-in shoppers can open **Your downloads** at `/account/downloads` to browse eligible
+downloads grouped by order. The view uses the same private grant check and delivery route as
+order details. Guests can still use the per-order links in their checkout session.
+
 Shoppers can open **Your orders** at `/account/orders`. The page lists and inspects only orders
 linked to the active host-resolved shopper identity, and its response omits customer email and
 payment-provider identifiers. By default, the reference starter uses a signed guest cookie, so its
@@ -520,6 +524,11 @@ the integration scope from Paystack account readbacks and polls the persisted or
 payment. This one-item checkout does not establish seller split or payout acceptance; keep those
 claims gated until same-account two-seller checkout, notification, payout, refund, and recovery
 scenarios have passed with eligible test sellers.
+
+On 2026-12-27, a test-mode hosted NGN 100.00 charge completed and Paystack's transaction
+verification endpoint returned `success` for the exact NGN 100.00 reference. No valid signed
+webhook was observed, so the TanCommerce order remained pending. This establishes provider charge
+acceptance only, not application settlement or marketplace split acceptance.
 
 For an app outside the monorepo, use the [scaffold CLI](../create/README.md).
 The CLI's default template is catalog-only. Use `--checkout` with the published creator for a single-merchant checkout example. The [checkout example guide](../create/README.md#create-a-checkout-example)

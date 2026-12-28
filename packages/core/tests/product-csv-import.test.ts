@@ -185,3 +185,11 @@ it("rejects ambiguous, self, store-local and escaped linked SKU references", () 
     ).toContainEqual(expect.objectContaining({ field: "Upsells" }));
   }
 });
+
+it("keeps the largest supported minor-unit amount exact and rejects overflow", () => {
+  const valid = parseProductCsvImport(`${headers}\nsimple,EXACT,Exact,1,90071992547409.91,EUR`);
+  expect(valid.errors).toEqual([]);
+  expect(valid.rows[0]?.regularPriceCents).toBe(Number.MAX_SAFE_INTEGER);
+  const overflow = parseProductCsvImport(`${headers}\nsimple,LARGE,Large,1,90071992547409.92,EUR`);
+  expect(overflow.errors).toEqual([expect.objectContaining({ field: "Regular price" })]);
+});
