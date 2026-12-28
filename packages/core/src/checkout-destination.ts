@@ -20,3 +20,9 @@ export const checkoutDestinationSchema = z
     ...(postcode ? { postcode } : null),
     ...(city ? { city } : null),
   }));
+
+/** Street lines supplement the destination used to price shipping. */
+export const checkoutShippingStreetSchema = z.strictObject({
+  line1: z.string().trim().min(1).max(200),
+  line2: z.string().trim().min(1).max(200).optional(),
+});

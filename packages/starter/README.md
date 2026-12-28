@@ -330,8 +330,9 @@ host owns destination validation and must validate any shopper location before u
 form. Set `TANCOMMERCE_CHECKOUT_BILLING_DESTINATION_INPUT=true` to show a separate billing-location
 form. A store configured with `tax_calculation_based_on=billing` must enable billing input so checkout
 can collect the required tax location. Both forms use private CMS cart operations and refresh the
-server-priced quote. They collect country, region, postcode, and city only. They are not full billing
-or delivery address forms.
+server-priced quote using country, region, postcode, and city. A ship-to checkout with a confirmed
+shipping location can also submit optional street lines when placing the order. The lines are stored
+with the private checkout attempt and shown on authorized staff order detail.
 The native CMS Store Settings collection also accepts `tax_display_shop` and `tax_display_cart` as
 `inclusive` or `exclusive`, `tax_total_display` as `single` or `itemized`, and
 `price_display_suffix` as up to 256 characters of literal text. Shop and cart display bases are
@@ -465,22 +466,22 @@ pass them through the host's `providerCheckout`, provider connection and webhook
 Flutterwave v4 requires the OAuth client ID and client secret below; the v3 `FLUTTERWAVE_SECRET_KEY`
 is not a v4 credential.
 
-| Variable                                         | Purpose                                                                                                                          |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `TANCOMMERCE_SITE_ORIGIN`                        | Canonical storefront origin for Stripe returns, recovery links, and review links. Use HTTPS for hosted stores.                   |
-| `TANCOMMERCE_CHECKOUT_DESTINATION_INPUT`         | Show the limited destination form and eligible flat-rate/free-shipping selector only when the host validates this address basis. |
-| `TANCOMMERCE_CHECKOUT_BILLING_DESTINATION_INPUT` | Show the limited billing location form for stores that calculate tax from the billing basis.                                     |
-| `DATABASE_URL`                                   | Optional PostgreSQL connection for hosted stores; leave unset to use local PGlite.                                               |
-| `DATABASE_URL_UNPOOLED`                          | Direct PostgreSQL connection for CMS migrations when the runtime URL is pooled.                                                  |
-| `TANCOMMERCE_SHOPPER_SECRET`                     | Stable, randomly generated server secret of at least 32 characters for signed guest sessions.                                    |
-| `STRIPE_SECRET_KEY`                              | Stripe server key for the platform account. Use a test key for verification.                                                     |
-| `STRIPE_WEBHOOK_SECRET`                          | Signing secret for the same Stripe account's destination at `/api/stripe/webhook`.                                               |
-| `PAYSTACK_SECRET_KEY`                            | Paystack server key for the configured account and environment. Use a test key for verification.                                 |
-| `PAYSTACK_WEBHOOK_SECRET`                        | Signing secret for the same Paystack account's `/api/paystack/webhook` destination.                                              |
-| `FLUTTERWAVE_CLIENT_ID`                          | Flutterwave v4 OAuth client ID for the configured account and environment.                                                       |
-| `FLUTTERWAVE_CLIENT_SECRET`                      | Flutterwave v4 OAuth client secret; keep it server-only.                                                                         |
-| `FLUTTERWAVE_WEBHOOK_SECRET`                     | Secret used to verify the exact raw-body v4 webhook signature.                                                                   |
-| `TANCOMMERCE_RECOVERY_KEY`                       | Separate stable, randomly generated server secret of at least 32 characters for guest recovery.                                  |
+| Variable                                         | Purpose                                                                                                                                |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `TANCOMMERCE_SITE_ORIGIN`                        | Canonical storefront origin for Stripe returns, recovery links, and review links. Use HTTPS for hosted stores.                         |
+| `TANCOMMERCE_CHECKOUT_DESTINATION_INPUT`         | Show the shipping location, eligible shipping methods, and optional delivery street fields when the host validates this address basis. |
+| `TANCOMMERCE_CHECKOUT_BILLING_DESTINATION_INPUT` | Show the limited billing location form for stores that calculate tax from the billing basis.                                           |
+| `DATABASE_URL`                                   | Optional PostgreSQL connection for hosted stores; leave unset to use local PGlite.                                                     |
+| `DATABASE_URL_UNPOOLED`                          | Direct PostgreSQL connection for CMS migrations when the runtime URL is pooled.                                                        |
+| `TANCOMMERCE_SHOPPER_SECRET`                     | Stable, randomly generated server secret of at least 32 characters for signed guest sessions.                                          |
+| `STRIPE_SECRET_KEY`                              | Stripe server key for the platform account. Use a test key for verification.                                                           |
+| `STRIPE_WEBHOOK_SECRET`                          | Signing secret for the same Stripe account's destination at `/api/stripe/webhook`.                                                     |
+| `PAYSTACK_SECRET_KEY`                            | Paystack server key for the configured account and environment. Use a test key for verification.                                       |
+| `PAYSTACK_WEBHOOK_SECRET`                        | Signing secret for the same Paystack account's `/api/paystack/webhook` destination.                                                    |
+| `FLUTTERWAVE_CLIENT_ID`                          | Flutterwave v4 OAuth client ID for the configured account and environment.                                                             |
+| `FLUTTERWAVE_CLIENT_SECRET`                      | Flutterwave v4 OAuth client secret; keep it server-only.                                                                               |
+| `FLUTTERWAVE_WEBHOOK_SECRET`                     | Secret used to verify the exact raw-body v4 webhook signature.                                                                         |
+| `TANCOMMERCE_RECOVERY_KEY`                       | Separate stable, randomly generated server secret of at least 32 characters for guest recovery.                                        |
 
 Subscribe the Stripe destination to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `checkout.session.expired`. After adding an item, review the server-priced total at `/checkout`. The Stripe return opens the persisted status at `/checkout/result`, where the owner can explicitly cancel an unpaid session.
 
@@ -515,6 +516,20 @@ for replay, stock, and recovery scenarios.
 
 The recovered order page lists purchased files while the recovery session is valid.
 Downloads require a private media adapter and honor the original order’s limits and expiry.
+
+### Staff customer directory
+
+To show a staff customer directory, pass `staffCustomers` to `createStorefrontCms`.
+Its `list` callback receives the authenticated CMS staff session, request, a page limit,
+optional local cursor, partial name or email search, and inclusive UTC join dates. Scope
+the query to the current store before applying filters or paging. Use local UUIDs for
+customer references and cursors. Return null at the end of the list.
+
+The `read` callback resolves a local customer reference within the same store. Return
+the customer, up to 25 recent authorized order references and numbers, and up to 25
+verified subscription references with provider and status. Use local UUIDs for
+subscription references. The order links go through existing staff order authorization.
+Derive customer identity and bindings from the host's verified records.
 
 ### Paystack and Flutterwave staff subscriptions
 
@@ -569,6 +584,15 @@ recovery and external mail delivery remain separate verification steps.
 ### Catalog page size
 
 Open **Store catalog** in the CMS admin to set the default number of products per storefront page, from 1 to 100. The default is 12. Search and category or tag filters apply before pagination.
+
+To include Paystack subscription alerts in the staff recurring revenue page,
+set `providerSubscriptions.paystack.listReportBindings` in your server-side
+`createStorefrontCms` configuration. The async iterable must yield the
+store's verified subscription, customer, and plan bindings, using the
+same Paystack integration as the configured client. The page rechecks
+each distinct subscription through the client and counts the
+[Paystack attention status](https://paystack.com/docs/payments/subscriptions/#understanding-subscription-statuses).
+A failed read displays the count as unavailable.
 
 ### Seller account enrollment
 
