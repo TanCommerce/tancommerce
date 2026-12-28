@@ -4,8 +4,28 @@ import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { getCheckoutStorage } from "./checkout-store.ts";
 import { productCollection, shopperProductListsCollection } from "./collections/index.ts";
+import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 
 const productId = z.string().min(1).max(200);
+function selectionKey(terms: Array<string>) {
+  return JSON.stringify([...terms].sort());
+}
+const selectionsSchema = z
+  .array(
+    z.strictObject({
+      productId,
+      attributeTermIds: variationTermIdsSchema,
+    }),
+  )
+  .max(100)
+  .refine(
+    (items) =>
+      new Set(
+        items.map(({ productId, attributeTermIds }) =>
+          JSON.stringify([productId, [...attributeTermIds].sort()]),
+        ),
+      ).size === items.length,
+  );
 const listSchema = z.strictObject({
   id: z.uuid(),
   name: z.string().trim().min(1).max(100),
@@ -13,6 +33,7 @@ const listSchema = z.strictObject({
     .array(productId)
     .max(100)
     .refine((ids) => new Set(ids).size === ids.length),
+  selections: selectionsSchema.optional(),
 });
 const listsSchema = z.array(listSchema).max(20);
 export const saveProductListSchema = z.strictObject({
@@ -22,6 +43,7 @@ export const saveProductListSchema = z.strictObject({
     .array(productId)
     .max(100)
     .refine((ids) => new Set(ids).size === ids.length),
+  selections: selectionsSchema.optional(),
 });
 const context = systemContext("manage private shopper product lists");
 
@@ -88,6 +110,9 @@ export async function listSavedProducts(storeId: string, owner: string) {
     return lists.map((list) => ({
       ...list,
       productIds: list.productIds.filter((id) => visible.get(id)),
+      ...(list.selections
+        ? { selections: list.selections.filter(({ productId }) => visible.get(productId)) }
+        : null),
     }));
   });
 }
@@ -99,6 +124,17 @@ export async function saveProductList(
   input: z.infer<typeof saveProductListSchema>,
 ) {
   const data = saveProductListSchema.parse(input);
+  if (data.selections?.some(({ productId }) => !data.productIds.includes(productId))) {
+    throw new CmsError("A selection is not in this list.", "CONFLICT");
+  }
+  if (data.selections?.length) {
+    const { resolveCatalogVariation } = await import("./catalog.ts");
+    for (const selection of data.selections) {
+      if (!(await resolveCatalogVariation(selection.productId, selection.attributeTermIds))) {
+        throw new CmsError("This variation is unavailable.", "CONFLICT");
+      }
+    }
+  }
   return mutateLists(storeId, owner, async (tx, lists) => {
     const index = data.id ? lists.findIndex(({ id }) => id === data.id) : -1;
     if (data.id && index < 0) {
@@ -112,13 +148,61 @@ export async function saveProductList(
         throw new CmsError("A product is unavailable.", "NOT_FOUND");
       }
     }
-    const list = { id: data.id ?? randomUUID(), name: data.name, productIds: data.productIds };
+    const selections =
+      data.selections ??
+      (index >= 0
+        ? lists[index].selections?.filter(({ productId }) => data.productIds.includes(productId))
+        : undefined);
+    const list = {
+      id: data.id ?? randomUUID(),
+      name: data.name,
+      productIds: data.productIds,
+      ...(selections ? { selections } : null),
+    };
     if (index < 0) {
       lists.push(list);
     } else {
       lists[index] = list;
     }
     return { lists, result: list };
+  });
+}
+
+/** Update one saved variation without replacing other products or selections. */
+export async function setSavedProductSelection(
+  storeId: string,
+  owner: string,
+  listId: string,
+  productId: string,
+  attributeTermIds: Array<string> | null,
+  remove = false,
+) {
+  if (attributeTermIds && !remove) {
+    const { resolveCatalogVariation } = await import("./catalog.ts");
+    if (!(await resolveCatalogVariation(productId, attributeTermIds))) {
+      throw new CmsError("This variation is unavailable.", "CONFLICT");
+    }
+  }
+  return mutateLists(storeId, owner, async (tx, lists) => {
+    const list = lists.find(({ id }) => id === listId);
+    if (!list?.productIds.includes(productId) || !(await visibleProduct(tx, productId))) {
+      throw new CmsError("Saved product is unavailable.", "NOT_FOUND");
+    }
+    const matches = (entry: { productId: string; attributeTermIds: Array<string> }) =>
+      entry.productId === productId &&
+      (!attributeTermIds ||
+        selectionKey(entry.attributeTermIds) === selectionKey(attributeTermIds));
+    const selections = (list.selections ?? []).filter(
+      (entry) => !matches(entry) || (!remove && attributeTermIds !== null),
+    );
+    if (attributeTermIds && !remove && !selections.some(matches)) {
+      if (selections.length >= 100) {
+        throw new CmsError("Saved variation limit reached.", "CONFLICT");
+      }
+      selections.push({ productId, attributeTermIds });
+    }
+    list.selections = selections;
+    return { lists, result: { updated: true as const } };
   });
 }
 
