@@ -73,6 +73,7 @@ void test("blocks missing, altered, duplicate and unsupported target observation
     (f) => (f.targets.attributes[0].published = false),
     (f) => (f.targets.products[0].document.published = false),
     (f) => (f.targets.products[0].document.categories = ["other"]),
+    (f) => (f.targets.products[0].document.defaultVariationTerms = ["red"]),
     (f) => (f.targets.products[0].variants[0].document.priceCents = 1),
     (f) => (f.targets.products[0].variants[0].document.saleStartsOn = "2026-01-01"),
     (f) => (f.targets.products[0].variants[0].document.shippingClass = "other"),
@@ -84,4 +85,13 @@ void test("blocks missing, altered, duplicate and unsupported target observation
     change(input);
     assert.equal(reconcileVariableCatalog(input).reconciled, false);
   }
+});
+
+void test("reconciles mapped defaults and rejects a changed selection", async () => {
+  const input = await fixture();
+  input.source.products[0].default_attributes = [{ id: 1, name: "Color", option: "Red" }];
+  input.targets.products[0].document.defaultVariationTerms = ["red"];
+  assert.equal(reconcileVariableCatalog(input).reconciled, true);
+  input.targets.products[0].document.defaultVariationTerms = ["blue"];
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
 });

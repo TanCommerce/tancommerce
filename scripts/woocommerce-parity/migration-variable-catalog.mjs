@@ -114,6 +114,33 @@ function attributesFor(product, mapping) {
   return attributes;
 }
 
+function defaultTermsFor(product, attributes) {
+  if (
+    !Array.isArray(product.default_attributes) ||
+    product.default_attributes.length > attributes.size
+  ) {
+    reject("default_attributes");
+  }
+  const seen = new Set();
+  const terms = [];
+  for (const selection of product.default_attributes) {
+    const key = JSON.stringify([selection?.id, selection?.name]);
+    const attribute = attributes.get(key);
+    if (!attribute || seen.has(key) || typeof selection.option !== "string") {
+      reject("default_attributes");
+    }
+    seen.add(key);
+    if (selection.option !== "") {
+      const term = attribute.terms.get(selection.option);
+      if (!term) {
+        reject("default_attributes");
+      }
+      terms.push(term);
+    }
+  }
+  return terms.sort((left, right) => left.localeCompare(right));
+}
+
 function planVariation(row, attributes, parent, currency) {
   const variation = row?.data;
   if (
@@ -253,8 +280,7 @@ export function planWooVariableCatalog(source, mappings, options) {
         !Array.isArray(product.variations) ||
         !product.variations.length ||
         new Set(product.variations).size !== product.variations.length ||
-        !Array.isArray(product.default_attributes) ||
-        product.default_attributes.length
+        !Array.isArray(product.default_attributes)
       ) {
         reject("unsupported_product");
       }
@@ -264,6 +290,7 @@ export function planWooVariableCatalog(source, mappings, options) {
         reject("product_mapping");
       }
       const attributes = attributesFor(product, matches[0]);
+      const defaultTermIds = defaultTermsFor(product, attributes);
       // Reuse the simple-product validator for shared parent fields. Variable
       // pricing and stock belong to its variations.
       const parent = { ...product };
@@ -330,6 +357,7 @@ export function planWooVariableCatalog(source, mappings, options) {
         termIds: [...attributes.values()]
           .flatMap((attribute) => [...attribute.terms.values()])
           .sort((left, right) => left.localeCompare(right)),
+        ...(defaultTermIds.length ? { defaultTermIds } : null),
         attributeBindings: [...attributes.values()].map((attribute) => ({
           attributeId: attribute.id,
           termIds: [...attribute.terms.values()].sort((left, right) => left.localeCompare(right)),

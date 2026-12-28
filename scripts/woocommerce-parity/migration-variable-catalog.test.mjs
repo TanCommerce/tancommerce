@@ -34,7 +34,12 @@ void test("blocks incomplete mappings, unsupported fields and malformed source r
     (f) => (f.source.variations[0].data.manage_stock = "parent"),
     (f) => (f.source.variations[0].data.date_on_sale_from = "2026-01-01T00:00:00"),
     (f) => (f.source.variations[0].data.image = { id: 2, src: "https://example.test/image" }),
-    (f) => (f.source.products[0].default_attributes = [{ id: 1, option: "Red" }]),
+    (f) => (f.source.products[0].default_attributes = [{ id: 1, name: "Color", option: "Green" }]),
+    (f) =>
+      (f.source.products[0].default_attributes = [
+        { id: 1, name: "Color", option: "Red" },
+        { id: 1, name: "Color", option: "Blue" },
+      ]),
     (f) => (f.source.products[0].sku = "PARENT-SKU"),
     (f) => (f.source.products[0].stock_status = "outofstock"),
     (f) => (f.source.products[0].regular_price = 0),
@@ -48,6 +53,20 @@ void test("blocks incomplete mappings, unsupported fields and malformed source r
     assert.equal(plan.request, null);
     assert.ok(plan.diagnostics.length);
   }
+});
+
+void test("maps partial and complete Woo default selections to assigned terms", async () => {
+  const f = await fixture();
+  f.source.products[0].default_attributes = [{ id: 1, name: "Color", option: "Red" }];
+  assert.deepEqual(
+    planWooVariableCatalog(f.source, f.mappings, f.options).request.products[0].defaultTermIds,
+    ["red"],
+  );
+  f.source.products[0].default_attributes.push({ id: 2, name: "Size", option: "Large" });
+  assert.deepEqual(
+    planWooVariableCatalog(f.source, f.mappings, f.options).request.products[0].defaultTermIds,
+    ["large", "red"],
+  );
 });
 
 void test("requires the pinned version and explicit exclusive currency precision", async () => {
