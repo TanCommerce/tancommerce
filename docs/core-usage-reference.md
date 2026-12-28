@@ -591,3 +591,9 @@ server-side API key. It reads the account balance, uses a recognized local
 currency to identify the payout country, and ignores shared currencies such
 as USD. An unknown or ambiguous balance closes new intake. This read does
 not establish individual subaccount eligibility.
+
+With `requireApprovedSellerApplication` enabled, onboarding passes the
+approved application's payout country to the host verifier when recorded.
+The provider evidence must confirm the same country before associating
+the account. Older applications without a recorded country still use the
+existing provider verification rules.

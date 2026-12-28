@@ -145,6 +145,7 @@ export async function requireApprovedMarketplaceApplication(
   ) {
     throw new CmsError("An approved seller application is required.", "FORBIDDEN");
   }
+  return application.data.application.payoutCountry;
 }
 
 function applicantView(row: z.infer<typeof storedApplication>) {

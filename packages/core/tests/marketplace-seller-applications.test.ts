@@ -10,6 +10,7 @@ import {
   staff,
   editor,
   onboardingGrant,
+  onboardingVerifier,
   sellerApplicationFixture,
 } from "./checkout-fixture.ts";
 
@@ -122,7 +123,26 @@ it("gates onboarding on a scoped staff approval and rejects stale or repeated de
   expect((await decide(first.id, first.revision + 1, "declined")).status).toBe(409);
   expect(await (await read(owner)).json()).toMatchObject({ result: { status: "approved" } });
   expect(await (await read(otherShopper)).json()).toMatchObject({ result: { status: "declined" } });
-  expect((await begin()).status).toBe(200);
+  const start = await begin();
+  expect(start.status).toBe(200);
+  const challenge = z.object({ result: z.object({ token: z.string() }) }).parse(await start.json());
+  const complete = () =>
+    op("tancommerceCompleteSellerOnboarding", {
+      token: staff,
+      method: "POST",
+      input: { ...onboarding, token: challenge.result.token },
+    });
+  const proof = {
+    providerAccountRef: "acct_seller",
+    country: "GB",
+    currency: "USD",
+    proofId: "verified",
+  };
+  onboardingVerifier.mockResolvedValue(proof);
+  expect((await complete()).status).toBe(409);
+  expect(onboardingVerifier).toHaveBeenCalledWith(expect.objectContaining({ payoutCountry: "US" }));
+  onboardingVerifier.mockResolvedValue({ ...proof, country: "US" });
+  expect((await complete()).status).toBe(200);
   onboardingGrant.mockResolvedValue({ scope, sellerSubject: "seller-subject-b" });
   expect((await begin()).status).toBe(403);
 });

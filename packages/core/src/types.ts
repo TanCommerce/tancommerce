@@ -614,6 +614,8 @@ export type MarketplaceOnboardingConfig = {
     sellerSubject: string;
     providerId: string;
     currency: string;
+    /** Country recorded on the approved application, when the approval gate is enabled. */
+    payoutCountry?: string;
     token: string;
   }) => Promise<null | {
     providerAccountRef: string;
