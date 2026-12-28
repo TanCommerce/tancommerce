@@ -34,7 +34,12 @@ and virtual flags. Parent-managed variations must explicitly report `manage_stoc
 as `parent` and match the parent’s quantity, backorder policy and stock status.
 Mixed independent variations retain their own stock. Ambiguous inherited values
 are blocked for review.
-It blocks parent SKUs, scheduled sales, downloads, images,
+It preserves optional parent SKUs separately from variation SKUs. Parent and
+variation SKU conflicts in the import batch or existing catalog block the
+import. The simple-product CSV importer also rejects a SKU assigned to a
+variable parent. Parent SKUs are searchable in the public catalog.
+
+It blocks scheduled sales, downloads, images,
 unmapped attributes and other unsupported populated fields. The host must verify
 source completeness, attribute identities, storefront selection and target
 exports. The operation does not migrate orders or authorize cutover.
@@ -71,3 +76,12 @@ On 2026-12-28 the five CMS integration cases passed with local PGlite and
 with a disposable PostgreSQL 17 instance. This includes concurrent retries and
 the read-back comparison. This is local verification. A production host still
 needs its own authorization, storefront, backup and restore checks.
+
+The [WooCommerce product editor](https://woocommerce.com/document/managing-products/product-editor-settings/)
+describes SKUs as unique across products and variations. The bounded migration
+checks this constraint on import. General CMS edits still require merchant
+review for duplicate SKUs. On 2026-12-29 the variable import and product CSV
+suites passed with both PGlite and a disposable PostgreSQL 17 instance. They
+cover parent SKU persistence, search, retry and collision rejection. The
+planner and reconciliation tests also passed. Host verification remains
+required.

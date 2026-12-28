@@ -160,6 +160,7 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
     if (
       row?.productId !== productId ||
       !matches(row.document, variableCatalogProductDocument(product)) ||
+      (!product.sku && !empty(row.document.sku)) ||
       !isDeepStrictEqual(
         row.document.defaultVariationTerms ?? [],
         [...(product.defaultTermIds ?? [])].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),

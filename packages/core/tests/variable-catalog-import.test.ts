@@ -10,6 +10,7 @@ import {
   readCatalogDefaultVariationTerms,
   readCatalogProduct,
   resolveCatalogVariation,
+  searchCatalog,
 } from "../src/catalog.ts";
 import { op, staff, viewer } from "./checkout-fixture.ts";
 
@@ -472,4 +473,32 @@ it("imports and reconciles parent-managed stock alongside independent variations
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+it("preserves parent SKUs and rejects collisions with products or variations", async () => {
+  await attributes();
+  const input = fixture();
+  const withSku = { ...input, products: [{ ...input.products[0], sku: "SHIRT-PARENT" }] };
+  const conflict = { ...input, products: [{ ...input.products[0], sku: "SHIRT-RED" }] };
+  expect((await importCatalog({ ...conflict, apply: true })).status).toBe(409);
+  await commitDocument("product", "other-product", {
+    title: "Other",
+    slug: "other",
+    productType: "variable",
+    sku: "SHIRT-PARENT",
+    published: true,
+  });
+  expect((await importCatalog({ ...withSku, apply: true })).status).toBe(409);
+  withSku.products[0].sku = "UNIQUE-PARENT";
+  const response = await importCatalog({ ...withSku, apply: true });
+  expect(response.status, await response.clone().text()).toBe(200);
+  const result = responseSchema.parse(await response.json()).result;
+  const storage = await getStorage();
+  expect((await storage.getDocument("product", result.mappings[0].productId))?.doc.sku).toBe(
+    "UNIQUE-PARENT",
+  );
+  const catalogProduct = await readCatalogProduct(result.mappings[0].productId);
+  expect(catalogProduct?.sku).toBe("UNIQUE-PARENT");
+  expect(searchCatalog(catalogProduct ? [catalogProduct] : [], "UNIQUE-PARENT")).toHaveLength(1);
+  expect((await importCatalog({ ...withSku, apply: true })).status).toBe(200);
 });

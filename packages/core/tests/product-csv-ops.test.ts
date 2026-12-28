@@ -439,3 +439,23 @@ it("exports ordered product links by unique simple SKU and reports unrepresentab
     expect.objectContaining({ productId: "link-source", field: "Upsells" }),
   );
 }, 30_000);
+
+it("does not import a simple product over a variable parent SKU", async () => {
+  await commitDocument("product", "variable-parent", {
+    title: "Variable parent",
+    slug: "variable-parent",
+    productType: "variable",
+    sku: "PARENT-SKU",
+    published: true,
+  });
+  const response = await op("tancommerceImportProductsCsv", {
+    token: staff,
+    method: "POST",
+    input: {
+      csv: "Name,SKU,Type,Regular price\nSimple,PARENT-SKU,simple,10",
+      defaultCurrency: "USD",
+    },
+  });
+  const body = z.object({ result: z.object({ status: z.string() }) }).parse(await response.json());
+  expect(body.result.status).toBe("invalid");
+});

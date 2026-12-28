@@ -1,6 +1,7 @@
 type SearchableProduct = {
   title: string;
   description: string;
+  sku?: string;
   variants: ReadonlyArray<{ sku: string }>;
 };
 
@@ -94,6 +95,7 @@ export function matchesCatalogSearch(
   const fields = [
     product.title.toLowerCase(),
     product.description.toLowerCase(),
+    ...(product.sku ? [product.sku.toLowerCase()] : []),
     ...product.variants.map(({ sku }) => sku.toLowerCase()),
   ];
   return terms.every(

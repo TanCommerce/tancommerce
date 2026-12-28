@@ -209,6 +209,11 @@ async function checkImport(
     variantsByProduct.set(productId, variants);
   }
   const skuIndex = bySku(variantRows);
+  const parentSkus = new Set(
+    productRows.flatMap((row) =>
+      typeof row.doc.sku === "string" && row.doc.sku.trim() ? [row.doc.sku.trim()] : [],
+    ),
+  );
   const shippingClasses = new Set(
     shippingClassRows.map((row) => termName(row).toLocaleLowerCase()),
   );
@@ -239,6 +244,10 @@ async function checkImport(
       if (name.length === 0) {
         errors.push(issue(row.row, "Tags", "Tag names must not be empty."));
       }
+    }
+    if (parentSkus.has(row.sku)) {
+      errors.push(issue(row.row, "SKU", "This SKU belongs to a variable parent product."));
+      continue;
     }
     const skuMatches = skuIndex.get(row.sku) ?? [];
     if (skuMatches.length > 1) {
