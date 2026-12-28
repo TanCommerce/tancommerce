@@ -28,10 +28,18 @@ for overlapping rates and priority ties before import. Field equivalence alone
 does not establish identical tax calculations.
 
 The host must independently verify published classes and use the existing
-staff-authorized tax CSV preview and import operations. Import creates rates
-and is not an idempotent upsert. Reconcile existing rates and take a backup
-before any separately authorized import. Protect source, CSV and export files
-as merchant data.
+staff-authorized tax CSV preview and import operations. Set `deduplicate: true`
+on `tancommerceImportTaxRateCsv` to retry the exact same CSV safely. The first
+call reports created rows in `count` and zero in `unchanged`. A retry reports
+zero created and the number of unchanged rows. A changed or deleted imported
+rate causes a conflict and rolls back the transaction. The mode requires
+collection locking and atomic storage.
+
+The digest covers the exact CSV text. A changed file is a new import, and
+identical files share an import identity within the store. This mode does not
+detect equivalent rates imported by another method or update existing rates.
+Reconcile existing rates and take a backup before any separately authorized
+import. Protect source, CSV and export files as merchant data.
 
 ## Reconcile
 
