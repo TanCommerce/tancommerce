@@ -5,6 +5,7 @@ import type { CmsOpContext } from "@tanstack/cms-core";
 import { z } from "zod";
 import { STAFF_ROLES } from "./access.ts";
 import { cartId } from "./cart-store.ts";
+import { isValidCouponCode, normalizeCouponCode } from "./coupon-code.ts";
 import {
   catalogCurrencies,
   orderCollection,
@@ -66,6 +67,17 @@ const taxSchema = z.strictObject({
     .min(1)
     .max(500),
 });
+const discountSchema = z.strictObject({
+  code: z
+    .string()
+    .refine((value) => isValidCouponCode(value) && normalizeCouponCode(value) === value),
+  discountType: z.enum(["percent", "fixed_product", "fixed_cart"]),
+  ruleRevision: z.int().positive().safe(),
+  lineDiscounts: z
+    .array(z.strictObject({ variantId: z.string().min(1).max(200), amount }))
+    .min(1)
+    .max(500),
+});
 const batch = <T extends z.ZodType>(order: T) =>
   z.strictObject({
     sourceKey: key,
@@ -95,10 +107,27 @@ const taxInput = batch(
   (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
   "Import at most 500 order lines per batch.",
 );
+const discountInput = batch(
+  orderSchema.extend({ account: accountSchema.nullable(), discount: discountSchema }),
+).refine(
+  (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
+  "Import at most 500 order lines per batch.",
+);
+const discountTaxInput = batch(
+  orderSchema.extend({
+    account: accountSchema.nullable(),
+    discount: discountSchema,
+    tax: taxSchema,
+  }),
+).refine(
+  (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
+  "Import at most 500 order lines per batch.",
+);
 type ImportOrder = z.infer<typeof orderSchema> & {
   account?: z.infer<typeof accountSchema> | null;
   shipping?: z.infer<typeof shippingSchema>;
   tax?: z.infer<typeof taxSchema>;
+  discount?: z.infer<typeof discountSchema>;
 };
 
 function digest(value: unknown) {
@@ -113,6 +142,7 @@ async function importOrders(
       account: z.infer<typeof accountSchema> | null;
       shipping: z.infer<typeof shippingSchema> | null;
       tax: z.infer<typeof taxSchema> | null;
+      discount: z.infer<typeof discountSchema> | null;
     },
   ) => boolean | Promise<boolean>,
   storeId: string,
@@ -165,6 +195,7 @@ async function importOrders(
           account: order.account ?? null,
           shipping: order.shipping ?? null,
           tax: order.tax ?? null,
+          discount: order.discount ?? null,
         })) !== true
       ) {
         throw new CmsError("Historical order import is not authorized.", "FORBIDDEN");
@@ -185,6 +216,34 @@ async function importOrders(
         total += BigInt(item.quantity) * BigInt(item.unitAmount);
       }
       const subtotal = total;
+      if (subtotal > BigInt(Number.MAX_SAFE_INTEGER)) {
+        throw new CmsError("Historical subtotal exceeds supported bounds.", "CONFLICT");
+      }
+      let discountAmount = 0n;
+      const discounts = new Map(
+        order.discount?.lineDiscounts.map((line) => [line.variantId, line.amount]) ?? [],
+      );
+      if (order.discount) {
+        if (
+          discounts.size !== items.length ||
+          order.discount.lineDiscounts.length !== items.length
+        ) {
+          throw new CmsError("Historical discount lines do not match order items.", "CONFLICT");
+        }
+        for (const item of items) {
+          const discount = discounts.get(item.variantId);
+          if (
+            discount === undefined ||
+            BigInt(discount) > BigInt(item.quantity) * BigInt(item.unitAmount)
+          ) {
+            throw new CmsError("Historical discount allocation is invalid.", "CONFLICT");
+          }
+          discountAmount += BigInt(discount);
+        }
+        if (!discountAmount) {
+          throw new CmsError("Historical discount must be positive.", "CONFLICT");
+        }
+      }
       let taxAmount = 0n;
       let taxBreakdown:
         | {
@@ -222,7 +281,9 @@ async function importOrders(
           if (!line || new Set(line.taxes.map((tax) => tax.rateId)).size !== line.taxes.length) {
             throw new CmsError("Historical tax allocation is invalid.", "CONFLICT");
           }
-          const net = BigInt(item.quantity) * BigInt(item.unitAmount);
+          const net =
+            BigInt(item.quantity) * BigInt(item.unitAmount) -
+            BigInt(discounts.get(item.variantId) ?? 0);
           const tax = line.taxes.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
           if (net + tax > BigInt(Number.MAX_SAFE_INTEGER)) {
             throw new CmsError("Historical tax exceeds supported bounds.", "CONFLICT");
@@ -253,7 +314,7 @@ async function importOrders(
           taxAmount: Number(taxAmount),
         };
       }
-      total += BigInt(order.shipping?.amount ?? 0) + taxAmount;
+      total += BigInt(order.shipping?.amount ?? 0) + taxAmount - discountAmount;
       if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
         throw new CmsError("Historical order total exceeds supported bounds.", "CONFLICT");
       }
@@ -287,11 +348,20 @@ async function importOrders(
           subtotal: Number(subtotal),
           adjustments: {
             shipping: order.shipping?.amount ?? 0,
-            discount: 0,
+            discount: Number(discountAmount),
             tax: Number(taxAmount),
             ...(taxBreakdown ? { taxBreakdown } : null),
           },
           payableAmount: Number(total),
+          ...(order.discount
+            ? {
+                coupon: {
+                  ...order.discount,
+                  discount: Number(discountAmount),
+                  freeShipping: false,
+                },
+              }
+            : null),
         },
         ...(order.shipping ? { historicalShipping: order.shipping } : null),
         status: "pending",
@@ -351,6 +421,8 @@ export function historicalOrderImportOps(config: OrderAdministrationConfig, stor
   const accountAuthorize = config.authorizeAccountMigration;
   const shippingAuthorize = config.authorizeShippingMigration;
   const taxAuthorize = config.authorizeTaxMigration;
+  const discountAuthorize = config.authorizeDiscountMigration;
+  const discountTaxAuthorize = config.authorizeDiscountTaxMigration;
   return [
     ...(guestAuthorize
       ? [
@@ -428,6 +500,57 @@ export function historicalOrderImportOps(config: OrderAdministrationConfig, stor
                     return false;
                   }
                   return taxAuthorize({ ...grant, tax: grant.tax });
+                },
+                storeId,
+              ),
+          }),
+        ]
+      : []),
+    ...(discountAuthorize
+      ? [
+          defineOp({
+            name: "tancommerceImportHistoricalDiscountOrders",
+            method: "POST",
+            access: "public",
+            description: "Import authorized unpaid orders with one verified historical coupon.",
+            input: discountInput,
+            run: (input, context) =>
+              importOrders(
+                input,
+                context,
+                (grant) => {
+                  if (!grant.discount) {
+                    return false;
+                  }
+                  return discountAuthorize({ ...grant, discount: grant.discount });
+                },
+                storeId,
+              ),
+          }),
+        ]
+      : []),
+    ...(discountTaxAuthorize
+      ? [
+          defineOp({
+            name: "tancommerceImportHistoricalDiscountTaxOrders",
+            method: "POST",
+            access: "public",
+            description:
+              "Import authorized unpaid orders with verified coupon and exclusive tax allocations.",
+            input: discountTaxInput,
+            run: (input, context) =>
+              importOrders(
+                input,
+                context,
+                (grant) => {
+                  if (!grant.discount || !grant.tax) {
+                    return false;
+                  }
+                  return discountTaxAuthorize({
+                    ...grant,
+                    discount: grant.discount,
+                    tax: grant.tax,
+                  });
                 },
                 storeId,
               ),

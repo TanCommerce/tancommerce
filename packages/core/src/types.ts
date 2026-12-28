@@ -1006,6 +1006,47 @@ export type OrderAdministrationConfig = {
       }>;
     };
   }) => boolean | Promise<boolean>;
+  /** Verify the historical coupon rule and its line allocations before import. */
+  authorizeDiscountMigration?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    sourceKey: string;
+    sourceOrderId: number;
+    orderId: string;
+    variantIds: Array<string>;
+    account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
+    discount: {
+      code: string;
+      discountType: "percent" | "fixed_product" | "fixed_cart";
+      ruleRevision: number;
+      lineDiscounts: Array<{ variantId: string; amount: number }>;
+    };
+  }) => boolean | Promise<boolean>;
+  /** Verify both the historical coupon and exclusive tax allocations together. */
+  authorizeDiscountTaxMigration?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    sourceKey: string;
+    sourceOrderId: number;
+    orderId: string;
+    variantIds: Array<string>;
+    account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
+    discount: {
+      code: string;
+      discountType: "percent" | "fixed_product" | "fixed_cart";
+      ruleRevision: number;
+      lineDiscounts: Array<{ variantId: string; amount: number }>;
+    };
+    tax: {
+      lines: Array<{
+        variantId: string;
+        taxClass: string;
+        taxes: Array<{ rateId: string; amount: number }>;
+      }>;
+    };
+  }) => boolean | Promise<boolean>;
   /**
    * Optional scheduler-safe sales-report export boundary. Hosts re-resolve
    * the requester's current staff session by stable user ID and repeat tenant

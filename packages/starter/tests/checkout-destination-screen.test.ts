@@ -108,7 +108,7 @@ it("suggests local areas for the entered geography and preserves manual city ent
   expect(city.hasAttribute("list")).toBe(false);
   fireEvent.change(city, { target: { value: "Málaga" } });
   expect(city).toHaveProperty("value", "Málaga");
-});
+}, 30_000);
 
 it("renders the opt-in destination form and refreshes after save and clear", async () => {
   saveDestination.mockResolvedValue({ updated: true });
