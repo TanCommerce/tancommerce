@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import {
+  variableCatalogImportedId,
+  variableCatalogProductDocument,
+  variableCatalogVariantDocument,
+} from "../../packages/core/src/variable-catalog-import-ops.ts";
+import { planWooVariableCatalog } from "./migration-variable-catalog.mjs";
 import { planWooProductCsv } from "./migration-product-csv.mjs";
 import { planWooTaxCsv } from "./migration-tax-csv.mjs";
 import { rehearseWooMigration } from "./migration-rehearsal.mjs";
@@ -255,4 +261,76 @@ void test("CLI distinguishes passing, blocked and invalid manifests", async () =
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+void test("reconciles mixed simple and variable catalogs against the same order mappings", async () => {
+  const input = fixture();
+  const variable = JSON.parse(
+    await readFile(new URL("./fixtures/variable-catalog.json", import.meta.url), "utf8"),
+  );
+  input.source.products.push(...variable.source.products);
+  input.source.variations.push(...variable.source.variations);
+  const planned = planWooVariableCatalog(variable.source, variable.mappings, variable.options)
+    .request.products[0];
+  const productId = variableCatalogImportedId(
+    variable.options.sourceKey,
+    "product",
+    planned.sourceId,
+  );
+  const observedAt = "2026-12-28T12:00:00.000Z";
+  const variants = planned.variants.map((variant) => ({
+    sourceId: variant.sourceId,
+    variantId: variableCatalogImportedId(variable.options.sourceKey, "variant", variant.sourceId),
+    document: variableCatalogVariantDocument(variant, productId),
+  }));
+  input.variableCatalog = {
+    mappings: variable.mappings,
+    options: variable.options,
+    targets: {
+      observedAt,
+      evidenceRef: "variable-observation",
+      attributes: variable.mappings[0].attributes.map((binding) => ({
+        id: binding.targetAttributeId,
+        name: binding.sourceName,
+        published: true,
+      })),
+      terms: variable.mappings[0].attributes.flatMap((binding) =>
+        binding.terms.map((term) => ({
+          id: term.targetTermId,
+          name: term.option,
+          attribute: binding.targetAttributeId,
+          published: true,
+        })),
+      ),
+      products: [
+        {
+          sourceId: planned.sourceId,
+          productId,
+          document: variableCatalogProductDocument(planned),
+          variants,
+        },
+      ],
+    },
+  };
+  for (const variant of variants) {
+    input.mappings.variants.push({
+      productId: 10,
+      variationId: variant.sourceId,
+      targetVariantId: variant.variantId,
+    });
+    input.targets.catalogBindings.push({
+      productId: 10,
+      variationId: variant.sourceId,
+      targetVariantId: variant.variantId,
+      sku: variant.document.sku,
+      observedAt,
+      evidenceRef: "variant-observation",
+    });
+  }
+  const report = rehearseWooMigration(input);
+  assert.equal(report.localChecksPassed, true, JSON.stringify(report.checks));
+  assert.equal(report.canCutOver, false);
+  variants[0].document.priceCents++;
+  assert.equal(rehearseWooMigration(input).checks.variations.status, "blocked");
+  assert.equal(rehearseWooMigration(input).checks.catalogBindings.status, "blocked");
 });

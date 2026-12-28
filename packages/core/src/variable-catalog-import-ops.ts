@@ -1,0 +1,442 @@
+import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { CmsError, defineOp } from "@tanstack/cms-core";
+import type { CmsOpContext } from "@tanstack/cms-core";
+import type { StorageOps } from "@tanstack/cms-core/storage";
+import { z } from "zod";
+import { STAFF_ROLES } from "./access.ts";
+import {
+  catalogCurrencies,
+  productAttributeCollection,
+  productAttributeTermCollection,
+  productCollection,
+  productVariantCollection,
+} from "./collections/index.ts";
+import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
+
+const id = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/);
+const quantity = z.int().nonnegative().safe();
+const text = z.string().max(20_000);
+const variantInput = z
+  .strictObject({
+    sourceId: z.int().positive().safe(),
+    sku: z.string().trim().min(1).max(200),
+    termIds: z.array(id).max(100),
+    anyAttributeIds: z.array(id).max(100),
+    menuOrder: z.int().nonnegative().safe(),
+    published: z.boolean(),
+    active: z.boolean(),
+    currency: z.enum(catalogCurrencies),
+    priceCents: quantity,
+    salePriceCents: quantity.nullable(),
+    trackInventory: z.boolean(),
+    inventory: quantity,
+    stockStatus: z.enum(["in_stock", "out_of_stock", "on_backorder"]),
+    backorders: z.enum(["no", "notify", "allow"]),
+    virtual: z.boolean(),
+  })
+  .refine(
+    (value) =>
+      (value.salePriceCents === null || value.salePriceCents < value.priceCents) &&
+      (value.trackInventory || value.backorders === "no"),
+    "Invalid sale price or backorder policy.",
+  );
+const productInput = z.strictObject({
+  sourceId: z.int().positive().safe(),
+  title: z.string().trim().min(1).max(200),
+  slug: z
+    .string()
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+    .max(96),
+  description: text,
+  mpn: z.string().max(200),
+  published: z.boolean(),
+  visibility: z.enum(["visible", "catalog", "search", "hidden"]),
+  taxStatus: z.enum(["taxable", "shipping", "none"]),
+  taxClass: z.string().max(100),
+  reviewsEnabled: z.boolean(),
+  soldIndividually: z.boolean(),
+  menuOrder: quantity,
+  termIds: z.array(id).min(1).max(1000),
+  attributeBindings: z
+    .array(
+      z.strictObject({
+        attributeId: id,
+        termIds: z.array(id).min(1).max(100),
+      }),
+    )
+    .min(1)
+    .max(100),
+  variants: z.array(variantInput).min(1).max(500),
+});
+const inputSchema = z
+  .strictObject({
+    sourceKey: id,
+    products: z.array(productInput).min(1).max(100),
+    apply: z.boolean().default(false),
+  })
+  .refine(
+    (input) => input.products.reduce((count, product) => count + product.variants.length, 0) <= 500,
+    "Import at most 500 variants per batch.",
+  );
+
+type ProductInput = z.infer<typeof productInput>;
+type VariantInput = z.infer<typeof variantInput>;
+type Document = Awaited<ReturnType<StorageOps["getDocument"]>>;
+
+export function variableCatalogImportedId(sourceKey: string, kind: string, sourceId: number) {
+  const digest = createHash("sha256")
+    .update(JSON.stringify([sourceKey, kind, sourceId]))
+    .digest("hex");
+  return `${kind}-import-${digest}`;
+}
+
+async function requireStaff(context: CmsOpContext) {
+  const { request, session } = context;
+  if (
+    !request ||
+    !["api", "human"].includes(context.actor) ||
+    session.agent ||
+    !session.isAuthenticated ||
+    !session.user?.id ||
+    !STAFF_ROLES.some((role) => role === session.role) ||
+    session.scope?.apiKeyId ||
+    session.scope?.collections
+  ) {
+    throw new CmsError(
+      "Variable catalog import requires an authenticated CMS staff session.",
+      "FORBIDDEN",
+    );
+  }
+  const { assertCollectionAccess } = await import("@tanstack/cms-core/server");
+  for (const collection of [
+    productCollection,
+    productVariantCollection,
+    productAttributeCollection,
+    productAttributeTermCollection,
+  ]) {
+    assertCollectionAccess(session, collection.name, "read");
+  }
+  for (const collection of [productCollection, productVariantCollection]) {
+    assertCollectionAccess(session, collection.name, "create");
+    assertCollectionAccess(session, collection.name, "publish");
+  }
+  return { actor: session.user.id, session };
+}
+
+async function readCollection(storage: StorageOps, collection: string) {
+  const rows: Array<NonNullable<Document>> = [];
+  let offset = 0;
+  while (true) {
+    const page = await storage.queryDocuments({
+      collections: [collection],
+      publishedOnly: false,
+      sort: { field: "id", dir: "asc" },
+      limit: 100,
+      offset,
+    });
+    rows.push(...page.items.filter((row) => !row.deletedAt));
+    offset += page.items.length;
+    if (!page.items.length || offset >= page.total) {
+      return rows;
+    }
+    if (offset >= 20_000) {
+      throw new CmsError("Catalog import lookup exceeds the supported limit.", "CONFLICT");
+    }
+  }
+}
+
+export function variableCatalogProductDocument(product: ProductInput) {
+  return {
+    title: product.title,
+    slug: product.slug,
+    description: product.description,
+    mpn: product.mpn,
+    published: product.published,
+    productType: "variable",
+    catalogVisibility: product.visibility,
+    taxStatus: product.taxStatus,
+    taxClass: product.taxClass,
+    reviewsEnabled: product.reviewsEnabled,
+    soldIndividually: product.soldIndividually,
+    menuOrder: product.menuOrder,
+    attributeTerms: [...product.termIds].sort(),
+  };
+}
+
+export function variableCatalogVariantDocument(variant: VariantInput, productId: string) {
+  return {
+    product: productId,
+    sku: variant.sku,
+    published: variant.published,
+    isActive: variant.active,
+    variationAttributeTerms: [...variant.termIds].sort(),
+    variationAnyAttributes: [...variant.anyAttributeIds].sort(),
+    variationMenuOrder: variant.menuOrder,
+    currency: variant.currency,
+    priceCents: variant.priceCents,
+    salePriceEnabled: variant.salePriceCents !== null,
+    salePriceCents: variant.salePriceCents === null ? "" : String(variant.salePriceCents),
+    trackInventory: variant.trackInventory,
+    inventory: variant.inventory,
+    stockStatus: variant.stockStatus,
+    backorders: variant.backorders,
+    virtual: variant.virtual,
+  };
+}
+
+function matches(
+  document: NonNullable<Document>,
+  expected:
+    | ReturnType<typeof variableCatalogProductDocument>
+    | ReturnType<typeof variableCatalogVariantDocument>,
+) {
+  return (
+    !document.deletedAt &&
+    document.doc._revision === 1 &&
+    Object.entries(expected).every(([key, value]) => isDeepStrictEqual(document.doc[key], value))
+  );
+}
+
+function validateSelections(
+  product: ProductInput,
+  terms: Map<string, string>,
+  attributes: Set<string>,
+) {
+  const assigned = new Set(product.termIds);
+  if (assigned.size !== product.termIds.length) {
+    return false;
+  }
+  const boundAttributes = new Set<string>();
+  const boundTerms = new Set<string>();
+  for (const binding of product.attributeBindings) {
+    if (boundAttributes.has(binding.attributeId) || !attributes.has(binding.attributeId)) {
+      return false;
+    }
+    boundAttributes.add(binding.attributeId);
+    for (const term of binding.termIds) {
+      if (boundTerms.has(term) || terms.get(term) !== binding.attributeId || !assigned.has(term)) {
+        return false;
+      }
+      boundTerms.add(term);
+    }
+  }
+  if (boundTerms.size !== assigned.size) {
+    return false;
+  }
+  const groups = new Set<string>();
+  for (const term of assigned) {
+    const attribute = terms.get(term);
+    if (!attribute || !attributes.has(attribute)) {
+      return false;
+    }
+    groups.add(attribute);
+  }
+  const selections: Array<{ fixed: Set<string>; any: Set<string>; order: number }> = [];
+  for (const variant of product.variants) {
+    const fixed = new Set(variant.termIds);
+    const any = new Set(variant.anyAttributeIds);
+    if (
+      fixed.size !== variant.termIds.length ||
+      any.size !== variant.anyAttributeIds.length ||
+      [...fixed].some((term) => !assigned.has(term)) ||
+      [...any].some((attribute) => !groups.has(attribute))
+    ) {
+      return false;
+    }
+    for (const attribute of groups) {
+      if (
+        [...fixed].filter((term) => terms.get(term) === attribute).length +
+          Number(any.has(attribute)) !==
+        1
+      ) {
+        return false;
+      }
+    }
+    if (variant.active && variant.published) {
+      for (const other of selections) {
+        const overlaps = [...groups].every(
+          (attribute) =>
+            any.has(attribute) ||
+            other.any.has(attribute) ||
+            [...fixed].some((term) => terms.get(term) === attribute && other.fixed.has(term)),
+        );
+        if (overlaps && other.order === variant.menuOrder) {
+          return false;
+        }
+      }
+      selections.push({ fixed, any, order: variant.menuOrder });
+    }
+  }
+  return true;
+}
+
+export function variableCatalogImportOps() {
+  return [
+    defineOp({
+      name: "tancommerceImportVariableCatalog",
+      method: "POST",
+      access: "content.publish",
+      description:
+        "Preview or create mapped variable products using existing published attribute values.",
+      input: inputSchema,
+      async run(input, context) {
+        const staff = await requireStaff(context);
+        const { commitDocument, getStorage } = await import("@tanstack/cms-core/server");
+        const storage = await getStorage();
+        if (
+          storage.readOnly ||
+          storage.transactionMode === "batch" ||
+          storage.transactionMode === "composite"
+        ) {
+          throw new CmsError(
+            "Variable catalog import requires atomic writable storage.",
+            "NOT_CONFIGURED",
+          );
+        }
+        return storage.transaction(async (tx) => {
+          if (!tx.lockCollection) {
+            throw new CmsError(
+              "Variable catalog import requires collection locks.",
+              "NOT_CONFIGURED",
+            );
+          }
+          for (const collection of [
+            productAttributeCollection,
+            productAttributeTermCollection,
+            productCollection,
+            productVariantCollection,
+          ]) {
+            await tx.lockCollection(collection.name);
+          }
+          const products = await readCollection(tx, productCollection.name);
+          const variants = await readCollection(tx, productVariantCollection.name);
+          const attributeRows = await readCollection(tx, productAttributeCollection.name);
+          const termRows = await readCollection(tx, productAttributeTermCollection.name);
+          const taxClasses = await loadPublishedTaxClassSlugs(tx);
+          const attributes = new Set(
+            attributeRows.filter((row) => row.doc.published === true).map((row) => row.id),
+          );
+          const terms = new Map(
+            termRows.flatMap((row) =>
+              row.doc.published === true && typeof row.doc.attribute === "string"
+                ? [[row.id, row.doc.attribute] as const]
+                : [],
+            ),
+          );
+          const productIds = new Set<number>();
+          const variantIds = new Set<number>();
+          const slugs = new Set<string>();
+          const skus = new Set<string>();
+          const planned = [];
+          for (const product of input.products) {
+            if (
+              productIds.has(product.sourceId) ||
+              slugs.has(product.slug) ||
+              (product.taxClass && !taxClasses.has(product.taxClass)) ||
+              !validateSelections(product, terms, attributes)
+            ) {
+              throw new CmsError("Invalid or ambiguous variable product mapping.", "CONFLICT");
+            }
+            productIds.add(product.sourceId);
+            slugs.add(product.slug);
+            const productId = variableCatalogImportedId(
+              input.sourceKey,
+              "product",
+              product.sourceId,
+            );
+            const document = variableCatalogProductDocument(product);
+            const existing = await tx.getDocument(productCollection.name, productId);
+            if (
+              (existing && !matches(existing, document)) ||
+              products.some((row) => row.id !== productId && row.doc.slug === product.slug)
+            ) {
+              throw new CmsError("A product conflicts with the mapped catalog.", "CONFLICT");
+            }
+            const entries = [];
+            for (const variant of product.variants) {
+              if (variantIds.has(variant.sourceId) || skus.has(variant.sku)) {
+                throw new CmsError("Duplicate variant identity or SKU.", "CONFLICT");
+              }
+              variantIds.add(variant.sourceId);
+              skus.add(variant.sku);
+              const variantId = variableCatalogImportedId(
+                input.sourceKey,
+                "variant",
+                variant.sourceId,
+              );
+              const variantDoc = variableCatalogVariantDocument(variant, productId);
+              const prior = await tx.getDocument(productVariantCollection.name, variantId);
+              if (
+                (prior && !matches(prior, variantDoc)) ||
+                variants.some((row) => row.id !== variantId && row.doc.sku === variant.sku)
+              ) {
+                throw new CmsError("A variant conflicts with the mapped catalog.", "CONFLICT");
+              }
+              entries.push({
+                id: variantId,
+                sourceId: variant.sourceId,
+                doc: variantDoc,
+                existing: Boolean(prior),
+              });
+            }
+            const expectedIds = new Set(entries.map((entry) => entry.id));
+            if (
+              variants.some((row) => row.doc.product === productId && !expectedIds.has(row.id)) ||
+              (existing && entries.some((entry) => !entry.existing)) ||
+              (!existing && entries.some((entry) => entry.existing))
+            ) {
+              throw new CmsError(
+                "The imported product's variant set changed. Reconcile it before retrying.",
+                "CONFLICT",
+              );
+            }
+            planned.push({ id: productId, doc: document, existing: Boolean(existing), entries });
+          }
+          const created = planned.filter((product) => !product.existing).length;
+          if (input.apply) {
+            const options = {
+              actor: staff.actor,
+              session: staff.session,
+              ctx: context.access,
+              expectedRevision: 0,
+              expectedPendingVersion: 0,
+              summary: "Imported mapped variable catalog.",
+            };
+            for (const product of planned) {
+              if (product.existing) {
+                continue;
+              }
+              await commitDocument(productCollection.name, product.id, product.doc, options);
+              for (const variant of product.entries) {
+                await commitDocument(
+                  productVariantCollection.name,
+                  variant.id,
+                  variant.doc,
+                  options,
+                );
+              }
+            }
+          }
+          return {
+            status: input.apply ? ("imported" as const) : ("ready" as const),
+            products: created,
+            unchanged: planned.length - created,
+            mappings: planned.map((product, index) => ({
+              sourceId: input.products[index]?.sourceId,
+              productId: product.id,
+              variants: product.entries.map((variant) => ({
+                sourceId: variant.sourceId,
+                variantId: variant.id,
+              })),
+            })),
+          };
+        });
+      },
+    }),
+  ];
+}

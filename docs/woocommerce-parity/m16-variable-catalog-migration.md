@@ -1,0 +1,69 @@
+# M16 variable catalog migration
+
+The [WooCommerce product](https://woocommerce.github.io/woocommerce-rest-api-docs/#product-properties)
+and [variation](https://woocommerce.github.io/woocommerce-rest-api-docs/#product-variation-properties)
+REST representations are mapped to TanCommerce's native product, variant,
+attribute and attribute-value collections. This bounded tool targets 11.4.1.
+
+Prepare a protected manifest using the [fixture](../../scripts/woocommerce-parity/fixtures/variable-catalog.json).
+Map each source attribute and option to an existing, published CMS attribute
+and value. Confirm the source price basis and currency precision. The source
+must contain all variations referenced by each parent.
+
+```sh
+node scripts/woocommerce-parity/migration-variable-catalog.mjs /protected/manifest.json
+```
+
+Exit 0 produces a `request` with `apply: false`. Exit 1 blocks the entire
+plan and exit 2 indicates invalid input. Review the plan and existing target
+records. Submit the request to the authenticated CMS operation
+`tancommerceImportVariableCatalog` for a preview. A separately authorized
+staff member can set `apply: true` to create the mapped records. The operation
+requires staff create and publish access, published attribute values, writable
+atomic storage and collection locks. It checks SKU and slug conflicts, validates
+term ownership and rejects equally ranked overlapping selections.
+
+The source key must remain stable for the same source store. Retrying the same
+request returns the existing mappings without writing. Editing an imported
+record or changing the variant set blocks a retry for manual reconciliation.
+The operation creates records only and never updates an existing catalog.
+
+The converter supports explicit and wildcard variation selections, unscheduled
+prices, per-variant stock, backorders and virtual flags. It blocks parent-managed
+stock, parent SKUs, default selections, scheduled sales, downloads, images,
+unmapped attributes and other unsupported populated fields. The host must verify
+source completeness, attribute identities, storefront selection and target
+exports. The operation does not migrate orders or authorize cutover.
+
+## Reconciliation
+
+Save a protected observation alongside the planner inputs as `targets`.
+Include an opaque `evidenceRef`, a UTC ISO `observedAt` with milliseconds,
+and arrays of `attributes`, `terms` and `products`. Attribute entries contain
+`id`, `name` and `published`. Terms also contain their `attribute` ID.
+Each product contains `sourceId`, `productId`, the native `document` and
+`variants` with `sourceId`, `variantId` and native `document`. Read the
+documents and identities through an authorized host session.
+
+```sh
+node scripts/woocommerce-parity/reconcile-variable-catalog.mjs /protected/manifest.json
+```
+
+The comparison checks the mapped field projection, identities, attribute
+ownership and exact variant set. It blocks configured unsupported target
+fields. Exit 0 means the supplied observations match, exit 1 means blocked,
+and exit 2 means invalid input. The tool cannot authenticate observations or
+prove the completeness of the host export. It never authorizes cutover.
+The [combined rehearsal](./m16-rehearsal-report.md) can consume the same
+observations with explicit catalog bindings.
+
+The [CMS integration tests](../../packages/core/tests/variable-catalog-import.test.ts)
+exercise the converter, staff authorization, native writes, exact and wildcard
+selection, retries and conflict cases. The
+[planner tests](../../scripts/woocommerce-parity/migration-variable-catalog.test.mjs)
+cover rejected mappings and unsupported source fields.
+
+On 2026-12-28 the five CMS integration cases passed with local PGlite and
+with a disposable PostgreSQL 17 instance. This includes concurrent retries and
+the read-back comparison. This is local verification. A production host still
+needs its own authorization, storefront, backup and restore checks.

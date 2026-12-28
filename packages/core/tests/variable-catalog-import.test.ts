@@ -1,0 +1,302 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { commitDocument, getStorage } from "@tanstack/cms-core/server";
+import { expect, it } from "vite-plus/test";
+import { z } from "zod";
+import { resolveCatalogVariation } from "../src/catalog.ts";
+import { op, staff, viewer } from "./checkout-fixture.ts";
+
+const responseSchema = z.object({
+  result: z.object({
+    status: z.enum(["ready", "imported"]),
+    products: z.number(),
+    unchanged: z.number(),
+    mappings: z.array(
+      z.object({
+        sourceId: z.number(),
+        productId: z.string(),
+        variants: z.array(z.object({ variantId: z.string() })),
+      }),
+    ),
+  }),
+});
+
+async function attributes() {
+  await commitDocument("product_attribute", "color", { name: "Color", published: true });
+  await commitDocument("product_attribute", "size", { name: "Size", published: true });
+  for (const [id, attribute, published] of [
+    ["red", "color", true],
+    ["blue", "color", true],
+    ["large", "size", true],
+    ["hidden", "size", false],
+  ] as const) {
+    await commitDocument("product_attribute_term", id, {
+      name: id[0].toUpperCase() + id.slice(1),
+      attribute,
+      published,
+    });
+  }
+}
+
+function fixture() {
+  return {
+    sourceKey: "woo-store-a",
+    products: [
+      {
+        sourceId: 10,
+        title: "Shirt",
+        slug: "shirt",
+        description: "Cotton",
+        mpn: "",
+        published: true,
+        visibility: "visible",
+        taxStatus: "taxable",
+        taxClass: "",
+        reviewsEnabled: true,
+        soldIndividually: false,
+        menuOrder: 0,
+        termIds: ["red", "blue", "large"],
+        attributeBindings: [
+          { attributeId: "color", termIds: ["red", "blue"] },
+          { attributeId: "size", termIds: ["large"] },
+        ],
+        variants: [
+          {
+            sourceId: 11,
+            sku: "SHIRT-RED",
+            termIds: ["red", "large"],
+            anyAttributeIds: [],
+            menuOrder: 0,
+            published: true,
+            active: true,
+            currency: "USD",
+            priceCents: 1200,
+            salePriceCents: 1000,
+            trackInventory: true,
+            inventory: 3,
+            stockStatus: "in_stock",
+            backorders: "no",
+            virtual: false,
+          },
+          {
+            sourceId: 12,
+            sku: "SHIRT-ANY",
+            termIds: ["large"],
+            anyAttributeIds: ["color"],
+            menuOrder: 1,
+            published: true,
+            active: true,
+            currency: "USD",
+            priceCents: 1300,
+            salePriceCents: null,
+            trackInventory: false,
+            inventory: 0,
+            stockStatus: "in_stock",
+            backorders: "no",
+            virtual: false,
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function importCatalog(input: object, token: string = staff) {
+  return op("tancommerceImportVariableCatalog", { token, method: "POST", input });
+}
+
+it("previews, imports, resolves and safely retries mapped variable products", async () => {
+  await attributes();
+  const input = fixture();
+  const preview = await importCatalog(input);
+  expect(preview.status, await preview.clone().text()).toBe(200);
+  const planned = responseSchema.parse(await preview.json()).result;
+  expect(planned).toMatchObject({ status: "ready", products: 1, unchanged: 0 });
+  const storage = await getStorage();
+  expect(await storage.getDocument("product", planned.mappings[0].productId)).toBeNull();
+  const applied = await importCatalog({ ...input, apply: true });
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const result = responseSchema.parse(await applied.json()).result;
+  expect(result.mappings).toEqual(planned.mappings);
+  const productId = result.mappings[0].productId;
+  const [red, any] = result.mappings[0].variants;
+  expect(await resolveCatalogVariation(productId, ["red", "large"])).toMatchObject({
+    id: red.variantId,
+  });
+  expect(await resolveCatalogVariation(productId, ["blue", "large"])).toMatchObject({
+    id: any.variantId,
+  });
+  const retry = await importCatalog({ ...input, apply: true });
+  expect(retry.status, await retry.clone().text()).toBe(200);
+  expect(responseSchema.parse(await retry.json()).result).toMatchObject({
+    products: 0,
+    unchanged: 1,
+  });
+  const original = await storage.getDocument("product_variant", red.variantId);
+  expect(original).not.toBeNull();
+  if (!original) {
+    throw new Error("Missing imported variant.");
+  }
+  await commitDocument("product_variant", red.variantId, {
+    ...original.doc,
+    saleStartsOn: "2026-01-01",
+  });
+  expect((await importCatalog({ ...input, apply: true })).status).toBe(409);
+  input.products[0].variants[0].priceCents = 1500;
+  const conflict = await importCatalog({ ...input, apply: true });
+  expect(conflict.status).toBe(409);
+  expect((await storage.getDocument("product_variant", red.variantId))?.doc.priceCents).toBe(1200);
+});
+
+it("rejects unauthorized, foreign, ambiguous and duplicate mappings without writing", async () => {
+  await attributes();
+  for (const token of [viewer, "unknown"]) {
+    expect((await importCatalog({ ...fixture(), apply: true }, token)).status).not.toBe(200);
+  }
+  for (const change of [
+    (input: ReturnType<typeof fixture>) => {
+      input.products[0].termIds.push("hidden");
+    },
+    (input: ReturnType<typeof fixture>) => {
+      input.products[0].variants[0].termIds = ["large"];
+    },
+    (input: ReturnType<typeof fixture>) => {
+      input.products[0].variants[1].menuOrder = 0;
+    },
+    (input: ReturnType<typeof fixture>) => {
+      input.products[0].variants[1].sku = "SHIRT-RED";
+    },
+    (input: ReturnType<typeof fixture>) => {
+      input.products[0].variants[1].anyAttributeIds = ["size"];
+    },
+  ]) {
+    const input = fixture();
+    change(input);
+    const response = await importCatalog({ ...input, apply: true });
+    expect(response.status, await response.clone().text()).not.toBe(200);
+  }
+  const storage = await getStorage();
+  const products = await storage.queryDocuments({ collections: ["product"], publishedOnly: false });
+  expect(products.items.some((row) => row.doc.slug === "shirt")).toBe(false);
+});
+
+it("rejects existing SKU or slug conflicts and non-atomic storage", async () => {
+  await attributes();
+  await commitDocument("product", "other-shirt", {
+    title: "Other",
+    slug: "shirt",
+    published: true,
+  });
+  expect((await importCatalog({ ...fixture(), apply: true })).status).toBe(409);
+  const storage = await getStorage();
+  const original = Object.getOwnPropertyDescriptor(storage, "transactionMode");
+  try {
+    Object.defineProperty(storage, "transactionMode", { configurable: true, value: "batch" });
+    expect((await importCatalog({ ...fixture(), apply: true })).status).not.toBe(200);
+  } finally {
+    if (original) {
+      Object.defineProperty(storage, "transactionMode", original);
+    } else {
+      Reflect.deleteProperty(storage, "transactionMode");
+    }
+  }
+});
+
+it("imports the Woo mapping through the staff API and resolves its wildcard", async () => {
+  await attributes();
+  const script = fileURLToPath(
+    new URL("../../../scripts/woocommerce-parity/migration-variable-catalog.mjs", import.meta.url),
+  );
+  const fixturePath = fileURLToPath(
+    new URL("../../../scripts/woocommerce-parity/fixtures/variable-catalog.json", import.meta.url),
+  );
+  const planned = z
+    .object({
+      request: z.object({
+        sourceKey: z.string(),
+        products: z.array(z.unknown()),
+        apply: z.boolean(),
+      }),
+    })
+    .parse(JSON.parse(execFileSync(process.execPath, [script, fixturePath], { encoding: "utf8" })));
+  const response = await importCatalog({ ...planned.request, apply: true });
+  expect(response.status, await response.clone().text()).toBe(200);
+  const result = responseSchema.parse(await response.json()).result;
+  const product = result.mappings[0];
+  expect(await resolveCatalogVariation(product.productId, ["red", "large"])).toMatchObject({
+    id: product.variants[0].variantId,
+  });
+  expect(await resolveCatalogVariation(product.productId, ["blue", "large"])).toMatchObject({
+    id: product.variants[1].variantId,
+  });
+  const storage = await getStorage();
+  const source = JSON.parse(readFileSync(fixturePath, "utf8"));
+  const observed = {
+    evidenceRef: "local-cms-integration",
+    observedAt: "2026-12-28T00:00:00.000Z",
+    attributes: await Promise.all(
+      ["color", "size"].map(async (id) => ({
+        id,
+        ...(await storage.getDocument("product_attribute", id))?.doc,
+      })),
+    ),
+    terms: await Promise.all(
+      ["red", "blue", "large"].map(async (id) => ({
+        id,
+        ...(await storage.getDocument("product_attribute_term", id))?.doc,
+      })),
+    ),
+    products: [
+      {
+        sourceId: 10,
+        productId: product.productId,
+        document: (await storage.getDocument("product", product.productId))?.doc,
+        variants: await Promise.all(
+          product.variants.map(async (variant, index) => ({
+            sourceId: index + 11,
+            variantId: variant.variantId,
+            document: (await storage.getDocument("product_variant", variant.variantId))?.doc,
+          })),
+        ),
+      },
+    ],
+  };
+  const directory = mkdtempSync(join(tmpdir(), "tancommerce-variable-reconcile-"));
+  try {
+    const manifest = join(directory, "manifest.json");
+    writeFileSync(manifest, JSON.stringify({ ...source, targets: observed }));
+    const reconcile = fileURLToPath(
+      new URL(
+        "../../../scripts/woocommerce-parity/reconcile-variable-catalog.mjs",
+        import.meta.url,
+      ),
+    );
+    const report = JSON.parse(
+      execFileSync(process.execPath, [reconcile, manifest], { encoding: "utf8" }),
+    );
+    expect(report).toMatchObject({
+      reconciled: true,
+      canCutOver: false,
+      counts: { products: 1, variants: 2, matchedProducts: 1, matchedVariants: 2 },
+    });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+it("serializes simultaneous imports without duplicating products or variants", async () => {
+  await attributes();
+  const responses = await Promise.all(
+    Array.from({ length: 2 }, () => importCatalog({ ...fixture(), apply: true })),
+  );
+  expect(responses.map((response) => response.status)).toEqual([200, 200]);
+  const results = await Promise.all(
+    responses.map(async (response) => responseSchema.parse(await response.json()).result),
+  );
+  expect(results.map((result) => result.products).reduce((sum, count) => sum + count, 0)).toBe(1);
+  expect(results.map((result) => result.unchanged).reduce((sum, count) => sum + count, 0)).toBe(1);
+  expect(results[0].mappings).toEqual(results[1].mappings);
+});

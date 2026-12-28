@@ -9,6 +9,7 @@ import { reconcileOrders } from "./reconcile-orders.mjs";
 import { reconcileProductCsv } from "./reconcile-product-csv.mjs";
 import { reconcileRefunds } from "./reconcile-refunds.mjs";
 import { reconcileTaxRates } from "./reconcile-tax-rates.mjs";
+import { reconcileVariableCatalog } from "./reconcile-variable-catalog.mjs";
 
 const entities = ["products", "variations", "customers", "orders", "refunds", "taxRates"];
 const opaqueRef = (value) =>
@@ -86,56 +87,118 @@ export function rehearseWooMigration(input) {
     );
   });
 
+  const simpleProducts = source.products.filter((product) => product?.type === "simple");
+  const variableProducts = source.products.filter((product) => product?.type === "variable");
+  let variableReport;
   run("products", () => {
-    if (!source.products.length) {
+    if (!simpleProducts.length) {
       return empty([targets.products]);
     }
-    const plan = planWooProductCsv(source, productOptions);
+    const plan = planWooProductCsv({ ...source, products: simpleProducts }, productOptions);
     if (!plan.csv) {
       return { status: "blocked", reason: "unmapped_products" };
     }
     const report = reconcileProductCsv(plan.csv, targets.products);
     return result(report.reconciled, report.counts);
   });
-  run("variations", () =>
-    source.variations.length || mappings.variants.some((row) => row?.variationId !== 0)
-      ? { status: "blocked", reason: "variable_product_import_unavailable" }
-      : result(true),
-  );
+  run("variations", () => {
+    if (!variableProducts.length) {
+      return result(!source.variations.length);
+    }
+    const bundle = input.variableCatalog;
+    if (
+      !bundle ||
+      bundle.options?.currency !== productOptions?.currency ||
+      bundle.options?.priceBasis !== productOptions?.priceBasis
+    ) {
+      return { status: "blocked", reason: "variable_catalog_evidence_required" };
+    }
+    variableReport = reconcileVariableCatalog({
+      source: { ...source, products: variableProducts },
+      mappings: bundle.mappings,
+      options: bundle.options,
+      targets: bundle.targets,
+    });
+    return result(variableReport.reconciled, variableReport.counts);
+  });
   run("catalogBindings", () => {
-    const products = new Map(source.products.map((product) => [product.id, product]));
-    const mappingsByProduct = new Map();
+    if (variableProducts.length && !variableReport?.reconciled) {
+      return { status: "blocked", reason: "variable_catalog_unverified" };
+    }
+    if (new Set(source.products.map((product) => product.slug)).size !== source.products.length) {
+      return { status: "blocked", reason: "duplicate_catalog_slug" };
+    }
+    const expected = new Map();
+    const add = (productId, variationId, sku, targetVariantId) => {
+      const key = productId + ":" + variationId;
+      if (expected.has(key) || !opaqueRef(targetVariantId)) {
+        return false;
+      }
+      expected.set(key, { sku, targetVariantId });
+      return true;
+    };
+    const mapped = new Map();
     const targetIds = new Set();
     for (const row of mappings.variants) {
-      const product = products.get(row?.productId);
+      const key = row?.productId + ":" + row?.variationId;
       if (
-        !product ||
-        row.variationId !== 0 ||
+        !Number.isSafeInteger(row?.productId) ||
+        !Number.isSafeInteger(row?.variationId) ||
+        row.variationId < 0 ||
         !opaqueRef(row.targetVariantId) ||
-        mappingsByProduct.has(row.productId) ||
+        mapped.has(key) ||
         targetIds.has(row.targetVariantId)
       ) {
         return { status: "blocked", reason: "invalid_catalog_mapping" };
       }
-      mappingsByProduct.set(row.productId, row.targetVariantId);
+      mapped.set(key, row.targetVariantId);
       targetIds.add(row.targetVariantId);
+    }
+    for (const product of simpleProducts) {
+      const id = mapped.get(product.id + ":0");
+      if (!add(product.id, 0, product.sku, id)) {
+        return { status: "blocked", reason: "invalid_catalog_mapping" };
+      }
+    }
+    if (variableProducts.length) {
+      for (const product of input.variableCatalog.targets.products) {
+        for (const variant of product.variants) {
+          const sourceVariant = source.variations.find(
+            (row) => row.parentId === product.sourceId && row.data?.id === variant.sourceId,
+          );
+          if (
+            !sourceVariant ||
+            !add(product.sourceId, variant.sourceId, sourceVariant.data.sku, variant.variantId)
+          ) {
+            return { status: "blocked", reason: "invalid_catalog_mapping" };
+          }
+        }
+      }
+    }
+    if (
+      expected.size !== mapped.size ||
+      [...expected].some(([key, value]) => mapped.get(key) !== value.targetVariantId)
+    ) {
+      return { status: "blocked", reason: "invalid_catalog_mapping" };
     }
     const observed = new Set();
     for (const binding of targets.catalogBindings) {
+      const key = binding?.productId + ":" + (binding?.variationId ?? 0);
+      const match = expected.get(key);
       if (
         !opaqueRef(binding?.evidenceRef) ||
         !validTimestamp(binding.observedAt) ||
-        observed.has(binding.productId) ||
-        !products.has(binding.productId) ||
-        binding.sku !== products.get(binding.productId).sku ||
-        mappingsByProduct.get(binding.productId) !== binding.targetVariantId
+        observed.has(key) ||
+        !match ||
+        binding.sku !== match.sku ||
+        binding.targetVariantId !== match.targetVariantId
       ) {
         return { status: "blocked", reason: "catalog_binding_mismatch" };
       }
-      observed.add(binding.productId);
+      observed.add(key);
     }
-    return result(observed.size === products.size && mappingsByProduct.size === products.size, {
-      source: source.products.length,
+    return result(observed.size === expected.size, {
+      source: expected.size,
       observed: observed.size,
     });
   });

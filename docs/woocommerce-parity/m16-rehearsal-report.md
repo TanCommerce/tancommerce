@@ -29,12 +29,17 @@ independently reviewed mapping and source export. Supply the following fields.
   `targetId`. `mappings.orders` and `mappings.refunds` use the
   [order](./m16-order-reconciliation.md) and
   [refund](./m16-refund-reconciliation.md) mapping formats.
-- `targets.products` is an array of complete authenticated product export
-  responses with non-overlapping selections. `targets.taxRates` is the
+- `targets.products` is an array of complete authenticated simple-product
+  export responses with non-overlapping selections. `targets.taxRates` is the
   authenticated tax export response, or null when the source has no rates.
 - `targets.catalogBindings` records independently observed `productId`,
   `targetVariantId`, `sku`, `observedAt` and `evidenceRef` for each
-  source product. Read the target variant and its SKU from the host.
+  source product or variation. For variations, include `variationId`.
+  Read the target variant and its SKU from the host.
+- For variable products, provide `variableCatalog` with `mappings`, `options`
+  and `targets` as described in the [variable catalog guide](./m16-variable-catalog-migration.md).
+  Its currency and price basis must match `productOptions`. Include each
+  variation in `mappings.variants` and `targets.catalogBindings`.
 - `targets.customers` contains [host identity observations](./m16-customer-reconciliation.md).
   `targets.orders` contains complete authorized staff order reads.
   `targets.payments` contains [payment observations](./m16-order-payment-reconciliation.md).
@@ -52,9 +57,9 @@ runs the coordinator against actual restored product and tax exports.
 ## Limits
 
 The coordinator does not authenticate supplied files, confirm source export
-completeness, or establish provider settlement. The bounded product converter
-does not import variations, and the order planner rejects adjusted or refunded
-orders. These cases block the combined report even when an individual
+completeness, or establish provider settlement. Variable products require
+the separate bounded mapping and host observations. The order planner rejects
+adjusted or refunded orders. These cases block the combined report even when an individual
 comparison succeeds. Use the individual [refund comparison](./m16-refund-reconciliation.md)
 to investigate historical refunds separately. Empty snapshots cannot pass.
 

@@ -1,0 +1,114 @@
+{
+  "options": { "sourceKey": "woo-store-a", "currency": "USD", "priceBasis": "exclusive" },
+  "source": {
+    "woocommerceVersion": "11.4.1",
+    "currencyDecimals": { "USD": 2 },
+    "products": [
+      {
+        "id": 10,
+        "type": "variable",
+        "sku": "",
+        "name": "Shirt",
+        "slug": "shirt",
+        "status": "publish",
+        "regular_price": "",
+        "sale_price": "",
+        "mpn": "",
+        "catalog_visibility": "visible",
+        "description": "Cotton",
+        "tax_status": "taxable",
+        "tax_class": "",
+        "manage_stock": false,
+        "stock_quantity": null,
+        "stock_status": "instock",
+        "backorders": "no",
+        "low_stock_amount": null,
+        "virtual": false,
+        "downloadable": false,
+        "sold_individually": false,
+        "reviews_allowed": true,
+        "menu_order": 0,
+        "default_attributes": [],
+        "variations": [11, 12],
+        "attributes": [
+          {
+            "id": 1,
+            "name": "Color",
+            "visible": true,
+            "variation": true,
+            "options": ["Red", "Blue"]
+          },
+          { "id": 2, "name": "Size", "visible": true, "variation": true, "options": ["Large"] }
+        ]
+      }
+    ],
+    "variations": [
+      {
+        "parentId": 10,
+        "data": {
+          "id": 11,
+          "sku": "SHIRT-RED",
+          "status": "publish",
+          "regular_price": "12.00",
+          "sale_price": "10.00",
+          "manage_stock": true,
+          "stock_quantity": 3,
+          "stock_status": "instock",
+          "backorders": "no",
+          "virtual": false,
+          "downloadable": false,
+          "menu_order": 0,
+          "tax_class": "parent",
+          "attributes": [
+            { "id": 1, "name": "Color", "option": "Red" },
+            { "id": 2, "name": "Size", "option": "Large" }
+          ]
+        }
+      },
+      {
+        "parentId": 10,
+        "data": {
+          "id": 12,
+          "sku": "SHIRT-ANY",
+          "status": "publish",
+          "regular_price": "13.00",
+          "sale_price": "",
+          "manage_stock": false,
+          "stock_quantity": null,
+          "stock_status": "instock",
+          "backorders": "no",
+          "virtual": false,
+          "downloadable": false,
+          "menu_order": 1,
+          "tax_class": "parent",
+          "attributes": [
+            { "id": 1, "name": "Color", "option": "" },
+            { "id": 2, "name": "Size", "option": "Large" }
+          ]
+        }
+      }
+    ]
+  },
+  "mappings": [
+    {
+      "sourceProductId": 10,
+      "attributes": [
+        {
+          "sourceAttributeId": 1,
+          "sourceName": "Color",
+          "targetAttributeId": "color",
+          "terms": [
+            { "option": "Red", "targetTermId": "red" },
+            { "option": "Blue", "targetTermId": "blue" }
+          ]
+        },
+        {
+          "sourceAttributeId": 2,
+          "sourceName": "Size",
+          "targetAttributeId": "size",
+          "terms": [{ "option": "Large", "targetTermId": "large" }]
+        }
+      ]
+    }
+  ]
+}

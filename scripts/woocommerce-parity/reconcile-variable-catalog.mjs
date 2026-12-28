@@ -1,0 +1,229 @@
+import { readFile } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
+import { pathToFileURL } from "node:url";
+import {
+  variableCatalogImportedId,
+  variableCatalogProductDocument,
+  variableCatalogVariantDocument,
+} from "../../packages/core/src/variable-catalog-import-ops.ts";
+import { planWooVariableCatalog } from "./migration-variable-catalog.mjs";
+
+const ref = (value) =>
+  typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(value);
+const timestamp = (value) =>
+  typeof value === "string" &&
+  Number.isFinite(Date.parse(value)) &&
+  new Date(value).toISOString() === value;
+const matches = (doc, expected) =>
+  doc && Object.entries(expected).every(([key, value]) => isDeepStrictEqual(doc[key], value));
+const empty = (value) =>
+  value === undefined ||
+  value === null ||
+  value === "" ||
+  value === false ||
+  value === 0 ||
+  (Array.isArray(value) && value.length === 0);
+
+const productExtras = [
+  "image",
+  "galleryImages",
+  "categories",
+  "tags",
+  "brands",
+  "upsells",
+  "crossSells",
+  "externalUrl",
+  "externalButtonText",
+  "externalPriceEnabled",
+  "externalSalePriceEnabled",
+  "costCents",
+  "virtual",
+  "downloadFiles",
+  "downloadLimit",
+  "downloadExpiryDays",
+  "groupedProducts",
+  "shippingClass",
+  "length",
+  "width",
+  "height",
+  "weight",
+  "externalCurrency",
+  "externalSalePriceCents",
+  "externalSaleStartsOn",
+  "externalSaleEndsOn",
+];
+const variantExtras = [
+  "gtin",
+  "mpn",
+  "downloadFiles",
+  "downloadLimit",
+  "downloadExpiryDays",
+  "costOverrideEnabled",
+  "costCents",
+  "saleStartsOn",
+  "saleEndsOn",
+  "additionalCurrencyPrices",
+  "shippingClass",
+  "length",
+  "width",
+  "height",
+  "weight",
+  "lowStockAmountOverrideEnabled",
+  "lowStockAmount",
+];
+
+/** Compare a protected, host-observed snapshot with the bounded import projection. */
+export function reconcileVariableCatalog({ source, mappings, options, targets }) {
+  const plan = planWooVariableCatalog(source, mappings, options);
+  const report = {
+    scope: "mapped-variable-catalog",
+    reconciled: false,
+    canCutOver: false,
+    blockers: [],
+    counts: { products: 0, variants: 0, matchedProducts: 0, matchedVariants: 0 },
+  };
+  const block = (code) => {
+    report.blockers.push(code);
+  };
+  if (!plan.request) {
+    block("unmapped_source");
+    return report;
+  }
+  if (
+    !ref(targets?.evidenceRef) ||
+    !timestamp(targets?.observedAt) ||
+    !Array.isArray(targets.products) ||
+    !Array.isArray(targets.attributes) ||
+    !Array.isArray(targets.terms) ||
+    targets.products.length > 100 ||
+    targets.attributes.length > 1000 ||
+    targets.terms.length > 1000
+  ) {
+    block("invalid_target_observation");
+    return report;
+  }
+  const unique = (rows, key) =>
+    rows.every((row) => ref(row?.[key])) &&
+    new Set(rows.map((row) => row[key])).size === rows.length;
+  if (!unique(targets.attributes, "id") || !unique(targets.terms, "id")) {
+    block("duplicate_or_invalid_attribute_observation");
+    return report;
+  }
+  const attributes = new Map(targets.attributes.map((row) => [row.id, row]));
+  const terms = new Map(targets.terms.map((row) => [row.id, row]));
+  const expectedAttributes = new Set();
+  const expectedTerms = new Set();
+  for (const mapping of mappings) {
+    for (const binding of mapping.attributes) {
+      expectedAttributes.add(binding.targetAttributeId);
+      const attribute = attributes.get(binding.targetAttributeId);
+      if (attribute?.published !== true || attribute.name !== binding.sourceName) {
+        block("attribute_mismatch");
+      }
+      for (const item of binding.terms) {
+        expectedTerms.add(item.targetTermId);
+        const term = terms.get(item.targetTermId);
+        if (
+          term?.published !== true ||
+          term.attribute !== binding.targetAttributeId ||
+          term.name !== item.option
+        ) {
+          block("term_mismatch");
+        }
+      }
+    }
+  }
+  if (attributes.size !== expectedAttributes.size || terms.size !== expectedTerms.size) {
+    block("extra_attribute_observation");
+  }
+  const observed = new Map();
+  const targetIds = new Set();
+  for (const row of targets.products) {
+    if (
+      !Number.isSafeInteger(row?.sourceId) ||
+      observed.has(row.sourceId) ||
+      !ref(row.productId) ||
+      targetIds.has(row.productId) ||
+      !Array.isArray(row.variants) ||
+      row.variants.length > 500
+    ) {
+      block("invalid_product_observation");
+      return report;
+    }
+    observed.set(row.sourceId, row);
+    targetIds.add(row.productId);
+  }
+  for (const product of plan.request.products) {
+    report.counts.products++;
+    report.counts.variants += product.variants.length;
+    const row = observed.get(product.sourceId);
+    const productId = variableCatalogImportedId(options.sourceKey, "product", product.sourceId);
+    if (
+      row?.productId !== productId ||
+      !matches(row.document, variableCatalogProductDocument(product)) ||
+      productExtras.some((key) => !empty(row.document[key])) ||
+      (row.document.backorders !== undefined && row.document.backorders !== "no") ||
+      (row.document.lowStockAmountOverride !== undefined &&
+        row.document.lowStockAmountOverride?.enabled !== false)
+    ) {
+      block("product_mismatch");
+      continue;
+    }
+    report.counts.matchedProducts++;
+    const variants = new Map();
+    for (const variant of row.variants) {
+      if (
+        !Number.isSafeInteger(variant?.sourceId) ||
+        variants.has(variant.sourceId) ||
+        !ref(variant.variantId) ||
+        targetIds.has(variant.variantId)
+      ) {
+        block("invalid_variant_observation");
+        continue;
+      }
+      variants.set(variant.sourceId, variant);
+      targetIds.add(variant.variantId);
+    }
+    if (variants.size !== product.variants.length) {
+      block("variant_set_mismatch");
+    }
+    for (const variant of product.variants) {
+      const actual = variants.get(variant.sourceId);
+      const variantId = variableCatalogImportedId(options.sourceKey, "variant", variant.sourceId);
+      if (
+        actual?.variantId !== variantId ||
+        !matches(actual.document, variableCatalogVariantDocument(variant, productId)) ||
+        variantExtras.some((key) => !empty(actual.document[key]))
+      ) {
+        block("variant_mismatch");
+      } else {
+        report.counts.matchedVariants++;
+      }
+    }
+  }
+  if (observed.size !== plan.request.products.length) {
+    block("product_set_mismatch");
+  }
+  report.blockers = [...new Set(report.blockers)];
+  report.reconciled = report.blockers.length === 0;
+  return report;
+}
+
+async function main() {
+  const [path, ...extra] = process.argv.slice(2);
+  if (!path || extra.length) {
+    throw new Error("Invalid arguments.");
+  }
+  const report = reconcileVariableCatalog(JSON.parse(await readFile(path, "utf8")));
+  process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+  if (!report.reconciled) {
+    process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(() => {
+    process.stderr.write("Unable to reconcile variable catalog observations.\n");
+    process.exitCode = 2;
+  });
+}
