@@ -2,6 +2,7 @@ import { CmsError, defineOp } from "@tanstack/cms-core";
 import { z } from "zod";
 import { requireAccountShopper } from "./shopper-account.ts";
 import { shopperAddressBookSchema } from "./shopper-address.ts";
+import type { savedShippingAddressBookSchema } from "./shopper-address.ts";
 import { exportSavedProductLists } from "./shopper-product-lists.ts";
 import { exportShopperOrder, listShopperOrders } from "./shopper-order-history.ts";
 import type { ResolveCartOwner, TanCommerceOptions } from "./types.ts";
@@ -20,6 +21,7 @@ export function shopperPrivacyOps(
   resolveOwner: ResolveCartOwner,
   resolveKind: TanCommerceOptions["resolveShopperKind"],
   addressBook: TanCommerceOptions["shopperAddresses"],
+  nativeShippingAddressBook = false,
 ) {
   return [
     defineOp({
@@ -48,17 +50,36 @@ export function shopperPrivacyOps(
               status: "available";
               billing: z.infer<typeof shopperAddressBookSchema>["billing"];
               shipping: z.infer<typeof shopperAddressBookSchema>["shipping"];
+              savedShipping?: z.infer<typeof savedShippingAddressBookSchema>;
             }
           | null = null;
         if (!cursor) {
-          if (!addressBook) {
+          if (!addressBook && !nativeShippingAddressBook) {
             addresses = { status: "not_configured" };
           } else {
             try {
-              const data = shopperAddressBookSchema.parse(
-                await addressBook.read({ request: shopper.request, owner: shopper.owner }),
-              );
-              addresses = { status: "available", ...data };
+              const data = addressBook
+                ? shopperAddressBookSchema.parse(await addressBook.read(shopper))
+                : { billing: null, shipping: null };
+              if (nativeShippingAddressBook) {
+                const { readShippingAddressBook } =
+                  await import("./shopper-shipping-address-book.ts");
+                const savedShipping = await readShippingAddressBook({
+                  store: name,
+                  owner: shopper.owner,
+                  readLegacy: async () => data.shipping,
+                });
+                addresses = {
+                  status: "available",
+                  billing: data.billing,
+                  shipping:
+                    savedShipping.addresses.find(({ id }) => id === savedShipping.defaultId)
+                      ?.address ?? null,
+                  savedShipping,
+                };
+              } else {
+                addresses = { status: "available", ...data };
+              }
             } catch {
               throw new CmsError("Saved shopper addresses are unavailable.", "INTERNAL");
             }
