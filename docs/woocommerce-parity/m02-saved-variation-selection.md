@@ -24,7 +24,7 @@ The existing simple-only batch operation remains available.
 
 The mixed batch is covered by the CMS integration test in
 `packages/core/tests/shopper-product-lists.test.ts` and the starter form tests
-in `packages/starter/tests/saved-product-batch.test.tsx`. Guest lists, sharing,
+in `packages/starter/tests/saved-product-batch.test.tsx`. [Browser guest lists](./m02-guest-product-lists.md) are supported. Sharing and
 multiple different choices for one wildcard variant, independent host
 verification and published-artifact verification remain open. A network failure
 after a successful write requires checking the cart before retrying.

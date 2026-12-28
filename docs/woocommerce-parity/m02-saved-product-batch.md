@@ -16,8 +16,8 @@ variable products, successful batch updates, and stock failure without partial
 cart changes. The starter exposes the batch action for the visible list.
 
 [Mixed batches with one selected variation per product](./m02-saved-variation-selection.md)
-are also supported through a separate operation. Guest lists, sharing, multiple
-choices for one wildcard variant, independent host verification and
+are also supported through a separate operation. [Browser guest lists](./m02-guest-product-lists.md)
+can be moved to an account. Sharing, multiple choices for one wildcard variant, independent host verification and
 published-artifact verification remain open. A network failure
 after a successful write can leave the client uncertain, so the starter asks
 the shopper to check the cart before retrying.

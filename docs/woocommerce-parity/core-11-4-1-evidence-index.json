@@ -500,9 +500,10 @@
         "m02-shopper-product-lists.md",
         "m02-save-for-later.md",
         "m02-saved-variation-selection.md",
-        "m02-saved-product-batch.md"
+        "m02-saved-product-batch.md",
+        "m02-guest-product-lists.md"
       ],
-      "remainingGaps": "Account lists, saved cart lines, selected variations and mixed product batches are locally covered. Guest lists, sharing, multiple choices per wildcard variant, independent host and published artifact verification remain open.",
+      "remainingGaps": "Account and browser guest lists, saved cart lines, selected variations and mixed product batches are locally covered. Sharing, multiple choices per wildcard variant, independent host and published artifact verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
