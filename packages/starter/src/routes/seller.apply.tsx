@@ -8,10 +8,7 @@ import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { Button } from "../components/ui/button.tsx";
 import { sellerApplication, sellerApplicationStatusLabel } from "../seller-application.ts";
-import {
-  sellerApplicationPayoutCountries,
-  sellerEnrollmentLinks,
-} from "../seller-enrollment.server.ts";
+import { sellerEnrollmentLinks } from "../seller-enrollment.server.ts";
 import { StoreShell } from "../store-shell.tsx";
 import "./storefront.css";
 
@@ -29,13 +26,33 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
   }
   const body: unknown = await response.json();
   const parsed = z.object({ result: sellerApplication.nullable() }).safeParse(body);
-  return parsed.success
-    ? {
-        available: true as const,
-        application: parsed.data.result,
-        payoutCountries: sellerApplicationPayoutCountries(),
-      }
-    : { available: false as const, enrollment: null };
+  if (!parsed.success) {
+    return { available: false as const, enrollment: null };
+  }
+  if (parsed.data.result) {
+    return {
+      available: true as const,
+      application: parsed.data.result,
+      payoutCountries: null,
+      intakeOpen: true,
+    };
+  }
+  const countriesResponse = await cmsCheckoutRequest(
+    request,
+    "tancommerceListSellerApplicationPayoutCountries",
+    {},
+  );
+  const countries = countriesResponse.ok
+    ? z
+        .object({ result: z.array(z.string().regex(/^[A-Z]{2}$/)).nullable() })
+        .safeParse(await countriesResponse.json()).data
+    : undefined;
+  return {
+    available: true as const,
+    application: null,
+    payoutCountries: countries?.result ?? null,
+    intakeOpen: !!countries && countries.result?.length !== 0,
+  };
 });
 
 export const Route = createFileRoute("/seller/apply")({
@@ -98,7 +115,7 @@ function SellerApplication() {
                 <p className="break-all">Website: {result.application.website}</p>
               )}
             </section>
-          ) : (
+          ) : result.intakeOpen ? (
             <form
               onSubmit={(event) => void submit(event)}
               className="flex flex-col items-start gap-4"
@@ -155,6 +172,8 @@ function SellerApplication() {
                 {busy ? "Submitting…" : "Submit application"}
               </Button>
             </form>
+          ) : (
+            <p role="status">Seller applications are currently unavailable.</p>
           )
         ) : result.enrollment ? (
           <section className="flex flex-col items-start gap-3">

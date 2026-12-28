@@ -561,6 +561,8 @@ export type MarketplaceSellerApplicationConfig = {
   emailNotifications?: { statusUrl?: string };
   /** Require a payout country selected from this host-managed list of two-letter country codes. */
   payoutCountries?: ReadonlyArray<string>;
+  /** Read country eligibility for the active payout account. An empty list closes intake. */
+  resolvePayoutCountries?: () => Promise<ReadonlyArray<string>>;
   resolveApplicant: (input: {
     request: Request;
     transaction: StorageOps;

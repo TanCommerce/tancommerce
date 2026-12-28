@@ -9,21 +9,9 @@ export type SellerEnrollmentOptions = {
 };
 
 let enrollment: SellerEnrollmentOptions | undefined;
-let countries: ReadonlyArray<string> | undefined;
-
 /** Connect the host's account creation and sign-in pages to the seller application. */
-export function configureSellerEnrollment(
-  options?: SellerEnrollmentOptions,
-  payoutCountries?: ReadonlyArray<string>,
-) {
+export function configureSellerEnrollment(options?: SellerEnrollmentOptions) {
   enrollment = options;
-  countries = payoutCountries && [
-    ...new Set(payoutCountries.map((code) => code.trim().toUpperCase())),
-  ];
-}
-
-export function sellerApplicationPayoutCountries() {
-  return countries ?? null;
 }
 
 export async function sellerEnrollmentLinks(request: Request) {

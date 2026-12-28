@@ -16,6 +16,7 @@ import {
 sellerApplicationFixture.enabled = true;
 sellerApplicationFixture.emailNotifications = true;
 sellerApplicationFixture.payoutCountries = ["US", "GB"];
+sellerApplicationFixture.discoveryEnabled = true;
 afterEach(() => setMailAdapter(null));
 const application = {
   displayName: "Ceramics Studio",
@@ -204,4 +205,28 @@ it("validates supported payout countries and websites and preserves submitted de
   expect(await (await list(staff)).json()).toMatchObject({
     result: { applications: [application] },
   });
+});
+
+const discover = (token?: string) =>
+  op("tancommerceListSellerApplicationPayoutCountries", { token, input: {} });
+
+it("discovers eligible countries and rechecks changes before accepting an application", async () => {
+  const provider = sellerApplicationFixture.discoverCountries;
+  expect((await discover()).status).toBe(403);
+  expect(provider).not.toHaveBeenCalled();
+  provider.mockResolvedValue(["us", "US", "GB", "CA"]);
+  expect(await (await discover(owner)).json()).toEqual({ result: ["US", "GB"] });
+  provider.mockResolvedValue(["GB"]);
+  expect((await submit(owner)).status).toBe(400);
+  provider.mockRejectedValue(new Error("Private provider details"));
+  const unavailable = await discover(owner);
+  expect(unavailable.ok).toBe(false);
+  expect(await unavailable.text()).not.toContain("Private provider details");
+  expect((await submit(owner, { ...application, payoutCountry: "GB" })).ok).toBe(false);
+  provider.mockResolvedValue([]);
+  expect(await (await discover(owner)).json()).toEqual({ result: [] });
+  provider.mockResolvedValue(["GB"]);
+  expect((await submit(owner, { ...application, payoutCountry: "GB" })).status).toBe(200);
+  provider.mockRejectedValue(new Error("Unavailable"));
+  expect((await submit(owner, { ...application, payoutCountry: "GB" })).status).toBe(200);
 });

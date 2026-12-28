@@ -568,3 +568,11 @@ codes supported by the host's payout setup. When supplied, the starter shows a
 required country selector and the submit operation validates the selection.
 The selected country and optional HTTP(S) website appear in the staff review
 queue. Provider onboarding still checks payout eligibility independently.
+
+For provider-backed discovery, set `resolvePayoutCountries` to read the
+active payout account's supported country codes. When both options are set,
+the application uses the intersection with the host list. An empty result
+closes intake. Provider errors also stop new submissions until discovery
+recovers. The resolver runs when a verified applicant opens the form and
+again before a new submission is saved. Hosts can cache provider reads with
+an account-scoped key and a bounded TTL.

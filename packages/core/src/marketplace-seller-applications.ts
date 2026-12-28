@@ -160,8 +160,21 @@ function applicantView(row: z.infer<typeof storedApplication>) {
 
 export function marketplaceSellerApplicationOps(config: MarketplaceSellerApplicationConfig) {
   const marketplaceId = identity.parse(config.marketplaceId);
-  const payoutCountries =
-    config.payoutCountries && new Set(z.array(countryCode).min(1).parse(config.payoutCountries));
+  const staticCountries =
+    config.payoutCountries && z.array(countryCode).min(1).parse(config.payoutCountries);
+  async function payoutCountries() {
+    if (!config.resolvePayoutCountries) {
+      return staticCountries ? [...new Set(staticCountries)] : null;
+    }
+    try {
+      const discovered = z.array(countryCode).parse(await config.resolvePayoutCountries());
+      return [...new Set(discovered)].filter(
+        (code) => !staticCountries || staticCountries.includes(code),
+      );
+    } catch {
+      throw new CmsError("Payout countries are temporarily unavailable.", "NOT_CONFIGURED");
+    }
+  }
   const origin = new URL(config.origin);
   if (origin.protocol !== "https:" || origin.origin !== config.origin) {
     throw new Error("Configure an HTTPS origin for marketplace seller applications.");
@@ -263,9 +276,10 @@ export function marketplaceSellerApplicationOps(config: MarketplaceSellerApplica
             }
             return applicantView(row);
           }
+          const allowedCountries = await payoutCountries();
           if (
-            payoutCountries &&
-            (!input.payoutCountry || !payoutCountries.has(input.payoutCountry))
+            allowedCountries &&
+            (!input.payoutCountry || !allowedCountries.includes(input.payoutCountry))
           ) {
             throw new CmsError(
               "Select a payout country supported by this marketplace.",
@@ -295,6 +309,19 @@ export function marketplaceSellerApplicationOps(config: MarketplaceSellerApplica
           kickDispatch();
         }
         return result;
+      },
+    }),
+    defineOp({
+      name: "tancommerceListSellerApplicationPayoutCountries",
+      method: "GET",
+      access: "public",
+      description: "List countries available to a verified seller applicant.",
+      input: z.strictObject({}),
+      async run(_input, ctx) {
+        const request = requestFor(ctx);
+        const { getCheckoutStorage } = await import("./checkout-store.ts");
+        await (await getCheckoutStorage()).transaction((tx) => applicant(tx, request));
+        return payoutCountries();
       },
     }),
     defineOp({
