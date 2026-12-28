@@ -557,6 +557,8 @@ export type MarketplaceRecoveryConfig = {
 export type MarketplaceSellerApplicationConfig = {
   marketplaceId: string;
   origin: string;
+  /** Send application receipts and decisions to the verified applicant through the host mail adapter. */
+  emailNotifications?: { statusUrl?: string };
   resolveApplicant: (input: {
     request: Request;
     transaction: StorageOps;

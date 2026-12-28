@@ -1,5 +1,8 @@
+import { enqueueEvent, kickDispatch } from "@tanstack/cms-core/server";
+import { orderEmailBody } from "./customer-order-email.ts";
+import { getMailAdapter, noopMailAdapter } from "./mail.ts";
 import { createHash } from "node:crypto";
-import { CmsError, defineOp } from "@tanstack/cms-core";
+import { CmsError, defineEventHandler, defineOp } from "@tanstack/cms-core";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
@@ -36,6 +39,70 @@ const storedApplication = z.object({
     decision: z.object({ actor: identity, at: z.iso.datetime() }).optional(),
   }),
 });
+
+const applicationEmailEvent = "tancommerce.seller-application.email";
+const noticePayload = z.strictObject({
+  applicationId: z.string().regex(/^[a-f0-9]{64}$/),
+  marketplaceId: identity,
+  notice: z.enum(["received", "approved", "declined"]),
+});
+
+export function marketplaceSellerApplicationEmailHandler(
+  config: MarketplaceSellerApplicationConfig,
+) {
+  const statusUrl = new URL(config.emailNotifications?.statusUrl ?? "/seller/apply", config.origin);
+  if (statusUrl.origin !== config.origin || statusUrl.username || statusUrl.password) {
+    throw new Error("The seller application email link must be on the storefront origin.");
+  }
+  const scope = createHash("sha256").update(config.marketplaceId).digest("hex").slice(0, 12);
+  return defineEventHandler({
+    id: `tancommerce.seller-application-email-${scope}`,
+    on: applicationEmailEvent,
+    maxAttempts: 10,
+    async run({ event }) {
+      const parsed = noticePayload.safeParse(event.payload);
+      if (!parsed.success || parsed.data.marketplaceId !== config.marketplaceId) {
+        return;
+      }
+      const { applicationId: id, notice } = parsed.data;
+      const { getCheckoutStorage } = await import("./checkout-store.ts");
+      const stored = await (await getCheckoutStorage()).getDocument(collection, id);
+      const row = storedApplication.safeParse(stored?.doc);
+      if (
+        !stored ||
+        stored.deletedAt ||
+        stored.doc.published !== false ||
+        !row.success ||
+        row.data.marketplaceId !== config.marketplaceId ||
+        (notice !== "received" && (row.data.status !== notice || !row.data.application.decision))
+      ) {
+        return;
+      }
+      const subject = {
+        received: "We received your seller application",
+        approved: "Your seller application was approved",
+        declined: "Your seller application was declined",
+      }[notice];
+      const adapter = getMailAdapter();
+      if (adapter === noopMailAdapter) {
+        throw new Error("Seller application mail adapter is unavailable.");
+      }
+      try {
+        const { text, html } = orderEmailBody(`${subject}. Sign in to view your application.`);
+        const href = statusUrl.href.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+        await adapter.send({
+          to: row.data.application.verifiedEmail,
+          subject,
+          text: `${text}\n\n${statusUrl.href}`,
+          html: `${html}<p><a href="${href}">View your application</a></p>`,
+          idempotencyKey: `tancommerce-seller-application-${id}-${notice}`,
+        });
+      } catch {
+        throw new Error("Seller application email delivery failed.");
+      }
+    },
+  });
+}
 
 function applicationId(marketplaceId: string, sellerSubject: string) {
   return createHash("sha256")
@@ -121,6 +188,26 @@ export function marketplaceSellerApplicationOps(config: MarketplaceSellerApplica
     return session.user.id;
   }
 
+  async function queueEmail(
+    tx: StorageOps,
+    id: string,
+    notice: z.infer<typeof noticePayload>["notice"],
+  ) {
+    if (!config.emailNotifications) {
+      return;
+    }
+    const eventId = await enqueueEvent(tx, {
+      type: applicationEmailEvent,
+      documentId: id,
+      actor: "tancommerce-seller-application",
+      occurredAt: new Date().toISOString(),
+      payload: { applicationId: id, marketplaceId, notice },
+    });
+    if (!eventId) {
+      throw new CmsError("Seller application email delivery is unavailable.", "NOT_CONFIGURED");
+    }
+  }
+
   return [
     defineOp({
       name: "tancommerceSubmitSellerApplication",
@@ -131,7 +218,9 @@ export function marketplaceSellerApplicationOps(config: MarketplaceSellerApplica
       async run(input, ctx) {
         const request = requestFor(ctx);
         const { getCheckoutStorage } = await import("./checkout-store.ts");
-        return (await getCheckoutStorage()).transaction(async (tx) => {
+        const result = await (
+          await getCheckoutStorage()
+        ).transaction(async (tx) => {
           const binding = await applicant(tx, request);
           const id = applicationId(marketplaceId, binding.sellerSubject);
           const existing = await tx.getDocument(collection, id);
@@ -165,8 +254,13 @@ export function marketplaceSellerApplicationOps(config: MarketplaceSellerApplica
               application: { ...binding, description: input.description },
             },
           });
+          await queueEmail(tx, id, "received");
           return applicantView(storedApplication.parse(document));
         });
+        if (config.emailNotifications) {
+          kickDispatch();
+        }
+        return result;
       },
     }),
     defineOp({
@@ -251,7 +345,9 @@ export function marketplaceSellerApplicationOps(config: MarketplaceSellerApplica
       async run(input, ctx) {
         const request = requestFor(ctx);
         const { getCheckoutStorage } = await import("./checkout-store.ts");
-        return (await getCheckoutStorage()).transaction(async (tx) => {
+        const result = await (
+          await getCheckoutStorage()
+        ).transaction(async (tx) => {
           const actor = await staff(tx, ctx, request, "decide");
           const existing = await tx.getDocument(collection, input.id);
           if (!existing || existing.deletedAt || existing.doc.marketplaceId !== marketplaceId) {
@@ -276,8 +372,13 @@ export function marketplaceSellerApplicationOps(config: MarketplaceSellerApplica
               },
             },
           });
+          await queueEmail(tx, input.id, input.status);
           return applicantView(storedApplication.parse(document));
         });
+        if (config.emailNotifications) {
+          kickDispatch();
+        }
+        return result;
       },
     }),
   ] as const;

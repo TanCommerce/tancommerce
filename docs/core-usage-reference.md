@@ -555,3 +555,10 @@ Set `marketplaceOnboarding.requireApprovedSellerApplication` to require approval
 the provider onboarding challenge can begin or complete. The host's existing onboarding
 authorization still binds the seller account and payout scope. An approval allows that
 authorized onboarding flow to proceed.
+
+Set `marketplaceSellerApplications.emailNotifications` to send the applicant a receipt and
+the staff decision through the configured mail adapter. The link defaults to
+`/seller/apply`. Set `emailNotifications.statusUrl` for a custom page on the same storefront
+origin. The link leads to the authenticated application view. The application save and
+notification job commit together. Configure the CMS event dispatcher and use a mail
+adapter that honors `idempotencyKey` on retries.

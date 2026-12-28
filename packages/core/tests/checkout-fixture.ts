@@ -138,6 +138,7 @@ export const onboardingInvitationRecipient = vi.fn(
 );
 export const sellerApplicationFixture = {
   enabled: false,
+  emailNotifications: false,
   review: vi.fn(() => false),
 };
 export const onboardingGrant = vi.fn(
@@ -573,6 +574,7 @@ beforeEach(async () => {
           ? {
               marketplaceId: "market-a",
               origin,
+              ...(sellerApplicationFixture.emailNotifications ? { emailNotifications: {} } : null),
               resolveApplicant: ({ request }) => {
                 const token = session(request);
                 if (token === owner) {

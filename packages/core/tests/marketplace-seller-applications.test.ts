@@ -1,6 +1,8 @@
-import { commitDocument } from "@tanstack/cms-core/server";
+import { setMailAdapter } from "../src/mail.ts";
+import type { MailMessage } from "../src/mail.ts";
+import { commitDocument, runEventDispatch } from "@tanstack/cms-core/server";
 import { z } from "zod";
-import { expect, it } from "vite-plus/test";
+import { afterEach, expect, it } from "vite-plus/test";
 import {
   op,
   owner,
@@ -12,6 +14,8 @@ import {
 } from "./checkout-fixture.ts";
 
 sellerApplicationFixture.enabled = true;
+sellerApplicationFixture.emailNotifications = true;
+afterEach(() => setMailAdapter(null));
 const application = { displayName: "Ceramics Studio", description: "Handmade stoneware" };
 const scope = { marketplace: "market-a", account: "acct_platform", environment: "test" } as const;
 const onboarding = { sellerId: "seller-a", providerId: "stripe", currency: "USD" };
@@ -114,4 +118,67 @@ it("gates onboarding on a scoped staff approval and rejects stale or repeated de
   expect((await begin()).status).toBe(200);
   onboardingGrant.mockResolvedValue({ scope, sellerSubject: "seller-subject-b" });
   expect((await begin()).status).toBe(403);
+});
+
+it("queues one receipt and one decision per applicant and reuses the mail key on retry", async () => {
+  const delivered = new Map<string, MailMessage>();
+  const attempts: Array<MailMessage> = [];
+  setMailAdapter({
+    async send(message) {
+      attempts.push(message);
+      const key = message.idempotencyKey;
+      if (!key) {
+        throw new Error("Missing mail key");
+      }
+      const first = !delivered.has(key);
+      delivered.set(key, message);
+      if (first && message.to === "seller-a@example.test" && message.subject.includes("received")) {
+        throw new Error("Accepted by the mail adapter, but the acknowledgement was lost");
+      }
+      return {};
+    },
+  });
+  expect((await submit(owner)).status).toBe(200);
+  expect((await submit(owner)).status).toBe(200);
+  expect(
+    (await submit(otherShopper, { ...application, displayName: "Second Studio" })).status,
+  ).toBe(200);
+  sellerApplicationFixture.review.mockReturnValue(true);
+  const listed = listSchema.parse(await (await list(staff)).json()).result;
+  const first = listed.applications.find((row) => row.displayName === application.displayName);
+  const second = listed.applications.find((row) => row.displayName === "Second Studio");
+  if (!first || !second) {
+    throw new Error("Missing fixture applications");
+  }
+  expect((await decide(first.id, first.revision, "approved")).status).toBe(200);
+  expect((await decide(first.id, first.revision, "approved")).status).toBe(409);
+  expect((await decide(second.id, second.revision, "declined")).status).toBe(200);
+  expect(attempts).toHaveLength(0);
+  const firstBatch = await runEventDispatch();
+  await runEventDispatch({ now: new Date(Date.now() + 60_000).toISOString() });
+  expect(firstBatch.retried).toBe(1);
+  expect(attempts).toHaveLength(5);
+  expect(delivered.size).toBe(4);
+  const receipts = attempts.filter(
+    (message) => message.to === "seller-a@example.test" && message.subject.includes("received"),
+  );
+  expect(receipts).toHaveLength(2);
+  expect(receipts[0]?.idempotencyKey).toBe(receipts[1]?.idempotencyKey);
+  expect([...delivered.values()]).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        to: "seller-a@example.test",
+        subject: "Your seller application was approved",
+      }),
+      expect.objectContaining({
+        to: "seller-b@example.test",
+        subject: "Your seller application was declined",
+      }),
+    ]),
+  );
+  for (const message of delivered.values()) {
+    expect(message.text).toContain("https://store.example.test/seller/apply");
+    expect(message.html).toContain('href="https://store.example.test/seller/apply"');
+    expect(message.text).not.toContain("seller-subject");
+  }
 });
