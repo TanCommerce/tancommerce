@@ -2,6 +2,7 @@ import { listAs, publicContext } from "@tanstack/cms-core/server";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
+import { getMailAdapter, setMailAdapter } from "../src/mail.ts";
 import { createCartOps } from "../src/cart.ts";
 import { marketplaceOnboardingOps } from "../src/marketplace-onboarding-ops.ts";
 import {
@@ -9,6 +10,7 @@ import {
   editor,
   grantedStaff,
   onboardingGrant,
+  onboardingInvitationRecipient,
   onboardingVerifier,
   op,
   origin,
@@ -170,3 +172,49 @@ it("is absent without configuration and rejects agent and API-key actors", async
   };
   await expect(operations[0].run(input, apiKeyContext)).rejects.toThrow("access");
 });
+
+it("invites only the verified seller to the host portal without creating a challenge", async () => {
+  const savedMail = getMailAdapter();
+  const send = vi.fn(async () => ({}));
+  setMailAdapter({ send });
+  const body = { ...input, requestId: "11111111-1111-4111-8111-111111111111" };
+  const invite = (token: string | undefined, input: typeof body & { email?: string } = body) =>
+    op("tancommerceInviteSellerOnboarding", { token, input, method: "POST" });
+
+  try {
+    expect((await invite(owner)).status).not.toBe(200);
+    expect(send).not.toHaveBeenCalled();
+    onboardingGrant.mockResolvedValue(identity);
+    expect((await invite(grantedStaff, { ...body, email: "other@example.test" })).status).not.toBe(
+      200,
+    );
+    onboardingInvitationRecipient.mockResolvedValue({
+      sellerSubject: "other",
+      email: "seller@example.test",
+    });
+    expect((await invite(grantedStaff)).status).not.toBe(200);
+    expect(send).not.toHaveBeenCalled();
+
+    onboardingInvitationRecipient.mockResolvedValue({
+      sellerSubject: identity.sellerSubject,
+      email: "seller@example.test",
+    });
+    const response = await invite(grantedStaff);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ result: { submitted: true } });
+    expect(send).toHaveBeenCalledWith({
+      to: "seller@example.test",
+      subject: "Your marketplace seller invitation",
+      text: expect.stringContaining(origin + "/seller"),
+      idempotencyKey: expect.stringMatching(/^tancommerce-seller-invitation-[a-f0-9]{64}$/),
+    });
+    expect((await invite(grantedStaff)).status).toBe(200);
+    expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
+    expect(onboardingVerifier).not.toHaveBeenCalled();
+    expect(
+      (await listAs(context, { collection: "marketplace_onboarding_challenge" })).items,
+    ).toHaveLength(0);
+  } finally {
+    setMailAdapter(savedMail);
+  }
+}, 20_000);
