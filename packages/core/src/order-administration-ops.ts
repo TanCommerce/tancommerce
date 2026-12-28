@@ -13,7 +13,7 @@ import type { CmsOpContext, CmsSession } from "@tanstack/cms-core";
 import { z } from "zod";
 import type { OrderAdministrationConfig, OrderStatus } from "./types.ts";
 import { STAFF_ROLES } from "./access.ts";
-import { serializeOrderSummariesCsv } from "./order-summary-csv.ts";
+import { serializeOrderLinesCsv, serializeOrderSummariesCsv } from "./order-summary-csv.ts";
 import { bulkOrderFulfillmentInput, runBulkOrderFulfillment } from "./bulk-order-fulfillment.ts";
 
 import {
@@ -3901,6 +3901,40 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           summaries.push(storeOrderSummary(detail));
         }
         return { csv: serializeOrderSummariesCsv(summaries), count: summaries.length };
+      },
+    }),
+    defineOp({
+      name: "tancommerceExportAdminOrderLines",
+      method: "POST",
+      access: "public",
+      description: "Export lines from up to 50 individually authorized orders as CSV.",
+      input: z.strictObject({
+        orderIds: z
+          .array(idSchema)
+          .min(1)
+          .max(50)
+          .refine((ids) => new Set(ids).size === ids.length),
+      }),
+      async run(input, context) {
+        const staff = requireStaffOrderAccess(context);
+        const orders = [];
+        let rowCount = 0;
+        for (const orderId of input.orderIds) {
+          const order = await readAuthorizedStoreOrder({
+            orderId,
+            authorize: ({ transaction, orderId: authorizedOrderId }) =>
+              config.authorize({ ...staff, transaction, orderId: authorizedOrderId }),
+          });
+          rowCount += Math.max(1, order.items.length);
+          if (rowCount > 5000) {
+            throw new CmsError(
+              "The order line export exceeds the supported row limit.",
+              "BAD_REQUEST",
+            );
+          }
+          orders.push(order);
+        }
+        return { csv: serializeOrderLinesCsv(orders), count: orders.length, rowCount };
       },
     }),
     defineOp({

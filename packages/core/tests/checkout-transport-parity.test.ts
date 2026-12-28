@@ -560,3 +560,27 @@ it("fulfills a bounded batch independently through HTTP and the typed client", a
     ).toHaveProperty("error");
   }
 });
+
+it("exports authorized order lines without customer or cost data through both transports", async () => {
+  await seedFulfillableOrder("lines-http");
+  await seedFulfillableOrder("lines-client");
+  const input = { orderIds: ["lines-http", "lines-client"] };
+  const direct = await result("tancommerceExportAdminOrderLines", "POST", input, staff);
+  expect(direct).toMatchObject({
+    result: { count: 2, csv: expect.stringContaining("TC-lines-http") },
+  });
+  expect(await clientResult("tancommerceExportAdminOrderLines", input, staff)).toEqual(direct);
+  const { csv } = z.object({ csv: z.string() }).parse(direct.result);
+  expect(csv).toContain("Variant ID,Quantity,Refunded quantity,Unit amount");
+  expect(csv).toContain("sand,1,0,4600");
+  expect(csv).not.toMatch(/customer|email|cost|payment intent/i);
+  for (const [data, token] of [
+    [input, viewer],
+    [{ orderIds: ["lines-http", "missing"] }, staff],
+    [{ orderIds: ["lines-http", "lines-http"] }, staff],
+  ] as const) {
+    expect(await result("tancommerceExportAdminOrderLines", "POST", data, token)).toHaveProperty(
+      "error",
+    );
+  }
+});
