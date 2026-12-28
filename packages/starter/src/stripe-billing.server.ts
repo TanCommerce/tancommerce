@@ -272,7 +272,7 @@ export function stripeBillingWebhook(request: Request) {
   return configured?.billing.webhook(request) ?? new Response(null, { status: 503 });
 }
 
-export async function stripeRecurringRevenue(request: Request) {
+async function canReadStaffBilling(request: Request) {
   try {
     const session = await requirePermission("content.read", request);
     if (
@@ -281,9 +281,16 @@ export async function stripeRecurringRevenue(request: Request) {
       session.scope?.apiKeyId ||
       session.scope?.collections
     ) {
-      return { kind: "forbidden" as const };
+      return false;
     }
   } catch {
+    return false;
+  }
+  return true;
+}
+
+export async function stripeRecurringRevenue(request: Request) {
+  if (!(await canReadStaffBilling(request))) {
     return { kind: "forbidden" as const };
   }
   if (!configured) {
@@ -291,6 +298,23 @@ export async function stripeRecurringRevenue(request: Request) {
   }
   try {
     return { kind: "report" as const, report: await configured.billing.recurringRevenue() };
+  } catch {
+    return { kind: "unavailable" as const };
+  }
+}
+
+export async function stripeStaffSubscriptions(
+  request: Request,
+  input: Parameters<ReturnType<typeof createStorefrontStripeBilling>["listStaffSubscriptions"]>[0],
+) {
+  if (!(await canReadStaffBilling(request))) {
+    return { kind: "forbidden" as const };
+  }
+  if (!configured) {
+    return { kind: "unconfigured" as const };
+  }
+  try {
+    return { kind: "list" as const, list: await configured.billing.listStaffSubscriptions(input) };
   } catch {
     return { kind: "unavailable" as const };
   }

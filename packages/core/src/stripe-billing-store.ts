@@ -65,7 +65,7 @@ type BillingState =
       stripeSubscriptionId: string;
       stripeCustomerId: string;
       stripePriceId: string;
-      status: Stripe.Subscription.Status;
+      status: string;
       cancelAtPeriodEnd: boolean;
       trialEnd?: number;
       periodEnd?: number;
@@ -435,6 +435,22 @@ export function createStorefrontStripeBilling(options: {
   async function scope() {
     const account = await stripe.accounts.retrieveCurrent();
     return { account: account.id, livemode };
+  }
+  async function verifiedSignupId(account: Scope, subscription: Stripe.Subscription) {
+    const requestId = z.uuid().safeParse(subscription.metadata.tancommerceSignup);
+    if (!requestId.success || subscription.livemode !== account.livemode) {
+      return null;
+    }
+    const row = await getRow(key(account, "signup", requestId.data));
+    const signup = signupSchema.safeParse(row?.doc.data);
+    return row &&
+      !row.deletedAt &&
+      signup.success &&
+      signup.data.subscriptionId === subscription.id &&
+      signup.data.customerId === customerId(subscription.customer) &&
+      matchesSignupPrice(signup.data, subscription.items.data[0]?.price.id)
+      ? requestId.data
+      : null;
   }
   async function ownedSignup(account: Scope, owner: string, requestId: string) {
     const row = await getRow(key(account, "signup", z.uuid().parse(requestId)));
@@ -836,24 +852,71 @@ export function createStorefrontStripeBilling(options: {
       await createStripeBillingReconciler(stripe, account)(confirmed);
       return "updated";
     },
+    async listStaffSubscriptions(input: {
+      status?: Stripe.SubscriptionListParams.Status;
+      cursor?: string;
+    }) {
+      const account = await scope();
+      let after: string | undefined;
+      if (input.cursor) {
+        const row = await getRow(key(account, "signup", z.uuid().parse(input.cursor)));
+        const signup = signupSchema.safeParse(row?.doc.data);
+        if (!row || row.deletedAt || !signup.success || !signup.data.subscriptionId) {
+          throw new Error("Unknown subscription page cursor.");
+        }
+        after = signup.data.subscriptionId;
+      }
+      const limit = 25;
+      const items: Array<{
+        signupId: string;
+        status: string;
+        collectionPaused: boolean;
+        cancelAtPeriodEnd: boolean;
+        plan: string;
+      }> = [];
+      for (let page = 0; page < 10; page += 1) {
+        const result = await stripe.subscriptions.list({
+          status: input.status ?? "all",
+          limit: 100,
+          ...(after ? { starting_after: after } : null),
+        });
+        for (const subscription of result.data) {
+          const signupId = await verifiedSignupId(account, subscription);
+          if (!signupId) {
+            continue;
+          }
+          if (items.length === limit) {
+            return {
+              items,
+              nextCursor: items.at(-1)?.signupId ?? null,
+              livemode: account.livemode,
+            };
+          }
+          const price = subscription.items.data[0]?.price;
+          items.push({
+            signupId,
+            status: subscription.status,
+            collectionPaused: Boolean(subscription.pause_collection),
+            cancelAtPeriodEnd: subscription.cancel_at_period_end,
+            plan: price?.nickname || price?.id || "",
+          });
+        }
+        if (!result.has_more) {
+          return { items, nextCursor: null, livemode: account.livemode };
+        }
+        const next = result.data.at(-1)?.id;
+        if (!next || next === after) {
+          break;
+        }
+        after = next;
+      }
+      throw new Error("Stripe subscriptions exceeded the report scan limit.");
+    },
     async recurringRevenue() {
       const account = await scope();
-      const report = await readStripeRecurringRevenue(stripe, async (subscription) => {
-        const requestId = z.uuid().safeParse(subscription.metadata.tancommerceSignup);
-        if (!requestId.success || subscription.livemode !== account.livemode) {
-          return false;
-        }
-        const row = await getRow(key(account, "signup", requestId.data));
-        const signup = signupSchema.safeParse(row?.doc.data);
-        return Boolean(
-          row &&
-          !row.deletedAt &&
-          signup.success &&
-          signup.data.subscriptionId === subscription.id &&
-          signup.data.customerId === customerId(subscription.customer) &&
-          matchesSignupPrice(signup.data, subscription.items.data[0]?.price.id),
-        );
-      });
+      const report = await readStripeRecurringRevenue(stripe, async (subscription) =>
+        Boolean(await verifiedSignupId(account, subscription)),
+      );
       return { ...report, livemode: account.livemode };
     },
     webhook(request: Request) {

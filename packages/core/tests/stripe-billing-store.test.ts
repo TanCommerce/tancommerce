@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import { getStorage } from "@tanstack/cms-core/server";
+import { commitDocument, getStorage } from "@tanstack/cms-core/server";
 import Stripe from "stripe";
+import { z } from "zod";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { setMailAdapter } from "../src/mail.ts";
 import { stripeBillingRecordCollection } from "../src/collections/index.ts";
@@ -10,7 +11,7 @@ import {
   startStorefrontStripeSubscription,
 } from "../src/stripe-billing-store.ts";
 import { handleStripeSubscriptionWebhook } from "../src/stripe-subscriptions.ts";
-import "./checkout-fixture.ts";
+import { context } from "./checkout-fixture.ts";
 
 afterEach(() => {
   setMailAdapter(null);
@@ -67,6 +68,7 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     livemode: false,
     payment: { type: "payment_intent", payment_intent: "pi_fixture" },
   };
+  const additionalSubscriptions: Array<typeof subscription> = [];
   let ambiguousPayment = false;
   let incompleteInvoicePayments = false;
   let invoiceReads = 0;
@@ -89,6 +91,21 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     }
     if (path === "/v1/account") {
       return Response.json({ id: scope.account });
+    }
+    if (path === "/v1/subscriptions") {
+      const after = searchParams.get("starting_after");
+      const data = [
+        { ...subscription, id: "sub_unrelated" },
+        { ...subscription, id: "sub_wrong_binding", customer: "cus_unrelated" },
+        subscription,
+        ...additionalSubscriptions,
+      ];
+      const start = after === null ? 0 : data.findIndex(({ id }) => id === after) + 1;
+      const pageSize = 20;
+      return Response.json({
+        data: data.slice(start, start + pageSize),
+        has_more: data.length > start + pageSize,
+      });
     }
     if (path.startsWith("/v1/subscriptions/")) {
       if (init?.method === "POST") {
@@ -193,6 +210,70 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     periodEnd: 1_800_100_000,
     cancelAtPeriodEnd: false,
   });
+
+  await expect(billing.listStaffSubscriptions({ status: "trialing" })).resolves.toEqual({
+    items: [
+      {
+        signupId: requestId,
+        status: "trialing",
+        collectionPaused: false,
+        cancelAtPeriodEnd: false,
+        plan: "price_fixture",
+      },
+    ],
+    nextCursor: null,
+    livemode: false,
+  });
+  await expect(
+    billing.listStaffSubscriptions({ status: "trialing", cursor: requestId }),
+  ).resolves.toMatchObject({ items: [], nextCursor: null });
+  const listRequests = fetch.mock.calls
+    .map(([url]) => new URL(String(url)))
+    .filter(({ pathname }) => pathname === "/v1/subscriptions");
+  expect(listRequests.map(({ searchParams }) => searchParams.get("status"))).toEqual([
+    "trialing",
+    "trialing",
+  ]);
+  expect(listRequests.at(-1)?.searchParams.get("starting_after")).toBe(subscription.id);
+  await expect(
+    billing.listStaffSubscriptions({ cursor: "00000000-0000-4000-8000-000000000000" }),
+  ).rejects.toThrow("Unknown subscription page cursor");
+
+  const savedSignup = await record("signup", requestId);
+  const signupData = z.record(z.string(), z.unknown()).parse(savedSignup?.data);
+  for (let index = 0; index < 25; index += 1) {
+    const signupId = randomUUID();
+    const subscriptionId = `sub_staff${index}`;
+    const recordKey = createHash("sha256")
+      .update(JSON.stringify([scope.account, scope.livemode, "signup", signupId]))
+      .digest("hex");
+    await commitDocument(
+      stripeBillingRecordCollection.name,
+      recordKey,
+      {
+        published: false,
+        recordKey,
+        data: { ...signupData, subscriptionId },
+      },
+      { ctx: context },
+    );
+    additionalSubscriptions.push({
+      ...subscription,
+      id: subscriptionId,
+      metadata: { ...subscription.metadata, tancommerceSignup: signupId },
+    });
+  }
+  const first = await billing.listStaffSubscriptions({ status: "trialing" });
+  expect(first.items).toHaveLength(25);
+  expect(first.nextCursor).toBe(additionalSubscriptions[23]?.metadata.tancommerceSignup);
+  const second = await billing.listStaffSubscriptions({
+    status: "trialing",
+    cursor: first.nextCursor ?? undefined,
+  });
+  expect(second.items.map(({ signupId }) => signupId)).toEqual([
+    additionalSubscriptions[24]?.metadata.tancommerceSignup,
+  ]);
+  expect(second.nextCursor).toBeNull();
 
   subscription.cancel_at_period_end = true;
   subscription.cancel_at = 1_800_100_000;

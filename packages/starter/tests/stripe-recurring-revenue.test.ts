@@ -1,12 +1,19 @@
 import { requirePermission } from "@tanstack/cms-core/server";
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import { configureStripeBilling, stripeRecurringRevenue } from "../src/stripe-billing.server.ts";
+import {
+  configureStripeBilling,
+  stripeRecurringRevenue,
+  stripeStaffSubscriptions,
+} from "../src/stripe-billing.server.ts";
 
-const { recurringRevenue } = vi.hoisted(() => ({ recurringRevenue: vi.fn() }));
+const { recurringRevenue, listStaffSubscriptions } = vi.hoisted(() => ({
+  recurringRevenue: vi.fn(),
+  listStaffSubscriptions: vi.fn(),
+}));
 vi.mock("@tanstack/cms-core/server", { spy: true });
 vi.mock("tancommerce", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  createStorefrontStripeBilling: () => ({ recurringRevenue }),
+  createStorefrontStripeBilling: () => ({ recurringRevenue, listStaffSubscriptions }),
 }));
 
 afterEach(() => {
@@ -43,4 +50,38 @@ it("allows interactive staff and denies anonymous and scoped sessions before rea
   await expect(stripeRecurringRevenue(request)).resolves.toEqual({ kind: "report", report });
   expect(requirePermission).toHaveBeenLastCalledWith("content.read", request);
   expect(recurringRevenue).toHaveBeenCalledTimes(1);
+});
+
+it("checks staff access before listing subscriptions and forwards the selected status", async () => {
+  configureStripeBilling({
+    secretKey: "sk_test_fixture",
+    webhookSecret: "whsec_fixture",
+    planLabel: "Test plan",
+    priceId: "price_fixture",
+    resolveCustomer: async () => null,
+  });
+  const request = new Request("https://store.example.test/admin/stripe-subscriptions");
+  const editor = {
+    isAuthenticated: true,
+    isAdmin: false,
+    user: { id: "editor", role: "editor" as const },
+    role: "editor" as const,
+    permissions: [] as const,
+  };
+  vi.mocked(requirePermission)
+    .mockResolvedValueOnce({ ...editor, permissions: ["content.read"], role: "viewer" })
+    .mockResolvedValueOnce({
+      ...editor,
+      permissions: ["content.read"],
+      scope: { collections: ["product"] },
+    })
+    .mockResolvedValueOnce({ ...editor, permissions: ["content.read"] });
+  const input = { status: "past_due" as const };
+  await expect(stripeStaffSubscriptions(request, input)).resolves.toEqual({ kind: "forbidden" });
+  await expect(stripeStaffSubscriptions(request, input)).resolves.toEqual({ kind: "forbidden" });
+  expect(listStaffSubscriptions).not.toHaveBeenCalled();
+  const list = { items: [], nextCursor: null, livemode: false };
+  listStaffSubscriptions.mockResolvedValueOnce(list);
+  await expect(stripeStaffSubscriptions(request, input)).resolves.toEqual({ kind: "list", list });
+  expect(listStaffSubscriptions).toHaveBeenCalledExactlyOnceWith(input);
 });
