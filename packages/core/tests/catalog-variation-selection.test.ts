@@ -8,7 +8,12 @@ import { closeStore, commitDocument, getAs, systemContext } from "@tanstack/cms-
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
 import { readCatalogVariationOptions, resolveCatalogVariation } from "../src/catalog.ts";
-import { loadCatalogSelection, readOwnedCart, setCartItem } from "../src/cart-store.ts";
+import {
+  loadCatalogSelection,
+  readOwnedCart,
+  setCartCurrency,
+  setCartItem,
+} from "../src/cart-store.ts";
 import { getCheckoutQuote } from "../src/checkout-quote.ts";
 import { confirmCheckout } from "../src/checkout-store.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
@@ -129,6 +134,7 @@ const createSelectionVariant = (
     variationAttributeTerms: terms,
     variationAnyAttributes: any,
     variationMenuOrder: order,
+    ...(id === "any-color" ? { additionalCurrencyPrices: [{ currency: "EUR", amount: 0 }] } : null),
     published,
     isActive: true,
     currency: "USD",
@@ -215,7 +221,9 @@ it("orders explicitly configured wildcard variations and rejects ambiguous or in
     attribute: "color",
     published: true,
   });
+  await setCartCurrency("shop", "owner", "EUR", request);
   const quote = await getCheckoutQuote("shop", "owner", { request });
+  expect(quote.currency).toBe("EUR");
   const confirmed = await confirmCheckout("shop", "owner", quote.version, randomUUID(), {
     request,
   });
@@ -228,6 +236,7 @@ it("orders explicitly configured wildcard variations and rejects ambiguous or in
     id: confirmed.orderId,
     populate: false,
   });
+  expect(order?.doc.currency).toBe("EUR");
   expect(order?.doc.items).toMatchObject([
     { variantId: "any-color", attributeTermIds: ["blue", "large"], quantity: 2 },
   ]);

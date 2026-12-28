@@ -1523,6 +1523,23 @@ export const couponCollection = defineCollection({
       ],
       access: staffOnlyFieldAccess,
     },
+    {
+      name: "startsAt",
+      label: "Starts At",
+      description: "Leave blank to make an active coupon available immediately.",
+      type: "datetime",
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        if (
+          typeof value === "string" &&
+          value &&
+          typeof doc.expiresAt === "string" &&
+          Date.parse(value) > Date.parse(doc.expiresAt)
+        ) {
+          return "Coupon start must be at or before expiry.";
+        }
+      },
+    },
     { name: "expiresAt", label: "Expires At", type: "datetime", access: staffOnlyFieldAccess },
   ],
 });
@@ -1552,6 +1569,7 @@ export const shippingZoneCollection = defineCollection({
           order: doc.order,
           locations: value,
           postcodes: doc.postcodes,
+          cities: doc.cities,
         });
         return parsed.success ? undefined : parsed.error.issues[0]?.message;
       },
@@ -1567,6 +1585,25 @@ export const shippingZoneCollection = defineCollection({
           order: doc.order,
           locations: doc.locations,
           postcodes: value,
+          cities: doc.cities,
+        });
+        return parsed.success ? undefined : parsed.error.issues[0]?.message;
+      },
+    },
+    {
+      name: "cities",
+      label: "Cities and Districts",
+      description:
+        "Enter a JSON array of city or district names. A match must also satisfy the configured locations and postcode rules.",
+      type: "json",
+      defaultValue: [],
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        const parsed = shippingZoneConfigurationSchema.safeParse({
+          order: doc.order,
+          locations: doc.locations,
+          postcodes: doc.postcodes,
+          cities: value,
         });
         return parsed.success ? undefined : parsed.error.issues[0]?.message;
       },
@@ -2185,6 +2222,30 @@ export const storeSettingsCollection = defineCollection({
   ],
 });
 
+export const shopperShippingAddressBookCollection = defineCollection({
+  name: "shopper_shipping_address_book",
+  label: "Shopper shipping address books",
+  titleField: "book",
+  system: true,
+  access: { read: [], write: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Shopper shipping address books must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    {
+      name: "book",
+      label: "Address book",
+      type: "json",
+      required: true,
+      access: { read: [], write: [] },
+    },
+  ],
+});
+
 export const cartCollection = defineCollection({
   name: "cart",
   label: "Carts",
@@ -2204,6 +2265,14 @@ export const cartCollection = defineCollection({
       label: "Cart Items",
       type: "json",
       required: true,
+      access: { read: [], write: [] },
+    },
+    {
+      name: "selectedCurrency",
+      label: "Selected Currency",
+      // An optional select field defaults to its first option in CMS storage.
+      // Legacy carts must have no explicit currency until the shopper chooses one.
+      type: "text",
       access: { read: [], write: [] },
     },
     {
@@ -2745,6 +2814,26 @@ export const marketplaceSellerAccountCollection = defineCollection({
     },
   },
   fields: [{ name: "association", label: "Association", type: "json", required: true }],
+});
+
+export const stripeOrderDisputeCollection = defineCollection({
+  name: "stripe_order_dispute",
+  label: "Stripe Order Dispute Observations",
+  titleField: "disputeId",
+  system: true,
+  access: { read: [], write: [], publish: [], delete: [] },
+  fields: [
+    { name: "disputeId", label: "Dispute", type: "text", required: true, index: true },
+    { name: "orderId", label: "Order", type: "text", required: true, index: true },
+    { name: "stripeAccountId", label: "Stripe Account", type: "text", required: true },
+    { name: "livemode", label: "Live Mode", type: "boolean", required: true },
+    { name: "eventId", label: "Stripe Event", type: "text", required: true },
+    { name: "eventCreated", label: "Stripe Event Time", type: "number", required: true },
+    { name: "status", label: "Stripe Dispute Status", type: "text", required: true },
+    { name: "amount", label: "Disputed Amount (minor units)", type: "number", required: true },
+    { name: "currency", label: "Currency", type: "text", required: true },
+    { name: "evidenceDueAt", label: "Evidence Deadline", type: "text" },
+  ],
 });
 
 export const paymentConfirmationCollection = defineCollection({
@@ -4386,3 +4475,24 @@ export const tancommerceCollections = [
   reviewCollection,
   storeSettingsCollection,
 ] as const;
+
+export const ucpCheckoutSessionCollection = defineCollection({
+  name: "ucp_checkout_session",
+  label: "UCP Checkout Sessions",
+  titleField: "bindingHash",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("UCP checkout sessions must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "bindingHash", label: "Binding hash", type: "text", required: true },
+    { name: "state", label: "State", type: "text", required: true },
+    { name: "expiresAt", label: "Expiry", type: "text", required: true },
+    { name: "items", label: "Selected items", type: "json", required: true },
+  ],
+});

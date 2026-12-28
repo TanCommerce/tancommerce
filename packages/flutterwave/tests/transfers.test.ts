@@ -67,7 +67,9 @@ function setup(
   > = {},
 ) {
   const fetcher = vi.fn<typeof fetch>(async (url, init) => {
-    if (String(url).includes("idp.flutterwave.com")) {
+    if (
+      String(url) === "https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token"
+    ) {
       return Response.json({
         access_token: "token-fixture",
         token_type: "Bearer",
@@ -186,7 +188,9 @@ it("rejects unknown sandbox scenarios and refuses them for live scope", () => {
 it("runs the sender funding check immediately before its one transfer request", async () => {
   const order: Array<string> = [];
   const fetcher = vi.fn<typeof fetch>(async (url) => {
-    if (String(url).includes("idp.flutterwave.com")) {
+    if (
+      String(url) === "https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token"
+    ) {
       order.push("oauth");
       return Response.json({
         access_token: "token-fixture",

@@ -4,6 +4,8 @@ import { expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { getCheckoutQuote } from "../src/checkout-quote.ts";
 import { confirmCheckout } from "../src/checkout-store.ts";
+import { createScopedPaymentProviderRegistry } from "../src/payment-provider/registry.ts";
+import { startProviderCheckout } from "../src/provider-checkout-start.ts";
 import {
   beginSellerOnboarding,
   bindPaystackMarketplaceDestinations,
@@ -127,6 +129,79 @@ it("derives Paystack split destinations from the frozen allocation and seller-bo
     ],
   });
   expect(() => readStripeMarketplaceRouting(saved.doc, attempt.id, scope)).toThrow();
+
+  const registry = createScopedPaymentProviderRegistry();
+  registry.register(scope, {
+    id: "paystack",
+    label: "Paystack",
+    scope,
+    capabilities: { hostedCheckout: true, splits: true },
+    checkoutSupport: {
+      currencies: ["NGN"],
+      paymentMethods: [],
+      features: [],
+      marketplace: [{ timing: "payment", feeBearer: "platform" }],
+    },
+    initHostedCheckout: async () => {
+      throw new Error("Marketplace checkout must use split initialization.");
+    },
+    async initHostedMarketplaceCheckout(input, plan) {
+      expect(input.amount).toEqual({ amount: 4600, currency: "NGN" });
+      expect(plan).toMatchObject({
+        allocation: {
+          currency: "NGN",
+          payableAmount: 4600,
+          platformAmount: 1380,
+          routing: "payment",
+          feeBearer: "platform",
+          sellers: [
+            { sellerId: "a", amount: 1610 },
+            { sellerId: "b", amount: 1610 },
+          ],
+        },
+        destinations: [
+          { sellerId: "a", subaccount: "ACCT_sellera" },
+          { sellerId: "b", subaccount: "ACCT_sellerb" },
+        ],
+      });
+      return {
+        provider: "paystack",
+        url: "https://checkout.paystack.com/two-seller-fixture",
+        sessionId: "two-seller-session",
+      };
+    },
+    async verifyWebhook() {
+      return null;
+    },
+  });
+  expect(
+    await startProviderCheckout(
+      "tancommerce",
+      "shopper:first",
+      attempt.id,
+      {
+        registry,
+        scope,
+        providerId: "paystack",
+        requirements: {
+          style: "hosted",
+          currency: "NGN",
+          paymentMethods: [],
+          features: [],
+          marketplace: { timing: "payment", feeBearer: "platform" },
+        },
+        successUrl: "https://store.example/return",
+        cancelUrl: "https://store.example/cancel",
+        marketplace: { resolveSellerSubjects: async () => subjects },
+      },
+      "buyer@example.com",
+    ),
+  ).toMatchObject({
+    status: "ready",
+    checkoutId: attempt.id,
+    url: "https://checkout.paystack.com/two-seller-fixture",
+  });
+
   const tampered = z
     .looseObject({ sellers: z.array(z.looseObject({ amount: z.number() })) })
     .parse(saved.doc.marketplaceRouting);

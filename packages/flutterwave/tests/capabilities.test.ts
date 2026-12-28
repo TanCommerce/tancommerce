@@ -103,7 +103,10 @@ it("passes the explicit sandbox transfer scenario through the marketplace adapte
   const input = {
     ...hostedOptions(),
     fetch: vi.fn<typeof fetch>(async (url, init) => {
-      if (String(url).includes("idp.flutterwave.com")) {
+      if (
+        String(url) ===
+        "https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token"
+      ) {
         return Response.json({
           access_token: "token-fixture",
           token_type: "Bearer",
