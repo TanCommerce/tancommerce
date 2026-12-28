@@ -12,4 +12,6 @@ On 2026-12-27, TanCommerce `fb802bd2683ad2d7be9b66bd6eb1cf13ed6fe60b` passed the
 
 Both runs bound two reused active US/USD test recipients through TanCommerce onboarding. The runner checked the provider results and removed its temporary recipient binding metadata. Test-mode payment objects persist at Stripe. No live payment or payout was made.
 
+The runner passed again on 2026-12-27 against the current TanCommerce PR revision `eee4d84` after the provider-checkout transaction fix. The full-refund run confirmed a USD 100.00 hosted payment, a signed completion webhook with HTTP 204, two USD 45.00 seller transfers, and a succeeded USD 100.00 refund. It reused two active test recipients, removed their temporary binding metadata, and kept seller recovery at `manual_review_required` for both sellers. No live payment or payout was made.
+
 This verifies the local starter configuration and observed refund handling. Fresh provider onboarding, automatic event dispatch, successful seller repayment, a checkout-correlated successful payout, independent host authorization and released-consumer behavior remain unverified. See the [payout attempts and host limitations](./stripe-pinned-host-manual-dispatch-2026-12-26.md). Paystack and Flutterwave require separate provider evidence.

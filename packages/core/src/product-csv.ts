@@ -1,3 +1,4 @@
+import { currencyMinorUnitDigits } from "./currency-minor-units.ts";
 import { defaultStoreDimensionUnit } from "./dimension-unit.ts";
 import type { StoreDimensionUnit } from "./dimension-unit.ts";
 import type { StoreWeightUnit } from "./weight-unit.ts";
@@ -95,11 +96,15 @@ function escapeCsv(value: string) {
 }
 
 /** Format a validated minor-unit catalog price without a locale-dependent separator. */
-export function formatProductCsvPrice(amount: number) {
+export function formatProductCsvPrice(amount: number, currency = "USD") {
   if (!Number.isSafeInteger(amount) || amount < 0) {
     throw new TypeError("Product price must be a non-negative whole number of minor units.");
   }
-  return `${Math.floor(amount / 100)}.${String(amount % 100).padStart(2, "0")}`;
+  const digits = currencyMinorUnitDigits(currency);
+  const minor = BigInt(amount);
+  const scale = 10n ** BigInt(digits);
+  const whole = String(minor / scale);
+  return digits === 0 ? whole : whole + "." + String(minor % scale).padStart(digits, "0");
 }
 
 /** Serialize supported product rows using WooCommerce's stable default column order. */

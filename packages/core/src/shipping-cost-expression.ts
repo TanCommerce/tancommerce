@@ -1,3 +1,5 @@
+import { currencyMinorUnitDigits } from "./currency-minor-units.ts";
+
 const MAX_EXPRESSION_LENGTH = 512;
 const MAX_TOKENS = 256;
 const MAX_NESTING = 32;
@@ -89,20 +91,6 @@ function roundHalfUp(value: Rational): bigint {
   const numerator = negative ? -value.numerator : value.numerator;
   const quotient = (2n * numerator + value.denominator) / (2n * value.denominator);
   return negative ? -quotient : quotient;
-}
-
-function currencyFractionDigits(currency: string): number | null {
-  if (!/^[A-Z]{3}$/.test(currency)) {
-    return null;
-  }
-  try {
-    return (
-      new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions()
-        .maximumFractionDigits ?? null
-    );
-  } catch {
-    return null;
-  }
 }
 
 function minorToMajorDecimal(amountMinor: number, fractionDigits: number): string {
@@ -496,10 +484,10 @@ export function evaluateShippingCostExpression(
   ) {
     return null;
   }
-  const fractionDigits = currencyFractionDigits(context.currency);
-  if (fractionDigits === null) {
+  if (!/^[A-Z]{3}$/.test(context.currency)) {
     return null;
   }
+  const fractionDigits = currencyMinorUnitDigits(context.currency);
   const expanded = expandPlaceholders(expression, context, fractionDigits);
   const parsed = expanded === null ? null : parseArithmetic(expanded);
   if (!parsed || parsed.numerator < 0n) {

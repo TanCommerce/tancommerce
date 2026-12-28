@@ -36,6 +36,8 @@ export interface CatalogVariant {
   /** Variant-level manufacturer part number, when configured. */
   mpn?: string;
   price: Money;
+  /** Merchant-authored prices in currencies other than the default variant currency. */
+  additionalCurrencyPrices?: Array<Money>;
   /** Optional host-computed tax suffix for this displayed price. */
   taxPriceSuffix?: TaxPriceSuffix;
   regularPrice?: Money;
@@ -783,6 +785,9 @@ async function readCatalogSelection(
       sku,
       ...(typeof row.doc.mpn === "string" && row.doc.mpn ? { mpn: row.doc.mpn } : null),
       price: { currency, amount },
+      ...(parsed.additionalCurrencyPrices.length > 0
+        ? { additionalCurrencyPrices: parsed.additionalCurrencyPrices }
+        : null),
       ...(parsed.onSale
         ? {
             regularPrice: { currency, amount: parsed.regularAmount },

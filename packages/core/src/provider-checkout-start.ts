@@ -306,10 +306,11 @@ export async function startProviderCheckout(
       customerEmail: email,
       state: "dispatching" as const,
     };
-    await commitDocument(
-      checkoutAttemptCollection.name,
-      id,
-      {
+    return {
+      status: "dispatch" as const,
+      record,
+      expectedRevision: z.int().positive().parse(row.doc._revision),
+      changes: {
         ...row.doc,
         providerAttempt: record,
         providerIdentity: {
@@ -325,16 +326,6 @@ export async function startProviderCheckout(
           "reference",
         ),
       },
-      {
-        ctx: context,
-        actor: "tancommerce-provider-checkout",
-        expectedRevision: z.int().positive().parse(row.doc._revision),
-        expectedPendingVersion: 0,
-      },
-    );
-    return {
-      status: "dispatch" as const,
-      record,
       amount: { amount: reservation.quote.payableAmount, currency: reservation.quote.currency },
       marketplace,
     };
@@ -344,6 +335,12 @@ export async function startProviderCheckout(
       ? { status: "ready" as const, checkoutId: id, url: prepared.url }
       : { status: "unknown" as const, checkoutId: id };
   }
+  await commitDocument(checkoutAttemptCollection.name, id, prepared.changes, {
+    ctx: context,
+    actor: "tancommerce-provider-checkout",
+    expectedRevision: prepared.expectedRevision,
+    expectedPendingVersion: 0,
+  });
   let outcome: Awaited<ReturnType<typeof submitHostedCheckoutOnce>> = {
     state: "unknown",
     reference,
@@ -422,23 +419,27 @@ export async function startProviderCheckout(
         },
       });
     }
-    await commitDocument(checkoutAttemptCollection.name, id, changes, {
-      ctx: context,
-      actor: "tancommerce-provider-checkout",
-      expectedRevision: z.int().positive().parse(row.doc._revision),
-      expectedPendingVersion: 0,
-    });
     const reservation = readReservation(row.doc);
-    if (
-      ready &&
-      url &&
-      reservation.expiresAt > Date.now() &&
-      reservation.paymentStatus === "pending" &&
-      reservation.reservationState === "held"
-    ) {
-      return { status: "ready" as const, checkoutId: id, url: url.href };
-    }
-    return { status: "unknown" as const, checkoutId: id };
+    return {
+      changes,
+      expectedRevision: z.int().positive().parse(row.doc._revision),
+      ready: Boolean(
+        ready &&
+        url &&
+        reservation.expiresAt > Date.now() &&
+        reservation.paymentStatus === "pending" &&
+        reservation.reservationState === "held",
+      ),
+      url: url?.href,
+    };
   });
-  return result;
+  await commitDocument(checkoutAttemptCollection.name, id, result.changes, {
+    ctx: context,
+    actor: "tancommerce-provider-checkout",
+    expectedRevision: result.expectedRevision,
+    expectedPendingVersion: 0,
+  });
+  return result.ready && result.url
+    ? { status: "ready" as const, checkoutId: id, url: result.url }
+    : { status: "unknown" as const, checkoutId: id };
 }
