@@ -124,22 +124,22 @@ function ReviewModeration() {
       <div className="cms-commerce-admin">
         <h1>Review moderation</h1>
         <form key={JSON.stringify(search)} onSubmit={filter} aria-label="Review filters">
-          <label>
-            Status{" "}
-            <select name="status" defaultValue={search.status}>
+          <div>
+            <label htmlFor="review-filter-status">Status</label>{" "}
+            <select id="review-filter-status" name="status" defaultValue={search.status}>
               {statuses.map((status) => (
                 <option key={status} value={status}>
                   {status[0]?.toUpperCase() + status.slice(1)}
                 </option>
               ))}
             </select>
-          </label>
+          </div>
           <label>
             Product ID <input name="product" defaultValue={search.product} maxLength={256} />
           </label>
-          <label>
-            Rating{" "}
-            <select name="rating" defaultValue={search.rating ?? ""}>
+          <div>
+            <label htmlFor="review-filter-rating">Rating</label>{" "}
+            <select id="review-filter-rating" name="rating" defaultValue={search.rating ?? ""}>
               <option value="">Any rating</option>
               {[1, 2, 3, 4, 5].map((rating) => (
                 <option key={rating} value={rating}>
@@ -147,7 +147,7 @@ function ReviewModeration() {
                 </option>
               ))}
             </select>
-          </label>
+          </div>
           <label>
             Submitted from <input type="date" name="from" defaultValue={search.from} />
           </label>

@@ -62,6 +62,8 @@ it("submits the selected review revisions and reports skipped decisions", async 
     }),
   );
 
+  expect(screen.getByRole("combobox", { name: "Status" })).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "Rating" })).toBeTruthy();
   fireEvent.click(screen.getByRole("checkbox", { name: "Select First review" }));
   fireEvent.click(screen.getByRole("button", { name: "Approve selected" }));
   await screen.findByText("Updated 0 of 1 reviews. Skipped reviews changed or are unavailable.");
