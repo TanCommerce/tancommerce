@@ -3667,7 +3667,7 @@ export const productSalesReportCsvExportJobCollection = defineCollection({
       name: "reportKind",
       label: "Report Kind",
       type: "select",
-      options: ["product", "category", "downloads"],
+      options: ["product", "category", "downloads", "orders"],
       default: "product",
       index: true,
       access: privateReviewRequestFieldAccess,
@@ -3677,6 +3677,12 @@ export const productSalesReportCsvExportJobCollection = defineCollection({
       label: "Private Report Filters",
       type: "json",
       required: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "orderIds",
+      label: "Authorized Export Order IDs",
+      type: "json",
       access: privateReviewRequestFieldAccess,
     },
     {
