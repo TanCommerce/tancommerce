@@ -4070,6 +4070,25 @@ export const customerCollection = defineCollection({
   ],
 });
 
+export const savedCartItemsCollection = defineCollection({
+  name: "saved_cart_items",
+  label: "Saved Cart Items",
+  titleField: "ownerKey",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Saved cart items must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "ownerKey", label: "Owner key", type: "text", required: true },
+    { name: "saved", label: "Saved items", type: "json", required: true },
+  ],
+});
+
 export const shopperProductListsCollection = defineCollection({
   name: "shopper_product_lists",
   label: "Shopper Product Lists",

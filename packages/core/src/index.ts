@@ -26,6 +26,7 @@
 import { definePlugin } from "@tanstack/cms-core";
 import {
   cartCollection,
+  savedCartItemsCollection,
   checkoutAttemptCollection,
   offlinePaymentReceiptCollection,
   offlinePaymentSettingsCollection,
@@ -121,6 +122,17 @@ export function tancommerce(options: TanCommerceOptions = {}) {
       "Enable cart in the TanCommerce definition and provide resolveCartOwner together.",
     );
   }
+  if (
+    options.saveForLater &&
+    (!hasCart ||
+      !marketplacePolicyCollections.has(checkoutAttemptCollection.name) ||
+      !options.resolveShopperKind ||
+      !definition.collections?.some(({ name }) => name === savedCartItemsCollection.name))
+  ) {
+    throw new Error(
+      "Save for Later requires the checkout-enabled definition, saved items collection and shopper-kind resolver.",
+    );
+  }
   if (options.shopperAddresses && (!hasCart || !options.resolveShopperKind)) {
     throw new Error(
       "Shopper addresses require a cart-enabled definition, resolveCartOwner, and resolveShopperKind.",
@@ -184,6 +196,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         ),
         stripeCheckout: options.stripeCheckout,
         resolveShopperKind: options.resolveShopperKind,
+        saveForLater: options.saveForLater,
         shopperAddresses: options.shopperAddresses,
         nativeShippingAddressBook: options.nativeShippingAddressBook,
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,

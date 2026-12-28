@@ -4,6 +4,7 @@ import { requireAccountShopper } from "./shopper-account.ts";
 import { shopperAddressBookSchema } from "./shopper-address.ts";
 import type { savedShippingAddressBookSchema } from "./shopper-address.ts";
 import { exportSavedProductLists } from "./shopper-product-lists.ts";
+import { exportSavedCartItems } from "./saved-cart-items.ts";
 import {
   exportShopperOrder,
   listShopperOrders,
@@ -23,6 +24,7 @@ export function shopperPrivacyOps(
   resolveKind: TanCommerceOptions["resolveShopperKind"],
   addressBook: TanCommerceOptions["shopperAddresses"],
   nativeShippingAddressBook = false,
+  saveForLater = false,
 ) {
   return [
     defineOp({
@@ -87,7 +89,16 @@ export function shopperPrivacyOps(
           }
         }
         const productLists = cursor ? null : await exportSavedProductLists(name, shopper.owner);
-        return { orders, unsupportedOrders, addresses, productLists, nextCursor: page.nextCursor };
+        const savedCartItems =
+          !cursor && saveForLater ? await exportSavedCartItems(name, shopper.owner) : null;
+        return {
+          orders,
+          unsupportedOrders,
+          addresses,
+          productLists,
+          savedCartItems,
+          nextCursor: page.nextCursor,
+        };
       },
     }),
   ] as const;

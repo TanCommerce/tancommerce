@@ -65,6 +65,8 @@ export function createStorefrontCms(options: {
   /** Optional host-owned billing and shipping address persistence for signed-in shoppers. */
   shopperAddresses?: TanCommerceOptions["shopperAddresses"];
   nativeShippingAddressBook?: boolean;
+  /** Enable account-scoped Save for Later controls. */
+  saveForLater?: boolean;
   /** Optional server-side email transport for recovery, order notes, and review requests. */
   mailAdapter?: MailAdapter;
   newsletter?: StorefrontNewsletterOptions;
@@ -178,6 +180,7 @@ export function createStorefrontCms(options: {
         resolveShopperKind: getShopperKind,
         shopperAddresses: options.shopperAddresses,
         nativeShippingAddressBook: options.nativeShippingAddressBook,
+        saveForLater: options.saveForLater,
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
         providerCheckout: options.providerCheckout,
         offlinePayments: options.offlinePayments,

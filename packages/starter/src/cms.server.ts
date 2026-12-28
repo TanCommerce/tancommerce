@@ -14,6 +14,7 @@ export const cms = createStorefrontCms({
   connectionString: process.env.DATABASE_URL,
   migrationConnectionString: process.env.DATABASE_URL_UNPOOLED,
   dev,
+  saveForLater: process.env.TANCOMMERCE_SAVE_FOR_LATER === "true",
   auth: dev ? createMockAuthConfig() : undefined,
   offlinePayments: { authorize: authorizeStarterOfflinePayments },
   orderAdministration: starterOrderAdministration,
