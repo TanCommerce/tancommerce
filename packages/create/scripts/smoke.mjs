@@ -924,6 +924,22 @@ async function smoke() {
     const admin = await fetch(`${origin}/admin/content`);
     assert.equal(admin.status, 200, await admin.text());
 
+    const guideName = "Recovery guide.txt";
+    const guideContents = "Private generated storefront recovery guide.";
+    let guide;
+    if (guestRecovery) {
+      const files = new FormData();
+      files.set("file", new Blob([guideContents], { type: "text/plain" }), guideName);
+      const uploaded = await fetch(`${origin}/api/private-download-files`, {
+        method: "POST",
+        headers: { origin: requestOrigin, cookie: "cms_mock_role=admin" },
+        body: files,
+      });
+      assert.equal(uploaded.status, 201, "Staff can upload a private checkout file");
+      guide = await uploaded.json();
+      assert.equal(guide.name, guideName);
+    }
+
     const save = await fetch(`${origin}/api/cms/v1/ops/save`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: requestOrigin },
@@ -931,7 +947,13 @@ async function smoke() {
         collection: "product_variant",
         id: "demo-stoneware-mug-sand",
         doc: candidate
-          ? { priceCents: 2900, published: true, inventory: 1, trackInventory: true }
+          ? {
+              priceCents: 2900,
+              published: true,
+              inventory: 1,
+              trackInventory: true,
+              ...(guide ? { downloadFiles: [guide], downloadLimit: 1 } : null),
+            }
           : { priceCents: 2900, published: true },
         publish: true,
       }),
@@ -1239,6 +1261,39 @@ async function smoke() {
         const recoveredPage = await order.text();
         assert.ok(recoveredPage.includes(confirmed.result.id));
         assert.ok(!recoveredPage.includes("privacy-order-probe"));
+        assert.ok(guide, "Recovery checkout must purchase a private guide");
+        assert.ok(
+          !recoveredPage.includes(guide.assetId),
+          "Recovery HTML must omit private asset IDs",
+        );
+        const downloadPath = recoveredPage.match(
+          /href="(\/checkout\/recovery\/download\/download-[a-f0-9]{64})"/,
+        )?.[1];
+        assert.ok(downloadPath, "The recovered order renders its download link");
+        assert.equal(
+          (await fetch(origin + downloadPath)).status,
+          404,
+          "A copied link needs its recovery cookie",
+        );
+        const recoveryHeaders = { cookie: grant.split(";")[0] };
+        const download = await fetch(origin + downloadPath, { headers: recoveryHeaders });
+        assert.equal(download.status, 200);
+        assert.match(
+          download.headers.get("content-disposition"),
+          /attachment; filename="Recovery guide.txt"/,
+        );
+        assert.match(download.headers.get("cache-control"), /private, no-store/);
+        assert.equal(await download.text(), guideContents);
+        assert.equal(
+          (await fetch(origin + downloadPath, { headers: recoveryHeaders })).status,
+          404,
+        );
+        const exhausted = await fetch(`${origin}/checkout/recovery/order`, {
+          headers: recoveryHeaders,
+        });
+        const exhaustedPage = await exhausted.text();
+        assert.match(exhaustedPage, /Recovery guide.txt.*is unavailable/);
+        assert.ok(!exhaustedPage.includes(downloadPath));
         // The grant was issued after advancing the clock by one minute; move
         // past its 30-minute lifetime instead of testing the boundary instant.
         writeFileSync(clock, String(32 * 60_000));

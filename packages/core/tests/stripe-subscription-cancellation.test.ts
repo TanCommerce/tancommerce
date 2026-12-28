@@ -12,7 +12,8 @@ import "./checkout-fixture.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("changes renewal only for the bound customer and verifies the provider state", async () => {
+const prorationModes = [undefined, "create_prorations", "always_invoice"] as const;
+it.each(prorationModes)("verifies owned renewal with %s proration", async (proration) => {
   const signupId = randomUUID();
   const scope = { account: "acct_fixture", livemode: false };
   const currentPrice = {
@@ -44,7 +45,9 @@ it("changes renewal only for the bound customer and verifies the provider state"
       parent: { subscription_details: { subscription: "sub_fixture" } },
     }),
   );
+  const deletes: Array<URLSearchParams> = [];
   const updates: Array<{ body: URLSearchParams; key: string | null }> = [];
+  let rejectImmediatePayment = false;
   const invoice = {
     number: "INV-100",
     created: 1_800_000_000,
@@ -68,7 +71,7 @@ it("changes renewal only for the bound customer and verifies the provider state"
     }),
   );
   const fetch = vi.fn<typeof globalThis.fetch>(async (request, options) => {
-    const path = new URL(String(request)).pathname;
+    const { pathname: path, searchParams } = new URL(String(request));
     if (path === "/v1/prices/price_next") {
       return Response.json(nextPrice);
     }
@@ -83,8 +86,11 @@ it("changes renewal only for the bound customer and verifies the provider state"
     }
     if (path === "/v1/subscriptions") {
       return Response.json({
-        has_more: true,
-        data: [subscription, { ...subscription, id: "sub_unbound" }],
+        has_more: !searchParams.has("starting_after"),
+        data:
+          searchParams.get("starting_after") === "sub_unbound"
+            ? [subscription]
+            : [subscription, { ...subscription, id: "sub_unbound" }],
       });
     }
     if (path === "/v1/checkout/sessions") {
@@ -94,9 +100,19 @@ it("changes renewal only for the bound customer and verifies the provider state"
       });
     }
     if (path === "/v1/subscriptions/sub_fixture") {
+      if (options?.method === "DELETE") {
+        deletes.push(new URL(String(request)).searchParams);
+        subscription.status = "canceled";
+      }
       if (options?.method === "POST") {
         const body = new URLSearchParams(String(options.body));
         updates.push({ body, key: new Headers(options.headers).get("idempotency-key") });
+        if (rejectImmediatePayment && body.get("payment_behavior") === "error_if_incomplete") {
+          return Response.json(
+            { error: { type: "card_error", code: "card_declined", message: "Card declined" } },
+            { status: 402 },
+          );
+        }
         subscription.cancel_at_period_end = body.get("cancel_at_period_end") === "true";
         if (body.get("items[0][price]") === nextPrice.id) {
           subscription.items.data[0] = { id: "si_fixture", quantity: 1, price: nextPrice };
@@ -106,7 +122,9 @@ it("changes renewal only for the bound customer and verifies the provider state"
     }
     return Response.json({}, { status: 404 });
   });
-  const stripe = new Stripe("sk_test_fixture", { httpClient: Stripe.createFetchHttpClient(fetch) });
+  const stripe = new Stripe("sk_test_fixture", {
+    httpClient: Stripe.createFetchHttpClient(fetch),
+  });
   await startStorefrontStripeSubscription(stripe, scope, {
     owner: "shopper",
     customerId: "cus_fixture",
@@ -131,20 +149,43 @@ it("changes renewal only for the bound customer and verifies the provider state"
     webhookSecret: "whsec_fixture",
     priceId: "price_fixture",
   });
-  await expect(billing.listShopperSubscriptions("shopper", "cus_fixture")).resolves.toEqual({
+  const current = await billing.listShopperSubscriptions("shopper", "cus_fixture");
+  expect(current).toMatchObject({
     hasMore: true,
     subscriptions: [{ signupId, status: "active", startedAt: subscription.start_date }],
   });
-  await expect(billing.listShopperSubscriptions("other", "cus_fixture")).resolves.toEqual({
+  if (!current.nextCursor) {
+    throw new Error("Expected a cursor for the next Stripe page.");
+  }
+  expect(JSON.stringify(current)).not.toContain("sub_unbound");
+  expect(Buffer.from(current.nextCursor, "base64url").includes("sub_unbound")).toBe(false);
+  await expect(
+    billing.listShopperSubscriptions("shopper", "cus_fixture", false, current.nextCursor),
+  ).resolves.toEqual({
+    hasMore: false,
+    subscriptions: [{ signupId, status: "active", startedAt: subscription.start_date }],
+  });
+  await expect(billing.listShopperSubscriptions("other", "cus_fixture")).resolves.toMatchObject({
     hasMore: true,
     subscriptions: [],
   });
+  await expect(
+    billing.listShopperSubscriptions("other", "cus_fixture", false, current.nextCursor),
+  ).rejects.toThrow("page is unavailable");
+  await expect(
+    billing.listShopperSubscriptions("shopper", "cus_fixture", true, current.nextCursor),
+  ).rejects.toThrow("page is unavailable");
+  const tampered = (current.nextCursor[0] === "A" ? "B" : "A") + current.nextCursor.slice(1);
+  await expect(
+    billing.listShopperSubscriptions("shopper", "cus_fixture", false, tampered),
+  ).rejects.toThrow("page is unavailable");
   const listRequests = fetch.mock.calls
     .map(([request]) => new URL(String(request)))
     .filter((request) => request.pathname === "/v1/subscriptions");
-  expect(listRequests.map((request) => request.searchParams.get("customer"))).toEqual([
-    "cus_fixture",
-    "cus_fixture",
+  expect(listRequests.map(({ searchParams }) => Object.fromEntries(searchParams))).toEqual([
+    { customer: "cus_fixture", limit: "100" },
+    { customer: "cus_fixture", limit: "100", starting_after: "sub_unbound" },
+    { customer: "cus_fixture", limit: "100" },
   ]);
   const before = fetch.mock.calls.length;
   expect(await setStorefrontStripeCancellation(stripe, scope, { ...input, owner: "other" })).toBe(
@@ -176,11 +217,14 @@ it("changes renewal only for the bound customer and verifies the provider state"
   await expect(billing.listShopperSubscriptions("shopper", "cus_fixture")).resolves.toMatchObject({
     subscriptions: [],
   });
+  const archive = await billing.listShopperSubscriptions("shopper", "cus_fixture", true);
+  expect(archive.subscriptions).toMatchObject([{ signupId, status: "canceled" }]);
+  if (!archive.nextCursor) {
+    throw new Error("Expected a cursor for the next canceled Stripe page.");
+  }
   await expect(
-    billing.listShopperSubscriptions("shopper", "cus_fixture", true),
-  ).resolves.toMatchObject({
-    subscriptions: [{ signupId, status: "canceled" }],
-  });
+    billing.listShopperSubscriptions("shopper", "cus_fixture", true, archive.nextCursor),
+  ).resolves.toMatchObject({ hasMore: false, subscriptions: [{ signupId, status: "canceled" }] });
   await expect(
     billing.listShopperSubscriptions("other", "cus_fixture", true),
   ).resolves.toMatchObject({
@@ -229,20 +273,64 @@ it("changes renewal only for the bound customer and verifies the provider state"
     webhookSecret: "whsec_fixture",
     priceId: "price_fixture",
     planChanges: [{ priceId: nextPrice.id, label: "Plus" }],
+    planChangeProration: proration,
   });
   await expect(plans.planOptions(input)).resolves.toMatchObject([
-    { priceId: nextPrice.id, label: "Plus", amount: 1800, currency: "USD" },
+    {
+      priceId: nextPrice.id,
+      label: "Plus",
+      amount: 1800,
+      currency: "USD",
+      proration: proration ?? "none",
+    },
   ]);
   const swap = { ...input, requestId: randomUUID(), priceId: nextPrice.id };
   await expect(plans.changePlan({ ...swap, owner: "other" })).resolves.toBe(false);
   await expect(plans.changePlan({ ...swap, priceId: "price_unknown" })).resolves.toBe(false);
   expect(updates).toHaveLength(2);
+  let decline: unknown;
+  if (proration === "always_invoice") {
+    rejectImmediatePayment = true;
+    decline = await plans
+      .changePlan({ ...swap, requestId: randomUUID() })
+      .catch((error: unknown) => error);
+    rejectImmediatePayment = false;
+  }
+  expect(decline).toEqual(
+    proration === "always_invoice"
+      ? expect.objectContaining({
+          message: "Card declined",
+        })
+      : undefined,
+  );
+  await expect(readStorefrontStripeRenewal(stripe, scope, input)).resolves.toMatchObject({
+    items: { data: [{ price: { id: currentPrice.id } }] },
+  });
   await expect(plans.changePlan(swap)).resolves.toBe(true);
   await expect(plans.changePlan(swap)).resolves.toBe(true);
-  expect(updates).toHaveLength(3);
-  expect(updates[2]?.body.get("proration_behavior")).toBe("none");
+  expect(updates).toHaveLength(proration === "always_invoice" ? 4 : 3);
+  expect(updates.at(-1)?.body.get("proration_behavior")).toBe(proration ?? "none");
+  expect(updates.at(-1)?.body.get("payment_behavior")).toBe(
+    proration === "always_invoice" ? "error_if_incomplete" : null,
+  );
   await expect(readStorefrontStripeRenewal(stripe, scope, input)).resolves.toMatchObject({
     items: { data: [{ price: { id: nextPrice.id } }] },
   });
   await expect(plans.status("shopper", signupId)).resolves.toBe("active");
+  subscription.items.data[0] = { id: "si_fixture", quantity: 1, price: currentPrice };
+  await expect(billing.cancelImmediately(input)).resolves.toBe(false);
+  const immediate = createStorefrontStripeBilling({
+    secretKey: "sk_test_fixture",
+    webhookSecret: "whsec_fixture",
+    priceId: "price_fixture",
+    allowImmediateCancellation: true,
+  });
+  await expect(immediate.cancelImmediately({ ...input, owner: "other" })).resolves.toBe(false);
+  expect(deletes).toHaveLength(0);
+  await expect(immediate.cancelImmediately(input)).resolves.toBe(true);
+  await expect(immediate.cancelImmediately(input)).resolves.toBe(true);
+  expect(deletes).toHaveLength(1);
+  expect(deletes[0]?.get("invoice_now")).toBe("false");
+  expect(deletes[0]?.get("prorate")).toBe("false");
+  await expect(immediate.status(input.owner, signupId)).resolves.toBe("canceled");
 });
