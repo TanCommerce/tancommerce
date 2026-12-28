@@ -1075,6 +1075,18 @@ export type OrderAdministrationConfig = {
   }) => boolean | Promise<boolean>;
   /** Verify source, catalog, account and independent captured-payment evidence in the transaction. */
   authorizePaidMigration?: (input: HistoricalPaidMigrationGrant) => boolean | Promise<boolean>;
+  /** Verify historical exclusive line-tax allocations on captured orders. */
+  authorizePaidTaxMigration?: (
+    input: HistoricalPaidMigrationGrant & {
+      tax: {
+        lines: Array<{
+          variantId: string;
+          taxClass: string;
+          taxes: Array<{ rateId: string; amount: number }>;
+        }>;
+      };
+    },
+  ) => boolean | Promise<boolean>;
   /** Verify captured orders with a single historical untaxed shipping charge. */
   authorizePaidShippingMigration?: (
     input: HistoricalPaidMigrationGrant & {
