@@ -15,6 +15,7 @@ import {
 } from "./quantity-guidance.functions.ts";
 import { orderQuantityGuidanceLines, quantityGuidanceLines } from "./quantity-guidance.ts";
 import type { OrderQuantityGuidance, QuantityGuidance } from "./quantity-guidance.ts";
+import { useSavedCartItems } from "./saved-cart-items.ts";
 import { loadCartProducts } from "./cart-products.functions.ts";
 import { loadCartTaxPresentation } from "./cart-tax-presentation.functions.ts";
 import { SalePrice } from "./sale-price.tsx";
@@ -186,6 +187,9 @@ export function CartDrawer({
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const savedCart = useSavedCartItems(open, cartSignature, async () => {
+    await collection.utils.refetch({ throwOnError: true });
+  });
   useEffect(() => {
     const update = () => {
       setOpen(true);
@@ -240,7 +244,15 @@ export function CartDrawer({
   const cartTaxLines = cartTaxPresentation?.available ? cartTaxPresentation.lines : [];
   return (
     <div data-cart-drawer>
-      <Sheet open={open} onOpenChange={setOpen}>
+      <Sheet
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) {
+            savedCart.reset();
+          }
+        }}
+      >
         <SheetTrigger
           render={
             <Button
@@ -359,6 +371,15 @@ export function CartDrawer({
                       >
                         +
                       </Button>
+                      {savedCart.items && (
+                        <Button
+                          variant="ghost"
+                          disabled={busy || savedCart.busy}
+                          onClick={() => void savedCart.change("save", item.variantId)}
+                        >
+                          Save for later
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         disabled={busy}
@@ -372,6 +393,45 @@ export function CartDrawer({
                 </div>
               );
             })}
+            {savedCart.items && savedCart.items.length > 0 && (
+              <section aria-label="Saved for later" className="flex flex-col gap-3">
+                <h3 className="font-semibold">Saved for later</h3>
+                {savedCart.items.map((item) => (
+                  <div
+                    key={item.variantId}
+                    className="flex flex-col gap-1 border-b border-border pb-3"
+                  >
+                    <strong>
+                      {products.find((product) => product.id === item.productId)?.title ??
+                        item.productId}
+                    </strong>
+                    <span>
+                      Variation {item.variantId} · Quantity {item.quantity}
+                    </span>
+                    {item.attributeTermIds?.length ? (
+                      <span>Selection {item.attributeTermIds.join(", ")}</span>
+                    ) : null}
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        disabled={busy || savedCart.busy}
+                        onClick={() => void savedCart.change("restore", item.variantId)}
+                      >
+                        Move to cart
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        disabled={busy || savedCart.busy}
+                        onClick={() => void savedCart.change("remove", item.variantId)}
+                      >
+                        Remove saved item
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
+            {savedCart.message && <p role="status">{savedCart.message}</p>}
             {(error || isLoadingError || isSyncError) && (
               <p role="status" className="text-destructive">
                 {error || "Your cart could not be loaded. Please try again."}
