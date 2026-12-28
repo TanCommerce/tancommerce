@@ -26,9 +26,12 @@ collection locks is required.
 
 Imports create private pending, unpaid orders with fulfillment blocked.
 They do not charge, reserve inventory, send mail or create checkout attempts.
-Only the host-resolved signed-in account can read imported orders or include
+The host must configure `resolveShopperKind` to return `account` for the
+verified shopper identity. Only the host-resolved signed-in account can read
+imported orders or include
 them in its commerce export. The private owner key is derived from the store
-and resolved shopper identity. Changed imports or edited targets block retry.
+and resolved shopper identity. Changed imports or edited targets block retry. Imports missing the native pricing
+snapshot require reconciliation before retry.
 Historical fulfillment, refunds, payment restoration, address migration and
 cutover remain outside this slice.
 

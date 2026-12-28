@@ -243,6 +243,39 @@ it("imports the reviewed Woo plan through the staff API", async () => {
       matches: true,
       matched: 1,
     });
+    const evidence = await op("tancommerceGetAdminOrderMigrationEvidence", {
+      token: staff,
+      input: { orderId },
+    });
+    expect(evidence.status, await evidence.clone().text()).toBe(200);
+    const financialTarget = z.object({ result: z.unknown() }).parse(await evidence.json()).result;
+    writeFileSync(path("financial-targets"), JSON.stringify([financialTarget]));
+    writeFileSync(
+      path("financial-manifest"),
+      JSON.stringify({
+        source: input.source,
+        mappings: {
+          ...z.object({}).passthrough().parse(input.mappings),
+          orders: [
+            {
+              sourceOrderId: 10,
+              sourceStatus: "pending",
+              targetOrderId: orderId,
+              expectedStatus: "pending",
+            },
+          ],
+        },
+        targets: [financialTarget],
+      }),
+    );
+    const financialReport = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [scriptPath("reconcile-order-financials.mjs"), path("financial-manifest")],
+        { encoding: "utf8" },
+      ),
+    ) as unknown;
+    expect(z.object({ matches: z.boolean() }).parse(financialReport).matches).toBe(true);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

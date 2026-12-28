@@ -170,6 +170,12 @@ async function importOrders(
           : null),
         amount: Number(total),
         items,
+        pricingSnapshot: {
+          currency: order.currency,
+          subtotal: Number(total),
+          adjustments: { shipping: 0, discount: 0, tax: 0 },
+          payableAmount: Number(total),
+        },
         status: "pending",
         paymentStatus: "unpaid",
         fulfillmentStatus: "exception",
@@ -182,6 +188,7 @@ async function importOrders(
         (existing.deletedAt ||
           existing.doc._revision !== 1 ||
           !isDeepStrictEqual(existing.doc.migrationIdentity, identity) ||
+          !isDeepStrictEqual(existing.doc.pricingSnapshot, document.pricingSnapshot) ||
           (existing.doc.migrationShopperKey || null) !== (document.migrationShopperKey || null))
       ) {
         throw new CmsError("Historical order changed. Reconcile it before retrying.", "CONFLICT");
