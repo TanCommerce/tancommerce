@@ -2068,3 +2068,69 @@ it("adds grouped children atomically using published membership and current quan
     result: { items: [], currency: null },
   });
 }, 30_000);
+
+it("quotes a city-restricted zone and drops its method when the city changes", async () => {
+  for (const [id, order, price, cities] of [
+    ["local-city", 0, 350, ["Málaga Centro"]],
+    ["country-fallback", 1, 800, []],
+  ] as const) {
+    await commitDocument("shipping_zone", id, {
+      name: id,
+      order,
+      locations: [{ type: "country", countryCode: "ES" }],
+      cities,
+      published: false,
+    });
+    await commitDocument("shipping_method", id + "-rate", {
+      name: id,
+      zone: id,
+      type: "flat",
+      flatRateAmountMinor: price,
+      flatRateCurrency: "USD",
+      enabled: true,
+      published: false,
+    });
+  }
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  expect(
+    (
+      await op("tancommerceSetCheckoutDestination", {
+        token: owner,
+        method: "POST",
+        input: { destination: { country: "ES", city: "  malaga   centro " } },
+      })
+    ).status,
+  ).toBe(200);
+  setCheckoutAdjustmentResolverEnabled(false);
+  const local = await op("tancommerceGetCheckoutQuote", { token: owner });
+  expect(await local.json()).toMatchObject({
+    result: { shippingMethods: [{ id: "local-city-rate", amount: 350 }] },
+  });
+  expect(
+    (
+      await op("tancommerceSetCheckoutShippingMethod", {
+        token: owner,
+        method: "POST",
+        input: { shippingMethodId: "local-city-rate" },
+      })
+    ).status,
+  ).toBe(200);
+  const priced = await op("tancommerceGetCheckoutQuote", { token: owner });
+  expect(await priced.json()).toMatchObject({
+    result: { adjustments: { shipping: 350, shippingMethodId: "local-city-rate" } },
+  });
+
+  expect(
+    (
+      await op("tancommerceSetCheckoutDestination", {
+        token: owner,
+        method: "POST",
+        input: { destination: { country: "ES", city: "Marbella" } },
+      })
+    ).status,
+  ).toBe(200);
+  const fallback = await op("tancommerceGetCheckoutQuote", { token: owner });
+  expect(await fallback.json()).toMatchObject({
+    result: { shippingMethods: [{ id: "country-fallback-rate", amount: 800 }] },
+  });
+});
