@@ -28,8 +28,8 @@ legacy fallback and grouped-product display. Run
 `vp test --maxWorkers=2 packages/core/tests/starter-quantity-guidance.test.ts packages/starter/tests/quantity-guidance.test.ts packages/starter/tests/grouped-products.test.ts`
 after building the workspace.
 
-Browser verification, published-consumer verification and full extension parity
-remain open. This display does not establish WooCommerce's undocumented
+Browser verification, released-artifact verification of this change and full
+extension parity remain open. This display does not establish WooCommerce's undocumented
 calculation semantics or independent extension approval.
 
 The focused Min/Max integration suite also passed all 14 tests against a
@@ -49,3 +49,22 @@ The CMS integration test checks order-rule retrieval and disabled configuration.
 Starter tests cover currency formatting, missing or invalid responses, cart
 rendering and checkout rendering. Browser and released-consumer verification
 remain open.
+
+## Clean candidate consumer
+
+On 2026-12-28, the locally packed `tancommerce@0.10.0` and
+`@tancommerce/min-max-quantity@0.2.0` candidates passed the isolated consumer
+suite with CMS revision `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`.
+The suite checked public batch guidance, private rule isolation, order-value
+boundaries, currency mismatch and stale checkout confirmation. The candidate
+archive SHA-256 values from this run were
+
+- `tancommerce` `9f79c4bc91246c2eb21597c75d2584c71b6754635845c61952b5adf2053db62d`
+- `@tancommerce/min-max-quantity` `8ce55568c192ca48086c45d37ee9b8a38baa41be537214c3d01e4d94b8ce16d2`
+
+After `vp run build`, run
+`node scripts/woocommerce-parity/verify-minmax-published-consumer.mjs --candidate`.
+Without the flag the script checks the historical registry versions
+`tancommerce@0.1.0` and `@tancommerce/min-max-quantity@0.1.0`.
+The candidate run uses local archives and a source-built CMS peer. It does not
+establish publication, registry-only installation or independent host acceptance.

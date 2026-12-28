@@ -48,7 +48,11 @@ try {
     minMax: JSON.parse(extensionPackage).version,
     cmsCore: JSON.parse(cmsPackage).version,
   };
-  assert.deepEqual(versions, { tancommerce: "0.1.0", minMax: "0.1.0", cmsCore: "0.1.0" });
+  const candidate = Boolean(process.env.TANCOMMERCE_EXPECTED_PACKAGE_VERSIONS);
+  const expected = candidate
+    ? JSON.parse(process.env.TANCOMMERCE_EXPECTED_PACKAGE_VERSIONS)
+    : { tancommerce: "0.1.0", minMax: "0.1.0", cmsCore: "0.1.0" };
+  assert.deepEqual(versions, expected);
 
   dataDirectory = await mkdtemp(join(tmpdir(), "tancommerce-published-minmax-host-"));
   const definition = createTancommerceDefinition({ cart: true });
@@ -99,6 +103,38 @@ try {
 
   const privateRules = await listAs(publicContext(), { collection: "quantity_rule" });
   assert.equal(privateRules.items.length, 0, "anonymous shoppers cannot list private rule records");
+  if (candidate) {
+    const batch = await operation("tancommerceGetQuantityRules", {
+      variantIds: ["shirt-variant", "missing", "shirt-variant"],
+    });
+    assert.equal(batch.status, 200);
+    assert.deepEqual(await batch.json(), { result: [] });
+    await commitDocument("quantity_rule", "order-rule", {
+      title: "Public product guidance",
+      minOrderValue: 1500,
+      maxOrderValue: 2000,
+      orderValueCurrency: "USD",
+      rules: [
+        { scope: "product", targetId: "shirt", min: 2, max: 4 },
+        { scope: "product", targetId: "gift-wrap", excludeFromOrderRules: true },
+      ],
+      published: false,
+    });
+    const publicBatch = await operation("tancommerceGetQuantityRules", {
+      variantIds: ["shirt-variant", "missing", "shirt-variant"],
+    });
+    assert.deepEqual(await publicBatch.json(), {
+      result: [{ variantId: "shirt-variant", rule: { min: 2, max: 4, step: null } }],
+    });
+    await commitDocument("quantity_rule", "order-rule", {
+      title: "Order merchandise value rules",
+      minOrderValue: 1500,
+      maxOrderValue: 2000,
+      orderValueCurrency: "USD",
+      rules: [{ scope: "product", targetId: "gift-wrap", excludeFromOrderRules: true }],
+      published: false,
+    });
+  }
   const constraints = await (await operation("tancommerceGetOrderQuantityRule")).json();
   assert.deepEqual(constraints, {
     result: { min: null, max: null, minValue: 1500, maxValue: 2000, currency: "USD" },
@@ -206,7 +242,12 @@ try {
       {
         packages: versions,
         cmsRevision: "41e86d5baadbfb75f15354a5ce45a790b9bb54e6",
+        artifactSource: candidate ? "locally packed candidate" : "npm registry",
+        ...(candidate
+          ? { artifactSha256: JSON.parse(process.env.TANCOMMERCE_CANDIDATE_SHA256) }
+          : null),
         passed: [
+          ...(candidate ? ["batched public variant guidance and deduplication"] : []),
           "anonymous rule isolation",
           "public limits operation",
           "minimum-value failure",
