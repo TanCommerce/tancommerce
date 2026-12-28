@@ -47,6 +47,7 @@ const marketplaceCouponOwnersSchema = z.strictObject({
 type MarketplaceCouponOwners = {
   marketplaceId: string;
   owners: ReadonlyMap<string, string | undefined>;
+  sellerFreeShipping: boolean;
 };
 
 export async function loadMarketplaceCouponOwners(
@@ -71,7 +72,11 @@ export async function loadMarketplaceCouponOwners(
     ) {
       throw new Error("Marketplace coupon ownership did not cover the cart.");
     }
-    return { marketplaceId: data.marketplaceId, owners };
+    return {
+      marketplaceId: data.marketplaceId,
+      owners,
+      sellerFreeShipping: marketplace.sellerFreeShipping === true,
+    };
   } catch {
     throw genericCouponError();
   }
@@ -756,7 +761,7 @@ export async function calculateCoupons(
   transaction?: StorageOps,
   shopperKey?: string,
   marketplace?: MarketplaceCouponOwners,
-): Promise<Array<CheckoutCoupon>> {
+): Promise<Array<CheckoutCoupon & { sellerFreeShippingId?: string }>> {
   const codes = rawCodes.map(requireCouponCode);
   if (new Set(codes).size !== codes.length) {
     throw genericCouponError();
@@ -806,13 +811,16 @@ export async function calculateCoupons(
     return left.coupon.id < right.coupon.id ? 1 : -1;
   });
 
-  const applied: Array<{ position: number; coupon: CheckoutCoupon }> = [];
+  const applied: Array<{
+    position: number;
+    coupon: CheckoutCoupon & { sellerFreeShippingId?: string };
+  }> = [];
   const discountsByVariant = new Map<string, number>();
   for (const [order, { code, coupon, position }] of prepared.entries()) {
     const seller = coupon.marketplaceSeller;
     if (
       (seller && seller.marketplaceId !== marketplace?.marketplaceId) ||
-      (marketplace && coupon.freeShipping)
+      (marketplace && coupon.freeShipping && (!seller || !marketplace.sellerFreeShipping))
     ) {
       throw genericCouponError();
     }
@@ -832,11 +840,15 @@ export async function calculateCoupons(
       discountsByVariant,
       { ...configuredPolicy, order },
     );
+    const checkoutCoupon =
+      marketplace && seller && result.freeShipping
+        ? { ...result, freeShipping: false, sellerFreeShippingId: seller.sellerId }
+        : result;
     applied.push({
       position,
       coupon: couponEnabled
-        ? { ...result, couponEnabledPolicyRevision: couponEnabled.revision }
-        : result,
+        ? { ...checkoutCoupon, couponEnabledPolicyRevision: couponEnabled.revision }
+        : checkoutCoupon,
     });
     for (const line of result.lineDiscounts) {
       discountsByVariant.set(

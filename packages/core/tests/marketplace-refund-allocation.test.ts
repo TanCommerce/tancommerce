@@ -135,3 +135,53 @@ it("retains zero-paid unit adjustments and rejects tampered allocation snapshots
     ),
   ).toThrow();
 });
+
+it("reverses only the seller settlement supported by a seller-funded coupon", () => {
+  const allocation = createMarketplaceAllocation({
+    currency: "USD",
+    marketplaceId: "market-a",
+    policyRevision: "v1",
+    defaultCommissionBps: 3000,
+    feeBearer: "platform",
+    routing: "fulfillment",
+    shipping: 0,
+    tax: 0,
+    payableAmount: 250,
+    lines: [
+      { id: "seller-a-item", sellerId: "a", quantity: 2, unitAmount: 100 },
+      { id: "seller-b-item", sellerId: "b", quantity: 1, unitAmount: 100 },
+    ],
+    discounts: [
+      { id: "a-discount", amount: 50, eligibleLineIds: ["seller-a-item"], sellerFunded: true },
+    ],
+  });
+  expect(allocation.sellers).toEqual([
+    { sellerId: "a", amount: 105 },
+    { sellerId: "b", amount: 70 },
+  ]);
+  const first = calculateMarketplaceRefund(allocation, empty, {
+    kind: "partial",
+    lines: [{ lineId: "seller-a-item", quantity: 1 }],
+    shipping: 0,
+    tax: 0,
+  });
+  expect(first).toMatchObject({
+    amount: 75,
+    platformAdjustment: 23,
+    sellers: [{ sellerId: "a", recovery: 52, commission: 23 }],
+  });
+  const second = calculateMarketplaceRefund(
+    allocation,
+    {
+      units: first.units.map(({ lineId, start, end }) => ({ lineId, start, end })),
+      shipping: 0,
+      tax: 0,
+    },
+    { kind: "partial", lines: [{ lineId: "seller-a-item", quantity: 1 }], shipping: 0, tax: 0 },
+  );
+  expect(second).toMatchObject({
+    amount: 75,
+    platformAdjustment: 22,
+    sellers: [{ sellerId: "a", recovery: 53, commission: 22 }],
+  });
+});
