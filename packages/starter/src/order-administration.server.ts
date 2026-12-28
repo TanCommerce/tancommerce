@@ -18,7 +18,7 @@ function canReadOrders(session: CmsSession) {
   return Boolean(
     session.isAuthenticated &&
     session.user &&
-    session.role &&
+    (session.role === "admin" || session.role === "editor") &&
     !session.agent &&
     !session.scope?.apiKeyId &&
     (!session.scope?.collections || session.scope.collections.includes("order")) &&
@@ -32,6 +32,7 @@ async function listAuthorizedStarterOrders({
   limit,
   status,
   search,
+  sort,
   placedAtFrom,
   placedAtBefore,
 }: StarterOrderListInput) {
@@ -56,8 +57,8 @@ async function listAuthorizedStarterOrders({
   const page = await storage.queryDocuments({
     collections: ["order"],
     where,
-    sort: { field: "id", dir: "asc" },
-    limit: limit + 1,
+    sort: sort === "recent" ? { field: "placedAt", dir: "desc" } : { field: "id", dir: "asc" },
+    limit: sort === "recent" ? limit : limit + 1,
     ...(terms?.length ? { textQuery: { fields: ["orderNumber"], terms } } : null),
   });
   const rows = page.items.slice(0, limit);

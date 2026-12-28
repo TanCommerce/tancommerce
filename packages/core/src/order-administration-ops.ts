@@ -93,12 +93,17 @@ const statusSchema: z.ZodType<OrderStatus> = z.enum([
   "refunded",
   "partially_refunded",
 ]);
-const listInputSchema = z.strictObject({
-  status: statusSchema.optional(),
-  search: z.string().trim().min(1).max(100).optional(),
-  cursor: z.string().min(1).max(1024).optional(),
-  limit: z.int().min(1).max(50).optional(),
-});
+const listInputSchema = z
+  .strictObject({
+    status: statusSchema.optional(),
+    search: z.string().trim().min(1).max(100).optional(),
+    cursor: z.string().min(1).max(1024).optional(),
+    sort: z.literal("recent").optional(),
+    limit: z.int().min(1).max(50).optional(),
+  })
+  .refine(({ sort, cursor }) => !sort || !cursor, {
+    message: "Recent order previews do not accept a cursor.",
+  });
 const readInputSchema = z.strictObject({ orderId: idSchema });
 const noteListInputSchema = z.strictObject({
   orderId: idSchema,
@@ -2735,6 +2740,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 limit,
                 status: data.status,
                 search: data.search,
+                ...(data.sort ? { sort: data.sort } : null),
               }),
             );
         } catch {

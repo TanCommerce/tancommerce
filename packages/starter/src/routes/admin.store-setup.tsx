@@ -56,6 +56,7 @@ async function readRecentOrders(request: Request) {
   try {
     const response = await cmsCheckoutRequest(request, "tancommerceListAdminOrders", {
       limit: previewLimit,
+      sort: "recent",
     });
     if (!response.ok) {
       return null;

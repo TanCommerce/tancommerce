@@ -837,6 +837,8 @@ export type OrderAdministrationConfig = {
     limit: number;
     status?: OrderStatus;
     search?: string;
+    /** Request the newest orders by placement time for a first-page preview. */
+    sort?: "recent";
     /** Inclusive lower bound on trusted order placement time for staff order reports. */
     placedAtFrom?: string;
     /** Exclusive upper bound on trusted order placement time for staff order reports. */
