@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import type { ShopperAddress } from "tancommerce";
+import type { SavedShippingAddresses } from "../src/saved-shipping-addresses.ts";
 import "./checkout-host-fixture.ts";
 
 afterEach(() => vi.restoreAllMocks());
@@ -24,6 +25,8 @@ async function renderAddresses(result: {
   status: "ready" | "account-required" | "unconfigured" | "unavailable";
   billing: ShopperAddress | null;
   shipping: ShopperAddress | null;
+  billingConfigured?: boolean;
+  shippingBook?: SavedShippingAddresses;
 }) {
   const { Route } = await import("../src/routes/account.addresses.tsx");
   vi.spyOn(Route, "useLoaderData").mockReturnValue(result);
@@ -69,4 +72,29 @@ it("explains sign-in and missing host storage requirements", async () => {
   });
   expect(unconfigured).toContain("Address storage is not configured");
   expect(unconfigured).toContain("host application must connect its shopper account store");
+});
+
+it("lists saved shipping addresses and labels the default when no billing adapter is configured", async () => {
+  const shippingId = "11111111-1111-4111-8111-111111111111";
+  const html = await renderAddresses({
+    status: "ready",
+    billing: null,
+    shipping: billing,
+    billingConfigured: false,
+    shippingBook: {
+      defaultId: shippingId,
+      addresses: [
+        { id: shippingId, address: billing },
+        {
+          id: "22222222-2222-4222-8222-222222222222",
+          address: { ...billing, address1: "2 Side Street" },
+        },
+      ],
+    },
+  });
+  expect(html).toContain("Saved shipping addresses");
+  expect(html).toContain("14 Market Road · Lagos (default)");
+  expect(html).toContain("Make 2 Side Street default");
+  expect(html).toContain("Add shipping address");
+  expect(html).not.toContain("Save billing address");
 });
