@@ -1,3 +1,4 @@
+import { requireStripeBalanceForFulfillment } from "./stripe-dispute-accounting.ts";
 import { CmsError } from "@tanstack/cms-core";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
@@ -197,6 +198,7 @@ export async function recordAuthorizedOrderFulfillment(value: {
     ) {
       throw new CmsError("Order is not eligible for fulfillment.", "CONFLICT");
     }
+    await requireStripeBalanceForFulfillment(tx, input.orderId, order.doc, attempt.doc);
     for (const line of input.lines) {
       const available = state.remaining.get(line.variantId);
       if (available === undefined || line.quantity > available) {

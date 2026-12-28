@@ -796,12 +796,16 @@ it("reports authorized order and payment states for inclusive store-local dates"
         orderTotalAmount: 2000,
         recordedRefundAmount: 0,
         netAfterRecordedRefunds: 2000,
+        stripeDisputeLostAmount: 0,
+        netAfterRefundsAndDisputes: 2000,
       },
       {
         currency: "USD",
         orderTotalAmount: 14_200,
         recordedRefundAmount: 5800,
         netAfterRecordedRefunds: 8400,
+        stripeDisputeLostAmount: 0,
+        netAfterRefundsAndDisputes: 8400,
       },
     ],
     shippingSummary: {

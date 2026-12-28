@@ -1,5 +1,4 @@
 import { calculateMarketplaceRefund } from "../src/marketplace-refund-allocation.ts";
-import { applyCouponToCart } from "../src/coupon.ts";
 import type {
   CheckoutAdjustmentResolution,
   MarketplaceCheckoutConfig,
@@ -12,12 +11,15 @@ import {
   getStorage,
   listAs,
   publicContext,
+  runEventDispatch,
 } from "@tanstack/cms-core/server";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
+import { setMailAdapter } from "../src/mail.ts";
 import { getCheckoutQuote } from "../src/checkout-quote.ts";
+import { applyCouponToCart } from "../src/coupon.ts";
 import { createCartOps } from "../src/cart.ts";
 import {
   calculateCheckoutTax,
@@ -39,7 +41,10 @@ import {
 } from "../src/marketplace-onboarding.ts";
 import {
   checkoutEvent,
+  checkoutReportOrders,
   context,
+  disputeRecipients,
+  marketplaceDisputeRecipients,
   op,
   origin,
   owner,
@@ -82,7 +87,10 @@ const sellerSubjects = [
   { sellerId: "a", sellerSubject: "user-a" },
   { sellerId: "b", sellerSubject: "user-b" },
 ];
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  setMailAdapter(null);
+  vi.unstubAllGlobals();
+});
 
 async function setup() {
   await setItem(owner, "sand", 1);
@@ -2229,6 +2237,140 @@ it.skipIf(!process.env.TANCOMMERCE_TEST_POSTGRES_URL)(
   },
   30_000,
 );
+
+it("observes a dispute on the verified Connect platform payment and alerts only marketplace staff", async () => {
+  const { checkoutId, stripe } = await paidMarketplace();
+  const session = [...stripe.created.values()][0];
+  if (!session) {
+    throw new Error("The marketplace Checkout Session is missing.");
+  }
+  const disputeId = "du_marketplace";
+  let disputeStatus = "lost";
+  const send = vi.fn(async () => ({}));
+  setMailAdapter({ send });
+  marketplaceDisputeRecipients.mockReturnValue(["marketplace@example.test"]);
+  const fallback = stripe.fetchStripe.getMockImplementation();
+  stripe.fetchStripe.mockImplementation(async (input, init) => {
+    const url = new URL(new Request(input, init).url);
+    if (url.pathname === `/v1/disputes/${disputeId}`) {
+      return Response.json({
+        object: "dispute",
+        id: disputeId,
+        payment_intent: "pi_" + session.id,
+        livemode: false,
+        amount: 4600,
+        currency: "usd",
+        status: disputeStatus,
+        evidence_details: { due_by: 0 },
+      });
+    }
+    if (!fallback) {
+      throw new Error("Stripe fixture is missing.");
+    }
+    return fallback(input, init);
+  });
+  const event = (account?: string, id = "evt_marketdispute") =>
+    JSON.stringify({
+      id,
+      type: "charge.dispute.closed",
+      created: 1_800_000_000,
+      livemode: false,
+      account,
+      data: { object: { object: "dispute", id: disputeId } },
+    });
+  expect((await webhook(event("acct_seller"))).status).toBe(204);
+  stripe.settings.account = "acct_other";
+  expect((await webhook(event())).status).toBe(204);
+  stripe.settings.account = "acct_platform";
+  stripe.capture(session, { transfer_group: "order_foreign" });
+  expect((await webhook(event())).status).toBe(204);
+  const storage = await getStorage();
+  const observations = () => storage.queryDocuments({ collections: ["stripe_order_dispute"] });
+  expect((await observations()).items).toHaveLength(0);
+
+  stripe.capture(session);
+  expect((await webhook(event())).status).toBe(204);
+  expect((await webhook(event())).status).toBe(204);
+  await runEventDispatch();
+  expect(disputeRecipients).not.toHaveBeenCalled();
+  expect(marketplaceDisputeRecipients).toHaveBeenCalledExactlyOnceWith({
+    storeId: "tancommerce",
+    marketplaceId: "market-a",
+    stripeAccountId: "acct_platform",
+    livemode: false,
+    orderId: checkoutId,
+  });
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      to: "marketplace@example.test",
+      subject: expect.stringContaining("marketplace order"),
+      text: expect.stringContaining("Review any seller transfers separately."),
+    }),
+  );
+  const { items } = await observations();
+  expect(items).toHaveLength(1);
+  expect(items[0]?.doc).toMatchObject({
+    orderId: checkoutId,
+    marketplaceId: "market-a",
+    stripeAccountId: "acct_platform",
+    status: "lost",
+    amount: 4600,
+    published: false,
+  });
+  checkoutReportOrders.add(checkoutId);
+  const day = new Date().toISOString().slice(0, 10);
+  const readReport = async () => {
+    const response = await op("tancommerceGetOrderStatusReport", {
+      token: staff,
+      input: { startDate: day, endDate: day },
+    });
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+  expect(await readReport()).toMatchObject({
+    result: {
+      orderMoneyByCurrency: [
+        {
+          currency: "USD",
+          orderTotalAmount: 4600,
+          recordedRefundAmount: 0,
+          stripeDisputeLostAmount: 4600,
+          netAfterRefundsAndDisputes: 0,
+        },
+      ],
+    },
+  });
+  const refund = {
+    orderId: checkoutId,
+    actor: "staff",
+    selection: { kind: "full" as const },
+  };
+  await expect(previewMarketplaceRefund(refund)).rejects.toThrow("balance after Stripe disputes");
+  await expect(
+    reserveMarketplaceRefund({
+      ...refund,
+      requestId: randomUUID(),
+      exposureAcknowledged: true,
+    }),
+  ).rejects.toThrow("balance after Stripe disputes");
+  disputeStatus = "won";
+  expect((await webhook(event(undefined, "evt_marketdisputewon"))).status).toBe(204);
+  expect(await readReport()).toMatchObject({
+    result: {
+      orderMoneyByCurrency: [
+        {
+          currency: "USD",
+          stripeDisputeLostAmount: 0,
+          netAfterRefundsAndDisputes: 4600,
+        },
+      ],
+    },
+  });
+  await expect(previewMarketplaceRefund(refund)).resolves.toMatchObject({ amount: 4600 });
+  expect(
+    (await storage.queryDocuments({ collections: ["marketplace_seller_movement"] })).items,
+  ).toHaveLength(0);
+});
 
 it("prices a seller coupon against only that seller's lines and freezes the exact allocation", async () => {
   await setItem(owner, "sand", 1);

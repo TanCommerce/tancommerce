@@ -1,5 +1,10 @@
 import { checkoutAdjustmentsSchema } from "./checkout-quote.ts";
 import { matchesMarketplaceQuoteTax } from "./marketplace-allocation.ts";
+import {
+  readLostStripeDisputeTotal,
+  readMarketplaceStripeDisputeScope,
+  stripeRefundableBalance,
+} from "./stripe-dispute-accounting.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
@@ -10,6 +15,7 @@ import {
   checkoutAttemptCollection,
   marketplaceRefundLedgerCollection,
   orderCollection,
+  stripeOrderDisputeCollection,
 } from "./collections/index.ts";
 import {
   calculateMarketplaceRefund,
@@ -375,6 +381,27 @@ async function evaluateMarketplaceRefund(
     }
     if (!allocation.units.length && !allocation.shipping && !allocation.tax) {
       throw new CmsError("No refundable units or components remain.", "CONFLICT");
+    }
+    const disputeScope = readMarketplaceStripeDisputeScope(attempt.doc);
+    if (disputeScope?.marketplaceId === snapshot.marketplaceId) {
+      if (options.mode === "reserve") {
+        await tx.lockCollection?.(stripeOrderDisputeCollection.name);
+      }
+      const reserved = ledger.entries.reduce(
+        (total, entry) => total + BigInt(entry.allocation.amount),
+        0n,
+      );
+      const lost = await readLostStripeDisputeTotal(tx, {
+        orderId: input.orderId,
+        ...disputeScope,
+        currency: snapshot.currency,
+      });
+      if (allocation.amount > stripeRefundableBalance(snapshot.payableAmount, 0n, reserved, lost)) {
+        throw new CmsError(
+          "The refund exceeds the marketplace payment balance after Stripe disputes.",
+          "CONFLICT",
+        );
+      }
     }
     const reviewToken = createHash("sha256")
       .update(

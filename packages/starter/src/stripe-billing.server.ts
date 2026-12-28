@@ -8,6 +8,7 @@ import {
   manageProviderSubscription,
   providerSubscriptionSignInUrl,
   readProviderSubscriptions,
+  readPaystackSubscriptionAttention,
 } from "./provider-subscriptions.server.ts";
 
 export type StorefrontStripeBillingOptions = Parameters<typeof createStorefrontStripeBilling>[0] & {
@@ -346,10 +347,7 @@ async function staffBillingSession(
   }
 }
 
-export async function stripeRecurringRevenue(request: Request) {
-  if (!(await staffBillingSession(request))) {
-    return { kind: "forbidden" as const };
-  }
+async function stripeReport() {
   if (!configured) {
     return { kind: "unconfigured" as const };
   }
@@ -362,6 +360,17 @@ export async function stripeRecurringRevenue(request: Request) {
   } catch {
     return { kind: "unavailable" as const };
   }
+}
+
+export async function stripeRecurringRevenue(request: Request) {
+  if (!(await staffBillingSession(request))) {
+    return { kind: "forbidden" as const };
+  }
+  const [stripe, paystack] = await Promise.all([
+    stripeReport(),
+    readPaystackSubscriptionAttention(),
+  ]);
+  return { ...stripe, ...(paystack === undefined ? null : { paystack }) };
 }
 
 export async function stripeStaffSubscriptions(
