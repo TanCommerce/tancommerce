@@ -80,6 +80,17 @@ const taxSchema = z.strictObject({
     .min(1)
     .max(500),
 });
+export const historicalRefundSchema = z
+  .strictObject({
+    sourceRefundId: z.int().positive().safe(),
+    reference: key,
+    evidenceRef: key,
+    refundedAt: timestamp,
+    observedAt: timestamp,
+    amount: z.int().positive().safe(),
+    currency: z.enum(catalogCurrencies),
+  })
+  .refine((refund) => refund.observedAt >= refund.refundedAt, "Invalid refund observation time.");
 const orderSchema = z.strictObject({
   sourceId: z.int().positive().safe(),
   placedAt: timestamp,
@@ -100,6 +111,7 @@ const orderSchema = z.strictObject({
   shipping: shippingSchema.optional(),
   tax: taxSchema.optional(),
   discount: discountSchema.optional(),
+  refund: historicalRefundSchema.optional(),
 });
 const inputSchema = z
   .strictObject({
@@ -116,6 +128,20 @@ function digest(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
+function historicalRefundRequestId(value: unknown) {
+  const hex = digest(value).slice(0, 32).split("");
+  hex[12] = "4";
+  hex[16] = "8";
+  const text = hex.join("");
+  return [
+    text.slice(0, 8),
+    text.slice(8, 12),
+    text.slice(12, 16),
+    text.slice(16, 20),
+    text.slice(20),
+  ].join("-");
+}
+
 /** Import independently verified, fully captured historical orders. */
 export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, storeId: string) {
   if (
@@ -123,7 +149,8 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
     !config.authorizePaidShippingMigration &&
     !config.authorizePaidTaxMigration &&
     !config.authorizePaidDiscountMigration &&
-    !config.authorizePaidDiscountTaxMigration
+    !config.authorizePaidDiscountTaxMigration &&
+    !config.authorizePaidRefundMigration
   ) {
     return [];
   }
@@ -165,6 +192,8 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
           await tx.lockCollection(orderCollection.name);
           const seen = new Set<number>();
           const payments = new Set<string>();
+          const refundKeys = new Set<string>();
+          const refundSourceKeys = new Set<string>();
           const plans = [];
           for (const order of input.orders) {
             const { payment } = order;
@@ -196,14 +225,27 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
               account: order.account,
               payment,
             };
+            if (
+              order.refund &&
+              (order.shipping ||
+                order.tax ||
+                order.discount ||
+                order.refund.currency !== order.currency ||
+                order.refund.amount > payment.capturedAmount ||
+                order.refund.reference === payment.reference ||
+                order.refund.refundedAt < payment.paidAt)
+            ) {
+              throw new CmsError("Historical refund is inconsistent or adjusted.", "CONFLICT");
+            }
             if (order.shipping && (order.tax || order.discount)) {
               throw new CmsError(
                 "Combined historical shipping adjustments are unsupported.",
                 "CONFLICT",
               );
             }
-            const allowed =
-              order.discount && order.tax
+            const allowed = order.refund
+              ? await config.authorizePaidRefundMigration?.({ ...grant, refund: order.refund })
+              : order.discount && order.tax
                 ? await config.authorizePaidDiscountTaxMigration?.({
                     ...grant,
                     discount: order.discount,
@@ -233,6 +275,35 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
             });
             if (matches.items.some((item) => item.id !== id)) {
               throw new CmsError("Historical payment belongs to another order.", "CONFLICT");
+            }
+            let refundIdentity: { key: string; sourceKey: string } | undefined;
+            if (order.refund) {
+              refundIdentity = {
+                key: digest([storeId, payment.provider, order.refund.reference]),
+                sourceKey: digest([storeId, input.sourceKey, order.refund.sourceRefundId]),
+              };
+              if (
+                refundKeys.has(refundIdentity.key) ||
+                refundSourceKeys.has(refundIdentity.sourceKey)
+              ) {
+                throw new CmsError("Duplicate historical refund.", "CONFLICT");
+              }
+              refundKeys.add(refundIdentity.key);
+              refundSourceKeys.add(refundIdentity.sourceKey);
+              for (const [field, value] of [
+                ["historicalRefundKey", refundIdentity.key],
+                ["historicalRefundSourceKey", refundIdentity.sourceKey],
+              ]) {
+                const matches = await tx.queryDocuments({
+                  collections: [orderCollection.name],
+                  includeDeleted: true,
+                  where: [{ field, value, scalar: true }],
+                  limit: 2,
+                });
+                if (matches.items.some((item) => item.id !== id)) {
+                  throw new CmsError("Historical refund belongs to another order.", "CONFLICT");
+                }
+              }
             }
             let total = 0n;
             const items = [];
@@ -278,6 +349,14 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
                 : null),
               fingerprint: digest(order),
             };
+            const refundStatus = order.refund
+              ? order.refund.amount === payment.capturedAmount
+                ? "refunded"
+                : "partially_refunded"
+              : null;
+            const refundRequestId = order.refund
+              ? historicalRefundRequestId([storeId, input.sourceKey, order.refund.sourceRefundId])
+              : null;
             const document = {
               checkoutAttemptId: id,
               orderNumber: "WC-" + id.slice(-16),
@@ -314,8 +393,33 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
                   : null),
               },
               ...(order.shipping ? { historicalShipping: order.shipping } : null),
-              status: "paid",
-              paymentStatus: "paid",
+              ...(order.refund && refundIdentity && refundRequestId
+                ? {
+                    historicalRefund: order.refund,
+                    historicalRefundKey: refundIdentity.key,
+                    historicalRefundSourceKey: refundIdentity.sourceKey,
+                    refundedAmount: order.refund.amount,
+                    refundLedger: {
+                      orderId: id,
+                      entries: [
+                        {
+                          requestId: refundRequestId,
+                          digest: digest([id, order.refund]),
+                          actor,
+                          amount: order.refund.amount,
+                          currency: order.currency,
+                          method: "historical",
+                          status: "recorded",
+                          externalReference: order.refund.reference,
+                          createdAt: Date.parse(order.refund.refundedAt),
+                          refundedAt: Date.parse(order.refund.refundedAt),
+                        },
+                      ],
+                    },
+                  }
+                : null),
+              status: refundStatus ?? "paid",
+              paymentStatus: refundStatus ?? "paid",
               fulfillmentStatus: "exception",
               historicalPayment: payment,
               historicalPaymentKey: paymentKey,
@@ -330,6 +434,12 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
                 !isDeepStrictEqual(existing.doc.migrationIdentity, identity) ||
                 !isDeepStrictEqual(existing.doc.pricingSnapshot, document.pricingSnapshot) ||
                 !isDeepStrictEqual(existing.doc.historicalPayment, payment) ||
+                !isDeepStrictEqual(
+                  isDeepStrictEqual(existing.doc.historicalRefund, {})
+                    ? null
+                    : (existing.doc.historicalRefund ?? null),
+                  order.refund ?? null,
+                ) ||
                 !isDeepStrictEqual(
                   isDeepStrictEqual(existing.doc.historicalShipping, {})
                     ? null

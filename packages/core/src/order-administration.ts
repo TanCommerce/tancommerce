@@ -23,7 +23,7 @@ import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
 import { readOrderRefundComponentOptions } from "./order-refund-components.ts";
 import { summarizeOrderCosts } from "./cogs.ts";
 import { putTransactionalDocument } from "./transactional-document.ts";
-import { historicalPaymentSchema } from "./historical-paid-order-import.ts";
+import { historicalPaymentSchema, historicalRefundSchema } from "./historical-paid-order-import.ts";
 
 const revisionSchema = z.int().positive().safe();
 const orderAdministrationContext = systemContext("complete an authorized single-store order");
@@ -149,7 +149,7 @@ export type StoreOrderDetail = StoreOrderSummary & {
   refundHistory?: Array<{
     requestId: string;
     amount: number;
-    method: "manual" | "stripe";
+    method: "manual" | "stripe" | "historical";
     requestedAt: number;
     refundedAt?: number;
     reason?: string;
@@ -509,6 +509,7 @@ async function readAuthorizedStoreOrderRecord(value: {
       ...(paidAt.success ? { paidAt: paidAt.data } : null),
       shopperKind: shopperKind.success ? shopperKind.data : null,
       historicalPayment: order.doc.historicalPayment,
+      historicalRefund: order.doc.historicalRefund,
       pricingSnapshot: order.doc.pricingSnapshot,
       refundLedger: order.doc.refundLedger,
       marketplaceRefundedAmount: order.doc.marketplaceRefundedAmount,
@@ -530,9 +531,10 @@ export async function readAuthorizedStoreOrder(value: {
 export async function readAuthorizedStoreOrderMigrationEvidence(
   value: Parameters<typeof readAuthorizedStoreOrderRecord>[0],
 ) {
-  const { detail, pricingSnapshot, historicalPayment, paidAt } =
+  const { detail, pricingSnapshot, historicalPayment, historicalRefund, paidAt } =
     await readAuthorizedStoreOrderRecord(value);
   const payment = historicalPaymentSchema.safeParse(historicalPayment);
+  const refund = historicalRefundSchema.safeParse(historicalRefund);
   const amount = z.int().nonnegative().safe();
   const taxPart = z.object({ variantId: z.string().min(1), taxAmount: amount });
   const snapshot = z
@@ -575,6 +577,7 @@ export async function readAuthorizedStoreOrderMigrationEvidence(
     status: detail.status,
     paymentStatus: detail.paymentStatus,
     ...(payment.success && paidAt ? { historicalPayment: payment.data, paidAt } : null),
+    ...(refund.success ? { historicalRefund: refund.data } : null),
     items: detail.items.map(({ variantId, quantity, unitAmount }) => ({
       variantId,
       quantity,

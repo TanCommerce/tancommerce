@@ -3060,6 +3060,26 @@ export const orderCollection = defineCollection({
       access: { read: [], write: [] },
     },
     {
+      name: "historicalRefund",
+      label: "Private Historical Refund",
+      type: "json",
+      access: { read: [], write: [] },
+    },
+    {
+      name: "historicalRefundKey",
+      label: "Private Historical Refund Key",
+      type: "text",
+      index: true,
+      access: { read: [], write: [] },
+    },
+    {
+      name: "historicalRefundSourceKey",
+      label: "Private Historical Refund Source Key",
+      type: "text",
+      index: true,
+      access: { read: [], write: [] },
+    },
+    {
       name: "historicalPayment",
       label: "Private Historical Payment",
       type: "json",
