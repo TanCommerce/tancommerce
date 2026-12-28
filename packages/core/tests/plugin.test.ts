@@ -32,6 +32,7 @@ it("registers the catalog through the upstream definition and runtime APIs", () 
   ).toBe("product");
   expect(plugin.ops?.map(({ name }) => name) ?? []).toEqual([
     "tancommerceGetProductReviewSettings",
+    "tancommerceListProductReviewsForModeration",
     "tancommerceSaveProductReviewSettings",
     "tancommerceGetStockDisplaySettings",
     "tancommerceSaveStockDisplaySettings",

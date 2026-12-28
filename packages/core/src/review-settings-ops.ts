@@ -13,6 +13,27 @@ import type { ProductReviewSettings } from "./review-settings-schema.ts";
 import type { ProductReviewRequestOptions } from "./types.ts";
 
 const readInput = z.strictObject({});
+const reviewStatus = z.enum(["pending", "approved", "rejected", "spam"]);
+const reviewQueueInput = z
+  .strictObject({
+    status: reviewStatus.default("pending"),
+    product: z.string().trim().min(1).max(256).optional(),
+    rating: z.int().min(1).max(5).optional(),
+    verifiedOnly: z.boolean().default(false),
+    from: z.iso.date().optional(),
+    through: z.iso.date().optional(),
+    offset: z.int().min(0).max(10_000).default(0),
+  })
+  .refine(({ from, through }) => !from || !through || from <= through, {
+    message: "The review date range is invalid.",
+  });
+const reviewQueueRow = z.object({
+  product: z.string(),
+  title: z.string().optional(),
+  rating: z.number().optional(),
+  verifiedBuyer: z.boolean().optional(),
+  submittedAt: z.iso.datetime().optional().catch(undefined),
+});
 const saveInput = z.strictObject({
   enabled: z.boolean(),
   verifiedOwnersOnly: z.boolean().optional(),
@@ -134,6 +155,66 @@ export function reviewSettingsOps(options: {
           revision: revisionOf(record),
           pendingReviewCount: pending.total,
           reviewRequestsAvailable: await reviewRequestsAvailable(),
+        };
+      },
+    }),
+    defineOp({
+      name: "tancommerceListProductReviewsForModeration",
+      method: "GET",
+      access: "public",
+      description: "List product reviews for authenticated CMS staff moderation.",
+      input: reviewQueueInput,
+      async run(input, context) {
+        await requireStaff(context, "read");
+        const { assertCollectionAccess, getStorage } = await import("@tanstack/cms-core/server");
+        assertCollectionAccess(context.session, reviewCollection.name, "read");
+        const storage = await getStorage();
+        const { status, product, rating, verifiedOnly, from, through, offset } = input;
+        const end = through ? new Date(through + "T00:00:00.000Z").getTime() + 86_400_000 : null;
+        const limit = 25;
+        const page = await storage.queryDocuments({
+          collections: [reviewCollection.name],
+          where: [
+            { field: "status", op: "eq", value: status, scalar: true },
+            ...(product
+              ? [{ field: "product", op: "eq" as const, value: product, scalar: true }]
+              : []),
+            ...(rating
+              ? [{ field: "rating", op: "eq" as const, value: rating, scalar: true }]
+              : []),
+            ...(verifiedOnly
+              ? [{ field: "verifiedBuyer", op: "eq" as const, value: true, scalar: true }]
+              : []),
+            ...(from
+              ? [
+                  {
+                    field: "submittedAt",
+                    op: "gte" as const,
+                    value: from + "T00:00:00.000Z",
+                    scalar: true,
+                  },
+                ]
+              : []),
+            ...(end === null
+              ? []
+              : [
+                  {
+                    field: "submittedAt",
+                    op: "lt" as const,
+                    value: new Date(end).toISOString(),
+                    scalar: true,
+                  },
+                ]),
+          ],
+          sort: { field: "id", dir: "asc" },
+          limit,
+          offset,
+        });
+        return {
+          total: page.total,
+          nextOffset:
+            offset + limit < page.total && offset + limit <= 10_000 ? offset + limit : null,
+          reviews: page.items.map(({ id, doc }) => ({ id, ...reviewQueueRow.parse(doc) })),
         };
       },
     }),

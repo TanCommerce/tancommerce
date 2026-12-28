@@ -219,3 +219,59 @@ it("counts pending reviews without counting approved, rejected, or spam reviews"
     await (await op("tancommerceGetProductReviewSettings", { token: staff })).json(),
   ).toMatchObject({ result: { pendingReviewCount: 1 } });
 });
+
+const queue = (token?: string, input?: object) =>
+  op("tancommerceListProductReviewsForModeration", { token, input: input ?? {} });
+
+it("restricts the moderation queue and filters and pages private review metadata", async () => {
+  for (const token of [undefined, viewer]) {
+    expect((await queue(token)).status).toBe(403);
+  }
+  await commitDocument("product", "queue-product", { title: "Queue product", published: true });
+  await commitDocument("product", "other-product", { title: "Other product", published: true });
+  for (let index = 0; index < 26; index++) {
+    const id = "review-" + String(index).padStart(2, "0");
+    await commitDocument("review", id, {
+      product: index < 2 ? "other-product" : "queue-product",
+      title: id,
+      status: "pending",
+      rating: index === 2 ? 4 : 5,
+      verifiedBuyer: index === 3 || index === 4,
+      submittedAt: index === 3 ? "2026-12-28T00:00:00.000Z" : "2026-12-29T00:00:00.000Z",
+      authorKey: "private-review-owner",
+      orderId: "private-order-id",
+      body: "Private review text",
+      published: false,
+    });
+  }
+  await commitDocument("review", "approved-queue-review", {
+    product: "queue-product",
+    status: "approved",
+    published: true,
+  });
+  const first = await queue(staff);
+  expect(first.status).toBe(200);
+  const firstBody = await first.text();
+  expect(firstBody).not.toMatch(/private-review-owner|private-order-id|Private review text/);
+  expect(JSON.parse(firstBody)).toMatchObject({
+    result: { total: 26, nextOffset: 25 },
+  });
+  expect(await (await queue(staff, { offset: 25 })).json()).toMatchObject({
+    result: { total: 26, nextOffset: null, reviews: [{ id: "review-25" }] },
+  });
+  const matches = await queue(staff, {
+    product: "queue-product",
+    rating: 5,
+    verifiedOnly: true,
+    from: "2026-12-28",
+    through: "2026-12-28",
+  });
+  expect(matches.status).toBe(200);
+  expect(await matches.json()).toMatchObject({
+    result: { total: 1, reviews: [{ id: "review-03", verifiedBuyer: true }] },
+  });
+  expect(await (await queue(staff, { status: "approved" })).json()).toMatchObject({
+    result: { total: 1, reviews: [{ id: "approved-queue-review" }] },
+  });
+  expect((await queue(staff, { from: "2026-12-29", through: "2026-12-28" })).status).toBe(400);
+});
