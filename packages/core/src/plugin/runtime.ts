@@ -160,6 +160,20 @@ export function createTancommerceRuntime(
         : []),
     ],
     eventHandlers: [
+      ...(cart?.checkout
+        ? [
+            defineEventHandler({
+              id: "tancommerce.stripe-tax-settlement",
+              on: "tancommerce.stripe-tax.payment-captured",
+              maxAttempts: 10,
+              async run({ event }) {
+                const { deliverStripeTaxSettlement } = await import("../stripe-tax-settlement.ts");
+                await deliverStripeTaxSettlement(event.payload);
+              },
+            }),
+          ]
+        : []),
+
       ...(cart?.marketplaceOnboarding?.activationEmail
         ? [stripeSellerActivationEmailHandler(cart.marketplaceOnboarding.activationEmail)]
         : []),

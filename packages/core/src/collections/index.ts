@@ -2374,6 +2374,18 @@ export const checkoutAttemptCollection = defineCollection({
     { name: "variantIds", label: "Reserved Variants", type: "json", required: true },
     { name: "quote", label: "Confirmed Quote", type: "json", required: true },
     {
+      name: "stripeTaxCalculation",
+      label: "Private Stripe Tax Calculation",
+      type: "json",
+      access: { read: [], write: [] },
+    },
+    {
+      name: "stripeTaxTransaction",
+      label: "Private Stripe Tax Transaction",
+      type: "json",
+      access: { read: [], write: [] },
+    },
+    {
       name: "stockReservations",
       label: "Private Stock Reservation Allocation",
       type: "json",
