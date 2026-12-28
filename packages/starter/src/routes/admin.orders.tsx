@@ -37,7 +37,10 @@ const paymentStatuses = [
   "partially_refunded",
 ] as const;
 const searchSchema = z.object({
-  status: z.enum(orderStatuses).optional(),
+  status: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(orderStatuses).optional(),
+  ),
   q: z.string().max(100).optional(),
   reportStartDate: z.iso.date().optional(),
   reportEndDate: z.iso.date().optional(),
@@ -81,6 +84,19 @@ const orderDetail = orderSummary.extend({
       lostAmount: z.int().nonnegative(),
       netCollectedAmount: z.int().nonnegative(),
     })
+    .optional(),
+  stripeDisputes: z
+    .array(
+      z.object({
+        disputeId: z.string().regex(/^du_[a-zA-Z0-9]+$/),
+        status: z.string(),
+        reason: z.string().optional(),
+        amount: z.int().positive(),
+        currency: z.string().regex(/^[A-Z]{3}$/),
+        evidenceDueAt: z.iso.datetime().optional(),
+      }),
+    )
+    .nullable()
     .optional(),
   refundHistory: z
     .array(
@@ -1193,7 +1209,9 @@ function AdminOrders() {
               <input type="hidden" name="reportEndDate" value={search.reportEndDate} />
             )}
             <label>
-              Search orders
+              {session.role === "admin" || session.role === "editor"
+                ? "Order number or customer email"
+                : "Order number"}
               <input name="q" type="search" maxLength={100} defaultValue={search.q ?? ""} />
             </label>
             <label>
@@ -1422,6 +1440,56 @@ function AdminOrders() {
           {result.detail && (
             <section aria-labelledby="order-detail-title">
               <h2 id="order-detail-title">Order {result.detail.orderNumber}</h2>
+              {result.detail.stripeDisputes === null && (
+                <p role="status">Stripe dispute evidence is unavailable.</p>
+              )}
+              {result.detail.stripeDisputes && result.detail.stripeDisputes.length > 0 && (
+                <section aria-label="Stripe disputes">
+                  <h3>Stripe disputes</h3>
+                  {result.detail.stripeDisputes.some(({ status }) =>
+                    [
+                      "needs_response",
+                      "under_review",
+                      "warning_needs_response",
+                      "warning_under_review",
+                    ].includes(status),
+                  ) && (
+                    <p role="alert">
+                      Review the open dispute in Stripe before shipping this order.
+                    </p>
+                  )}
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">Dispute</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Amount</th>
+                        <th scope="col">Response deadline (UTC)</th>
+                        <th scope="col">Reason</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {result.detail.stripeDisputes.map((dispute) => (
+                        <tr key={dispute.disputeId}>
+                          <th scope="row">{dispute.disputeId}</th>
+                          <td>{dispute.status.replaceAll("_", " ")}</td>
+                          <td>{formatMoney(dispute)}</td>
+                          <td>
+                            {dispute.evidenceDueAt ? (
+                              <time dateTime={dispute.evidenceDueAt}>
+                                {dispute.evidenceDueAt.replace("T", " ").slice(0, 16)}
+                              </time>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                          <td>{dispute.reason?.replaceAll("_", " ") ?? "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
+              )}
               <OrderShipments
                 key={result.detail.orderId}
                 order={result.detail}

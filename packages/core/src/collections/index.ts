@@ -2850,6 +2850,7 @@ export const stripeOrderDisputeCollection = defineCollection({
     { name: "eventId", label: "Stripe Event", type: "text", required: true },
     { name: "eventCreated", label: "Stripe Event Time", type: "number", required: true },
     { name: "status", label: "Stripe Dispute Status", type: "text", required: true },
+    { name: "reason", label: "Stripe Dispute Reason", type: "text" },
     { name: "amount", label: "Disputed Amount (minor units)", type: "number", required: true },
     { name: "currency", label: "Currency", type: "text", required: true },
     { name: "evidenceDueAt", label: "Evidence Deadline", type: "text" },
