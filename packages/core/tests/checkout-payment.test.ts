@@ -377,7 +377,11 @@ it("reuses and completes a pending legacy Stripe event in the same mode", async 
   expect(events.items).toHaveLength(1);
   expect(events.items[0]?.id).toBe(legacyId);
   expect(events.items[0]?.doc.processingState).toBe("processed");
-  expect((await listAs(context, { collection: "order" })).items).toHaveLength(1);
+  const orders = await listAs(context, { collection: "order" });
+  expect(orders.items).toHaveLength(1);
+  const placedAt = z.iso.datetime().parse(orders.items[0]?.doc.placedAt);
+  const paidAt = z.iso.datetime().parse(orders.items[0]?.doc.paidAt);
+  expect(Date.parse(paidAt)).toBeGreaterThanOrEqual(Date.parse(placedAt));
 }, 20_000);
 
 it("rejects a signed duplicate event ID referring to a different checkout", async () => {
@@ -1721,14 +1725,28 @@ it("settles the first verified paid delivery using the confirmed order lines", a
   ).toMatchObject({ stripeSessionId: session.id });
   stripe.capture(session);
 
-  expect((await webhook(checkoutEvent("evt_firstdelivery", session))).status).toBe(204);
+  const eventCreated = Math.ceil(Date.now() / 1000);
+  const body = JSON.stringify({
+    ...z
+      .record(z.string(), z.json())
+      .parse(JSON.parse(checkoutEvent("evt_firstdelivery", session))),
+    created: eventCreated,
+  });
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime((eventCreated + 60) * 1000);
+    expect((await webhook(body)).status).toBe(204);
+    vi.setSystemTime((eventCreated + 120) * 1000);
+    expect((await webhook(body)).status).toBe(204);
+  } finally {
+    vi.useRealTimers();
+  }
   const attempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
   const orders = await listAs(context, { collection: "order" });
   expect(orders.items).toHaveLength(1);
   expect(orders.items[0]?.doc.placedAt).toBe(attempt?.doc.placedAt);
   const paidAt = z.iso.datetime().parse(orders.items[0]?.doc.paidAt);
-  expect(paidAt >= z.iso.datetime().parse(attempt?.doc.placedAt)).toBe(true);
-  expect((await webhook(checkoutEvent("evt_firstdelivery", session))).status).toBe(204);
+  expect(paidAt).toBe(new Date(eventCreated * 1000).toISOString());
   expect((await getAs(context, { collection: "order", id: checkout.id }))?.doc.paidAt).toBe(paidAt);
   expect(orders.items[0]?.doc).toMatchObject({
     checkoutAttemptId: checkout.id,
