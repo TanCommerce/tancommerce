@@ -3,11 +3,11 @@ import { z } from "zod";
 import { exportMatchingOrderSummaries } from "./admin-order-filtered-export.ts";
 import type { AdminOrderExportFilters } from "./admin-order-filtered-export.ts";
 
-function downloadCsv(csv: string) {
+function downloadCsv(csv: string, kind: "summaries" | "lines") {
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = "tancommerce-order-summaries.csv";
+  link.download = `tancommerce-order-${kind}.csv`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
@@ -21,7 +21,7 @@ export function AdminOrderSummaryExport({
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  async function download(matching: boolean) {
+  async function download(matching: boolean, kind: "summaries" | "lines" = "summaries") {
     if (busy || !orderIds.length) {
       return;
     }
@@ -31,9 +31,13 @@ export function AdminOrderSummaryExport({
       let csv: string;
       let count: number;
       if (matching) {
-        ({ csv, count } = await exportMatchingOrderSummaries(filters));
+        ({ csv, count } = await exportMatchingOrderSummaries(filters, kind));
       } else {
-        const response = await fetch("/api/cms/v1/ops/tancommerceExportAdminOrderSummaries", {
+        const operation =
+          kind === "lines"
+            ? "tancommerceExportAdminOrderLines"
+            : "tancommerceExportAdminOrderSummaries";
+        const response = await fetch("/api/cms/v1/ops/" + operation, {
           method: "POST",
           headers: { "content-type": "application/json", accept: "application/json" },
           cache: "no-store",
@@ -53,8 +57,12 @@ export function AdminOrderSummaryExport({
         setMessage("No matching orders were found.");
         return;
       }
-      downloadCsv(csv);
-      setMessage(`Exported ${count} order summaries.`);
+      downloadCsv(csv, kind);
+      setMessage(
+        kind === "lines"
+          ? `Exported lines for ${count} orders.`
+          : `Exported ${count} order summaries.`,
+      );
     } catch {
       setMessage(
         "The order export was denied, exceeded the limit, or became unavailable. No file was downloaded.",
@@ -75,8 +83,22 @@ export function AdminOrderSummaryExport({
       <button type="button" onClick={() => void download(true)} disabled={busy || !orderIds.length}>
         Export matching orders
       </button>
+      <button
+        type="button"
+        onClick={() => void download(false, "lines")}
+        disabled={busy || !orderIds.length}
+      >
+        Export current page lines
+      </button>
+      <button
+        type="button"
+        onClick={() => void download(true, "lines")}
+        disabled={busy || !orderIds.length}
+      >
+        Export matching order lines
+      </button>
       <p className="text-sm text-muted-foreground">
-        Matching exports support up to 5,000 order summaries.
+        Matching exports support up to 5,000 orders. Customer details and costs are excluded.
       </p>
       {message && <p role="status">{message}</p>}
     </div>

@@ -112,3 +112,38 @@ it("stops at the row ceiling without returning partial CSV", async () => {
   await expect(exportMatchingOrderSummaries({})).rejects.toThrow("limit");
   expect(page).toBe(100);
 });
+
+it("uses the line export for each matching page", async () => {
+  const fetcher = vi.fn(async (url: string) =>
+    url.includes("tancommerceListAdminOrders")
+      ? Response.json({ result: { items: [{ orderId: "a" }], nextCursor: null } })
+      : Response.json({
+          result: { csv: "Order number,Variant ID\r\nA,sand\r\n", count: 1, rowCount: 1 },
+        }),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  expect(await exportMatchingOrderSummaries({ status: "paid" }, "lines")).toEqual({
+    csv: "Order number,Variant ID\r\nA,sand\r\n",
+    count: 1,
+  });
+  expect(fetcher).toHaveBeenLastCalledWith(
+    "/api/cms/v1/ops/tancommerceExportAdminOrderLines",
+    expect.objectContaining({ method: "POST", body: JSON.stringify({ orderIds: ["a"] }) }),
+  );
+});
+
+it("rejects line exports without a row count or above the line limit", async () => {
+  const fetcher = vi.fn(async (url: string) =>
+    url.includes("tancommerceListAdminOrders")
+      ? Response.json({ result: { items: [{ orderId: "a" }], nextCursor: null } })
+      : Response.json({ result: { csv: header + "A,paid\r\n", count: 1 } }),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  await expect(exportMatchingOrderSummaries({}, "lines")).rejects.toThrow("incomplete");
+  fetcher.mockImplementation(async (url: string) =>
+    url.includes("tancommerceListAdminOrders")
+      ? Response.json({ result: { items: [{ orderId: "a" }], nextCursor: null } })
+      : Response.json({ result: { csv: header + "A,paid\r\n", count: 1, rowCount: 50_001 } }),
+  );
+  await expect(exportMatchingOrderSummaries({}, "lines")).rejects.toThrow("limit");
+});

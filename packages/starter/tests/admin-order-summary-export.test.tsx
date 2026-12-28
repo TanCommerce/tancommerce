@@ -68,3 +68,28 @@ it("does not download a partial matching export after access is denied", async (
   );
   expect(createUrl).not.toHaveBeenCalled();
 });
+
+it("requests line-level exports for the current page", async () => {
+  const fetcher = vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ result: { csv: "Order number,Variant ID\r\nA,sand\r\n", count: 1 } }),
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const createUrl = vi.fn().mockReturnValue("blob:lines");
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static createObjectURL = createUrl;
+      static revokeObjectURL = vi.fn();
+    },
+  );
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  render(<AdminOrderSummaryExport orderIds={["a"]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Export current page lines" }));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toContain("lines for 1"));
+  expect(fetcher).toHaveBeenCalledWith(
+    "/api/cms/v1/ops/tancommerceExportAdminOrderLines",
+    expect.objectContaining({ body: JSON.stringify({ orderIds: ["a"] }) }),
+  );
+  expect(createUrl).toHaveBeenCalled();
+});
