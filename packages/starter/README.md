@@ -530,6 +530,12 @@ reuse of a request UUID with different details. The starter requests the change 
 and confirms the result with a fresh Flutterwave read. Activation requires a client with the
 `activate` method, such as the Flutterwave v3 plan subscription client.
 
+Paystack staff controls use the same `staffLifecycle` contract on the `paystack` integration.
+The Paystack client disables renewal using the email token from the verified provider record.
+The token stays server-side. The starter confirms that the subscription is non-renewing or
+cancelled. Paystack refused reactivation of a disabled subscription in sandbox, so the staff
+screen offers disable only.
+
 ### Local Paystack checkout acceptance
 
 The `packages/starter/scripts/paystack-acceptance-local.mts` runner uses the test credentials in

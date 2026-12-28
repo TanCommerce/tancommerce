@@ -26,27 +26,33 @@ type SubscriptionProvider<Binding> = {
   client: { read: (binding: Binding) => Promise<{ status: string }> };
 };
 
+type StaffLifecycle<Binding> = {
+  /** Resolve a local UUID against verified bindings in this store. */
+  resolveBinding: (reference: string) => Promise<Binding | null>;
+  /** Persist an attributable intent idempotently before any provider write. */
+  recordIntent: (intent: {
+    reference: string;
+    requestId: string;
+    actor: string;
+    action: "activate" | "cancel";
+  }) => Promise<void>;
+};
+
 export type StorefrontProviderSubscriptions = {
   signInUrl?: (returnTo: string) => string;
   paystack?: SubscriptionProvider<PaystackBinding> & {
-    client: { managementUrl: (binding: PaystackBinding) => Promise<string> };
+    client: {
+      managementUrl: (binding: PaystackBinding) => Promise<string>;
+      disable?: (binding: PaystackBinding) => Promise<{ status: string }>;
+    };
+    staffLifecycle?: StaffLifecycle<PaystackBinding>;
   };
   flutterwave?: SubscriptionProvider<FlutterwaveBinding> & {
     client: {
       cancel: (binding: FlutterwaveBinding) => Promise<{ status: string }>;
       activate?: (binding: FlutterwaveBinding) => Promise<{ status: string }>;
     };
-    staffLifecycle?: {
-      /** Resolve a local UUID against verified bindings in this store. */
-      resolveBinding: (reference: string) => Promise<FlutterwaveBinding | null>;
-      /** Persist an attributable intent idempotently before any provider write. */
-      recordIntent: (intent: {
-        reference: string;
-        requestId: string;
-        actor: string;
-        action: "activate" | "cancel";
-      }) => Promise<void>;
-    };
+    staffLifecycle?: StaffLifecycle<FlutterwaveBinding>;
   };
 };
 
@@ -154,8 +160,15 @@ export async function readStaffProviderSubscriptions(
     return { kind: "unavailable" as const };
   }
   if (input.provider === "paystack") {
-    const page = await readStaffBindingPage(configuration?.paystack, cursor.data);
-    return page.kind === "list" ? { ...page, canCancel: false, canActivate: false } : page;
+    const paystack = configuration?.paystack;
+    const page = await readStaffBindingPage(paystack, cursor.data);
+    return page.kind === "list"
+      ? {
+          ...page,
+          canCancel: Boolean(paystack?.staffLifecycle && paystack.client.disable),
+          canActivate: false,
+        }
+      : page;
   }
   const flutterwave = configuration?.flutterwave;
   const page = await readStaffBindingPage(flutterwave, cursor.data);
@@ -169,16 +182,43 @@ export async function readStaffProviderSubscriptions(
   };
 }
 
-export const flutterwaveStaffAction = z.object({
+export const staffSubscriptionAction = z.object({
+  provider: z.enum(["paystack", "flutterwave"]),
   reference: uuid,
   requestId: uuid,
   action: z.enum(["activate", "cancel"]),
 });
 
-export async function updateStaffFlutterwaveSubscription(
-  request: Request,
-  input: z.infer<typeof flutterwaveStaffAction>,
+type StaffAction = z.infer<typeof staffSubscriptionAction>;
+
+async function changeBoundSubscription<Binding>(
+  input: StaffAction,
+  actor: string,
+  provider: SubscriptionProvider<Binding> | undefined,
+  lifecycle: StaffLifecycle<Binding> | undefined,
+  change: ((binding: Binding) => Promise<{ status: string }>) | undefined,
 ) {
+  if (!provider || !lifecycle || !change) {
+    return "unavailable";
+  }
+  const { reference, requestId, action } = input;
+  const binding = await lifecycle.resolveBinding(reference);
+  if (!binding) {
+    return "unavailable";
+  }
+  await lifecycle.recordIntent({ reference, requestId, actor, action });
+  await change(binding);
+  const { status } = await provider.client.read(binding);
+  return (
+    action === "activate"
+      ? status === "active"
+      : status === "cancelled" || (input.provider === "paystack" && status === "non-renewing")
+  )
+    ? "updated"
+    : "unavailable";
+}
+
+export async function updateStaffProviderSubscription(request: Request, input: StaffAction) {
   const origin = siteOrigin();
   if (request.method !== "POST" || !origin || request.headers.get("origin") !== origin) {
     return "forbidden";
@@ -187,32 +227,32 @@ export async function updateStaffFlutterwaveSubscription(
   if (!session?.user) {
     return "forbidden";
   }
-  const parsed = flutterwaveStaffAction.safeParse(input);
-  const provider = configuration?.flutterwave;
-  if (!parsed.success || !provider?.staffLifecycle) {
+  const parsed = staffSubscriptionAction.safeParse(input);
+  if (!parsed.success) {
     return "unavailable";
   }
-  const { reference, requestId, action } = parsed.data;
   try {
-    const binding = await provider.staffLifecycle.resolveBinding(reference);
-    if (!binding || (action === "activate" && !provider.client.activate)) {
-      return "unavailable";
+    const active = parsed.data.action === "activate";
+    if (parsed.data.provider === "paystack") {
+      const provider = configuration?.paystack;
+      return await changeBoundSubscription(
+        parsed.data,
+        session.user.id,
+        provider,
+        provider?.staffLifecycle,
+        active ? undefined : provider?.client.disable?.bind(provider.client),
+      );
     }
-    await provider.staffLifecycle.recordIntent({
-      reference,
-      requestId,
-      actor: session.user.id,
-      action,
-    });
-    if (action === "activate") {
-      await provider.client.activate?.(binding);
-    } else {
-      await provider.client.cancel(binding);
-    }
-    const current = await provider.client.read(binding);
-    return current.status === (action === "activate" ? "active" : "cancelled")
-      ? "updated"
-      : "unavailable";
+    const provider = configuration?.flutterwave;
+    return await changeBoundSubscription(
+      parsed.data,
+      session.user.id,
+      provider,
+      provider?.staffLifecycle,
+      active
+        ? provider?.client.activate?.bind(provider.client)
+        : provider?.client.cancel.bind(provider.client),
+    );
   } catch {
     return "unavailable";
   }
