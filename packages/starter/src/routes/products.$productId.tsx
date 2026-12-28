@@ -3,6 +3,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { createServerFn, useServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { useState } from "react";
 import { Badge } from "../components/ui/badge.tsx";
 import {
   Card,
@@ -32,6 +33,7 @@ import {
   quantityGuidanceVariantIds,
 } from "../quantity-guidance.ts";
 import { VariationSelection } from "../variation-selection.tsx";
+import { VariationGallery } from "../variation-gallery.tsx";
 import "./storefront.css";
 
 const loadProductReviews = createServerFn({ method: "GET" })
@@ -122,13 +124,26 @@ function ProductDetail() {
     quantityGuidance,
     socialPreview,
   } = Route.useLoaderData();
+  const [selection, setSelection] = useState<{ productId: string; variantId: string } | null>(null);
+  const selectedVariant =
+    selection?.productId === product.id
+      ? product.variants.find(({ id }) => id === selection.variantId)
+      : undefined;
   const loadReviews = useServerFn(loadProductReviews);
   return (
     <StoreShell products={[product]} taxDisplayMessage={taxDisplayMessage}>
       <ProductGalleryMeta tags={socialPreview ?? []} />
       <div className="py-10">
         <div className="grid gap-8 md:grid-cols-2 md:gap-12">
-          {productDisplayImage(product) ? (
+          {selectedVariant && (selectedVariant.image || selectedVariant.galleryImages?.length) ? (
+            <VariationGallery
+              key={selectedVariant.id}
+              title={product.title + " · " + selectedVariant.sku}
+              image={selectedVariant.image}
+              galleryImages={selectedVariant.galleryImages}
+              fallbackImage={productDisplayImage(product)}
+            />
+          ) : productDisplayImage(product) ? (
             <ProductImage
               className="aspect-square w-full rounded-xl object-cover"
               src={productDisplayImage(product) || ""}
@@ -168,7 +183,14 @@ function ProductDetail() {
               />
             )}
             {variationOptions.length > 0 && (
-              <VariationSelection productId={product.id} attributes={variationOptions} />
+              <VariationSelection
+                key={product.id}
+                productId={product.id}
+                attributes={variationOptions}
+                onResolved={(variantId) =>
+                  setSelection(variantId ? { productId: product.id, variantId } : null)
+                }
+              />
             )}
             {product.variants.map((variant) => (
               <Card key={variant.id}>
@@ -184,6 +206,14 @@ function ProductDetail() {
                   <CardDescription>{variant.sku}</CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col items-start gap-4">
+                  {(variant.image || variant.galleryImages?.length) && (
+                    <VariationGallery
+                      title={product.title + " · " + variant.sku}
+                      image={variant.image}
+                      galleryImages={variant.galleryImages}
+                      fallbackImage={productDisplayImage(product)}
+                    />
+                  )}
                   <Badge variant={variant.inStock ? "secondary" : "outline"}>
                     {stockLabel(variant, { showBackorderStatus: true })}
                   </Badge>
