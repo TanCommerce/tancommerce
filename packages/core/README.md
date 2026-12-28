@@ -78,3 +78,16 @@ as the `subscribe` callback. Use `mode: "contacts"` to post to a publication's c
 For a public GudLetter form, pass `{ mode: "form", formUrl }`. The adapter fetches the
 form token, waits before submitting, and follows a single provider-requested retry.
 Credentials and publication IDs belong in server configuration.
+
+### Stripe Tax calculations
+
+`calculateStripeTax` from `tancommerce/payment-provider` accepts server-priced,
+already-discounted line amounts and optional shipping in currency minor units.
+Provide the intended Stripe account and environment plus the billing or shipping
+address used for tax. A successful result contains the calculation ID, tax,
+total, taxability reasons, and expiry in Unix seconds. A zero-tax response with
+`not_collecting` means Stripe found no applicable collection registration.
+
+The helper calculates exclusive taxes. It does not enable automatic tax in hosted
+checkout or record a tax transaction. A host using the result must keep it bound
+to the confirmed quote and record the tax transaction after verified payment.

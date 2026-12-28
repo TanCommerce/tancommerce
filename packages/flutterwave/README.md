@@ -38,13 +38,14 @@ disabled until seller ownership, sender funding, payouts, refunds and recovery h
 against a v4 sandbox account. The host must mount the webhook handler and schedule and monitor
 event recovery.
 
-The local implementation is covered by 56 Flutterwave package tests and focused core movement,
+The local implementation is covered by 57 Flutterwave package tests and focused core movement,
 event-recovery and webhook-intake tests. Main CI run [49777726825](https://github.com/TanCommerce/tancommerce/actions/runs/49777726825)
 passed the complete `ready` gate. These tests use deterministic fixtures and do not establish
 provider compatibility. The current versioned v4 API documentation has been
 reviewed for OAuth, direct orders, charge verification, transfers, webhooks and refunds. As of
-2026-12-16, no v4 OAuth client ID or secret or Flutterwave v4 sandbox account is available in the
-feature checkout, so no v4 request has been made. Remaining provider acceptance is to verify the
+2026-12-27, only a v3 `FLUTTERWAVE_SECRET_KEY` is available in the local environment. No v4 OAuth
+client ID and secret or Flutterwave v4 sandbox account is available, so no v4 request has been
+made. Remaining provider acceptance is to verify the
 account-bound redirect and charge readback, authentic signed delivery and recovery, same-account
 seller ownership and sender funding, two exact fulfillment payouts with unknown-result
 reconciliation, and refund recovery. Until that evidence is recorded, payment-time splits remain
