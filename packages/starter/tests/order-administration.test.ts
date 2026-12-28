@@ -13,13 +13,15 @@ const order = (
   id: string,
   orderNumber: string,
   status: "processing" | "fulfilled",
-  input?: string | {
-    amount?: number;
-    currency?: string;
-    placedAt?: string;
-    paymentStatus?: "paid" | "unpaid" | "no_payment_required";
-    salesChannel?: "online" | "pos";
-  },
+  input?:
+    | string
+    | {
+        amount?: number;
+        currency?: string;
+        placedAt?: string;
+        paymentStatus?: "paid" | "unpaid" | "no_payment_required";
+        salesChannel?: "online" | "pos";
+      },
 ) =>
   commitDocument(
     "order",

@@ -107,7 +107,8 @@ const orderDetail = orderSummary.extend({
       location: z.string().optional(),
       instructions: z.string().optional(),
       hours: z.string().optional(),
-    }).optional(),
+    })
+    .optional(),
   stripeDisputes: z
     .array(
       z.object({
