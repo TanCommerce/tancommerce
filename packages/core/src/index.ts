@@ -185,6 +185,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         stripeCheckout: options.stripeCheckout,
         resolveShopperKind: options.resolveShopperKind,
         shopperAddresses: options.shopperAddresses,
+        nativeShippingAddressBook: options.nativeShippingAddressBook,
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
         authorizeGlobalMarketplaceRecovery: options.authorizeGlobalMarketplaceRecovery,
         abandonedCart: options.abandonedCart,

@@ -72,6 +72,7 @@ the newsletter provider. The signup handler is independent of checkout email set
 For a provider with a JSON subscription endpoint, use
 `createNewsletterWebhookSubscriber({ endpoint, bearerToken })` as the `subscribe`
 callback. Configure the HTTPS endpoint and credentials on the server.
+
 ### Stripe Tax calculations
 
 `calculateStripeTax` from `tancommerce/payment-provider` accepts server-priced,
