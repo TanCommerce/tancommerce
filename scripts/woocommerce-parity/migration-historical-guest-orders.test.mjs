@@ -93,3 +93,28 @@ void test("blocks payments, accounts, adjustments and unmapped private data", ()
     assert.equal(planHistoricalGuestOrders(input).request, null);
   }
 });
+
+void test("account imports require explicit one-to-one ownership mappings", async () => {
+  const { planHistoricalAccountOrders } = await import("./migration-historical-guest-orders.mjs");
+  const input = fixture();
+  input.source.orders[0].customer_id = 7;
+  input.mappings.customers = [{ sourceId: 7, targetId: "customer-7" }];
+  input.accountOwners = [
+    { sourceCustomerId: 7, targetCustomerId: "customer-7", shopperOwner: "shopper:first" },
+  ];
+  const plan = planHistoricalAccountOrders(input);
+  assert.deepEqual(plan.request.orders[0].account, input.accountOwners[0]);
+  input.source.orders[0].billing.email = "unrelated@example.test";
+  assert.equal(
+    planHistoricalAccountOrders(input).request.orders[0].account.shopperOwner,
+    "shopper:first",
+  );
+  input.accountOwners[0].targetCustomerId = "different";
+  assert.equal(planHistoricalAccountOrders(input).request, null);
+  input.accountOwners.push({
+    sourceCustomerId: 8,
+    targetCustomerId: "customer-8",
+    shopperOwner: "shopper:first",
+  });
+  assert.throws(() => planHistoricalAccountOrders(input), /duplicate account ownership/);
+});

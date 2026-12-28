@@ -4,14 +4,15 @@ import { requireAccountShopper } from "./shopper-account.ts";
 import { shopperAddressBookSchema } from "./shopper-address.ts";
 import type { savedShippingAddressBookSchema } from "./shopper-address.ts";
 import { exportSavedProductLists } from "./shopper-product-lists.ts";
-import { exportShopperOrder, listShopperOrders } from "./shopper-order-history.ts";
+import {
+  exportShopperOrder,
+  listShopperOrders,
+  shopperOrderIdSchema,
+} from "./shopper-order-history.ts";
 import type { ResolveCartOwner, TanCommerceOptions } from "./types.ts";
 
 const inputSchema = z.strictObject({
-  cursor: z
-    .string()
-    .regex(/^checkout-[a-f0-9]{64}$/)
-    .optional(),
+  cursor: shopperOrderIdSchema.optional(),
   limit: z.int().min(1).max(25).default(25),
 });
 
@@ -33,7 +34,7 @@ export function shopperPrivacyOps(
       async run(input, context) {
         const shopper = await requireAccountShopper(context, resolveOwner, resolveKind);
         const { cursor, limit } = inputSchema.parse(input);
-        const page = await listShopperOrders(name, shopper.owner, { cursor, limit });
+        const page = await listShopperOrders(name, shopper.owner, { cursor, limit }, true);
         const orders = [];
         let unsupportedOrders = 0;
         for (const item of page.items) {

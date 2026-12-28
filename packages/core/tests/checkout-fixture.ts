@@ -702,6 +702,13 @@ beforeEach(async () => {
             session.user?.id === "staff" &&
             sourceKey === "woo-test" &&
             variantIds.every((id) => id === "sand" || id === "slate"),
+          authorizeAccountMigration: async ({ session, sourceKey, variantIds, account }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            account.sourceCustomerId === 7 &&
+            account.targetCustomerId === "customer-7" &&
+            account.shopperOwner === "shopper:first" &&
+            variantIds.every((id) => id === "sand" || id === "slate"),
           listAuthorizedOrders: async () => ({
             orderIds: [...checkoutReportOrders],
             nextCursor: null,

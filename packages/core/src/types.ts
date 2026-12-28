@@ -965,6 +965,17 @@ export type OrderAdministrationConfig = {
     orderId: string;
     variantIds: Array<string>;
   }) => boolean | Promise<boolean>;
+  /** Independently verify the source customer, target account and host shopper identity. */
+  authorizeAccountMigration?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    sourceKey: string;
+    sourceOrderId: number;
+    orderId: string;
+    variantIds: Array<string>;
+    account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string };
+  }) => boolean | Promise<boolean>;
   /**
    * Optional scheduler-safe sales-report export boundary. Hosts re-resolve
    * the requester's current staff session by stable user ID and repeat tenant

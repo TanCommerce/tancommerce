@@ -4,6 +4,7 @@ import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import { z } from "zod";
 import { STAFF_ROLES } from "./access.ts";
+import { cartId } from "./cart-store.ts";
 import {
   catalogCurrencies,
   orderCollection,
@@ -17,180 +18,242 @@ const amount = z.int().nonnegative().safe();
 const timestamp = z.iso
   .datetime({ offset: false })
   .refine((value) => Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value);
-const inputSchema = z
-  .strictObject({
+const accountSchema = z.strictObject({
+  sourceCustomerId: z.int().positive().safe(),
+  targetCustomerId: z
+    .string()
+    .min(1)
+    .max(256)
+    .refine((value) => value === value.trim()),
+  shopperOwner: z
+    .string()
+    .min(1)
+    .max(512)
+    .refine((value) => value === value.trim()),
+});
+const orderSchema = z.strictObject({
+  sourceId: z.int().positive().safe(),
+  placedAt: timestamp,
+  currency: z.enum(catalogCurrencies),
+  customerEmail: z.email().max(254).optional(),
+  items: z
+    .array(
+      z.strictObject({
+        variantId: z.string().min(1).max(200),
+        quantity: z.int().positive().safe(),
+        unitAmount: amount,
+      }),
+    )
+    .min(1)
+    .max(500),
+});
+const batch = <T extends z.ZodType>(order: T) =>
+  z.strictObject({
     sourceKey: key,
-    orders: z
-      .array(
-        z.strictObject({
-          sourceId: z.int().positive().safe(),
-          placedAt: timestamp,
-          currency: z.enum(catalogCurrencies),
-          customerEmail: z.email().max(254).optional(),
-          items: z
-            .array(
-              z.strictObject({
-                variantId: z.string().min(1).max(200),
-                quantity: z.int().positive().safe(),
-                unitAmount: amount,
-              }),
-            )
-            .min(1)
-            .max(500),
-        }),
-      )
-      .min(1)
-      .max(100),
+    orders: z.array(order).min(1).max(100),
     apply: z.boolean().default(false),
-  })
-  .refine(
-    (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
-    "Import at most 500 order lines per batch.",
-  );
+  });
+const guestInput = batch(orderSchema).refine(
+  (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
+  "Import at most 500 order lines per batch.",
+);
+const accountInput = batch(orderSchema.extend({ account: accountSchema })).refine(
+  (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
+  "Import at most 500 order lines per batch.",
+);
+type ImportOrder = z.infer<typeof orderSchema> & { account?: z.infer<typeof accountSchema> };
 
 function digest(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
-/** Import only explicitly authorized, unpaid guest orders without checkout side effects. */
-export function historicalOrderImportOps(config: OrderAdministrationConfig, storeId: string) {
-  const authorize = config.authorizeMigration;
-  if (!authorize) {
-    return [];
+async function importOrders(
+  input: { sourceKey: string; orders: Array<ImportOrder>; apply: boolean },
+  context: CmsOpContext,
+  authorize: (
+    input: Parameters<NonNullable<OrderAdministrationConfig["authorizeMigration"]>>[0] & {
+      account: z.infer<typeof accountSchema> | null;
+    },
+  ) => boolean | Promise<boolean>,
+  storeId: string,
+) {
+  const { request, session } = context;
+  if (
+    !request ||
+    !["api", "human"].includes(context.actor) ||
+    session.agent ||
+    !session.isAuthenticated ||
+    !session.user?.id ||
+    !STAFF_ROLES.some((role) => role === session.role) ||
+    !session.permissions.includes("content.publish") ||
+    session.scope?.apiKeyId ||
+    session.scope?.collections
+  ) {
+    throw new CmsError("Historical order import requires authorized staff.", "FORBIDDEN");
   }
-  return [
-    defineOp({
-      name: "tancommerceImportHistoricalGuestOrders",
-      method: "POST",
-      access: "public",
-      description: "Preview or create unpaid guest orders from an authorized migration source.",
-      input: inputSchema,
-      async run(input, context: CmsOpContext) {
-        const { request, session } = context;
-        if (
-          !request ||
-          !["api", "human"].includes(context.actor) ||
-          session.agent ||
-          !session.isAuthenticated ||
-          !session.user?.id ||
-          !STAFF_ROLES.some((role) => role === session.role) ||
-          !session.permissions.includes("content.publish") ||
-          session.scope?.apiKeyId ||
-          session.scope?.collections
-        ) {
-          throw new CmsError("Historical order import requires authorized staff.", "FORBIDDEN");
+  const actor = session.user.id;
+  const { getCheckoutStorage } = await import("./checkout-store.ts");
+  const { commitDocument, systemContext } = await import("@tanstack/cms-core/server");
+  const storage = await getCheckoutStorage();
+  return storage.transaction(async (tx) => {
+    if (!tx.lockCollection) {
+      throw new CmsError("Collection locks are required.", "NOT_CONFIGURED");
+    }
+    await tx.lockCollection(productCollection.name);
+    await tx.lockCollection(productVariantCollection.name);
+    await tx.lockCollection(orderCollection.name);
+    const seen = new Set<number>();
+    const plans = [];
+    for (const order of input.orders) {
+      if (
+        seen.has(order.sourceId) ||
+        new Set(order.items.map((item) => item.variantId)).size !== order.items.length
+      ) {
+        throw new CmsError("Duplicate historical order or variant.", "CONFLICT");
+      }
+      seen.add(order.sourceId);
+      const id = "migration-order-" + digest([storeId, input.sourceKey, order.sourceId]);
+      if (
+        (await authorize({
+          session,
+          request,
+          transaction: tx,
+          sourceKey: input.sourceKey,
+          sourceOrderId: order.sourceId,
+          orderId: id,
+          variantIds: order.items.map((item) => item.variantId),
+          account: order.account ?? null,
+        })) !== true
+      ) {
+        throw new CmsError("Historical order import is not authorized.", "FORBIDDEN");
+      }
+      let total = 0n;
+      const items = [];
+      for (const item of order.items) {
+        const variant = await tx.getDocument(productVariantCollection.name, item.variantId);
+        const productId = z.string().min(1).max(256).safeParse(variant?.doc.product);
+        if (!variant || variant.deletedAt || !productId.success) {
+          throw new CmsError("Unknown historical variant.", "CONFLICT");
         }
-        const actor = session.user.id;
-        const { getCheckoutStorage } = await import("./checkout-store.ts");
-        const { commitDocument, systemContext } = await import("@tanstack/cms-core/server");
-        const storage = await getCheckoutStorage();
-        return storage.transaction(async (tx) => {
-          if (!tx.lockCollection) {
-            throw new CmsError("Collection locks are required.", "NOT_CONFIGURED");
-          }
-          await tx.lockCollection(productCollection.name);
-          await tx.lockCollection(productVariantCollection.name);
-          await tx.lockCollection(orderCollection.name);
-          const seen = new Set<number>();
-          const plans = [];
-          for (const order of input.orders) {
-            if (
-              seen.has(order.sourceId) ||
-              new Set(order.items.map((item) => item.variantId)).size !== order.items.length
-            ) {
-              throw new CmsError("Duplicate historical order or variant.", "CONFLICT");
+        const product = await tx.getDocument(productCollection.name, productId.data);
+        if (!product || product.deletedAt) {
+          throw new CmsError("Unknown historical product.", "CONFLICT");
+        }
+        items.push({ ...item, productId: productId.data });
+        total += BigInt(item.quantity) * BigInt(item.unitAmount);
+      }
+      if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
+        throw new CmsError("Historical order total exceeds supported bounds.", "CONFLICT");
+      }
+      const identity = {
+        sourceKey: input.sourceKey,
+        sourceOrderId: order.sourceId,
+        ...(order.account
+          ? {
+              sourceCustomerId: order.account.sourceCustomerId,
+              targetCustomerId: order.account.targetCustomerId,
             }
-            seen.add(order.sourceId);
-            const id = "migration-order-" + digest([storeId, input.sourceKey, order.sourceId]);
-            if (
-              (await authorize({
-                session,
-                request,
-                transaction: tx,
-                sourceKey: input.sourceKey,
-                sourceOrderId: order.sourceId,
-                orderId: id,
-                variantIds: order.items.map((item) => item.variantId),
-              })) !== true
-            ) {
-              throw new CmsError("Historical order import is not authorized.", "FORBIDDEN");
+          : null),
+        fingerprint: digest(order),
+      };
+      const document = {
+        checkoutAttemptId: id,
+        orderNumber: "WC-" + id.slice(-16),
+        placedAt: order.placedAt,
+        currency: order.currency,
+        ...(order.customerEmail ? { customerEmail: order.customerEmail } : null),
+        ...(order.account
+          ? {
+              shopperKind: "account",
+              migrationShopperKey: cartId(storeId, order.account.shopperOwner),
             }
-            let total = 0n;
-            const items = [];
-            for (const item of order.items) {
-              const variant = await tx.getDocument(productVariantCollection.name, item.variantId);
-              const productId = z.string().min(1).max(256).safeParse(variant?.doc.product);
-              if (!variant || variant.deletedAt || !productId.success) {
-                throw new CmsError("Unknown historical variant.", "CONFLICT");
-              }
-              const product = await tx.getDocument(productCollection.name, productId.data);
-              if (!product || product.deletedAt) {
-                throw new CmsError("Unknown historical product.", "CONFLICT");
-              }
-              items.push({ ...item, productId: productId.data });
-              total += BigInt(item.quantity) * BigInt(item.unitAmount);
-            }
-            if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
-              throw new CmsError("Historical order total exceeds supported bounds.", "CONFLICT");
-            }
-            const identity = {
-              sourceKey: input.sourceKey,
-              sourceOrderId: order.sourceId,
-              fingerprint: digest(order),
-            };
-            const document = {
-              checkoutAttemptId: id,
-              orderNumber: "WC-" + id.slice(-16),
-              placedAt: order.placedAt,
-              currency: order.currency,
-              ...(order.customerEmail ? { customerEmail: order.customerEmail } : null),
-              amount: Number(total),
-              items,
-              status: "pending",
-              paymentStatus: "unpaid",
-              fulfillmentStatus: "exception",
-              migrationIdentity: identity,
-              published: false,
-            };
-            const existing = await tx.getDocument(orderCollection.name, id);
-            if (
-              existing &&
-              (existing.deletedAt ||
-                existing.doc._revision !== 1 ||
-                !isDeepStrictEqual(existing.doc.migrationIdentity, identity))
-            ) {
-              throw new CmsError(
-                "Historical order changed. Reconcile it before retrying.",
-                "CONFLICT",
-              );
-            }
-            plans.push({ id, document, existing: Boolean(existing) });
-          }
-          if (input.apply) {
-            for (const plan of plans) {
-              if (plan.existing) {
-                continue;
-              }
-              await commitDocument(orderCollection.name, plan.id, plan.document, {
-                actor,
-                ctx: systemContext("Import authorized unpaid historical guest orders"),
-                expectedRevision: 0,
-                expectedPendingVersion: 0,
-                summary: "Imported unpaid historical guest order.",
-              });
-            }
-          }
-          return {
-            status: input.apply ? "imported" : "ready",
-            created: input.apply ? plans.filter((plan) => !plan.existing).length : 0,
-            unchanged: plans.filter((plan) => plan.existing).length,
-            mappings: plans.map((plan, index) => ({
-              sourceId: input.orders[index].sourceId,
-              orderId: plan.id,
-            })),
-          };
+          : null),
+        amount: Number(total),
+        items,
+        status: "pending",
+        paymentStatus: "unpaid",
+        fulfillmentStatus: "exception",
+        migrationIdentity: identity,
+        published: false,
+      };
+      const existing = await tx.getDocument(orderCollection.name, id);
+      if (
+        existing &&
+        (existing.deletedAt ||
+          existing.doc._revision !== 1 ||
+          !isDeepStrictEqual(existing.doc.migrationIdentity, identity) ||
+          (existing.doc.migrationShopperKey || null) !== (document.migrationShopperKey || null))
+      ) {
+        throw new CmsError("Historical order changed. Reconcile it before retrying.", "CONFLICT");
+      }
+      plans.push({ id, document, existing: Boolean(existing) });
+    }
+    if (input.apply) {
+      for (const plan of plans) {
+        if (plan.existing) {
+          continue;
+        }
+        await commitDocument(orderCollection.name, plan.id, plan.document, {
+          actor,
+          ctx: systemContext("Import authorized unpaid historical orders"),
+          expectedRevision: 0,
+          expectedPendingVersion: 0,
+          summary: "Imported unpaid historical order.",
         });
-      },
-    }),
-  ];
+      }
+    }
+    return {
+      status: input.apply ? "imported" : "ready",
+      created: input.apply ? plans.filter((plan) => !plan.existing).length : 0,
+      unchanged: plans.filter((plan) => plan.existing).length,
+      mappings: plans.map((plan, index) => ({
+        sourceId: input.orders[index].sourceId,
+        orderId: plan.id,
+      })),
+    };
+  });
+}
+
+/** Import unpaid orders only after the host grants source, catalog and account access. */
+export function historicalOrderImportOps(config: OrderAdministrationConfig, storeId: string) {
+  const guestAuthorize = config.authorizeMigration;
+  const accountAuthorize = config.authorizeAccountMigration;
+  return [
+    ...(guestAuthorize
+      ? [
+          defineOp({
+            name: "tancommerceImportHistoricalGuestOrders",
+            method: "POST",
+            access: "public",
+            description: "Preview or create authorized unpaid historical guest orders.",
+            input: guestInput,
+            run: (input, context) => importOrders(input, context, guestAuthorize, storeId),
+          }),
+        ]
+      : []),
+    ...(accountAuthorize
+      ? [
+          defineOp({
+            name: "tancommerceImportHistoricalAccountOrders",
+            method: "POST",
+            access: "public",
+            description:
+              "Preview or create unpaid historical orders with host-verified account ownership.",
+            input: accountInput,
+            run: (input, context) =>
+              importOrders(
+                input,
+                context,
+                (grant) => {
+                  if (!grant.account) {
+                    return false;
+                  }
+                  return accountAuthorize({ ...grant, account: grant.account });
+                },
+                storeId,
+              ),
+          }),
+        ]
+      : []),
+  ] as const;
 }

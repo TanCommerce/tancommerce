@@ -41,9 +41,37 @@ function utc(value) {
 }
 
 /** Prepare only unpaid, unadjusted guest orders for the authorized native importer. */
-export function planHistoricalGuestOrders({ source, mappings, sourceKey }) {
+function planHistoricalOrders({ source, mappings, sourceKey, accountOwners }, accountMode) {
   if (!validKey(sourceKey) || !Array.isArray(source?.orders) || source.orders.length > 100) {
     throw new Error("Expected a bounded source and stable source key.");
+  }
+  const owners = new Map();
+  if (accountMode) {
+    if (!Array.isArray(accountOwners)) {
+      throw new Error("Explicit account ownership mappings are required.");
+    }
+    const targets = new Set();
+    const subjects = new Set();
+    for (const row of accountOwners) {
+      if (
+        !Number.isSafeInteger(row?.sourceCustomerId) ||
+        row.sourceCustomerId < 1 ||
+        typeof row.targetCustomerId !== "string" ||
+        !row.targetCustomerId.length ||
+        typeof row.shopperOwner !== "string" ||
+        !row.shopperOwner.length ||
+        row.shopperOwner.length > 512 ||
+        row.shopperOwner.trim() !== row.shopperOwner ||
+        owners.has(row.sourceCustomerId) ||
+        targets.has(row.targetCustomerId) ||
+        subjects.has(row.shopperOwner)
+      ) {
+        throw new Error("Invalid or duplicate account ownership mapping.");
+      }
+      owners.set(row.sourceCustomerId, row);
+      targets.add(row.targetCustomerId);
+      subjects.add(row.shopperOwner);
+    }
   }
   const plan = planWooOrders(source, mappings);
   const diagnostics = [];
@@ -62,9 +90,14 @@ export function planHistoricalGuestOrders({ source, mappings, sourceKey }) {
   for (const [index, order] of source.orders.entries()) {
     const placedAt = utc(order.date_created_gmt);
     const customerEmail = order.billing?.email;
+    const account = owners.get(order.customer_id);
+    const mappedAccount = plan.orders[index].customerId;
+    const validOwner = accountMode
+      ? Boolean(account && account.targetCustomerId === mappedAccount)
+      : order.customer_id === 0;
     const valid =
       order.status === "pending" &&
-      order.customer_id === 0 &&
+      validOwner &&
       order.prices_include_tax === false &&
       minorUnits(order.discount_tax, 2) === 0 &&
       minorUnits(order.shipping_tax, 2) === 0 &&
@@ -90,12 +123,24 @@ export function planHistoricalGuestOrders({ source, mappings, sourceKey }) {
       ) &&
       (customerEmail === undefined || customerEmail === "" || email(customerEmail));
     if (!valid) {
-      diagnostics.push({ sourceId: order.id, errors: ["unsupported_guest_order"] });
+      diagnostics.push({
+        sourceId: order.id,
+        errors: [accountMode ? "unsupported_account_order" : "unsupported_guest_order"],
+      });
       continue;
     }
     const mapped = plan.orders[index];
     orders.push({
       sourceId: order.id,
+      ...(accountMode
+        ? {
+            account: {
+              sourceCustomerId: order.customer_id,
+              targetCustomerId: account.targetCustomerId,
+              shopperOwner: account.shopperOwner,
+            },
+          }
+        : null),
       placedAt,
       currency: mapped.currency,
       items: mapped.items,
@@ -108,6 +153,15 @@ export function planHistoricalGuestOrders({ source, mappings, sourceKey }) {
     diagnostics,
     request: diagnostics.length || !orders.length ? null : { sourceKey, orders, apply: false },
   };
+}
+
+export function planHistoricalGuestOrders(input) {
+  return planHistoricalOrders(input, false);
+}
+
+/** Account ownership must come from a separately reviewed host mapping. */
+export function planHistoricalAccountOrders(input) {
+  return planHistoricalOrders(input, true);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

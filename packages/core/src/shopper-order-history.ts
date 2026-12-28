@@ -12,6 +12,15 @@ import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import type { ShopperOrderNote } from "./order-notes.ts";
 
 const checkoutIdSchema = z.string().regex(/^checkout-[a-f0-9]{64}$/);
+const migratedIdSchema = z.string().regex(/^migration-order-[a-f0-9]{64}$/);
+export const shopperOrderIdSchema = z.union([checkoutIdSchema, migratedIdSchema]);
+const migrationIdentitySchema = z.object({
+  sourceKey: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/),
+  sourceOrderId: z.int().positive().safe(),
+  sourceCustomerId: z.int().positive().safe(),
+  targetCustomerId: z.string().min(1).max(256),
+  fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+});
 const orderStatusSchema = z.enum([
   "pending",
   "on-hold",
@@ -45,7 +54,7 @@ const orderLineSchema = z
     (item) => item.backorderedQuantity === undefined || item.backorderedQuantity <= item.quantity,
   );
 const orderFieldsSchema = z.object({
-  checkoutAttemptId: checkoutIdSchema,
+  checkoutAttemptId: shopperOrderIdSchema,
   orderNumber: z.string().trim().min(1).max(256),
   status: orderStatusSchema,
   paymentStatus: paymentStatusSchema,
@@ -107,17 +116,48 @@ function summary(detail: ShopperOrderDetail): ShopperOrderSummary {
   };
 }
 
-async function ownedOrder(transaction: StorageOps, name: string, owner: string, orderId: string) {
-  const attempt = await transaction.getDocument(checkoutAttemptCollection.name, orderId);
-  if (!attempt || attempt.deletedAt || attempt.doc.cartKey !== cartId(name, owner)) {
-    throw new CmsError("Order not found.", "NOT_FOUND");
-  }
+type StoredOrderDocument = NonNullable<Awaited<ReturnType<StorageOps["getDocument"]>>>["doc"];
+
+function isOwnedMigratedOrder(id: string, doc: StoredOrderDocument, shopperKey: string) {
+  return (
+    migratedIdSchema.safeParse(id).success &&
+    doc.checkoutAttemptId === id &&
+    doc.published !== true &&
+    doc.shopperKind === "account" &&
+    doc.migrationShopperKey === shopperKey &&
+    migrationIdentitySchema.safeParse(doc.migrationIdentity).success
+  );
+}
+
+async function ownedOrder(
+  transaction: StorageOps,
+  name: string,
+  owner: string,
+  orderId: string,
+  includeMigratedAccounts = false,
+) {
+  const shopperKey = cartId(name, owner);
   const order = await transaction.getDocument(orderCollection.name, orderId);
   if (
     !order ||
     order.deletedAt ||
     order.doc.published === true ||
     order.doc.checkoutAttemptId !== orderId
+  ) {
+    throw new CmsError("Order not found.", "NOT_FOUND");
+  }
+  if (migratedIdSchema.safeParse(orderId).success) {
+    if (!includeMigratedAccounts || !isOwnedMigratedOrder(orderId, order.doc, shopperKey)) {
+      throw new CmsError("Order not found.", "NOT_FOUND");
+    }
+    return parseOrder(order.id, order.doc);
+  }
+  const attempt = await transaction.getDocument(checkoutAttemptCollection.name, orderId);
+  if (
+    !checkoutIdSchema.safeParse(orderId).success ||
+    !attempt ||
+    attempt.deletedAt ||
+    attempt.doc.cartKey !== shopperKey
   ) {
     throw new CmsError("Order not found.", "NOT_FOUND");
   }
@@ -129,6 +169,7 @@ export async function listShopperOrders(
   name: string,
   owner: string,
   input: { cursor?: string; limit: number },
+  includeMigratedAccounts = false,
 ) {
   const storage = await getCheckoutStorage();
   const shopperKey = cartId(name, owner);
@@ -141,7 +182,7 @@ export async function listShopperOrders(
     let lastScanned: string | undefined;
     let lastReturned: string | undefined;
     let scanned = 0;
-    let exhausted = false;
+    let exhausted = migratedIdSchema.safeParse(input.cursor).success;
     let hasAnotherOrder = false;
 
     while (scanned < scanLimit && !exhausted && !hasAnotherOrder) {
@@ -195,11 +236,56 @@ export async function listShopperOrders(
       }
     }
 
+    let complete = exhausted;
+    if (exhausted && includeMigratedAccounts && !hasAnotherOrder) {
+      complete = false;
+      let migrationCursor = migratedIdSchema.safeParse(input.cursor).success
+        ? input.cursor
+        : undefined;
+      while (scanned < scanLimit && !hasAnotherOrder) {
+        const batchLimit = Math.min(50, scanLimit - scanned);
+        const page = await transaction.queryDocuments({
+          collections: [orderCollection.name],
+          where: [
+            { field: "migrationShopperKey", value: shopperKey, scalar: true },
+            ...(migrationCursor
+              ? [{ field: "id", op: "gt" as const, value: migrationCursor, scalar: true }]
+              : []),
+          ],
+          sort: { field: "id", dir: "asc" },
+          limit: batchLimit,
+        });
+        if (!page.items.length) {
+          complete = true;
+          break;
+        }
+        for (const candidate of page.items) {
+          lastScanned = candidate.id;
+          migrationCursor = candidate.id;
+          scanned++;
+          const order = await transaction.getDocument(orderCollection.name, candidate.id);
+          if (!order || order.deletedAt || !isOwnedMigratedOrder(order.id, order.doc, shopperKey)) {
+            continue;
+          }
+          if (items.length === pageSize) {
+            hasAnotherOrder = true;
+            break;
+          }
+          items.push(summary(parseOrder(order.id, order.doc)));
+          lastReturned = order.id;
+        }
+        if (!hasAnotherOrder && page.items.length < batchLimit) {
+          complete = true;
+          break;
+        }
+      }
+    }
+
     return {
       items,
       nextCursor: hasAnotherOrder
         ? (lastReturned ?? null)
-        : exhausted
+        : complete
           ? null
           : (lastReturned ?? lastScanned ?? null),
     };
@@ -207,9 +293,16 @@ export async function listShopperOrders(
 }
 
 /** Read one order after rechecking current owner scope in the same transaction. */
-export async function getShopperOrder(name: string, owner: string, orderId: string) {
+export async function getShopperOrder(
+  name: string,
+  owner: string,
+  orderId: string,
+  includeMigratedAccounts = false,
+) {
   const storage = await getCheckoutStorage();
-  return storage.transaction((transaction) => ownedOrder(transaction, name, owner, orderId));
+  return storage.transaction((transaction) =>
+    ownedOrder(transaction, name, owner, orderId, includeMigratedAccounts),
+  );
 }
 
 function parseExportDestination(value: unknown) {
@@ -232,9 +325,22 @@ function parseExportDestination(value: unknown) {
 export async function exportShopperOrder(name: string, owner: string, orderId: string) {
   const storage = await getCheckoutStorage();
   return storage.transaction(async (transaction) => {
-    const detail = await ownedOrder(transaction, name, owner, orderId);
+    const detail = await ownedOrder(transaction, name, owner, orderId, true);
     const attempt = await transaction.getDocument(checkoutAttemptCollection.name, orderId);
     const order = await transaction.getDocument(orderCollection.name, orderId);
+    if (order && isOwnedMigratedOrder(order.id, order.doc, cartId(name, owner))) {
+      const email = z.email().max(254).safeParse(order.doc.customerEmail);
+      return {
+        status: "exported" as const,
+        order: {
+          ...detail,
+          customerEmail: email.success ? email.data : null,
+          customerNote: null,
+          billingDestination: null,
+          shippingDestination: null,
+        },
+      };
+    }
     if (!attempt || !order || attempt.doc.shopperKind !== "account") {
       return { status: "unsupported_identity" as const };
     }
@@ -265,10 +371,11 @@ export async function listShopperOrderNotes(
   name: string,
   owner: string,
   input: { orderId: string; cursor?: string; limit: number },
+  includeMigratedAccounts = false,
 ): Promise<{ items: Array<ShopperOrderNote>; nextCursor: string | null }> {
   const storage = await getCheckoutStorage();
   return storage.transaction(async (transaction) => {
-    await ownedOrder(transaction, name, owner, input.orderId);
+    await ownedOrder(transaction, name, owner, input.orderId, includeMigratedAccounts);
     return listOwnedCustomerOrderNotes(transaction, input);
   });
 }

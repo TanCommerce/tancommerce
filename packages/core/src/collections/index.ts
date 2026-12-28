@@ -3060,6 +3060,13 @@ export const orderCollection = defineCollection({
       access: { read: [], write: [] },
     },
     {
+      name: "migrationShopperKey",
+      label: "Private Migrated Account Key",
+      type: "text",
+      index: true,
+      access: { read: [], write: [] },
+    },
+    {
       name: "migrationIdentity",
       label: "Private Migration Identity",
       type: "json",

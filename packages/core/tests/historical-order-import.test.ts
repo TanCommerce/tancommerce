@@ -204,3 +204,124 @@ it("imports the reviewed Woo plan through the staff API", async () => {
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+const invokeAccount = (body: object, token = staff) =>
+  op("tancommerceImportHistoricalAccountOrders", { token, method: "POST", input: body });
+it("isolates imported account orders and exports only the verified owner's data", async () => {
+  const input = {
+    ...fixture(),
+    orders: [
+      {
+        ...fixture().orders[0],
+        customerEmail: "not-an-identity@example.test",
+        account: {
+          sourceCustomerId: 7,
+          targetCustomerId: "customer-7",
+          shopperOwner: "shopper:first",
+        },
+      },
+    ],
+  };
+  const denied = await invokeAccount({
+    ...input,
+    apply: true,
+    orders: [
+      {
+        ...input.orders[0],
+        account: { ...input.orders[0].account, shopperOwner: "shopper:second" },
+      },
+    ],
+  });
+  expect(denied.status).toBe(403);
+  expect((await invokeAccount({ ...input, apply: true }, viewer)).status).toBe(403);
+  const applied = await invokeAccount({ ...input, apply: true });
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const id = resultSchema.parse(await applied.json()).result.mappings[0].orderId;
+  const storage = await getStorage();
+  const saved = await storage.getDocument("order", id);
+  expect(saved?.doc).toMatchObject({
+    shopperKind: "account",
+    paymentStatus: "unpaid",
+    published: false,
+  });
+  expect(saved?.doc.migrationShopperKey).toEqual(expect.any(String));
+  expect(JSON.stringify(saved?.doc)).not.toContain("shopper:first");
+  expect(await storage.getDocument("checkout_attempt", id)).toBeNull();
+  expect((await invokeAccount({ ...input, apply: true })).status).toBe(200);
+  const { owner, otherShopper, guest } = await import("./checkout-fixture.ts");
+  const detail = await op("tancommerceGetMyOrder", { token: owner, input: { orderId: id } });
+  expect(detail.status, await detail.clone().text()).toBe(200);
+  for (const token of [otherShopper, guest]) {
+    expect((await op("tancommerceGetMyOrder", { token, input: { orderId: id } })).status).toBe(404);
+    const list = await op("tancommerceListMyOrders", { token, input: {} });
+    expect(list.status).toBe(200);
+    expect(await list.text()).not.toContain(id);
+    expect(
+      (await op("tancommerceListMyOrderNotes", { token, input: { orderId: id } })).status,
+    ).toBe(404);
+  }
+  const list = await op("tancommerceListMyOrders", { token: owner, input: { limit: 1 } });
+  expect(list.status, await list.clone().text()).toBe(200);
+  expect(await list.text()).toContain(id);
+  const exported = await op("tancommerceExportMyCommerceDataPage", {
+    token: owner,
+    method: "POST",
+    input: {},
+  });
+  expect(exported.status, await exported.clone().text()).toBe(200);
+  expect(await exported.text()).toContain(id);
+  expect((await invoke({ ...fixture(), apply: true })).status).toBe(409);
+});
+
+it("paginates checkout and migrated account orders without omissions", async () => {
+  const { owner, setItem, confirmShopper, context } = await import("./checkout-fixture.ts");
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  const checkout = await confirmShopper(owner);
+  const storage = await getStorage();
+  await commitDocument(
+    "order",
+    checkout.id,
+    {
+      checkoutAttemptId: checkout.id,
+      orderNumber: "CHECKOUT-1",
+      currency: "USD",
+      amount: 1200,
+      items: [{ productId: "mug", variantId: "sand", quantity: 1, unitAmount: 1200 }],
+      status: "pending",
+      paymentStatus: "unpaid",
+      fulfillmentStatus: "exception",
+      published: false,
+    },
+    { ctx: context, expectedRevision: 0, expectedPendingVersion: 0 },
+  );
+  const account = {
+    sourceCustomerId: 7,
+    targetCustomerId: "customer-7",
+    shopperOwner: "shopper:first",
+  };
+  const orders = [10, 11].map((sourceId) => ({ ...fixture().orders[0], sourceId, account }));
+  const imported = await invokeAccount({ sourceKey: "woo-test", orders, apply: true });
+  expect(imported.status, await imported.clone().text()).toBe(200);
+  const ids = resultSchema.parse(await imported.json()).result.mappings.map((row) => row.orderId);
+  const pageSchema = z.object({
+    result: z.object({
+      items: z.array(z.object({ orderId: z.string() })),
+      nextCursor: z.string().nullable(),
+    }),
+  });
+  const found: Array<string> = [];
+  let cursor: string | null = null;
+  do {
+    const response = await op("tancommerceListMyOrders", {
+      token: owner,
+      input: { limit: 1, ...(cursor ? { cursor } : null) },
+    });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const page = pageSchema.parse(await response.json()).result;
+    found.push(...page.items.map((item) => item.orderId));
+    cursor = page.nextCursor;
+    expect(found.length).toBeLessThanOrEqual(3);
+  } while (cursor);
+  expect(found).toEqual([checkout.id, ...ids.sort()]);
+  expect(await storage.getDocument("checkout_attempt", ids[0])).toBeNull();
+});

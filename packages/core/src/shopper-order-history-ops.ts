@@ -7,16 +7,17 @@ import {
   getShopperOrder,
   listShopperOrderNotes,
   listShopperOrders,
+  shopperOrderIdSchema,
 } from "./shopper-order-history.ts";
 
 const checkoutIdSchema = z.string().regex(/^checkout-[a-f0-9]{64}$/);
 const listInputSchema = z.strictObject({
-  cursor: checkoutIdSchema.optional(),
+  cursor: shopperOrderIdSchema.optional(),
   limit: z.int().min(1).max(50).default(25),
 });
-const detailInputSchema = z.strictObject({ orderId: checkoutIdSchema });
+const detailInputSchema = z.strictObject({ orderId: shopperOrderIdSchema });
 const noteListInputSchema = z.strictObject({
-  orderId: checkoutIdSchema,
+  orderId: shopperOrderIdSchema,
   cursor: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z#[a-f0-9]{64}$/)
@@ -46,6 +47,20 @@ async function requireShopperOwner(context: CmsOpContext, resolveOwner: ResolveC
   return owner;
 }
 
+async function isAccountShopper(
+  context: CmsOpContext,
+  resolveKind: TanCommerceOptions["resolveShopperKind"],
+) {
+  if (!resolveKind || !context.request) {
+    return false;
+  }
+  try {
+    return (await resolveKind(context.request)) === "account";
+  } catch {
+    throw new CmsError("Shopper identity is unavailable.", "INTERNAL");
+  }
+}
+
 export function shopperOrderHistoryOps(
   name: string,
   resolveOwner: ResolveCartOwner,
@@ -61,7 +76,7 @@ export function shopperOrderHistoryOps(
       async run(input, context) {
         const owner = await requireShopperOwner(context, resolveOwner);
         const data = listInputSchema.parse(input);
-        return listShopperOrders(name, owner, data);
+        return listShopperOrders(name, owner, data, await isAccountShopper(context, resolveKind));
       },
     }),
     defineOp({
@@ -73,7 +88,7 @@ export function shopperOrderHistoryOps(
       async run(input, context) {
         const owner = await requireShopperOwner(context, resolveOwner);
         const { orderId } = detailInputSchema.parse(input);
-        return getShopperOrder(name, owner, orderId);
+        return getShopperOrder(name, owner, orderId, await isAccountShopper(context, resolveKind));
       },
     }),
     defineOp({
@@ -85,7 +100,12 @@ export function shopperOrderHistoryOps(
       async run(input, context) {
         const owner = await requireShopperOwner(context, resolveOwner);
         const data = noteListInputSchema.parse(input);
-        return listShopperOrderNotes(name, owner, { ...data, limit: data.limit ?? 50 });
+        return listShopperOrderNotes(
+          name,
+          owner,
+          { ...data, limit: data.limit ?? 50 },
+          await isAccountShopper(context, resolveKind),
+        );
       },
     }),
     defineOp({
@@ -94,10 +114,10 @@ export function shopperOrderHistoryOps(
       access: "public",
       description:
         "List digital downloads for an order owned by the current host-resolved shopper.",
-      input: detailInputSchema,
+      input: z.strictObject({ orderId: checkoutIdSchema }),
       async run(input, context) {
         const owner = await requireShopperOwner(context, resolveOwner);
-        const { orderId } = detailInputSchema.parse(input);
+        const { orderId } = z.strictObject({ orderId: checkoutIdSchema }).parse(input);
         const { listOwnedDownloadGrants } = await import("./download-entitlements.ts");
         return {
           orderId,

@@ -28,7 +28,7 @@ with collection locks is required.
 The importer creates private pending, unpaid orders with fulfillment blocked.
 It never charges, reserves inventory, sends mail, creates checkout attempts,
 or grants shopper access. Repeating an unchanged import is safe. A changed
-payload or edited target blocks retry. Account orders, adjusted or paid orders,
+payload or edited target blocks retry. [Account orders](./m16-historical-account-orders.md) require a separate host grant. Adjusted or paid orders,
 refunds, addresses and historical fulfillment need additional mapping and
 authorization. Do not treat this import as payment or cutover evidence.
 
