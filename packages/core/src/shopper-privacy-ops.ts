@@ -23,6 +23,7 @@ export function shopperPrivacyOps(
   resolveKind: TanCommerceOptions["resolveShopperKind"],
   addressBook: TanCommerceOptions["shopperAddresses"],
   nativeShippingAddressBook = false,
+  saveForLater = false,
 ) {
   return [
     defineOp({
@@ -87,7 +88,20 @@ export function shopperPrivacyOps(
           }
         }
         const productLists = cursor ? null : await exportSavedProductLists(name, shopper.owner);
-        return { orders, unsupportedOrders, addresses, productLists, nextCursor: page.nextCursor };
+        const savedCartItems =
+          !cursor && saveForLater
+            ? await (
+                await import("./saved-cart-items.ts")
+              ).exportSavedCartItems(name, shopper.owner)
+            : null;
+        return {
+          orders,
+          unsupportedOrders,
+          addresses,
+          productLists,
+          savedCartItems,
+          nextCursor: page.nextCursor,
+        };
       },
     }),
   ] as const;
