@@ -13,14 +13,18 @@ import { Input } from "./components/ui/input.tsx";
 import { Field, FieldLabel } from "./components/ui/field.tsx";
 import { useState } from "react";
 import { stockLabel } from "./catalog-view.ts";
+import { quantityGuidanceFor, quantityGuidanceLines } from "./quantity-guidance.ts";
+import type { QuantityGuidance } from "./quantity-guidance.ts";
 
 /** Render grouped products as ordered, independently purchasable child lines. */
 export function GroupedProductOptions({
   product,
   priceDisplaySuffix = "",
+  quantityGuidance,
 }: {
   product: Pick<CatalogProduct, "id" | "title" | "groupedChildren">;
   priceDisplaySuffix?: string;
+  quantityGuidance?: Record<string, QuantityGuidance>;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -82,6 +86,13 @@ export function GroupedProductOptions({
                         {stockLabel(variant)}
                       </Badge>
                     </div>
+                    {quantityGuidanceLines(quantityGuidanceFor(quantityGuidance, variant.id)).map(
+                      (line) => (
+                        <p key={line} className="text-sm text-muted-foreground">
+                          {line}
+                        </p>
+                      ),
+                    )}
                     {variant.inStock && (
                       <Field className="w-24">
                         <FieldLabel htmlFor={`group-quantity-${product.id}-${variant.id}`}>

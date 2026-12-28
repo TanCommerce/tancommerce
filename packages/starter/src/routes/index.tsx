@@ -18,6 +18,12 @@ import { TaxDisplayNotice } from "../tax-display.tsx";
 import { ProductRatingSummary } from "../product-rating-summary.tsx";
 import { catalogSearchSchema, readCatalogView, stockLabel } from "../catalog-view.ts";
 import { loadPublicStoreName } from "../store-profile.server.ts";
+import { loadQuantityGuidance } from "../quantity-guidance.server.ts";
+import {
+  quantityGuidanceFor,
+  quantityGuidanceLines,
+  quantityGuidanceVariantIds,
+} from "../quantity-guidance.ts";
 import { catalogSocialPreview } from "../catalog-social-preview.ts";
 import { taxonomyPageLinks } from "../catalog-taxonomy-page.ts";
 import { Badge } from "../components/ui/badge.tsx";
@@ -39,9 +45,10 @@ const loadCatalog = createServerFn({ method: "GET" })
     const pageSize = await api.loadStoreCatalogPageSize();
     const view = await readCatalogView(api, data, pageSize);
     const request = getRequest();
-    const [presentation, storeName] = await Promise.all([
+    const [presentation, storeName, quantityGuidance] = await Promise.all([
       loadCatalogTaxPricePresentation(request, view.catalog),
       loadPublicStoreName(request),
+      loadQuantityGuidance(request, quantityGuidanceVariantIds(view.products)),
     ]);
     const socialPreview = catalogSocialPreview({
       requestUrl: request.url,
@@ -70,6 +77,7 @@ const loadCatalog = createServerFn({ method: "GET" })
       relevanceAvailable: api.catalogRelevanceVersion === 1,
       popularityOrderingAvailable: api.catalogPopularityVersion === 1,
       catalog: presentation.products,
+      quantityGuidance,
       products: view.products.map((product) => presented.get(product.id) ?? product),
       priceDisplaySuffix: presentation.priceDisplaySuffix,
       taxDisplayUnavailable: presentation.taxDisplayUnavailable,
@@ -108,6 +116,7 @@ export const Route = createFileRoute("/")({
 function Catalog() {
   const {
     catalog,
+    quantityGuidance,
     products,
     categories,
     tags,
@@ -300,6 +309,7 @@ function Catalog() {
                           <GroupedProductOptions
                             product={product}
                             priceDisplaySuffix={priceDisplaySuffix}
+                            quantityGuidance={quantityGuidance}
                           />
                         )}
                         <ul className="shop-variants">
@@ -316,6 +326,13 @@ function Catalog() {
                                   />
                                 </strong>
                               </div>
+                              {quantityGuidanceLines(
+                                quantityGuidanceFor(quantityGuidance, variant.id),
+                              ).map((line) => (
+                                <p key={line} className="text-sm text-muted-foreground">
+                                  {line}
+                                </p>
+                              ))}
                               <div className="shop-variant-action">
                                 <Badge variant={variant.inStock ? "secondary" : "outline"}>
                                   {stockLabel(variant)}

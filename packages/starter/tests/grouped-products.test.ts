@@ -65,3 +65,16 @@ it("explains when no eligible children are available", () => {
   expect(screen.getByRole("status").textContent).toContain("No products are currently available");
   expect(screen.queryByRole("button", { name: /Add .* to cart/ })).toBeNull();
 });
+
+it("shows public quantity guidance beside grouped variants", () => {
+  render(
+    createElement(GroupedProductOptions, {
+      product: groupedProduct,
+      quantityGuidance: {
+        "cup-sand": { min: 2, max: 4, step: null },
+      },
+    }),
+  );
+  expect(screen.getByText("Item quantity · minimum 2, maximum 4")).toBeTruthy();
+  expect(screen.getAllByText(/Item quantity/)).toHaveLength(1);
+});

@@ -12,14 +12,22 @@ The starter rejects configurations that supply only one, so rules cannot silentl
 run without validation. The host must install a compatible
 extension version. The starter does not install it automatically.
 
-Product pages, the cart drawer and checkout summaries show public item,
-combined-product and category limits. Product pages cover up to 100 variants
-and cart requests are paged in groups of 100. Missing or unavailable guidance
-is omitted.
+Catalog listings, product pages, grouped products, the cart drawer and checkout
+summaries show public item, combined-product and category limits. The starter
+requests variants in batches of 100, including product pages with more than
+100 variants. Missing or unavailable guidance is omitted. Older extensions
+without the batch operation use the existing single-variant operation.
 Checkout still applies the server-side validation extension to current rules.
 Guidance does not authorize a purchase or change the quantity submitted.
 
 The local CMS integration test registers the actual Min/Max plugin and
 validation, seeds a private rule, and checks public guidance and disabled
-configuration. Browser verification, guidance for larger product variant sets, catalog listing
-guidance, published-consumer verification and full extension parity remain open.
+configuration. The integration test also checks batch deduplication, private and
+unknown variants, and input bounds. Starter tests cover batches beyond 100,
+legacy fallback and grouped-product display. Run
+`vp test --maxWorkers=2 packages/core/tests/starter-quantity-guidance.test.ts packages/starter/tests/quantity-guidance.test.ts packages/starter/tests/grouped-products.test.ts`
+after building the workspace.
+
+Browser verification, published-consumer verification and full extension parity
+remain open. This display does not establish WooCommerce's undocumented
+calculation semantics or independent extension approval.

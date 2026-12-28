@@ -26,7 +26,11 @@ import { StockNotificationSignup } from "../stock-notification-signup.tsx";
 import { productSocialPreview } from "../product-social-preview.ts";
 import { LinkedProducts } from "../linked-products.tsx";
 import { loadQuantityGuidance } from "../quantity-guidance.server.ts";
-import { quantityGuidanceLines } from "../quantity-guidance.ts";
+import {
+  quantityGuidanceFor,
+  quantityGuidanceLines,
+  quantityGuidanceVariantIds,
+} from "../quantity-guidance.ts";
 import { VariationSelection } from "../variation-selection.tsx";
 import "./storefront.css";
 
@@ -66,10 +70,7 @@ const loadProduct = createServerFn({ method: "GET" })
       api.readCatalogProductLinks?.(product.id).catch(() => null),
       api.readCatalogRelatedProducts?.(product.id, 4).catch(() => []),
       product.productType === "variable" ? api.readCatalogVariationOptions?.(product.id) : [],
-      loadQuantityGuidance(
-        request,
-        product.variants.map(({ id }) => id),
-      ),
+      loadQuantityGuidance(request, quantityGuidanceVariantIds([product])),
     ]);
     return {
       product: presentation.products[0] ?? product,
@@ -160,7 +161,11 @@ function ProductDetail() {
             </div>
             <ExternalProductAction product={product} priceDisplaySuffix={priceDisplaySuffix} />
             {product.groupedChildren && (
-              <GroupedProductOptions product={product} priceDisplaySuffix={priceDisplaySuffix} />
+              <GroupedProductOptions
+                product={product}
+                priceDisplaySuffix={priceDisplaySuffix}
+                quantityGuidance={quantityGuidance}
+              />
             )}
             {variationOptions.length > 0 && (
               <VariationSelection productId={product.id} attributes={variationOptions} />
@@ -182,15 +187,13 @@ function ProductDetail() {
                   <Badge variant={variant.inStock ? "secondary" : "outline"}>
                     {stockLabel(variant, { showBackorderStatus: true })}
                   </Badge>
-                  {quantityGuidanceLines(
-                    Object.hasOwn(quantityGuidance, variant.id)
-                      ? quantityGuidance[variant.id]
-                      : null,
-                  ).map((line) => (
-                    <p key={line} className="text-sm text-muted-foreground">
-                      {line}
-                    </p>
-                  ))}
+                  {quantityGuidanceLines(quantityGuidanceFor(quantityGuidance, variant.id)).map(
+                    (line) => (
+                      <p key={line} className="text-sm text-muted-foreground">
+                        {line}
+                      </p>
+                    ),
+                  )}
                   {variant.inStock && <CartAction variantId={variant.id} showQuantity />}
                   {!variant.inStock && (
                     <StockNotificationSignup

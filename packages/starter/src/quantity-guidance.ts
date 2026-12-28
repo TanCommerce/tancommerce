@@ -44,3 +44,23 @@ export function quantityGuidanceLines(rule: QuantityGuidance | null): Array<stri
     ),
   ].filter((line): line is string => line !== null);
 }
+
+/** Include the variants displayed for grouped products as well as ordinary products. */
+export function quantityGuidanceVariantIds(
+  products: ReadonlyArray<{
+    variants: ReadonlyArray<{ id: string }>;
+    groupedChildren?: ReadonlyArray<{ variants: ReadonlyArray<{ id: string }> }>;
+  }>,
+) {
+  return products.flatMap((product) => [
+    ...product.variants.map(({ id }) => id),
+    ...(product.groupedChildren ?? []).flatMap((child) => child.variants.map(({ id }) => id)),
+  ]);
+}
+
+export function quantityGuidanceFor(
+  guidance: Record<string, QuantityGuidance> | undefined,
+  variantId: string,
+) {
+  return guidance && Object.hasOwn(guidance, variantId) ? guidance[variantId] : null;
+}
