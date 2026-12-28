@@ -95,6 +95,7 @@ const labels: Record<StockReport["items"][number]["stockStatus"], string> = {
 
 export const Route = createFileRoute("/admin/stock-report")({
   validateSearch: searchSchema,
+  loaderDeps: ({ search }) => search,
   loader: ({ deps }) => load({ data: deps }),
   headers: () => privateHeaders,
   head: () => ({ meta: [{ title: "Stock report · Admin" }] }),

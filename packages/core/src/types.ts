@@ -899,6 +899,8 @@ export type OrderAdministrationConfig = {
     paymentStatus?: PaymentStatus | "no_payment_required";
     salesChannel?: "online" | "pos";
     search?: string;
+    /** Request the newest orders by placement time for a first-page preview. */
+    sort?: "recent";
     currency?: string;
     /** Inclusive order-total bounds in the specified currency's minor units. */
     amountMin?: number;
@@ -966,6 +968,35 @@ export type TanCommerceOptions = {
   paymentException?: PaymentExceptionConfig;
   marketplaceRecovery?: MarketplaceRecoveryConfig;
   marketplaceSellerView?: MarketplaceSellerViewConfig;
+  /** Resolve merchant staff recipients for a verified, single-store Stripe order dispute. */
+  stripeDisputeAlert?: {
+    resolveRecipients?: (input: {
+      storeId: string;
+      orderId: string;
+    }) => Promise<ReadonlyArray<string>> | ReadonlyArray<string>;
+    /** Authorize recipients for a dispute on a platform-collected Connect payment. */
+    resolveMarketplaceRecipients?: (input: {
+      storeId: string;
+      marketplaceId: string;
+      stripeAccountId: string;
+      livemode: boolean;
+      orderId: string;
+    }) => Promise<ReadonlyArray<string>> | ReadonlyArray<string>;
+    /** Authorize recipients for the initial payment in the given Stripe account and mode. */
+    resolveSignupRecipients?: (input: {
+      stripeAccountId: string;
+      livemode: boolean;
+      subscriptionId: string;
+      invoiceId: string;
+    }) => Promise<ReadonlyArray<string>> | ReadonlyArray<string>;
+    /** Authorize recipients for a renewal in the given Stripe account and mode. */
+    resolveRenewalRecipients?: (input: {
+      stripeAccountId: string;
+      livemode: boolean;
+      subscriptionId: string;
+      invoiceId: string;
+    }) => Promise<ReadonlyArray<string>> | ReadonlyArray<string>;
+  };
   marketplaceSellerOrderEmail?: MarketplaceSellerOrderEmailOptions;
   orderAdministration?: OrderAdministrationConfig;
   orderRefunds?: OrderRefundConfig;

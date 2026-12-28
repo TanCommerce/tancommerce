@@ -634,6 +634,11 @@ it("lists only host-authorized orders with a redacted overview and validated fil
   expect(JSON.stringify(result)).not.toContain("provider_private");
   expect(JSON.stringify(result)).not.toContain("acct_private");
   expect(authorize).toHaveBeenCalledTimes(2);
+  await list.run({ sort: "recent", limit: 5 }, staffContext());
+  expect(listAuthorizedOrders).toHaveBeenLastCalledWith(
+    expect.objectContaining({ sort: "recent", limit: 5 }),
+  );
+  await expect(list.run({ sort: "recent", cursor: "old-page" }, staffContext())).rejects.toThrow();
 });
 
 it("rechecks staff filters after host discovery", async () => {
@@ -796,12 +801,16 @@ it("reports authorized order and payment states for inclusive store-local dates"
         orderTotalAmount: 2000,
         recordedRefundAmount: 0,
         netAfterRecordedRefunds: 2000,
+        stripeDisputeLostAmount: 0,
+        netAfterRefundsAndDisputes: 2000,
       },
       {
         currency: "USD",
         orderTotalAmount: 14_200,
         recordedRefundAmount: 5800,
         netAfterRecordedRefunds: 8400,
+        stripeDisputeLostAmount: 0,
+        netAfterRefundsAndDisputes: 8400,
       },
     ],
     shippingSummary: {

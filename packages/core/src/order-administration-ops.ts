@@ -96,32 +96,37 @@ const statusSchema: z.ZodType<OrderStatus> = z.enum([
   "refunded",
   "partially_refunded",
 ]);
-const listInputSchema = z.strictObject({
-  status: statusSchema.optional(),
-  paymentStatus: staffOrderPaymentStatusSchema.optional(),
-  salesChannel: staffOrderSalesChannelSchema.optional(),
-  placedFrom: z.iso.date().optional(),
-  placedThrough: z.iso.date().optional(),
-  currency: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^[A-Z]{3}$/)
-    .optional(),
-  minTotal: z
-    .string()
-    .max(24)
-    .regex(/^\d+(?:\.\d+)?$/)
-    .optional(),
-  maxTotal: z
-    .string()
-    .max(24)
-    .regex(/^\d+(?:\.\d+)?$/)
-    .optional(),
-  search: z.string().trim().min(1).max(100).optional(),
-  cursor: z.string().min(1).max(1024).optional(),
-  limit: z.int().min(1).max(50).optional(),
-});
+const listInputSchema = z
+  .strictObject({
+    status: statusSchema.optional(),
+    sort: z.literal("recent").optional(),
+    paymentStatus: staffOrderPaymentStatusSchema.optional(),
+    salesChannel: staffOrderSalesChannelSchema.optional(),
+    placedFrom: z.iso.date().optional(),
+    placedThrough: z.iso.date().optional(),
+    currency: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z]{3}$/)
+      .optional(),
+    minTotal: z
+      .string()
+      .max(24)
+      .regex(/^\d+(?:\.\d+)?$/)
+      .optional(),
+    maxTotal: z
+      .string()
+      .max(24)
+      .regex(/^\d+(?:\.\d+)?$/)
+      .optional(),
+    search: z.string().trim().min(1).max(100).optional(),
+    cursor: z.string().min(1).max(1024).optional(),
+    limit: z.int().min(1).max(50).optional(),
+  })
+  .refine(({ sort, cursor }) => !sort || !cursor, {
+    message: "Recent order previews do not accept a cursor.",
+  });
 const readInputSchema = z.strictObject({ orderId: idSchema });
 const noteListInputSchema = z.strictObject({
   orderId: idSchema,
@@ -2800,6 +2805,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 status: data.status,
                 ...filters,
                 search: data.search,
+                ...(data.sort ? { sort: data.sort } : null),
               }),
             );
         } catch {
@@ -2986,7 +2992,11 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
         );
         const orderMoneyByCurrency = new Map<
           string,
-          { orderTotalAmount: bigint; recordedRefundAmount: bigint }
+          {
+            orderTotalAmount: bigint;
+            recordedRefundAmount: bigint;
+            stripeDisputeLostAmount: bigint;
+          }
         >();
         const shippingOrders: Array<ShippingRevenueReportOrder> = [];
         let orderCount = 0;
@@ -3066,15 +3076,26 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
               throw new CmsError("Order report totals exceed supported bounds.", "CONFLICT");
             }
             if (["paid", "partially_refunded", "refunded"].includes(paymentStatus)) {
-              if (result.summary.refundedAmount > result.summary.amount) {
+              const recordedRefund = z
+                .int()
+                .nonnegative()
+                .safe()
+                .safeParse(
+                  result.isMarketplace
+                    ? (result.marketplaceRefundedAmount ?? result.summary.refundedAmount)
+                    : result.summary.refundedAmount,
+                );
+              if (!recordedRefund.success || recordedRefund.data > result.summary.amount) {
                 throw new CmsError("Order refund totals exceed the order amount.", "CONFLICT");
               }
               const money = orderMoneyByCurrency.get(result.summary.currency) ?? {
                 orderTotalAmount: 0n,
                 recordedRefundAmount: 0n,
+                stripeDisputeLostAmount: 0n,
               };
               money.orderTotalAmount += BigInt(result.summary.amount);
-              money.recordedRefundAmount += BigInt(result.summary.refundedAmount);
+              money.recordedRefundAmount += BigInt(recordedRefund.data);
+              money.stripeDisputeLostAmount += BigInt(result.stripeDisputeLostAmount);
               orderMoneyByCurrency.set(result.summary.currency, money);
             }
           }
@@ -3103,11 +3124,12 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
             .sort(([left], [right]) => left.localeCompare(right))
             .map(([currency, money]) => {
               const netAfterRecordedRefunds = money.orderTotalAmount - money.recordedRefundAmount;
+              const netAfterRefundsAndDisputes =
+                netAfterRecordedRefunds - money.stripeDisputeLostAmount;
               if (
                 money.orderTotalAmount > BigInt(Number.MAX_SAFE_INTEGER) ||
                 money.recordedRefundAmount > BigInt(Number.MAX_SAFE_INTEGER) ||
-                netAfterRecordedRefunds < 0n ||
-                netAfterRecordedRefunds > BigInt(Number.MAX_SAFE_INTEGER)
+                netAfterRefundsAndDisputes < 0n
               ) {
                 throw new CmsError(
                   "Order report money totals exceed supported bounds.",
@@ -3119,6 +3141,8 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 orderTotalAmount: Number(money.orderTotalAmount),
                 recordedRefundAmount: Number(money.recordedRefundAmount),
                 netAfterRecordedRefunds: Number(netAfterRecordedRefunds),
+                stripeDisputeLostAmount: Number(money.stripeDisputeLostAmount),
+                netAfterRefundsAndDisputes: Number(netAfterRefundsAndDisputes),
               };
             }),
           shippingSummary: buildShippingRevenueReport({
