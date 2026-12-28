@@ -1,0 +1,452 @@
+import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+import {
+  PRODUCT_CSV_MAX_BYTES,
+  PRODUCT_CSV_MAX_ROWS,
+} from "../../packages/core/src/product-csv.ts";
+import { tokenizeProductCsv } from "../../packages/core/src/product-csv-import.ts";
+import { planWooVariableCatalog } from "./migration-variable-catalog.mjs";
+
+const required = [
+  "id",
+  "type",
+  "sku",
+  "name",
+  "published",
+  "parent",
+  "mpn",
+  "visibility in catalog",
+  "description",
+  "tax status",
+  "tax class",
+  "regular price",
+  "sale price",
+  "stock",
+  "in stock?",
+  "backorders allowed?",
+  "low stock amount",
+  "sold individually?",
+  "allow customer reviews?",
+  "position",
+];
+const optional = new Set(["date sale price starts", "date sale price ends"]);
+const neutral = new Map([
+  ["is featured?", new Set(["", "0"])],
+  ["gtin, upc, ean, or isbn", new Set([""])],
+  ["commodity code (hs code)", new Set([""])],
+  ["country of origin", new Set([""])],
+  ["customs description", new Set([""])],
+  ["short description", new Set([""])],
+  ["purchase note", new Set([""])],
+  ["images", new Set([""])],
+  ["grouped products", new Set([""])],
+  ["upsells", new Set([""])],
+  ["cross-sells", new Set([""])],
+  ["external url", new Set([""])],
+  ["button text", new Set([""])],
+  ["shipping class", new Set([""])],
+  ["download limit", new Set(["", "-1"])],
+  ["download expiry days", new Set(["", "-1"])],
+]);
+const attributeHeader = /^attribute ([1-9]\d*) (name|value\(s\)|visible|global|default)$/;
+const normalize = (value) => value.trim().toLowerCase().replaceAll(/\s+/g, " ");
+const positive = (value) => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
+const reject = (reason) => {
+  throw new Error(reason);
+};
+
+function values(cell) {
+  if (!cell) {
+    return [];
+  }
+  const result = [];
+  let value = "";
+  for (let index = 0; index < cell.length; index++) {
+    if (cell[index] === "\\" && cell[index + 1] === ",") {
+      value += ",";
+      index++;
+    } else if (cell[index] === ",") {
+      result.push(value.trim());
+      value = "";
+    } else {
+      value += cell[index];
+    }
+  }
+  result.push(value.trim());
+  if (result.some((item) => !item) || new Set(result).size !== result.length) {
+    reject("attribute_values");
+  }
+  return result;
+}
+
+function nonnegativeCell(value) {
+  if (!/^(0|[1-9]\d*)$/.test(value) || !Number.isSafeInteger(Number(value))) {
+    reject("invalid_number");
+  }
+  return Number(value);
+}
+
+function booleanCell(value) {
+  if (value === "1") {
+    return true;
+  }
+  if (value === "0") {
+    return false;
+  }
+  return reject("invalid_boolean");
+}
+
+function stockFields(row) {
+  const stock = row.get("stock");
+  const status = new Map([
+    ["1", "instock"],
+    ["0", "outofstock"],
+    ["backorder", "onbackorder"],
+  ]).get(row.get("in stock?"));
+  const backorders = new Map([
+    ["0", "no"],
+    ["1", "yes"],
+    ["notify", "notify"],
+  ]).get(row.get("backorders allowed?"));
+  if (
+    !status ||
+    !backorders ||
+    (stock !== "" && stock !== "parent" && !/^(0|[1-9]\d*)$/.test(stock))
+  ) {
+    reject("stock");
+  }
+  const quantity = stock === "" || stock === "parent" ? null : Number(stock);
+  if (quantity !== null && !Number.isSafeInteger(quantity)) {
+    reject("stock");
+  }
+  return {
+    manage_stock: stock === "parent" ? "parent" : stock !== "",
+    stock_quantity: quantity,
+    stock_status: status,
+    backorders,
+  };
+}
+
+function attributeCells(row, columns) {
+  return [...columns.values()].flatMap((fields) => {
+    const name = row.get(fields.get("name"));
+    const value = row.get(fields.get("value(s)"));
+    const visible = row.get(fields.get("visible"));
+    const global = row.get(fields.get("global"));
+    const defaultValue = fields.has("default") ? row.get(fields.get("default")) : "";
+    return name || value || visible || global || defaultValue
+      ? [{ name, value, visible, global, defaultValue }]
+      : [];
+  });
+}
+
+/**
+ * Convert a complete Woo CSV export to the existing mapped variable import.
+ * The manifest supplies identities and variation flags that CSV does not carry.
+ */
+export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
+  if (
+    typeof csv !== "string" ||
+    Buffer.byteLength(csv, "utf8") > PRODUCT_CSV_MAX_BYTES ||
+    !Array.isArray(sourceProducts) ||
+    !Array.isArray(mappings) ||
+    options?.woocommerceVersion !== "11.4.1" ||
+    options?.currencyDecimals !== 2
+  ) {
+    reject("invalid_inputs");
+  }
+  const parsed = tokenizeProductCsv(csv.replace(/^\uFEFF/, ""));
+  if (parsed.issue) {
+    reject("invalid_csv");
+  }
+  const [header, ...records] = parsed.records;
+  if (!header || !records.length || records.length > PRODUCT_CSV_MAX_ROWS) {
+    reject("invalid_csv");
+  }
+  const headers = header.cells.map(normalize);
+  if (
+    new Set(headers).size !== headers.length ||
+    required.some((name) => !headers.includes(name))
+  ) {
+    reject("invalid_headers");
+  }
+  const columns = new Map();
+  const allowedNeutral = new Map(neutral);
+  for (const name of headers) {
+    const match = attributeHeader.exec(name);
+    if (match) {
+      const fields = columns.get(Number(match[1])) ?? new Map();
+      fields.set(match[2], name);
+      columns.set(Number(match[1]), fields);
+    } else if (/^(weight|length|width|height) \((kg|g|lbs|oz|cm|mm|in|m|yd)\)$/.test(name)) {
+      allowedNeutral.set(name, new Set([""]));
+    } else if (!required.includes(name) && !optional.has(name) && !allowedNeutral.has(name)) {
+      reject("unsupported_header");
+    }
+  }
+  if (
+    !columns.size ||
+    [...columns.values()].some((fields) =>
+      ["name", "value(s)", "visible", "global"].some((key) => !fields.has(key)),
+    )
+  ) {
+    reject("attribute_headers");
+  }
+  const rows = records.map(({ cells, row }) => {
+    if (cells.length !== headers.length) {
+      reject("row_width");
+    }
+    const data = new Map(headers.map((name, index) => [name, cells[index]]));
+    for (const [name, allowed] of allowedNeutral) {
+      if (data.has(name) && !allowed.has(data.get(name))) {
+        reject("unsupported_field");
+      }
+    }
+    for (const name of optional) {
+      if (data.get(name)) {
+        reject("scheduled_sale");
+      }
+    }
+    if (!positive(data.get("id"))) {
+      reject("invalid_id");
+    }
+    return { data, id: Number(data.get("id")), row };
+  });
+  if (new Set(rows.map(({ id }) => id)).size !== rows.length) {
+    reject("duplicate_id");
+  }
+  const parents = rows.filter(({ data }) => data.get("type") === "variable");
+  const variations = rows.filter(
+    ({ data }) =>
+      data
+        .get("type")
+        .split(",")
+        .map((s) => s.trim())[0] === "variation",
+  );
+  if (!parents.length || parents.length + variations.length !== rows.length) {
+    reject("unsupported_type");
+  }
+  const byId = new Map(parents.map((parent) => [parent.id, parent]));
+  const bySku = new Map();
+  for (const parent of parents) {
+    const sku = parent.data.get("sku");
+    if (sku) {
+      if (bySku.has(sku)) {
+        reject("duplicate_parent_sku");
+      }
+      bySku.set(sku, parent);
+    }
+  }
+  const children = new Map(parents.map(({ id }) => [id, []]));
+  for (const variation of variations) {
+    const reference = variation.data.get("parent");
+    const parent = /^id:[1-9]\d*$/.test(reference)
+      ? byId.get(Number(reference.slice(3)))
+      : bySku.get(reference);
+    if (!parent) {
+      reject("unresolved_parent");
+    }
+    children.get(parent.id).push(variation);
+  }
+  if (sourceProducts.length !== parents.length) {
+    reject("source_inventory");
+  }
+  const products = [];
+  const sourceVariations = [];
+  for (const parent of parents) {
+    const matches = sourceProducts.filter((item) => item.id === parent.id);
+    const metadata = matches[0];
+    const mapping = mappings.filter((item) => item.sourceProductId === parent.id);
+    const family = children.get(parent.id);
+    if (
+      matches.length !== 1 ||
+      mapping.length !== 1 ||
+      typeof metadata.slug !== "string" ||
+      !Array.isArray(metadata.variationIds) ||
+      metadata.variationIds.length !== family.length ||
+      new Set(metadata.variationIds).size !== family.length ||
+      family.some(({ id }) => !metadata.variationIds.includes(id))
+    ) {
+      reject("source_inventory");
+    }
+    const row = parent.data;
+    const status = new Map([
+      ["1", "publish"],
+      ["-1", "draft"],
+    ]).get(row.get("published"));
+    if (!status || row.get("parent")) {
+      reject("parent_status");
+    }
+    const attributes = attributeCells(row, columns).map((attribute) => {
+      const bindings = mapping[0].attributes.filter(
+        (binding) => binding.sourceName === attribute.name,
+      );
+      const binding = bindings[0];
+      if (
+        bindings.length !== 1 ||
+        typeof binding.variation !== "boolean" ||
+        typeof binding.sourceGlobal !== "boolean" ||
+        !["0", "1"].includes(attribute.visible) ||
+        !["0", "1"].includes(attribute.global) ||
+        binding.sourceGlobal !== (attribute.global === "1")
+      ) {
+        reject("attribute_mapping");
+      }
+      return {
+        id: binding.sourceAttributeId,
+        name: attribute.name,
+        visible: attribute.visible === "1",
+        variation: binding.variation,
+        global: binding.sourceGlobal,
+        options: values(attribute.value),
+        defaultValue: attribute.defaultValue,
+      };
+    });
+    const parentStock = stockFields(row);
+    if (parentStock.manage_stock === "parent") {
+      reject("stock");
+    }
+    const common = {
+      id: parent.id,
+      type: "variable",
+      sku: row.get("sku"),
+      name: row.get("name"),
+      slug: metadata.slug,
+      status,
+      regular_price: row.get("regular price"),
+      sale_price: row.get("sale price"),
+      mpn: row.get("mpn"),
+      catalog_visibility: row.get("visibility in catalog"),
+      description: row.get("description"),
+      tax_status: row.get("tax status"),
+      tax_class: row.get("tax class"),
+      ...parentStock,
+      low_stock_amount: row.get("low stock amount") ? Number(row.get("low stock amount")) : null,
+      virtual: false,
+      downloadable: false,
+      sold_individually: booleanCell(row.get("sold individually?")),
+      reviews_allowed: booleanCell(row.get("allow customer reviews?")),
+      menu_order: nonnegativeCell(row.get("position")),
+      attributes: attributes.map(({ defaultValue, global, ...attribute }) => attribute),
+      default_attributes: attributes
+        .filter(({ defaultValue }) => defaultValue)
+        .map((attribute) => ({
+          id: attribute.id,
+          name: attribute.name,
+          option: attribute.defaultValue,
+        })),
+      variations: family.map(({ id }) => id),
+    };
+    products.push(common);
+    for (const child of family) {
+      const data = child.data;
+      const types = data
+        .get("type")
+        .split(",")
+        .map((s) => s.trim());
+      if (types.length > 2 || (types.length === 2 && types[1] !== "virtual")) {
+        reject("unsupported_type");
+      }
+      if (
+        data.get("description") ||
+        !["", "visible"].includes(data.get("visibility in catalog")) ||
+        !["", "0"].includes(data.get("low stock amount")) ||
+        !["", "0"].includes(data.get("sold individually?")) ||
+        !["", "0"].includes(data.get("allow customer reviews?")) ||
+        !["", row.get("tax status")].includes(data.get("tax status"))
+      ) {
+        reject("unsupported_variation_field");
+      }
+      const selected = attributeCells(data, columns);
+      const selections = selected.map((attribute) => {
+        const matches = attributes.filter((item) => item.name === attribute.name && item.variation);
+        if (
+          matches.length !== 1 ||
+          attribute.defaultValue ||
+          (attribute.visible && attribute.visible !== "0" && attribute.visible !== "1") ||
+          (attribute.global && attribute.global !== (matches[0].global ? "1" : "0"))
+        ) {
+          reject("variation_attribute");
+        }
+        const choices = values(attribute.value);
+        if (choices.length > 1) {
+          reject("variation_attribute");
+        }
+        return { id: matches[0].id, name: attribute.name, option: choices[0] ?? "" };
+      });
+      const generatedName = [
+        row.get("name"),
+        selections
+          .map(({ option }) => option)
+          .filter(Boolean)
+          .join(", "),
+      ]
+        .filter(Boolean)
+        .join(" - ");
+      if (data.get("name") && ![row.get("name"), generatedName].includes(data.get("name"))) {
+        reject("variation_name");
+      }
+      const stock = stockFields(data);
+      if (stock.manage_stock === "parent") {
+        if (parentStock.manage_stock !== true) {
+          reject("stock");
+        }
+        stock.stock_quantity = parentStock.stock_quantity;
+        stock.stock_status = parentStock.stock_status;
+        stock.backorders = parentStock.backorders;
+      }
+      sourceVariations.push({
+        parentId: parent.id,
+        data: {
+          id: child.id,
+          sku: data.get("sku"),
+          mpn: data.get("mpn"),
+          status: new Map([
+            ["1", "publish"],
+            ["0", "private"],
+          ]).get(data.get("published")),
+          regular_price: data.get("regular price"),
+          sale_price: data.get("sale price"),
+          ...stock,
+          virtual: types.includes("virtual"),
+          downloadable: false,
+          menu_order: nonnegativeCell(data.get("position")),
+          tax_class: data.get("tax class"),
+          attributes: selections,
+        },
+      });
+    }
+  }
+  const plan = planWooVariableCatalog(
+    {
+      woocommerceVersion: options.woocommerceVersion,
+      currencyDecimals: { [options.currency]: options.currencyDecimals },
+      products,
+      variations: sourceVariations,
+    },
+    mappings,
+    options,
+  );
+  return plan;
+}
+
+async function main() {
+  const [manifest, ...extra] = process.argv.slice(2);
+  if (!manifest || extra.length) {
+    reject("arguments");
+  }
+  const input = JSON.parse(await readFile(manifest, "utf8"));
+  const csv = await readFile(new URL(input.csvPath, pathToFileURL(manifest)), "utf8");
+  const plan = planWooVariableCsv({ ...input, csv });
+  process.stdout.write(JSON.stringify(plan, null, 2) + "\n");
+  if (!plan.request) {
+    process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(() => {
+    process.stderr.write("Unable to validate variable CSV inputs.\n");
+    process.exitCode = 2;
+  });
+}

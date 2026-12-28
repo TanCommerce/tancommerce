@@ -160,7 +160,7 @@ const UNSUPPORTED_REFERENCE_COLUMNS = new Set([
   "Customs description",
 ]);
 
-function tokenizeCsv(source: string): CsvParseResult {
+export function tokenizeProductCsv(source: string): CsvParseResult {
   const records: Array<CsvRecord> = [];
   let cells: Array<string> = [];
   let value = "";
@@ -486,7 +486,7 @@ export function parseProductCsvImport(
   }
 
   const source = input.startsWith("\uFEFF") ? input.slice(1) : input;
-  const parsed = tokenizeCsv(source);
+  const parsed = tokenizeProductCsv(source);
   const errors: Array<ProductCsvImportIssue> = parsed.issue ? [parsed.issue] : [];
   const [header, ...data] = parsed.records;
   if (!header) {

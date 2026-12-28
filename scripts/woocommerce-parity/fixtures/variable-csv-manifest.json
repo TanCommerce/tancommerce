@@ -1,0 +1,54 @@
+{
+  "csvPath": "variable-catalog.csv",
+  "mappings": [
+    {
+      "sourceProductId": 10,
+      "attributes": [
+        {
+          "sourceAttributeId": 1,
+          "sourceName": "Color",
+          "targetAttributeId": "color",
+          "terms": [
+            {
+              "option": "Red",
+              "targetTermId": "red"
+            },
+            {
+              "option": "Blue",
+              "targetTermId": "blue"
+            }
+          ],
+          "variation": true,
+          "sourceGlobal": true
+        },
+        {
+          "sourceAttributeId": 2,
+          "sourceName": "Size",
+          "targetAttributeId": "size",
+          "terms": [
+            {
+              "option": "Large",
+              "targetTermId": "large"
+            }
+          ],
+          "variation": true,
+          "sourceGlobal": true
+        }
+      ]
+    }
+  ],
+  "options": {
+    "sourceKey": "woo-store-a",
+    "currency": "USD",
+    "priceBasis": "exclusive",
+    "woocommerceVersion": "11.4.1",
+    "currencyDecimals": 2
+  },
+  "sourceProducts": [
+    {
+      "id": 10,
+      "slug": "shirt",
+      "variationIds": [11, 12]
+    }
+  ]
+}
