@@ -191,6 +191,13 @@ const availableShippingMethod = z.object({
   currency: z.string(),
   pickup: pickupDetails.optional(),
 });
+const listDeliveryAreas = createServerFn({ method: "GET" })
+  .validator(checkoutDestination)
+  .handler(async ({ data }) => {
+    const { loadDeliveryAreas } = await import("../checkout-delivery-areas.server.ts");
+    return loadDeliveryAreas(data);
+  });
+
 const saveCheckoutDestination = createServerFn({ method: "POST" })
   .validator(z.strictObject({ destination: checkoutDestination.nullable() }))
   .handler(async ({ data }) => {
@@ -733,10 +740,30 @@ function CheckoutDestinationForm({
 }) {
   const router = useRouter();
   const saveDestination = useServerFn(saveCheckoutDestination);
+  const listAreas = useServerFn(listDeliveryAreas);
   const [country, setCountry] = useState(initialDestination?.country ?? "");
   const [region, setRegion] = useState(initialDestination?.region ?? "");
   const [postcode, setPostcode] = useState(initialDestination?.postcode ?? "");
   const [city, setCity] = useState(initialDestination?.city ?? "");
+  const [areaOptions, setAreaOptions] = useState<{ key: string; cities: Array<string> }>();
+  const areaKey = JSON.stringify([country, region, postcode]);
+  const areaRequest = useRef(0);
+  const cities = areaOptions?.key === areaKey ? areaOptions.cities : [];
+  async function suggestAreas() {
+    const parsed = checkoutDestination.safeParse({ country, region, postcode });
+    if (!parsed.success || areaOptions?.key === areaKey) {
+      return;
+    }
+    try {
+      const request = ++areaRequest.current;
+      const suggestions = await listAreas({ data: parsed.data });
+      if (request === areaRequest.current) {
+        setAreaOptions({ key: areaKey, cities: suggestions });
+      }
+    } catch {
+      // Manual city entry remains available if suggestions cannot be loaded.
+    }
+  }
   const [hasSavedDestination, setHasSavedDestination] = useState(Boolean(initialDestination));
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -833,11 +860,20 @@ function CheckoutDestinationForm({
             <Input
               id="checkout-destination-city"
               name="city"
+              list={cities.length ? "checkout-delivery-areas" : undefined}
+              onFocus={() => void suggestAreas()}
               autoComplete="address-level2"
               maxLength={128}
               value={city}
               onChange={(event) => setCity(event.currentTarget.value)}
             />
+            {cities.length > 0 && (
+              <datalist id="checkout-delivery-areas">
+                {cities.map((area) => (
+                  <option key={area} value={area} />
+                ))}
+              </datalist>
+            )}
           </Field>
         </FieldGroup>
         <div className="flex flex-wrap gap-3">
