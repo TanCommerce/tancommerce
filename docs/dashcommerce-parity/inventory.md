@@ -5,9 +5,9 @@ This comparison uses [DashCommerce revision `9ac5eb3`](https://github.com/emdash
 ## Delivery audit
 
 The inventory references 77 TanCommerce implementation PRs. At main revision
-[`0249e8c5`](https://github.com/TanCommerce/tancommerce/commit/0249e8c55e53908fe29cb540350462e856090d73),
-17 of their merge commits are ancestors of main. One PR merged into a feature
-branch, 18 are open against main, and 41 are open against feature branches.
+[`59dd6359`](https://github.com/TanCommerce/tancommerce/commit/59dd635998cdcecd333e8dfcd3964399014eb501),
+18 of their merge commits are ancestors of main. One PR merged into a feature
+branch, 18 are open against main, and 40 are open against feature branches.
 Those counts describe GitHub delivery status. Feature-specific tests and sandbox
 evidence are recorded below.
 
@@ -134,3 +134,7 @@ DashCommerce has a private [application store and decision workflow](https://git
 [#584](https://github.com/TanCommerce/tancommerce/pull/584) adds Paystack balance-based discovery for the active integration, matching the reference's local currency mapping. Missing or ambiguous country evidence closes intake. All 67 Paystack package tests passed, including transport coverage for the four supported countries and failed or malformed reads. Paystack sandbox balance readback remains pending because an authorized test key was unavailable in this run.
 
 [#585](https://github.com/TanCommerce/tancommerce/pull/585) carries the approved application's payout country into the host verifier and checks the returned country before account association. The transport fixture rejected GB proof for a US approval and completed the same challenge with US proof. Separate Stripe sandbox readback listed three US connected accounts. A follow-up local CMS transport test read the same existing payout-enabled US account from the claimed Stripe sandbox for two approved applications. The GB approval returned 409, the US approval associated locally with eligibility unchecked, and replay returned 409. The fixture supplied the seller-to-account binding. Provider-hosted onboarding and payout execution were outside this read-only sandbox test.
+
+### Seller coupon delivery
+
+[#560](https://github.com/TanCommerce/tancommerce/pull/560) merged scheduled activation at `59dd6359`. [#561](https://github.com/TanCommerce/tancommerce/pull/561) targets main at head `af585256`. GitHub shows the original eight seller coupon files. Core and starter production builds, workspace checks, hygiene, and 94 coupon and marketplace tests passed. Two tests that require an external PostgreSQL fixture were skipped. Hosted CI and paid marketplace settlement remain open.
