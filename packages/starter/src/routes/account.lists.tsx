@@ -9,6 +9,8 @@ import { cartSchema } from "../cart-collection.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { getShopperIdentity } from "../shopper-session.ts";
 import { StoreShell } from "../store-shell.tsx";
+import { GuestProductLists } from "../guest-product-lists.tsx";
+import type { GuestProductList } from "../guest-product-lists.ts";
 import { SavedProductBatch } from "../saved-product-batch.tsx";
 import type { SavedBatchSelection } from "../saved-product-batch.tsx";
 import { SavedProductOptions } from "../saved-product-options.tsx";
@@ -54,6 +56,26 @@ function SavedProducts() {
   const [busy, setBusy] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameName, setRenameName] = useState("");
+
+  async function importGuestList(list: GuestProductList) {
+    try {
+      await checkoutCommand(
+        "tancommerceSaveMyProductList",
+        { name: list.name, productIds: list.productIds },
+        listSchema,
+      );
+      setMessage("Browser list copied to your account.");
+    } catch {
+      setMessage("The list could not be confirmed. Check your account lists before retrying.");
+      return false;
+    }
+    try {
+      await router.invalidate();
+    } catch {
+      setMessage("Browser list copied. Reload to see your account lists.");
+    }
+    return true;
+  }
 
   async function addToCart(listId: string, productId: string, attributeTermIds?: Array<string>) {
     setBusy(true);
@@ -157,11 +179,15 @@ function SavedProducts() {
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-5 py-10">
         <h1 className="text-3xl font-semibold">Saved products</h1>
         {status === "account-required" ? (
-          <p>Sign in through the host to manage saved products.</p>
+          <>
+            <p>Sign in through the host to sync saved products with your account.</p>
+            <GuestProductLists product={product} />
+          </>
         ) : status === "unavailable" ? (
           <p role="status">Saved products are unavailable.</p>
         ) : (
           <>
+            <GuestProductLists onImport={importGuestList} />
             {product && <p>Choose a list for the selected product, or create a new list.</p>}
             <form onSubmit={create} className="flex flex-wrap items-center gap-3">
               <label htmlFor="list-name">New list name</label>
