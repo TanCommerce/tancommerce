@@ -584,3 +584,10 @@ The helper intersects that policy with Stripe's
 [Country Specs](https://docs.stripe.com/api/country_specs/list). Country Specs
 describes countries where Stripe supports accounts. Platform-specific payout
 permissions still come from the host's policy and provider onboarding.
+
+Paystack hosts can call `listPaystackSellerPayoutCountries` from
+`@tancommerce/paystack` inside the same resolver with the active account's
+server-side API key. It reads the account balance, uses a recognized local
+currency to identify the payout country, and ignores shared currencies such
+as USD. An unknown or ambiguous balance closes new intake. This read does
+not establish individual subaccount eligibility.
