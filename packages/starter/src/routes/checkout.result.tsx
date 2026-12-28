@@ -1,3 +1,4 @@
+import { paymentElementHandoff, StripePaymentElementForm } from "../stripe-payment-element.tsx";
 import { StoreShell } from "../store-shell.tsx";
 import { Card, CardContent } from "../components/ui/card.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -24,6 +25,7 @@ const onlineStatus = z.object({
   paymentStatus: z.enum(["pending", "paid", "failed", "expired", "no_payment_required"]),
   fulfillmentStatus: z.enum(["ready", "exception"]).nullable(),
   orderId: z.string().nullable(),
+  canResumePaymentElement: z.literal(true).optional(),
 });
 const offlineOrder = z.object({
   orderId: z.string(),
@@ -135,6 +137,31 @@ function Result() {
   const checking = useCheckoutStatusRefresh(online?.checkoutId, online?.paymentStatus, refresh);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [stripePayment, setStripePayment] = useState<{
+    checkoutId: string;
+    payment: z.infer<typeof paymentElementHandoff>;
+  }>();
+  const resumed = stripePayment?.checkoutId === online?.checkoutId ? stripePayment : undefined;
+  async function resumePayment() {
+    if (!online?.canResumePaymentElement || busy) {
+      return;
+    }
+    setBusy(true);
+    setNotice("");
+    try {
+      const { paymentElement } = await checkoutCommand(
+        "tancommerceStartCheckout",
+        { checkoutId: online.checkoutId, resumePaymentElement: true },
+        z.object({ paymentElement: paymentElementHandoff }),
+      );
+      setStripePayment({ checkoutId: online.checkoutId, payment: paymentElement });
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Payment could not be resumed.");
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
   async function cancel() {
     if (!online) {
       return;
@@ -271,6 +298,31 @@ function Result() {
                   Order reference <strong>{online.orderId}</strong>
                 </p>
               )}
+              {online.canResumePaymentElement &&
+                (resumed ? (
+                  <>
+                    <p>
+                      Total:{" "}
+                      <PresentedMoney
+                        value={{
+                          amount: resumed.payment.amount,
+                          currency: resumed.payment.currency,
+                        }}
+                      />
+                    </p>
+                    <StripePaymentElementForm
+                      payment={resumed.payment}
+                      onConfirmed={() => {
+                        setStripePayment(undefined);
+                        void refresh();
+                      }}
+                    />
+                  </>
+                ) : (
+                  <Button type="button" disabled={busy} onClick={() => void resumePayment()}>
+                    Resume payment
+                  </Button>
+                ))}
               {online.paymentStatus === "pending" && (
                 <form
                   className="flex flex-wrap gap-3"

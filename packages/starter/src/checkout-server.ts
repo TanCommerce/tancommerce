@@ -79,6 +79,8 @@ export function createStorefrontCms(options: {
   resolveCheckoutAdjustments?: NonNullable<
     NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveAdjustments"]
   >;
+  /** Enable Stripe Payment Element checkout with the public key for the configured account. */
+  stripePaymentElement?: NonNullable<TanCommerceOptions["stripeCheckout"]>["paymentElement"];
   /** Map the host-resolved shopper owner to an existing Stripe Customer in the configured account. */
   resolveStripeCustomerId?: NonNullable<
     NonNullable<TanCommerceOptions["stripeCheckout"]>["resolveStripeCustomerId"]
@@ -181,6 +183,7 @@ export function createStorefrontCms(options: {
         stripeCheckout: origin
           ? {
               successUrl: origin + "/checkout/result",
+              paymentElement: options.stripePaymentElement,
               cancelUrl: origin + "/checkout/result",
               ...(options.resolveCheckoutCouponPricing
                 ? { resolveCouponPricing: options.resolveCheckoutCouponPricing }

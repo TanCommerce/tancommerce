@@ -2177,6 +2177,13 @@ it("starts a shopper-owned Stripe Payment Element session and settles the review
   stripeCheckoutConfig.paymentElement = { publishableKey: "pk_test_fixture" };
   await setItem(owner, "sand", 1);
   const { id } = await confirmShopper(owner);
+  const resume = (token: string) =>
+    op("tancommerceStartCheckout", {
+      token,
+      method: "POST",
+      input: { checkoutId: id, resumePaymentElement: true },
+    });
+  expect((await resume(owner)).status).toBe(409);
   expect((await start(otherShopper, id)).status).toBe(404);
   expect(stripe.creates).toHaveLength(0);
   const response = await start(owner, id);
@@ -2187,6 +2194,8 @@ it("starts a shopper-owned Stripe Payment Element session and settles the review
       checkoutId: id,
       paymentElement: {
         publishableKey: "pk_test_fixture",
+        amount: 2300,
+        currency: "USD",
         clientSecret: "cs_test_1_secret_fixture",
         returnUrl: `${origin}/checkout/result?checkoutId=${id}`,
       },
@@ -2194,6 +2203,15 @@ it("starts a shopper-owned Stripe Payment Element session and settles the review
   };
   expect(await response.json()).toEqual(expected);
   expect(await (await start(owner, id)).json()).toEqual(expected);
+  const status = await op("tancommerceGetCheckoutStatus", {
+    token: owner,
+    input: { checkoutId: id },
+  });
+  expect(await status.json()).toMatchObject({
+    result: { canResumePaymentElement: true, paymentStatus: "pending" },
+  });
+  expect((await resume(otherShopper)).status).toBe(404);
+  expect(await (await resume(owner)).json()).toEqual(expected);
   expect(stripe.creates).toHaveLength(1);
   const form = stripe.creates[0]?.form;
   expect(form?.get("ui_mode")).toBe("elements");
@@ -2215,4 +2233,5 @@ it("starts a shopper-owned Stripe Payment Element session and settles the review
   expect(await getAs(context, { collection: "order", id })).toMatchObject({
     doc: { amount: 2300, currency: "USD", paymentStatus: "paid" },
   });
+  expect((await resume(owner)).status).toBe(409);
 });

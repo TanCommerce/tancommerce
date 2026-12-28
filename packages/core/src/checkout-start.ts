@@ -504,6 +504,8 @@ async function startCheckout(
       checkoutId: id,
       paymentElement: {
         publishableKey,
+        amount: prepared.payableAmount,
+        currency: prepared.currency,
         clientSecret: session.client_secret,
         returnUrl: finalRequest.stripeSessionOptions.successUrl,
       },
@@ -583,9 +585,17 @@ export async function startConfiguredCheckout(
   options: StripeCheckoutOptions | undefined,
   marketplace: StripeMarketplaceOptions | undefined,
   customerEmail?: string,
+  resumePaymentElement = false,
 ) {
   const storage = await getCheckoutStorage();
   const attempt = ownedAttempt(await storage.getDocument(collection, id), cartId(name, owner));
+  if (resumePaymentElement) {
+    const original = readStripeRequest(attempt.doc);
+    if (!original?.stripeSessionId || !original.stripeSessionOptions.paymentElement) {
+      throw new CmsError("An existing Payment Element session is required.", "CONFLICT");
+    }
+    customerEmail = original.stripeSessionOptions.customerEmail;
+  }
   if (!hasMarketplaceState(attempt.doc)) {
     activeReservation(attempt.doc);
     let stripeCustomerId: string | undefined;
