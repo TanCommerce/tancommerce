@@ -54,7 +54,6 @@ const productExtras = [
 ];
 const variantExtras = [
   "gtin",
-  "mpn",
   "downloadFiles",
   "downloadLimit",
   "downloadExpiryDays",
@@ -202,6 +201,7 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
       if (
         actual?.variantId !== variantId ||
         !matches(actual.document, variableCatalogVariantDocument(variant, productId)) ||
+        (!variant.mpn && !empty(actual.document.mpn)) ||
         (!variant.stockSource &&
           actual.document.stockSource !== undefined &&
           actual.document.stockSource !== "variant") ||

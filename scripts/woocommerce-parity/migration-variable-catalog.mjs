@@ -22,6 +22,7 @@ const meaningful = (value) => {
 const variationFields = new Set([
   "id",
   "sku",
+  "mpn",
   "status",
   "attributes",
   "regular_price",
@@ -150,6 +151,10 @@ function planVariation(row, attributes, parent, currency) {
     typeof variation.sku !== "string" ||
     !variation.sku.trim() ||
     variation.sku !== variation.sku.trim() ||
+    (variation.mpn !== undefined &&
+      (typeof variation.mpn !== "string" ||
+        variation.mpn.length > 200 ||
+        variation.mpn !== variation.mpn.trim())) ||
     !Array.isArray(variation.attributes) ||
     variation.attributes.length !== attributes.size ||
     (shared ? parent.manage_stock !== true : typeof variation.manage_stock !== "boolean") ||
@@ -224,6 +229,7 @@ function planVariation(row, attributes, parent, currency) {
   return {
     sourceId: variation.id,
     sku: variation.sku,
+    ...(variation.mpn ? { mpn: variation.mpn } : null),
     termIds: termIds.sort((left, right) => left.localeCompare(right)),
     anyAttributeIds: anyAttributeIds.sort((left, right) => left.localeCompare(right)),
     menuOrder: variation.menu_order,
