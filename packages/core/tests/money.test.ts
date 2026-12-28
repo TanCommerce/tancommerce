@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vite-plus/test";
-import { add, equals, formatMoney, money, multiply, subtract, sum, zero } from "../src/money.ts";
+import {
+  add,
+  equals,
+  formatMoney,
+  formatPresentedMoney,
+  defaultCurrencyPresentation,
+  money,
+  multiply,
+  subtract,
+  sum,
+  zero,
+} from "../src/money.ts";
 
 describe("money", () => {
   it("creates integer minor-unit amounts", () => {
@@ -31,6 +42,17 @@ describe("money", () => {
       amount: 666,
     });
     expect(sum("USD", [100, 50, 25])).toEqual({ currency: "USD", amount: 175 });
+  });
+
+  it("uses the currency scale independently of display precision", () => {
+    const jpy = money("JPY", 1234);
+    const kwd = money("KWD", 1234);
+    expect(formatMoney(jpy)).toBe("¥1,234");
+    expect(formatMoney(kwd)).toBe("KWD 1.234");
+    expect(formatPresentedMoney(jpy, defaultCurrencyPresentation)).toBe("¥1,234.00");
+    expect(formatPresentedMoney(kwd, defaultCurrencyPresentation)).toBe("KWD1.234");
+    expect(formatMoney(jpy, "en-US", 2)).toBe("¥12.34");
+    expect(formatPresentedMoney(jpy, defaultCurrencyPresentation, 2)).toBe("¥12.34");
   });
 
   it("formats and compares", () => {
