@@ -14,6 +14,7 @@ export const checkoutRoutes = [
   route("/checkout/recovery/request", "./checkout.recovery.request.ts"),
   route("/checkout/recovery/redeem", "./checkout.recovery.redeem.ts"),
   route("/checkout/recovery/order", "./checkout.recovery.order.tsx"),
+  route("/checkout/recovery/download/$grantId", "./checkout.recovery.download.$grantId.ts"),
   route("/withdraw-order", "./withdraw-order.tsx"),
   route("/review-order", "./review-order.tsx"),
   route("/account/lists", "./account.lists.tsx"),

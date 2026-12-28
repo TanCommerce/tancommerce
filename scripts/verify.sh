@@ -54,7 +54,7 @@ postgres() {
   vp test tests/paystack-event-recovery.test.ts --testNamePattern='settles duplicate provider work once across overlapping PostgreSQL transactions' --maxWorkers=1
   vp test tests/marketplace-refund-reservation.test.ts --testNamePattern='PostgreSQL transactions' --maxWorkers=1
   vp test tests/marketplace-fulfillment.test.ts --testNamePattern='PostgreSQL transaction' --maxWorkers=1
-  vp test tests/marketplace-stripe-destinations.test.ts --testNamePattern='claims one seller movement across overlapping PostgreSQL transactions' --maxWorkers=1
+  vp test tests/marketplace-stripe-destinations.test.ts --testNamePattern='PostgreSQL (connections|transactions)' --maxWorkers=1
 }
 
 case "${1:-all}" in
