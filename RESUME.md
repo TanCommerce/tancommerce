@@ -14,6 +14,11 @@ commits per pull request. Group related changes into substantial reviewable
 batches and continue independent work locally while a batch waits in the merge
 queue. Avoid opening a new PR for each small change. Merge each ready batch
 through the required gates, then reconcile remaining work with `origin/main`.
+Check the open PR backlog before opening another PR. Add related commits to an
+existing eligible parity PR when its scope still fits. Keep unrelated work and
+release PRs separate. If the queue is backed up, continue verified commits in
+the local worktree until a coherent batch is ready for review. Do not bypass
+branch protection or force-push shared branches to reduce the PR count.
 Track implemented, locally verified, host or provider verified, merged and
 released behavior separately.
 
