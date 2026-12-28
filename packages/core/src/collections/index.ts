@@ -3060,6 +3060,19 @@ export const orderCollection = defineCollection({
       access: { read: [], write: [] },
     },
     {
+      name: "historicalPayment",
+      label: "Private Historical Payment",
+      type: "json",
+      access: { read: [], write: [] },
+    },
+    {
+      name: "historicalPaymentKey",
+      label: "Private Historical Payment Key",
+      type: "text",
+      index: true,
+      access: { read: [], write: [] },
+    },
+    {
       name: "historicalShipping",
       label: "Private Historical Shipping",
       type: "json",

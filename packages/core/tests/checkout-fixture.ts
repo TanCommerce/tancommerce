@@ -724,6 +724,19 @@ beforeEach(async () => {
                 account.shopperOwner === "shopper:first")) &&
             shipping.methodId === "flat_rate" &&
             variantIds.every((id) => id === "sand" || id === "slate"),
+          authorizePaidMigration: async ({ session, sourceKey, variantIds, account, payment }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            (!account ||
+              (account.sourceCustomerId === 7 &&
+                account.targetCustomerId === "customer-7" &&
+                account.shopperOwner === "shopper:first")) &&
+            variantIds.every((id) => id === "sand" || id === "slate") &&
+            payment.provider === "stripe" &&
+            payment.reference === "pi_test_1" &&
+            payment.sourceMethod === "stripe" &&
+            payment.sourceTransactionId === "ch_test_1" &&
+            payment.evidenceRef === "verified-1",
           authorizeTaxMigration: async ({ session, sourceKey, variantIds, account, tax }) =>
             session.user?.id === "staff" &&
             sourceKey === "woo-test" &&
