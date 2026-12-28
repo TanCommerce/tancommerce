@@ -38,6 +38,7 @@ if (process.argv[2] === "--ready") {
       "scripts/woocommerce-parity/reconcile-customers.test.mjs",
       "scripts/woocommerce-parity/reconcile-orders.test.mjs",
       "scripts/woocommerce-parity/reconcile-order-payments.test.mjs",
+      "scripts/woocommerce-parity/reconcile-refunds.test.mjs",
       "scripts/woocommerce-parity/reconcile-tax-rates.test.mjs",
     ],
     {
