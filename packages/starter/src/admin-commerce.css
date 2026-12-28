@@ -196,6 +196,16 @@
   margin-top: 0;
 }
 
+.cms-store-setup__stock {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+}
+
+.cms-store-setup__stock h3 {
+  margin-top: 0;
+}
+
 .cms-store-setup__actions {
   display: flex;
   flex-wrap: wrap;

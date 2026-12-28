@@ -51,6 +51,14 @@ it("lists the recorded exception and restricts acknowledgement to publishing sta
   });
   expect(JSON.stringify(listedBody)).not.toContain("deliveries");
 
+  const recentOrders = await cmsOperation(
+    "tancommerceListAdminOrders",
+    { limit: 25, sort: "recent" },
+    "test-staff=viewer",
+  );
+  expect(recentOrders.status).toBe(200);
+  expect(await recentOrders.json()).toMatchObject({ result: { items: [], nextCursor: null } });
+
   const denied = await cmsOperation(
     "tancommerceAcknowledgePaymentException",
     { orderId: checkoutId },
