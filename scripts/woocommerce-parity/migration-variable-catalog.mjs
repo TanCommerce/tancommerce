@@ -143,6 +143,7 @@ function defaultTermsFor(product, attributes) {
 
 function planVariation(row, attributes, parent, currency) {
   const variation = row?.data;
+  const shared = variation?.manage_stock === "parent";
   if (
     !positiveId(variation?.id) ||
     !["publish", "private"].includes(variation.status) ||
@@ -151,16 +152,21 @@ function planVariation(row, attributes, parent, currency) {
     variation.sku !== variation.sku.trim() ||
     !Array.isArray(variation.attributes) ||
     variation.attributes.length !== attributes.size ||
-    typeof variation.manage_stock !== "boolean" ||
+    (shared ? parent.manage_stock !== true : typeof variation.manage_stock !== "boolean") ||
+    (parent.manage_stock === true && variation.manage_stock === false) ||
     typeof variation.virtual !== "boolean" ||
     variation.downloadable !== false ||
     !Number.isSafeInteger(variation.menu_order) ||
     variation.menu_order < 0 ||
     !["no", "notify", "yes"].includes(variation.backorders) ||
     !["instock", "outofstock", "onbackorder"].includes(variation.stock_status) ||
-    (variation.manage_stock &&
+    (shared &&
+      (variation.stock_quantity !== parent.stock_quantity ||
+        variation.backorders !== parent.backorders ||
+        variation.stock_status !== parent.stock_status)) ||
+    (variation.manage_stock === true &&
       (!Number.isSafeInteger(variation.stock_quantity) || variation.stock_quantity < 0)) ||
-    (!variation.manage_stock &&
+    (variation.manage_stock === false &&
       ((variation.stock_quantity !== null && variation.stock_quantity !== undefined) ||
         variation.backorders !== "no")) ||
     (variation.tax_class !== "parent" && variation.tax_class !== parent.tax_class)
@@ -226,12 +232,13 @@ function planVariation(row, attributes, parent, currency) {
     currency,
     priceCents,
     salePriceCents,
-    trackInventory: variation.manage_stock,
-    inventory: variation.manage_stock ? variation.stock_quantity : 0,
+    trackInventory: variation.manage_stock === true,
+    ...(shared ? { stockSource: "product" } : null),
+    inventory: variation.manage_stock === true ? variation.stock_quantity : 0,
     stockStatus: { instock: "in_stock", outofstock: "out_of_stock", onbackorder: "on_backorder" }[
       variation.stock_status
     ],
-    backorders: { no: "no", notify: "notify", yes: "allow" }[variation.backorders],
+    backorders: shared ? "no" : { no: "no", notify: "notify", yes: "allow" }[variation.backorders],
     virtual: variation.virtual,
   };
 }
@@ -265,7 +272,7 @@ export function planWooVariableCatalog(source, mappings, options) {
         seenProducts.has(sourceId) ||
         product.type !== "variable" ||
         !["publish", "draft"].includes(product.status) ||
-        product.manage_stock !== false ||
+        typeof product.manage_stock !== "boolean" ||
         product.virtual !== false ||
         product.downloadable !== false ||
         product.sku !== "" ||
@@ -274,9 +281,13 @@ export function planWooVariableCatalog(source, mappings, options) {
         !["instock", "outofstock", "onbackorder"].includes(product.stock_status) ||
         typeof product.slug !== "string" ||
         !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(product.slug) ||
-        (product.stock_quantity !== null && product.stock_quantity !== undefined) ||
+        (product.manage_stock
+          ? !Number.isSafeInteger(product.stock_quantity) || product.stock_quantity < 0
+          : product.stock_quantity !== null && product.stock_quantity !== undefined) ||
         (product.low_stock_amount !== null && product.low_stock_amount !== undefined) ||
-        (product.backorders !== undefined && product.backorders !== "no") ||
+        (product.manage_stock
+          ? !["no", "notify", "yes"].includes(product.backorders)
+          : product.backorders !== undefined && product.backorders !== "no") ||
         !Array.isArray(product.variations) ||
         !product.variations.length ||
         new Set(product.variations).size !== product.variations.length ||
@@ -333,6 +344,9 @@ export function planWooVariableCatalog(source, mappings, options) {
         return variant;
       });
       const active = variants.filter((variant) => variant.active && variant.published);
+      if (product.manage_stock && !variants.some((variant) => variant.stockSource === "product")) {
+        reject("unused_shared_stock");
+      }
       const stockStatus = active.some((variant) => variant.stockStatus === "in_stock")
         ? "instock"
         : active.some((variant) => variant.stockStatus === "on_backorder")
@@ -354,6 +368,14 @@ export function planWooVariableCatalog(source, mappings, options) {
         reviewsEnabled: product.reviews_allowed,
         soldIndividually: product.sold_individually,
         menuOrder: product.menu_order,
+        ...(product.manage_stock
+          ? {
+              sharedStock: {
+                quantity: product.stock_quantity,
+                backorders: { no: "no", notify: "notify", yes: "allow" }[product.backorders],
+              },
+            }
+          : null),
         termIds: [...attributes.values()]
           .flatMap((attribute) => [...attribute.terms.values()])
           .sort((left, right) => left.localeCompare(right)),
