@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,9 @@ import { commitDocument, getStorage, systemContext } from "@tanstack/cms-core/se
 import { expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { op, staff, viewer } from "./checkout-fixture.ts";
+
+const scriptPath = (name: string) =>
+  fileURLToPath(new URL("../../../scripts/woocommerce-parity/" + name, import.meta.url));
 
 const resultSchema = z.object({
   result: z.object({
@@ -199,6 +202,46 @@ it("imports the reviewed Woo plan through the staff API", async () => {
       customerEmail: "guest@example.test",
       amount: 2400,
       paymentStatus: "unpaid",
+    });
+    const orderId = result.mappings[0].orderId;
+    const admin = await op("tancommerceGetAdminOrder", { token: staff, input: { orderId } });
+    expect(admin.status, await admin.clone().text()).toBe(200);
+    const target = z.object({ result: z.unknown() }).parse(await admin.json()).result;
+    const input = z
+      .object({ source: z.unknown(), mappings: z.unknown() })
+      .parse(JSON.parse(readFileSync(manifest, "utf8")));
+    const path = (name: string) => join(directory, name + ".json");
+    for (const [name, data] of Object.entries({
+      source: input.source,
+      mappings: input.mappings,
+      targets: [target],
+      orders: [
+        {
+          sourceOrderId: 10,
+          sourceStatus: "pending",
+          targetOrderId: orderId,
+          expectedStatus: "pending",
+        },
+      ],
+    })) {
+      writeFileSync(path(name), JSON.stringify(data));
+    }
+    const planOutput = execFileSync(
+      process.execPath,
+      [scriptPath("migration-order-plan.mjs"), path("source"), path("mappings")],
+      { encoding: "utf8" },
+    );
+    writeFileSync(path("plan"), planOutput);
+    const report = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [scriptPath("reconcile-orders.mjs"), path("plan"), path("orders"), path("targets")],
+        { encoding: "utf8" },
+      ),
+    ) as unknown;
+    expect(z.object({ matches: z.boolean(), matched: z.int() }).parse(report)).toMatchObject({
+      matches: true,
+      matched: 1,
     });
   } finally {
     rmSync(directory, { recursive: true, force: true });
