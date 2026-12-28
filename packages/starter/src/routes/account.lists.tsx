@@ -71,6 +71,24 @@ function SavedProducts() {
     }
   }
 
+  async function addListToCart(listId: string, productIds: Array<string>) {
+    setBusy(true);
+    try {
+      await checkoutCommand(
+        "tancommerceAddSavedProductsToCart",
+        { listId, productIds },
+        cartSchema,
+      );
+      setMessage("Products added to your cart.");
+    } catch {
+      setMessage(
+        "The cart update could not be confirmed. Check your cart before retrying. Choose options for variable products individually.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function rename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!renamingId) {
@@ -209,6 +227,15 @@ function SavedProducts() {
                     }
                   >
                     Add selected product
+                  </button>
+                )}
+                {list.productIds.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void addListToCart(list.id, list.productIds)}
+                  >
+                    Add list of simple products to cart
                   </button>
                 )}
                 <ul className="flex flex-col gap-2">

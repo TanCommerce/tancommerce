@@ -89,6 +89,45 @@ export function shopperProductListOps(
       },
     }),
     defineOp({
+      name: "tancommerceAddSavedProductsToCart",
+      method: "POST",
+      access: "public",
+      description: "Add one of each selected saved simple product in a single cart update.",
+      input: z.strictObject({
+        listId: z.uuid(),
+        productIds: z
+          .array(z.string().min(1).max(200))
+          .min(1)
+          .max(100)
+          .refine((ids) => new Set(ids).size === ids.length),
+      }),
+      async run({ listId, productIds }, context) {
+        const { owner, request } = await requireAccountShopper(context, resolveOwner, resolveKind);
+        const lists = await listSavedProducts(storeId, owner);
+        const list = lists.find(({ id }) => id === listId);
+        if (!list || !productIds.every((id) => list.productIds.includes(id))) {
+          throw new CmsError("Saved products are unavailable.", "NOT_FOUND");
+        }
+        const { readCatalogProduct } = await import("./catalog.ts");
+        const selections: Array<{ productId: string; variantId: string }> = [];
+        for (let offset = 0; offset < productIds.length; offset += 8) {
+          const products = await Promise.all(
+            productIds.slice(offset, offset + 8).map((id) => readCatalogProduct(id)),
+          );
+          for (const product of products) {
+            if (!product || product.productType !== "simple" || product.variants.length !== 1) {
+              throw new CmsError("Select products requiring options individually.", "CONFLICT", {
+                reason: "SAVED_PRODUCT_SELECTION_REQUIRED",
+              });
+            }
+            selections.push({ productId: product.id, variantId: product.variants[0].id });
+          }
+        }
+        const { addSimpleProductsCartItems } = await import("./cart-store.ts");
+        return addSimpleProductsCartItems(storeId, owner, selections, request, extensions);
+      },
+    }),
+    defineOp({
       name: "tancommerceRenameMyProductList",
       method: "POST",
       access: "public",
