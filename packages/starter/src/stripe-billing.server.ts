@@ -97,14 +97,15 @@ export async function subscriptionPage(
       signup && customer && details.status !== "pending"
         ? { owner: identity.owner, customerId: customer.customerId, signupId: signup }
         : null;
-    const [renewal, invoiceHistory] = billingInput
+    const [renewal, invoiceHistory, planPaymentUrl] = billingInput
       ? await Promise.all([
           config.billing.renewal(billingInput).catch(() => null),
           config.billing
             .listShopperInvoices({ ...billingInput, after: invoiceAfter })
             .catch(() => null),
+          config.billing.pendingPlanPayment(billingInput).catch(() => null),
         ])
-      : [null, null];
+      : [null, null, null];
     return {
       kind: "subscription" as const,
       ...details,
@@ -127,6 +128,7 @@ export async function subscriptionPage(
       invoiceHistory,
       immediateCancellationEnabled: config.billing.immediateCancellationEnabled,
       invoiceAfter,
+      planPaymentUrl,
       subscriptionAfter,
       renewalRequestId: renewal ? randomUUID() : null,
     };
@@ -257,6 +259,15 @@ export async function submitSubscription(request: Request) {
       if (!signup.success || !requestId.success) {
         return new Response(null, { status: 400 });
       }
+      const rawQuantity = body.get("planQuantity");
+      const quantity = rawQuantity ? Number(rawQuantity) : undefined;
+      if (
+        intent === "stripe-change-plan" &&
+        rawQuantity &&
+        (!/^\d+$/.test(rawQuantity) || !z.int().positive().safeParse(quantity).success)
+      ) {
+        return new Response(null, { status: 400 });
+      }
       const binding = {
         owner: identity.owner,
         customerId: customer.customerId,
@@ -265,7 +276,11 @@ export async function submitSubscription(request: Request) {
       };
       const changed =
         intent === "stripe-change-plan"
-          ? await config.billing.changePlan({ ...binding, priceId: body.get("priceId") ?? "" })
+          ? await config.billing.requestPlanChange({
+              ...binding,
+              priceId: body.get("priceId") ?? "",
+              quantity,
+            })
           : intent === "stripe-cancel-now"
             ? await config.billing.cancelImmediately(binding)
             : await config.billing.setCancellation({
@@ -276,7 +291,8 @@ export async function submitSubscription(request: Request) {
         ? new Response(null, {
             status: 303,
             headers: {
-              location: `${url}?signup=${signup.data}`,
+              location:
+                typeof changed === "object" ? changed.invoiceUrl : `${url}?signup=${signup.data}`,
               "cache-control": "private, no-store",
             },
           })
