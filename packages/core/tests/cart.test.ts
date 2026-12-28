@@ -728,7 +728,12 @@ it("prices a selected flat rate from server configuration when no host resolver 
     },
   });
 
-  const confirmed = await confirm(owner, quoteVersion(review), randomUUID());
+  expect(review).toHaveProperty("result.acceptsShippingStreet", true);
+  const shippingStreet = { line1: "12 Test Street", line2: "Unit 2" };
+  const input = { quoteVersion: quoteVersion(review), requestId: randomUUID(), shippingStreet };
+  const submit = (value: typeof input) =>
+    op("tancommerceConfirmCheckout", { token: owner, method: "POST", input: value });
+  const confirmed = await submit(input);
   expect(confirmed.status).toBe(200);
   const confirmation = await confirmed.json();
   expect(confirmation).toMatchObject({
@@ -742,6 +747,17 @@ it("prices a selected flat rate from server configuration when no host resolver 
     city: "Albany",
     region: "NY",
     postcode: "12207",
+  });
+  expect(attempt?.doc.shippingStreet).toEqual(shippingStreet);
+  expect(confirmation).not.toHaveProperty("result.shippingStreet");
+  expect(await (await submit(input)).json()).toEqual(confirmation);
+  const changed = await submit({
+    ...input,
+    shippingStreet: { ...shippingStreet, line1: "14 Test Street" },
+  });
+  expect(changed.status).toBe(409);
+  expect(await changed.json()).toMatchObject({
+    error: { details: { reason: "REQUEST_ID_REUSED" } },
   });
 }, 20_000);
 
@@ -2000,6 +2016,17 @@ it("prices a standalone weight method and offers opted-in pickup from a broader 
   });
   const defaultPickupReview = await (await quote(owner)).json();
   expect(defaultPickupReview).toHaveProperty("result.adjustments.pickup", {});
+  expect(defaultPickupReview).not.toHaveProperty("result.acceptsShippingStreet");
+  const rejected = await op("tancommerceConfirmCheckout", {
+    token: owner,
+    method: "POST",
+    input: {
+      quoteVersion: quoteVersion(defaultPickupReview),
+      requestId: randomUUID(),
+      shippingStreet: { line1: "12 Test Street" },
+    },
+  });
+  expect(rejected.status).toBe(409);
   const confirmation = await confirm(owner, quoteVersion(defaultPickupReview), randomUUID());
   expect(confirmation.status).toBe(200);
   const { id } = confirmedCheckoutSchema.parse(await confirmation.json()).result;

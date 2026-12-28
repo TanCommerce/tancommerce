@@ -1,3 +1,4 @@
+import { checkoutShippingStreetSchema } from "./checkout-destination.ts";
 import { assertGuestCheckoutAllowed } from "./guest-checkout-settings.ts";
 import { createHash } from "node:crypto";
 import { CmsError, getCmsConfig, isCollectionReadOnly } from "@tanstack/cms-core";
@@ -354,6 +355,7 @@ export async function confirmCheckout(
   customerEmail?: string,
   customerNote?: string,
   posCash?: PosCashConfirmation,
+  shippingStreet?: z.output<typeof checkoutShippingStreetSchema>,
 ): Promise<ConfirmedCheckout> {
   const storage = await getCheckoutStorage();
   const cartKey = cartId(name, owner);
@@ -375,6 +377,18 @@ export async function confirmCheckout(
         throw new CmsError("Use a new request ID to change the checkout note.", "CONFLICT", {
           reason: "REQUEST_ID_REUSED",
         });
+      }
+      if (shippingStreet) {
+        const saved = checkoutShippingStreetSchema.safeParse(previous.doc.shippingStreet);
+        if (
+          !saved.success ||
+          saved.data.line1 !== shippingStreet.line1 ||
+          saved.data.line2 !== shippingStreet.line2
+        ) {
+          throw new CmsError("Use a new request ID to change the delivery address.", "CONFLICT", {
+            reason: "REQUEST_ID_REUSED",
+          });
+        }
       }
       if (reservation.quote.version !== quoteVersion) {
         throw new CmsError("Use a new request ID to confirm a different quote.", "CONFLICT", {
@@ -593,13 +607,19 @@ export async function confirmCheckout(
         })
       : undefined;
     const completeImmediately = noPaymentRequired || Boolean(posCash);
+    const shippingDestination = quote.acceptsShippingStreet ? cart.checkoutDestination : undefined;
+    if (shippingStreet && !shippingDestination) {
+      throw new CmsError(
+        "Set a shipping destination before entering a delivery address.",
+        "CONFLICT",
+      );
+    }
     const attempt = {
       storeId: name,
       cartKey,
       cartRevision: cart.revision,
-      ...(quote.shippingRequired && !quote.adjustments.pickup && cart.checkoutDestination
-        ? { shippingDestination: cart.checkoutDestination }
-        : null),
+      ...(shippingDestination ? { shippingDestination } : null),
+      ...(shippingStreet ? { shippingStreet } : null),
       ...(cart.billingDestination ? { billingCountry: cart.billingDestination.country } : null),
       placedAt: new Date(now).toISOString(),
       ...(customerEmail ? { customerEmail } : null),

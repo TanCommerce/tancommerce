@@ -745,6 +745,7 @@ export type CheckoutQuote = {
   payableAmount: number;
   /** False when every product in the cart is virtual. */
   shippingRequired: boolean;
+  acceptsShippingStreet?: true;
   /** True until the shopper chooses an enabled method in the matched zone. */
   shippingMethodRequired?: boolean;
   /** Eligible flat-rate and free-shipping choices for this cart and matched destination. */

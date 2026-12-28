@@ -1382,6 +1382,9 @@ export async function priceCheckoutCart(
       adjustments,
       payableAmount,
       shippingRequired,
+      ...(shippingRequired && !adjustments.pickup && cart.checkoutDestination
+        ? { acceptsShippingStreet: true as const }
+        : null),
       ...(shippingMethodRequired ? { shippingMethodRequired: true } : null),
       ...(cart.checkoutDestination ? { shippingMethods, unsupportedShippingMethodCount } : null),
       ...(coupons.length > 0 ? { coupons } : null),

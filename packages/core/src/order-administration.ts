@@ -1,4 +1,4 @@
-import { checkoutDestinationSchema } from "./checkout-destination.ts";
+import { checkoutDestinationSchema, checkoutShippingStreetSchema } from "./checkout-destination.ts";
 import { storedCheckoutNoteSchema } from "./checkout-note.ts";
 import { readOrderFulfillmentLedger } from "./order-fulfillment.ts";
 import type { OrderFulfillmentRecord } from "./order-fulfillment.ts";
@@ -118,6 +118,7 @@ export type StoreOrderDetail = StoreOrderSummary & {
   merchantReference?: string;
   pickup?: NonNullable<ReturnType<typeof readOrderPickup>>;
   shippingDestination?: z.output<typeof checkoutDestinationSchema>;
+  shippingStreet?: z.output<typeof checkoutShippingStreetSchema>;
   shipmentPackages?: Array<OrderShipmentPackageView>;
   fulfillments?: Array<OrderFulfillmentRecord>;
   refundMethod: z.infer<typeof refundMethodSchema>;
@@ -376,6 +377,10 @@ async function readAuthorizedStoreOrderRecord(value: {
       const destination = checkoutDestinationSchema.safeParse(attempt.doc.shippingDestination);
       if (destination.success) {
         detail.shippingDestination = destination.data;
+        const street = checkoutShippingStreetSchema.safeParse(attempt.doc.shippingStreet);
+        if (street.success) {
+          detail.shippingStreet = street.data;
+        }
       }
     }
     if (

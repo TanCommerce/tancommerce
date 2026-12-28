@@ -150,6 +150,7 @@ type CheckoutAttemptOverrides = Partial<{
   quote: unknown;
   completedEffects: unknown;
   shippingDestination: unknown;
+  shippingStreet: unknown;
 }>;
 
 const checkoutAttempt = (id: string, overrides: CheckoutAttemptOverrides = {}) => {
@@ -2141,7 +2142,8 @@ it("shows shipping destination only on authorized order detail with a matching c
   const orderId = "checkout-" + "a".repeat(64);
   const mismatchedOrderId = "checkout-" + "b".repeat(64);
   const shippingDestination = { country: "US", region: "NY", city: "Albany", postcode: "12207" };
-  await checkoutAttempt(orderId, { shippingDestination, paymentStatus: "paid" });
+  const shippingStreet = { line1: "12 Test Street", line2: "Unit 2" };
+  await checkoutAttempt(orderId, { shippingDestination, shippingStreet, paymentStatus: "paid" });
   await order(orderId, { checkoutAttemptId: orderId });
   const otherAttemptId = "checkout-" + "c".repeat(64);
   await checkoutAttempt(otherAttemptId, { shippingDestination, paymentStatus: "paid" });
@@ -2150,16 +2152,17 @@ it("shows shipping destination only on authorized order detail with a matching c
     authorize: async ({ orderId: id }) => id === orderId || id === mismatchedOrderId,
     listAuthorizedOrders: async () => ({ orderIds: [orderId], nextCursor: null }),
   });
-  expect(await get.run({ orderId }, staffContext())).toHaveProperty(
-    "shippingDestination",
+  expect(await get.run({ orderId }, staffContext())).toMatchObject({
     shippingDestination,
-  );
+    shippingStreet,
+  });
   expect(await get.run({ orderId: mismatchedOrderId }, staffContext())).not.toHaveProperty(
     "shippingDestination",
   );
   const listed = await list.run({}, staffContext());
   expect(listed).toMatchObject({ items: [{ orderId }] });
   expect(listed).not.toHaveProperty("items.0.shippingDestination");
+  expect(listed).not.toHaveProperty("items.0.shippingStreet");
 });
 
 it("shows staff the saved order cost after a confirmed item refund", async () => {

@@ -75,6 +75,7 @@ const carrierBooking = z.object({
     .optional(),
 });
 const orderDetail = orderSummary.extend({
+  shippingStreet: z.object({ line1: z.string(), line2: z.string().optional() }).optional(),
   shippingDestination: z
     .object({
       country: z.string(),
@@ -1435,6 +1436,14 @@ function AdminOrders() {
               {result.detail.shippingDestination && (
                 <section aria-label="Checkout shipping destination">
                   <h3>Checkout shipping destination</h3>
+                  {result.detail.shippingStreet && (
+                    <>
+                      <p>{result.detail.shippingStreet.line1}</p>
+                      {result.detail.shippingStreet.line2 && (
+                        <p>{result.detail.shippingStreet.line2}</p>
+                      )}
+                    </>
+                  )}
                   <p>
                     {[
                       result.detail.shippingDestination.city,
