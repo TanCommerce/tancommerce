@@ -69,6 +69,7 @@ const searchSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z#[a-f0-9]{64}$/)
     .optional(),
   orderId: z.string().min(1).max(256).optional(),
+  exportJob: z.uuid().optional(),
 });
 const orderSummary = z.object({
   orderId: z.string(),
@@ -1441,8 +1442,9 @@ function AdminOrders() {
               </div>
             ) : null}
           </section>
-          {canRead && result.page.items.length > 0 && (
+          {canRead && (result.page.items.length > 0 || search.exportJob) && (
             <AdminOrderSummaryExport
+              exportJob={search.exportJob}
               orderIds={result.page.items.map(({ orderId }) => orderId)}
               filters={{
                 status: search.status,

@@ -1175,6 +1175,12 @@ export type OrderAdministrationConfig = {
       transaction: StorageOps;
       orderId: string;
     }) => boolean | Promise<boolean>;
+    /** Optional tenant-scoped discovery for background order exports. */
+    listFilteredOrders?: (
+      input: Omit<Parameters<OrderAdministrationConfig["listAuthorizedOrders"]>[0], "request">,
+    ) => Promise<{ orderIds: Array<string>; nextCursor: string | null }>;
+    /** Absolute HTTPS URL to the authenticated order export screen. */
+    urlForOrderJob?: (jobId: string) => string;
     /** Absolute HTTPS URL to the host's CMS-authenticated product report screen. */
     urlForJob: (jobId: string) => string;
     /** Absolute HTTPS category report URL; category queueing fails closed when omitted. */

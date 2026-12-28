@@ -6055,3 +6055,80 @@ it("reconciles adjusted Woo amounts from host-authorized financial evidence", as
   }
   await expect(denied.run({ orderId: "financial-order" }, staffContext())).rejects.toThrow();
 });
+
+it("queues filtered order CSVs and rechecks every grant when downloading", async () => {
+  setMailAdapter({ send: async () => ({}) });
+  await order("background-order-a");
+  await order("background-order-b");
+  let allowed = true;
+  const listFilteredOrders = vi.fn(async () => ({
+    orderIds: ["background-order-a", "background-order-b"],
+    nextCursor: null,
+  }));
+  const config = {
+    authorize: async () => allowed,
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+    backgroundExport: {
+      resolveStaffSession: async (id: string) => (id === "staff-1" ? staffContext().session : null),
+      listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+      listFilteredOrders,
+      authorize: async () => allowed,
+      urlForJob: (id: string) => `https://store.example.test/product?exportJob=${id}`,
+      urlForOrderJob: (id: string) => `https://store.example.test/admin/orders?exportJob=${id}`,
+    },
+  };
+  const ops = orderAdministrationOps(config, "tancommerce");
+  const request = ops.find(({ name }) => name === "tancommerceRequestOrderCsvExport");
+  const status = ops.find(({ name }) => name === "tancommerceGetOrderCsvExportJob");
+  const download = ops.find(({ name }) => name === "tancommerceDownloadOrderCsvExport");
+  if (
+    request?.name !== "tancommerceRequestOrderCsvExport" ||
+    status?.name !== "tancommerceGetOrderCsvExportJob" ||
+    download?.name !== "tancommerceDownloadOrderCsvExport"
+  ) {
+    throw new Error("Order export operations missing.");
+  }
+  const input = {
+    requestId: "aa701dce-6ad0-43df-a2e4-cd8750700911",
+    kind: "lines" as const,
+    filters: { status: "processing" as const },
+  };
+  const queued = await request.run(input, staffContext());
+  expect(await request.run(input, staffContext())).toEqual(queued);
+  await expect(request.run({ ...input, kind: "summaries" }, staffContext())).rejects.toMatchObject({
+    code: "CONFLICT",
+  });
+  if (!queued || typeof queued !== "object" || !("jobId" in queued)) {
+    throw new Error("Expected a job ID.");
+  }
+  const jobId = String(queued.jobId);
+  await expect(status.run({ jobId }, staffContext())).resolves.toMatchObject({ status: "queued" });
+  const results = await Promise.all([
+    processDueProductSalesReportCsvExports("tancommerce", config, Date.now() + 1),
+    processDueProductSalesReportCsvExports("tancommerce", config, Date.now() + 1),
+  ]);
+  expect(results.reduce((sum, result) => sum + result.ready, 0)).toBe(1);
+  expect(listFilteredOrders).toHaveBeenCalledWith(
+    expect.objectContaining({ status: "processing", limit: 50 }),
+  );
+  const csv = await download.run({ jobId }, staffContext());
+  expect(csv).toMatchObject({
+    status: "ready",
+    fileName: "tancommerce-order-lines.csv",
+    csv: expect.stringContaining("TC-background-order-a"),
+  });
+  expect(JSON.stringify(csv)).not.toContain("@example.test");
+  await expect(
+    download.run(
+      { jobId },
+      {
+        ...staffContext(),
+        session: { ...staffContext().session, user: { id: "staff-2" } },
+      },
+    ),
+  ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  allowed = false;
+  await expect(download.run({ jobId }, staffContext())).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
+}, 20_000);

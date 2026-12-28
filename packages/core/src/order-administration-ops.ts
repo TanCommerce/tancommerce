@@ -98,37 +98,36 @@ const statusSchema: z.ZodType<OrderStatus> = z.enum([
   "refunded",
   "partially_refunded",
 ]);
-const listInputSchema = z
-  .strictObject({
-    status: statusSchema.optional(),
-    sort: z.literal("recent").optional(),
-    paymentStatus: staffOrderPaymentStatusSchema.optional(),
-    salesChannel: staffOrderSalesChannelSchema.optional(),
-    placedFrom: z.iso.date().optional(),
-    placedThrough: z.iso.date().optional(),
-    currency: z
-      .string()
-      .trim()
-      .toUpperCase()
-      .regex(/^[A-Z]{3}$/)
-      .optional(),
-    minTotal: z
-      .string()
-      .max(24)
-      .regex(/^\d+(?:\.\d+)?$/)
-      .optional(),
-    maxTotal: z
-      .string()
-      .max(24)
-      .regex(/^\d+(?:\.\d+)?$/)
-      .optional(),
-    search: z.string().trim().min(1).max(100).optional(),
-    cursor: z.string().min(1).max(1024).optional(),
-    limit: z.int().min(1).max(50).optional(),
-  })
-  .refine(({ sort, cursor }) => !sort || !cursor, {
-    message: "Recent order previews do not accept a cursor.",
-  });
+const listInputObjectSchema = z.strictObject({
+  status: statusSchema.optional(),
+  sort: z.literal("recent").optional(),
+  paymentStatus: staffOrderPaymentStatusSchema.optional(),
+  salesChannel: staffOrderSalesChannelSchema.optional(),
+  placedFrom: z.iso.date().optional(),
+  placedThrough: z.iso.date().optional(),
+  currency: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{3}$/)
+    .optional(),
+  minTotal: z
+    .string()
+    .max(24)
+    .regex(/^\d+(?:\.\d+)?$/)
+    .optional(),
+  maxTotal: z
+    .string()
+    .max(24)
+    .regex(/^\d+(?:\.\d+)?$/)
+    .optional(),
+  search: z.string().trim().min(1).max(100).optional(),
+  cursor: z.string().min(1).max(1024).optional(),
+  limit: z.int().min(1).max(50).optional(),
+});
+const listInputSchema = listInputObjectSchema.refine(({ sort, cursor }) => !sort || !cursor, {
+  message: "Recent order previews do not accept a cursor.",
+});
 const readInputSchema = z.strictObject({ orderId: idSchema });
 const noteListInputSchema = z.strictObject({
   orderId: idSchema,
@@ -365,17 +364,24 @@ const categorySalesCsvInputSchema = z
 const categorySalesCsvExportRequestSchema = categorySalesCsvInputSchema.extend({
   requestId: z.uuid(),
 });
+const orderCsvInputSchema = z.strictObject({
+  filters: listInputObjectSchema.omit({ cursor: true, limit: true, sort: true }),
+  kind: z.enum(["summaries", "lines"]),
+});
+const orderCsvRequestSchema = orderCsvInputSchema.extend({ requestId: z.uuid() });
 const productSalesCsvExportJobSchema = z
   .object({
     storeId: idSchema,
     requesterId: idSchema,
     requestKey: z.string().regex(/^[0-9a-f]{64}$/),
-    reportKind: z.enum(["product", "category", "downloads"]).default("product"),
+    reportKind: z.enum(["product", "category", "downloads", "orders"]).default("product"),
     requestData: z.union([
       productSalesCsvInputSchema,
       categorySalesCsvInputSchema,
       downloadReportCsvInputSchema,
+      orderCsvInputSchema,
     ]),
+    orderIds: z.object({ ids: z.array(idSchema).max(5000).optional() }).default({}),
     reportUrl: z.url(),
     status: z.enum(["queued", "processing", "ready", "failed", "expired"]),
     attempts: z.int().nonnegative(),
@@ -402,7 +408,9 @@ const productSalesCsvExportJobSchema = z
         ? productSalesCsvInputSchema.safeParse(job.requestData).success
         : job.reportKind === "category"
           ? categorySalesCsvInputSchema.safeParse(job.requestData).success
-          : downloadReportCsvInputSchema.safeParse(job.requestData).success;
+          : job.reportKind === "downloads"
+            ? downloadReportCsvInputSchema.safeParse(job.requestData).success
+            : orderCsvInputSchema.safeParse(job.requestData).success;
     if (!matchesKind) {
       context.addIssue({
         code: "custom",
@@ -1506,11 +1514,12 @@ async function existingReportCsvExportRequest(
   requestKey: string,
   storeId: string,
   requesterId: string,
-  reportKind: "product" | "category" | "downloads",
+  reportKind: "product" | "category" | "downloads" | "orders",
   requestData:
     | z.infer<typeof productSalesCsvInputSchema>
     | z.infer<typeof categorySalesCsvInputSchema>
-    | z.infer<typeof downloadReportCsvInputSchema>,
+    | z.infer<typeof downloadReportCsvInputSchema>
+    | z.infer<typeof orderCsvInputSchema>,
 ) {
   const row = await getStorage().then((storage) =>
     storage.getDocument(productSalesReportCsvExportJobCollection.name, jobId),
@@ -1593,12 +1602,13 @@ async function persistProductSalesCsvExportJob(
 }
 
 async function enqueueReportCsvExport(
-  reportKind: "product" | "category" | "downloads",
+  reportKind: "product" | "category" | "downloads" | "orders",
   requestId: string,
   requestData:
     | z.infer<typeof productSalesCsvInputSchema>
     | z.infer<typeof categorySalesCsvInputSchema>
-    | z.infer<typeof downloadReportCsvInputSchema>,
+    | z.infer<typeof downloadReportCsvInputSchema>
+    | z.infer<typeof orderCsvInputSchema>,
   context: CmsOpContext,
   backgroundExport: NonNullable<OrderAdministrationConfig["backgroundExport"]>,
   storeId: string,
@@ -1649,7 +1659,9 @@ async function enqueueReportCsvExport(
       ? backgroundExport.urlForCategoryJob
       : reportKind === "downloads"
         ? backgroundExport.urlForDownloadJob
-        : backgroundExport.urlForJob;
+        : reportKind === "orders"
+          ? backgroundExport.urlForOrderJob
+          : backgroundExport.urlForJob;
   if (!urlForJob) {
     throw new CmsError(
       `The host has not configured an authenticated ${reportKind} report URL.`,
@@ -1672,6 +1684,7 @@ async function enqueueReportCsvExport(
     requestKey,
     reportKind,
     requestData,
+    orderIds: {},
     status: "queued" as const,
     attempts: 0,
     nextAttemptAt: now,
@@ -1701,12 +1714,190 @@ async function enqueueReportCsvExport(
   return { status: "queued" as const, jobId };
 }
 
+async function exportBackgroundOrderCsv(
+  config: OrderAdministrationConfig,
+  session: CmsSession,
+  input: z.infer<typeof orderCsvInputSchema>,
+) {
+  const background = config.backgroundExport;
+  if (!background?.listFilteredOrders) {
+    throw new CmsError("Background order discovery is unavailable.", "FORBIDDEN");
+  }
+  const filters = await resolveOrderListFilters(input.filters);
+  const orderIds: Array<string> = [];
+  const seenIds = new Set<string>();
+  const seenCursors = new Set<string>();
+  const chunks: Array<string> = [];
+  let header = "";
+  let cursor: string | undefined;
+  let rowCount = 0;
+  do {
+    if (seenCursors.size >= 100) {
+      return { status: "limit_exceeded" as const };
+    }
+    const page = z
+      .strictObject({
+        orderIds: z.array(idSchema).max(50),
+        nextCursor: z.string().min(1).max(1024).nullable(),
+      })
+      .parse(
+        await background.listFilteredOrders({
+          session,
+          cursor,
+          limit: 50,
+          status: input.filters.status,
+          search: input.filters.search,
+          ...filters,
+        }),
+      );
+    const orders = [];
+    for (const orderId of page.orderIds) {
+      if (seenIds.has(orderId)) {
+        throw new CmsError("Order export discovery did not advance.", "CONFLICT");
+      }
+      seenIds.add(orderId);
+      orderIds.push(orderId);
+      if (orderIds.length > 5000) {
+        return { status: "limit_exceeded" as const };
+      }
+      const order = await readAuthorizedStoreOrder({
+        orderId,
+        filters,
+        authorize: ({ transaction, orderId: id }) =>
+          background.authorize({ session, transaction, orderId: id }),
+      }).catch((error: unknown) => {
+        if (error instanceof CmsError && error.code === "NOT_FOUND") {
+          throw new CmsError("Order export authorization was revoked.", "FORBIDDEN");
+        }
+        throw error;
+      });
+      if (input.filters.status && order.status !== input.filters.status) {
+        throw new CmsError("Order export discovery changed.", "CONFLICT");
+      }
+      rowCount += input.kind === "lines" ? Math.max(1, order.items.length) : 1;
+      if (rowCount > 50_000) {
+        return { status: "limit_exceeded" as const };
+      }
+      orders.push(order);
+    }
+    const csv =
+      input.kind === "lines"
+        ? serializeOrderLinesCsv(orders)
+        : serializeOrderSummariesCsv(orders.map(storeOrderSummary));
+    const separator = csv.indexOf("\r\n") + 2;
+    if (!header) {
+      header = csv.slice(0, separator);
+    }
+    chunks.push(csv.slice(separator));
+    if (page.nextCursor && (!page.orderIds.length || seenCursors.has(page.nextCursor))) {
+      throw new CmsError("Order export discovery did not advance.", "CONFLICT");
+    }
+    cursor = page.nextCursor ?? undefined;
+    if (cursor) {
+      seenCursors.add(cursor);
+    }
+  } while (cursor);
+  return {
+    status: "ready" as const,
+    csv: header + chunks.join(""),
+    rowCount,
+    orderIds,
+    fileName: "tancommerce-order-" + input.kind + ".csv",
+  };
+}
+
+async function readOwnedOrderCsvJob(jobId: string, storeId: string, session: CmsSession) {
+  const row = await getStorage().then((storage) =>
+    storage.getDocument(productSalesReportCsvExportJobCollection.name, jobId),
+  );
+  const parsed = productSalesCsvExportJobSchema.safeParse(row?.doc);
+  if (
+    !row ||
+    row.deletedAt ||
+    !parsed.success ||
+    parsed.data.storeId !== storeId ||
+    parsed.data.requesterId !== session.user?.id ||
+    parsed.data.reportKind !== "orders"
+  ) {
+    return productSalesExportJobNotFound();
+  }
+  return parsed.data;
+}
+
 function productSalesCsvExportJobOperations(config: OrderAdministrationConfig, storeId: string) {
   if (!config.backgroundExport) {
     return [];
   }
   const backgroundExport = config.backgroundExport;
   return [
+    defineOp({
+      name: "tancommerceRequestOrderCsvExport",
+      method: "POST",
+      access: "public",
+      description: "Queue a private filtered order CSV for the current staff user.",
+      input: orderCsvRequestSchema,
+      async run(input, context) {
+        if (!backgroundExport.listFilteredOrders || !backgroundExport.urlForOrderJob) {
+          throw new CmsError("Background order export is not configured.", "NOT_CONFIGURED");
+        }
+        const { requestId, ...data } = orderCsvRequestSchema.parse(input);
+        return enqueueReportCsvExport(
+          "orders",
+          requestId,
+          data,
+          context,
+          backgroundExport,
+          storeId,
+        );
+      },
+    }),
+    defineOp({
+      name: "tancommerceGetOrderCsvExportJob",
+      method: "GET",
+      access: "public",
+      description: "Read the current staff user's private order export status.",
+      input: productSalesCsvExportJobIdSchema,
+      async run(input, context) {
+        const { session } = requireStaffOrderAccess(context);
+        const job = await readOwnedOrderCsvJob(input.jobId, storeId, session);
+        return {
+          status: job.expiresAt && job.expiresAt <= Date.now() ? ("expired" as const) : job.status,
+          mailStatus: job.mailStatus,
+          ...(job.rowCount === undefined ? null : { rowCount: job.rowCount }),
+          ...(job.expiresAt === undefined ? null : { expiresAt: job.expiresAt }),
+          ...(job.failureCode === "none" ? null : { failureCode: job.failureCode }),
+        };
+      },
+    }),
+    defineOp({
+      name: "tancommerceDownloadOrderCsvExport",
+      method: "GET",
+      access: "public",
+      description: "Download an owned order export after rechecking each order grant.",
+      input: productSalesCsvExportJobIdSchema,
+      async run(input, context) {
+        const staff = requireStaffOrderAccess(context);
+        const job = await readOwnedOrderCsvJob(input.jobId, storeId, staff.session);
+        if (
+          job.status !== "ready" ||
+          !job.expiresAt ||
+          job.expiresAt <= Date.now() ||
+          !job.csv ||
+          !job.fileName ||
+          !job.orderIds.ids
+        ) {
+          return productSalesExportJobNotFound();
+        }
+        for (const orderId of job.orderIds.ids) {
+          await readAuthorizedStoreOrder({
+            orderId,
+            authorize: ({ transaction, orderId: id }) =>
+              config.authorize({ ...staff, transaction, orderId: id }),
+          });
+        }
+        return { status: "ready" as const, fileName: job.fileName, csv: job.csv };
+      },
+    }),
     defineOp({
       name: "tancommerceRequestProductSalesReportCsvExport",
       method: "POST",
@@ -2138,17 +2329,23 @@ async function processProductSalesCsvExportJob(
             categorySalesCsvInputSchema.parse(job.requestData),
             context,
           )
-        : job.reportKind === "downloads"
-          ? await exportDownloadReportCsvForStore(
-              storeId,
-              downloadReportCsvInputSchema.parse(job.requestData),
-              context,
-            )
-          : await exportProductSalesReportCsv(
+        : job.reportKind === "orders"
+          ? await exportBackgroundOrderCsv(
               workerConfig,
-              productSalesCsvInputSchema.parse(job.requestData),
-              context,
-            );
+              session,
+              orderCsvInputSchema.parse(job.requestData),
+            )
+          : job.reportKind === "downloads"
+            ? await exportDownloadReportCsvForStore(
+                storeId,
+                downloadReportCsvInputSchema.parse(job.requestData),
+                context,
+              )
+            : await exportProductSalesReportCsv(
+                workerConfig,
+                productSalesCsvInputSchema.parse(job.requestData),
+                context,
+              );
     if (exported.status === "limit_exceeded") {
       await finishProductSalesCsvExportJob(id, job.leaseUntil, (current) => ({
         ...current,
@@ -2162,6 +2359,7 @@ async function processProductSalesCsvExportJob(
       storeId,
       status: "ready",
       csv: exported.csv,
+      ...("orderIds" in exported ? { orderIds: { ids: exported.orderIds } } : null),
       fileName: exported.fileName,
       rowCount: exported.rowCount,
       complete: "complete" in exported ? exported.complete : true,
@@ -2263,9 +2461,15 @@ async function processProductSalesCsvExportEmail(
     }
     await sendMail({
       to: email,
-      subject: `Your ${job.reportKind} sales report CSV is ready`,
-      text: `Your ${job.reportKind} sales report CSV is ready. Open the authenticated staff report to download it: ${job.reportUrl}`,
-      idempotencyKey: `tancommerce-${job.reportKind}-sales-export-${id}`,
+      subject:
+        job.reportKind === "orders"
+          ? "Your order CSV is ready"
+          : `Your ${job.reportKind} sales report CSV is ready`,
+      text: `Your ${job.reportKind} CSV is ready. Open the authenticated staff page to download it: ${job.reportUrl}`,
+      idempotencyKey:
+        job.reportKind === "orders"
+          ? `tancommerce-order-csv-export-${id}`
+          : `tancommerce-${job.reportKind}-sales-export-${id}`,
     });
     await transitionProductSalesCsvExportJob(id, (current) => {
       if (current.mailStatus !== "sending" || current.mailLeaseUntil !== job.mailLeaseUntil) {
@@ -2321,6 +2525,7 @@ async function expireProductSalesCsvExportJobs(storeId: string, now: number) {
     const updated = await transitionProductSalesCsvExportJob(row.id, (job) => {
       const next = { ...job, status: "expired" as const };
       next.csv = "";
+      next.orderIds = {};
       return next;
     });
     if (updated?.status === "expired") {
