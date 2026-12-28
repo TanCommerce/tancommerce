@@ -1,0 +1,29 @@
+# Variable product CSV export
+
+The staff-only `tancommerceExportVariableProductsCsv` CMS operation accepts
+`productIds` with one to 100 distinct native product IDs. It returns a CSV,
+the number of exported parents, unsupported products and limitations. A
+product is included only when its entire variation family can be represented.
+The existing simple-product export remains separate.
+
+The export creates new WooCommerce products using parent SKUs and local
+attributes. It leaves WooCommerce IDs blank. Fixed and wildcard choices,
+descriptive attributes, defaults, MPNs, prices, sale dates and supported
+stock settings are included. Parent and variation SKUs must be unique across
+the catalog. Published, active variations are required.
+
+Products with taxonomy links, media, dimensions, downloads, cost overrides,
+additional currencies or other unsupported settings are reported without
+partial rows. Global WooCommerce attribute taxonomies and existing-product
+updates require separate migration work. The currency column is informational
+for WooCommerce, which uses the destination store currency. Verify the
+destination settings, product selection, attribute behavior and imported
+prices in a staging store before any cutover.
+
+The [WooCommerce CSV guide](https://woocommerce.com/document/product-csv-importer-exporter/),
+[11.4.1 exporter](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/export/class-wc-product-csv-exporter.php)
+and [11.4.1 importer](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/import/abstract-wc-product-importer.php)
+provide the reference format. The [CMS tests](../../packages/core/tests/variable-product-csv.test.ts)
+cover authorization, fixed and wildcard choices, defaults, shared stock,
+scheduled sales, unsupported products and duplicate SKUs. Local tests do
+not establish a successful import into a hosted WooCommerce store.
