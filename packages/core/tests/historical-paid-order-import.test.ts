@@ -123,6 +123,39 @@ it("imports the reviewed Woo plan without creating checkout or changing stock", 
         JSON.parse(execFileSync(process.execPath, [reconcile, comparison], { encoding: "utf8" })),
       );
     expect(report).toMatchObject({ matches: true, matched: 1, canCutOver: false });
+    const source = z
+      .object({ source: z.unknown(), mappings: z.object({ variants: z.unknown() }) })
+      .parse(JSON.parse(readFileSync(manifest, "utf8")));
+    writeFileSync(
+      comparison,
+      JSON.stringify({
+        source: source.source,
+        mappings: {
+          variants: source.mappings.variants,
+          orders: [
+            {
+              sourceOrderId: 10,
+              sourceStatus: "processing",
+              targetOrderId: id,
+              expectedStatus: "paid",
+            },
+          ],
+        },
+        targets: [target],
+      }),
+    );
+    const financials = fileURLToPath(
+      new URL(
+        "../../../scripts/woocommerce-parity/reconcile-order-financials.mjs",
+        import.meta.url,
+      ),
+    );
+    const financialReport = z
+      .object({ matches: z.boolean() })
+      .parse(
+        JSON.parse(execFileSync(process.execPath, [financials, comparison], { encoding: "utf8" })),
+      );
+    expect(financialReport.matches).toBe(true);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
