@@ -13,6 +13,8 @@ import {
   productVariantCollection,
 } from "./collections/index.ts";
 import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
+import { storeTimeZoneSchema } from "./sale-pricing.ts";
+import { loadStoreTimeZone } from "./store-time-zone.ts";
 
 const id = z
   .string()
@@ -34,6 +36,8 @@ const variantInput = z
     currency: z.enum(catalogCurrencies),
     priceCents: quantity,
     salePriceCents: quantity.nullable(),
+    saleStartsOn: z.iso.date().optional(),
+    saleEndsOn: z.iso.date().optional(),
     trackInventory: z.boolean(),
     stockSource: z.literal("product").optional(),
     inventory: quantity,
@@ -44,6 +48,8 @@ const variantInput = z
   .refine(
     (value) =>
       (value.salePriceCents === null || value.salePriceCents < value.priceCents) &&
+      (value.salePriceCents !== null || (!value.saleStartsOn && !value.saleEndsOn)) &&
+      (!value.saleStartsOn || !value.saleEndsOn || value.saleStartsOn <= value.saleEndsOn) &&
       (value.trackInventory || value.backorders === "no") &&
       (!value.stockSource ||
         (!value.trackInventory && value.inventory === 0 && value.backorders === "no")),
@@ -95,12 +101,21 @@ const productInput = z
 const inputSchema = z
   .strictObject({
     sourceKey: id,
+    saleTimeZone: storeTimeZoneSchema.optional(),
     products: z.array(productInput).min(1).max(100),
     apply: z.boolean().default(false),
   })
   .refine(
     (input) => input.products.reduce((count, product) => count + product.variants.length, 0) <= 500,
     "Import at most 500 variants per batch.",
+  )
+  .refine(
+    (input) =>
+      Boolean(input.saleTimeZone) ||
+      !input.products.some((product) =>
+        product.variants.some((variant) => variant.saleStartsOn || variant.saleEndsOn),
+      ),
+    "Scheduled sales require the source store time zone.",
   );
 
 type ProductInput = z.infer<typeof productInput>;
@@ -212,6 +227,8 @@ export function variableCatalogVariantDocument(variant: VariantInput, productId:
     priceCents: variant.priceCents,
     salePriceEnabled: variant.salePriceCents !== null,
     salePriceCents: variant.salePriceCents === null ? "" : String(variant.salePriceCents),
+    ...(variant.saleStartsOn ? { saleStartsOn: variant.saleStartsOn } : null),
+    ...(variant.saleEndsOn ? { saleEndsOn: variant.saleEndsOn } : null),
     trackInventory: variant.trackInventory,
     ...(variant.stockSource ? { stockSource: variant.stockSource } : null),
     inventory: variant.inventory,
@@ -230,6 +247,9 @@ function matches(
   return (
     !document.deletedAt &&
     document.doc._revision === 1 &&
+    (!("product" in expected) ||
+      ((document.doc.saleStartsOn ?? "") === (expected.saleStartsOn ?? "") &&
+        (document.doc.saleEndsOn ?? "") === (expected.saleEndsOn ?? ""))) &&
     (!("attributeTerms" in expected) ||
       ("sku" in expected ? document.doc.sku === expected.sku : !document.doc.sku)) &&
     (!("attributeTerms" in expected) ||
@@ -323,6 +343,10 @@ function validateSelections(
   return true;
 }
 
+function canonicalZone(zone: string) {
+  return new Intl.DateTimeFormat("en-US", { timeZone: zone }).resolvedOptions().timeZone;
+}
+
 export function variableCatalogImportOps() {
   return [
     defineOp({
@@ -352,6 +376,12 @@ export function variableCatalogImportOps() {
               "Variable catalog import requires collection locks.",
               "NOT_CONFIGURED",
             );
+          }
+          if (input.saleTimeZone) {
+            const targetTimeZone = await loadStoreTimeZone(tx);
+            if (canonicalZone(input.saleTimeZone) !== canonicalZone(targetTimeZone)) {
+              throw new CmsError("Source and target sale time zones must match.", "CONFLICT");
+            }
           }
           for (const collection of [
             productAttributeCollection,
