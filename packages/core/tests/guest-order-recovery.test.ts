@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 import { commitDocument, getAs, listAs, runEventDispatch } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
-import { setMailAdapter, handleGuestOrderRecovery } from "../src/index.ts";
+import {
+  consumeRecoveredDownloadDelivery,
+  prepareRecoveredDownloadDelivery,
+  setMailAdapter,
+  handleGuestOrderRecovery,
+} from "../src/index.ts";
 import {
   checkoutEvent,
   confirm,
@@ -165,6 +170,12 @@ it.each(["paid", "partially_refunded", "refunded"])(
 
 it("recovers a zero-total guest order through its saved email without treating it as captured payment", async () => {
   const email = "free-order@example.test";
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    published: true,
+    downloadFiles: [{ assetId: "private-manual", name: "Manual.pdf" }],
+    downloadLimit: 1,
+  });
   setAdjustments({ shipping: 0, discount: 2300, tax: 0 });
   await setItem(guest, "sand", 1);
   const confirmed = await confirm(guest, await getQuoteVersion(guest), randomUUID(), email);
@@ -196,12 +207,41 @@ it("recovers a zero-total guest order through its saved email without treating i
     expect(redeemed.status).toBe(303);
     const cookie = redeemed.headers.get("set-cookie") ?? "";
     const viewed = await call("order", undefined, cookie.split(";")[0]);
-    expect(await viewed.json()).toMatchObject({
+    const body = await viewed.json();
+    expect(body).toMatchObject({
       orderReference: result.id,
       amount: 0,
       currency: "USD",
       fulfillmentStatus: "ready",
+      downloads: [{ fileName: "Manual.pdf", available: true }],
     });
+    expect(JSON.stringify(body)).not.toContain("private-manual");
+    const { grantId } = z
+      .object({
+        downloads: z.array(z.object({ grantId: z.string() })),
+      })
+      .parse(body).downloads[0];
+    const url = origin + "/checkout/recovery/download/" + grantId;
+    const request = new Request(url, { headers: { cookie: cookie.split(";")[0] } });
+    await expect(
+      prepareRecoveredDownloadDelivery(new Request(url), recovery, grantId),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    const prepared = await prepareRecoveredDownloadDelivery(request, recovery, grantId);
+    expect(prepared.expectedDownloadCount).toBe(0);
+    const expired = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 30 * 60_000);
+    try {
+      await expect(
+        consumeRecoveredDownloadDelivery("tancommerce", request, recovery, grantId, 0),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    } finally {
+      expired.mockRestore();
+    }
+    await expect(
+      consumeRecoveredDownloadDelivery("tancommerce", request, recovery, grantId, 0),
+    ).resolves.toMatchObject({ authorizedDownloads: 1 });
+    await expect(
+      prepareRecoveredDownloadDelivery(request, recovery, grantId),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
   } finally {
     setMailAdapter(null);
   }

@@ -373,7 +373,8 @@ export async function handleStripeCheckoutWebhook(
     return new Response(null, { status: 405, headers: { allow: "POST" } });
   }
   const secret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
-  if (!secret) {
+  const connectSecret = process.env.STRIPE_CONNECT_WEBHOOK_SECRET?.trim();
+  if (!secret && !connectSecret) {
     return new Response(null, { status: 503 });
   }
   const signatureHeader = request.headers.get("stripe-signature");
@@ -402,13 +403,26 @@ export async function handleStripeCheckoutWebhook(
   if (body.kind === "invalid") {
     return new Response(null, { status: 400 });
   }
-  const event = await verifyStripeEvent({
-    rawBody: body.bytes,
-    signatureHeader,
-    secret,
-  });
+  const input = { rawBody: body.bytes, signatureHeader };
+  const event = secret ? await verifyStripeEvent({ ...input, secret }) : null;
+  const connectEvent =
+    connectSecret && (!event || event.account)
+      ? await verifyStripeEvent({ ...input, secret: connectSecret })
+      : null;
+  if (connectEvent?.account && connectEvent.type.startsWith("payout.")) {
+    try {
+      const { reconcileStripeConnectPayout } = await import("./stripe-connect-payout.ts");
+      await reconcileStripeConnectPayout(connectEvent);
+      return new Response(null, { status: 204 });
+    } catch {
+      cmsLogger().warn("[tancommerce] Stripe Connect payout event will be retried", {
+        stripeEventId: connectEvent.id,
+      });
+      return new Response(null, { status: 503 });
+    }
+  }
   if (!event) {
-    return new Response(null, { status: 400 });
+    return new Response(null, { status: connectEvent ? 204 : 400 });
   }
   if (event.account) {
     return new Response(null, { status: 204 });

@@ -484,6 +484,11 @@ is not a v4 credential.
 
 Subscribe the Stripe destination to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `checkout.session.expired`. After adding an item, review the server-priced total at `/checkout`. The Stripe return opens the persisted status at `/checkout/result`, where the owner can explicitly cancel an unpaid session.
 
+For Stripe marketplace payouts, create a connected-account event destination for
+`payout.created`, `payout.updated`, `payout.paid`, `payout.failed`, and `payout.canceled`.
+Point it at `/api/stripe/webhook` and set `STRIPE_CONNECT_WEBHOOK_SECRET` to its signing secret.
+The storefront uses the platform API key to retrieve each payout on the associated seller account.
+
 ### Guest order recovery
 
 To enable delivery from `/checkout/recovery` and customer order notes, pass your mail adapter from
@@ -500,6 +505,9 @@ Provide `mailAdapter` from a server-only module. For guest recovery, the adapter
 verified by Stripe. Customer note delivery uses the order's saved customer email. Use an
 inbox-capturing adapter for local tests. See the [checkout smoke test](https://github.com/TanCommerce/tancommerce/blob/main/packages/create/scripts/smoke.mjs)
 for replay, stock, and recovery scenarios.
+
+The recovered order page lists purchased files while the recovery session is valid.
+Downloads require a private media adapter and honor the original order’s limits and expiry.
 
 ### Local Paystack checkout acceptance
 
