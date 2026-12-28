@@ -1,7 +1,8 @@
 # M16 captured historical orders
 
 The WooCommerce 11.4.1 planner supports processing orders with a single fully
-captured payment and unadjusted, tax-exclusive line totals. It requires a
+captured payment and tax-exclusive line totals, with an optional single untaxed
+shipping charge. It requires a
 separate, independently reviewed payment observation for every order. The
 [example manifest](../../scripts/woocommerce-parity/fixtures/historical-paid.json)
 contains synthetic data only.
@@ -20,7 +21,9 @@ references can overlap. Protect manifests and output as private merchant data.
 
 Review the preview and submit its request to
 `tancommerceImportHistoricalPaidOrders` as authorized staff. Configure
-`orderAdministration.authorizePaidMigration` explicitly. The host must
+`orderAdministration.authorizePaidMigration` explicitly for unadjusted orders.
+For orders with shipping, configure `authorizePaidShippingMigration` separately
+and verify the method, instance and charge. The host must
 independently verify the source order and all supplied fields, catalog mappings,
 account ownership and the provider observation, including store, provider
 account, environment, capture status and uniqueness against existing live
@@ -43,6 +46,6 @@ node scripts/woocommerce-parity/reconcile-historical-payments.mjs /protected/com
 
 A match confirms stored evidence against the supplied observations. It cannot
 verify a provider independently or authorize cutover. Refunded, partially
-captured, completed, adjusted, and unsupported payment methods require separate
+captured, completed, discounted, taxed, and unsupported payment methods require separate
 mapping and verification. Use the [financial comparison](./m16-order-financial-reconciliation.md)
 for line and total reconciliation as well.

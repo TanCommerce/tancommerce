@@ -59,3 +59,30 @@ void test("requires explicit one-to-one ownership for paid account orders", () =
   manifest.accountOwners.push({ ...manifest.accountOwners[0] });
   assert.equal(planHistoricalPaidOrders(manifest).request, null);
 });
+
+void test("plans a single untaxed shipping charge with matching captured total", () => {
+  const manifest = paidManifest();
+  const order = manifest.source.orders[0];
+  order.total = "29.00";
+  order.shipping_total = "5.00";
+  order.shipping_lines = [
+    {
+      method_id: "flat_rate",
+      method_title: "Flat rate",
+      instance_id: 1,
+      total: "5.00",
+      total_tax: "0",
+      taxes: [],
+      meta_data: [],
+    },
+  ];
+  manifest.payments[0].capturedAmount = 2900;
+  assert.deepEqual(planHistoricalPaidOrders(manifest).request.orders[0].shipping, {
+    methodId: "flat_rate",
+    methodTitle: "Flat rate",
+    instanceId: "1",
+    amount: 500,
+  });
+  order.shipping_lines[0].total_tax = "1.00";
+  assert.equal(planHistoricalPaidOrders(manifest).request, null);
+});

@@ -232,3 +232,89 @@ it("binds paid account history only to the verified owner", async () => {
     expect((await op("tancommerceGetMyOrder", { token, input: { orderId: id } })).status).toBe(404);
   }
 });
+
+it("imports verified paid shipping through its separate grant and reconciles totals", async () => {
+  const manifestPath = fileURLToPath(
+    new URL("../../../scripts/woocommerce-parity/fixtures/historical-paid.json", import.meta.url),
+  );
+  const manifest = z
+    .object({
+      source: z
+        .object({
+          orders: z.array(
+            z
+              .object({
+                total: z.string(),
+                shipping_total: z.string(),
+                shipping_lines: z.array(z.unknown()),
+              })
+              .loose(),
+          ),
+        })
+        .loose(),
+      payments: z.array(z.object({ capturedAmount: z.number() }).loose()),
+    })
+    .loose()
+    .parse(JSON.parse(readFileSync(manifestPath, "utf8")));
+  const order = manifest.source.orders[0];
+  order.total = "29.00";
+  order.shipping_total = "5.00";
+  order.shipping_lines = [
+    {
+      method_id: "flat_rate",
+      method_title: "Flat rate",
+      instance_id: 1,
+      total: "5.00",
+      total_tax: "0",
+      taxes: [],
+      meta_data: [],
+    },
+  ];
+  manifest.payments[0].capturedAmount = 2900;
+  const directory = mkdtempSync(join(tmpdir(), "tancommerce-paid-shipping-"));
+  try {
+    const path = join(directory, "manifest.json");
+    writeFileSync(path, JSON.stringify(manifest));
+    const script = fileURLToPath(
+      new URL(
+        "../../../scripts/woocommerce-parity/migration-historical-paid-orders.mjs",
+        import.meta.url,
+      ),
+    );
+    const plan = z
+      .object({
+        request: z.object({
+          sourceKey: z.string(),
+          orders: z.array(z.unknown()),
+          apply: z.boolean(),
+        }),
+      })
+      .parse(JSON.parse(execFileSync(process.execPath, [script, path], { encoding: "utf8" })));
+    const response = await invoke({ ...plan.request, apply: true });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const id = result.parse(await response.json()).result.mappings[0].orderId;
+    const storage = await getStorage();
+    expect((await storage.getDocument("order", id))?.doc).toMatchObject({
+      amount: 2900,
+      historicalShipping: { methodId: "flat_rate", amount: 500 },
+      pricingSnapshot: {
+        subtotal: 2400,
+        adjustments: { shipping: 500, discount: 0, tax: 0 },
+        payableAmount: 2900,
+      },
+    });
+    expect((await invoke({ ...plan.request, apply: true })).status).toBe(200);
+    const invalid = z
+      .object({
+        orders: z.array(z.object({ shipping: z.object({ amount: z.number() }).loose() }).loose()),
+      })
+      .parse(plan.request);
+    invalid.orders[0].shipping.amount = 600;
+    expect((await invoke({ ...plan.request, orders: invalid.orders, apply: true })).status).toBe(
+      403,
+    );
+    expect(await storage.getDocument("checkout_attempt", id)).toBeNull();
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
