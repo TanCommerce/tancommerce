@@ -85,6 +85,7 @@ async function readCart(id: string): Promise<{
   billingDestination?: CheckoutDestination;
   checkoutDestination?: CheckoutDestination;
   shippingMethodId?: string;
+  selectedCurrency?: (typeof catalogCurrencies)[number];
   revision: number;
 }> {
   const record = await getAs(context, {
@@ -97,6 +98,9 @@ async function readCart(id: string): Promise<{
     return { items: [], couponCodes: [], revision: 0 };
   }
   const items = cartItemsSchema.safeParse(record.doc.items);
+  const selectedCurrency = catalogCurrencies.find(
+    (currency) => currency === record.doc.selectedCurrency,
+  );
   const legacyCouponCode = z
     .preprocess((value) => (value === "" ? undefined : value), z.string().min(1).max(64).optional())
     .safeParse(record.doc.couponCode);
@@ -156,6 +160,7 @@ async function readCart(id: string): Promise<{
     ...(billingDestination ? { billingDestination } : null),
     ...(checkoutDestination ? { checkoutDestination } : null),
     ...(shippingMethodId.data ? { shippingMethodId: shippingMethodId.data } : null),
+    selectedCurrency,
     revision: record.doc._revision,
   };
 }
@@ -168,6 +173,7 @@ async function cartView(
   checkoutDestination?: CheckoutDestination,
   shippingMethodId?: string,
   billingDestination?: CheckoutDestination,
+  selectedCurrency?: string,
 ): Promise<Cart> {
   const quantities = new Map<string, number>();
   for (const item of items) {
@@ -211,7 +217,7 @@ async function cartView(
   );
   return {
     items: shopperItems,
-    currency: shopperItems[0]?.currency ?? null,
+    currency: selectedCurrency ?? shopperItems[0]?.currency ?? null,
     ...(couponCodes.length > 0
       ? { couponCode: couponCodes[0], couponCodes: [...couponCodes] }
       : null),
@@ -228,6 +234,7 @@ export async function loadCatalogSelection(
     outOfStockThreshold?: number;
     transaction?: StorageOps;
     attributeTermIds?: Array<string>;
+    requestedCurrency?: string;
   } = {},
 ): Promise<{
   item: CartItem;
@@ -309,6 +316,20 @@ export async function loadCatalogSelection(
   ) {
     throw new CmsError("Product variant not found.", "NOT_FOUND");
   }
+  const pricedVariant =
+    record && options.requestedCurrency
+      ? parseCatalogVariant(record, {
+          timeZone,
+          outOfStockThreshold,
+          productBackorders: product.doc.backorders,
+          requestedCurrency: options.requestedCurrency,
+        })
+      : resolvedVariant;
+  if (!pricedVariant) {
+    throw new CmsError("This item is unavailable in the selected currency.", "CONFLICT", {
+      reason: "CART_CURRENCY_PRICE_UNAVAILABLE",
+    });
+  }
   const anyAttributes = record?.doc.variationAnyAttributes;
   const needsSelection =
     anyAttributes !== undefined &&
@@ -372,11 +393,11 @@ export async function loadCatalogSelection(
       variantId,
       productId: resolvedVariant.product,
       quantity,
-      unitAmount: resolvedVariant.amount,
-      currency: resolvedVariant.currency,
+      unitAmount: pricedVariant.amount,
+      currency: pricedVariant.currency,
       ...(attributeTermIds ? { attributeTermIds } : null),
     },
-    onSale: resolvedVariant.onSale,
+    onSale: pricedVariant.onSale,
     taxProfile: taxProfile.data,
     inventory: resolvedVariant.trackInventory ? resolvedVariant.inventory : null,
     backorders: resolvedVariant.trackInventory ? resolvedVariant.backorders : "no",
@@ -399,8 +420,14 @@ export function readOwnedCart(name: string, owner: string) {
 }
 
 export async function getCart(name: string, owner: string) {
-  const { items, couponCodes, checkoutDestination, shippingMethodId, billingDestination } =
-    await readOwnedCart(name, owner);
+  const {
+    items,
+    couponCodes,
+    checkoutDestination,
+    shippingMethodId,
+    billingDestination,
+    selectedCurrency,
+  } = await readOwnedCart(name, owner);
   return cartView(
     name,
     owner,
@@ -409,6 +436,7 @@ export async function getCart(name: string, owner: string) {
     checkoutDestination,
     shippingMethodId,
     billingDestination,
+    selectedCurrency,
   );
 }
 
@@ -450,6 +478,7 @@ export async function updateCartCoupons(
             ? { checkoutDestination: current.checkoutDestination }
             : null),
           ...(current.shippingMethodId ? { shippingMethodId: current.shippingMethodId } : null),
+          ...(current.selectedCurrency ? { selectedCurrency: current.selectedCurrency } : null),
           published: false,
         },
         {
@@ -467,6 +496,7 @@ export async function updateCartCoupons(
         current.checkoutDestination,
         current.shippingMethodId,
         current.billingDestination,
+        current.selectedCurrency,
       );
     } catch (error) {
       if (!isCmsError(error) || error.code !== "CONFLICT") {
@@ -557,7 +587,9 @@ async function addSimpleCartItems(
       if (!Number.isSafeInteger(quantity)) {
         throw new CmsError("Invalid quantity.", "CONFLICT");
       }
-      const resolved = await loadCatalogSelection(selection.variantId, quantity);
+      const resolved = await loadCatalogSelection(selection.variantId, quantity, {
+        requestedCurrency: current.selectedCurrency,
+      });
       const child = await getAs(
         systemContext("Verify simple cart product type", { mode: "live" }),
         {
@@ -612,6 +644,7 @@ async function addSimpleCartItems(
             ? { checkoutDestination: current.checkoutDestination }
             : null),
           ...(current.shippingMethodId ? { shippingMethodId: current.shippingMethodId } : null),
+          ...(current.selectedCurrency ? { selectedCurrency: current.selectedCurrency } : null),
           published: false,
         },
         {
@@ -629,6 +662,7 @@ async function addSimpleCartItems(
         current.checkoutDestination,
         current.shippingMethodId,
         current.billingDestination,
+        current.selectedCurrency,
       );
     } catch (error) {
       if (!isCmsError(error) || error.code !== "CONFLICT") {
@@ -693,6 +727,7 @@ export async function setCartItem(
         ? null
         : await loadCatalogSelection(variantId, quantity, {
             attributeTermIds: requestedTermIds ?? existing?.attributeTermIds,
+            requestedCurrency: current.selectedCurrency,
           });
     const item = selection?.item ?? null;
     const items = current.items.filter((line) => line.variantId !== variantId);
@@ -705,6 +740,7 @@ export async function setCartItem(
         current.checkoutDestination,
         current.shippingMethodId,
         current.billingDestination,
+        current.selectedCurrency,
       );
     }
     if (item) {
@@ -749,6 +785,7 @@ export async function setCartItem(
           ...(items.length > 0 && current.shippingMethodId
             ? { shippingMethodId: current.shippingMethodId }
             : null),
+          ...(current.selectedCurrency ? { selectedCurrency: current.selectedCurrency } : null),
           published: false,
         },
         {
@@ -766,12 +803,71 @@ export async function setCartItem(
         current.checkoutDestination,
         items.length > 0 ? current.shippingMethodId : undefined,
         current.billingDestination,
+        current.selectedCurrency,
       );
     } catch (error) {
       if (!isCmsError(error) || error.code !== "CONFLICT") {
         throw error;
       }
     }
+  }
+  throw new CmsError("The cart changed. Retry the operation.", "CONFLICT");
+}
+
+export async function setCartCurrency(
+  name: string,
+  owner: string,
+  currency: (typeof catalogCurrencies)[number],
+  request: Request,
+  extensions?: Array<CommerceValidationExtension>,
+): Promise<Cart> {
+  const id = cartId(name, owner);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = await readCart(id);
+    const items = await Promise.all(
+      current.items.map(
+        async ({ variantId, quantity, attributeTermIds }) =>
+          (
+            await loadCatalogSelection(variantId, quantity, {
+              attributeTermIds,
+              requestedCurrency: currency,
+            })
+          ).item,
+      ),
+    );
+    await validateCommerce(extensions, "cart", items, request);
+    try {
+      await commitDocument(
+        cartCollection.name,
+        id,
+        {
+          items,
+          selectedCurrency: currency,
+          ...(current.couponCodes.length > 0
+            ? { couponCode: current.couponCodes[0], couponCodes: current.couponCodes }
+            : null),
+          ...(current.billingDestination
+            ? { billingDestination: current.billingDestination }
+            : null),
+          ...(current.checkoutDestination
+            ? { checkoutDestination: current.checkoutDestination }
+            : null),
+          published: false,
+        },
+        {
+          actor: "tancommerce-cart",
+          expectedRevision: current.revision,
+          expectedPendingVersion: 0,
+          ctx: context,
+        },
+      );
+    } catch (error) {
+      if (!isCmsError(error) || error.code !== "CONFLICT") {
+        throw error;
+      }
+      continue;
+    }
+    return getCart(name, owner);
   }
   throw new CmsError("The cart changed. Retry the operation.", "CONFLICT");
 }
@@ -795,6 +891,7 @@ export async function updateCheckoutDestination(
         current.checkoutDestination,
         current.shippingMethodId,
         current.billingDestination,
+        current.selectedCurrency,
       );
     }
     try {
@@ -810,6 +907,7 @@ export async function updateCheckoutDestination(
             ? { billingDestination: current.billingDestination }
             : null),
           ...(checkoutDestination ? { checkoutDestination } : null),
+          ...(current.selectedCurrency ? { selectedCurrency: current.selectedCurrency } : null),
           published: false,
         },
         {
@@ -827,6 +925,7 @@ export async function updateCheckoutDestination(
         checkoutDestination ?? undefined,
         undefined,
         current.billingDestination,
+        current.selectedCurrency,
       );
     } catch (error) {
       if (!isCmsError(error) || error.code !== "CONFLICT") {
@@ -854,6 +953,7 @@ export async function updateCheckoutBillingDestination(
         current.checkoutDestination,
         current.shippingMethodId,
         current.billingDestination,
+        current.selectedCurrency,
       );
     }
     try {
@@ -870,6 +970,7 @@ export async function updateCheckoutBillingDestination(
             ? { checkoutDestination: current.checkoutDestination }
             : null),
           ...(current.shippingMethodId ? { shippingMethodId: current.shippingMethodId } : null),
+          ...(current.selectedCurrency ? { selectedCurrency: current.selectedCurrency } : null),
           published: false,
         },
         {
@@ -929,6 +1030,7 @@ export async function updateCheckoutShippingMethod(
         current.checkoutDestination,
         selectedId,
         current.billingDestination,
+        current.selectedCurrency,
       );
     }
     try {
@@ -947,6 +1049,7 @@ export async function updateCheckoutShippingMethod(
             ? { checkoutDestination: current.checkoutDestination }
             : null),
           ...(selectedId ? { shippingMethodId: selectedId } : null),
+          ...(current.selectedCurrency ? { selectedCurrency: current.selectedCurrency } : null),
           published: false,
         },
         {
@@ -964,6 +1067,7 @@ export async function updateCheckoutShippingMethod(
         current.checkoutDestination,
         selectedId,
         current.billingDestination,
+        current.selectedCurrency,
       );
     } catch (error) {
       if (!isCmsError(error) || error.code !== "CONFLICT") {
