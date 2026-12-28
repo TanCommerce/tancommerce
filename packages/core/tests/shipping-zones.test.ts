@@ -322,3 +322,27 @@ it("fails closed when published zone storage is unavailable or malformed", async
     }),
   ).rejects.toThrow("Shipping-zone configuration is invalid.");
 });
+
+it("requires the configured city, region and postcode together and rejects city-only fallback zones", () => {
+  const city = shippingZoneCandidateFromDocument("city", {
+    name: "City",
+    locations: [{ type: "region", countryCode: "ES", regionCode: "MA" }],
+    postcodes: ["290*"],
+    cities: ["Málaga"],
+  });
+  const world = zone("world");
+  const zones = [city, world];
+  const destination = { country: "ES", region: "MA", postcode: "29001", city: "malaga" };
+  expect(resolveShippingZone({ zones, destination })?.id).toBe("city");
+  for (const changed of [{ city: undefined }, { region: "CA" }, { postcode: "18001" }]) {
+    expect(resolveShippingZone({ zones, destination: { ...destination, ...changed } })?.id).toBe(
+      "world",
+    );
+  }
+  expect(() =>
+    resolveShippingZone({
+      zones: [{ ...world, cities: ["Málaga"] }],
+      destination,
+    }),
+  ).toThrow("Shipping-zone configuration is invalid.");
+});

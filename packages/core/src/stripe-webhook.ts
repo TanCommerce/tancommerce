@@ -20,6 +20,8 @@ import {
   stripeEventIds,
 } from "./payment-provider/stripe-event-identity.ts";
 
+import { observeStripeOrderDispute, stripeOrderDisputeEvent } from "./stripe-order-disputes.ts";
+
 const attempts = checkoutAttemptCollection.name;
 const events = paymentConfirmationCollection.name;
 const sessionNotice = z.object({
@@ -371,7 +373,8 @@ export async function handleStripeCheckoutWebhook(
     return new Response(null, { status: 405, headers: { allow: "POST" } });
   }
   const secret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
-  if (!secret) {
+  const connectSecret = process.env.STRIPE_CONNECT_WEBHOOK_SECRET?.trim();
+  if (!secret && !connectSecret) {
     return new Response(null, { status: 503 });
   }
   const signatureHeader = request.headers.get("stripe-signature");
@@ -400,16 +403,43 @@ export async function handleStripeCheckoutWebhook(
   if (body.kind === "invalid") {
     return new Response(null, { status: 400 });
   }
-  const event = await verifyStripeEvent({
-    rawBody: body.bytes,
-    signatureHeader,
-    secret,
-  });
+  const input = { rawBody: body.bytes, signatureHeader };
+  const event = secret ? await verifyStripeEvent({ ...input, secret }) : null;
+  const connectEvent =
+    connectSecret && (!event || event.account)
+      ? await verifyStripeEvent({ ...input, secret: connectSecret })
+      : null;
+  if (connectEvent?.account && connectEvent.type.startsWith("payout.")) {
+    try {
+      const { reconcileStripeConnectPayout } = await import("./stripe-connect-payout.ts");
+      await reconcileStripeConnectPayout(connectEvent);
+      return new Response(null, { status: 204 });
+    } catch {
+      cmsLogger().warn("[tancommerce] Stripe Connect payout event will be retried", {
+        stripeEventId: connectEvent.id,
+      });
+      return new Response(null, { status: 503 });
+    }
+  }
   if (!event) {
-    return new Response(null, { status: 400 });
+    return new Response(null, { status: connectEvent ? 204 : 400 });
+  }
+  if (event.account) {
+    return new Response(null, { status: 204 });
+  }
+  if (stripeOrderDisputeEvent.safeParse(event.type).success) {
+    try {
+      await observeStripeOrderDispute(event, createStripeCheckoutClient());
+      return new Response(null, { status: 204 });
+    } catch (error) {
+      cmsLogger().warn("[tancommerce] Stripe order dispute will be retried", {
+        reason: isCmsError(error) ? error.code : "INTERNAL",
+      });
+      return new Response(null, { status: 503 });
+    }
   }
   const notice = normalize(event);
-  if (!notice || event.account) {
+  if (!notice) {
     return new Response(null, { status: 204 });
   }
   try {
