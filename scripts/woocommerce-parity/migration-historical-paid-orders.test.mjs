@@ -86,3 +86,70 @@ void test("plans a single untaxed shipping charge with matching captured total",
   order.shipping_lines[0].total_tax = "1.00";
   assert.equal(planHistoricalPaidOrders(manifest).request, null);
 });
+
+void test("plans exclusive paid tax only with mapped, balanced rate allocations", () => {
+  const manifest = paidManifest();
+  const order = manifest.source.orders[0];
+  order.total = "26.40";
+  order.total_tax = "2.40";
+  order.tax_lines = [{ rate_id: 4, tax_total: "2.40", shipping_tax_total: "0", compound: false }];
+  Object.assign(order.line_items[0], {
+    tax_class: "",
+    total_tax: "2.40",
+    subtotal_tax: "2.40",
+    taxes: [{ id: 4, subtotal: "2.40", total: "2.40" }],
+  });
+  manifest.taxRates = [{ sourceRateId: 4, targetRateId: "rate-1" }];
+  manifest.taxClasses = [{ targetVariantId: "sand", sourceTaxClass: "", targetTaxClass: "" }];
+  manifest.payments[0].capturedAmount = 2640;
+  assert.deepEqual(planHistoricalPaidOrders(manifest).request.orders[0].tax, {
+    lines: [{ variantId: "sand", taxClass: "", taxes: [{ rateId: "rate-1", amount: 240 }] }],
+  });
+  order.tax_lines[0].compound = true;
+  assert.equal(planHistoricalPaidOrders(manifest).request, null);
+});
+
+void test("plans a verified coupon with or without exclusive tax", () => {
+  for (const withTax of [false, true]) {
+    const manifest = paidManifest();
+    const order = manifest.source.orders[0];
+    order.discount_total = "2.40";
+    order.total = withTax ? "23.76" : "21.60";
+    order.coupon_lines = [
+      { code: "save10", discount: "2.40", discount_tax: withTax ? "0.24" : "0" },
+    ];
+    order.line_items[0].total = "21.60";
+    manifest.couponRules = [
+      {
+        sourceCode: "save10",
+        targetCode: "SAVE10",
+        discountType: "percent",
+        ruleRevision: 3,
+        freeShipping: false,
+      },
+    ];
+    if (withTax) {
+      order.discount_tax = "0.24";
+      order.total_tax = "2.16";
+      order.tax_lines = [
+        { rate_id: 4, tax_total: "2.16", shipping_tax_total: "0", compound: false },
+      ];
+      Object.assign(order.line_items[0], {
+        tax_class: "",
+        subtotal_tax: "2.40",
+        total_tax: "2.16",
+        taxes: [{ id: 4, subtotal: "2.40", total: "2.16" }],
+      });
+      manifest.taxRates = [{ sourceRateId: 4, targetRateId: "rate-1" }];
+      manifest.taxClasses = [{ targetVariantId: "sand", sourceTaxClass: "", targetTaxClass: "" }];
+    }
+    manifest.payments[0].capturedAmount = withTax ? 2376 : 2160;
+    const plan = planHistoricalPaidOrders(manifest);
+    assert.equal(plan.request.orders[0].discount.lineDiscounts[0].amount, 240);
+    if (withTax) {
+      assert.equal(plan.request.orders[0].tax.lines[0].taxes[0].amount, 216);
+    }
+    order.line_items[0].total = "21.61";
+    assert.equal(planHistoricalPaidOrders(manifest).request, null);
+  }
+});

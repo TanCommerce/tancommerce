@@ -11,6 +11,10 @@ import {
   productVariantCollection,
 } from "./collections/index.ts";
 import type { OrderAdministrationConfig } from "./types.ts";
+import { isCanonicalTaxClass } from "./tax-class.ts";
+import { buildHistoricalTaxBreakdown } from "./historical-order-tax.ts";
+import { buildHistoricalDiscount } from "./historical-order-discount.ts";
+import { isValidCouponCode, normalizeCouponCode } from "./coupon-code.ts";
 
 const key = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/);
 const timestamp = z.iso
@@ -48,6 +52,34 @@ const shippingSchema = z.strictObject({
   instanceId: z.string().regex(/^\d{1,16}$/),
   amount: z.int().positive().safe(),
 });
+const discountSchema = z.strictObject({
+  code: z
+    .string()
+    .refine((value) => isValidCouponCode(value) && normalizeCouponCode(value) === value),
+  discountType: z.enum(["percent", "fixed_product", "fixed_cart"]),
+  ruleRevision: z.int().positive().safe(),
+  lineDiscounts: z
+    .array(
+      z.strictObject({
+        variantId: z.string().min(1).max(200),
+        amount: z.int().nonnegative().safe(),
+      }),
+    )
+    .min(1)
+    .max(500),
+});
+const taxSchema = z.strictObject({
+  lines: z
+    .array(
+      z.strictObject({
+        variantId: z.string().min(1).max(200),
+        taxClass: z.string().refine(isCanonicalTaxClass),
+        taxes: z.array(z.strictObject({ rateId: key, amount: z.int().positive().safe() })).max(100),
+      }),
+    )
+    .min(1)
+    .max(500),
+});
 const orderSchema = z.strictObject({
   sourceId: z.int().positive().safe(),
   placedAt: timestamp,
@@ -66,6 +98,8 @@ const orderSchema = z.strictObject({
     .max(500),
   payment: historicalPaymentSchema,
   shipping: shippingSchema.optional(),
+  tax: taxSchema.optional(),
+  discount: discountSchema.optional(),
 });
 const inputSchema = z
   .strictObject({
@@ -82,9 +116,15 @@ function digest(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
-/** Import only independently verified, fully captured, unadjusted historical orders. */
+/** Import independently verified, fully captured historical orders. */
 export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, storeId: string) {
-  if (!config.authorizePaidMigration && !config.authorizePaidShippingMigration) {
+  if (
+    !config.authorizePaidMigration &&
+    !config.authorizePaidShippingMigration &&
+    !config.authorizePaidTaxMigration &&
+    !config.authorizePaidDiscountMigration &&
+    !config.authorizePaidDiscountTaxMigration
+  ) {
     return [];
   }
   return [
@@ -156,12 +196,32 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
               account: order.account,
               payment,
             };
-            const allowed = order.shipping
-              ? await config.authorizePaidShippingMigration?.({
-                  ...grant,
-                  shipping: order.shipping,
-                })
-              : await config.authorizePaidMigration?.(grant);
+            if (order.shipping && (order.tax || order.discount)) {
+              throw new CmsError(
+                "Combined historical shipping adjustments are unsupported.",
+                "CONFLICT",
+              );
+            }
+            const allowed =
+              order.discount && order.tax
+                ? await config.authorizePaidDiscountTaxMigration?.({
+                    ...grant,
+                    discount: order.discount,
+                    tax: order.tax,
+                  })
+                : order.discount
+                  ? await config.authorizePaidDiscountMigration?.({
+                      ...grant,
+                      discount: order.discount,
+                    })
+                  : order.tax
+                    ? await config.authorizePaidTaxMigration?.({ ...grant, tax: order.tax })
+                    : order.shipping
+                      ? await config.authorizePaidShippingMigration?.({
+                          ...grant,
+                          shipping: order.shipping,
+                        })
+                      : await config.authorizePaidMigration?.(grant);
             if (allowed !== true) {
               throw new CmsError("Historical paid order is not authorized.", "FORBIDDEN");
             }
@@ -190,7 +250,17 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
               total += BigInt(item.quantity) * BigInt(item.unitAmount);
             }
             const subtotal = total;
-            total += BigInt(order.shipping?.amount ?? 0);
+            if (subtotal > BigInt(Number.MAX_SAFE_INTEGER)) {
+              throw new CmsError("Historical subtotal exceeds supported bounds.", "CONFLICT");
+            }
+            const { discounts, discountAmount } = buildHistoricalDiscount(items, order.discount);
+            const taxBreakdown = order.tax
+              ? buildHistoricalTaxBreakdown(items, order.tax, discounts)
+              : undefined;
+            total +=
+              BigInt(order.shipping?.amount ?? 0) +
+              BigInt(taxBreakdown?.taxAmount ?? 0) -
+              discountAmount;
             if (total !== BigInt(payment.capturedAmount)) {
               throw new CmsError(
                 "Historical captured amount does not match the order.",
@@ -226,8 +296,22 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
               pricingSnapshot: {
                 currency: order.currency,
                 subtotal: Number(subtotal),
-                adjustments: { shipping: order.shipping?.amount ?? 0, discount: 0, tax: 0 },
+                adjustments: {
+                  shipping: order.shipping?.amount ?? 0,
+                  discount: Number(discountAmount),
+                  tax: taxBreakdown?.taxAmount ?? 0,
+                  ...(taxBreakdown ? { taxBreakdown } : null),
+                },
                 payableAmount: Number(total),
+                ...(order.discount
+                  ? {
+                      coupon: {
+                        ...order.discount,
+                        discount: Number(discountAmount),
+                        freeShipping: false,
+                      },
+                    }
+                  : null),
               },
               ...(order.shipping ? { historicalShipping: order.shipping } : null),
               status: "paid",

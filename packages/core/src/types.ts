@@ -924,6 +924,13 @@ export type MarketplaceSellerViewConfig = {
 };
 
 /** Host-scoped order administration. The host owns tenant filtering and per-order staff grants. */
+export type HistoricalPaidDiscount = {
+  code: string;
+  discountType: "percent" | "fixed_product" | "fixed_cart";
+  ruleRevision: number;
+  lineDiscounts: Array<{ variantId: string; amount: number }>;
+};
+
 export type HistoricalPaidMigrationGrant = {
   session: CmsSession;
   request: Request;
@@ -1075,6 +1082,37 @@ export type OrderAdministrationConfig = {
   }) => boolean | Promise<boolean>;
   /** Verify source, catalog, account and independent captured-payment evidence in the transaction. */
   authorizePaidMigration?: (input: HistoricalPaidMigrationGrant) => boolean | Promise<boolean>;
+  /** Verify the historical coupon rule and allocations on captured orders. */
+  authorizePaidDiscountMigration?: (
+    input: HistoricalPaidMigrationGrant & {
+      discount: HistoricalPaidDiscount;
+    },
+  ) => boolean | Promise<boolean>;
+  /** Verify both historical coupon and exclusive tax allocations on captured orders. */
+  authorizePaidDiscountTaxMigration?: (
+    input: HistoricalPaidMigrationGrant & {
+      discount: HistoricalPaidDiscount;
+      tax: {
+        lines: Array<{
+          variantId: string;
+          taxClass: string;
+          taxes: Array<{ rateId: string; amount: number }>;
+        }>;
+      };
+    },
+  ) => boolean | Promise<boolean>;
+  /** Verify historical exclusive line-tax allocations on captured orders. */
+  authorizePaidTaxMigration?: (
+    input: HistoricalPaidMigrationGrant & {
+      tax: {
+        lines: Array<{
+          variantId: string;
+          taxClass: string;
+          taxes: Array<{ rateId: string; amount: number }>;
+        }>;
+      };
+    },
+  ) => boolean | Promise<boolean>;
   /** Verify captured orders with a single historical untaxed shipping charge. */
   authorizePaidShippingMigration?: (
     input: HistoricalPaidMigrationGrant & {
