@@ -4,21 +4,28 @@ import {
   configureStripeBilling,
   stripeRecurringRevenue,
   stripeStaffSubscriptions,
+  stripeStaffCancellation,
 } from "../src/stripe-billing.server.ts";
 
-const { recurringRevenue, listStaffSubscriptions } = vi.hoisted(() => ({
+const { recurringRevenue, listStaffSubscriptions, setStaffCancellation } = vi.hoisted(() => ({
   recurringRevenue: vi.fn(),
   listStaffSubscriptions: vi.fn(),
+  setStaffCancellation: vi.fn(),
 }));
 vi.mock("@tanstack/cms-core/server", { spy: true });
 vi.mock("tancommerce", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  createStorefrontStripeBilling: () => ({ recurringRevenue, listStaffSubscriptions }),
+  createStorefrontStripeBilling: () => ({
+    recurringRevenue,
+    listStaffSubscriptions,
+    setStaffCancellation,
+  }),
 }));
 
 afterEach(() => {
   configureStripeBilling();
   vi.resetAllMocks();
+  vi.unstubAllEnvs();
 });
 
 it("allows interactive staff and denies anonymous and scoped sessions before reading billing data", async () => {
@@ -84,4 +91,48 @@ it("checks staff access before listing subscriptions and forwards the selected s
   listStaffSubscriptions.mockResolvedValueOnce(list);
   await expect(stripeStaffSubscriptions(request, input)).resolves.toEqual({ kind: "list", list });
   expect(listStaffSubscriptions).toHaveBeenCalledExactlyOnceWith(input);
+});
+
+it("requires a same-origin post and publishing staff for cancellation", async () => {
+  vi.stubEnv("TANCOMMERCE_SITE_ORIGIN", "https://store.example.test");
+  configureStripeBilling({
+    secretKey: "sk_test_fixture",
+    webhookSecret: "whsec_fixture",
+    planLabel: "Test plan",
+    priceId: "price_fixture",
+    resolveCustomer: async () => null,
+  });
+  const admin = {
+    isAuthenticated: true,
+    isAdmin: true,
+    role: "admin" as const,
+    user: { id: "staff-actor", role: "admin" as const },
+    permissions: [],
+  };
+  vi.mocked(requirePermission)
+    .mockRejectedValueOnce(new Error("publishing required"))
+    .mockResolvedValueOnce({ ...admin, scope: { apiKeyId: "api-key" } })
+    .mockResolvedValueOnce(admin);
+  const input = {
+    signupId: "ec15e52a-6ea7-4fab-a74c-a8ef84413dad",
+    requestId: "ec15e52a-6ea7-4fab-a74c-a8ef84413dab",
+    cancel: true,
+  };
+  const submit = (origin: string) =>
+    stripeStaffCancellation(
+      new Request("https://store.example.test/admin/stripe-subscriptions", {
+        method: "POST",
+        headers: { origin },
+      }),
+      input,
+    );
+  await expect(submit("https://other.example.test")).resolves.toBe("forbidden");
+  expect(requirePermission).not.toHaveBeenCalled();
+  await expect(submit("https://store.example.test")).resolves.toBe("forbidden");
+  await expect(submit("https://store.example.test")).resolves.toBe("forbidden");
+  expect(setStaffCancellation).not.toHaveBeenCalled();
+  setStaffCancellation.mockResolvedValueOnce(true);
+  await expect(submit("https://store.example.test")).resolves.toBe("updated");
+  expect(requirePermission).toHaveBeenLastCalledWith("content.publish", expect.any(Request));
+  expect(setStaffCancellation).toHaveBeenCalledExactlyOnceWith({ ...input, actor: "staff-actor" });
 });

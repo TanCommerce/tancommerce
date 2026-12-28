@@ -213,6 +213,15 @@ export async function readStorefrontStripeRenewal(
   return subscription;
 }
 
+function canScheduleCancellation(subscription: Stripe.Subscription) {
+  return (
+    ["active", "trialing"].includes(subscription.status) &&
+    !subscription.schedule &&
+    !subscription.pending_update &&
+    (!subscription.cancel_at || subscription.cancel_at_period_end)
+  );
+}
+
 /** Schedule cancellation or undo it while Stripe still considers the subscription active. */
 export async function setStorefrontStripeCancellation(
   stripe: Pick<Stripe, "subscriptions">,
@@ -223,29 +232,40 @@ export async function setStorefrontStripeCancellation(
     signupId: string;
     requestId: string;
     cancel: boolean;
+    staffActor?: string;
   },
 ) {
   const requestId = z.uuid().parse(input.requestId);
   const current = await readStorefrontStripeRenewal(stripe, scope, input);
-  if (
-    !current ||
-    !["active", "trialing"].includes(current.status) ||
-    current.schedule ||
-    current.pending_update ||
-    (current.cancel_at && !current.cancel_at_period_end)
-  ) {
+  if (!current || !canScheduleCancellation(current)) {
     return false;
   }
   if (current.cancel_at_period_end === input.cancel) {
     return true;
   }
+  const attribution = input.staffActor
+    ? JSON.stringify({
+        actor: createHash("sha256").update(input.staffActor).digest("hex"),
+        requestId,
+        action: input.cancel ? "schedule-cancel" : "keep",
+      })
+    : undefined;
   await stripe.subscriptions.update(
     current.id,
-    { cancel_at_period_end: input.cancel },
-    { idempotencyKey: `tancommerce-cancel-${current.id}-${requestId}-${input.cancel}` },
+    {
+      cancel_at_period_end: input.cancel,
+      ...(attribution ? { metadata: { tancommerceStaffCancellation: attribution } } : null),
+    },
+    {
+      idempotencyKey: `tancommerce-cancel-${current.id}-${requestId}-${input.cancel}${attribution ? "-staff" : ""}`,
+    },
   );
   const confirmed = await readStorefrontStripeRenewal(stripe, scope, input);
-  if (!confirmed || confirmed.cancel_at_period_end !== input.cancel) {
+  if (
+    !confirmed ||
+    confirmed.cancel_at_period_end !== input.cancel ||
+    (attribution && confirmed.metadata.tancommerceStaffCancellation !== attribution)
+  ) {
     throw new Error("Stripe cancellation change could not be confirmed.");
   }
   return true;
@@ -852,6 +872,25 @@ export function createStorefrontStripeBilling(options: {
       await createStripeBillingReconciler(stripe, account)(confirmed);
       return "updated";
     },
+    async setStaffCancellation(input: {
+      actor: string;
+      signupId: string;
+      requestId: string;
+      cancel: boolean;
+    }) {
+      const account = await scope();
+      const row = await getRow(key(account, "signup", z.uuid().parse(input.signupId)));
+      const signup = signupSchema.safeParse(row?.doc.data);
+      if (!row || row.deletedAt || !signup.success || !signup.data.subscriptionId) {
+        return false;
+      }
+      return setStorefrontStripeCancellation(stripe, account, {
+        ...input,
+        staffActor: z.string().min(1).parse(input.actor),
+        owner: signup.data.owner,
+        customerId: signup.data.customerId,
+      });
+    },
     async listStaffSubscriptions(input: {
       status?: Stripe.SubscriptionListParams.Status;
       cursor?: string;
@@ -872,6 +911,7 @@ export function createStorefrontStripeBilling(options: {
         status: string;
         collectionPaused: boolean;
         cancelAtPeriodEnd: boolean;
+        canScheduleCancellation: boolean;
         plan: string;
       }> = [];
       for (let page = 0; page < 10; page += 1) {
@@ -898,6 +938,7 @@ export function createStorefrontStripeBilling(options: {
             status: subscription.status,
             collectionPaused: Boolean(subscription.pause_collection),
             cancelAtPeriodEnd: subscription.cancel_at_period_end,
+            canScheduleCancellation: canScheduleCancellation(subscription),
             plan: price?.nickname || price?.id || "",
           });
         }

@@ -110,11 +110,18 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     if (path.startsWith("/v1/subscriptions/")) {
       if (init?.method === "POST") {
         const body = new URLSearchParams(String(init.body));
-        subscription.metadata.tancommercePause = body.get("metadata[tancommercePause]") ?? "";
-        const resumeAt = body.get("pause_collection[resumes_at]");
-        subscription.pause_collection = body.has("pause_collection[behavior]")
-          ? { behavior: "void", resumes_at: resumeAt ? Number(resumeAt) : null }
-          : null;
+        if (body.has("cancel_at_period_end")) {
+          subscription.cancel_at_period_end = body.get("cancel_at_period_end") === "true";
+          Object.assign(subscription.metadata, {
+            tancommerceStaffCancellation: body.get("metadata[tancommerceStaffCancellation]"),
+          });
+        } else {
+          subscription.metadata.tancommercePause = body.get("metadata[tancommercePause]") ?? "";
+          const resumeAt = body.get("pause_collection[resumes_at]");
+          subscription.pause_collection = body.has("pause_collection[behavior]")
+            ? { behavior: "void", resumes_at: resumeAt ? Number(resumeAt) : null }
+            : null;
+        }
       }
       return Response.json(subscription);
     }
@@ -218,6 +225,7 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
         status: "trialing",
         collectionPaused: false,
         cancelAtPeriodEnd: false,
+        canScheduleCancellation: true,
         plan: "price_fixture",
       },
     ],
@@ -274,6 +282,21 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     additionalSubscriptions[24]?.metadata.tancommerceSignup,
   ]);
   expect(second.nextCursor).toBeNull();
+
+  const staffInput = { actor: "staff-fixture", signupId: requestId, requestId: randomUUID() };
+  await expect(billing.setStaffCancellation({ ...staffInput, cancel: true })).resolves.toBe(true);
+  expect(subscription.cancel_at_period_end).toBe(true);
+  expect(subscription.metadata).toMatchObject({
+    tancommerceStaffCancellation: JSON.stringify({
+      actor: createHash("sha256").update(staffInput.actor).digest("hex"),
+      requestId: staffInput.requestId,
+      action: "schedule-cancel",
+    }),
+  });
+  await expect(
+    billing.setStaffCancellation({ ...staffInput, requestId: randomUUID(), cancel: false }),
+  ).resolves.toBe(true);
+  expect(subscription.cancel_at_period_end).toBe(false);
 
   subscription.cancel_at_period_end = true;
   subscription.cancel_at = 1_800_100_000;
@@ -348,12 +371,15 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
   });
   const change = (paused: boolean, owner = signup.owner, customer = signup.customerId) =>
     pauseBilling.setCollectionPaused(owner, requestId, customer, paused);
+  const previousWrites = fetch.mock.calls.length;
   const writes = () =>
-    fetch.mock.calls.filter(
-      ([request, init]) =>
-        new URL(String(request)).pathname.startsWith("/v1/subscriptions/") &&
-        init?.method === "POST",
-    );
+    fetch.mock.calls
+      .slice(previousWrites)
+      .filter(
+        ([request, init]) =>
+          new URL(String(request)).pathname.startsWith("/v1/subscriptions/") &&
+          init?.method === "POST",
+      );
   await expect(
     billing.setCollectionPaused(signup.owner, requestId, signup.customerId, true),
   ).resolves.toBe("forbidden");

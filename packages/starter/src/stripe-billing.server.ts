@@ -272,25 +272,29 @@ export function stripeBillingWebhook(request: Request) {
   return configured?.billing.webhook(request) ?? new Response(null, { status: 503 });
 }
 
-async function canReadStaffBilling(request: Request) {
+async function staffBillingSession(
+  request: Request,
+  permission: "content.read" | "content.publish" = "content.read",
+) {
   try {
-    const session = await requirePermission("content.read", request);
+    const session = await requirePermission(permission, request);
     if (
+      !session.user ||
       (!session.isAdmin && session.role !== "editor") ||
       session.agent ||
       session.scope?.apiKeyId ||
       session.scope?.collections
     ) {
-      return false;
+      return null;
     }
+    return session;
   } catch {
-    return false;
+    return null;
   }
-  return true;
 }
 
 export async function stripeRecurringRevenue(request: Request) {
-  if (!(await canReadStaffBilling(request))) {
+  if (!(await staffBillingSession(request))) {
     return { kind: "forbidden" as const };
   }
   if (!configured) {
@@ -307,7 +311,7 @@ export async function stripeStaffSubscriptions(
   request: Request,
   input: Parameters<ReturnType<typeof createStorefrontStripeBilling>["listStaffSubscriptions"]>[0],
 ) {
-  if (!(await canReadStaffBilling(request))) {
+  if (!(await staffBillingSession(request))) {
     return { kind: "forbidden" as const };
   }
   if (!configured) {
@@ -317,5 +321,26 @@ export async function stripeStaffSubscriptions(
     return { kind: "list" as const, list: await configured.billing.listStaffSubscriptions(input) };
   } catch {
     return { kind: "unavailable" as const };
+  }
+}
+
+export async function stripeStaffCancellation(
+  request: Request,
+  input: { signupId: string; requestId: string; cancel: boolean },
+) {
+  const origin = siteOrigin();
+  if (request.method !== "POST" || !origin || request.headers.get("origin") !== origin) {
+    return "forbidden";
+  }
+  const session = await staffBillingSession(request, "content.publish");
+  if (!session?.user) {
+    return "forbidden";
+  }
+  try {
+    return (await configured?.billing.setStaffCancellation({ ...input, actor: session.user.id }))
+      ? "updated"
+      : "unavailable";
+  } catch {
+    return "unavailable";
   }
 }
