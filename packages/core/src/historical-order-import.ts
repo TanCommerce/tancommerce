@@ -13,6 +13,7 @@ import {
   productVariantCollection,
 } from "./collections/index.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
+import { buildHistoricalTaxBreakdown } from "./historical-order-tax.ts";
 import type { OrderAdministrationConfig } from "./types.ts";
 
 const key = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/);
@@ -244,76 +245,10 @@ async function importOrders(
           throw new CmsError("Historical discount must be positive.", "CONFLICT");
         }
       }
-      let taxAmount = 0n;
-      let taxBreakdown:
-        | {
-            priceBasis: "exclusive";
-            lines: Array<{
-              variantId: string;
-              taxClass: string;
-              amount: number;
-              netAmount: number;
-              taxes: Array<{ rateId: string; amount: number }>;
-              taxAmount: number;
-              grossAmount: number;
-            }>;
-            shipping: {
-              taxClass: null;
-              amount: number;
-              netAmount: number;
-              taxes: Array<{ rateId: string; amount: number }>;
-              taxAmount: number;
-              grossAmount: number;
-            };
-            taxAmount: number;
-          }
-        | undefined;
-      if (order.tax) {
-        const byVariant = new Map(order.tax.lines.map((line) => [line.variantId, line]));
-        if (
-          byVariant.size !== order.items.length ||
-          order.tax.lines.length !== order.items.length
-        ) {
-          throw new CmsError("Historical tax lines do not match order items.", "CONFLICT");
-        }
-        const lines = items.map((item) => {
-          const line = byVariant.get(item.variantId);
-          if (!line || new Set(line.taxes.map((tax) => tax.rateId)).size !== line.taxes.length) {
-            throw new CmsError("Historical tax allocation is invalid.", "CONFLICT");
-          }
-          const net =
-            BigInt(item.quantity) * BigInt(item.unitAmount) -
-            BigInt(discounts.get(item.variantId) ?? 0);
-          const tax = line.taxes.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
-          if (net + tax > BigInt(Number.MAX_SAFE_INTEGER)) {
-            throw new CmsError("Historical tax exceeds supported bounds.", "CONFLICT");
-          }
-          taxAmount += tax;
-          return {
-            ...line,
-            amount: Number(net),
-            netAmount: Number(net),
-            taxAmount: Number(tax),
-            grossAmount: Number(net + tax),
-          };
-        });
-        if (taxAmount === 0n || taxAmount > BigInt(Number.MAX_SAFE_INTEGER)) {
-          throw new CmsError("Historical tax exceeds supported bounds.", "CONFLICT");
-        }
-        taxBreakdown = {
-          priceBasis: "exclusive",
-          lines,
-          shipping: {
-            taxClass: null,
-            amount: 0,
-            netAmount: 0,
-            taxes: [],
-            taxAmount: 0,
-            grossAmount: 0,
-          },
-          taxAmount: Number(taxAmount),
-        };
-      }
+      const taxBreakdown = order.tax
+        ? buildHistoricalTaxBreakdown(items, order.tax, discounts)
+        : undefined;
+      const taxAmount = BigInt(taxBreakdown?.taxAmount ?? 0);
       total += BigInt(order.shipping?.amount ?? 0) + taxAmount - discountAmount;
       if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
         throw new CmsError("Historical order total exceeds supported bounds.", "CONFLICT");
