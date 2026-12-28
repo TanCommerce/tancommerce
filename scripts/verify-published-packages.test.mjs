@@ -45,3 +45,53 @@ void test("rejects missing versions and untrusted tarball locations", async () =
   );
   await assert.rejects(verifyPublishedPackage({ name: "../bad", version: "1.2.3" }), /Invalid/);
 });
+
+void test("retries registry propagation before verifying the package tarball", async () => {
+  let metadataAttempts = 0;
+  let archives = 0;
+  let delays = 0;
+  const fetcher = async (url, init) => {
+    if (String(url) === tarball) {
+      archives++;
+      return new Response(bytes);
+    }
+    metadataAttempts++;
+    if (metadataAttempts === 1) {
+      return new Response(null, { status: 404 });
+    }
+    return registry()(url, init);
+  };
+
+  const { verifyPublishedPackageWithRetry } = await import("./verify-published-packages.mjs");
+  await verifyPublishedPackageWithRetry(entry, {
+    fetcher,
+    attempts: 2,
+    intervalMs: 7,
+    sleep: async (milliseconds) => {
+      assert.equal(milliseconds, 7);
+      delays++;
+    },
+  });
+
+  assert.equal(metadataAttempts, 2);
+  assert.equal(archives, 1);
+  assert.equal(delays, 1);
+});
+
+void test("does not retry permanent metadata or integrity errors", async () => {
+  let requests = 0;
+  const fetcher = async (...args) => {
+    requests++;
+    return registry({ version: "1.2.4" })(...args);
+  };
+  const { verifyPublishedPackageWithRetry } = await import("./verify-published-packages.mjs");
+  await assert.rejects(
+    verifyPublishedPackageWithRetry(entry, {
+      fetcher,
+      attempts: 3,
+      sleep: async () => assert.fail("permanent errors should not be retried"),
+    }),
+    /does not match/,
+  );
+  assert.equal(requests, 1);
+});
