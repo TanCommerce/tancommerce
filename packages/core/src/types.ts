@@ -334,6 +334,14 @@ export type CheckoutAdjustmentResolution = CheckoutAdjustments & {
 export type MarketplaceCheckoutConfig = {
   /** Lock host data read by resolve in the confirmation transaction; core locks its records too. */
   lockForCheckout: (transaction: StorageOps) => Promise<void>;
+  /** Enable marketplace coupons using the same trusted ownership source as resolve. */
+  resolveCouponOwners?: (input: {
+    request: Request;
+    items: ReadonlyArray<Readonly<CartItem>>;
+  }) => Promise<{
+    marketplaceId: string;
+    lines: Array<{ variantId: string; sellerId?: string }>;
+  }>;
   /** Optional core-managed revisioned policy and seller commission overrides. */
   policyManagement?: MarketplacePolicyManagementConfig;
   resolve: (input: {
