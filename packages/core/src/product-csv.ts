@@ -103,17 +103,14 @@ export function formatProductCsvPrice(amount: number, currency = "USD") {
   return formatCurrencyDecimal(amount, currency);
 }
 
-/** Serialize supported product rows using WooCommerce's stable default column order. */
-export function serializeProductCsv(
+/** Serialize a bounded set of product CSV rows using explicit column names. */
+export function serializeProductCsvColumns(
+  headers: ReadonlyArray<string>,
   rows: ReadonlyArray<ProductCsvRecord>,
-  weightUnit: StoreWeightUnit = "kg",
-  customMetaColumns: ReadonlyArray<string> = [],
-  dimensionUnit: StoreDimensionUnit = defaultStoreDimensionUnit,
 ) {
   if (rows.length > PRODUCT_CSV_MAX_ROWS) {
     throw new RangeError(`At most ${PRODUCT_CSV_MAX_ROWS} products can be exported at once.`);
   }
-  const headers = productCsvHeaders(weightUnit, customMetaColumns, dimensionUnit);
   const csv =
     [
       headers.map(escapeCsv).join(","),
@@ -123,4 +120,17 @@ export function serializeProductCsv(
     throw new RangeError(`Product export exceeds the ${PRODUCT_CSV_MAX_BYTES}-byte CSV limit.`);
   }
   return csv;
+}
+
+/** Serialize supported product rows using WooCommerce's stable default column order. */
+export function serializeProductCsv(
+  rows: ReadonlyArray<ProductCsvRecord>,
+  weightUnit: StoreWeightUnit = "kg",
+  customMetaColumns: ReadonlyArray<string> = [],
+  dimensionUnit: StoreDimensionUnit = defaultStoreDimensionUnit,
+) {
+  return serializeProductCsvColumns(
+    productCsvHeaders(weightUnit, customMetaColumns, dimensionUnit),
+    rows,
+  );
 }
