@@ -2,6 +2,24 @@
 
 Pick up where the last session stopped. Read this before continuing phase work.
 
+## WooCommerce parity delivery goal
+
+Complete the required WooCommerce 11.4.1 core capabilities and the separately
+selected extension targets in the parity roadmap. Preserve existing checkout
+and provider work. A capability is complete only when its applicable acceptance,
+security, host or provider, and release evidence is recorded.
+
+Work in `.worktrees` based on `origin/main`. Prefer multiple focused, verified
+commits per pull request. Group related changes into substantial reviewable
+batches and continue independent work locally while a batch waits in the merge
+queue. Avoid opening a new PR for each small change. Merge each ready batch
+through the required gates, then reconcile remaining work with `origin/main`.
+Track implemented, locally verified, host or provider verified, merged and
+released behavior separately.
+
+See the [versioned evidence index](./docs/woocommerce-parity/core-11-4-1-evidence-index.json)
+for remaining core gaps.
+
 ## What this is
 
 **TanCommerce** — WooCommerce-class **native commerce** for [TanStack CMS](https://github.com/TanStack/cms), structured like [DashCommerce](https://github.com/emdashCommerce/dashcommerce) for EmDash.

@@ -9,6 +9,10 @@ import { cartSchema } from "../cart-collection.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { getShopperIdentity } from "../shopper-session.ts";
 import { StoreShell } from "../store-shell.tsx";
+import { GuestProductLists } from "../guest-product-lists.tsx";
+import type { GuestProductList } from "../guest-product-lists.ts";
+import { SavedProductBatch } from "../saved-product-batch.tsx";
+import type { SavedBatchSelection } from "../saved-product-batch.tsx";
 import { SavedProductOptions } from "../saved-product-options.tsx";
 
 const listSchema = z.object({ id: z.uuid(), name: z.string(), productIds: z.array(z.string()) });
@@ -53,6 +57,26 @@ function SavedProducts() {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameName, setRenameName] = useState("");
 
+  async function importGuestList(list: GuestProductList) {
+    try {
+      await checkoutCommand(
+        "tancommerceSaveMyProductList",
+        { name: list.name, productIds: list.productIds },
+        listSchema,
+      );
+      setMessage("Browser list copied to your account.");
+    } catch {
+      setMessage("The list could not be confirmed. Check your account lists before retrying.");
+      return false;
+    }
+    try {
+      await router.invalidate();
+    } catch {
+      setMessage("Browser list copied. Reload to see your account lists.");
+    }
+    return true;
+  }
+
   async function addToCart(listId: string, productId: string, attributeTermIds?: Array<string>) {
     setBusy(true);
     try {
@@ -71,19 +95,17 @@ function SavedProducts() {
     }
   }
 
-  async function addListToCart(listId: string, productIds: Array<string>) {
+  async function addListToCart(listId: string, selections: Array<SavedBatchSelection>) {
     setBusy(true);
     try {
       await checkoutCommand(
-        "tancommerceAddSavedProductsToCart",
-        { listId, productIds },
+        "tancommerceAddSavedSelectionsToCart",
+        { listId, selections },
         cartSchema,
       );
       setMessage("Products added to your cart.");
     } catch {
-      setMessage(
-        "The cart update could not be confirmed. Check your cart before retrying. Choose options for variable products individually.",
-      );
+      setMessage("The cart update could not be confirmed. Check your cart before retrying.");
     } finally {
       setBusy(false);
     }
@@ -157,11 +179,15 @@ function SavedProducts() {
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-5 py-10">
         <h1 className="text-3xl font-semibold">Saved products</h1>
         {status === "account-required" ? (
-          <p>Sign in through the host to manage saved products.</p>
+          <>
+            <p>Sign in through the host to sync saved products with your account.</p>
+            <GuestProductLists product={product} />
+          </>
         ) : status === "unavailable" ? (
           <p role="status">Saved products are unavailable.</p>
         ) : (
           <>
+            <GuestProductLists onImport={importGuestList} />
             {product && <p>Choose a list for the selected product, or create a new list.</p>}
             <form onSubmit={create} className="flex flex-wrap items-center gap-3">
               <label htmlFor="list-name">New list name</label>
@@ -230,13 +256,12 @@ function SavedProducts() {
                   </button>
                 )}
                 {list.productIds.length > 0 && (
-                  <button
-                    type="button"
+                  <SavedProductBatch
+                    key={list.productIds.join("\u0000")}
+                    productIds={list.productIds}
                     disabled={busy}
-                    onClick={() => void addListToCart(list.id, list.productIds)}
-                  >
-                    Add list of simple products to cart
-                  </button>
+                    onAdd={(selections) => addListToCart(list.id, selections)}
+                  />
                 )}
                 <ul className="flex flex-col gap-2">
                   {list.productIds.map((id) => (
