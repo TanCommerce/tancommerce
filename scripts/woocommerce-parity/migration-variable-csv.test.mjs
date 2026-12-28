@@ -198,3 +198,17 @@ void test("rejects malformed and unsupported CSV rather than exporting partial r
     assert.throws(() => planWooVariableCsv({ ...input, csv }));
   }
 });
+
+void test("accepts empty standard Woo export columns and rejects populated unmapped fields", async () => {
+  const input = await fixture();
+  const [header, ...rows] = input.csv.split("\n");
+  const csv = [
+    header + ",Categories,Tags,Cost of goods",
+    ...rows.map((row) => row + ",,,0.00"),
+  ].join("\n");
+  assert.ok(planWooVariableCsv({ ...input, csv }).request);
+  assert.throws(() =>
+    planWooVariableCsv({ ...input, csv: csv.replace(",,,0.00", ",Clothing,,0.00") }),
+  );
+  assert.throws(() => planWooVariableCsv({ ...input, csv: csv.replace(",,,0.00", ",,,12.50") }));
+});
