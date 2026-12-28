@@ -1,3 +1,5 @@
+import { configureNewsletter } from "./newsletter.server.ts";
+import type { StorefrontNewsletterOptions } from "./newsletter.server.ts";
 import { configureStaffCustomers } from "./staff-customers.server.ts";
 import type { StaffCustomerDirectory } from "./staff-customers.server.ts";
 import { configureProviderSubscriptions } from "./provider-subscriptions.server.ts";
@@ -65,6 +67,7 @@ export function createStorefrontCms(options: {
   nativeShippingAddressBook?: boolean;
   /** Optional server-side email transport for recovery, order notes, and review requests. */
   mailAdapter?: MailAdapter;
+  newsletter?: StorefrontNewsletterOptions;
   /** Host admission control for public stock-notification sign-ups. */
   stockNotifications?: Pick<NonNullable<TanCommerceOptions["stockNotifications"]>, "admit">;
   dev?: boolean;
@@ -154,6 +157,7 @@ export function createStorefrontCms(options: {
     setMailAdapter(withStoreMailIdentity(options.mailAdapter));
   }
   const origin = siteOrigin();
+  configureNewsletter(origin, options.newsletter);
   orderWithdrawalConfigured = Boolean(options.orderWithdrawal);
   stockNotificationsConfigured = Boolean(
     origin && options.stockNotifications && options.mailAdapter,

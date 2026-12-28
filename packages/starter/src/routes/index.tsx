@@ -1,3 +1,4 @@
+import { NewsletterLink } from "../newsletter-link.tsx";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
@@ -368,6 +369,7 @@ function Catalog() {
           <span aria-hidden="true">.</span>
         </a>
         <p>A TanCommerce starter storefront.</p>
+        <NewsletterLink />
         <a href="#shop">Back to the collection ↑</a>
       </footer>
     </div>
