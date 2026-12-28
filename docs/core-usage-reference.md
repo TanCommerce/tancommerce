@@ -30,26 +30,29 @@ Follow the generated README and `.env.example`. Keep Stripe credentials and webh
 
 ## Add TanCommerce to an existing CMS app
 
-Use Node.js 22.18 or newer and a compatible TanStack CMS installation. TanCommerce declares `@tanstack/cms-core@0.1.0` as a peer dependency. That CMS package is not published to npm, so a registry-only install into an empty project cannot resolve the peer. The commands below pack the published TanCommerce 0.x package from npm, then use its preparation script to build the matching CMS peer from source for an existing host:
+Use Node.js 22.18 or newer. TanCommerce and its provider adapters are installable from npm without the unpublished CMS package because `@tanstack/cms-core@0.1.0` is an optional peer for package resolution. This does not remove the runtime requirement. A host must provide a compatible CMS core before it imports or configures TanCommerce.
+
+### npm host
 
 ```bash
+npm install tancommerce@latest @tancommerce/paystack@latest @tancommerce/flutterwave@latest
+node ./node_modules/tancommerce/scripts/prepare-cms.mjs
 build_dir=$(mktemp -d)
-(cd "$build_dir" && npm pack tancommerce@latest)
-tar -xzf "$build_dir"/tancommerce-*.tgz -C "$build_dir"
-node "$build_dir/package/scripts/prepare-cms.mjs"
-pnpm add @tanstack/cms-core@file:.tanstack-cms/core "$build_dir"/tancommerce-*.tgz
+cms_peer_tarball=$(npm pack --silent --pack-destination "$build_dir" ./.tanstack-cms/core)
+npm install "$build_dir/$cms_peer_tarball"
 ```
 
-Keep the downloaded tarball available for future installs because the dependency points to that file. Installing the same archive used for preparation keeps the core package and CMS revision aligned. The preparation script builds the TanStack CMS source revision used for this TanCommerce release into `.tanstack-cms`. Install other required CMS packages from their corresponding directories there, and configure pnpm overrides so the app uses the same CMS runtime.
+Remove either adapter when the host does not use it. The preparation script builds the CMS source revision pinned by the installed TanCommerce release into `.tanstack-cms` before the matching CMS core tarball is installed.
 
-For an npm host, run these commands in the same shell after the preparation commands above. Pack the prepared CMS core and install both local tarballs with the provider adapters:
+### pnpm host
 
 ```bash
-cms_peer_tarball=$(npm pack --silent --pack-destination "$build_dir" ./.tanstack-cms/core)
-npm install "$build_dir"/tancommerce-*.tgz "$build_dir/$cms_peer_tarball" @tancommerce/paystack@latest @tancommerce/flutterwave@latest
+pnpm add tancommerce@latest @tancommerce/paystack@latest @tancommerce/flutterwave@latest
+node ./node_modules/tancommerce/scripts/prepare-cms.mjs
+pnpm add @tanstack/cms-core@file:.tanstack-cms/core
 ```
 
-This npm path still needs the source-prepared CMS peer. A registry-only install into an empty project remains unavailable while `@tanstack/cms-core@0.1.0` is unpublished. Remove either adapter from the command when the host only needs one.
+Install other required CMS packages from the same prepared checkout and configure package-manager overrides so the host uses one compatible CMS runtime and dependency graph.
 
 Add the commerce definition to the CMS definition:
 

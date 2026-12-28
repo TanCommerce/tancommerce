@@ -4,6 +4,14 @@ Commerce for [TanStack CMS](https://github.com/TanStack/cms).
 
 TanCommerce adds a product catalog, carts, inventory, orders, and server-side checkout to a TanStack CMS app. It is an independent project and does not use the WordPress runtime or theme system.
 
+## Install
+
+```bash
+npm install tancommerce@latest
+```
+
+The package can be installed from npm without resolving TanStack CMS. Its `@tanstack/cms-core@0.1.0` peer is optional for package installation because that CMS package is not published to npm. The TanCommerce runtime still requires a compatible CMS core supplied by the host before importing `tancommerce` or `tancommerce/definition`. See the [existing-app installation guide](https://github.com/TanCommerce/tancommerce/blob/main/docs/core-usage-reference.md#add-tancommerce-to-an-existing-cms-app) to prepare it.
+
 ## Try it
 
 Create a local catalog storefront with the published starter:
@@ -20,7 +28,7 @@ This creates a local demo with sample products, PGlite storage, and demo staff a
 
 ## Use in an existing CMS app
 
-TanCommerce requires Node.js 22.18 or newer and a compatible TanStack CMS runtime. It declares `@tanstack/cms-core@0.1.0` as a peer dependency. The CMS packages must use the source revision prepared for the selected TanCommerce release.
+TanCommerce requires Node.js 22.18 or newer and a compatible TanStack CMS runtime. Its `@tanstack/cms-core@0.1.0` peer is optional to package managers, so the npm package and provider adapters can be installed before the CMS package is available. The host must provide the compatible CMS core before it imports the TanCommerce runtime. The CMS packages must use the source revision prepared for the selected TanCommerce release.
 
 Follow the [existing-app installation and integration guide](https://github.com/TanCommerce/tancommerce/blob/main/docs/core-usage-reference.md#add-tancommerce-to-an-existing-cms-app) for the exact install command, CMS preparation, and definition/runtime registration.
 
