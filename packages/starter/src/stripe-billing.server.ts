@@ -427,3 +427,17 @@ export async function stripeStaffImmediateCancellation(
     return "unavailable";
   }
 }
+
+export async function stripeStaffInvoices(
+  request: Request,
+  input: { signupId: string; after?: string },
+) {
+  if (!(await staffBillingSession(request))) {
+    return null;
+  }
+  try {
+    return (await configured?.billing.listStaffInvoices(input)) ?? null;
+  } catch {
+    return null;
+  }
+}

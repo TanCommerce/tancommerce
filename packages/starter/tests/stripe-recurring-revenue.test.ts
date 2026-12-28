@@ -5,15 +5,22 @@ import {
   stripeRecurringRevenue,
   stripeStaffSubscriptions,
   stripeStaffCancellation,
+  stripeStaffInvoices,
 } from "../src/stripe-billing.server.ts";
 
-const { recurringRevenue, listStaffSubscriptions, pastDueSubscriptions, setStaffCancellation } =
-  vi.hoisted(() => ({
-    recurringRevenue: vi.fn(),
-    listStaffSubscriptions: vi.fn(),
-    pastDueSubscriptions: vi.fn(),
-    setStaffCancellation: vi.fn(),
-  }));
+const {
+  recurringRevenue,
+  listStaffSubscriptions,
+  pastDueSubscriptions,
+  setStaffCancellation,
+  listStaffInvoices,
+} = vi.hoisted(() => ({
+  recurringRevenue: vi.fn(),
+  listStaffSubscriptions: vi.fn(),
+  pastDueSubscriptions: vi.fn(),
+  setStaffCancellation: vi.fn(),
+  listStaffInvoices: vi.fn(),
+}));
 vi.mock("@tanstack/cms-core/server", { spy: true });
 vi.mock("tancommerce", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -153,4 +160,34 @@ it("requires a same-origin post and publishing staff for cancellation", async ()
   await expect(submit("https://store.example.test")).resolves.toBe("updated");
   expect(requirePermission).toHaveBeenLastCalledWith("content.publish", expect.any(Request));
   expect(setStaffCancellation).toHaveBeenCalledExactlyOnceWith({ ...input, actor: "staff-actor" });
+});
+
+it("allows only unscoped interactive staff to read invoice evidence", async () => {
+  configureStripeBilling({
+    secretKey: "sk_test_fixture",
+    webhookSecret: "whsec_fixture",
+    planLabel: "Test plan",
+    priceId: "price_fixture",
+    resolveCustomer: async () => null,
+  });
+  const request = new Request("https://store.example.test/admin/stripe-subscriptions");
+  const editor: Awaited<ReturnType<typeof requirePermission>> = {
+    isAuthenticated: true,
+    isAdmin: false,
+    user: { id: "editor", role: "editor" },
+    role: "editor",
+    permissions: ["content.read"],
+  };
+  vi.mocked(requirePermission)
+    .mockResolvedValueOnce({ ...editor, role: "viewer" })
+    .mockResolvedValueOnce({ ...editor, scope: { collections: ["product"] } })
+    .mockResolvedValueOnce(editor);
+  const input = { signupId: "ec15e52a-6ea7-4fab-a74c-a8ef84413dad" };
+  await expect(stripeStaffInvoices(request, input)).resolves.toBeNull();
+  await expect(stripeStaffInvoices(request, input)).resolves.toBeNull();
+  expect(listStaffInvoices).not.toHaveBeenCalled();
+  const result = { invoices: [], hasMore: false };
+  listStaffInvoices.mockResolvedValueOnce(result);
+  await expect(stripeStaffInvoices(request, input)).resolves.toEqual(result);
+  expect(listStaffInvoices).toHaveBeenCalledExactlyOnceWith(input);
 });

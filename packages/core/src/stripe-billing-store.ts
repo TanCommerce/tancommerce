@@ -546,6 +546,106 @@ export function createStorefrontStripeBilling(options: {
     await createStripeBillingReconciler(stripe, account)(confirmed);
     return "updated";
   }
+
+  async function listInvoices(
+    input: {
+      owner: string;
+      customerId: string;
+      signupId: string;
+      after?: string;
+    },
+    account: Scope,
+    staff = false,
+  ) {
+    const subscription = await readStorefrontStripeRenewal(stripe, account, input);
+    if (!subscription) {
+      return null;
+    }
+    const belongsToSubscription = (invoice: Stripe.Invoice) => {
+      const customer = invoice.customer;
+      const parent = invoice.parent?.subscription_details?.subscription;
+      return (
+        invoice.livemode === livemode &&
+        (typeof customer === "string" ? customer : customer?.id) === input.customerId &&
+        (typeof parent === "string" ? parent : parent?.id) === subscription.id
+      );
+    };
+    const cursor = z
+      .string()
+      .max(128)
+      .regex(/^in_[A-Za-z0-9_]+$/);
+    if (input.after !== undefined) {
+      if (!cursor.safeParse(input.after).success) {
+        return null;
+      }
+      const previous = await stripe.invoices.retrieve(input.after);
+      if (previous.id !== input.after || !belongsToSubscription(previous)) {
+        return null;
+      }
+    }
+    const page = await stripe.invoices.list({
+      customer: input.customerId,
+      subscription: subscription.id,
+      limit: 12,
+      starting_after: input.after,
+    });
+    const invoices: Array<{
+      number: string;
+      createdAt: number;
+      status: string;
+      amount: number;
+      amountRefunded?: number;
+      currency: string;
+      url: string | null;
+    }> = [];
+    for (const invoice of page.data) {
+      const createdAt = billingTimestamp.safeParse(invoice.created).data;
+      const url = URL.parse(invoice.hosted_invoice_url ?? "");
+      const hostedUrl =
+        url?.origin === "https://invoice.stripe.com" && !url.username && !url.password
+          ? url.href
+          : null;
+      if (
+        !belongsToSubscription(invoice) ||
+        !invoice.number ||
+        !invoice.status ||
+        invoice.status === "draft" ||
+        !createdAt ||
+        !Number.isSafeInteger(invoice.total) ||
+        !/^[a-z]{3}$/.test(invoice.currency) ||
+        (!staff && !hostedUrl)
+      ) {
+        continue;
+      }
+      const row = await getRow(key(account, "invoice", invoice.id));
+      const observed = z
+        .object({
+          stripeSubscriptionId: z.literal(subscription.id),
+          stripeInvoiceId: z.literal(invoice.id),
+          currency: z.literal(invoice.currency),
+          amountRefunded: z.int().positive().max(invoice.amount_paid),
+        })
+        .safeParse(row?.doc.data);
+      invoices.push({
+        ...(row && !row.deletedAt && observed.success
+          ? { amountRefunded: observed.data.amountRefunded }
+          : null),
+        number: invoice.number,
+        createdAt,
+        status: invoice.status,
+        amount: invoice.total,
+        currency: invoice.currency.toUpperCase(),
+        url: hostedUrl,
+      });
+    }
+    // Continue from the raw list, since a page may contain filtered draft invoices.
+    const last = page.data.at(-1);
+    const nextCursor =
+      page.has_more && last && last.id !== input.after && belongsToSubscription(last)
+        ? cursor.safeParse(last.id).data
+        : undefined;
+    return { invoices, hasMore: page.has_more, ...(nextCursor ? { nextCursor } : null) };
+  }
   async function verifiedSignupId(account: Scope, subscription: Stripe.Subscription) {
     const requestId = z.uuid().safeParse(subscription.metadata.tancommerceSignup);
     if (!requestId.success || subscription.livemode !== account.livemode) {
@@ -736,93 +836,44 @@ export function createStorefrontStripeBilling(options: {
       signupId: string;
       after?: string;
     }) {
+      const page = await listInvoices(input, await scope());
+      return (
+        page && {
+          ...page,
+          invoices: page.invoices.flatMap((invoice) =>
+            invoice.url ? [{ ...invoice, url: invoice.url }] : [],
+          ),
+        }
+      );
+    },
+    async listStaffInvoices(input: { signupId: string; after?: string }) {
       const account = await scope();
-      const subscription = await readStorefrontStripeRenewal(stripe, account, input);
-      if (!subscription) {
+      const row = await getRow(key(account, "signup", z.uuid().parse(input.signupId)));
+      const signup = signupSchema.safeParse(row?.doc.data);
+      if (!row || row.deletedAt || !signup.success || !signup.data.subscriptionId) {
         return null;
       }
-      const belongsToSubscription = (invoice: Stripe.Invoice) => {
-        const customer = invoice.customer;
-        const parent = invoice.parent?.subscription_details?.subscription;
-        return (
-          invoice.livemode === livemode &&
-          (typeof customer === "string" ? customer : customer?.id) === input.customerId &&
-          (typeof parent === "string" ? parent : parent?.id) === subscription.id
-        );
+      const page = await listInvoices(
+        { ...input, owner: signup.data.owner, customerId: signup.data.customerId },
+        account,
+        true,
+      );
+      if (!page) {
+        return null;
+      }
+      return {
+        ...page,
+        invoices: page.invoices.map(
+          ({ number, createdAt, status, amount, amountRefunded, currency }) => ({
+            number,
+            createdAt,
+            status,
+            amount,
+            amountRefunded,
+            currency,
+          }),
+        ),
       };
-      const cursor = z
-        .string()
-        .max(128)
-        .regex(/^in_[A-Za-z0-9_]+$/);
-      if (input.after !== undefined) {
-        if (!cursor.safeParse(input.after).success) {
-          return null;
-        }
-        const previous = await stripe.invoices.retrieve(input.after);
-        if (previous.id !== input.after || !belongsToSubscription(previous)) {
-          return null;
-        }
-      }
-      const page = await stripe.invoices.list({
-        customer: input.customerId,
-        subscription: subscription.id,
-        limit: 12,
-        starting_after: input.after,
-      });
-      const invoices: Array<{
-        number: string;
-        createdAt: number;
-        status: string;
-        amount: number;
-        amountRefunded?: number;
-        currency: string;
-        url: string;
-      }> = [];
-      for (const invoice of page.data) {
-        const createdAt = billingTimestamp.safeParse(invoice.created).data;
-        const url = URL.parse(invoice.hosted_invoice_url ?? "");
-        if (
-          !belongsToSubscription(invoice) ||
-          !invoice.number ||
-          !invoice.status ||
-          invoice.status === "draft" ||
-          !createdAt ||
-          !Number.isSafeInteger(invoice.total) ||
-          !/^[a-z]{3}$/.test(invoice.currency) ||
-          url?.origin !== "https://invoice.stripe.com" ||
-          url.username ||
-          url.password
-        ) {
-          continue;
-        }
-        const row = await getRow(key(account, "invoice", invoice.id));
-        const observed = z
-          .object({
-            stripeSubscriptionId: z.literal(subscription.id),
-            stripeInvoiceId: z.literal(invoice.id),
-            currency: z.literal(invoice.currency),
-            amountRefunded: z.int().positive().max(invoice.amount_paid),
-          })
-          .safeParse(row?.doc.data);
-        invoices.push({
-          ...(row && !row.deletedAt && observed.success
-            ? { amountRefunded: observed.data.amountRefunded }
-            : null),
-          number: invoice.number,
-          createdAt,
-          status: invoice.status,
-          amount: invoice.total,
-          currency: invoice.currency.toUpperCase(),
-          url: url.href,
-        });
-      }
-      // Continue from the raw list, since a page may contain filtered draft invoices.
-      const last = page.data.at(-1);
-      const nextCursor =
-        page.has_more && last && last.id !== input.after && belongsToSubscription(last)
-          ? cursor.safeParse(last.id).data
-          : undefined;
-      return { invoices, hasMore: page.has_more, ...(nextCursor ? { nextCursor } : null) };
     },
     async renewal(input: { owner: string; customerId: string; signupId: string }): Promise<{
       cancelAtPeriodEnd: boolean;
