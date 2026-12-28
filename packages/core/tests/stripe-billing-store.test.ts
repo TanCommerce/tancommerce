@@ -108,9 +108,17 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
       });
     }
     if (path.startsWith("/v1/subscriptions/")) {
+      if (init?.method === "DELETE") {
+        subscription.status = "canceled";
+      }
+
       if (init?.method === "POST") {
         const body = new URLSearchParams(String(init.body));
-        if (body.has("cancel_at_period_end")) {
+        if (body.has("metadata[tancommerceStaffEndIntent]")) {
+          Object.assign(subscription.metadata, {
+            tancommerceStaffEndIntent: body.get("metadata[tancommerceStaffEndIntent]"),
+          });
+        } else if (body.has("cancel_at_period_end")) {
           subscription.cancel_at_period_end = body.get("cancel_at_period_end") === "true";
           Object.assign(subscription.metadata, {
             tancommerceStaffCancellation: body.get("metadata[tancommerceStaffCancellation]"),
@@ -229,6 +237,7 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
         collectionPaused: false,
         cancelAtPeriodEnd: false,
         canScheduleCancellation: true,
+        canCancelImmediately: false,
         canChangeCollection: true,
         plan: "price_fixture",
       },
@@ -508,4 +517,21 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
   refund.amount = 500;
   expect((await refundEvent("refund.updated")).status).toBe(204);
   expect(await record("invoice", invoice.id)).toMatchObject({ data: { amountRefunded: 300 } });
+  const end = { actor: staffInput.actor, signupId: requestId, requestId: randomUUID() };
+  await expect(billing.cancelStaffSubscriptionImmediately(end)).resolves.toBe(false);
+  const immediateBilling = createStorefrontStripeBilling({
+    secretKey: "sk_test_fixture",
+    priceId: signup.priceId,
+    webhookSecret: secret,
+    allowStaffImmediateCancellation: true,
+  });
+  await expect(immediateBilling.cancelStaffSubscriptionImmediately(end)).resolves.toBe(true);
+  await expect(immediateBilling.cancelStaffSubscriptionImmediately(end)).resolves.toBe(true);
+  expect(await record("subscription", subscription.id)).toMatchObject({
+    data: { status: "canceled" },
+  });
+  const deletes = fetch.mock.calls.filter(([, init]) => init?.method === "DELETE");
+  expect(deletes).toHaveLength(1);
+  expect(new URL(String(deletes[0]?.[0])).searchParams.get("invoice_now")).toBe("false");
+  expect(new URL(String(deletes[0]?.[0])).searchParams.get("prorate")).toBe("false");
 });

@@ -366,3 +366,23 @@ export async function stripeStaffCollection(
     return "unavailable";
   }
 }
+
+export async function stripeStaffImmediateCancellation(
+  request: Request,
+  input: { signupId: string; requestId: string },
+) {
+  const session = await staffBillingWriter(request);
+  if (!session?.user) {
+    return "forbidden";
+  }
+  try {
+    return (await configured?.billing.cancelStaffSubscriptionImmediately({
+      ...input,
+      actor: session.user.id,
+    }))
+      ? "updated"
+      : "unavailable";
+  } catch {
+    return "unavailable";
+  }
+}

@@ -439,6 +439,8 @@ export function createStorefrontStripeBilling(options: {
   portalConfigurationId?: string;
   trialDays?: number;
   allowSelfServicePause?: boolean;
+  /** Permit authorized hosts to end a Stripe subscription immediately. */
+  allowStaffImmediateCancellation?: boolean;
   planChanges?: Array<{ priceId: string; label: string }>;
   planChangeProration?: "none" | "create_prorations" | "always_invoice";
 }) {
@@ -956,6 +958,57 @@ export function createStorefrontStripeBilling(options: {
         customerId: signup.data.customerId,
       });
     },
+    async cancelStaffSubscriptionImmediately(input: {
+      actor: string;
+      signupId: string;
+      requestId: string;
+    }) {
+      if (options.allowStaffImmediateCancellation !== true) {
+        return false;
+      }
+      const account = await scope();
+      const signupId = z.uuid().parse(input.signupId);
+      const requestId = z.uuid().parse(input.requestId);
+      const row = await getRow(key(account, "signup", signupId));
+      const signup = signupSchema.safeParse(row?.doc.data);
+      if (!row || row.deletedAt || !signup.success || !signup.data.subscriptionId) {
+        return false;
+      }
+      const binding = { owner: signup.data.owner, customerId: signup.data.customerId, signupId };
+      const current = await readStorefrontStripeRenewal(stripe, account, binding);
+      if (!current) {
+        return false;
+      }
+      const intent = JSON.stringify({
+        actor: createHash("sha256").update(z.string().min(1).parse(input.actor)).digest("hex"),
+        requestId,
+      });
+      if (current.status === "canceled") {
+        if (current.metadata.tancommerceStaffEndIntent !== intent) {
+          return false;
+        }
+        await createStripeBillingReconciler(stripe, account)(current);
+        return true;
+      }
+      if (!canScheduleCancellation(current)) {
+        return false;
+      }
+      await stripe.subscriptions.update(
+        current.id,
+        { metadata: { tancommerceStaffEndIntent: intent } },
+        { idempotencyKey: `tancommerce-staff-end-${current.id}-${requestId}` },
+      );
+      await stripe.subscriptions.cancel(current.id, { invoice_now: false, prorate: false });
+      const confirmed = await readStorefrontStripeRenewal(stripe, account, binding);
+      if (
+        confirmed?.status !== "canceled" ||
+        confirmed.metadata.tancommerceStaffEndIntent !== intent
+      ) {
+        throw new Error("Immediate Stripe cancellation could not be confirmed.");
+      }
+      await createStripeBillingReconciler(stripe, account)(confirmed);
+      return true;
+    },
     async listStaffSubscriptions(input: {
       status?: Stripe.SubscriptionListParams.Status;
       cursor?: string;
@@ -977,6 +1030,7 @@ export function createStorefrontStripeBilling(options: {
         collectionPaused: boolean;
         cancelAtPeriodEnd: boolean;
         canScheduleCancellation: boolean;
+        canCancelImmediately: boolean;
         canChangeCollection: boolean;
         plan: string;
       }> = [];
@@ -1005,6 +1059,9 @@ export function createStorefrontStripeBilling(options: {
             collectionPaused: Boolean(subscription.pause_collection),
             cancelAtPeriodEnd: subscription.cancel_at_period_end,
             canScheduleCancellation: canScheduleCancellation(subscription),
+            canCancelImmediately:
+              options.allowStaffImmediateCancellation === true &&
+              canScheduleCancellation(subscription),
             canChangeCollection: canChangeCollection(subscription, signupId, true),
             plan: price?.nickname || price?.id || "",
           });

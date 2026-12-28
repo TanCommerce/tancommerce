@@ -9,6 +9,7 @@ import { privateHeaders } from "../checkout-client.ts";
 import {
   stripeStaffCancellation,
   stripeStaffCollection,
+  stripeStaffImmediateCancellation,
   stripeStaffSubscriptions,
 } from "../stripe-billing.server.ts";
 import "../admin-commerce.css";
@@ -42,6 +43,12 @@ const actions = {
     confirmation: "End this subscription at the end of the current billing period?",
     success: "Cancellation scheduled.",
   },
+  end: {
+    label: "Cancel immediately",
+    confirmation:
+      "Cancel this subscription now? Access ends immediately. Stripe may stop automatic collection of the customer’s finalized invoices. This action issues no refund.",
+    success: "Subscription canceled.",
+  },
   keep: {
     label: "Keep subscription",
     confirmation: "Keep this subscription and continue billing at the next renewal?",
@@ -66,14 +73,17 @@ const changeSubscription = createServerFn({ method: "POST" })
     z.object({
       signupId: z.uuid(),
       requestId: z.uuid(),
-      action: z.enum(["cancel", "keep", "pause", "resume"]),
+      action: z.enum(["cancel", "end", "keep", "pause", "resume"]),
     }),
   )
-  .handler(({ data: { action, ...input } }) =>
-    action === "cancel" || action === "keep"
+  .handler(({ data: { action, ...input } }) => {
+    if (action === "end") {
+      return stripeStaffImmediateCancellation(getRequest(), input);
+    }
+    return action === "cancel" || action === "keep"
       ? stripeStaffCancellation(getRequest(), { ...input, cancel: action === "cancel" })
-      : stripeStaffCollection(getRequest(), { ...input, paused: action === "pause" }),
-  );
+      : stripeStaffCollection(getRequest(), { ...input, paused: action === "pause" });
+  });
 
 export const Route = createFileRoute("/admin/stripe-subscriptions")({
   validateSearch: search,
@@ -89,7 +99,7 @@ function StaffStripeSubscriptions() {
   const { status, cursor } = Route.useSearch();
   const { session } = Route.useRouteContext();
   const router = useRouter();
-  const [pending, setPending] = useState<{ signupId: string; action: Action }>();
+  const [pending, setPending] = useState<{ signupId: string; requestId: string; action: Action }>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const canManage = hasPermission(session, "content.publish");
@@ -102,7 +112,7 @@ function StaffStripeSubscriptions() {
     setMessage("");
     try {
       const outcome = await changeSubscription({
-        data: { ...pending, requestId: crypto.randomUUID() },
+        data: pending,
       });
       setMessage(
         outcome === "updated"
@@ -183,6 +193,7 @@ function StaffStripeSubscriptions() {
                             ...(row.canScheduleCancellation
                               ? ([row.cancelAtPeriodEnd ? "keep" : "cancel"] as const)
                               : []),
+                            ...(row.canCancelImmediately ? (["end"] as const) : []),
                             ...(row.canChangeCollection
                               ? ([row.collectionPaused ? "resume" : "pause"] as const)
                               : []),
@@ -193,7 +204,11 @@ function StaffStripeSubscriptions() {
                               disabled={Boolean(pending)}
                               onClick={() => {
                                 setMessage("");
-                                setPending({ signupId: row.signupId, action });
+                                setPending({
+                                  signupId: row.signupId,
+                                  requestId: crypto.randomUUID(),
+                                  action,
+                                });
                               }}
                             >
                               {actions[action].label}
