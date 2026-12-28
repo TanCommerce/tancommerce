@@ -118,3 +118,50 @@ void test("account imports require explicit one-to-one ownership mappings", asyn
   });
   assert.throws(() => planHistoricalAccountOrders(input), /duplicate account ownership/);
 });
+
+void test("prepares only reconciled untaxed historical shipping charges", async () => {
+  const { planHistoricalShippingOrders } =
+    await import("./migration-historical-shipping-orders.mjs");
+  const input = fixture();
+  const order = input.source.orders[0];
+  order.total = "29.00";
+  order.shipping_total = "5.00";
+  order.shipping_lines = [
+    {
+      method_id: "flat_rate",
+      method_title: "Standard",
+      instance_id: 3,
+      total: "5.00",
+      total_tax: "0",
+      taxes: [],
+      meta_data: [],
+    },
+  ];
+  const plan = planHistoricalShippingOrders(input);
+  assert.deepEqual(plan.request.orders[0].shipping, {
+    methodId: "flat_rate",
+    methodTitle: "Standard",
+    instanceId: "3",
+    amount: 500,
+  });
+  assert.equal(plan.request.orders[0].account, null);
+  assert.equal(order.total, "29.00");
+  order.customer_id = 7;
+  input.mappings.customers = [{ sourceId: 7, targetId: "customer-7" }];
+  input.accountOwners = [
+    { sourceCustomerId: 7, targetCustomerId: "customer-7", shopperOwner: "shopper:first" },
+  ];
+  assert.deepEqual(
+    planHistoricalShippingOrders(input).request.orders[0].account,
+    input.accountOwners[0],
+  );
+  order.customer_id = 0;
+  order.total = "28.99";
+  assert.equal(planHistoricalShippingOrders(input).request, null);
+  order.total = "29.00";
+  order.shipping_lines[0].total_tax = "1.00";
+  assert.equal(planHistoricalShippingOrders(input).request, null);
+  order.shipping_lines[0].total_tax = "0";
+  order.shipping_lines[0].meta_data.push({ key: "unmapped" });
+  assert.equal(planHistoricalShippingOrders(input).request, null);
+});

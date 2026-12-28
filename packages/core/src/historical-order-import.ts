@@ -47,6 +47,12 @@ const orderSchema = z.strictObject({
     .min(1)
     .max(500),
 });
+const shippingSchema = z.strictObject({
+  methodId: key,
+  methodTitle: z.string().trim().min(1).max(160),
+  instanceId: z.string().regex(/^\d{1,16}$/),
+  amount: amount.positive(),
+});
 const batch = <T extends z.ZodType>(order: T) =>
   z.strictObject({
     sourceKey: key,
@@ -61,7 +67,19 @@ const accountInput = batch(orderSchema.extend({ account: accountSchema })).refin
   (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
   "Import at most 500 order lines per batch.",
 );
-type ImportOrder = z.infer<typeof orderSchema> & { account?: z.infer<typeof accountSchema> };
+const shippingInput = batch(
+  orderSchema.extend({
+    account: accountSchema.nullable(),
+    shipping: shippingSchema,
+  }),
+).refine(
+  (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
+  "Import at most 500 order lines per batch.",
+);
+type ImportOrder = z.infer<typeof orderSchema> & {
+  account?: z.infer<typeof accountSchema> | null;
+  shipping?: z.infer<typeof shippingSchema>;
+};
 
 function digest(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -73,6 +91,7 @@ async function importOrders(
   authorize: (
     input: Parameters<NonNullable<OrderAdministrationConfig["authorizeMigration"]>>[0] & {
       account: z.infer<typeof accountSchema> | null;
+      shipping: z.infer<typeof shippingSchema> | null;
     },
   ) => boolean | Promise<boolean>,
   storeId: string,
@@ -123,6 +142,7 @@ async function importOrders(
           orderId: id,
           variantIds: order.items.map((item) => item.variantId),
           account: order.account ?? null,
+          shipping: order.shipping ?? null,
         })) !== true
       ) {
         throw new CmsError("Historical order import is not authorized.", "FORBIDDEN");
@@ -142,6 +162,8 @@ async function importOrders(
         items.push({ ...item, productId: productId.data });
         total += BigInt(item.quantity) * BigInt(item.unitAmount);
       }
+      const subtotal = total;
+      total += BigInt(order.shipping?.amount ?? 0);
       if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
         throw new CmsError("Historical order total exceeds supported bounds.", "CONFLICT");
       }
@@ -172,10 +194,11 @@ async function importOrders(
         items,
         pricingSnapshot: {
           currency: order.currency,
-          subtotal: Number(total),
-          adjustments: { shipping: 0, discount: 0, tax: 0 },
+          subtotal: Number(subtotal),
+          adjustments: { shipping: order.shipping?.amount ?? 0, discount: 0, tax: 0 },
           payableAmount: Number(total),
         },
+        ...(order.shipping ? { historicalShipping: order.shipping } : null),
         status: "pending",
         paymentStatus: "unpaid",
         fulfillmentStatus: "exception",
@@ -189,6 +212,12 @@ async function importOrders(
           existing.doc._revision !== 1 ||
           !isDeepStrictEqual(existing.doc.migrationIdentity, identity) ||
           !isDeepStrictEqual(existing.doc.pricingSnapshot, document.pricingSnapshot) ||
+          !isDeepStrictEqual(
+            isDeepStrictEqual(existing.doc.historicalShipping, {})
+              ? null
+              : (existing.doc.historicalShipping ?? null),
+            document.historicalShipping ?? null,
+          ) ||
           (existing.doc.migrationShopperKey || null) !== (document.migrationShopperKey || null))
       ) {
         throw new CmsError("Historical order changed. Reconcile it before retrying.", "CONFLICT");
@@ -225,6 +254,7 @@ async function importOrders(
 export function historicalOrderImportOps(config: OrderAdministrationConfig, storeId: string) {
   const guestAuthorize = config.authorizeMigration;
   const accountAuthorize = config.authorizeAccountMigration;
+  const shippingAuthorize = config.authorizeShippingMigration;
   return [
     ...(guestAuthorize
       ? [
@@ -256,6 +286,29 @@ export function historicalOrderImportOps(config: OrderAdministrationConfig, stor
                     return false;
                   }
                   return accountAuthorize({ ...grant, account: grant.account });
+                },
+                storeId,
+              ),
+          }),
+        ]
+      : []),
+    ...(shippingAuthorize
+      ? [
+          defineOp({
+            name: "tancommerceImportHistoricalShippingOrders",
+            method: "POST",
+            access: "public",
+            description: "Import authorized unpaid orders with one verified shipping charge.",
+            input: shippingInput,
+            run: (input, context) =>
+              importOrders(
+                input,
+                context,
+                (grant) => {
+                  if (!grant.shipping) {
+                    return false;
+                  }
+                  return shippingAuthorize({ ...grant, shipping: grant.shipping });
                 },
                 storeId,
               ),

@@ -401,3 +401,148 @@ it("paginates checkout and migrated account orders without omissions", async () 
   expect(found).toEqual([checkout.id, ...ids.sort()]);
   expect(await storage.getDocument("checkout_attempt", ids[0])).toBeNull();
 });
+
+const run = (body: object, token = staff) =>
+  op("tancommerceImportHistoricalShippingOrders", { token, method: "POST", input: body });
+
+it("imports only explicitly authorized untaxed historical shipping and verifies its financial evidence", async () => {
+  const shipping = { methodId: "flat_rate", methodTitle: "Standard", instanceId: "3", amount: 500 };
+  const account = {
+    sourceCustomerId: 7,
+    targetCustomerId: "customer-7",
+    shopperOwner: "shopper:first",
+  };
+  const input = {
+    sourceKey: "woo-test",
+    orders: [{ ...fixture().orders[0], account, shipping }],
+    apply: true,
+  };
+  expect((await run(input, viewer)).status).toBe(403);
+  expect(
+    (
+      await run({
+        ...input,
+        orders: [{ ...input.orders[0], shipping: { ...shipping, methodId: "other" } }],
+      })
+    ).status,
+  ).toBe(403);
+  const applied = await run(input);
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const id = resultSchema.parse(await applied.json()).result.mappings[0].orderId;
+  const storage = await getStorage();
+  expect((await storage.getDocument("order", id))?.doc).toMatchObject({
+    amount: 2900,
+    historicalShipping: shipping,
+    status: "pending",
+    paymentStatus: "unpaid",
+    fulfillmentStatus: "exception",
+    pricingSnapshot: {
+      subtotal: 2400,
+      payableAmount: 2900,
+      adjustments: { shipping: 500, discount: 0, tax: 0 },
+    },
+  });
+  expect((await run(input)).status).toBe(200);
+  expect(
+    (
+      await run({
+        ...input,
+        orders: [{ ...input.orders[0], shipping: { ...shipping, amount: 501 } }],
+      })
+    ).status,
+  ).toBe(409);
+  const { owner, otherShopper } = await import("./checkout-fixture.ts");
+  expect((await op("tancommerceGetMyOrder", { token: owner, input: { orderId: id } })).status).toBe(
+    200,
+  );
+  expect(
+    (await op("tancommerceGetMyOrder", { token: otherShopper, input: { orderId: id } })).status,
+  ).toBe(404);
+  const guestImport = await run({
+    ...input,
+    orders: [{ ...input.orders[0], sourceId: 11, account: null }],
+  });
+  expect(guestImport.status, await guestImport.clone().text()).toBe(200);
+  const guestId = resultSchema.parse(await guestImport.json()).result.mappings[0].orderId;
+  expect(
+    (await op("tancommerceGetMyOrder", { token: owner, input: { orderId: guestId } })).status,
+  ).toBe(404);
+  const evidence = await op("tancommerceGetAdminOrderMigrationEvidence", {
+    token: staff,
+    input: { orderId: id },
+  });
+  expect(evidence.status, await evidence.clone().text()).toBe(200);
+  const financialTarget = z.object({ result: z.unknown() }).parse(await evidence.json()).result;
+  expect(
+    z
+      .object({
+        amount: z.literal(2900),
+        pricing: z.object({
+          adjustments: z.object({ shipping: z.literal(500) }),
+        }),
+      })
+      .safeParse(financialTarget).success,
+  ).toBe(true);
+  const directory = mkdtempSync(join(tmpdir(), "tancommerce-shipping-evidence-"));
+  try {
+    const manifest = join(directory, "manifest.json");
+    writeFileSync(
+      manifest,
+      JSON.stringify({
+        source: {
+          woocommerceVersion: "11.4.1",
+          currencyDecimals: { USD: 2 },
+          orders: [
+            {
+              id: 10,
+              status: "pending",
+              currency: "USD",
+              prices_include_tax: false,
+              total: "29.00",
+              discount_total: "0",
+              discount_tax: "0",
+              shipping_total: "5.00",
+              shipping_tax: "0",
+              total_tax: "0",
+              refunds: [],
+              fee_lines: [],
+              coupon_lines: [],
+              shipping_lines: [{ total: "5.00", total_tax: "0" }],
+              line_items: [
+                {
+                  product_id: 2,
+                  variation_id: 0,
+                  quantity: 2,
+                  subtotal: "24.00",
+                  total: "24.00",
+                  subtotal_tax: "0",
+                  total_tax: "0",
+                },
+              ],
+            },
+          ],
+        },
+        mappings: {
+          variants: [{ productId: 2, variationId: 0, targetVariantId: "sand" }],
+          orders: [
+            {
+              sourceOrderId: 10,
+              sourceStatus: "pending",
+              targetOrderId: id,
+              expectedStatus: "pending",
+            },
+          ],
+        },
+        targets: [financialTarget],
+      }),
+    );
+    const report = JSON.parse(
+      execFileSync(process.execPath, [scriptPath("reconcile-order-financials.mjs"), manifest], {
+        encoding: "utf8",
+      }),
+    ) as unknown;
+    expect(z.object({ matches: z.boolean() }).parse(report).matches).toBe(true);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

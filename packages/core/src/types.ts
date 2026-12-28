@@ -976,6 +976,18 @@ export type OrderAdministrationConfig = {
     variantIds: Array<string>;
     account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string };
   }) => boolean | Promise<boolean>;
+  /** Verify historical shipping and any account binding before importing an adjusted order. */
+  authorizeShippingMigration?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    sourceKey: string;
+    sourceOrderId: number;
+    orderId: string;
+    variantIds: Array<string>;
+    account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
+    shipping: { methodId: string; methodTitle: string; instanceId: string; amount: number };
+  }) => boolean | Promise<boolean>;
   /**
    * Optional scheduler-safe sales-report export boundary. Hosts re-resolve
    * the requester's current staff session by stable user ID and repeat tenant

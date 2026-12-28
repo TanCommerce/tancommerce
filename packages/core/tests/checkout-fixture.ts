@@ -709,6 +709,21 @@ beforeEach(async () => {
             account.targetCustomerId === "customer-7" &&
             account.shopperOwner === "shopper:first" &&
             variantIds.every((id) => id === "sand" || id === "slate"),
+          authorizeShippingMigration: async ({
+            session,
+            sourceKey,
+            variantIds,
+            account,
+            shipping,
+          }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            (!account ||
+              (account.sourceCustomerId === 7 &&
+                account.targetCustomerId === "customer-7" &&
+                account.shopperOwner === "shopper:first")) &&
+            shipping.methodId === "flat_rate" &&
+            variantIds.every((id) => id === "sand" || id === "slate"),
           listAuthorizedOrders: async () => ({
             orderIds: [...checkoutReportOrders],
             nextCursor: null,
