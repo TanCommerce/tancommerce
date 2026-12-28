@@ -9,14 +9,12 @@ export function configureQuantityGuidance(value: boolean) {
   enabled = value;
 }
 
-export async function loadQuantityGuidance(
-  request: Request,
-  variantIds: ReadonlyArray<string>,
-): Promise<Record<string, QuantityGuidance>> {
-  if (!enabled) {
-    return {};
-  }
-  const ids = [...new Set(variantIds)].slice(0, 100);
+const batchSchema = z.object({
+  result: z.array(z.object({ variantId: z.string(), rule: quantityGuidanceSchema })),
+});
+const singleSchema = z.object({ result: quantityGuidanceSchema.nullable() });
+
+async function loadLegacyGuidance(request: Request, ids: ReadonlyArray<string>) {
   const result: Array<[string, QuantityGuidance]> = [];
   for (let offset = 0; offset < ids.length; offset += 8) {
     const batch = await Promise.all(
@@ -28,8 +26,7 @@ export async function loadQuantityGuidance(
           if (!response.ok) {
             return null;
           }
-          const body: unknown = await response.json();
-          const parsed = z.object({ result: quantityGuidanceSchema.nullable() }).safeParse(body);
+          const parsed = singleSchema.safeParse(await response.json());
           return parsed.success && parsed.data.result ? { id, rule: parsed.data.result } : null;
         } catch {
           return null;
@@ -40,6 +37,44 @@ export async function loadQuantityGuidance(
       if (entry) {
         result.push([entry.id, entry.rule]);
       }
+    }
+  }
+  return result;
+}
+
+export async function loadQuantityGuidance(
+  request: Request,
+  variantIds: ReadonlyArray<string>,
+): Promise<Record<string, QuantityGuidance>> {
+  if (!enabled) {
+    return {};
+  }
+  const ids = [...new Set(variantIds)].filter((id) => id.length > 0 && id.length <= 200);
+  const result: Array<[string, QuantityGuidance]> = [];
+  for (let offset = 0; offset < ids.length; offset += 100) {
+    const batch = ids.slice(offset, offset + 100);
+    try {
+      const response = await cmsCheckoutRequest(request, "tancommerceGetQuantityRules", {
+        variantIds: batch,
+      });
+      if (response.status === 404 || response.status === 405) {
+        result.push(...(await loadLegacyGuidance(request, batch)));
+        continue;
+      }
+      if (!response.ok) {
+        continue;
+      }
+      const parsed = batchSchema.safeParse(await response.json());
+      if (parsed.success) {
+        const requested = new Set(batch);
+        for (const { variantId, rule } of parsed.data.result) {
+          if (requested.has(variantId)) {
+            result.push([variantId, rule]);
+          }
+        }
+      }
+    } catch {
+      // Guidance is advisory. Checkout still validates the current rules.
     }
   }
   return Object.fromEntries(result);

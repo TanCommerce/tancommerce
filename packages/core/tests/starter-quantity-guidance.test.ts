@@ -46,6 +46,26 @@ it("loads public Min/Max guidance only when its CMS and validation extensions ar
   });
   const guidance = await loadQuantityGuidance(request, ["sand", "missing", "sand"]);
   expect(guidance).toEqual({ sand: { min: 2, max: 4, step: 2 } });
+  await commitDocument("product_variant", "hidden", {
+    product: "mug",
+    sku: "HIDDEN",
+    currency: "USD",
+    priceCents: 100,
+    inventory: 20,
+    published: false,
+  });
+  const batch = await cmsCheckoutRequest(request, "tancommerceGetQuantityRules", {
+    variantIds: ["sand", "hidden", "missing", "sand"],
+  });
+  expect(batch.status).toBe(200);
+  expect(await batch.json()).toMatchObject({
+    result: [{ variantId: "sand", rule: { min: 2, max: 4, step: 2 } }],
+  });
+  const oversized = await cmsCheckoutRequest(request, "tancommerceGetQuantityRules", {
+    variantIds: Array.from({ length: 101 }, (_, index) => String(index)),
+  });
+  expect(oversized.ok).toBe(false);
+
   expect(quantityGuidanceLines(guidance.sand)).toEqual([
     "Item quantity · minimum 2, maximum 4, multiples of 2",
   ]);

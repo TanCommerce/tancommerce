@@ -20,66 +20,46 @@ export function minMaxQuantityCms() {
           input: z.strictObject({ variantId: z.string().min(1).max(200) }),
           async run(input) {
             const { variantId } = z.object({ variantId: z.string().min(1).max(200) }).parse(input);
-            const context = publicContext();
-            const variant = await getAs(
-              systemContext("Resolve a public variant for quantity constraints", { mode: "live" }),
-              {
-                collection: "product_variant",
-                id: variantId,
-                populate: false,
-              },
-            );
-            const productId = variant?.doc.product;
-            const product =
-              typeof productId === "string"
-                ? await getAs(context, { collection: "product", id: productId, populate: false })
-                : null;
-            if (
-              typeof productId !== "string" ||
-              !variant?.doc.published ||
-              variant.doc.isActive === false ||
-              !product ||
-              product.doc.productType === "external"
-            ) {
+            const { rules } = await loadQuantityConfig();
+            const rule = await readPublicQuantityRule(variantId, rules);
+            if (rule === undefined) {
               throw new CmsError("Product variant not found.", "NOT_FOUND");
             }
+            return rule;
+          },
+        }),
+        defineOp({
+          name: "tancommerceGetQuantityRules",
+          method: "GET",
+          access: "public",
+          description: "Read quantity constraints for a bounded set of public variants.",
+          input: z.strictObject({
+            variantIds: z.array(z.string().min(1).max(200)).max(100),
+          }),
+          async run(input) {
+            const { variantIds } = z
+              .object({ variantIds: z.array(z.string().min(1).max(200)).max(100) })
+              .parse(input);
             const { rules } = await loadQuantityConfig();
-            const variantRule = rules.find(
-              (entry) => entry.scope === "variant" && entry.id === variantId,
-            );
-            const productRule = rules.find(
-              (entry) => entry.scope === "product" && entry.id === productId,
-            );
-            const rule = variantRule ?? productRule;
-            const hasEffectiveLimits = [rule?.min, rule?.max, rule?.step].some(
-              (value) => value !== undefined,
-            );
-            const hasCombinedLimits =
-              productRule?.combineVariations === true &&
-              [productRule.min, productRule.max, productRule.step].some(
-                (value) => value !== undefined,
+            const ids = [...new Set(variantIds)];
+            const result: Array<{
+              variantId: string;
+              rule: NonNullable<Awaited<ReturnType<typeof readPublicQuantityRule>>>;
+            }> = [];
+            for (let offset = 0; offset < ids.length; offset += 8) {
+              const batch = await Promise.all(
+                ids.slice(offset, offset + 8).map(async (variantId) => ({
+                  variantId,
+                  rule: await readPublicQuantityRule(variantId, rules),
+                })),
               );
-            const categoryConstraints = await loadPublicCategoryRules(productId, variantId, rules);
-            return rule && (hasEffectiveLimits || hasCombinedLimits)
-              ? {
-                  min: rule.min ?? null,
-                  max: rule.max ?? null,
-                  step: rule.step ?? null,
-                  ...(productRule?.combineVariations
-                    ? {
-                        combineVariations: true,
-                        combinedProductRule: {
-                          min: productRule.min ?? null,
-                          max: productRule.max ?? null,
-                          step: productRule.step ?? null,
-                        },
-                      }
-                    : null),
-                  ...(categoryConstraints.categoryRules.length > 0 ? categoryConstraints : null),
+              for (const entry of batch) {
+                if (entry.rule) {
+                  result.push({ variantId: entry.variantId, rule: entry.rule });
                 }
-              : categoryConstraints.categoryRules.length > 0
-                ? { min: null, max: null, step: null, ...categoryConstraints }
-                : null;
+              }
+            }
+            return result;
           },
         }),
         defineOp({
@@ -113,6 +93,62 @@ export function minMaxQuantityCms() {
       fieldTypes: [],
     },
   });
+}
+
+async function readPublicQuantityRule(variantId: string, rules: ReadonlyArray<QuantityRule>) {
+  const context = publicContext();
+  const variant = await getAs(
+    systemContext("Resolve a public variant for quantity constraints", { mode: "live" }),
+    {
+      collection: "product_variant",
+      id: variantId,
+      populate: false,
+    },
+  );
+  const productId = variant?.doc.product;
+  const product =
+    typeof productId === "string"
+      ? await getAs(context, { collection: "product", id: productId, populate: false })
+      : null;
+  if (
+    typeof productId !== "string" ||
+    !variant?.doc.published ||
+    variant.doc.isActive === false ||
+    !product ||
+    product.doc.productType === "external"
+  ) {
+    return undefined;
+  }
+  const variantRule = rules.find((entry) => entry.scope === "variant" && entry.id === variantId);
+  const productRule = rules.find((entry) => entry.scope === "product" && entry.id === productId);
+  const rule = variantRule ?? productRule;
+  const hasEffectiveLimits = [rule?.min, rule?.max, rule?.step].some(
+    (value) => value !== undefined,
+  );
+  const hasCombinedLimits =
+    productRule?.combineVariations === true &&
+    [productRule.min, productRule.max, productRule.step].some((value) => value !== undefined);
+  const categoryConstraints = await loadPublicCategoryRules(productId, variantId, rules);
+  return rule && (hasEffectiveLimits || hasCombinedLimits)
+    ? {
+        min: rule.min ?? null,
+        max: rule.max ?? null,
+        step: rule.step ?? null,
+        ...(productRule?.combineVariations
+          ? {
+              combineVariations: true,
+              combinedProductRule: {
+                min: productRule.min ?? null,
+                max: productRule.max ?? null,
+                step: productRule.step ?? null,
+              },
+            }
+          : null),
+        ...(categoryConstraints.categoryRules.length > 0 ? categoryConstraints : null),
+      }
+    : categoryConstraints.categoryRules.length > 0
+      ? { min: null, max: null, step: null, ...categoryConstraints }
+      : null;
 }
 
 const ruleSchema = z.object({
