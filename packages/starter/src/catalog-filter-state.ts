@@ -24,6 +24,23 @@ export type CatalogFilterSearch = {
   rating?: CatalogFilterRating | "";
 };
 
+/** Expand legacy availability choices into the individual stock statuses. */
+export function selectedCatalogAvailability(
+  value: CatalogFilterSearch["availability"],
+  status: CatalogAvailabilityStatus,
+) {
+  if (Array.isArray(value)) {
+    return value.includes(status);
+  }
+  if (value === "purchasable") {
+    return status === "in-stock" || status === "on-backorder";
+  }
+  if (value === "unavailable") {
+    return status === "out-of-stock";
+  }
+  return value === status;
+}
+
 export function catalogFilterQuery(filters: CatalogFilterSearch = {}) {
   const availability = filters.availability;
   const availabilityQuery =
