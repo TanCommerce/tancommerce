@@ -1427,7 +1427,20 @@ function AdminOrders() {
             ) : null}
           </section>
           {canRead && result.page.items.length > 0 && (
-            <AdminOrderSummaryExport orderIds={result.page.items.map(({ orderId }) => orderId)} />
+            <AdminOrderSummaryExport
+              orderIds={result.page.items.map(({ orderId }) => orderId)}
+              filters={{
+                status: search.status,
+                paymentStatus: search.paymentStatus,
+                salesChannel: search.salesChannel,
+                placedFrom: search.placedFrom || undefined,
+                placedThrough: search.placedThrough || undefined,
+                currency: search.currency || undefined,
+                minTotal: search.minTotal || undefined,
+                maxTotal: search.maxTotal || undefined,
+                search: search.q?.trim() || undefined,
+              }}
+            />
           )}
           {result.page.items.length ? (
             <>
