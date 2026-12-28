@@ -33,6 +33,9 @@ import { loadStoreStockAlertSettings } from "./stock-alert-settings.ts";
 export interface CatalogVariant {
   id: string;
   sku: string;
+  /** Variation media is included on product detail reads. */
+  image?: string;
+  galleryImages?: Array<string>;
   /** Variant-level manufacturer part number, when configured. */
   mpn?: string;
   price: Money;
@@ -800,9 +803,25 @@ async function readCatalogSelection(
     const saleDates = parsed.onSale
       ? saleMetadataDates({ startsOn: row.doc.saleStartsOn, endsOn: row.doc.saleEndsOn, timeZone })
       : {};
+    const variationImages =
+      productId === product && Array.isArray(row.doc.galleryImages)
+        ? row.doc.galleryImages.flatMap((entry: unknown) =>
+            entry &&
+            typeof entry === "object" &&
+            "image" in entry &&
+            typeof entry.image === "string" &&
+            entry.image.trim()
+              ? [entry.image]
+              : [],
+          )
+        : [];
     const variant = {
       id,
       sku,
+      ...(productId === product && typeof row.doc.image === "string" && row.doc.image.trim()
+        ? { image: row.doc.image }
+        : null),
+      ...(variationImages.length ? { galleryImages: variationImages } : null),
       ...(typeof row.doc.mpn === "string" && row.doc.mpn ? { mpn: row.doc.mpn } : null),
       price: { currency, amount },
       ...(parsed.additionalCurrencyPrices.length > 0

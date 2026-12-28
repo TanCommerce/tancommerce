@@ -79,8 +79,9 @@
       "acceptance": "Attribute selections resolve to a unique published variation with its price and stock; invalid combination rejected. Existing 004 is authoritative.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m02-wildcard-variation-selection.md"],
-      "remainingGaps": "Complete variation media, conflicts and host configurations remain to be verified. Independent host and released-artifact evidence remain open.",
+      "assessmentRevision": "a92d5d6261a73257935eba7cea87a367d3fd2ad2",
+      "evidenceFiles": ["m02-wildcard-variation-selection.md", "m02-variation-media.md"],
+      "remainingGaps": "Variation galleries and server-resolved preview are locally covered. Remaining variation conflicts, host configurations and released-artifact verification remain open.",
       "countingRole": "capability",
       "coveredBy": [],
       "deltaSources": [
@@ -99,8 +100,13 @@
       "acceptance": "Variation-specific SKU, price, media and inventory are selectable; reconcile documentation to tag.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m02-exact-variation-selection.md", "m02-wildcard-variation-selection.md"],
-      "remainingGaps": "Verify variation-specific media and all supported attribute configurations. Independent host and released-artifact evidence remain open.",
+      "assessmentRevision": "a92d5d6261a73257935eba7cea87a367d3fd2ad2",
+      "evidenceFiles": [
+        "m02-exact-variation-selection.md",
+        "m02-wildcard-variation-selection.md",
+        "m02-variation-media.md"
+      ],
+      "remainingGaps": "Variation media is locally covered. All supported attribute configurations, independent host and released-artifact evidence remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -281,8 +287,9 @@
       "acceptance": "Authorized staff assigns and edits taxonomy/attributes; storefront filtering uses published products only and cannot bypass visibility.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m02-catalog-attribute-collections.md"],
-      "remainingGaps": "Attribute create/rename and same-request semantics remain open. Independent host and released-artifact evidence remain open.",
+      "assessmentRevision": "f281c8bb4f9990bf8985c6c5ceaecafc8a344378",
+      "evidenceFiles": ["m02-catalog-attribute-collections.md", "m02-attribute-authoring.md"],
+      "remainingGaps": "CMS attribute create, rename and immediate published reads are locally verified. Independent host and released-artifact evidence remain open.",
       "countingRole": "capability",
       "coveredBy": [],
       "deltaSources": [
