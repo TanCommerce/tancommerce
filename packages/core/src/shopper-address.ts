@@ -29,3 +29,18 @@ export const shopperAddressBookSchema = z.strictObject({
   billing: shopperAddressSchema.nullable(),
   shipping: shopperAddressSchema.nullable(),
 });
+
+export const MAX_SAVED_SHIPPING_ADDRESSES = 10;
+
+export const savedShippingAddressBookSchema = z
+  .strictObject({
+    addresses: z
+      .array(z.strictObject({ id: z.uuid(), address: shopperAddressSchema }))
+      .max(MAX_SAVED_SHIPPING_ADDRESSES),
+    defaultId: z.uuid().nullable(),
+  })
+  .refine(
+    ({ addresses, defaultId }) =>
+      new Set(addresses.map(({ id }) => id)).size === addresses.length &&
+      (defaultId === null || addresses.some(({ id }) => id === defaultId)),
+  );
