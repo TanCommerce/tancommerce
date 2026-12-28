@@ -213,7 +213,15 @@ export async function settleStripeCheckout(
           reservation.quote.items,
           readStockReservations(reservation),
         );
-        const paidAt = new Date().toISOString();
+        const placedAt = reservation.placedAt ? Date.parse(reservation.placedAt) : 0;
+        const eventAt = notice.stripePaidEventAt
+          ? Date.parse(notice.stripePaidEventAt)
+          : Number.NaN;
+        // Stripe records whole seconds, so a payment can share the placement second.
+        const paidAt =
+          eventAt >= Math.floor(placedAt / 1000) * 1000
+            ? new Date(Math.max(placedAt, eventAt)).toISOString()
+            : new Date().toISOString();
         const order = {
           checkoutAttemptId: attemptId,
           placedAt: reservation.placedAt ?? paidAt,
