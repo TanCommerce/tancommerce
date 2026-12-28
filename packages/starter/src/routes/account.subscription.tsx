@@ -219,6 +219,11 @@ function SubscriptionPage() {
         <>
           <p>Sign in to view or start your subscription.</p>
           {page.signInUrl && <a href={page.signInUrl}>Sign in</a>}
+          {page.recoveryUrl && (
+            <p>
+              <a href={page.recoveryUrl}>Recover account access</a>
+            </p>
+          )}
         </>
       )}
       {(page.kind === "account" || page.kind === "signup") && (
