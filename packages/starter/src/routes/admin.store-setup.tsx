@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { formatMoney } from "tancommerce/money";
 import { Button } from "@ui-sdk/react/button";
 import { privateHeaders } from "../checkout-client.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
@@ -38,27 +39,57 @@ async function readStockPreview(request: Request, filter: "low" | "out") {
   }
 }
 
-const loadStockPreviews = createServerFn({ method: "GET" }).handler(async () => {
+const recentOrderSchema = z.object({
+  items: z.array(
+    z.object({
+      orderId: z.string(),
+      orderNumber: z.string(),
+      status: z.string(),
+      amount: z.int(),
+      currency: z.string().regex(/^[A-Z]{3}$/),
+    }),
+  ),
+});
+type RecentOrders = z.infer<typeof recentOrderSchema>;
+
+async function readRecentOrders(request: Request) {
+  try {
+    const response = await cmsCheckoutRequest(request, "tancommerceListAdminOrders", {
+      limit: previewLimit,
+    });
+    if (!response.ok) {
+      return null;
+    }
+    return (
+      z.object({ result: recentOrderSchema }).safeParse(await response.json()).data?.result ?? null
+    );
+  } catch {
+    return null;
+  }
+}
+
+const loadPreviews = createServerFn({ method: "GET" }).handler(async () => {
   const request = getRequest();
-  const [low, out] = await Promise.all([
+  const [low, out, orders] = await Promise.all([
     readStockPreview(request, "low"),
     readStockPreview(request, "out"),
+    readRecentOrders(request),
   ]);
-  return { low, out };
+  return { low, out, orders };
 });
 
 export const Route = createFileRoute("/admin/store-setup")({
-  loader: () => loadStockPreviews(),
+  loader: () => loadPreviews(),
   headers: () => privateHeaders,
   head: () => ({ meta: [{ title: "Store setup · Admin" }] }),
   component: StoreSetup,
 });
 
 function StoreSetup() {
-  const stock = Route.useLoaderData();
+  const { orders, ...stock } = Route.useLoaderData();
   return (
     <AdminShell>
-      <StoreSetupContent stock={stock} />
+      <StoreSetupContent stock={stock} orders={orders} />
     </AdminShell>
   );
 }
@@ -103,8 +134,10 @@ function StockPreviewList({
 
 export function StoreSetupContent({
   stock,
+  orders,
 }: {
   stock?: { low: StockPreview | null; out: StockPreview | null };
+  orders?: RecentOrders | null;
 }) {
   return (
     <div className="cms-commerce-admin cms-store-setup">
@@ -122,6 +155,34 @@ export function StoreSetupContent({
             <StockPreviewList filter="low" report={stock.low} />
             <StockPreviewList filter="out" report={stock.out} />
           </div>
+        </section>
+      )}
+
+      {orders !== undefined && (
+        <section aria-labelledby="store-setup-orders">
+          <h2 id="store-setup-orders">Recent orders</h2>
+          {orders === null ? (
+            <p>Recent orders are unavailable.</p>
+          ) : orders.items.length === 0 ? (
+            <p>No orders yet.</p>
+          ) : (
+            <ul>
+              {orders.items.map((order) => (
+                <li key={order.orderId}>
+                  <Link to="/admin/orders" search={{ orderId: order.orderId }}>
+                    {order.orderNumber}
+                  </Link>
+                  {" · "}
+                  {order.status.replaceAll("_", " ")}
+                  {" · "}
+                  {formatMoney({ amount: order.amount, currency: order.currency })}
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link to="/admin/orders" search={{}}>
+            View orders
+          </Link>
         </section>
       )}
 

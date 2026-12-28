@@ -91,6 +91,17 @@ it("withholds setup details from a CMS session without content.read", async () =
       ],
     },
     out: null,
+    orders: {
+      items: [
+        {
+          orderId: "private",
+          orderNumber: "Private order",
+          status: "pending",
+          amount: 1000,
+          currency: "USD",
+        },
+      ],
+    },
   });
   const session = normalizeSession({
     id: "staff-without-content-read",
@@ -120,6 +131,7 @@ it("withholds setup details from a CMS session without content.read", async () =
   expect(screen.getByRole("heading", { name: /access required/i })).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Store setup" })).toBeNull();
   expect(screen.queryByText(/Private inventory/)).toBeNull();
+  expect(screen.queryByText("Private order")).toBeNull();
   expect(screen.queryByRole("link", { name: "Manage shipping zones" })).toBeNull();
 });
 
@@ -130,6 +142,17 @@ it("previews low stock with actionable report and variant links", () => {
       router,
       // oxlint-disable-next-line react/no-children-prop
       children: createElement(StoreSetupContent, {
+        orders: {
+          items: [
+            {
+              orderId: "abc",
+              orderNumber: "TC-100",
+              status: "processing",
+              amount: 1400,
+              currency: "USD",
+            },
+          ],
+        },
         stock: {
           low: {
             items: [{ variantId: "variant", productTitle: "Cup", sku: "CUP-1", quantity: 1 }],
@@ -139,6 +162,10 @@ it("previews low stock with actionable report and variant links", () => {
       }),
     }),
   );
+  expect(screen.getByRole("link", { name: "TC-100" }).getAttribute("href")).toBe(
+    "/admin/orders?orderId=abc",
+  );
+  expect(screen.getByText(/processing.*14.00/)).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Inventory alerts" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "Cup (CUP-1)" }).getAttribute("href")).toBe(
     "/admin/edit/product_variant/variant",
