@@ -16,10 +16,14 @@ export function SavedProductOptions({
   productId,
   disabled,
   onAdd,
+  actionLabel = "Add selection to cart",
+  selectedTerms = [],
 }: {
   productId: string;
   disabled: boolean;
   onAdd: (terms: Array<string>) => Promise<void>;
+  actionLabel?: string;
+  selectedTerms?: Array<string>;
 }) {
   const [options, setOptions] = useState<Array<CatalogAttribute> | null>(null);
   const [loading, setLoading] = useState(false);
@@ -60,7 +64,9 @@ export function SavedProductOptions({
               <select
                 name="term"
                 required
-                defaultValue=""
+                defaultValue={
+                  attribute.terms.find((term) => selectedTerms.includes(term.id))?.id ?? ""
+                }
                 disabled={disabled}
                 className="rounded-md border border-input bg-background px-2 py-1 text-foreground"
               >
@@ -74,7 +80,7 @@ export function SavedProductOptions({
             </label>
           ))}
           <button type="submit" disabled={disabled}>
-            Add selection to cart
+            {actionLabel}
           </button>
         </form>
       ) : (

@@ -15,7 +15,10 @@ import { SavedProductBatch } from "../saved-product-batch.tsx";
 import type { SavedBatchSelection } from "../saved-product-batch.tsx";
 import { SavedProductOptions } from "../saved-product-options.tsx";
 
-const listSchema = z.object({ id: z.uuid(), name: z.string(), productIds: z.array(z.string()) });
+const listSchema = z.object({
+  id: z.uuid(), name: z.string(), productIds: z.array(z.string()),
+  selections: z.array(z.object({ productId: z.string(), attributeTermIds: z.array(z.string()) })).optional(),
+});
 const load = createServerFn({ method: "GET" }).handler(async () => {
   const request = getRequest();
   try {
@@ -95,6 +98,19 @@ function SavedProducts() {
     }
   }
 
+  async function saveSelection(listId: string, productId: string, attributeTermIds: Array<string> | null, remove = false) {
+    setBusy(true);
+    try {
+      await checkoutCommand("tancommerceSetMySavedProductSelection", { listId, productId, attributeTermIds, remove }, z.object({ updated: z.literal(true) }));
+      setMessage("Saved variation updated.");
+      await router.invalidate();
+    } catch {
+      setMessage("The saved variation could not be updated. Check its options and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function addListToCart(listId: string, selections: Array<SavedBatchSelection>) {
     setBusy(true);
     try {
@@ -136,7 +152,7 @@ function SavedProducts() {
   async function update(input: { id?: string; name: string; productIds: Array<string> }) {
     setBusy(true);
     try {
-      await checkoutCommand("tancommerceSaveMyProductList", input, listSchema);
+      await checkoutCommand("tancommerceSaveMyProductList", { id: input.id, name: input.name, productIds: input.productIds }, listSchema);
       setName("");
       setMessage("List saved.");
       if (product) {
@@ -267,18 +283,19 @@ function SavedProducts() {
                   {list.productIds.map((id) => (
                     <li key={id} className="flex items-center gap-3">
                       <a href={"/products/" + encodeURIComponent(id)}>{id}</a>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void addToCart(list.id, id)}
-                      >
-                        Add to cart
-                      </button>
-                      <SavedProductOptions
-                        productId={id}
-                        disabled={busy}
-                        onAdd={(terms) => addToCart(list.id, id, terms)}
-                      />
+                      {!list.selections?.some((entry) => entry.productId === id) && (
+                        <button type="button" disabled={busy} onClick={() => void addToCart(list.id, id)}>Add to cart</button>
+                      )}
+                      <SavedProductOptions productId={id} disabled={busy} actionLabel="Save variation"
+                        selectedTerms={list.selections?.find((entry) => entry.productId === id)?.attributeTermIds}
+                        onAdd={(terms) => saveSelection(list.id, id, terms)} />
+                      {list.selections?.filter((entry) => entry.productId === id).map(({ attributeTermIds }) => (
+                        <div key={JSON.stringify(attributeTermIds)}>
+                          <span>{attributeTermIds.join(", ")}</span>
+                          <button type="button" disabled={busy} onClick={() => void addToCart(list.id, id, attributeTermIds)}>Add saved variation to cart</button>
+                          <button type="button" disabled={busy} onClick={() => void saveSelection(list.id, id, attributeTermIds, true)}>Remove saved variation</button>
+                        </div>
+                      ))}
                       <button
                         type="button"
                         disabled={busy}

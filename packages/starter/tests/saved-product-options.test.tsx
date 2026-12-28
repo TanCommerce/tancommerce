@@ -36,3 +36,36 @@ it("reports unavailable choices without submitting", async () => {
   expect(await screen.findByRole("status")).toBeTruthy();
   expect(onAdd).not.toHaveBeenCalled();
 });
+
+it("preselects saved terms and submits changes with the requested action label", async () => {
+  loadOptions.mockResolvedValue([
+    {
+      id: "color",
+      name: "Color",
+      terms: [
+        { id: "blue", name: "Blue" },
+        { id: "red", name: "Red" },
+      ],
+    },
+  ]);
+  const onAdd = vi.fn(async () => {});
+  render(
+    <SavedProductOptions
+      productId="shirt"
+      disabled={false}
+      onAdd={onAdd}
+      selectedTerms={["blue"]}
+      actionLabel="Save variation"
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Choose options" }));
+  const select = await screen.findByLabelText("Color");
+  expect(select).toHaveProperty("value", "blue");
+  fireEvent.change(select, { target: { value: "red" } });
+  const form = screen.getByRole("button", { name: "Save variation" }).closest("form");
+  if (!form) {
+    throw new Error("Missing selection form");
+  }
+  fireEvent.submit(form);
+  await waitFor(() => expect(onAdd).toHaveBeenCalledWith(["red"]));
+});
