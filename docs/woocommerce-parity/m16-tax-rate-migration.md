@@ -55,7 +55,13 @@ multiplicity and mismatched exports. Run
 
 ```sh
 node --test scripts/woocommerce-parity/migration-tax-csv.test.mjs scripts/woocommerce-parity/reconcile-tax-rates.test.mjs
+vp test --maxWorkers=2 packages/core/tests/tax-rate-csv-ops.test.ts
 ```
+
+The CMS integration test plans two rates, previews and imports them through
+staff-authenticated operations, exports the stored records and reconciles the
+export. It also checks that a mismatched export count fails. This is a local
+CMS test, not a production host observation.
 
 This is local planning and supplied-export comparison. It cannot authenticate
 the files or prove completeness, source-to-target IDs, precedence or checkout

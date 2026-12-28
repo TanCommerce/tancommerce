@@ -1,3 +1,8 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { commitDocument, getStorage } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -30,6 +35,94 @@ function importResult(value: unknown) {
 function exportResult(value: unknown) {
   return exportResultSchema.parse(value).result;
 }
+
+function migrationScript(name: string) {
+  return fileURLToPath(new URL(`../../../scripts/woocommerce-parity/${name}`, import.meta.url));
+}
+
+it("reconciles a Woo tax plan against the authenticated CMS export", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tancommerce-tax-migration-"));
+  try {
+    await commitDocument("tax_class", "reduced-rate", {
+      name: "Reduced Rate",
+      slug: "reduced-rate",
+      published: true,
+    });
+    const source = {
+      woocommerceVersion: "11.4.1",
+      taxRates: [
+        {
+          id: 1,
+          country: "US",
+          state: "CA",
+          postcodes: ["94103", "94104"],
+          cities: ["San Francisco"],
+          rate: "8.2500",
+          name: "Local tax",
+          priority: 1,
+          compound: false,
+          shipping: true,
+          order: 0,
+          class: "standard",
+        },
+        {
+          id: 2,
+          country: "US",
+          state: "CA",
+          postcodes: [],
+          cities: [],
+          rate: "2.0000",
+          name: "Reduced tax",
+          priority: 2,
+          compound: true,
+          shipping: false,
+          order: 0,
+          class: "reduced-rate",
+        },
+      ],
+    };
+    const sourcePath = join(directory, "source.json");
+    const classesPath = join(directory, "classes.json");
+    const targetPath = join(directory, "target.json");
+    await writeFile(sourcePath, JSON.stringify(source));
+    await writeFile(classesPath, JSON.stringify(["reduced-rate"]));
+    const csv = execFileSync(
+      process.execPath,
+      [migrationScript("migration-tax-csv.mjs"), sourcePath, classesPath, "--csv"],
+      { encoding: "utf8" },
+    );
+    const preview = await op("tancommercePreviewTaxRateCsv", {
+      token: staff,
+      method: "POST",
+      input: { csv },
+    });
+    expect(preview.status).toBe(200);
+    expect(importResult(await preview.json())).toMatchObject({ status: "ready", count: 2 });
+    const imported = await op("tancommerceImportTaxRateCsv", {
+      token: staff,
+      method: "POST",
+      input: { csv },
+    });
+    expect(imported.status).toBe(200);
+    expect(importResult(await imported.json())).toMatchObject({ status: "imported", count: 2 });
+    const exported = await op("tancommerceExportTaxRates", { token: staff });
+    expect(exported.status).toBe(200);
+    const target = exportResult(await exported.json());
+    await writeFile(targetPath, JSON.stringify(target));
+    const args = [migrationScript("reconcile-tax-rates.mjs"), sourcePath, classesPath, targetPath];
+    const report = z.object({ reconciled: z.boolean(), counts: z.object({ matched: z.number() }) });
+    expect(
+      report.parse(JSON.parse(execFileSync(process.execPath, args, { encoding: "utf8" }))),
+    ).toMatchObject({
+      reconciled: true,
+      counts: { matched: 2 },
+    });
+    await writeFile(targetPath, JSON.stringify({ ...target, count: 3 }));
+    expect(spawnSync(process.execPath, args).status).toBe(1);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 async function taxRateRows() {
   const storage = await getStorage();
