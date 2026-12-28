@@ -1,5 +1,28 @@
 # tancommerce
 
+## 0.12.0
+
+### Minor Changes
+
+- 5461de1: Add an optional GudLetter newsletter adapter for the authenticated subscriptions and contacts APIs and the public form signup flow.
+- 8ea8881: Add opt-in retry-safe tax-rate CSV imports. Identical CSV text reuses the imported rows and reports unchanged counts. Changed or deleted imported rates cause a conflict. Retry-safe imports require atomic storage and collection locks.
+
+### Patch Changes
+
+- 8ea8881: Add an opt-in, host-authorized importer for unpaid historical account orders with private shopper history and export.
+- 607b60c: Add an opt-in historical order importer for one verified coupon and its line allocations.
+- 607b60c: Add an opt-in historical order importer for jointly verified coupon and exclusive tax allocations.
+- 8ea8881: Add an opt-in, host-authorized importer for unpaid historical guest orders.
+- 7752b53: Support independently authorized historical coupons on fully captured orders, including exclusive tax allocations.
+- e189000: Add an opt-in staff importer for independently verified, fully captured historical orders, including a separately authorized untaxed shipping charge.
+- 7752b53: Support separately authorized exclusive line-tax allocations when importing fully captured historical orders.
+- 37a8e64: Import one independently verified amount-only historical refund on an unadjusted captured order without issuing a refund.
+- 8ea8881: Add an opt-in historical order importer for a single verified untaxed shipping charge.
+- 8ea8881: Add an opt-in historical order importer for verified exclusive line-tax allocations.
+- eaff3f3: Allow npm to install TanCommerce and both provider adapters while the unpublished TanStack CMS core peer is absent. The host still needs a compatible CMS core before using the TanCommerce runtime.
+- 8ea8881: Expose host-authorized order financial evidence for bounded migration comparisons.
+- 8ea8881: Add a staff-authorized variable catalog import with preview, mapped attribute validation, atomic writes and safe retries.
+
 ## 0.11.0
 
 ### Minor Changes

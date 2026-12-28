@@ -1,5 +1,27 @@
 # @tancommerce/paystack
 
+## 0.3.1
+
+### Patch Changes
+
+- eaff3f3: Allow npm to install TanCommerce and both provider adapters while the unpublished TanStack CMS core peer is absent. The host still needs a compatible CMS core before using the TanCommerce runtime.
+- Updated dependencies [5461de1]
+- Updated dependencies [8ea8881]
+- Updated dependencies [607b60c]
+- Updated dependencies [607b60c]
+- Updated dependencies [8ea8881]
+- Updated dependencies [7752b53]
+- Updated dependencies [e189000]
+- Updated dependencies [7752b53]
+- Updated dependencies [37a8e64]
+- Updated dependencies [8ea8881]
+- Updated dependencies [8ea8881]
+- Updated dependencies [eaff3f3]
+- Updated dependencies [8ea8881]
+- Updated dependencies [8ea8881]
+- Updated dependencies [8ea8881]
+  - tancommerce@0.12.0
+
 ## 0.3.0
 
 ### Minor Changes
