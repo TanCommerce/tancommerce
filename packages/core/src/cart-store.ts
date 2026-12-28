@@ -561,10 +561,31 @@ export async function addSelectedProductCartItem(
   );
 }
 
+/** Add one of each saved simple product in a single cart revision. */
+export async function addSimpleProductsCartItems(
+  name: string,
+  owner: string,
+  selections: Array<{ productId: string; variantId: string }>,
+  request: Request,
+  extensions?: Array<CommerceValidationExtension>,
+) {
+  return addSimpleCartItems(
+    name,
+    owner,
+    { products: selections },
+    selections.map(({ variantId }) => ({ variantId, quantity: 1 })),
+    request,
+    extensions,
+  );
+}
+
 async function addSimpleCartItems(
   name: string,
   owner: string,
-  source: { groupId: string } | { productId: string; selectionTerms?: Array<string> },
+  source:
+    | { groupId: string }
+    | { productId: string; selectionTerms?: Array<string> }
+    | { products: Array<{ productId: string; variantId: string }> },
   selections: ReadonlyArray<{ variantId: string; quantity: number }>,
   request: Request,
   extensions?: Array<CommerceValidationExtension>,
@@ -599,6 +620,8 @@ async function addSimpleCartItems(
         throw new CmsError("Grouped product not found.", "NOT_FOUND");
       }
       members = groupedProducts;
+    } else if ("products" in source) {
+      members = source.products.map(({ productId }) => productId);
     } else {
       members = [source.productId];
     }
@@ -645,6 +668,11 @@ async function addSimpleCartItems(
       );
       if (
         !members.includes(resolved.item.productId) ||
+        ("products" in source &&
+          !source.products.some(
+            ({ productId, variantId }) =>
+              productId === resolved.item.productId && variantId === selection.variantId,
+          )) ||
         child?.doc.published !== true ||
         (terms
           ? child.doc.productType !== "variable"

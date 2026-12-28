@@ -11,6 +11,8 @@ const rename = (token: string, input: object) =>
   op("tancommerceRenameMyProductList", { token, input, method: "POST" });
 const addSaved = (token: string, input: object) =>
   op("tancommerceAddSavedProductToCart", { token, input, method: "POST" });
+const addSavedBatch = (token: string, input: object) =>
+  op("tancommerceAddSavedProductsToCart", { token, input, method: "POST" });
 
 async function products() {
   for (const [id, catalogVisibility, published] of [
@@ -236,4 +238,74 @@ it("adds a selected saved variation with server validation and preserves the lis
     result: { items: [{ variantId: "any-color", quantity: 3, unitAmount: 1500 }] },
   });
   expect((await addSaved(owner, input)).status).toBe(409);
+}, 45_000);
+
+it("adds a saved batch atomically and rejects unavailable or foreign products", async () => {
+  for (const id of ["cup", "plate"]) {
+    await commitDocument(
+      "product",
+      id,
+      { title: id, productType: "simple", published: true },
+      { ctx: context },
+    );
+    await commitDocument(
+      "product_variant",
+      id + "-variant",
+      {
+        product: id,
+        sku: id,
+        currency: "USD",
+        priceCents: 1000,
+        inventory: 1,
+        isActive: true,
+        published: true,
+      },
+      { ctx: context },
+    );
+  }
+  await commitDocument(
+    "product",
+    "variable",
+    { title: "Variable", productType: "variable", published: true },
+    { ctx: context },
+  );
+  const response = await save(owner, { name: "Table", productIds: ["cup", "plate", "variable"] });
+  const { id } = z
+    .object({ result: z.object({ id: z.uuid() }) })
+    .parse(await response.json()).result;
+  const input = { listId: id, productIds: ["cup", "plate"] };
+  expect((await addSavedBatch(guest, input)).status).toBe(401);
+  expect((await addSavedBatch(otherShopper, input)).status).toBe(404);
+  expect((await addSavedBatch(owner, { ...input, productIds: ["cup", "cup"] })).status).toBe(400);
+  expect((await addSavedBatch(owner, { ...input, productIds: ["cup", "foreign"] })).status).toBe(
+    404,
+  );
+  expect((await addSavedBatch(owner, { ...input, productIds: ["cup", "variable"] })).status).toBe(
+    409,
+  );
+  const emptyCart = await op("tancommerceGetCart", { token: owner });
+  expect(await emptyCart.json()).toMatchObject({ result: { items: [] } });
+  const added = await addSavedBatch(owner, input);
+  expect(added.status).toBe(200);
+  expect(await added.json()).toMatchObject({
+    result: {
+      items: [
+        { variantId: "cup-variant", quantity: 1 },
+        { variantId: "plate-variant", quantity: 1 },
+      ],
+    },
+  });
+  expect((await addSavedBatch(owner, input)).status).toBe(409);
+  const cart = await op("tancommerceGetCart", { token: owner });
+  expect(await cart.json()).toMatchObject({
+    result: {
+      items: [
+        { variantId: "cup-variant", quantity: 1 },
+        { variantId: "plate-variant", quantity: 1 },
+      ],
+    },
+  });
+  expect(await exportSavedProductLists("tancommerce", "shopper:first")).toEqual([
+    { id, name: "Table", productIds: ["cup", "plate", "variable"] },
+  ]);
 }, 45_000);
