@@ -1,3 +1,4 @@
+import { paymentElementHandoff, StripePaymentElementForm } from "../stripe-payment-element.tsx";
 import { CartReminderConsent } from "../cart-reminder-consent.tsx";
 import { checkoutPaymentSelection } from "../checkout-payment-selection.ts";
 import { createCheckoutUpdateLock } from "../checkout-update-lock.ts";
@@ -831,6 +832,9 @@ function Checkout() {
   const [shippingMethodBusy, setShippingMethodBusy] = useState(false);
   const [couponCode, setCouponCode] = useState("");
   const [notice, setNotice] = useState("");
+  const [stripePayment, setStripePayment] = useState<
+    z.infer<typeof paymentElementHandoff> & { amount: number; currency: string }
+  >();
   const [confirmedId, setConfirmedId] = useState<string>();
   const [email, setEmail] = useState("");
   const [customerNote, setCustomerNote] = useState("");
@@ -943,6 +947,7 @@ function Checkout() {
     <PresentedMoney value={{ amount, currency }} />
   );
   const selectedChoice = paymentChoices.find(({ id }) => id === selectedPaymentChoice);
+  const reviewedPayment = { amount: review.payableAmount, currency: review.currency };
   async function startPayment(checkoutId: string, providerId?: string, explicitlySelected = false) {
     const payment = providerId
       ? await checkoutCommand(
@@ -961,8 +966,18 @@ function Checkout() {
             customerEmail: email.trim(),
             ...(explicitlySelected ? { paymentMethodSelected: true as const } : null),
           },
-          z.object({ url: z.url() }),
+          z.union([
+            z.object({ url: z.url() }),
+            z.object({ paymentElement: paymentElementHandoff }),
+          ]),
         );
+    if ("paymentElement" in payment) {
+      setStripePayment({
+        ...payment.paymentElement,
+        ...reviewedPayment,
+      });
+      return;
+    }
     window.location.assign(payment.url);
   }
   async function continueWithPaymentChoice(
@@ -1188,6 +1203,24 @@ function Checkout() {
       setBusy(false);
       finishUpdate();
     }
+  }
+
+  if (stripePayment) {
+    return (
+      <StoreShell>
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 py-10 sm:py-16">
+          <h1 className="m-0 text-3xl font-semibold">Pay for your order</h1>
+          <p>
+            Total:{" "}
+            <PresentedMoney
+              value={{ amount: stripePayment.amount, currency: stripePayment.currency }}
+            />
+          </p>
+          <StripePaymentElementForm payment={stripePayment} email={email.trim()} />
+          <a href={stripePayment.returnUrl}>View order status</a>
+        </div>
+      </StoreShell>
+    );
   }
 
   return (
