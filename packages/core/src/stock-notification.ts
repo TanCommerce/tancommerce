@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { CmsError, defineEventHandler, getCmsConfig } from "@tanstack/cms-core";
-import type { CmsEventEnvelope, EventHandlerDefinition } from "@tanstack/cms-core";
+import type { CmsEventEnvelope, EventHandlerDefinition, ReadResult } from "@tanstack/cms-core";
 import { commitDocument, getStorage, systemContext } from "@tanstack/cms-core/server";
 import type { StorageAdapter } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
@@ -109,6 +109,21 @@ function stockIsAvailable(value: unknown) {
   return quantity.success && quantity.data > 0;
 }
 
+function ownedStockIsAvailable(variant: ReadResult["doc"], product: ReadResult["doc"]) {
+  if (variant.stockSource !== "product") {
+    return stockIsAvailable(variant);
+  }
+  const quantity = z.int().nonnegative().safe().safeParse(product.sharedStockQuantity);
+  return (
+    variant.published === true &&
+    variant.isActive !== false &&
+    product.productType === "variable" &&
+    product.sharedStockEnabled === true &&
+    quantity.success &&
+    quantity.data > 0
+  );
+}
+
 function isSecureTokenUrl(value: string, token: string) {
   try {
     const url = new URL(value);
@@ -155,7 +170,7 @@ async function writeNotification(
 
 async function variantIsAvailable(transaction: Pick<StorageOps, "getDocument">, variantId: string) {
   const variant = await transaction.getDocument(productVariantCollection.name, variantId);
-  if (!variant || variant.deletedAt || !stockIsAvailable(variant.doc)) {
+  if (!variant || variant.deletedAt) {
     return false;
   }
   const productId = z.string().min(1).safeParse(variant.doc.product);
@@ -163,7 +178,12 @@ async function variantIsAvailable(transaction: Pick<StorageOps, "getDocument">, 
     return false;
   }
   const product = await transaction.getDocument(productCollection.name, productId.data);
-  return Boolean(product && !product.deletedAt && product.doc.published === true);
+  return Boolean(
+    product &&
+    !product.deletedAt &&
+    product.doc.published === true &&
+    ownedStockIsAvailable(variant.doc, product.doc),
+  );
 }
 
 /** Create a private, double-opt-in request for an item that is currently unavailable. */
@@ -200,14 +220,19 @@ export async function requestProductStockNotification(
     }
     await transaction.lockCollection(productStockNotificationCollection.name);
     const variant = await transaction.getDocument(productVariantCollection.name, variantId);
-    if (!variant || variant.deletedAt || stockIsAvailable(variant.doc)) {
+    if (!variant || variant.deletedAt) {
       return { status: "unavailable" as const };
     }
     const productId = z.string().min(1).safeParse(variant.doc.product);
     const product = productId.success
       ? await transaction.getDocument(productCollection.name, productId.data)
       : null;
-    if (!product || product.deletedAt || product.doc.published !== true) {
+    if (
+      !product ||
+      product.deletedAt ||
+      product.doc.published !== true ||
+      ownedStockIsAvailable(variant.doc, product.doc)
+    ) {
       return { status: "unavailable" as const };
     }
     const id = notificationId(storeId, variantId, email);
@@ -324,11 +349,16 @@ export async function queueProductStockTransition(
     !previous ||
     !current ||
     !variantId.success ||
+    current.stockSource === "product" ||
     stockIsAvailable(previous) ||
     !stockIsAvailable(current)
   ) {
     return { queued: 0 };
   }
+  return queueVariantSubscribers(storeId, variantId.data, now);
+}
+
+async function queueVariantSubscribers(storeId: string, variantId: string, now: number) {
   const storage = await getCheckoutStorage();
   const ids: Array<string> = [];
   let offset = 0;
@@ -337,7 +367,7 @@ export async function queueProductStockTransition(
       collections: [productStockNotificationCollection.name],
       where: [
         { field: "storeId", value: storeId, scalar: true },
-        { field: "variantId", value: variantId.data, scalar: true },
+        { field: "variantId", value: variantId, scalar: true },
         { field: "status", value: "active", scalar: true },
       ],
       sort: { field: "id", dir: "asc" },
@@ -490,7 +520,7 @@ async function productDetails(variantId: string) {
     return {
       title: z.string().trim().min(1).max(500).catch("product").parse(product.doc.title),
       sku: z.string().trim().min(1).max(200).catch(variantId).parse(variant.doc.sku),
-      available: stockIsAvailable(variant.doc),
+      available: ownedStockIsAvailable(variant.doc, product.doc),
     };
   });
 }
@@ -641,6 +671,55 @@ function changedStockFields(event: CmsEventEnvelope) {
   );
 }
 
+async function queueSharedStockTransition(
+  storeId: string,
+  event: CmsEventEnvelope,
+  now = Date.now(),
+) {
+  const previous = eventDocument(event.previous);
+  const current = eventDocument(event.payload);
+  const before = z.int().nonnegative().safe().safeParse(previous?.sharedStockQuantity);
+  const after = z.int().nonnegative().safe().safeParse(current?.sharedStockQuantity);
+  const productId = z.string().min(1).safeParse(event.documentId);
+  if (
+    !productId.success ||
+    !previous ||
+    !current ||
+    !before.success ||
+    !after.success ||
+    previous.sharedStockEnabled !== true ||
+    current.sharedStockEnabled !== true ||
+    current.published !== true ||
+    before.data > 0 ||
+    after.data <= 0
+  ) {
+    return { queued: 0 };
+  }
+  const storage = await getCheckoutStorage();
+  let offset = 0;
+  let queued = 0;
+  while (true) {
+    const variants = await storage.queryDocuments({
+      collections: [productVariantCollection.name],
+      publishedOnly: true,
+      where: [
+        { field: "product", value: productId.data, scalar: true },
+        { field: "stockSource", value: "product", scalar: true },
+      ],
+      sort: { field: "id", dir: "asc" },
+      limit: 500,
+      offset,
+    });
+    for (const variant of variants.items) {
+      queued += (await queueVariantSubscribers(storeId, variant.id, now)).queued;
+    }
+    offset += variants.items.length;
+    if (!variants.items.length || offset >= variants.total) {
+      return { queued };
+    }
+  }
+}
+
 /** Attach to native CMS document updates and scheduled handlers. */
 export function productStockNotificationEventHandlers(
   storeId: string,
@@ -648,6 +727,15 @@ export function productStockNotificationEventHandlers(
 ): Array<EventHandlerDefinition> {
   const suffix = createHash("sha256").update(storeId).digest("hex").slice(0, 12);
   return [
+    defineEventHandler({
+      id: `tancommerce.stock-notification-shared-restock-${suffix}`,
+      on: "document.updated",
+      collection: productCollection.name,
+      maxAttempts: 10,
+      async run({ event }) {
+        await queueSharedStockTransition(storeId, event);
+      },
+    }),
     defineEventHandler({
       id: `tancommerce.stock-notification-restock-${suffix}`,
       on: "document.updated",

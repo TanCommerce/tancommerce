@@ -4,6 +4,7 @@ import type { ReadResult } from "@tanstack/cms-core";
 import { getAs, listAs, publicContext, systemContext } from "@tanstack/cms-core/server";
 import { catalogSearchRank, catalogSearchTerms, matchesCatalogSearch } from "./catalog-search.ts";
 import { parseCatalogVariant } from "./catalog-variant.ts";
+import { resolveVariationStock } from "./variation-stock.ts";
 import { catalogDateTimestamp } from "./catalog-date.ts";
 import { readCatalogPopularity } from "./catalog-popularity.ts";
 import { loadStoreCatalogPageSize } from "./catalog-page-size.ts";
@@ -786,7 +787,7 @@ async function readCatalogSelection(
   const now = Date.now();
   const variantsByProduct = new Map<string, Array<CatalogVariant>>();
   for (const row of variants) {
-    const parsed = parseCatalogVariant(row, {
+    const base = parseCatalogVariant(row, {
       now,
       timeZone,
       outOfStockThreshold: stockAlertSettings.outOfStockThreshold,
@@ -795,6 +796,17 @@ async function readCatalogSelection(
           ? productBackorderSettings.get(row.doc.product)?.backorders
           : undefined,
     });
+    const productId = typeof row.doc.product === "string" ? row.doc.product : "";
+    const productDoc = productBackorderSettings.get(productId);
+    const parsed =
+      base && productDoc
+        ? resolveVariationStock(
+            base,
+            row.doc,
+            { id: productId, doc: productDoc },
+            stockAlertSettings.outOfStockThreshold,
+          )
+        : null;
     if (!parsed) {
       continue;
     }

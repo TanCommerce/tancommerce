@@ -621,6 +621,25 @@ export const productCollection = defineCollection({
       },
     },
     {
+      name: "sharedStockEnabled",
+      label: "Manage shared variation stock",
+      description: "Allow variations to draw stock from this product.",
+      type: "boolean",
+      defaultValue: false,
+      showWhen: { field: "productType", equals: "variable" },
+      access: staffOnlyEditorFieldAccess,
+    },
+    {
+      name: "sharedStockQuantity",
+      label: "Shared stock quantity",
+      type: "number",
+      defaultValue: 0,
+      min: 0,
+      showWhen: { field: "sharedStockEnabled", equals: true },
+      access: staffOnlyEditorFieldAccess,
+      validate: validateQuantity,
+    },
+    {
       name: "backorders",
       label: "Default backorder policy",
       description:
@@ -1128,6 +1147,22 @@ export const productVariantCollection = defineCollection({
       type: "boolean",
       defaultValue: true,
       access: variantFieldAccess,
+    },
+    {
+      name: "stockSource",
+      label: "Stock source",
+      type: "select",
+      options: [
+        { value: "variant", label: "This variation" },
+        { value: "product", label: "Shared product stock" },
+      ],
+      defaultValue: "variant",
+      access: variantFieldAccess,
+      validate(value) {
+        if (value !== undefined && value !== "variant" && value !== "product") {
+          return "Choose a valid stock source.";
+        }
+      },
     },
     {
       name: "backorders",
@@ -2441,6 +2476,12 @@ export const checkoutAttemptCollection = defineCollection({
     },
     { name: "couponUserKey", label: "Private Coupon Shopper Key", type: "text", index: true },
     { name: "variantIds", label: "Reserved Variants", type: "json", required: true },
+    {
+      name: "stockProductIds",
+      label: "Reserved Shared Stock Products",
+      type: "json",
+      access: { read: [], write: [] },
+    },
     { name: "quote", label: "Confirmed Quote", type: "json", required: true },
     {
       name: "stripeTaxCalculation",
@@ -3473,8 +3514,13 @@ export const stockAlertDeliveryCollection = defineCollection({
       name: "variantId",
       label: "Variant",
       type: "text",
-      required: true,
       index: true,
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "stockProductId",
+      label: "Shared stock product",
+      type: "text",
       access: privateReviewRequestFieldAccess,
     },
     {

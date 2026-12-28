@@ -34,7 +34,8 @@ const alertContext = systemContext("queue and deliver private stock alerts");
 const alertSchema = z
   .object({
     storeId: z.string().min(1),
-    variantId: z.string().min(1),
+    variantId: z.string().optional(),
+    stockProductId: z.string().optional(),
     productName: z.string().min(1),
     sku: z.string().optional(),
     kind: z.enum(["low_stock", "no_stock", "backorder"]).default("low_stock"),
@@ -53,6 +54,9 @@ const alertSchema = z
     published: z.literal(false),
   })
   .superRefine((alert, context) => {
+    if (!alert.variantId && !alert.stockProductId) {
+      context.addIssue({ code: "custom", message: "Stock notices require a stock owner." });
+    }
     if (alert.kind === "backorder") {
       if (!alert.orderId || !alert.backorderedQuantity) {
         context.addIssue({
@@ -232,6 +236,7 @@ export async function queueStockAlert(storeId: string, event: CmsEventEnvelope, 
     !after.success ||
     !before.data.trackInventory ||
     !after.data.trackInventory ||
+    after.data.stockSource === "product" ||
     after.data.isActive === false
   ) {
     return { queued: false };
@@ -294,6 +299,81 @@ export async function queueStockAlert(storeId: string, event: CmsEventEnvelope, 
         createdAt: now,
         nextAttemptAt: now,
         published: false as const,
+      },
+      {
+        actor: "tancommerce-stock-alert",
+        ctx: alertContext,
+        expectedRevision: 0,
+        expectedPendingVersion: 0,
+      },
+    );
+    return { queued: true };
+  });
+}
+
+async function queueSharedStockAlert(storeId: string, event: CmsEventEnvelope, now = Date.now()) {
+  const previous = eventDocument(event.previous);
+  const current = eventDocument(event.payload);
+  const productId = z.string().min(1).safeParse(event.documentId);
+  const before = z.int().nonnegative().safe().safeParse(previous?.sharedStockQuantity);
+  const after = z.int().nonnegative().safe().safeParse(current?.sharedStockQuantity);
+  if (
+    !productId.success ||
+    !before.success ||
+    !after.success ||
+    previous?.sharedStockEnabled !== true ||
+    current?.sharedStockEnabled !== true ||
+    current.productType !== "variable" ||
+    current.published !== true
+  ) {
+    return { queued: false };
+  }
+  const settings = await loadStoreStockAlertSettings();
+  if (!settings.recipients.length) {
+    return { queued: false };
+  }
+  const low = resolveLowStockThreshold({}, current, settings.lowStockThreshold);
+  const kind =
+    settings.noStockEnabled &&
+    before.data > settings.outOfStockThreshold &&
+    after.data <= settings.outOfStockThreshold
+      ? "no_stock"
+      : settings.enabled &&
+          after.data > settings.outOfStockThreshold &&
+          before.data > low &&
+          after.data <= low
+        ? "low_stock"
+        : null;
+  if (!kind) {
+    return { queued: false };
+  }
+  const storage = await getCheckoutStorage();
+  const id = alertId(storeId, "product:" + productId.data, event.id, kind);
+  return storage.transaction(async (transaction) => {
+    if (!transaction.lockCollection) {
+      throw new CmsError("Stock alert queueing requires collection locks.", "NOT_CONFIGURED");
+    }
+    await transaction.lockCollection(stockAlertDeliveryCollection.name);
+    const existing = await transaction.getDocument(stockAlertDeliveryCollection.name, id);
+    if (existing && !existing.deletedAt) {
+      return { queued: false };
+    }
+    await commitDocument(
+      stockAlertDeliveryCollection.name,
+      id,
+      {
+        storeId,
+        stockProductId: productId.data,
+        productName: z.string().min(1).catch(productId.data).parse(current.title),
+        kind,
+        inventory: after.data,
+        threshold: kind === "no_stock" ? settings.outOfStockThreshold : low,
+        recipients: settings.recipients,
+        status: "queued",
+        attempts: 0,
+        createdAt: now,
+        nextAttemptAt: now,
+        published: false,
       },
       {
         actor: "tancommerce-stock-alert",
@@ -662,6 +742,15 @@ function changedStockFields(event: CmsEventEnvelope) {
 export function stockAlertEventHandlers(storeId: string): Array<EventHandlerDefinition> {
   const suffix = createHash("sha256").update(storeId).digest("hex").slice(0, 12);
   return [
+    defineEventHandler({
+      id: `tancommerce.stock-alert-shared-${suffix}`,
+      on: "document.updated",
+      collection: productCollection.name,
+      maxAttempts: 10,
+      async run({ event }) {
+        await queueSharedStockAlert(storeId, event);
+      },
+    }),
     defineEventHandler({
       id: `tancommerce.stock-alert-low-${suffix}`,
       on: "document.updated",

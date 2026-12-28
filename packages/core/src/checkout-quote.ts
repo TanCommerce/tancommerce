@@ -539,6 +539,7 @@ export async function priceCheckoutCart(
 ): Promise<{
   quote: CheckoutQuote;
   inventory: Map<string, number | null>;
+  stockProductIds: Map<string, string>;
   backorders: Map<string, "no" | "notify" | "allow">;
   downloadSnapshot: Array<CheckoutDownloadSnapshot>;
   stripeTaxCalculation?: StripeTaxEvidence;
@@ -607,6 +608,11 @@ export async function priceCheckoutCart(
   const competingReservations = await loadCompetingStockReservations({
     cartKey: cartId(name, owner),
     variantIds: selections.map(({ item }) => item.variantId),
+    stockProductIds: new Map(
+      selections.flatMap(({ item, stockProductId }) =>
+        stockProductId ? [[item.variantId, stockProductId] as const] : [],
+      ),
+    ),
     transaction,
   });
   const soldIndividuallyProducts = new Map<string, number>();
@@ -650,12 +656,17 @@ export async function priceCheckoutCart(
     ...item,
     lineSubtotal: item.unitAmount * item.quantity,
   }));
+  const requestedStock = new Map<string, number>();
   const shopperItems: CheckoutQuote["items"] = items.map((item, index) => {
     const selection = selections[index];
+    const stockKey = selection?.stockProductId
+      ? "product:" + selection.stockProductId
+      : "variant:" + item.variantId;
+    const quantity = (requestedStock.get(stockKey) ?? 0) + item.quantity;
+    requestedStock.set(stockKey, quantity);
     return selection?.backorders === "notify" &&
       selection.inventory !== null &&
-      item.quantity >
-        Math.max(0, selection.inventory - (competingReservations.get(item.variantId) ?? 0))
+      quantity > Math.max(0, selection.inventory - (competingReservations.get(item.variantId) ?? 0))
       ? { ...item, backorderNotice: true as const }
       : item;
   });
@@ -1697,6 +1708,11 @@ export async function priceCheckoutCart(
     },
     stripeTaxCalculation,
     inventory: new Map(selections.map(({ item, inventory }) => [item.variantId, inventory])),
+    stockProductIds: new Map(
+      selections.flatMap(({ item, stockProductId }) =>
+        stockProductId ? [[item.variantId, stockProductId] as const] : [],
+      ),
+    ),
     backorders: new Map(selections.map(({ item, backorders }) => [item.variantId, backorders])),
     downloadSnapshot,
     marketplaceAllocation,

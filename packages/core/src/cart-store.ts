@@ -8,6 +8,7 @@ import { commitDocument, getAs, isCmsError, systemContext } from "@tanstack/cms-
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { parseCatalogVariant } from "./catalog-variant.ts";
+import { resolveVariationStock } from "./variation-stock.ts";
 import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import { loadShippingMethodsForDestination } from "./shipping-methods.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
@@ -179,12 +180,7 @@ async function cartView(
   for (const item of items) {
     quantities.set(item.variantId, (quantities.get(item.variantId) ?? 0) + item.quantity);
   }
-  const { loadCompetingStockReservations } = await import("./checkout-store.ts");
-  const competingReservations = await loadCompetingStockReservations({
-    cartKey: cartId(name, owner),
-    variantIds: [...quantities.keys()],
-  });
-  const shopperItems = await Promise.all(
+  const resolvedItems = await Promise.all(
     items.map(async (item) => {
       const record = await getAs(context, {
         collection: productVariantCollection.name,
@@ -201,20 +197,47 @@ async function cartView(
             populate: false,
           })
         : null;
-      const resolvedVariant =
+      const baseVariant =
         record && product
           ? parseCatalogVariant(record, { productBackorders: product.doc.backorders })
           : null;
-      return record?.doc.published === true &&
-        product?.doc.published === true &&
-        resolvedVariant?.trackInventory &&
-        resolvedVariant.backorders === "notify" &&
-        (quantities.get(item.variantId) ?? item.quantity) >
-          Math.max(0, resolvedVariant.inventory - (competingReservations.get(item.variantId) ?? 0))
-        ? { ...item, backorderNotice: true as const }
-        : item;
+      const resolvedVariant =
+        baseVariant && record && product
+          ? resolveVariationStock(baseVariant, record.doc, product)
+          : null;
+      return {
+        item,
+        variant:
+          record?.doc.published === true && product?.doc.published === true
+            ? resolvedVariant
+            : null,
+      };
     }),
   );
+  const stockProductIds = new Map(
+    resolvedItems.flatMap(({ item, variant }) =>
+      variant?.stockProductId ? [[item.variantId, variant.stockProductId] as const] : [],
+    ),
+  );
+  const { loadCompetingStockReservations } = await import("./checkout-store.ts");
+  const competingReservations = await loadCompetingStockReservations({
+    cartKey: cartId(name, owner),
+    variantIds: [...quantities.keys()],
+    stockProductIds,
+  });
+  const requested = new Map<string, number>();
+  const shopperItems = resolvedItems.map(({ item, variant }) => {
+    const key = variant?.stockProductId
+      ? "product:" + variant.stockProductId
+      : "variant:" + item.variantId;
+    const quantity = (requested.get(key) ?? 0) + item.quantity;
+    requested.set(key, quantity);
+    return variant?.trackInventory &&
+      variant.backorders === "notify" &&
+      quantity > Math.max(0, variant.inventory - (competingReservations.get(item.variantId) ?? 0))
+      ? { ...item, backorderNotice: true as const }
+      : item;
+  });
   return {
     items: shopperItems,
     currency: selectedCurrency ?? shopperItems[0]?.currency ?? null,
@@ -242,6 +265,7 @@ export async function loadCatalogSelection(
   onSale: boolean;
   taxProfile: { taxStatus: ProductTaxStatus; taxClass: string };
   inventory: number | null;
+  stockProductId?: string;
   /** Server-derived managed stock policy, never accepted from a cart request. */
   backorders: "no" | "notify" | "allow";
   /** Server-only product policy. Never included in the public cart item shape. */
@@ -290,13 +314,17 @@ export async function loadCatalogSelection(
           populate: false,
         })
     : null;
-  const resolvedVariant =
+  const baseVariant =
     record && product
       ? parseCatalogVariant(record, {
           timeZone,
           outOfStockThreshold,
           productBackorders: product.doc.backorders,
         })
+      : null;
+  const resolvedVariant =
+    baseVariant && record && product
+      ? resolveVariationStock(baseVariant, record.doc, product, outOfStockThreshold)
       : null;
   const variantShippingClass = optionalShippingClassIdSchema.safeParse(record?.doc.shippingClass);
   const productShippingClass = optionalShippingClassIdSchema.safeParse(product?.doc.shippingClass);
@@ -400,6 +428,7 @@ export async function loadCatalogSelection(
     onSale: pricedVariant.onSale,
     taxProfile: taxProfile.data,
     inventory: resolvedVariant.trackInventory ? resolvedVariant.inventory : null,
+    ...(resolvedVariant.stockProductId ? { stockProductId: resolvedVariant.stockProductId } : null),
     backorders: resolvedVariant.trackInventory ? resolvedVariant.backorders : "no",
     soldIndividually: product.doc.soldIndividually === true,
     productCategoryIds: [...productCategoryIds.data].sort(),

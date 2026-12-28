@@ -8,7 +8,12 @@ import {
   offlinePaymentReceiptCollection,
   orderCollection,
 } from "./collections/index.ts";
-import { getCheckoutStorage, posCashReceiptSchema, readReservation } from "./checkout-store.ts";
+import {
+  getCheckoutStorage,
+  posCashReceiptSchema,
+  readReservation,
+  readStockReservations,
+} from "./checkout-store.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
 import {
   orderRefundComponentSelectionSchema,
@@ -168,7 +173,11 @@ export async function completeOrderRefundRestock(input: {
         transaction,
         orderItems: order.doc.items,
         completedEffects: attempt.doc.completedEffects,
+        stockReservations: readStockReservations(readReservation(attempt.doc)),
         components: entry.components,
+        previousRestocks: ledger.entries.flatMap((prior) =>
+          prior.restockStatus === "completed" && prior.components ? [prior.components] : [],
+        ),
         actor: input.actor,
       });
       const entries = [...ledger.entries];

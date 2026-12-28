@@ -38,6 +38,8 @@ type StockReportItem = {
   productId: string;
   productTitle: string;
   sku: string;
+  /** Present when multiple variations draw from the same product stock. */
+  stockProductId?: string;
   quantity: number;
   lowStockThreshold?: number;
   stockStatus: "in_stock" | "out_of_stock" | "on_backorder";
@@ -110,6 +112,15 @@ export async function stockReportPage(input: {
   outOfStockThreshold: number;
 }): Promise<{ items: Array<StockReportItem>; nextCursor: string | null }> {
   const { storage, filter, search, limit, lowStockThreshold, outOfStockThreshold } = input;
+  const shared = await storage.queryDocuments({
+    collections: [productVariantCollection.name],
+    publishedOnly: true,
+    where: [{ field: "stockSource", op: "eq", value: "product", scalar: true }],
+    limit: 1,
+  });
+  if (shared.items.length) {
+    return sharedStockReportPage(input);
+  }
   let offset = parseCursor(input.cursor);
   const normalizedSearch = search?.toLocaleLowerCase();
   const where = [
@@ -205,6 +216,120 @@ export async function stockReportPage(input: {
     offset += page.items.length;
     if (page.items.length < batchSize) {
       return { items, nextCursor: null };
+    }
+  }
+}
+
+async function sharedStockReportPage(input: {
+  storage: Pick<StorageOps, "getDocuments" | "queryDocuments">;
+  filter: StockReportFilter;
+  search?: string;
+  cursor?: string;
+  limit: number;
+  lowStockThreshold: number;
+  outOfStockThreshold: number;
+}): Promise<{ items: Array<StockReportItem>; nextCursor: string | null }> {
+  const { storage, filter, limit, lowStockThreshold, outOfStockThreshold } = input;
+  const start = parseCursor(input.cursor);
+  const search = input.search?.toLocaleLowerCase();
+  let offset = 0;
+  let matched = 0;
+  const candidates: Array<StockReportItem> = [];
+  while (true) {
+    const page = await storage.queryDocuments({
+      collections: [productVariantCollection.name],
+      publishedOnly: true,
+      sort: { field: "id", dir: "asc" },
+      limit: batchSize,
+      offset,
+    });
+    const productIds = [
+      ...new Set(
+        page.items.flatMap(({ doc }) => (typeof doc.product === "string" ? [doc.product] : [])),
+      ),
+    ];
+    const products = new Map(
+      (await storage.getDocuments(productCollection.name, productIds)).map((row) => [row.id, row]),
+    );
+    for (const record of page.items) {
+      const shared = record.doc.stockSource === "product";
+      if (!shared && record.doc.trackInventory !== true) {
+        continue;
+      }
+      const variant = variantSchema.safeParse(
+        shared ? { ...record.doc, trackInventory: true, inventory: 0 } : record.doc,
+      );
+      if (!variant.success) {
+        throw new CmsError("Published stock report data is invalid.", "INTERNAL");
+      }
+      const productRow = products.get(variant.data.product);
+      const product = productRow && productSchema.safeParse(productRow.doc);
+      if (!productRow || productRow.deletedAt || !productRow.published || !product?.success) {
+        continue;
+      }
+      const quantity = shared
+        ? z.int().nonnegative().safe().safeParse(productRow.doc.sharedStockQuantity)
+        : { success: true as const, data: variant.data.inventory };
+      if (
+        shared &&
+        (productRow.doc.productType !== "variable" ||
+          productRow.doc.sharedStockEnabled !== true ||
+          !quantity.success)
+      ) {
+        throw new CmsError("Shared stock report data is invalid.", "INTERNAL");
+      }
+      if (!quantity.success) {
+        continue;
+      }
+      if (
+        search &&
+        !product.data.title.toLocaleLowerCase().includes(search) &&
+        !variant.data.sku.toLocaleLowerCase().includes(search)
+      ) {
+        continue;
+      }
+      const threshold = resolveLowStockThreshold(
+        shared ? {} : variant.data,
+        product.data,
+        lowStockThreshold,
+      );
+      if (!matchesStockFilter(quantity.data, filter, threshold, outOfStockThreshold)) {
+        continue;
+      }
+      const policy =
+        shared || variant.data.backorders === "inherit"
+          ? product.data.backorders
+          : variant.data.backorders;
+      const item: StockReportItem = {
+        variantId: record.id,
+        productId: variant.data.product,
+        productTitle: product.data.title,
+        sku: variant.data.sku,
+        quantity: quantity.data,
+        ...(shared ? { stockProductId: variant.data.product } : null),
+        ...(threshold !== lowStockThreshold ? { lowStockThreshold: threshold } : null),
+        stockStatus: stockStatus(quantity.data, policy),
+      };
+      if (filter === "most-stocked") {
+        candidates.push(item);
+      } else if (matched++ >= start) {
+        candidates.push(item);
+        if (candidates.length > limit) {
+          return { items: candidates.slice(0, limit), nextCursor: String(start + limit) };
+        }
+      }
+    }
+    if (filter === "most-stocked") {
+      candidates.sort((a, b) => b.quantity - a.quantity || a.variantId.localeCompare(b.variantId));
+      candidates.splice(start + limit + 1);
+    }
+    offset += page.items.length;
+    if (page.items.length < batchSize) {
+      const selected = filter === "most-stocked" ? candidates.slice(start) : candidates;
+      return {
+        items: selected.slice(0, limit),
+        nextCursor: selected.length > limit ? String(start + limit) : null,
+      };
     }
   }
 }
