@@ -14,14 +14,18 @@ export const paymentElementHandoff = z.object({
   publishableKey: z.string().regex(/^pk_(test|live)_[a-zA-Z0-9]+$/),
   clientSecret: z.string().min(1),
   returnUrl: z.url(),
+  amount: z.int().positive(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
 });
 
 export function StripePaymentElementForm({
   payment,
   email,
+  onConfirmed,
 }: {
   payment: z.infer<typeof paymentElementHandoff>;
-  email: string;
+  email?: string;
+  onConfirmed?: () => void;
 }) {
   const paymentTarget = useRef<HTMLDivElement>(null);
   const walletTarget = useRef<HTMLDivElement>(null);
@@ -53,7 +57,11 @@ export function StripePaymentElementForm({
         event?.paymentFailed();
         setError(result.error.message);
       } else {
-        window.location.assign(returnUrl);
+        if (onConfirmed) {
+          onConfirmed();
+        } else {
+          window.location.assign(returnUrl);
+        }
         return;
       }
     } catch {

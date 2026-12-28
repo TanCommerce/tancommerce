@@ -300,9 +300,10 @@ export function createCartOps(
               checkoutId: z.string().regex(/^checkout-[a-f0-9]{64}$/),
               customerEmail: z.string().trim().max(254).pipe(z.email()).optional(),
               paymentMethodSelected: z.literal(true).optional(),
+              resumePaymentElement: z.literal(true).optional(),
             }),
             async run(
-              { checkoutId, customerEmail, paymentMethodSelected },
+              { checkoutId, customerEmail, paymentMethodSelected, resumePaymentElement },
               { request, actor, session },
             ) {
               if (
@@ -318,7 +319,9 @@ export function createCartOps(
               await assertGuestCheckoutAllowed(await options.resolveShopperKind?.(request));
               const { assertCheckoutPaymentSelection } =
                 await import("./payment-selection-settings.ts");
-              await assertCheckoutPaymentSelection(paymentMethodSelected === true);
+              if (!resumePaymentElement) {
+                await assertCheckoutPaymentSelection(paymentMethodSelected === true);
+              }
               const { startConfiguredCheckout } = await import("./checkout-start.ts");
               return startConfiguredCheckout(
                 name,
@@ -328,6 +331,7 @@ export function createCartOps(
                 stripeCheckout,
                 options.stripeMarketplace,
                 customerEmail,
+                resumePaymentElement,
               );
             },
           }),

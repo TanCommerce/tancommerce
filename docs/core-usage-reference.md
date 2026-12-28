@@ -416,9 +416,9 @@ For a custom storefront using Stripe's Payment Element with Checkout Sessions, s
 `stripeCheckout.paymentElement.publishableKey` to the public key for the configured Stripe
 account and mode. After the shopper confirms their quote, call the normal
 `tancommerceStartCheckout` operation. It returns `checkoutId` and a `paymentElement`
-object with `publishableKey`, `clientSecret`, and `returnUrl` for Stripe.js. Keep the
+object with `publishableKey`, `clientSecret`, and `returnUrl` for Stripe.js, together with the confirmed `amount` and `currency`. Keep the
 client secret in browser memory for that checkout and out of logs and persistent storage.
-The operation reuses the same open session on retry. Stripe confirmation and the normal
+The operation reuses the same open session on retry. When checkout status reports `canResumePaymentElement`, call the same operation with `resumePaymentElement: true`. That request only opens the existing session and never creates a new one. Stripe confirmation and the normal
 webhook settle the saved quote. See [Stripe's Payment Element guide](https://docs.stripe.com/payments/accept-a-payment).
 Use the hosted URL response when Payment Element mode is absent.
 

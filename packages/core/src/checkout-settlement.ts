@@ -422,7 +422,19 @@ export async function getCheckoutStatus(
     ) {
       throw new CmsError("Checkout not found.", "NOT_FOUND");
     }
-    const { paymentStatus } = readReservation(attempt.doc);
+    const { paymentStatus, reservationState, expiresAt } = readReservation(attempt.doc);
+    const stripeSessionOptions = z
+      .object({ paymentElement: z.literal(true) })
+      .safeParse(attempt.doc.stripeSessionOptions);
+    const canResumePaymentElement =
+      owner &&
+      attempt.doc.cartKey === cartId(name, owner) &&
+      paymentStatus === "pending" &&
+      reservationState === "held" &&
+      expiresAt > Date.now() &&
+      typeof attempt.doc.stripeSessionId === "string" &&
+      Boolean(attempt.doc.stripeSessionId) &&
+      stripeSessionOptions.success;
     const order =
       paymentStatus === "paid" || paymentStatus === "no_payment_required"
         ? await tx.getDocument(orders, id)
@@ -435,6 +447,7 @@ export async function getCheckoutStatus(
     return {
       checkoutId: id,
       paymentStatus: orderPaymentStatus ?? paymentStatus,
+      ...(canResumePaymentElement ? { canResumePaymentElement: true as const } : null),
       orderId: order?.id ?? null,
       fulfillmentStatus: order ? fulfillmentState.parse(order.doc.fulfillmentStatus) : null,
     };

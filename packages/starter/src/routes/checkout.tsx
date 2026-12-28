@@ -832,9 +832,7 @@ function Checkout() {
   const [shippingMethodBusy, setShippingMethodBusy] = useState(false);
   const [couponCode, setCouponCode] = useState("");
   const [notice, setNotice] = useState("");
-  const [stripePayment, setStripePayment] = useState<
-    z.infer<typeof paymentElementHandoff> & { amount: number; currency: string }
-  >();
+  const [stripePayment, setStripePayment] = useState<z.infer<typeof paymentElementHandoff>>();
   const [confirmedId, setConfirmedId] = useState<string>();
   const [email, setEmail] = useState("");
   const [customerNote, setCustomerNote] = useState("");
@@ -947,7 +945,6 @@ function Checkout() {
     <PresentedMoney value={{ amount, currency }} />
   );
   const selectedChoice = paymentChoices.find(({ id }) => id === selectedPaymentChoice);
-  const reviewedPayment = { amount: review.payableAmount, currency: review.currency };
   async function startPayment(checkoutId: string, providerId?: string, explicitlySelected = false) {
     const payment = providerId
       ? await checkoutCommand(
@@ -972,10 +969,7 @@ function Checkout() {
           ]),
         );
     if ("paymentElement" in payment) {
-      setStripePayment({
-        ...payment.paymentElement,
-        ...reviewedPayment,
-      });
+      setStripePayment(payment.paymentElement);
       return;
     }
     window.location.assign(payment.url);
