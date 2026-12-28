@@ -553,8 +553,30 @@ export type MarketplaceRecoveryConfig = {
   }) => boolean | Promise<boolean>;
 };
 
+/** Server-owned seller identity and application review permissions. */
+export type MarketplaceSellerApplicationConfig = {
+  marketplaceId: string;
+  origin: string;
+  resolveApplicant: (input: {
+    request: Request;
+    transaction: StorageOps;
+  }) =>
+    | { sellerSubject: string; verifiedEmail: string }
+    | null
+    | Promise<{ sellerSubject: string; verifiedEmail: string } | null>;
+  authorizeStaff: (input: {
+    request: Request;
+    session: CmsSession;
+    transaction: StorageOps;
+    marketplaceId: string;
+    action: "list" | "decide";
+  }) => boolean | Promise<boolean>;
+};
+
 /** The host must lock the staff grant and seller identity until the transaction commits. */
 export type MarketplaceOnboardingConfig = {
+  /** Require staff approval for the resolved seller identity before provider onboarding. */
+  requireApprovedSellerApplication?: true;
   /** Send an invitation to the authenticated seller area operated by this host. */
   invitation?: {
     sellerPortalUrl: string;
@@ -904,6 +926,7 @@ export type TanCommerceOptions = {
   orderAdministration?: OrderAdministrationConfig;
   orderRefunds?: OrderRefundConfig;
   marketplaceOnboarding?: MarketplaceOnboardingConfig;
+  marketplaceSellerApplications?: MarketplaceSellerApplicationConfig;
   stripeMarketplace?: StripeMarketplaceOptions;
   providerCheckout?: ProviderCheckoutOptions;
   providerConnectionChecks?: ProviderConnectionChecksConfig;

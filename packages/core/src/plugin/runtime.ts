@@ -78,6 +78,7 @@ export function createTancommerceRuntime(
     orderShipping?: TanCommerceOptions["orderShipping"];
     orderRefunds?: TanCommerceOptions["orderRefunds"];
     marketplaceOnboarding?: TanCommerceOptions["marketplaceOnboarding"];
+    marketplaceSellerApplications?: TanCommerceOptions["marketplaceSellerApplications"];
     stripeMarketplace?: TanCommerceOptions["stripeMarketplace"];
     providerCheckout?: TanCommerceOptions["providerCheckout"];
     providerConnectionChecks?: TanCommerceOptions["providerConnectionChecks"];

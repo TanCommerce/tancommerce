@@ -206,6 +206,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         orderShipping: options.orderShipping,
         orderRefunds: options.orderRefunds,
         marketplaceOnboarding: options.marketplaceOnboarding,
+        marketplaceSellerApplications: options.marketplaceSellerApplications,
         stripeMarketplace: options.stripeMarketplace,
         providerCheckout: options.providerCheckout,
         providerConnectionChecks: options.providerConnectionChecks,

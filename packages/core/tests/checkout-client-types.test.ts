@@ -168,6 +168,10 @@ it("exposes compile-time checkout contracts through the CMS client registration"
   expectTypeOf(verifyTypedCalls).toBeFunction();
   expectTypeOf<RegisteredOpName>().toEqualTypeOf<
     | "tancommerceGetCart"
+    | "tancommerceSubmitSellerApplication"
+    | "tancommerceGetSellerApplication"
+    | "tancommerceListSellerApplications"
+    | "tancommerceDecideSellerApplication"
     | "tancommerceAddGroupedCartItems"
     | "tancommerceSetCartItem"
     | "tancommerceSetCheckoutDestination"

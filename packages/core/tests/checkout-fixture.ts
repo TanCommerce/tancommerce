@@ -136,6 +136,10 @@ export const refundGrant = vi.fn(
 export const onboardingInvitationRecipient = vi.fn(
   async (): Promise<{ sellerSubject: string; email: string } | null> => null,
 );
+export const sellerApplicationFixture = {
+  enabled: false,
+  review: vi.fn(() => false),
+};
 export const onboardingGrant = vi.fn(
   async (
     _input: Parameters<MarketplaceOnboardingConfig["authorizeAndResolve"]>[0],
@@ -529,6 +533,7 @@ beforeEach(async () => {
   refundGrant.mockReset().mockResolvedValue(false);
   onboardingInvitationRecipient.mockReset().mockResolvedValue(null);
   onboardingGrant.mockReset().mockResolvedValue(null);
+  sellerApplicationFixture.review.mockReset().mockReturnValue(false);
   onboardingVerifier.mockReset().mockResolvedValue(null);
   fulfillmentGrant.mockReset().mockResolvedValue(false);
   fulfillmentEvidence.mockReset().mockResolvedValue(null);
@@ -564,7 +569,33 @@ beforeEach(async () => {
               },
             }
           : undefined,
+        marketplaceSellerApplications: sellerApplicationFixture.enabled
+          ? {
+              marketplaceId: "market-a",
+              origin,
+              resolveApplicant: ({ request }) => {
+                const token = session(request);
+                if (token === owner) {
+                  return {
+                    sellerSubject: "seller-subject-a",
+                    verifiedEmail: "seller-a@example.test",
+                  };
+                }
+                if (token === otherShopper) {
+                  return {
+                    sellerSubject: "seller-subject-b",
+                    verifiedEmail: "seller-b@example.test",
+                  };
+                }
+                return null;
+              },
+              authorizeStaff: sellerApplicationFixture.review,
+            }
+          : undefined,
         marketplaceOnboarding: {
+          ...(sellerApplicationFixture.enabled
+            ? { requireApprovedSellerApplication: true as const }
+            : null),
           authorizeAndResolve: onboardingGrant,
           verify: onboardingVerifier,
           invitation: {

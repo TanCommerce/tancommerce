@@ -535,3 +535,23 @@ flow. See [the scope and acceptance evidence](./woocommerce-parity/m06-order-wit
 ### Catalog attribute counts
 
 Import `readCatalogAttributeCounts` from `tancommerce/catalog` to obtain published attribute values with distinct public product counts. Pass the same search, category, tag, attribute and browse filters used for the catalog. Each attribute's counts omit its own selection and retain the other selections. Unknown or unpublished selected values return no facets. Zero-count values are included. See [the reference and limitations](./woocommerce-parity/m02-catalog-attribute-counts.md).
+
+## Marketplace seller applications
+
+Set `marketplaceSellerApplications` with the marketplace ID, HTTPS storefront origin,
+`resolveApplicant`, and `authorizeStaff`. The host resolves the applicant's stable seller
+subject and verified email from the current account. The public form only submits the
+seller name and description. One account can submit one application per marketplace.
+Repeating an identical submission returns the existing application.
+
+The host uses `tancommerceSubmitSellerApplication` and `tancommerceGetSellerApplication`
+for applicant access. Staff use `tancommerceListSellerApplications` to filter by status and
+`tancommerceDecideSellerApplication` with the displayed revision to approve or decline a
+pending submission. Admission and review require a host grant. Applicants see their own
+status, while authorized staff can see the verified contact details for that marketplace.
+Decision records are private and include the deciding staff account and time.
+
+Set `marketplaceOnboarding.requireApprovedSellerApplication` to require approval before
+the provider onboarding challenge can begin or complete. The host's existing onboarding
+authorization still binds the seller account and payout scope. An approval allows that
+authorized onboarding flow to proceed.

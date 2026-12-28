@@ -1,3 +1,4 @@
+import { requireApprovedMarketplaceApplication } from "./marketplace-seller-applications.ts";
 import { createHash } from "node:crypto";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
 import { CmsError, defineOp } from "@tanstack/cms-core";
@@ -56,6 +57,13 @@ export function marketplaceOnboardingOps(config: MarketplaceOnboardingConfig) {
     const result = resolvedSchema.safeParse(raw);
     if (!result.success) {
       throw new CmsError("Marketplace onboarding access is required.", "FORBIDDEN");
+    }
+    if (config.requireApprovedSellerApplication) {
+      await requireApprovedMarketplaceApplication(
+        transaction,
+        result.data.scope.marketplace,
+        result.data.sellerSubject,
+      );
     }
     return result.data;
   }
