@@ -1,5 +1,11 @@
 # tancommerce
 
+## 0.13.0
+
+### Minor Changes
+
+- ac5bbcf: Support host-authorized historical amount-only refunds on captured orders with one untaxed shipping charge, and expose shipping evidence for reconciliation.
+
 ## 0.12.0
 
 ### Minor Changes
