@@ -2881,6 +2881,7 @@ export const paymentConfirmationCollection = defineCollection({
     },
     { name: "stripeSessionId", label: "Stripe Session", type: "text", required: true },
     { name: "stripePaymentIntentId", label: "Stripe Payment Intent", type: "text" },
+    { name: "stripePaidEventAt", label: "Stripe Paid Event Time", type: "text" },
     { name: "amount", label: "Amount", type: "number" },
     { name: "currency", label: "Currency", type: "text" },
     { name: "livemode", label: "Live Mode", type: "boolean" },
@@ -2947,6 +2948,12 @@ export const orderCollection = defineCollection({
     {
       name: "placedAt",
       label: "Order Placement Time",
+      type: "text",
+      access: { read: [], write: [] },
+    },
+    {
+      name: "paidAt",
+      label: "Verified Payment Recorded At",
       type: "text",
       access: { read: [], write: [] },
     },
