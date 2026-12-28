@@ -14,6 +14,7 @@ export type AdminOrderExportFilters = {
 
 // Match the existing sales CSV row ceiling. Never offer a partial download.
 export const ADMIN_ORDER_EXPORT_MAX_ROWS = 5000;
+export const ADMIN_ORDER_LINE_EXPORT_MAX_ROWS = 50_000;
 
 const pageSchema = z.object({
   result: z.object({
@@ -22,17 +23,25 @@ const pageSchema = z.object({
   }),
 });
 const exportSchema = z.object({
-  result: z.object({ csv: z.string(), count: z.int().nonnegative() }),
+  result: z.object({
+    csv: z.string(),
+    count: z.int().nonnegative(),
+    rowCount: z.int().nonnegative().optional(),
+  }),
 });
 
 /** Recheck staff access and per-order grants on every page and export request. */
-export async function exportMatchingOrderSummaries(filters: AdminOrderExportFilters) {
+export async function exportMatchingOrderSummaries(
+  filters: AdminOrderExportFilters,
+  kind: "summaries" | "lines" = "summaries",
+) {
   const seenIds = new Set<string>();
   const seenCursors = new Set<string>();
   const rows: Array<string> = [];
   let header = "";
   let cursor: string | undefined;
   let pages = 0;
+  let lineRows = 0;
   do {
     if (++pages > ADMIN_ORDER_EXPORT_MAX_ROWS / 50) {
       throw new Error("The export exceeds the supported row limit.");
@@ -59,7 +68,11 @@ export async function exportMatchingOrderSummaries(filters: AdminOrderExportFilt
       throw new Error("The export exceeds the supported row limit.");
     }
     if (ids.length) {
-      const exported = await fetch("/api/cms/v1/ops/tancommerceExportAdminOrderSummaries", {
+      const operation =
+        kind === "lines"
+          ? "tancommerceExportAdminOrderLines"
+          : "tancommerceExportAdminOrderSummaries";
+      const exported = await fetch("/api/cms/v1/ops/" + operation, {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json" },
         cache: "no-store",
@@ -69,6 +82,15 @@ export async function exportMatchingOrderSummaries(filters: AdminOrderExportFilt
         throw new Error("Order export was denied or unavailable.");
       }
       const result = exportSchema.parse(await exported.json()).result;
+      if (kind === "lines") {
+        if (result.rowCount === undefined || result.rowCount < result.count) {
+          throw new Error("The order export is incomplete.");
+        }
+        lineRows += result.rowCount;
+        if (lineRows > ADMIN_ORDER_LINE_EXPORT_MAX_ROWS) {
+          throw new Error("The export exceeds the supported row limit.");
+        }
+      }
       const separator = result.csv.indexOf("\r\n");
       if (result.count !== ids.length || separator < 0) {
         throw new Error("The order export is incomplete.");
