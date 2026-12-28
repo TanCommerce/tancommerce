@@ -28,7 +28,7 @@ legacy fallback and grouped-product display. Run
 `vp test --maxWorkers=2 packages/core/tests/starter-quantity-guidance.test.ts packages/starter/tests/quantity-guidance.test.ts packages/starter/tests/grouped-products.test.ts`
 after building the workspace.
 
-Browser verification, released-artifact verification of this change and full
+Released-artifact verification of this change and full
 extension parity remain open. This display does not establish WooCommerce's undocumented
 calculation semantics or independent extension approval.
 
@@ -47,8 +47,14 @@ The display does not calculate eligibility or replace checkout validation.
 
 The CMS integration test checks order-rule retrieval and disabled configuration.
 Starter tests cover currency formatting, missing or invalid responses, cart
-rendering and checkout rendering. Browser and released-consumer verification
-remain open.
+rendering and checkout rendering.
+
+On 2026-12-28, a local production-built starter with a temporary CMS fixture
+and a shopper-session secret was checked in Chromium. The product page showed
+the item limits, and adding four items showed the configured item-count and
+USD 50.00 merchandise limits in both the cart drawer and checkout summary.
+The fixture was removed and the starter rebuilt afterward. This verifies local
+display and navigation only. Released-consumer verification remains open.
 
 ## Clean candidate consumer
 
