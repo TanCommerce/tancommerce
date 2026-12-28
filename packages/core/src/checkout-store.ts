@@ -23,6 +23,7 @@ import {
 import type { CheckoutQuote, ConfirmedCheckout } from "./types.ts";
 import { loadStoreStockHoldSettings } from "./stock-hold-settings.ts";
 import { canRepresentStockHoldExpiry } from "./stock-hold-schema.ts";
+import { allocateStockPools } from "./stock-pool-allocation.ts";
 import { checkoutDownloadSnapshotSchema } from "./download-settings.ts";
 import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 import { issueDownloadGrants } from "./download-grants.ts";
@@ -543,34 +544,25 @@ export async function confirmCheckout(
     for (const { variantId, quantity } of quote.items) {
       requestedQuantities.set(variantId, (requestedQuantities.get(variantId) ?? 0) + quantity);
     }
-    const stockReservations = [...requestedQuantities].map(([variantId, quantity]) => {
+    const stockRequests = [...requestedQuantities].map(([variantId, quantity]) => {
       const available = inventory.get(variantId);
-      if (available === null) {
-        return {
-          variantId,
-          reservedQuantity: quantity,
-          backorderedQuantity: 0,
-          backorders: backorders.get(variantId) ?? "no",
-        };
-      }
       if (available === undefined) {
         throw new CmsError("Stock could not be read.", "INTERNAL");
       }
-      const policy = backorders.get(variantId) ?? "no";
-      if (available < quantity && policy === "no") {
-        throw new CmsError("Some items are already reserved. Review your cart.", "CONFLICT", {
-          reason: "STOCK_UNAVAILABLE",
-        });
-      }
-      const reservedQuantity = Math.min(available, quantity);
-      inventory.set(variantId, available - reservedQuantity);
       return {
         variantId,
-        reservedQuantity,
-        backorderedQuantity: quantity - reservedQuantity,
-        backorders: policy,
+        stockKey: variantId,
+        quantity,
+        available,
+        backorders: backorders.get(variantId) ?? "no",
       };
     });
+    const stockReservations = allocateStockPools(stockRequests);
+    if (!stockReservations) {
+      throw new CmsError("Some items are already reserved. Review your cart.", "CONFLICT", {
+        reason: "STOCK_UNAVAILABLE",
+      });
+    }
 
     const { holdStockMinutes } = await loadStoreStockHoldSettings(tx);
     const expiresAt = now + holdStockMinutes * minute;
