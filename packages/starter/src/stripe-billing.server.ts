@@ -47,13 +47,21 @@ function secureAccountUrl(value: string | undefined, base: string) {
   return url?.protocol === "https:" && !url.username && !url.password ? url.href : null;
 }
 
-export async function subscriptionPage(request: Request, signup?: string, history = false) {
+export async function subscriptionPage(
+  request: Request,
+  signup?: string,
+  history = false,
+  invoiceAfter?: string,
+) {
   const config = configured;
   const identity = await getShopperIdentity(request);
   if (identity?.kind !== "account") {
     const search = new URLSearchParams();
     if (signup) {
       search.set("signup", signup);
+      if (invoiceAfter) {
+        search.set("invoiceAfter", invoiceAfter);
+      }
     }
     if (history) {
       search.set("history", "true");
@@ -88,7 +96,9 @@ export async function subscriptionPage(request: Request, signup?: string, histor
     const [renewal, invoiceHistory] = billingInput
       ? await Promise.all([
           config.billing.renewal(billingInput).catch(() => null),
-          config.billing.listShopperInvoices(billingInput).catch(() => null),
+          config.billing
+            .listShopperInvoices({ ...billingInput, after: invoiceAfter })
+            .catch(() => null),
         ])
       : [null, null];
     return {
@@ -111,6 +121,7 @@ export async function subscriptionPage(request: Request, signup?: string, histor
               .catch(() => [])
           : [],
       invoiceHistory,
+      invoiceAfter,
       renewalRequestId: renewal ? randomUUID() : null,
     };
   }
