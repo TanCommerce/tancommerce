@@ -362,6 +362,7 @@ async function readAuthorizedStoreOrderRecord(value: {
     ) {
       throw new CmsError("Order not found.", "NOT_FOUND");
     }
+    const paidAt = z.iso.datetime().safeParse(order.doc.paidAt);
     const shopperKind = shopperKindSchema.safeParse(order.doc.shopperKind);
     const attemptId = idSchema.safeParse(order.doc.checkoutAttemptId);
     const attempt = attemptId.success
@@ -504,6 +505,7 @@ async function readAuthorizedStoreOrderRecord(value: {
     return {
       detail,
       ...(placedAt.success ? { placedAt: placedAt.data } : null),
+      ...(paidAt.success ? { paidAt: paidAt.data } : null),
       shopperKind: shopperKind.success ? shopperKind.data : null,
       pricingSnapshot: order.doc.pricingSnapshot,
       refundLedger: order.doc.refundLedger,
@@ -520,6 +522,13 @@ export async function readAuthorizedStoreOrder(value: {
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
   return (await readAuthorizedStoreOrderRecord({ ...value, includeDisputeBalance: true })).detail;
+}
+
+export async function readAuthorizedStoreOrderForRevenue(
+  value: Parameters<typeof readAuthorizedStoreOrderRecord>[0],
+) {
+  const { detail, paidAt, placedAt } = await readAuthorizedStoreOrderRecord(value);
+  return { summary: storeOrderSummary(detail), paymentTime: paidAt ?? placedAt };
 }
 
 /** Read a sanitized order summary and placement timestamp for date-filtered reports. */

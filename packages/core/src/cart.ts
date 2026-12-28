@@ -1,3 +1,4 @@
+import { marketplaceSellerCouponOps } from "./marketplace-seller-coupon-ops.ts";
 import { marketplaceSellerApplicationOps } from "./marketplace-seller-applications.ts";
 import { catalogCurrencies } from "./catalog-currency-prices.ts";
 import type { storeVisibilityOps } from "./store-visibility-ops.ts";
@@ -428,6 +429,13 @@ export function createCartOps(
             : []),
           ...(options.marketplaceSellerView
             ? marketplaceSellerOrderOps(options.marketplaceSellerView)
+            : []),
+          ...(options.marketplaceSellerView?.resolveCouponAccess &&
+          options.marketplace?.resolveCouponOwners
+            ? marketplaceSellerCouponOps(
+                options.marketplaceSellerView.resolveCouponAccess,
+                options.marketplace.sellerFreeShipping === true,
+              )
             : []),
           ...(options.marketplaceSellerView?.resolvePayoutAccess
             ? marketplaceSellerPayoutOps(options.marketplaceSellerView)

@@ -9,6 +9,31 @@ import { privateHeaders } from "../checkout-client.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import "../admin-commerce.css";
 
+const revenueSchema = z.object({
+  byCurrency: z.array(
+    z.object({
+      currency: z.string().regex(/^[A-Z]{3}$/),
+      sevenDay: z.int().nonnegative(),
+      thirtyDay: z.int().nonnegative(),
+    }),
+  ),
+});
+type RevenueSnapshot = z.infer<typeof revenueSchema>;
+
+async function readRevenue(request: Request) {
+  try {
+    const response = await cmsCheckoutRequest(request, "tancommerceGetOrderRevenueSnapshot", {});
+    if (!response.ok) {
+      return null;
+    }
+    return (
+      z.object({ result: revenueSchema }).safeParse(await response.json()).data?.result ?? null
+    );
+  } catch {
+    return null;
+  }
+}
+
 const stockPreviewSchema = z.object({
   items: z.array(
     z.object({
@@ -71,12 +96,13 @@ async function readRecentOrders(request: Request) {
 
 const loadPreviews = createServerFn({ method: "GET" }).handler(async () => {
   const request = getRequest();
-  const [low, out, orders] = await Promise.all([
+  const [low, out, orders, revenue] = await Promise.all([
     readStockPreview(request, "low"),
     readStockPreview(request, "out"),
     readRecentOrders(request),
+    readRevenue(request),
   ]);
-  return { low, out, orders };
+  return { low, out, orders, revenue };
 });
 
 export const Route = createFileRoute("/admin/store-setup")({
@@ -87,10 +113,10 @@ export const Route = createFileRoute("/admin/store-setup")({
 });
 
 function StoreSetup() {
-  const { orders, ...stock } = Route.useLoaderData();
+  const { orders, revenue, low, out } = Route.useLoaderData();
   return (
     <AdminShell>
-      <StoreSetupContent stock={stock} orders={orders} />
+      <StoreSetupContent stock={{ low, out }} orders={orders} revenue={revenue} />
     </AdminShell>
   );
 }
@@ -136,9 +162,11 @@ function StockPreviewList({
 export function StoreSetupContent({
   stock,
   orders,
+  revenue,
 }: {
   stock?: { low: StockPreview | null; out: StockPreview | null };
   orders?: RecentOrders | null;
+  revenue?: RevenueSnapshot | null;
 }) {
   return (
     <div className="cms-commerce-admin cms-store-setup">
@@ -148,6 +176,36 @@ export function StoreSetupContent({
         permission checks. Host-owned configuration and unavailable WooCommerce settings are listed
         below so this page does not imply they are configured here.
       </p>
+
+      {revenue !== undefined && (
+        <section aria-labelledby="store-setup-revenue">
+          <h2 id="store-setup-revenue">Net order revenue</h2>
+          {revenue === null ? (
+            <p>Order revenue is unavailable.</p>
+          ) : revenue.byCurrency.length === 0 ? (
+            <p>No paid orders in the last 30 days.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Currency</th>
+                  <th scope="col">Last 7 days</th>
+                  <th scope="col">Last 30 days</th>
+                </tr>
+              </thead>
+              <tbody>
+                {revenue.byCurrency.map(({ currency, sevenDay, thirtyDay }) => (
+                  <tr key={currency}>
+                    <th scope="row">{currency}</th>
+                    <td>{formatMoney({ currency, amount: sevenDay })}</td>
+                    <td>{formatMoney({ currency, amount: thirtyDay })}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      )}
 
       {stock && (
         <section aria-labelledby="store-setup-stock">
