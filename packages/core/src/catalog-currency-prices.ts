@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const catalogCurrencies = ["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"] as const;
+export const catalogCurrencies = ["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR", "JPY"] as const;
 
 export const additionalCurrencyPricesSchema = z
   .array(z.object({ currency: z.enum(catalogCurrencies), amount: z.int().nonnegative() }))

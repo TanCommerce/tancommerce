@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { defineEventHandler } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import type { StorageOps } from "@tanstack/cms-core/storage";
@@ -13,6 +14,10 @@ import { inspectStripeRecipient } from "./payment-provider/stripe-recipient.ts";
 import { validateMarketplaceAllocationSnapshot } from "./marketplace-refund-allocation.ts";
 import { hasProviderIdentity } from "./payment-provider/stripe-identity.ts";
 import { appendMarketplaceAudit } from "./marketplace-audit.ts";
+
+import { getMailAdapter, noopMailAdapter } from "./mail.ts";
+import { orderEmailBody } from "./customer-order-email.ts";
+import type { MarketplaceOnboardingConfig } from "./types.ts";
 
 const context = systemContext("bind provider-authenticated seller onboarding");
 const id = z
@@ -82,10 +87,18 @@ function contextOf(identity: Identity) {
 function challengeId(token: string) {
   return `onboarding-${hash(token)}`;
 }
-function sellerAssociationKey(identity: ReturnType<typeof contextOf>) {
+function sellerAssociationKey(
+  identity: Pick<ReturnType<typeof contextOf>, "providerId" | "scope" | "sellerId" | "currency">,
+) {
   return `seller-${hash(JSON.stringify([identity.providerId, identity.scope.marketplace, identity.scope.account, identity.scope.environment, identity.sellerId, identity.currency]))}`;
 }
-function accountAssociationKey(identity: ReturnType<typeof contextOf>, account: string) {
+function accountAssociationKey(
+  identity: {
+    providerId: string;
+    scope: Pick<ReturnType<typeof contextOf>["scope"], "account" | "environment">;
+  },
+  account: string,
+) {
   return `account-${hash(JSON.stringify([identity.providerId, identity.scope.account, identity.scope.environment, account]))}`;
 }
 function matches(state: z.infer<typeof stateSchema>, identity: ReturnType<typeof contextOf>) {
@@ -943,6 +956,44 @@ export function readFlutterwaveMarketplaceRouting(
   };
 }
 
+/** Resolve the private, bidirectional account association for a verified Connect event. */
+export async function resolveStripePayoutSeller(
+  transaction: StorageOps,
+  platformAccount: string,
+  environment: "live" | "test",
+  connectedAccount: string,
+) {
+  const scope = { account: platformAccount, environment };
+  const key = accountAssociationKey({ providerId: "stripe", scope }, connectedAccount);
+  const collection = marketplaceSellerAccountCollection.name;
+  const row = await transaction.getDocument(collection, key);
+  const association = associationSchema.safeParse(row?.doc.association);
+  if (!row || row.deletedAt || !association.success) {
+    return null;
+  }
+  const account = association.data;
+  if (
+    account.kind !== "account" ||
+    account.providerId !== "stripe" ||
+    account.scope.account !== platformAccount ||
+    account.scope.environment !== environment ||
+    account.providerAccountRef !== connectedAccount
+  ) {
+    return null;
+  }
+  const seller = await transaction.getDocument(collection, sellerAssociationKey(account));
+  const sellerAssociation = associationSchema.safeParse(seller?.doc.association);
+  if (
+    !seller ||
+    seller.deletedAt ||
+    !sellerAssociation.success ||
+    JSON.stringify(sellerAssociation.data) !== JSON.stringify({ ...account, kind: "seller" })
+  ) {
+    return null;
+  }
+  return { scope: account.scope, sellerId: account.sellerId, subjectHash: account.subjectHash };
+}
+
 /** Called under the movement transaction after the host locks the seller's identity mapping. */
 type SellerAssociationCheck = {
   scope: z.input<typeof scopeSchema>;
@@ -1168,4 +1219,102 @@ export async function bindPaystackMarketplaceDestinations(value: DestinationPrep
 
 export async function bindFlutterwaveMarketplaceDestinations(value: DestinationPreparation) {
   return bindMarketplaceDestinations(value, "flutterwave");
+}
+
+type ActivationEmail = NonNullable<MarketplaceOnboardingConfig["activationEmail"]>;
+
+export async function deliverStripeSellerActivationEmail(
+  documentId: string,
+  options: ActivationEmail,
+) {
+  const storage = await getCheckoutStorage();
+  const message = await storage.transaction(async (transaction) => {
+    const row = await transaction.getDocument(marketplaceSellerAccountCollection.name, documentId);
+    const association = associationSchema.safeParse(row?.doc.association);
+    if (!row || row.deletedAt || row.doc.published !== false || !association.success) {
+      return null;
+    }
+    const seller = association.data;
+    if (
+      seller.kind !== "seller" ||
+      seller.providerId !== "stripe" ||
+      seller.eligibility !== "capability_active" ||
+      seller.scope.marketplace !== options.marketplaceId
+    ) {
+      return null;
+    }
+    const recipient = await options.resolveRecipient({
+      transaction,
+      sellerId: seller.sellerId,
+      scope: seller.scope,
+    });
+    if (!recipient) {
+      return null;
+    }
+    const verified = await getStripeSellerPayoutRecipient(transaction, {
+      scope: seller.scope,
+      sellerId: seller.sellerId,
+      sellerSubject: recipient.sellerSubject,
+      currency: seller.currency,
+    });
+    if (verified?.recipientId !== seller.providerAccountRef) {
+      return null;
+    }
+    const digest = hash(
+      JSON.stringify([
+        seller.scope.marketplace,
+        seller.scope.account,
+        seller.scope.environment,
+        seller.sellerId,
+        seller.subjectHash,
+        seller.providerAccountRef,
+      ]),
+    );
+    return {
+      to: z.email().max(254).parse(recipient.email),
+      subject: "Your Stripe seller account is ready",
+      ...orderEmailBody(
+        "Stripe confirmed that your seller account can receive marketplace transfers. Sign in to your seller account for details.",
+      ),
+      idempotencyKey: `tancommerce-stripe-seller-active-${digest}`,
+    };
+  });
+  if (!message) {
+    return;
+  }
+  const adapter = getMailAdapter();
+  if (adapter === noopMailAdapter) {
+    throw new Error("Stripe seller activation mail adapter is unavailable.");
+  }
+  try {
+    await adapter.send(message);
+  } catch {
+    throw new Error("Stripe seller activation email delivery failed.");
+  }
+}
+
+export function stripeSellerActivationEmailHandler(options: ActivationEmail) {
+  const eventSchema = z.object({ association: associationSchema });
+  return defineEventHandler({
+    id: `tancommerce.stripe-seller-activation-${hash(options.marketplaceId).slice(0, 12)}`,
+    on: "document.updated",
+    collection: marketplaceSellerAccountCollection.name,
+    maxAttempts: 10,
+    where(event) {
+      const current = eventSchema.safeParse(event.payload).data?.association;
+      const previous = eventSchema.safeParse(event.previous).data?.association;
+      return (
+        current?.kind === "seller" &&
+        current.providerId === "stripe" &&
+        current.scope.marketplace === options.marketplaceId &&
+        current.eligibility === "capability_active" &&
+        Boolean(previous && previous.eligibility !== "capability_active")
+      );
+    },
+    async run({ event }) {
+      if (event.documentId) {
+        await deliverStripeSellerActivationEmail(event.documentId, options);
+      }
+    },
+  });
 }

@@ -3,7 +3,7 @@ import type { CmsOpContext } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
-import { storeSettingsCollection } from "./collections/index.ts";
+import { reviewCollection, storeSettingsCollection } from "./collections/index.ts";
 import {
   STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
   STORE_PRODUCT_REVIEWS_ENABLED_SETTING_KEY,
@@ -114,14 +114,25 @@ export function reviewSettingsOps(options: {
       input: readInput,
       async run(_input, context) {
         await requireStaff(context, "read");
-        const { getStorage } = await import("@tanstack/cms-core/server");
-        const record = await (
-          await getStorage()
-        ).getDocument(storeSettingsCollection.name, STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID);
+        const { assertCollectionAccess, getStorage } = await import("@tanstack/cms-core/server");
+        assertCollectionAccess(context.session, reviewCollection.name, "read");
+        const storage = await getStorage();
+        const [record, pending] = await Promise.all([
+          storage.getDocument(
+            storeSettingsCollection.name,
+            STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID,
+          ),
+          storage.queryDocuments({
+            collections: [reviewCollection.name],
+            where: [{ field: "status", op: "eq", value: "pending", scalar: true }],
+            limit: 1,
+          }),
+        ]);
         const settings = storeProductReviewSettingsFromRecord(record);
         return {
           ...settings,
           revision: revisionOf(record),
+          pendingReviewCount: pending.total,
           reviewRequestsAvailable: await reviewRequestsAvailable(),
         };
       },

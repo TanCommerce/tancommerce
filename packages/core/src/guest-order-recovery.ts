@@ -8,6 +8,7 @@ import {
 } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import type { JsonValue } from "@tanstack/cms-core";
+import type { StorageOps } from "@tanstack/cms-core/storage";
 import { getCheckoutStorage } from "./checkout-store.ts";
 import { hasCapturedOrderPayment } from "./order-payment-state.ts";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
@@ -340,53 +341,77 @@ async function redeem(request: Request, options: GuestOrderRecoveryOptions) {
   });
 }
 
-async function readOrder(request: Request, options: GuestOrderRecoveryOptions) {
+/** Resolve the private order covered by this request's short-lived recovery cookie. */
+export async function readRecoveredGuestOrder(
+  transaction: StorageOps,
+  request: Request,
+  options: GuestOrderRecoveryOptions,
+) {
   const parsed = opaqueToken.safeParse(
     request.headers.get("cookie")?.match(/(?:^|;\s*)__Host-tancommerce-recovery=([^;]+)/)?.[1],
   );
-  const missing = () => reply({ message: "No recovered order is available." }, 404);
-  if (!parsed.success) {
-    return missing();
+  if (
+    !enabled(options) ||
+    getMailAdapter() === noopMailAdapter ||
+    request.method !== "GET" ||
+    !parsed.success
+  ) {
+    return null;
   }
-  const storage = await getCheckoutStorage();
-  const row = await storage.getDocument(grants, digest(options, "grant", parsed.data));
-  if (!row || row.deletedAt) {
-    return missing();
+  const row = await transaction.getDocument(grants, digest(options, "grant", parsed.data));
+  const grant = grantState.safeParse(row?.doc.recovery);
+  if (!row || row.deletedAt || !grant.success || grant.data.expiresAt <= Date.now()) {
+    return null;
   }
-  const grant = grantState.parse(row.doc.recovery);
-  if (grant.expiresAt <= Date.now()) {
-    return missing();
-  }
-  const order = await storage.getDocument(orders, grant.orderReference);
+  const order = await transaction.getDocument(orders, grant.data.orderReference);
   if (
     !order ||
     order.deletedAt ||
+    order.doc.published === true ||
     !isRecoverableGuestOrder(order.doc) ||
     order.doc.shopperKind !== "guest"
   ) {
-    return missing();
+    return null;
   }
-  const view = z
-    .object({
-      amount: z.int().nonnegative(),
-      currency: z.string(),
-      fulfillmentStatus: z.enum(["ready", "exception"]),
-      items: z.array(
-        z
-          .object({
-            variantId: z.string(),
-            quantity: z.int().positive(),
-            backorderedQuantity: z.int().positive().optional(),
-            unitAmount: z.int().nonnegative(),
-          })
-          .refine(
-            (item) =>
-              item.backorderedQuantity === undefined || item.backorderedQuantity <= item.quantity,
-          ),
-      ),
-    })
-    .parse(order.doc);
-  return reply({ orderReference: order.id, ...view, ...readShopperDelivery(order.doc) });
+  return order;
+}
+
+async function readOrder(request: Request, options: GuestOrderRecoveryOptions) {
+  const storage = await getCheckoutStorage();
+  const { listRecoveredOrderDownloads } = await import("./download-entitlements.ts");
+  return storage.transaction(async (tx) => {
+    const order = await readRecoveredGuestOrder(tx, request, options);
+    if (!order) {
+      return reply({ message: "No recovered order is available." }, 404);
+    }
+    const view = z
+      .object({
+        amount: z.int().nonnegative(),
+        currency: z.string(),
+        fulfillmentStatus: z.enum(["ready", "exception"]),
+        items: z.array(
+          z
+            .object({
+              variantId: z.string(),
+              quantity: z.int().positive(),
+              backorderedQuantity: z.int().positive().optional(),
+              unitAmount: z.int().nonnegative(),
+            })
+            .refine(
+              (item) =>
+                item.backorderedQuantity === undefined || item.backorderedQuantity <= item.quantity,
+            ),
+        ),
+      })
+      .parse(order.doc);
+    const downloads = await listRecoveredOrderDownloads(tx, order);
+    return reply({
+      orderReference: order.id,
+      ...view,
+      ...readShopperDelivery(order.doc),
+      ...(downloads.length > 0 ? { downloads } : null),
+    });
+  });
 }
 
 export async function handleGuestOrderRecovery(

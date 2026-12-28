@@ -146,6 +146,8 @@ it("completes cash once, records change and attribution, and consumes shared sto
       changeAmount: 170,
     },
   });
+  const paidAt = z.iso.datetime().parse(order?.doc.paidAt);
+  expect(paidAt).toBe(order?.doc.placedAt);
   const variant = await getAs(system, { collection: "product_variant", id: "sand" });
   expect(variant?.doc.inventory).toBe(2);
 });

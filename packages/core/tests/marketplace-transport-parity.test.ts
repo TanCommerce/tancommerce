@@ -44,6 +44,7 @@ const deny = vi.fn(async () => false);
 
 const inputByName = {
   tancommerceGetCart: {},
+  tancommerceSetCartCurrency: { currency: "EUR" },
   tancommerceSetCartItem: { variantId: "sku-a", quantity: 1 },
   tancommerceAddGroupedCartItems: {
     groupId: "group-missing",
