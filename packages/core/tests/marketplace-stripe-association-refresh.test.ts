@@ -4,9 +4,12 @@ import { z } from "zod";
 import {
   beginSellerOnboarding,
   completeSellerOnboarding,
+  deliverStripeSellerActivationEmail,
   getStripeSellerPayoutRecipient,
   refreshStripeSellerCapability,
 } from "../src/marketplace-onboarding.ts";
+import { setMailAdapter } from "../src/mail.ts";
+import type { MailMessage } from "../src/mail.ts";
 import { getCheckoutStorage } from "../src/checkout-store.ts";
 import { context } from "./checkout-fixture.ts";
 
@@ -38,7 +41,10 @@ const recipient = {
     },
   },
 };
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setMailAdapter(null);
+});
 
 async function association() {
   const challenge = await beginSellerOnboarding({
@@ -89,6 +95,59 @@ it("refreshes both consistent private association records from Stripe", async ()
     });
   }
 }, 20_000);
+
+it("notifies only the current owner of a verified Stripe seller activation", async () => {
+  await association();
+  const rows = (await listAs(context, { collection: "marketplace_seller_account" })).items;
+  const kind = z.object({ kind: z.string() });
+  const seller = rows.find((row) => kind.parse(row.doc.association).kind === "seller");
+  const account = rows.find((row) => kind.parse(row.doc.association).kind === "account");
+  if (!seller || !account) {
+    throw new Error("Expected both seller bindings.");
+  }
+  const send = vi
+    .fn<(message: MailMessage) => Promise<{ id: string }>>()
+    .mockRejectedValueOnce(new Error("temporary"))
+    .mockResolvedValue({ id: "mail" });
+  setMailAdapter({ send });
+  const options = {
+    marketplaceId: identity.scope.marketplace,
+    resolveRecipient: async () => ({
+      sellerSubject: identity.sellerSubject,
+      email: "seller@example.test",
+    }),
+  };
+  await deliverStripeSellerActivationEmail(seller.id, options);
+  expect(send).not.toHaveBeenCalled();
+  stripe();
+  expect(
+    await refreshStripeSellerCapability({ ...identity, secretKey: "sk_test_fixture" }),
+  ).toMatchObject({ status: "capability_active" });
+  await deliverStripeSellerActivationEmail(account.id, options);
+  await deliverStripeSellerActivationEmail(seller.id, {
+    ...options,
+    resolveRecipient: async () => ({
+      sellerSubject: "replacement-user",
+      email: "other@example.test",
+    }),
+  });
+  await deliverStripeSellerActivationEmail(seller.id, {
+    ...options,
+    marketplaceId: "another-shop",
+  });
+  expect(send).not.toHaveBeenCalled();
+  await expect(deliverStripeSellerActivationEmail(seller.id, options)).rejects.toThrow(
+    "delivery failed",
+  );
+  await deliverStripeSellerActivationEmail(seller.id, options);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[0]?.[0]).toMatchObject({
+    to: "seller@example.test",
+    subject: "Your Stripe seller account is ready",
+  });
+  expect(send.mock.calls[0]?.[0].text).not.toContain(proof.providerAccountRef);
+  expect(send.mock.calls[0]?.[0].idempotencyKey).toBe(send.mock.calls[1]?.[0].idempotencyKey);
+});
 
 it("resolves payout access only for the same fresh active seller association", async () => {
   await association();
