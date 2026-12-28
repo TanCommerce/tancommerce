@@ -37,7 +37,10 @@ const paymentStatuses = [
   "partially_refunded",
 ] as const;
 const searchSchema = z.object({
-  status: z.enum(orderStatuses).optional(),
+  status: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(orderStatuses).optional(),
+  ),
   q: z.string().max(100).optional(),
   reportStartDate: z.iso.date().optional(),
   reportEndDate: z.iso.date().optional(),
@@ -1183,7 +1186,9 @@ function AdminOrders() {
               <input type="hidden" name="reportEndDate" value={search.reportEndDate} />
             )}
             <label>
-              Search orders
+              {session.role === "admin" || session.role === "editor"
+                ? "Order number or customer email"
+                : "Order number"}
               <input name="q" type="search" maxLength={100} defaultValue={search.q ?? ""} />
             </label>
             <label>
