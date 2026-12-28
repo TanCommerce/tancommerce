@@ -1,0 +1,112 @@
+import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
+import { useState } from "react";
+import type { FormEvent } from "react";
+import { z } from "zod";
+import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
+import { cmsCheckoutRequest } from "../checkout-host.ts";
+import { Button } from "../components/ui/button.tsx";
+import { sellerApplication, sellerApplicationStatusLabel } from "../seller-application.ts";
+import { StoreShell } from "../store-shell.tsx";
+import "./storefront.css";
+
+const load = createServerFn({ method: "GET" }).handler(async () => {
+  const response = await cmsCheckoutRequest(getRequest(), "tancommerceGetSellerApplication", {});
+  if (!response.ok) {
+    return { available: false as const };
+  }
+  const body: unknown = await response.json();
+  const parsed = z.object({ result: sellerApplication.nullable() }).safeParse(body);
+  return parsed.success
+    ? { available: true as const, application: parsed.data.result }
+    : { available: false as const };
+});
+
+export const Route = createFileRoute("/seller/apply")({
+  loader: () => load(),
+  headers: () => privateHeaders,
+  head: () => ({ meta: [{ title: "Seller application · TanCommerce" }] }),
+  component: SellerApplication,
+});
+
+function SellerApplication() {
+  const result = Route.useLoaderData();
+  const router = useRouter();
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setMessage("");
+    try {
+      await checkoutCommand(
+        "tancommerceSubmitSellerApplication",
+        {
+          displayName: String(form.get("displayName") ?? ""),
+          description: String(form.get("description") ?? ""),
+        },
+        sellerApplication,
+      );
+      await router.invalidate();
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "The application could not be submitted.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <StoreShell>
+      <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-10">
+        <h1 className="text-3xl font-semibold">Seller application</h1>
+        {result.available ? (
+          result.application ? (
+            <section className="flex flex-col gap-3 rounded-lg border p-5">
+              <h2 className="text-xl font-semibold">{result.application.displayName}</h2>
+              <p role="status">{sellerApplicationStatusLabel[result.application.status]}</p>
+              <p className="whitespace-pre-wrap break-words">{result.application.description}</p>
+            </section>
+          ) : (
+            <form
+              onSubmit={(event) => void submit(event)}
+              className="flex flex-col items-start gap-4"
+            >
+              <label className="flex w-full flex-col gap-1">
+                Seller name
+                <input
+                  className="rounded border px-3 py-2"
+                  name="displayName"
+                  required
+                  maxLength={120}
+                />
+              </label>
+              <label className="flex w-full flex-col gap-1">
+                Tell us what you sell
+                <textarea
+                  className="rounded border px-3 py-2"
+                  name="description"
+                  required
+                  maxLength={4000}
+                  rows={5}
+                />
+              </label>
+              <Button type="submit" disabled={busy}>
+                {busy ? "Submitting…" : "Submit application"}
+              </Button>
+            </form>
+          )
+        ) : (
+          <p role="status">
+            Seller applications require a verified account and must be enabled by the store.
+          </p>
+        )}
+        {message && <p role="alert">{message}</p>}
+      </main>
+    </StoreShell>
+  );
+}

@@ -42,6 +42,7 @@ export const staffCheckoutDefinition = definePluginDefinition({
     { label: "Stock alerts", to: "/stock-alerts" },
     { label: "Stock report", to: "/stock-report" },
     { label: "Marketplace policy", to: "/marketplace-policy" },
+    { label: "Seller applications", to: "/seller-applications" },
     { label: "Marketplace recovery", to: "/marketplace-recovery" },
   ],
   adminRoutes: [
@@ -84,6 +85,7 @@ export const staffCheckoutDefinition = definePluginDefinition({
     route("/stock-alerts", "./admin.stock-alerts.tsx"),
     route("/stock-report", "./admin.stock-report.tsx"),
     route("/marketplace-policy", "./admin.marketplace-policy.tsx"),
+    route("/seller-applications", "./admin.seller-applications.tsx"),
     route("/marketplace-recovery", "./admin.marketplace-recovery.tsx"),
   ],
 });
