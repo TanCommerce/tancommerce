@@ -797,6 +797,20 @@ export const productVariantCollection = defineCollection({
   access: { ...publicCatalogAccess },
   fields: [
     {
+      name: "image",
+      label: "Variation image",
+      type: "image",
+      access: variantFieldAccess,
+    },
+    {
+      name: "galleryImages",
+      label: "Variation gallery",
+      type: "array",
+      defaultValue: [],
+      access: variantFieldAccess,
+      fields: [{ name: "image", label: "Gallery image", type: "image", required: true }],
+    },
+    {
       name: "gtin",
       label: "GTIN / barcode",
       description:
