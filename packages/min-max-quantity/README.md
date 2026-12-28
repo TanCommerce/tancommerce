@@ -147,3 +147,10 @@ them in `categoryRules`, even when no individual rule is set. It returns `null`
 when neither an individual nor a category rule applies. Use these values to
 present constraints before adding an item; server validation remains
 authoritative.
+
+For multiple public variants, `tancommerceGetQuantityRules` accepts up to 100
+`variantIds` and returns an array of `{ variantId, rule }` entries. Duplicate,
+unpublished, inactive, external and unknown variants are omitted, as are variants
+without applicable rules. The single-variant operation remains available.
+The starter batches larger pages and falls back to the single-variant operation
+when an older extension does not expose the batch operation.

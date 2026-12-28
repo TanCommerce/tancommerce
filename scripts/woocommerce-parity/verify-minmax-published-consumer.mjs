@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -19,6 +20,22 @@ if (builtRevision !== cmsRevision) {
   throw new Error(`Prepared CMS revision ${builtRevision} does not match ${cmsRevision}`);
 }
 
+const candidate = process.argv.includes("--candidate");
+if (process.argv.slice(2).some((arg) => arg !== "--candidate")) {
+  throw new Error("Only --candidate is supported.");
+}
+const candidateVersions = candidate
+  ? {
+      tancommerce: JSON.parse(
+        readFileSync(join(worktreeRoot, "packages/core/package.json"), "utf8"),
+      ).version,
+      minMax: JSON.parse(
+        readFileSync(join(worktreeRoot, "packages/min-max-quantity/package.json"), "utf8"),
+      ).version,
+      cmsCore: "0.1.0",
+    }
+  : undefined;
+
 const consumerDirectory = mkdtempSync(join(tmpdir(), "tancommerce-minmax-published-"));
 const cmsCorePath = join(cmsDirectory, "core");
 const cmsApiPath = join(cmsDirectory, "api");
@@ -38,6 +55,30 @@ try {
       stdio: "pipe",
     });
   }
+  const coreArchive = join(consumerDirectory, "tancommerce-candidate.tgz");
+  const extensionArchive = join(consumerDirectory, "min-max-candidate.tgz");
+  if (candidate) {
+    for (const [directory, archive] of [
+      [join(worktreeRoot, "packages/core"), coreArchive],
+      [join(worktreeRoot, "packages/min-max-quantity"), extensionArchive],
+    ]) {
+      execFileSync("pnpm", ["pack", "--out", archive], { cwd: directory, stdio: "pipe" });
+    }
+  }
+  const artifactSha256 = candidate
+    ? Object.fromEntries(
+        [
+          ["tancommerce", coreArchive],
+          ["minMax", extensionArchive],
+          ["cmsCore", cmsCoreArchive],
+          ["cmsApi", cmsApiArchive],
+          ["cmsStorePostgres", cmsStoreArchive],
+        ].map(([name, path]) => [
+          name,
+          createHash("sha256").update(readFileSync(path)).digest("hex"),
+        ]),
+      )
+    : undefined;
   writeFileSync(
     join(consumerDirectory, "package.json"),
     `${JSON.stringify(
@@ -47,11 +88,11 @@ try {
         type: "module",
         dependencies: {
           "@electric-sql/pglite": "0.6.3",
-          "@tancommerce/min-max-quantity": "0.1.0",
+          "@tancommerce/min-max-quantity": candidate ? `file:${extensionArchive}` : "0.1.0",
           "@tanstack/cms-api": `file:${cmsApiArchive}`,
           "@tanstack/cms-core": `file:${cmsCoreArchive}`,
           "@tanstack/cms-store-postgres": `file:${cmsStoreArchive}`,
-          tancommerce: "0.1.0",
+          tancommerce: candidate ? `file:${coreArchive}` : "0.1.0",
         },
       },
       null,
@@ -73,6 +114,15 @@ try {
   execFileSync(process.execPath, ["verify.mjs"], {
     cwd: consumerDirectory,
     stdio: "inherit",
+    env: {
+      ...process.env,
+      ...(candidateVersions
+        ? {
+            TANCOMMERCE_EXPECTED_PACKAGE_VERSIONS: JSON.stringify(candidateVersions),
+            TANCOMMERCE_CANDIDATE_SHA256: JSON.stringify(artifactSha256),
+          }
+        : { TANCOMMERCE_EXPECTED_PACKAGE_VERSIONS: "", TANCOMMERCE_CANDIDATE_SHA256: "" }),
+    },
   });
 } finally {
   rmSync(consumerDirectory, { recursive: true, force: true });

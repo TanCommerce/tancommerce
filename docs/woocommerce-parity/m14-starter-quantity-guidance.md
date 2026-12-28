@@ -12,14 +12,65 @@ The starter rejects configurations that supply only one, so rules cannot silentl
 run without validation. The host must install a compatible
 extension version. The starter does not install it automatically.
 
-Product pages, the cart drawer and checkout summaries show public item,
-combined-product and category limits. Product pages cover up to 100 variants
-and cart requests are paged in groups of 100. Missing or unavailable guidance
-is omitted.
+Catalog listings, product pages, grouped products, the cart drawer and checkout
+summaries show public item, combined-product and category limits. The starter
+requests variants in batches of 100, including product pages with more than
+100 variants. Missing or unavailable guidance is omitted. Older extensions
+without the batch operation use the existing single-variant operation.
 Checkout still applies the server-side validation extension to current rules.
 Guidance does not authorize a purchase or change the quantity submitted.
 
 The local CMS integration test registers the actual Min/Max plugin and
 validation, seeds a private rule, and checks public guidance and disabled
-configuration. Browser verification, guidance for larger product variant sets, catalog listing
-guidance, published-consumer verification and full extension parity remain open.
+configuration. The integration test also checks batch deduplication, private and
+unknown variants, and input bounds. Starter tests cover batches beyond 100,
+legacy fallback and grouped-product display. Run
+`vp test --maxWorkers=2 packages/core/tests/starter-quantity-guidance.test.ts packages/starter/tests/quantity-guidance.test.ts packages/starter/tests/grouped-products.test.ts`
+after building the workspace.
+
+Released-artifact verification of this change and full
+extension parity remain open. This display does not establish WooCommerce's undocumented
+calculation semantics or independent extension approval.
+
+The focused Min/Max integration suite also passed all 14 tests against a
+disposable local PostgreSQL 17 server on 2026-12-28, including the checkout
+serialization cases. This verifies the local database behavior only.
+
+## Order limits in the cart and checkout
+
+The cart drawer and checkout summary also show configured eligible item-count
+and merchandise-value limits from the public `tancommerceGetOrderQuantityRule`
+operation. Merchandise values use the configured currency and the TanCommerce
+pre-coupon, pre-tax, pre-shipping and pre-fee basis. A different cart currency
+shows the required currency. Excluded products may not count toward these limits.
+The display does not calculate eligibility or replace checkout validation.
+
+The CMS integration test checks order-rule retrieval and disabled configuration.
+Starter tests cover currency formatting, missing or invalid responses, cart
+rendering and checkout rendering.
+
+On 2026-12-28, a local production-built starter with a temporary CMS fixture
+and a shopper-session secret was checked in Chromium. The product page showed
+the item limits, and adding four items showed the configured item-count and
+USD 50.00 merchandise limits in both the cart drawer and checkout summary.
+The fixture was removed and the starter rebuilt afterward. This verifies local
+display and navigation only. Released-consumer verification remains open.
+
+## Clean candidate consumer
+
+On 2026-12-28, the locally packed `tancommerce@0.10.0` and
+`@tancommerce/min-max-quantity@0.2.0` candidates passed the isolated consumer
+suite with CMS revision `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`.
+The suite checked public batch guidance, private rule isolation, order-value
+boundaries, currency mismatch and stale checkout confirmation. The candidate
+archive SHA-256 values from this run were
+
+- `tancommerce` `9f79c4bc91246c2eb21597c75d2584c71b6754635845c61952b5adf2053db62d`
+- `@tancommerce/min-max-quantity` `8ce55568c192ca48086c45d37ee9b8a38baa41be537214c3d01e4d94b8ce16d2`
+
+After `vp run build`, run
+`node scripts/woocommerce-parity/verify-minmax-published-consumer.mjs --candidate`.
+Without the flag the script checks the historical registry versions
+`tancommerce@0.1.0` and `@tancommerce/min-max-quantity@0.1.0`.
+The candidate run uses local archives and a source-built CMS peer. It does not
+establish publication, registry-only installation or independent host acceptance.
