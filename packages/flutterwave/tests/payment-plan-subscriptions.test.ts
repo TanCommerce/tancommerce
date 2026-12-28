@@ -53,3 +53,23 @@ it("reactivates a verified cancelled subscription and skips the write once activ
   await expect(client.activate(binding)).resolves.toEqual({ status: "active" });
   expect(fetch).toHaveBeenCalledTimes(3);
 });
+
+it("does not confirm cancellation when the sandbox returns a successful HTTP response with HTML", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ status: "success", data: [record] }))
+    .mockResolvedValueOnce(
+      new Response("<html><title>Flutterwave</title></html>", {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ status: "success", data: [record] }));
+  const client = createFlutterwaveV3PlanSubscriptionClient({
+    secretKey: "FLWSECK_TEST-fixture-X",
+    fetch,
+  });
+
+  await expect(client.cancel(binding)).rejects.toThrow();
+  await expect(client.read(binding)).resolves.toEqual({ status: "active" });
+});
