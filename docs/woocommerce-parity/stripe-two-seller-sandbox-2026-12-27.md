@@ -45,3 +45,18 @@ The run used two active US/USD test recipients with active transfer capability. 
 This rechecks the two-seller checkout, signed webhook, transfer and full-refund path on the current main revision. It does not establish fresh provider onboarding beyond reused Stripe recipients, automatic host scheduling, successful seller recovery, transfer reversal, or seller repayment.
 
 A later acceptance attempt against TanCommerce revision `eaff3f3` created a Stripe test Checkout session but was not completed before the runner's ten-minute timeout. No test payment was submitted, and that attempt produced no completion webhook, seller transfers, or refund. It is an incomplete rerun and adds no acceptance evidence. The preceding successful run at `653eda5` remains the recorded proof for its source revision. The runner's failure cleanup was subsequently hardened in commit `7a54db8` so recipient metadata restoration errors are reported rather than silently swallowed.
+
+## Latest-main acceptance — 2026-12-28
+
+TanCommerce `origin/main` at `e18ef09362f2a1d48123634101023c4ab6049472` passed the checked-in starter runner in Stripe test mode. The local core package was built before the runner started. The runner reused two active US/USD recipients, verified both seller bindings through TanCommerce onboarding, then restored and checked each original binding after the test.
+
+| Observation                 | Latest-main run                                    |
+| --------------------------- | -------------------------------------------------- |
+| Hosted two-seller Checkout  | USD 100.00 paid with Stripe's documented test card |
+| Signed completion webhook   | Delivered through Stripe CLI, HTTP 204             |
+| Stripe transfer readback    | Two USD 45.00 transfers tied to the source charge  |
+| Stripe refund readback      | Full USD 100.00 refund succeeded                   |
+| TanCommerce seller recovery | Two sellers require manual review                  |
+| Local outbox dispatch       | Completed without retries or dead letters          |
+
+The provider payment, transfer, and refund objects are test-mode records. No live payment or payout occurred. The runner used an explicit local outbox dispatch. This does not establish production scheduler behavior, successful seller recovery, transfer reversal, seller repayment, or account-backed Paystack or Flutterwave acceptance. The previously recorded timed-out attempt against `eaff3f3` remains a failed attempt and adds no evidence.

@@ -14,6 +14,10 @@ provider account identifiers, or personal details.
 
 A fresh hosted-checkout attempt against source revision `693aa25e319025c8c7fce356642af1ed292667a2` timed out after ten minutes without a confirmed payment. No payment was submitted. The temporary recipient metadata changes used to prepare the test were restored and verified. This attempt adds no Stripe acceptance evidence.
 
+## Current-main Stripe acceptance — 2026-12-28
+
+After the incomplete hosted-checkout attempt, the checked-in runner passed against `origin/main` at `e18ef09362f2a1d48123634101023c4ab6049472`. It completed a USD 100.00 two-seller test Checkout, accepted the correlated signed webhook with HTTP 204, read back two USD 45.00 transfers, and confirmed a full USD 100.00 refund. Both seller recoveries remained `manual_review_required`. The runner restored and checked the two original test-recipient bindings, then completed its manual local outbox dispatch without retries or dead letters. This does not establish production scheduler behavior, transfer reversal, or seller repayment. No live payment or payout occurred. See [Stripe two-seller sandbox acceptance](stripe-two-seller-sandbox-2026-12-27.md).
+
 ## Published npm versions observed
 
 Registry metadata queried on 2026-12-26 returned the following dist-tags and
