@@ -1,0 +1,4 @@
+ID,Type,SKU,Name,Published,Parent,MPN,Visibility in catalog,Description,Tax status,Tax class,Regular price,Sale price,Stock,In stock?,Backorders allowed?,Low stock amount,Sold individually?,Allow customer reviews?,Position,Attribute 1 name,Attribute 1 value(s),Attribute 1 visible,Attribute 1 global,Attribute 1 default,Attribute 2 name,Attribute 2 value(s),Attribute 2 visible,Attribute 2 global
+10,variable,SHIRT,Shirt,1,,,visible,Cotton,taxable,,,,,1,0,,0,1,0,Color,"Red, Blue",1,1,Red,Size,Large,1,1
+11,variation,SHIRT-RED,,1,SHIRT,0000123400,,,taxable,parent,12.00,10.00,3,1,0,,0,0,0,Color,Red,,1,,Size,Large,,1
+12,"variation, virtual",SHIRT-ANY,,1,id:10,,,,taxable,parent,13.00,,,1,0,,0,0,1,Color,,,1,,Size,Large,,1

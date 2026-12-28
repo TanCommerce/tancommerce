@@ -629,3 +629,40 @@ it("imports descriptive attributes without making them variation choices", async
   });
   expect(await readCatalogProductDescriptiveAttributes(id)).toEqual([]);
 });
+
+it("imports a Woo variable CSV plan through the authorized CMS operation", async () => {
+  await attributes();
+  const script = fileURLToPath(
+    new URL("../../../scripts/woocommerce-parity/migration-variable-csv.mjs", import.meta.url),
+  );
+  const manifest = fileURLToPath(
+    new URL(
+      "../../../scripts/woocommerce-parity/fixtures/variable-csv-manifest.json",
+      import.meta.url,
+    ),
+  );
+  const plan = z
+    .object({
+      request: z.object({
+        sourceKey: z.string(),
+        products: z.array(z.unknown()),
+        apply: z.boolean(),
+      }),
+    })
+    .parse(JSON.parse(execFileSync(process.execPath, [script, manifest], { encoding: "utf8" })));
+  const preview = await importCatalog(plan.request);
+  expect(preview.status, await preview.clone().text()).toBe(200);
+  const applied = await importCatalog({ ...plan.request, apply: true });
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const result = responseSchema.parse(await applied.json()).result;
+  const storage = await getStorage();
+  const product = result.mappings[0];
+  expect((await storage.getDocument("product", product.productId))?.doc.sku).toBe("SHIRT");
+  expect(
+    (await storage.getDocument("product_variant", product.variants[0].variantId))?.doc.mpn,
+  ).toBe("0000123400");
+  expect(await resolveCatalogVariation(product.productId, ["blue", "large"])).toMatchObject({
+    id: product.variants[1].variantId,
+  });
+  expect((await importCatalog({ ...plan.request, apply: true })).status).toBe(200);
+});

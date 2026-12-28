@@ -1,0 +1,214 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { planWooVariableCsv } from "./migration-variable-csv.mjs";
+
+const encode = (cells) =>
+  cells
+    .map((value) =>
+      /[",\r\n]/.test(String(value)) ? `"${String(value).replaceAll('"', '""')}"` : value,
+    )
+    .join(",");
+
+async function fixture() {
+  const base = JSON.parse(
+    await readFile(new URL("./fixtures/variable-catalog.json", import.meta.url), "utf8"),
+  );
+  const headers = [
+    "ID",
+    "Type",
+    "SKU",
+    "Name",
+    "Published",
+    "Parent",
+    "MPN",
+    "Visibility in catalog",
+    "Description",
+    "Tax status",
+    "Tax class",
+    "Regular price",
+    "Sale price",
+    "Stock",
+    "In stock?",
+    "Backorders allowed?",
+    "Low stock amount",
+    "Sold individually?",
+    "Allow customer reviews?",
+    "Position",
+    "Attribute 1 name",
+    "Attribute 1 value(s)",
+    "Attribute 1 visible",
+    "Attribute 1 global",
+    "Attribute 1 default",
+    "Attribute 2 name",
+    "Attribute 2 value(s)",
+    "Attribute 2 visible",
+    "Attribute 2 global",
+  ];
+  const rows = [
+    [
+      10,
+      "variable",
+      "SHIRT",
+      "Shirt",
+      1,
+      "",
+      "",
+      "visible",
+      "Cotton",
+      "taxable",
+      "",
+      "",
+      "",
+      "",
+      1,
+      0,
+      "",
+      0,
+      1,
+      0,
+      "Color",
+      "Red, Blue",
+      1,
+      1,
+      "Red",
+      "Size",
+      "Large",
+      1,
+      1,
+    ],
+    [
+      11,
+      "variation",
+      "SHIRT-RED",
+      "",
+      1,
+      "SHIRT",
+      "0000123400",
+      "",
+      "",
+      "taxable",
+      "parent",
+      "12.00",
+      "10.00",
+      3,
+      1,
+      0,
+      "",
+      0,
+      0,
+      0,
+      "Color",
+      "Red",
+      "",
+      1,
+      "",
+      "Size",
+      "Large",
+      "",
+      1,
+    ],
+    [
+      12,
+      "variation, virtual",
+      "SHIRT-ANY",
+      "",
+      1,
+      "id:10",
+      "",
+      "",
+      "",
+      "taxable",
+      "parent",
+      "13.00",
+      "",
+      "",
+      1,
+      0,
+      "",
+      0,
+      0,
+      1,
+      "Color",
+      "",
+      "",
+      1,
+      "",
+      "Size",
+      "Large",
+      "",
+      1,
+    ],
+  ];
+  base.mappings[0].attributes.forEach((attribute) =>
+    Object.assign(attribute, { variation: true, sourceGlobal: true }),
+  );
+  return {
+    csv: [headers, ...rows].map(encode).join("\n"),
+    mappings: base.mappings,
+    options: { ...base.options, woocommerceVersion: "11.4.1", currencyDecimals: 2 },
+    sourceProducts: [{ id: 10, slug: "shirt", variationIds: [11, 12] }],
+  };
+}
+
+void test("maps Woo CSV parent SKU, ID links, MPN and wildcard variations", async () => {
+  const input = await fixture();
+  const plan = planWooVariableCsv(input);
+  assert.deepEqual(plan.diagnostics, []);
+  const product = plan.request.products[0];
+  assert.equal(product.sku, "SHIRT");
+  assert.deepEqual(product.defaultTermIds, ["red"]);
+  assert.equal(product.variants[0].mpn, "0000123400");
+  assert.deepEqual(product.variants[1].anyAttributeIds, ["color"]);
+  assert.equal(product.variants[1].virtual, true);
+  assert.equal(plan.request.apply, false);
+  assert.equal(plan.canCutOver, false);
+});
+
+void test("blocks incomplete inventory, ambiguous links, unsupported fields and changed mappings", async () => {
+  for (const [index, change] of [
+    (f) => f.sourceProducts[0].variationIds.pop(),
+    (f) => (f.csv = f.csv.replace("id:10", "missing")),
+    (f) => (f.csv = f.csv.replace("SHIRT-RED,", "SHIRT-ANY,")),
+    (f) => (f.mappings[0].attributes[0].sourceGlobal = false),
+    (f) =>
+      (f.csv = f.csv
+        .replace("Cotton,taxable", "Cotton,taxable")
+        .replace("12.00,10.00", "12.00,99.00")),
+  ].entries()) {
+    const input = await fixture();
+    change(input);
+    let plan;
+    try {
+      plan = planWooVariableCsv(input);
+    } catch {
+      continue;
+    }
+    assert.equal(plan.request, null, `mutation ${index}`);
+  }
+});
+
+void test("rejects malformed and unsupported CSV rather than exporting partial requests", async () => {
+  const input = await fixture();
+  for (const csv of [
+    input.csv + '\n"unterminated',
+    input.csv.replace("MPN,", "MPN,MPN,"),
+    input.csv.replace("Description,", "Description,Images,"),
+  ]) {
+    assert.throws(() => planWooVariableCsv({ ...input, csv }));
+  }
+});
+
+void test("accepts empty standard Woo export columns and rejects populated unmapped fields", async () => {
+  const input = await fixture();
+  const [header, ...rows] = input.csv.split("\n");
+  const csv = [
+    header + ",Categories,Tags,Cost of goods",
+    ...rows.map((row) => row + ",,,0.00"),
+  ].join("\n");
+  assert.ok(planWooVariableCsv({ ...input, csv }).request);
+  assert.throws(() =>
+    planWooVariableCsv({ ...input, csv: csv.replace(",,,0.00", ",Clothing,,0.00") }),
+  );
+  assert.throws(() => planWooVariableCsv({ ...input, csv: csv.replace(",,,0.00", ",,,12.50") }));
+});
