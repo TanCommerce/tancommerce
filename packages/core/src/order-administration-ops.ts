@@ -23,6 +23,7 @@ import {
   readAuthorizedStoreOrder,
   readAuthorizedStoreOrderCustomerReport,
   readAuthorizedStoreOrderForReport,
+  readAuthorizedStoreOrderMigrationEvidence,
   readAuthorizedStoreOrderForRevenue,
   readAuthorizedStoreOrderProductSalesForReport,
   readAuthorizedStoreOrderRefundActivity,
@@ -4095,6 +4096,22 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           cursor = page.nextCursor;
         }
         return buildOrderProfitReport({ orders, startDate, endDate, timeZone });
+      },
+    }),
+    defineOp({
+      name: "tancommerceGetAdminOrderMigrationEvidence",
+      method: "GET",
+      access: "public",
+      description: "Read financial evidence for one host-authorized order migration comparison.",
+      input: readInputSchema,
+      async run(input, context) {
+        const staff = requireStaffOrderAccess(context);
+        const { orderId } = readInputSchema.parse(input);
+        return readAuthorizedStoreOrderMigrationEvidence({
+          orderId,
+          authorize: ({ transaction, orderId: authorizedOrderId }) =>
+            config.authorize({ ...staff, transaction, orderId: authorizedOrderId }),
+        });
       },
     }),
     defineOp({

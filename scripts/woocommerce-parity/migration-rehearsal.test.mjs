@@ -334,3 +334,57 @@ void test("reconciles mixed simple and variable catalogs against the same order 
   assert.equal(rehearseWooMigration(input).checks.variations.status, "blocked");
   assert.equal(rehearseWooMigration(input).checks.catalogBindings.status, "blocked");
 });
+
+void test("requires financial evidence for adjusted orders and still checks payment and ownership", () => {
+  const input = fixture();
+  const order = input.source.orders[0];
+  Object.assign(order, {
+    prices_include_tax: false,
+    total: "16.50",
+    discount_total: "2.00",
+    discount_tax: "0.20",
+    shipping_total: "5.00",
+    shipping_tax: "0.50",
+    total_tax: "1.50",
+    shipping_lines: [{ total: "5.00", total_tax: "0.50" }],
+    coupon_lines: [{ discount: "2.00", discount_tax: "0.20" }],
+  });
+  Object.assign(order.line_items[0], { total: "10.00", subtotal_tax: "1.20", total_tax: "1.00" });
+  input.targets.orders[0].amount = 1650;
+  input.targets.payments[0].capturedAmount = 1650;
+  assert.equal(rehearseWooMigration(input).checks.orders.status, "blocked");
+  input.orderFinancialEvidence = [
+    {
+      orderId: "o1",
+      currency: "USD",
+      amount: 1650,
+      status: "processing",
+      items: [{ variantId: "v1", quantity: 1, unitAmount: 1200 }],
+      pricing: {
+        currency: "USD",
+        subtotal: 1200,
+        payableAmount: 1650,
+        adjustments: {
+          shipping: 500,
+          discount: 200,
+          tax: 150,
+          taxBreakdown: {
+            priceBasis: "exclusive",
+            taxAmount: 150,
+            lines: [{ variantId: "v1", taxAmount: 100 }],
+            shipping: { taxAmount: 50 },
+          },
+        },
+        coupon: { discount: 200, lineDiscounts: [{ variantId: "v1", amount: 200 }] },
+      },
+    },
+  ];
+  const report = rehearseWooMigration(input);
+  assert.equal(report.localChecksPassed, true, JSON.stringify(report.checks));
+  assert.equal(report.canCutOver, false);
+  input.targets.payments[0].capturedAmount = 1649;
+  assert.equal(rehearseWooMigration(input).checks.payments.status, "blocked");
+  input.orderFinancialEvidence[0].pricing.coupon.lineDiscounts[0].amount = 199;
+  assert.equal(rehearseWooMigration(input).checks.orderFinancials.status, "blocked");
+  assert.equal(rehearseWooMigration(input).checks.orders.status, "blocked");
+});

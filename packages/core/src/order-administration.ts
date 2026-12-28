@@ -524,6 +524,61 @@ export async function readAuthorizedStoreOrder(value: {
   return (await readAuthorizedStoreOrderRecord({ ...value, includeDisputeBalance: true })).detail;
 }
 
+/** Return only financial fields needed for an authorized migration comparison. */
+export async function readAuthorizedStoreOrderMigrationEvidence(
+  value: Parameters<typeof readAuthorizedStoreOrderRecord>[0],
+) {
+  const { detail, pricingSnapshot } = await readAuthorizedStoreOrderRecord(value);
+  const amount = z.int().nonnegative().safe();
+  const taxPart = z.object({ variantId: z.string().min(1), taxAmount: amount });
+  const snapshot = z
+    .object({
+      currency: z.string().regex(/^[A-Z]{3}$/),
+      subtotal: amount,
+      payableAmount: amount,
+      adjustments: z.object({
+        shipping: amount,
+        discount: amount,
+        tax: amount,
+        fees: z
+          .array(z.object({ name: z.string().min(1).max(160), amount, taxAmount: amount }))
+          .max(100)
+          .optional(),
+        taxBreakdown: z
+          .object({
+            priceBasis: z.enum(["exclusive", "inclusive"]).default("exclusive"),
+            lines: z.array(taxPart).max(500),
+            shipping: z.object({ taxAmount: amount }),
+            taxAmount: amount,
+          })
+          .optional(),
+      }),
+      coupon: z
+        .object({
+          discount: amount,
+          lineDiscounts: z.array(z.object({ variantId: z.string().min(1), amount })).max(500),
+        })
+        .optional(),
+    })
+    .safeParse(pricingSnapshot);
+  if (!snapshot.success) {
+    throw new CmsError("Order pricing evidence is unavailable.", "CONFLICT");
+  }
+  return {
+    orderId: detail.orderId,
+    currency: detail.currency,
+    amount: detail.amount,
+    status: detail.status,
+    paymentStatus: detail.paymentStatus,
+    items: detail.items.map(({ variantId, quantity, unitAmount }) => ({
+      variantId,
+      quantity,
+      unitAmount,
+    })),
+    pricing: snapshot.data,
+  };
+}
+
 export async function readAuthorizedStoreOrderForRevenue(
   value: Parameters<typeof readAuthorizedStoreOrderRecord>[0],
 ) {

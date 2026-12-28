@@ -43,6 +43,10 @@ independently reviewed mapping and source export. Supply the following fields.
 - `targets.customers` contains [host identity observations](./m16-customer-reconciliation.md).
   `targets.orders` contains complete authorized staff order reads.
   `targets.payments` contains [payment observations](./m16-order-payment-reconciliation.md).
+- For adjusted orders, supply `orderFinancialEvidence` as the array of
+  authorized [financial evidence](./m16-order-financial-reconciliation.md)
+  responses. The coordinator verifies all source orders against it before
+  planning adjusted orders. Payment and ownership checks remain required.
 - `targets.orderBindings` contains `sourceOrderId`, `targetOrderId`,
   `targetCustomerId` (null for a guest), `observedAt` and `evidenceRef`.
   Obtain ownership from the host's authorized identity binding. Staff order
@@ -58,9 +62,9 @@ runs the coordinator against actual restored product and tax exports.
 
 The coordinator does not authenticate supplied files, confirm source export
 completeness, or establish provider settlement. Variable products require
-the separate bounded mapping and host observations. The order planner rejects
-adjusted or refunded orders. These cases block the combined report even when an individual
-comparison succeeds. Use the individual [refund comparison](./m16-refund-reconciliation.md)
+the separate bounded mapping and host observations. Adjusted orders require
+the separate financial evidence. Refunded orders remain blocked even when an
+individual refund comparison succeeds. Use the individual [refund comparison](./m16-refund-reconciliation.md)
 to investigate historical refunds separately. Empty snapshots cannot pass.
 
 `canCutOver` is always false. A passing local report still requires independent

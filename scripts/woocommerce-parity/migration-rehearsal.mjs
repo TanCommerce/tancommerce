@@ -5,6 +5,7 @@ import { planWooProductCsv } from "./migration-product-csv.mjs";
 import { previewWooMigration } from "./migration-preview.mjs";
 import { reconcileCustomers } from "./reconcile-customers.mjs";
 import { reconcileOrderPayments } from "./reconcile-order-payments.mjs";
+import { reconcileOrderFinancials } from "./reconcile-order-financials.mjs";
 import { reconcileOrders } from "./reconcile-orders.mjs";
 import { reconcileProductCsv } from "./reconcile-product-csv.mjs";
 import { reconcileRefunds } from "./reconcile-refunds.mjs";
@@ -215,11 +216,27 @@ export function rehearseWooMigration(input) {
   });
 
   let orderPlan;
+  run("orderFinancials", () => {
+    if (input.orderFinancialEvidence === undefined) {
+      return { status: "not_requested" };
+    }
+    const report = reconcileOrderFinancials({
+      source,
+      mappings,
+      targets: input.orderFinancialEvidence,
+    });
+    return result(report.matches, {
+      source: source.orders.length,
+      matched: report.rows.filter((row) => !row.differences.length).length,
+    });
+  });
   run("orders", () => {
     if (!source.orders.length) {
       return empty([mappings.orders, targets.orders]);
     }
-    orderPlan = planWooOrders(source, mappings);
+    orderPlan = planWooOrders(source, mappings, {
+      financialEvidence: input.orderFinancialEvidence,
+    });
     if (!orderPlan.orders) {
       return { status: "blocked", reason: "unmapped_orders" };
     }
@@ -285,7 +302,9 @@ export function rehearseWooMigration(input) {
     scope: "bounded-field-reconciliation",
     mappingVersion: input.mappingVersion,
     sourceSnapshotRef: input.sourceSnapshotRef,
-    localChecksPassed: Object.values(checks).every((check) => check.status === "passed"),
+    localChecksPassed: Object.values(checks).every((check) =>
+      ["passed", "not_requested"].includes(check.status),
+    ),
     canCutOver: false,
     checks,
     externalGates: [
