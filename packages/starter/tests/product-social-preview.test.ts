@@ -259,3 +259,18 @@ it("emits external sale metadata only for an available displayed price", () => {
     properties(productSocialPreview(external, "https://shop.example", undefined, false)),
   ).not.toHaveProperty("product:sale_price:amount");
 });
+
+it("uses whole yen in product price metadata", () => {
+  const variants = product.variants.map((variant) => ({
+    ...variant,
+    price: { currency: "JPY", amount: 1400 },
+  }));
+  expect(
+    properties(
+      productSocialPreview({ ...product, variants }, "https://shop.example", undefined, true),
+    ),
+  ).toMatchObject({
+    "product:price:amount": "1400",
+    "product:price:currency": "JPY",
+  });
+});

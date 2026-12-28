@@ -1,4 +1,4 @@
-import { getStorage } from "@tanstack/cms-core/server";
+import { commitDocument, getStorage } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
 import { storeSettingsCollection } from "../src/collections/index.ts";
 import {
@@ -20,6 +20,7 @@ it("saves the private store-wide review setting with a revision check", async ()
       reviewRequestsEnabled: false,
       reviewRequestDelayDays: 7,
       revision: 0,
+      pendingReviewCount: 0,
       reviewRequestsAvailable: false,
     },
   });
@@ -106,6 +107,7 @@ it("saves the private store-wide review setting with a revision check", async ()
       reviewRequestsEnabled: false,
       reviewRequestDelayDays: 7,
       revision: 2,
+      pendingReviewCount: 0,
       reviewRequestsAvailable: false,
     },
   });
@@ -185,4 +187,35 @@ it("fails closed when staff enable review requests without a configured delivery
     await getStorage()
   ).getDocument(storeSettingsCollection.name, STORE_PRODUCT_REVIEWS_ENABLED_SETTING_ID);
   expect(record).toBeNull();
+});
+
+it("counts pending reviews without counting approved, rejected, or spam reviews", async () => {
+  await commitDocument("product", "reviewed-product", { title: "Product", published: true });
+  for (const [id, status] of [
+    ["first", "pending"],
+    ["second", "pending"],
+    ["approved", "approved"],
+    ["rejected", "rejected"],
+    ["spam", "spam"],
+  ] as const) {
+    await commitDocument("review", id, {
+      product: "reviewed-product",
+      title: id,
+      status,
+      published: false,
+    });
+  }
+  const response = await op("tancommerceGetProductReviewSettings", { token: staff });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ result: { pendingReviewCount: 2 } });
+
+  await commitDocument("review", "first", {
+    product: "reviewed-product",
+    title: "first",
+    status: "approved",
+    published: false,
+  });
+  expect(
+    await (await op("tancommerceGetProductReviewSettings", { token: staff })).json(),
+  ).toMatchObject({ result: { pendingReviewCount: 1 } });
 });

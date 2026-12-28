@@ -1,4 +1,6 @@
 import { CmsError } from "@tanstack/cms-core";
+import { enqueueEvent, kickDispatch } from "@tanstack/cms-core/server";
+import { readCheckoutStripeTax, stripeTaxSettlementEvent } from "./stripe-tax-settlement.ts";
 import type { StorageAdapter } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { cartId } from "./cart-store.ts";
@@ -169,7 +171,8 @@ export async function settleStripeCheckout(
         )
       : null;
 
-  return storage.transaction(async (tx) => {
+  let taxQueued = false;
+  const result = await storage.transaction(async (tx) => {
     const attempt = await tx.getDocument(attempts, attemptId);
     const event = await tx.getDocument(events, eventId);
     if (!attempt || attempt.deletedAt || !event || event.deletedAt) {
@@ -213,9 +216,19 @@ export async function settleStripeCheckout(
           reservation.quote.items,
           readStockReservations(reservation),
         );
+        const placedAt = reservation.placedAt ? Date.parse(reservation.placedAt) : 0;
+        const eventAt = notice.stripePaidEventAt
+          ? Date.parse(notice.stripePaidEventAt)
+          : Number.NaN;
+        // Stripe records whole seconds, so a payment can share the placement second.
+        const paidAt =
+          eventAt >= Math.floor(placedAt / 1000) * 1000
+            ? new Date(Math.max(placedAt, eventAt)).toISOString()
+            : new Date().toISOString();
         const order = {
           checkoutAttemptId: attemptId,
-          placedAt: reservation.placedAt ?? new Date().toISOString(),
+          placedAt: reservation.placedAt ?? paidAt,
+          paidAt,
           orderNumber: attemptId,
           stripePaymentIntentId: evidence.intentId,
           amount,
@@ -271,6 +284,20 @@ export async function settleStripeCheckout(
           expectedRevision: 0,
           document: order,
         });
+        const taxCalculation = readCheckoutStripeTax(attempt.doc.stripeTaxCalculation);
+        if (taxCalculation) {
+          const queued = await enqueueEvent(tx, {
+            type: stripeTaxSettlementEvent,
+            documentId: attemptId,
+            actor: "tancommerce-stripe-tax",
+            occurredAt: new Date().toISOString(),
+            payload: { checkoutId: attemptId },
+          });
+          if (!queued) {
+            throw new Error("The Stripe Tax settlement outbox is unavailable.");
+          }
+          taxQueued = true;
+        }
         await issueDownloadGrants(tx, attemptId, reservation.downloadSnapshot ?? []);
         if (allocated) {
           await clearConfirmedCart(tx, attempt.doc);
@@ -340,6 +367,10 @@ export async function settleStripeCheckout(
     });
     return state;
   });
+  if (taxQueued) {
+    kickDispatch();
+  }
+  return result;
 }
 
 export async function retryFulfillment(id: string, recoveryGuard?: RecoveryGuard) {

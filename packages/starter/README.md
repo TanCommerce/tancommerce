@@ -489,6 +489,13 @@ For Stripe marketplace payouts, create a connected-account event destination for
 Point it at `/api/stripe/webhook` and set `STRIPE_CONNECT_WEBHOOK_SECRET` to its signing secret.
 The storefront uses the platform API key to retrieve each payout on the associated seller account.
 
+To email sellers after Stripe records a payout as paid, pass `stripePayoutEmail` with
+`marketplaceId` and `resolveRecipient` when creating the storefront CMS. The resolver
+returns the current seller email and the same immutable `sellerSubject` used during
+onboarding. The event handler checks the current payout and seller mapping before sending.
+Configure a mail adapter and forward its `idempotencyKey` if your provider supports
+idempotent delivery.
+
 ### Guest order recovery
 
 To enable delivery from `/checkout/recovery` and customer order notes, pass your mail adapter from
@@ -522,6 +529,19 @@ the customer, up to 25 recent authorized order references and numbers, and up to
 verified subscription references with provider and status. Use local UUIDs for
 subscription references. The order links go through existing staff order authorization.
 Derive customer identity and bindings from the host's verified records.
+
+### Paystack and Flutterwave staff subscriptions
+
+The staff subscription screen accepts an optional `listStaffBindings({ cursor, limit })` callback
+on each configured `providerSubscriptions` integration. Enumerate verified bindings from the
+current store’s private billing records. Return `{ items, nextCursor }` with each item shaped as
+`{ reference, binding }`. The reference and optional next cursor are local UUIDs. Return null
+for the last page and honor the requested limit, currently 25. Use stable pagination and validate
+cursor ownership in the host query.
+
+The starter verifies each row through the configured provider client. The staff response includes
+the local reference and provider status. Access requires an interactive admin or editor session
+with content-read permission.
 
 ### Local Paystack checkout acceptance
 
