@@ -6,14 +6,19 @@ import {
   stripeStaffSubscriptions,
 } from "../src/stripe-billing.server.ts";
 
-const { recurringRevenue, listStaffSubscriptions } = vi.hoisted(() => ({
+const { recurringRevenue, listStaffSubscriptions, pastDueSubscriptions } = vi.hoisted(() => ({
   recurringRevenue: vi.fn(),
   listStaffSubscriptions: vi.fn(),
+  pastDueSubscriptions: vi.fn(),
 }));
 vi.mock("@tanstack/cms-core/server", { spy: true });
 vi.mock("tancommerce", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  createStorefrontStripeBilling: () => ({ recurringRevenue, listStaffSubscriptions }),
+  createStorefrontStripeBilling: () => ({
+    recurringRevenue,
+    listStaffSubscriptions,
+    pastDueSubscriptions,
+  }),
 }));
 
 afterEach(() => {
@@ -40,16 +45,31 @@ it("allows interactive staff and denies anonymous and scoped sessions before rea
   vi.mocked(requirePermission)
     .mockRejectedValueOnce(new Error("unauthenticated"))
     .mockResolvedValueOnce({ ...editor, scope: { apiKeyId: "key_fixture" } })
-    .mockResolvedValueOnce(editor);
+    .mockResolvedValue(editor);
   const report = { livemode: false, unsupported: 0, byCurrency: [] };
-  recurringRevenue.mockResolvedValueOnce(report);
+  recurringRevenue.mockResolvedValue(report);
+  const pastDue = { livemode: false, count: 1, prices: [] };
+  pastDueSubscriptions
+    .mockResolvedValueOnce(pastDue)
+    .mockRejectedValueOnce(new Error("provider unavailable"));
 
   await expect(stripeRecurringRevenue(request)).resolves.toEqual({ kind: "forbidden" });
   await expect(stripeRecurringRevenue(request)).resolves.toEqual({ kind: "forbidden" });
   expect(recurringRevenue).not.toHaveBeenCalled();
-  await expect(stripeRecurringRevenue(request)).resolves.toEqual({ kind: "report", report });
+  expect(pastDueSubscriptions).not.toHaveBeenCalled();
+  await expect(stripeRecurringRevenue(request)).resolves.toEqual({
+    kind: "report",
+    report,
+    pastDue,
+  });
+  await expect(stripeRecurringRevenue(request)).resolves.toEqual({
+    kind: "report",
+    report,
+    pastDue: null,
+  });
   expect(requirePermission).toHaveBeenLastCalledWith("content.read", request);
-  expect(recurringRevenue).toHaveBeenCalledTimes(1);
+  expect(recurringRevenue).toHaveBeenCalledTimes(2);
+  expect(pastDueSubscriptions).toHaveBeenCalledTimes(2);
 });
 
 it("checks staff access before listing subscriptions and forwards the selected status", async () => {

@@ -52,6 +52,7 @@ export async function subscriptionPage(
   signup?: string,
   history = false,
   invoiceAfter?: string,
+  subscriptionAfter?: string,
 ) {
   const config = configured;
   const identity = await getShopperIdentity(request);
@@ -65,6 +66,9 @@ export async function subscriptionPage(
     }
     if (history) {
       search.set("history", "true");
+    }
+    if (subscriptionAfter) {
+      search.set("subscriptionAfter", subscriptionAfter);
     }
     const returnTo = search.size ? `/account/subscription?${search}` : "/account/subscription";
     const configuredSignIn =
@@ -121,7 +125,9 @@ export async function subscriptionPage(
               .catch(() => [])
           : [],
       invoiceHistory,
+      immediateCancellationEnabled: config.billing.immediateCancellationEnabled,
       invoiceAfter,
+      subscriptionAfter,
       renewalRequestId: renewal ? randomUUID() : null,
     };
   }
@@ -131,10 +137,23 @@ export async function subscriptionPage(
   }
   const portalAvailable = config.billing.portalEnabled;
   const account = await config.billing
-    .listShopperSubscriptions(identity.owner, customer.customerId, history)
+    .listShopperSubscriptions(identity.owner, customer.customerId, history, subscriptionAfter)
     .catch(() => null);
-  if (history || !account || account.hasMore || account.subscriptions.length > 0) {
-    return { kind: "account" as const, providers, portalAvailable, account, history };
+  if (
+    history ||
+    subscriptionAfter ||
+    !account ||
+    account.hasMore ||
+    account.subscriptions.length > 0
+  ) {
+    return {
+      kind: "account" as const,
+      providers,
+      portalAvailable,
+      account,
+      history,
+      subscriptionAfter,
+    };
   }
   return {
     kind: "signup" as const,
@@ -227,7 +246,12 @@ export async function submitSubscription(request: Request) {
         headers: { location, "cache-control": "private, no-store" },
       });
     }
-    if (intent === "stripe-cancel" || intent === "stripe-keep" || intent === "stripe-change-plan") {
+    if (
+      intent === "stripe-cancel" ||
+      intent === "stripe-keep" ||
+      intent === "stripe-change-plan" ||
+      intent === "stripe-cancel-now"
+    ) {
       const signup = z.uuid().safeParse(body.get("signup"));
       const requestId = z.uuid().safeParse(body.get("requestId"));
       if (!signup.success || !requestId.success) {
@@ -242,10 +266,12 @@ export async function submitSubscription(request: Request) {
       const changed =
         intent === "stripe-change-plan"
           ? await config.billing.changePlan({ ...binding, priceId: body.get("priceId") ?? "" })
-          : await config.billing.setCancellation({
-              ...binding,
-              cancel: intent === "stripe-cancel",
-            });
+          : intent === "stripe-cancel-now"
+            ? await config.billing.cancelImmediately(binding)
+            : await config.billing.setCancellation({
+                ...binding,
+                cancel: intent === "stripe-cancel",
+              });
       return changed
         ? new Response(null, {
             status: 303,
@@ -308,7 +334,11 @@ export async function stripeRecurringRevenue(request: Request) {
     return { kind: "unconfigured" as const };
   }
   try {
-    return { kind: "report" as const, report: await configured.billing.recurringRevenue() };
+    const [report, pastDue] = await Promise.all([
+      configured.billing.recurringRevenue(),
+      configured.billing.pastDueSubscriptions().catch(() => null),
+    ]);
+    return { kind: "report" as const, report, pastDue };
   } catch {
     return { kind: "unavailable" as const };
   }
