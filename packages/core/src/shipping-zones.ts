@@ -101,7 +101,6 @@ function zoneGeographyMatches(zone: ShippingZoneCandidate, destination: Shipping
   if (!country || !/^[A-Z]{2}$/.test(country)) {
     return false;
   }
-
   return zone.locations.some((location) => {
     switch (location.type) {
       case "country":
@@ -115,28 +114,50 @@ function zoneGeographyMatches(zone: ShippingZoneCandidate, destination: Shipping
   });
 }
 
-function zoneMatches(zone: ShippingZoneCandidate, destination: ShippingZoneDestination) {
+function zoneMatchLevel(zone: ShippingZoneCandidate, destination: ShippingZoneDestination) {
   const country = normalize(destination.country);
-  if (!zoneGeographyMatches(zone, destination)) {
-    return false;
+  const region = normalize(destination.region);
+  if (!country || !/^[A-Z]{2}$/.test(country)) {
+    return 0;
+  }
+  const continent = shippingContinentForCountryCode(country);
+  let level = 0;
+  for (const location of zone.locations) {
+    if (
+      location.type === "region" &&
+      location.countryCode === country &&
+      location.regionCode === region
+    ) {
+      level = 3;
+      break;
+    }
+    if (location.type === "country" && location.countryCode === country) {
+      level = 2;
+    }
+    if (location.type === "continent" && location.continentCode === continent) {
+      level = Math.max(level, 1);
+    }
+  }
+  if (level === 0) {
+    return 0;
+  }
+  const postcode = destination.postcode;
+  if (
+    zone.postcodes.length > 0 &&
+    (!postcode?.trim() ||
+      !zone.postcodes.some((rule) => matchesPostcodeRule(postcode, rule, country)))
+  ) {
+    return 0;
   }
   if (zone.cities?.length) {
     const city = shippingCityKey(destination.city ?? "");
-    if (!city || !zone.cities.some((rule) => shippingCityKey(rule) === city)) {
-      return false;
-    }
+    return city && zone.cities.some((rule) => shippingCityKey(rule) === city) ? 5 : 0;
   }
-  if (zone.postcodes.length === 0) {
-    return true;
-  }
-  if (!destination.postcode?.trim()) {
-    return false;
-  }
-  return zone.postcodes.some((rule) => matchesPostcodeRule(destination.postcode!, rule, country));
+  return zone.postcodes.length > 0 ? 4 : level;
 }
 
 /**
- * Resolve the first matching country/region/postcode/city zone. A zone with no locations is the
+ * Resolve zones by merchant order, then by matching address specificity. A zone with no locations is the
  * Rest-of-world fallback and is used only after configured zones fail to match. The destination
  * must already reflect the host's shipping-address policy.
  */
@@ -169,14 +190,7 @@ export function matchingShippingZones(input: {
     ids.add(zone.id);
     return zone;
   });
-  const ordered = parsed.toSorted((left, right) => {
-    if (left.order !== right.order) {
-      return left.order - right.order;
-    }
-    return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
-  });
-  const specific = ordered.filter((zone) => zone.locations.length > 0);
-  const fallbackZones = ordered.filter((zone) => zone.locations.length === 0);
+  const fallbackZones = parsed.filter((zone) => zone.locations.length === 0);
   if (
     fallbackZones.some((zone) => zone.postcodes.length > 0 || zone.cities?.length) ||
     fallbackZones.length > 1
@@ -188,9 +202,19 @@ export function matchingShippingZones(input: {
   if (!country || !/^[A-Z]{2}$/.test(country)) {
     return [];
   }
-  return [...specific.filter((zone) => zoneMatches(zone, input.destination)), ...fallbackZones].map(
-    ({ id, name }) => ({ id, name }),
-  );
+  const matches = parsed
+    .map((zone) => ({ zone, level: zoneMatchLevel(zone, input.destination) }))
+    .filter(({ level }) => level > 0)
+    .sort(
+      (left, right) =>
+        left.zone.order - right.zone.order ||
+        right.level - left.level ||
+        (left.zone.id < right.zone.id ? -1 : left.zone.id > right.zone.id ? 1 : 0),
+    );
+  return [...matches.map(({ zone }) => zone), ...fallbackZones].map(({ id, name }) => ({
+    id,
+    name,
+  }));
 }
 
 export function resolveShippingZone(input: Parameters<typeof matchingShippingZones>[0]) {
