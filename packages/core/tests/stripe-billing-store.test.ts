@@ -116,6 +116,9 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
             tancommerceStaffCancellation: body.get("metadata[tancommerceStaffCancellation]"),
           });
         } else {
+          Object.assign(subscription.metadata, {
+            tancommerceStaffCollection: body.get("metadata[tancommerceStaffCollection]"),
+          });
           subscription.metadata.tancommercePause = body.get("metadata[tancommercePause]") ?? "";
           const resumeAt = body.get("pause_collection[resumes_at]");
           subscription.pause_collection = body.has("pause_collection[behavior]")
@@ -226,6 +229,7 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
         collectionPaused: false,
         cancelAtPeriodEnd: false,
         canScheduleCancellation: true,
+        canChangeCollection: true,
         plan: "price_fixture",
       },
     ],
@@ -371,6 +375,24 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
   });
   const change = (paused: boolean, owner = signup.owner, customer = signup.customerId) =>
     pauseBilling.setCollectionPaused(owner, requestId, customer, paused);
+  subscription.cancel_at_period_end = false;
+  subscription.cancel_at = null;
+  const staffPause = (paused: boolean) =>
+    billing.setStaffCollectionPaused({ ...staffInput, requestId: randomUUID(), paused });
+  await expect(staffPause(true)).resolves.toBe("updated");
+  expect(subscription.metadata).toMatchObject({ tancommercePause: `staff:${requestId}` });
+  await expect(change(false)).resolves.toBe("unavailable");
+  await expect(staffPause(false)).resolves.toBe("updated");
+  expect(subscription.pause_collection).toBeNull();
+  expect(subscription.metadata).toMatchObject({
+    tancommerceStaffCollection: expect.stringContaining('"action":"resume"'),
+  });
+  subscription.pause_collection = { behavior: "keep_as_draft", resumes_at: null };
+  await expect(staffPause(false)).resolves.toBe("unavailable");
+  expect(subscription.pause_collection.behavior).toBe("keep_as_draft");
+  subscription.pause_collection = null;
+  subscription.cancel_at_period_end = true;
+  await expect(staffPause(true)).resolves.toBe("unavailable");
   const previousWrites = fetch.mock.calls.length;
   const writes = () =>
     fetch.mock.calls

@@ -324,15 +324,19 @@ export async function stripeStaffSubscriptions(
   }
 }
 
+async function staffBillingWriter(request: Request) {
+  const origin = siteOrigin();
+  if (request.method !== "POST" || !origin || request.headers.get("origin") !== origin) {
+    return null;
+  }
+  return staffBillingSession(request, "content.publish");
+}
+
 export async function stripeStaffCancellation(
   request: Request,
   input: { signupId: string; requestId: string; cancel: boolean },
 ) {
-  const origin = siteOrigin();
-  if (request.method !== "POST" || !origin || request.headers.get("origin") !== origin) {
-    return "forbidden";
-  }
-  const session = await staffBillingSession(request, "content.publish");
+  const session = await staffBillingWriter(request);
   if (!session?.user) {
     return "forbidden";
   }
@@ -340,6 +344,24 @@ export async function stripeStaffCancellation(
     return (await configured?.billing.setStaffCancellation({ ...input, actor: session.user.id }))
       ? "updated"
       : "unavailable";
+  } catch {
+    return "unavailable";
+  }
+}
+
+export async function stripeStaffCollection(
+  request: Request,
+  input: { signupId: string; requestId: string; paused: boolean },
+) {
+  const session = await staffBillingWriter(request);
+  if (!session?.user) {
+    return "forbidden";
+  }
+  try {
+    return (
+      (await configured?.billing.setStaffCollectionPaused({ ...input, actor: session.user.id })) ??
+      "unavailable"
+    );
   } catch {
     return "unavailable";
   }
