@@ -41,11 +41,17 @@ CMS staff can open **Recurring revenue** to see gross monthly recurring revenue 
 
 Set `allowSelfServicePause: true` in the server-only Stripe billing configuration to let shoppers pause payment collection for active subscriptions they own, then resume from the subscription page. Stripe voids new invoices while paused and keeps the original billing schedule. Existing invoices and access to goods or services are unaffected by this billing operation. The storefront leaves Stripe Dashboard pauses and scheduled cancellations under merchant control.
 
-Configure `planChanges` as a list of Stripe price IDs and shopper-facing labels to allow subscription plan changes. Shoppers can switch active single-item subscriptions to a fixed price in the same currency and billing interval. The amount shown is the recurring plan price. Stripe applies the new price to later invoices without prorating the current period.
+Configure `planChanges` as a list of Stripe price IDs and shopper-facing labels to allow subscription plan changes. Shoppers can switch active single-item subscriptions to a fixed price in the same currency and billing interval. The amount shown is the recurring plan price. By default Stripe applies the new price to later invoices without prorating the current period. The host can set `planChangeProration` to `create_prorations` for a later invoice or `always_invoice` for immediate invoicing. If Stripe cannot collect an immediate payment, the plan change fails. The subscription keeps its renewal date.
 
 ### Marketplace seller order notices
 
 For marketplace seller order notices, set `marketplaceSellerOrderEmail.resolveRecipient` in the server configuration. Resolve the seller's current authorized email using the supplied marketplace, seller, order, and CMS transaction. Return null to skip that seller. The mail adapter must honor idempotency keys so retries after partial delivery do not send duplicate notices. The email includes only that seller's allocated line references and quantities. Sellers sign in for order details.
+
+Set `allowImmediateCancellation: true` to offer immediate Stripe cancellation as a separate confirmed action. It ends the subscription without creating a final invoice, proration, or refund. Stripe can stop automatic collection on finalized invoices for the Stripe customer, so enable this only when that behavior fits your billing policy.
+
+### Stripe marketplace seller activation email
+
+Set `marketplaceOnboarding.activationEmail` with the marketplace ID and a resolver for the seller's current verified email and host subject. TanCommerce sends the notice after a verified Stripe transfer capability becomes active. The resolver can return null to skip the seller. Configure a mail adapter that honors idempotency keys so repeated delivery produces one notice for the same seller association.
 
 ### Paystack and Flutterwave subscriptions
 

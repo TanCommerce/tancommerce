@@ -55,7 +55,7 @@ import type { recoverMarketplaceRefundNotices as recoverRefundNotices } from "./
 import type { processMarketplaceRefundNotice as processRefundNotice } from "./marketplace-refund-dispatch.ts";
 import type { PaystackDisputeReader } from "./marketplace-disputes.ts";
 import type { recoverMarketplaceDisputeAlerts as recoverDisputeAlerts } from "./marketplace-disputes.ts";
-import type { AuthorizedDownload } from "./download-entitlements.ts";
+import type { AuthorizedDownload, PendingDownloadDelivery } from "./download-entitlements.ts";
 import type { processPaystackMarketplaceDisputeEvent as processPaystackDispute } from "./marketplace-disputes.ts";
 import type { recoverPaymentExceptionNotifications as recoverPaymentAlerts } from "./payment-exception.ts";
 import type { PaymentProviderScope, WebhookVerifyInput } from "./payment-provider/types.ts";
@@ -121,7 +121,10 @@ export function tancommerce(options: TanCommerceOptions = {}) {
       "Enable cart in the TanCommerce definition and provide resolveCartOwner together.",
     );
   }
-  if (options.shopperAddresses && (!hasCart || !options.resolveShopperKind)) {
+  if (
+    (options.shopperAddresses || options.nativeShippingAddressBook) &&
+    (!hasCart || !options.resolveShopperKind)
+  ) {
     throw new Error(
       "Shopper addresses require a cart-enabled definition, resolveCartOwner, and resolveShopperKind.",
     );
@@ -185,6 +188,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         stripeCheckout: options.stripeCheckout,
         resolveShopperKind: options.resolveShopperKind,
         shopperAddresses: options.shopperAddresses,
+        nativeShippingAddressBook: options.nativeShippingAddressBook,
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
         authorizeGlobalMarketplaceRecovery: options.authorizeGlobalMarketplaceRecovery,
         abandonedCart: options.abandonedCart,
@@ -206,6 +210,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         orderShipping: options.orderShipping,
         orderRefunds: options.orderRefunds,
         marketplaceOnboarding: options.marketplaceOnboarding,
+        stripePayoutEmail: options.stripePayoutEmail,
         stripeMarketplace: options.stripeMarketplace,
         providerCheckout: options.providerCheckout,
         providerConnectionChecks: options.providerConnectionChecks,
@@ -573,6 +578,33 @@ export async function consumeOwnedDownloadDelivery(
   const { consumeOwnedDownloadDelivery } = await import("./download-entitlements.ts");
   return consumeOwnedDownloadDelivery(storeId, owner, grantId, expectedDownloadCount);
 }
+
+export async function prepareRecoveredDownloadDelivery(
+  request: Request,
+  options: GuestOrderRecoveryOptions,
+  grantId: string,
+): Promise<PendingDownloadDelivery> {
+  const { prepareRecoveredDownloadDelivery } = await import("./download-entitlements.ts");
+  return prepareRecoveredDownloadDelivery(request, options, grantId);
+}
+
+export async function consumeRecoveredDownloadDelivery(
+  storeId: string,
+  request: Request,
+  options: GuestOrderRecoveryOptions,
+  grantId: string,
+  expectedDownloadCount: number,
+): Promise<AuthorizedDownload> {
+  const { consumeRecoveredDownloadDelivery } = await import("./download-entitlements.ts");
+  return consumeRecoveredDownloadDelivery(
+    storeId,
+    request,
+    options,
+    grantId,
+    expectedDownloadCount,
+  );
+}
+
 export {
   privateCommerceAccess,
   publicCatalogAccess,
@@ -650,7 +682,11 @@ export { loadStorePriceDisplaySuffix } from "./store-checkout-tax-policy.server.
 export { loadPublishedTaxRateDisplayNames } from "./tax-rates.server.ts";
 export type { ShippingZoneCandidate, ShippingZoneDestination } from "./shipping-zones.ts";
 export type { ShippingZoneLocation } from "./shipping-zone-schema.ts";
-export { loadShippingZones, resolveShippingZone } from "./shipping-zones.ts";
+export {
+  loadShippingZoneCities,
+  loadShippingZones,
+  resolveShippingZone,
+} from "./shipping-zones.ts";
 export type { ShippingMethodCandidate } from "./shipping-methods.ts";
 export { loadShippingMethodsForZone } from "./shipping-methods.ts";
 export { calculateFlatRateShippingAmount } from "./shipping-class-cost.ts";
@@ -691,6 +727,7 @@ export type {
   OrderRefundConfig,
   MarketplaceRefundSelection,
   MarketplaceOnboardingConfig,
+  StripePayoutEmailOptions,
   StripeMarketplaceOptions,
   ProviderCheckoutOptions,
   ProviderCheckoutRouteOptions,
@@ -791,3 +828,5 @@ export type { UcpProductDetailEntry } from "./ucp-product-detail.ts";
 export { negotiateUcpCapabilities } from "./ucp-negotiation.ts";
 
 export { buildUcpDiscoveryProfile } from "./ucp-discovery.ts";
+export { createNewsletterSignupHandler, createNewsletterWebhookSubscriber } from "./newsletter.ts";
+export type { NewsletterSignupOptions } from "./newsletter.ts";

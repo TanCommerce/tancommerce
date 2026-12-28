@@ -44,6 +44,7 @@ const deny = vi.fn(async () => false);
 
 const inputByName = {
   tancommerceGetCart: {},
+  tancommerceSetCartCurrency: { currency: "EUR" },
   tancommerceSetCartItem: { variantId: "sku-a", quantity: 1 },
   tancommerceAddGroupedCartItems: {
     groupId: "group-missing",
@@ -65,6 +66,19 @@ const inputByName = {
   tancommerceListMyOrders: { limit: 10 },
   tancommerceGetMyOrder: { orderId: checkoutId },
   tancommerceGetMyAddresses: {},
+  tancommerceListMyShippingAddresses: {},
+  tancommerceSaveMyShippingAddress: {
+    address: {
+      firstName: "Alex",
+      lastName: "Example",
+      address1: "1 Market Road",
+      city: "Lagos",
+      country: "NG",
+    },
+  },
+  tancommerceDeleteMyShippingAddress: { id: requestId },
+  tancommerceSetDefaultShippingAddress: { id: requestId },
+  tancommerceUseMyShippingAddress: { id: requestId },
   tancommerceGetMyProductLists: {},
   tancommerceSaveMyProductList: { name: "Favorites", productIds: [] },
   tancommerceAddSavedProductToCart: { listId: requestId, productId: "product" },
@@ -83,6 +97,7 @@ const inputByName = {
   },
   tancommerceListMyOrderNotes: { orderId: checkoutId },
   tancommerceListMyDownloads: { orderId: checkoutId },
+  tancommerceListMyDownloadLibrary: {},
   tancommerceCancelCheckout: { checkoutId },
   tancommerceListCheckoutRecovery: { kind: "payment" },
   tancommerceRetryPaymentConfirmation: { confirmationId: "confirmation-missing" },
@@ -324,6 +339,7 @@ function configuredOptions(definition: ReturnType<typeof createTancommerceDefini
     definition,
     resolveCartOwner: () => null,
     resolveShopperKind: () => "account",
+    nativeShippingAddressBook: true,
     authorizeCheckoutRecovery: deny,
     authorizeGlobalMarketplaceRecovery: deny,
     stripeCheckout: {

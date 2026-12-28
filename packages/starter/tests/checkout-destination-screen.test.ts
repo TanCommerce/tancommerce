@@ -94,6 +94,22 @@ async function renderCheckout(enabled: boolean, data: CheckoutReview = checkoutR
   );
 }
 
+it("suggests local areas for the entered geography and preserves manual city entry", async () => {
+  saveDestination.mockResolvedValue(["San Francisco", "Daly City"]);
+  await renderCheckout(true);
+  const city = screen.getByLabelText("City or town");
+  fireEvent.focus(city);
+  await waitFor(() => expect(city.getAttribute("list")).toBe("checkout-delivery-areas"));
+  expect(document.querySelector('option[value="Daly City"]')).not.toBeNull();
+  expect(saveDestination).toHaveBeenCalledWith({
+    data: { country: "US", region: "CA", postcode: "94103" },
+  });
+  fireEvent.change(screen.getByLabelText("Country code"), { target: { value: "ES" } });
+  expect(city.hasAttribute("list")).toBe(false);
+  fireEvent.change(city, { target: { value: "Málaga" } });
+  expect(city).toHaveProperty("value", "Málaga");
+});
+
 it("renders the opt-in destination form and refreshes after save and clear", async () => {
   saveDestination.mockResolvedValue({ updated: true });
   await renderCheckout(true);

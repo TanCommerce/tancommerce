@@ -58,6 +58,7 @@ export function createStorefrontCms(options: {
   validationExtensions?: TanCommerceOptions["validationExtensions"];
   /** Optional host-owned billing and shipping address persistence for signed-in shoppers. */
   shopperAddresses?: TanCommerceOptions["shopperAddresses"];
+  nativeShippingAddressBook?: boolean;
   /** Optional server-side email transport for recovery, order notes, and review requests. */
   mailAdapter?: MailAdapter;
   /** Host admission control for public stock-notification sign-ups. */
@@ -88,6 +89,7 @@ export function createStorefrontCms(options: {
   marketplace?: TanCommerceOptions["marketplace"];
   marketplaceAudit?: TanCommerceOptions["marketplaceAudit"];
   marketplaceOnboarding?: TanCommerceOptions["marketplaceOnboarding"];
+  stripePayoutEmail?: TanCommerceOptions["stripePayoutEmail"];
   marketplaceFulfillment?: TanCommerceOptions["marketplaceFulfillment"];
   marketplaceRefund?: TanCommerceOptions["marketplaceRefund"];
   marketplaceRecovery?: TanCommerceOptions["marketplaceRecovery"];
@@ -158,6 +160,7 @@ export function createStorefrontCms(options: {
         validationExtensions,
         resolveShopperKind: getShopperKind,
         shopperAddresses: options.shopperAddresses,
+        nativeShippingAddressBook: options.nativeShippingAddressBook,
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
         providerCheckout: options.providerCheckout,
         offlinePayments: options.offlinePayments,
@@ -165,6 +168,7 @@ export function createStorefrontCms(options: {
         marketplace: options.marketplace,
         marketplaceAudit: options.marketplaceAudit,
         marketplaceOnboarding: options.marketplaceOnboarding,
+        stripePayoutEmail: options.stripePayoutEmail,
         marketplaceFulfillment: options.marketplaceFulfillment,
         marketplaceRefund: options.marketplaceRefund,
         marketplaceRecovery: options.marketplaceRecovery,

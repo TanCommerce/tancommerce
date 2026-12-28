@@ -285,3 +285,24 @@ it("renders an explicit empty state and no review paging controls", () => {
   expect(screen.getByText("No approved reviews yet.")).toBeTruthy();
   expect(screen.queryByRole("navigation", { name: "Review pages" })).toBeNull();
 });
+
+it("shows the full rating breakdown on a single review page", () => {
+  render(
+    <ProductReviews
+      productId="mug"
+      initialPage={{
+        ...page([{ id: "review-1", body: "Good fit." }], 1, 20),
+        ratingSummary: {
+          averageRating: 4.5,
+          count: 20,
+          distribution: { 1: 0, 2: 0, 3: 0, 4: 10, 5: 10 },
+        },
+      }}
+      loadPage={async () => page([])}
+    />,
+  );
+  fireEvent.click(screen.getByText("4.5 out of 5 from 20 ratings"));
+  const meter = screen.getByRole("meter", { name: "5-star ratings" });
+  expect(meter.getAttribute("value")).toBe("10");
+  expect(meter.getAttribute("max")).toBe("20");
+});

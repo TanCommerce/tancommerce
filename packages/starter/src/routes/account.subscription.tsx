@@ -12,10 +12,30 @@ import "./storefront.css";
 const searchSchema = z.object({
   signup: z.uuid().optional().catch(undefined),
   history: z.boolean().optional().catch(undefined),
+  subscriptionAfter: z
+    .string()
+    .max(216)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .optional()
+    .catch(undefined),
+  invoiceAfter: z
+    .string()
+    .max(128)
+    .regex(/^in_[A-Za-z0-9_]+$/)
+    .optional()
+    .catch(undefined),
 });
 const loadSubscription = createServerFn({ method: "GET" })
   .validator(searchSchema)
-  .handler(({ data }) => subscriptionPage(getRequest(), data.signup, data.history));
+  .handler(({ data }) =>
+    subscriptionPage(
+      getRequest(),
+      data.signup,
+      data.history,
+      data.invoiceAfter,
+      data.subscriptionAfter,
+    ),
+  );
 
 export const Route = createFileRoute("/account/subscription")({
   // Keep the browser Origin on same-site form posts for the server’s CSRF check.
@@ -62,7 +82,7 @@ function SubscriptionPage() {
       {page.kind === "subscription" && (
         <Link
           to="/account/subscription"
-          search={{ signup: undefined, history: page.history || undefined }}
+          search={{ history: page.history || undefined, subscriptionAfter: page.subscriptionAfter }}
         >
           {page.history ? "Back to canceled subscriptions" : "View current subscriptions"}
         </Link>
@@ -153,12 +173,19 @@ function SubscriptionPage() {
       {page.kind === "subscription" && page.planOptions.length > 0 && page.renewalRequestId && (
         <details>
           <summary>Change subscription plan</summary>
-          <p>The current billing period stays in place. The new price applies at renewal.</p>
+          <p>The current renewal date stays the same.</p>
           {page.planOptions.map((plan) => (
             <form key={plan.priceId} method="post" action="/account/subscription">
               <input type="hidden" name="signup" value={page.signup} />
               <input type="hidden" name="requestId" value={page.renewalRequestId ?? undefined} />
               <input type="hidden" name="priceId" value={plan.priceId} />
+              <p>
+                {plan.proration === "always_invoice"
+                  ? "Stripe invoices any prorated charge or credit now."
+                  : plan.proration === "create_prorations"
+                    ? "Stripe includes any prorated charge or credit on a later invoice."
+                    : "The new price applies at renewal without prorating the current period."}
+              </p>
               <button type="submit" name="intent" value="stripe-change-plan">
                 Switch to {plan.label} for {formatStripeMoney(plan)} per{" "}
                 {plan.intervalCount === 1
@@ -192,6 +219,21 @@ function SubscriptionPage() {
           </form>
         </details>
       )}
+      {page.kind === "subscription" &&
+        page.immediateCancellationEnabled &&
+        page.renewalRequestId && (
+          <details>
+            <summary>Cancel subscription immediately</summary>
+            <form method="post" action="/account/subscription">
+              <input type="hidden" name="signup" value={page.signup} />
+              <input type="hidden" name="requestId" value={page.renewalRequestId} />
+              <p>Your subscription ends immediately. This action does not issue a refund.</p>
+              <button type="submit" name="intent" value="stripe-cancel-now">
+                Confirm immediate cancellation
+              </button>
+            </form>
+          </details>
+        )}
       {page.kind === "subscription" && page.renewal?.cancelAtPeriodEnd && (
         <p role="status">Cancellation is scheduled for the end of the billing period.</p>
       )}
@@ -221,15 +263,17 @@ function SubscriptionPage() {
           <h2>{page.history ? "Canceled Stripe subscriptions" : "Your Stripe subscriptions"}</h2>
           {page.account ? (
             <>
-              {page.history && page.account.subscriptions.length === 0 && (
-                <p>No canceled Stripe subscriptions found.</p>
-              )}
+              {page.account.subscriptions.length === 0 && <p>No subscriptions on this page.</p>}
               <ul>
                 {page.account.subscriptions.map((subscription) => (
                   <li key={subscription.signupId}>
                     <Link
                       to="/account/subscription"
-                      search={{ signup: subscription.signupId, history: page.history || undefined }}
+                      search={{
+                        signup: subscription.signupId,
+                        history: page.history || undefined,
+                        subscriptionAfter: page.subscriptionAfter,
+                      }}
                     >
                       {subscription.status.replaceAll("_", " ")} subscription
                       {subscription.startedAt && (
@@ -242,10 +286,29 @@ function SubscriptionPage() {
                   </li>
                 ))}
               </ul>
-              {page.account.hasMore && <p>Only the 100 most recent Stripe records were checked.</p>}
+              {page.account.nextCursor && (
+                <p>
+                  <Link
+                    to="/account/subscription"
+                    search={{
+                      history: page.history || undefined,
+                      subscriptionAfter: page.account.nextCursor,
+                    }}
+                  >
+                    Older subscriptions
+                  </Link>
+                </p>
+              )}
             </>
           ) : (
             <p role="alert">Stripe subscriptions are temporarily unavailable. Try refreshing.</p>
+          )}
+          {page.subscriptionAfter && (
+            <p>
+              <Link to="/account/subscription" search={{ history: page.history || undefined }}>
+                Latest subscriptions
+              </Link>
+            </p>
           )}
         </section>
       )}
@@ -272,13 +335,14 @@ function SubscriptionPage() {
       {page.kind === "unavailable" && !providers?.paystack && !providers?.flutterwave && (
         <p>Subscription signup is unavailable for this account.</p>
       )}
-      {page.kind === "subscription" && page.invoiceHistory && (
+      {page.kind === "subscription" && (page.invoiceHistory || page.invoiceAfter) && (
         <section>
           <h2>Subscription invoices</h2>
-          {page.invoiceHistory.invoices.length === 0 && <p>No invoices are available yet.</p>}
-          {page.invoiceHistory.invoices.length > 0 && (
+          {!page.invoiceHistory && <p>This invoice page is unavailable.</p>}
+          {page.invoiceHistory?.invoices.length === 0 && <p>No finalized invoices on this page.</p>}
+          {Boolean(page.invoiceHistory?.invoices.length) && (
             <ul>
-              {page.invoiceHistory.invoices.map((invoice) => (
+              {page.invoiceHistory?.invoices.map((invoice) => (
                 <li key={invoice.url}>
                   <a href={invoice.url} rel="noreferrer">
                     Invoice {invoice.number}
@@ -304,8 +368,34 @@ function SubscriptionPage() {
               ))}
             </ul>
           )}
-          {page.invoiceHistory.hasMore && (
-            <p>Showing invoices from the 12 most recent Stripe records.</p>
+          {page.invoiceAfter && (
+            <p>
+              <Link
+                to="/account/subscription"
+                search={{
+                  signup: page.signup,
+                  history: page.history,
+                  subscriptionAfter: page.subscriptionAfter,
+                }}
+              >
+                Latest invoices
+              </Link>
+            </p>
+          )}
+          {page.invoiceHistory?.nextCursor && (
+            <p>
+              <Link
+                to="/account/subscription"
+                search={{
+                  signup: page.signup,
+                  history: page.history,
+                  invoiceAfter: page.invoiceHistory.nextCursor,
+                  subscriptionAfter: page.subscriptionAfter,
+                }}
+              >
+                Older invoices
+              </Link>
+            </p>
           )}
         </section>
       )}

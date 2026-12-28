@@ -45,6 +45,7 @@ it("renders the revisioned store review setting with an accessible control", asy
     reviewRequestsEnabled: false,
     reviewRequestDelayDays: 7,
     revision: 2,
+    pendingReviewCount: 2,
     reviewRequestsAvailable: false,
   });
   const Screen = Route.options.component;
@@ -66,6 +67,8 @@ it("renders the revisioned store review setting with an accessible control", asy
 
   expect(html).toContain("Review settings");
   expect(html).toContain("revision 2");
+  expect(html).toContain("2 pending reviews");
+  expect(html).toContain("/admin/content?collection=review");
   expect(html).toContain('for="product-reviews-enabled"');
   expect(html).toContain('for="product-reviews-verified-only"');
   expect(html).toContain('for="product-reviews-show-verified-label"');
@@ -97,6 +100,7 @@ it("submits the revisioned store-wide review setting operation", async () => {
     reviewRequestsEnabled: true,
     reviewRequestDelayDays: 7,
     revision: 1,
+    pendingReviewCount: 0,
     reviewRequestsAvailable: true,
   });
   const fetchMock = vi.fn().mockResolvedValue({

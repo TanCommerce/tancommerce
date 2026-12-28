@@ -5,7 +5,7 @@ import { z } from "zod";
 import { shippingZoneCollection } from "./collections/index.ts";
 import { matchesPostcodeRule } from "./postcode-matching.ts";
 import { shippingContinentForCountryCode } from "./shipping-zone-continents.ts";
-import { shippingZoneConfigurationSchema } from "./shipping-zone-schema.ts";
+import { shippingCityKey, shippingZoneConfigurationSchema } from "./shipping-zone-schema.ts";
 import type { ShippingZoneConfiguration } from "./shipping-zone-schema.ts";
 
 export type ShippingZoneCandidate = ShippingZoneConfiguration & {
@@ -17,6 +17,7 @@ export type ShippingZoneDestination = Readonly<{
   country: string;
   region?: string;
   postcode?: string;
+  city?: string;
 }>;
 
 const shippingZoneDocumentSchema = z.object({
@@ -94,14 +95,14 @@ function normalize(value: string | undefined) {
   return value?.trim().toUpperCase() ?? "";
 }
 
-function zoneMatches(zone: ShippingZoneCandidate, destination: ShippingZoneDestination) {
+function zoneGeographyMatches(zone: ShippingZoneCandidate, destination: ShippingZoneDestination) {
   const country = normalize(destination.country);
   const region = normalize(destination.region);
   if (!country || !/^[A-Z]{2}$/.test(country)) {
     return false;
   }
 
-  const geographyMatches = zone.locations.some((location) => {
+  return zone.locations.some((location) => {
     switch (location.type) {
       case "country":
         return location.countryCode === country;
@@ -112,8 +113,18 @@ function zoneMatches(zone: ShippingZoneCandidate, destination: ShippingZoneDesti
     }
     return false;
   });
-  if (!geographyMatches) {
+}
+
+function zoneMatches(zone: ShippingZoneCandidate, destination: ShippingZoneDestination) {
+  const country = normalize(destination.country);
+  if (!zoneGeographyMatches(zone, destination)) {
     return false;
+  }
+  if (zone.cities?.length) {
+    const city = shippingCityKey(destination.city ?? "");
+    if (!city || !zone.cities.some((rule) => shippingCityKey(rule) === city)) {
+      return false;
+    }
   }
   if (zone.postcodes.length === 0) {
     return true;
@@ -125,7 +136,7 @@ function zoneMatches(zone: ShippingZoneCandidate, destination: ShippingZoneDesti
 }
 
 /**
- * Resolve the first matching country/region/postcode zone. A zone with no locations is the
+ * Resolve the first matching country/region/postcode/city zone. A zone with no locations is the
  * Rest-of-world fallback and is used only after configured zones fail to match. The destination
  * must already reflect the host's shipping-address policy.
  */
@@ -143,7 +154,7 @@ export function matchingShippingZones(input: {
   if (typeof input.destination.country !== "string") {
     throw new TypeError("Shipping destination must include a country code");
   }
-  for (const field of ["region", "postcode"] as const) {
+  for (const field of ["region", "postcode", "city"] as const) {
     if (input.destination[field] !== undefined && typeof input.destination[field] !== "string") {
       throw new TypeError(`Shipping destination ${field} must be a string`);
     }
@@ -166,7 +177,10 @@ export function matchingShippingZones(input: {
   });
   const specific = ordered.filter((zone) => zone.locations.length > 0);
   const fallbackZones = ordered.filter((zone) => zone.locations.length === 0);
-  if (fallbackZones.some((zone) => zone.postcodes.length > 0) || fallbackZones.length > 1) {
+  if (
+    fallbackZones.some((zone) => zone.postcodes.length > 0 || zone.cities?.length) ||
+    fallbackZones.length > 1
+  ) {
     throw invalidShippingConfiguration();
   }
 
@@ -181,4 +195,34 @@ export function matchingShippingZones(input: {
 
 export function resolveShippingZone(input: Parameters<typeof matchingShippingZones>[0]) {
   return matchingShippingZones(input)[0] ?? null;
+}
+
+/** Return only shopper-facing area names for the supplied geography. */
+export async function loadShippingZoneCities(destination: ShippingZoneDestination) {
+  const cities = new Map<string, string>();
+  const { postcode } = destination;
+  for (const zone of await loadShippingZones()) {
+    if (!zoneGeographyMatches(zone, destination)) {
+      continue;
+    }
+    if (
+      postcode &&
+      zone.postcodes.length &&
+      !zone.postcodes.some((rule) =>
+        matchesPostcodeRule(postcode, rule, normalize(destination.country)),
+      )
+    ) {
+      continue;
+    }
+    for (const city of zone.cities ?? []) {
+      const key = shippingCityKey(city);
+      if (!cities.has(key)) {
+        cities.set(key, city);
+      }
+      if (cities.size === 200) {
+        return [...cities.values()].toSorted();
+      }
+    }
+  }
+  return [...cities.values()].toSorted();
 }
