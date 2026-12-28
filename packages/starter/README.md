@@ -516,6 +516,20 @@ for replay, stock, and recovery scenarios.
 The recovered order page lists purchased files while the recovery session is valid.
 Downloads require a private media adapter and honor the original order’s limits and expiry.
 
+### Staff customer directory
+
+To show a staff customer directory, pass `staffCustomers` to `createStorefrontCms`.
+Its `list` callback receives the authenticated CMS staff session, request, a page limit,
+optional local cursor, partial name or email search, and inclusive UTC join dates. Scope
+the query to the current store before applying filters or paging. Use local UUIDs for
+customer references and cursors. Return null at the end of the list.
+
+The `read` callback resolves a local customer reference within the same store. Return
+the customer, up to 25 recent authorized order references and numbers, and up to 25
+verified subscription references with provider and status. Use local UUIDs for
+subscription references. The order links go through existing staff order authorization.
+Derive customer identity and bindings from the host's verified records.
+
 ### Paystack and Flutterwave staff subscriptions
 
 The staff subscription screen accepts an optional `listStaffBindings({ cursor, limit })` callback
@@ -569,3 +583,12 @@ recovery and external mail delivery remain separate verification steps.
 ### Catalog page size
 
 Open **Store catalog** in the CMS admin to set the default number of products per storefront page, from 1 to 100. The default is 12. Search and category or tag filters apply before pagination.
+
+### Seller account enrollment
+
+When enabling marketplace seller applications, pass a `sellerEnrollment`
+option to `createStorefrontCms`. Supply `signUpUrl` and/or `signInUrl` callbacks that
+accept the local return path and point to your host account pages. Each
+callback receives `/seller/apply`. Use HTTPS and have your account flow
+return the shopper to that path after verification. The storefront then
+uses the verified host account to submit the private application.

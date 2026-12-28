@@ -66,7 +66,7 @@ export const variant = {
 let dataDir: string | undefined;
 export const noAdjustments = { shipping: 0, discount: 0, tax: 0 };
 let adjustments: CheckoutAdjustmentResolution | null;
-const stripeCheckoutConfig: StripeCheckoutOptions = {
+export const stripeCheckoutConfig: StripeCheckoutOptions = {
   successUrl: origin + "/checkout/result",
   cancelUrl: origin + "/checkout",
   resolveAdjustments: (input) => resolveAdjustment(input),
@@ -138,6 +138,14 @@ export const refundGrant = vi.fn(
 export const onboardingInvitationRecipient = vi.fn(
   async (): Promise<{ sellerSubject: string; email: string } | null> => null,
 );
+export const sellerApplicationFixture = {
+  enabled: false,
+  emailNotifications: false,
+  payoutCountries: undefined as ReadonlyArray<string> | undefined,
+  discoverCountries: vi.fn<() => Promise<ReadonlyArray<string>>>(),
+  discoveryEnabled: false,
+  review: vi.fn(() => false),
+};
 export const onboardingGrant = vi.fn(
   async (
     _input: Parameters<MarketplaceOnboardingConfig["authorizeAndResolve"]>[0],
@@ -261,6 +269,8 @@ function stripeSessionFixture(id: string, form: URLSearchParams) {
   return {
     id,
     mode: form.get("mode"),
+    ui_mode: form.get("ui_mode"),
+    client_secret: form.get("ui_mode") === "elements" ? id + "_secret_fixture" : null,
     status: "open",
     livemode: false,
     expires_at: Number(form.get("expires_at")),
@@ -270,7 +280,7 @@ function stripeSessionFixture(id: string, form: URLSearchParams) {
     payment_method_types: [form.get("allowed_payment_method_types[0]") ?? "card"],
     customer: form.get("customer"),
     transferGroup: form.get("payment_intent_data[transfer_group]"),
-    url: "https://checkout.stripe.com/c/pay/" + id,
+    url: form.get("ui_mode") === "elements" ? null : "https://checkout.stripe.com/c/pay/" + id,
   };
 }
 
@@ -573,6 +583,8 @@ beforeEach(async () => {
   refundGrant.mockReset().mockResolvedValue(false);
   onboardingInvitationRecipient.mockReset().mockResolvedValue(null);
   onboardingGrant.mockReset().mockResolvedValue(null);
+  sellerApplicationFixture.review.mockReset().mockReturnValue(false);
+  sellerApplicationFixture.discoverCountries.mockReset().mockResolvedValue(["US", "GB"]);
   onboardingVerifier.mockReset().mockResolvedValue(null);
   fulfillmentGrant.mockReset().mockResolvedValue(false);
   fulfillmentEvidence.mockReset().mockResolvedValue(null);
@@ -619,7 +631,38 @@ beforeEach(async () => {
                   session.user?.id === "staff" && action === "request_stripe",
               }
             : undefined,
+        marketplaceSellerApplications: sellerApplicationFixture.enabled
+          ? {
+              marketplaceId: "market-a",
+              origin,
+              payoutCountries: sellerApplicationFixture.payoutCountries,
+              resolvePayoutCountries: sellerApplicationFixture.discoveryEnabled
+                ? sellerApplicationFixture.discoverCountries
+                : undefined,
+              ...(sellerApplicationFixture.emailNotifications ? { emailNotifications: {} } : null),
+              resolveApplicant: ({ request }) => {
+                const token = session(request);
+                if (token === owner) {
+                  return {
+                    sellerSubject: "seller-subject-a",
+                    verifiedEmail: "seller-a@example.test",
+                  };
+                }
+                if (token === otherShopper) {
+                  return {
+                    sellerSubject: "seller-subject-b",
+                    verifiedEmail: "seller-b@example.test",
+                  };
+                }
+                return null;
+              },
+              authorizeStaff: sellerApplicationFixture.review,
+            }
+          : undefined,
         marketplaceOnboarding: {
+          ...(sellerApplicationFixture.enabled
+            ? { requireApprovedSellerApplication: true as const }
+            : null),
           authorizeAndResolve: onboardingGrant,
           verify: onboardingVerifier,
           invitation: {
@@ -737,6 +780,7 @@ beforeEach(async () => {
 }, 30_000);
 
 afterEach(async () => {
+  delete stripeCheckoutConfig.paymentElement;
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   await closeStore();

@@ -88,7 +88,7 @@ type BillingState =
       stripeSubscriptionId: string;
       stripeCustomerId: string;
       stripePriceId: string;
-      status: Stripe.Subscription.Status;
+      status: string;
       cancelAtPeriodEnd: boolean;
       trialEnd?: number;
       periodEnd?: number;
@@ -157,8 +157,11 @@ function matchesSignupPrice(signup: Signup, price: string | undefined) {
   return price === signup.priceId || Boolean(price && signup.approvedPriceIds?.includes(price));
 }
 
+const planQuantity = z.int().positive();
+
 function eligiblePlanItem(subscription: Stripe.Subscription) {
   const item = subscription.items.data[0];
+  const quantity = planQuantity.safeParse(item?.quantity).data;
   if (
     subscription.status !== "active" ||
     subscription.schedule ||
@@ -167,17 +170,36 @@ function eligiblePlanItem(subscription: Stripe.Subscription) {
     subscription.cancel_at ||
     subscription.cancel_at_period_end ||
     !item ||
-    item.quantity !== 1 ||
+    quantity === undefined ||
     item.price.billing_scheme !== "per_unit" ||
     item.price.transform_quantity ||
     item.price.recurring?.usage_type !== "licensed"
   ) {
     return null;
   }
-  return item;
+  return { item, quantity };
 }
 
-function compatiblePlan(current: Stripe.Price, next: Stripe.Price, livemode: boolean) {
+function changesPlanInterval(current: Stripe.Price, next: Stripe.Price) {
+  return (
+    next.recurring?.interval !== current.recurring?.interval ||
+    next.recurring?.interval_count !== current.recurring?.interval_count
+  );
+}
+
+function resetsPlanBillingDate(current: Stripe.Price, next: Stripe.Price) {
+  return (
+    changesPlanInterval(current, next) ||
+    (current.unit_amount === 0 && next.unit_amount !== null && next.unit_amount > 0)
+  );
+}
+
+function compatiblePlan(
+  current: Stripe.Price,
+  next: Stripe.Price,
+  livemode: boolean,
+  allowIntervalChange: boolean,
+) {
   return (
     next.active &&
     next.livemode === livemode &&
@@ -185,8 +207,7 @@ function compatiblePlan(current: Stripe.Price, next: Stripe.Price, livemode: boo
     next.billing_scheme === "per_unit" &&
     !next.transform_quantity &&
     next.recurring?.usage_type === "licensed" &&
-    next.recurring.interval === current.recurring?.interval &&
-    next.recurring.interval_count === current.recurring.interval_count &&
+    (allowIntervalChange || !changesPlanInterval(current, next)) &&
     next.unit_amount !== null &&
     Number.isSafeInteger(next.unit_amount) &&
     next.unit_amount >= 0
@@ -261,6 +282,15 @@ export async function readStorefrontStripeRenewal(
   return subscription;
 }
 
+function canScheduleCancellation(subscription: Stripe.Subscription) {
+  return (
+    ["active", "trialing"].includes(subscription.status) &&
+    !subscription.schedule &&
+    !subscription.pending_update &&
+    (!subscription.cancel_at || subscription.cancel_at_period_end)
+  );
+}
+
 /** Schedule cancellation or undo it while Stripe still considers the subscription active. */
 export async function setStorefrontStripeCancellation(
   stripe: Pick<Stripe, "subscriptions">,
@@ -271,29 +301,40 @@ export async function setStorefrontStripeCancellation(
     signupId: string;
     requestId: string;
     cancel: boolean;
+    staffActor?: string;
   },
 ) {
   const requestId = z.uuid().parse(input.requestId);
   const current = await readStorefrontStripeRenewal(stripe, scope, input);
-  if (
-    !current ||
-    !["active", "trialing"].includes(current.status) ||
-    current.schedule ||
-    current.pending_update ||
-    (current.cancel_at && !current.cancel_at_period_end)
-  ) {
+  if (!current || !canScheduleCancellation(current)) {
     return false;
   }
   if (current.cancel_at_period_end === input.cancel) {
     return true;
   }
+  const attribution = input.staffActor
+    ? JSON.stringify({
+        actor: createHash("sha256").update(input.staffActor).digest("hex"),
+        requestId,
+        action: input.cancel ? "schedule-cancel" : "keep",
+      })
+    : undefined;
   await stripe.subscriptions.update(
     current.id,
-    { cancel_at_period_end: input.cancel },
-    { idempotencyKey: `tancommerce-cancel-${current.id}-${requestId}-${input.cancel}` },
+    {
+      cancel_at_period_end: input.cancel,
+      ...(attribution ? { metadata: { tancommerceStaffCancellation: attribution } } : null),
+    },
+    {
+      idempotencyKey: `tancommerce-cancel-${current.id}-${requestId}-${input.cancel}${attribution ? "-staff" : ""}`,
+    },
   );
   const confirmed = await readStorefrontStripeRenewal(stripe, scope, input);
-  if (!confirmed || confirmed.cancel_at_period_end !== input.cancel) {
+  if (
+    !confirmed ||
+    confirmed.cancel_at_period_end !== input.cancel ||
+    (attribution && confirmed.metadata.tancommerceStaffCancellation !== attribution)
+  ) {
     throw new Error("Stripe cancellation change could not be confirmed.");
   }
   return true;
@@ -308,6 +349,27 @@ function shopperPaused(subscription: Stripe.Subscription, requestId: string) {
     subscription.pause_collection?.behavior === "void" &&
     subscription.metadata.tancommercePause ===
       pauseMarker(requestId, subscription.pause_collection.resumes_at)
+  );
+}
+
+function staffPaused(subscription: Stripe.Subscription, signupId: string) {
+  return (
+    subscription.pause_collection?.behavior === "void" &&
+    subscription.metadata.tancommercePause ===
+      `staff:${pauseMarker(signupId, subscription.pause_collection.resumes_at)}`
+  );
+}
+
+function canChangeCollection(subscription: Stripe.Subscription, signupId: string, staff: boolean) {
+  return (
+    (subscription.status === "active" || (staff && subscription.status === "trialing")) &&
+    !subscription.cancel_at &&
+    !subscription.cancel_at_period_end &&
+    !subscription.schedule &&
+    !subscription.pending_update &&
+    (!subscription.pause_collection ||
+      shopperPaused(subscription, signupId) ||
+      (staff && staffPaused(subscription, signupId)))
   );
 }
 
@@ -446,9 +508,14 @@ export function createStorefrontStripeBilling(options: {
   portalConfigurationId?: string;
   trialDays?: number;
   allowSelfServicePause?: boolean;
+  /** Permit authorized hosts to end a Stripe subscription immediately. */
+  allowStaffImmediateCancellation?: boolean;
   planChanges?: Array<{ priceId: string; label: string }>;
   allowImmediateCancellation?: boolean;
   planChangeProration?: "none" | "create_prorations" | "always_invoice";
+  planChangeQuantityLimit?: number;
+  allowPlanIntervalChanges?: boolean;
+  allowPlanPaymentRecovery?: boolean;
 }) {
   const apiKey = z
     .string()
@@ -469,6 +536,8 @@ export function createStorefrontStripeBilling(options: {
     .enum(["none", "create_prorations", "always_invoice"])
     .default("none")
     .parse(options.planChangeProration);
+  const quantityLimit = planQuantity.optional().parse(options.planChangeQuantityLimit);
+  const allowIntervalChange = options.allowPlanIntervalChanges === true;
   const plansById = new Map(changePlans.map((plan) => [plan.priceId, plan.label]));
   const portalConfigurationId = z
     .string()
@@ -485,6 +554,183 @@ export function createStorefrontStripeBilling(options: {
   async function scope() {
     const account = await stripe.accounts.retrieveCurrent();
     return { account: account.id, livemode };
+  }
+  async function changeCollection(
+    account: Scope,
+    binding: { owner: string; customerId: string; signupId: string },
+    paused: boolean,
+    resumesAt?: number,
+    staff?: { actor: string; requestId: string },
+  ) {
+    const current = await readStorefrontStripeRenewal(stripe, account, binding);
+    if (!current) {
+      return "forbidden";
+    }
+    const signupId = binding.signupId;
+    if (!canChangeCollection(current, signupId, Boolean(staff))) {
+      return "unavailable";
+    }
+    if (
+      paused &&
+      current.pause_collection &&
+      current.pause_collection.resumes_at !== (resumesAt ?? null)
+    ) {
+      return "unavailable";
+    }
+    const changed = Boolean(current.pause_collection) !== paused;
+    const attribution =
+      staff && changed
+        ? JSON.stringify({
+            actor: createHash("sha256").update(staff.actor).digest("hex"),
+            requestId: staff.requestId,
+            action: paused ? "pause" : "resume",
+          })
+        : undefined;
+    if (changed) {
+      const marker = pauseMarker(signupId, resumesAt ?? null);
+      await stripe.subscriptions.update(
+        current.id,
+        {
+          pause_collection: paused ? { behavior: "void", resumes_at: resumesAt } : "",
+          metadata: {
+            tancommercePause: paused ? (staff ? `staff:${marker}` : marker) : "",
+            ...(attribution ? { tancommerceStaffCollection: attribution } : null),
+          },
+        },
+        staff
+          ? { idempotencyKey: `tancommerce-collection-${current.id}-${staff.requestId}-${paused}` }
+          : undefined,
+      );
+    }
+    const confirmed = await readStorefrontStripeRenewal(stripe, account, binding);
+    if (
+      !confirmed ||
+      (paused
+        ? !(shopperPaused(confirmed, signupId) || (staff && staffPaused(confirmed, signupId))) ||
+          confirmed.pause_collection?.resumes_at !== (resumesAt ?? null)
+        : confirmed.pause_collection) ||
+      (attribution && confirmed.metadata.tancommerceStaffCollection !== attribution)
+    ) {
+      throw new Error("Stripe payment collection change could not be confirmed.");
+    }
+    await createStripeBillingReconciler(stripe, account)(confirmed);
+    return "updated";
+  }
+
+  async function listInvoices(
+    input: {
+      owner: string;
+      customerId: string;
+      signupId: string;
+      after?: string;
+    },
+    account: Scope,
+    staff = false,
+  ) {
+    const subscription = await readStorefrontStripeRenewal(stripe, account, input);
+    if (!subscription) {
+      return null;
+    }
+    const belongsToSubscription = (invoice: Stripe.Invoice) => {
+      const customer = invoice.customer;
+      const parent = invoice.parent?.subscription_details?.subscription;
+      return (
+        invoice.livemode === livemode &&
+        (typeof customer === "string" ? customer : customer?.id) === input.customerId &&
+        (typeof parent === "string" ? parent : parent?.id) === subscription.id
+      );
+    };
+    const cursor = z
+      .string()
+      .max(128)
+      .regex(/^in_[A-Za-z0-9_]+$/);
+    if (input.after !== undefined) {
+      if (!cursor.safeParse(input.after).success) {
+        return null;
+      }
+      const previous = await stripe.invoices.retrieve(input.after);
+      if (previous.id !== input.after || !belongsToSubscription(previous)) {
+        return null;
+      }
+    }
+    const page = await stripe.invoices.list({
+      customer: input.customerId,
+      subscription: subscription.id,
+      limit: 12,
+      starting_after: input.after,
+    });
+    const invoices: Array<{
+      number: string;
+      createdAt: number;
+      status: string;
+      amount: number;
+      amountRefunded?: number;
+      currency: string;
+      url: string | null;
+    }> = [];
+    for (const invoice of page.data) {
+      const createdAt = billingTimestamp.safeParse(invoice.created).data;
+      const url = URL.parse(invoice.hosted_invoice_url ?? "");
+      const hostedUrl =
+        url?.origin === "https://invoice.stripe.com" && !url.username && !url.password
+          ? url.href
+          : null;
+      if (
+        !belongsToSubscription(invoice) ||
+        !invoice.number ||
+        !invoice.status ||
+        invoice.status === "draft" ||
+        !createdAt ||
+        !Number.isSafeInteger(invoice.total) ||
+        !/^[a-z]{3}$/.test(invoice.currency) ||
+        (!staff && !hostedUrl)
+      ) {
+        continue;
+      }
+      const row = await getRow(key(account, "invoice", invoice.id));
+      const observed = z
+        .object({
+          stripeSubscriptionId: z.literal(subscription.id),
+          stripeInvoiceId: z.literal(invoice.id),
+          currency: z.literal(invoice.currency),
+          amountRefunded: z.int().positive().max(invoice.amount_paid),
+        })
+        .safeParse(row?.doc.data);
+      invoices.push({
+        ...(row && !row.deletedAt && observed.success
+          ? { amountRefunded: observed.data.amountRefunded }
+          : null),
+        number: invoice.number,
+        createdAt,
+        status: invoice.status,
+        amount: invoice.total,
+        currency: invoice.currency.toUpperCase(),
+        url: hostedUrl,
+      });
+    }
+    // Continue from the raw list, since a page may contain filtered draft invoices.
+    const last = page.data.at(-1);
+    const nextCursor =
+      page.has_more && last && last.id !== input.after && belongsToSubscription(last)
+        ? cursor.safeParse(last.id).data
+        : undefined;
+    return { invoices, hasMore: page.has_more, ...(nextCursor ? { nextCursor } : null) };
+  }
+  async function verifiedSignupId(account: Scope, subscription: Stripe.Subscription) {
+    const requestId = z.uuid().safeParse(subscription.metadata.tancommerceSignup);
+    if (!requestId.success || subscription.livemode !== account.livemode) {
+      return null;
+    }
+    const row = await getRow(key(account, "signup", requestId.data));
+    const signup = signupSchema.safeParse(row?.doc.data);
+    return row &&
+      !row.deletedAt &&
+      signup.success &&
+      signup.data.subscriptionId === subscription.id &&
+      signup.data.customerId === customerId(subscription.customer) &&
+      matchesSignupPrice(signup.data, subscription.items.data[0]?.price.id)
+      ? requestId.data
+      : null;
   }
   async function ownedSignup(account: Scope, owner: string, requestId: string) {
     const row = await getRow(key(account, "signup", z.uuid().parse(requestId)));
@@ -532,6 +778,152 @@ export function createStorefrontStripeBilling(options: {
       selfServicePaused: false,
     };
   }
+  async function planPaymentUrl(
+    subscription: Stripe.Subscription,
+    expected?: { priceId: string; quantity: number | undefined },
+  ) {
+    const pendingItems = subscription.pending_update?.subscription_items;
+    const item = pendingItems?.[0];
+    const invoiceId =
+      typeof subscription.latest_invoice === "string"
+        ? subscription.latest_invoice
+        : subscription.latest_invoice?.id;
+    if (
+      !options.allowPlanPaymentRecovery ||
+      pendingItems?.length !== 1 ||
+      !item ||
+      item.id !== subscription.items.data[0]?.id ||
+      !plansById.has(item.price.id) ||
+      (expected && (item.price.id !== expected.priceId || item.quantity !== expected.quantity)) ||
+      !invoiceId
+    ) {
+      return null;
+    }
+    const invoice = await stripe.invoices.retrieve(invoiceId);
+    const parent = invoice.parent?.subscription_details?.subscription;
+    const url = URL.parse(invoice.hosted_invoice_url ?? "");
+    if (
+      invoice.id !== invoiceId ||
+      invoice.livemode !== livemode ||
+      invoice.status !== "open" ||
+      invoice.billing_reason !== "subscription_update" ||
+      !invoice.customer ||
+      customerId(invoice.customer) !== customerId(subscription.customer) ||
+      (typeof parent === "string" ? parent : parent?.id) !== subscription.id ||
+      url?.origin !== "https://invoice.stripe.com" ||
+      url.username ||
+      url.password
+    ) {
+      return null;
+    }
+    return url.href;
+  }
+  type PlanChangeInput = {
+    owner: string;
+    customerId: string;
+    signupId: string;
+    requestId: string;
+    priceId: string;
+    quantity?: number;
+  };
+
+  async function submitPlanChange(input: PlanChangeInput, allowPaymentRecovery: boolean) {
+    if (!plansById.has(input.priceId)) {
+      return false;
+    }
+    const requestId = z.uuid().parse(input.requestId);
+    const account = await scope();
+    const subscription = await readStorefrontStripeRenewal(stripe, account, input);
+    if (subscription?.pending_update && allowPaymentRecovery) {
+      const invoiceUrl = await planPaymentUrl(subscription, {
+        priceId: input.priceId,
+        quantity: input.quantity ?? subscription.items.data[0]?.quantity,
+      });
+      return invoiceUrl ? { invoiceUrl } : false;
+    }
+    const current = subscription && eligiblePlanItem(subscription);
+    if (!subscription || !current) {
+      return false;
+    }
+    const { item } = current;
+    const quantity = input.quantity ?? current.quantity;
+    if (
+      !planQuantity.safeParse(quantity).success ||
+      (quantity !== current.quantity && (quantityLimit === undefined || quantity > quantityLimit))
+    ) {
+      return false;
+    }
+    if (item.price.id !== input.priceId || quantity !== current.quantity) {
+      const candidate = await stripe.prices.retrieve(input.priceId);
+      if (
+        candidate.id !== input.priceId ||
+        !compatiblePlan(item.price, candidate, livemode, allowIntervalChange) ||
+        !Number.isSafeInteger((candidate.unit_amount ?? 0) * quantity)
+      ) {
+        return false;
+      }
+      const id = key(account, "signup", input.signupId);
+      const row = await getRow(id);
+      const signup = signupSchema.safeParse(row?.doc.data);
+      if (
+        !row ||
+        row.deletedAt ||
+        !signup.success ||
+        signup.data.owner !== input.owner ||
+        signup.data.customerId !== input.customerId ||
+        signup.data.subscriptionId !== subscription.id
+      ) {
+        return false;
+      }
+      if (!matchesSignupPrice(signup.data, candidate.id)) {
+        await save(
+          id,
+          {
+            ...signup.data,
+            approvedPriceIds: [...(signup.data.approvedPriceIds ?? []), candidate.id],
+          },
+          z.int().positive().parse(row.doc._revision),
+        );
+      }
+      const resetsBillingDate = resetsPlanBillingDate(item.price, candidate);
+      await stripe.subscriptions.update(
+        subscription.id,
+        {
+          ...(resetsBillingDate ? { billing_cycle_anchor: { type: "now" as const } } : null),
+          items: [{ id: item.id, price: candidate.id, quantity }],
+          proration_behavior: planChangeProration,
+          ...(resetsBillingDate || planChangeProration === "always_invoice"
+            ? {
+                payment_behavior: allowPaymentRecovery
+                  ? ("pending_if_incomplete" as const)
+                  : ("error_if_incomplete" as const),
+              }
+            : null),
+        },
+        {
+          idempotencyKey: `tancommerce-plan-${subscription.id}-${candidate.id}-${quantity}-${requestId}`,
+        },
+      );
+    }
+    const confirmed = await readStorefrontStripeRenewal(stripe, account, input);
+    if (confirmed?.pending_update && allowPaymentRecovery) {
+      const invoiceUrl = await planPaymentUrl(confirmed, { priceId: input.priceId, quantity });
+      if (invoiceUrl) {
+        return { invoiceUrl };
+      }
+    }
+    const confirmedItem = confirmed?.items.data[0];
+    if (
+      !confirmed ||
+      confirmedItem?.price.id !== input.priceId ||
+      confirmedItem.quantity !== quantity
+    ) {
+      throw new Error("Stripe plan change could not be confirmed.");
+    }
+    await createStripeBillingReconciler(stripe, account)(confirmed);
+    return true;
+  }
+
   async function ownsSubscription(
     account: Awaited<ReturnType<typeof scope>>,
     subscription: Stripe.Subscription,
@@ -660,93 +1052,44 @@ export function createStorefrontStripeBilling(options: {
       signupId: string;
       after?: string;
     }) {
+      const page = await listInvoices(input, await scope());
+      return (
+        page && {
+          ...page,
+          invoices: page.invoices.flatMap((invoice) =>
+            invoice.url ? [{ ...invoice, url: invoice.url }] : [],
+          ),
+        }
+      );
+    },
+    async listStaffInvoices(input: { signupId: string; after?: string }) {
       const account = await scope();
-      const subscription = await readStorefrontStripeRenewal(stripe, account, input);
-      if (!subscription) {
+      const row = await getRow(key(account, "signup", z.uuid().parse(input.signupId)));
+      const signup = signupSchema.safeParse(row?.doc.data);
+      if (!row || row.deletedAt || !signup.success || !signup.data.subscriptionId) {
         return null;
       }
-      const belongsToSubscription = (invoice: Stripe.Invoice) => {
-        const customer = invoice.customer;
-        const parent = invoice.parent?.subscription_details?.subscription;
-        return (
-          invoice.livemode === livemode &&
-          (typeof customer === "string" ? customer : customer?.id) === input.customerId &&
-          (typeof parent === "string" ? parent : parent?.id) === subscription.id
-        );
+      const page = await listInvoices(
+        { ...input, owner: signup.data.owner, customerId: signup.data.customerId },
+        account,
+        true,
+      );
+      if (!page) {
+        return null;
+      }
+      return {
+        ...page,
+        invoices: page.invoices.map(
+          ({ number, createdAt, status, amount, amountRefunded, currency }) => ({
+            number,
+            createdAt,
+            status,
+            amount,
+            amountRefunded,
+            currency,
+          }),
+        ),
       };
-      const cursor = z
-        .string()
-        .max(128)
-        .regex(/^in_[A-Za-z0-9_]+$/);
-      if (input.after !== undefined) {
-        if (!cursor.safeParse(input.after).success) {
-          return null;
-        }
-        const previous = await stripe.invoices.retrieve(input.after);
-        if (previous.id !== input.after || !belongsToSubscription(previous)) {
-          return null;
-        }
-      }
-      const page = await stripe.invoices.list({
-        customer: input.customerId,
-        subscription: subscription.id,
-        limit: 12,
-        starting_after: input.after,
-      });
-      const invoices: Array<{
-        number: string;
-        createdAt: number;
-        status: string;
-        amount: number;
-        amountRefunded?: number;
-        currency: string;
-        url: string;
-      }> = [];
-      for (const invoice of page.data) {
-        const createdAt = billingTimestamp.safeParse(invoice.created).data;
-        const url = URL.parse(invoice.hosted_invoice_url ?? "");
-        if (
-          !belongsToSubscription(invoice) ||
-          !invoice.number ||
-          !invoice.status ||
-          invoice.status === "draft" ||
-          !createdAt ||
-          !Number.isSafeInteger(invoice.total) ||
-          !/^[a-z]{3}$/.test(invoice.currency) ||
-          url?.origin !== "https://invoice.stripe.com" ||
-          url.username ||
-          url.password
-        ) {
-          continue;
-        }
-        const row = await getRow(key(account, "invoice", invoice.id));
-        const observed = z
-          .object({
-            stripeSubscriptionId: z.literal(subscription.id),
-            stripeInvoiceId: z.literal(invoice.id),
-            currency: z.literal(invoice.currency),
-            amountRefunded: z.int().positive().max(invoice.amount_paid),
-          })
-          .safeParse(row?.doc.data);
-        invoices.push({
-          ...(row && !row.deletedAt && observed.success
-            ? { amountRefunded: observed.data.amountRefunded }
-            : null),
-          number: invoice.number,
-          createdAt,
-          status: invoice.status,
-          amount: invoice.total,
-          currency: invoice.currency.toUpperCase(),
-          url: url.href,
-        });
-      }
-      // Continue from the raw list, since a page may contain filtered draft invoices.
-      const last = page.data.at(-1);
-      const nextCursor =
-        page.has_more && last && last.id !== input.after && belongsToSubscription(last)
-          ? cursor.safeParse(last.id).data
-          : undefined;
-      return { invoices, hasMore: page.has_more, ...(nextCursor ? { nextCursor } : null) };
     },
     async renewal(input: { owner: string; customerId: string; signupId: string }): Promise<{
       cancelAtPeriodEnd: boolean;
@@ -794,10 +1137,11 @@ export function createStorefrontStripeBilling(options: {
         return [];
       }
       const subscription = await readStorefrontStripeRenewal(stripe, await scope(), input);
-      const item = subscription && eligiblePlanItem(subscription);
-      if (!item) {
+      const current = subscription && eligiblePlanItem(subscription);
+      if (!current) {
         return [];
       }
+      const { item, quantity } = current;
       const plans: Array<{
         priceId: string;
         label: string;
@@ -806,15 +1150,18 @@ export function createStorefrontStripeBilling(options: {
         interval: string;
         intervalCount: number;
         proration: typeof planChangeProration;
+        quantity: number;
+        quantityLimit?: number;
+        resetsBillingDate: boolean;
       }> = [];
       for (const [id, label] of plansById) {
-        if (id === item.price.id) {
+        if (id === item.price.id && quantityLimit === undefined) {
           continue;
         }
         const candidate = await stripe.prices.retrieve(id);
         if (
           candidate.id === id &&
-          compatiblePlan(item.price, candidate, livemode) &&
+          compatiblePlan(item.price, candidate, livemode, allowIntervalChange) &&
           candidate.unit_amount !== null &&
           candidate.recurring
         ) {
@@ -826,74 +1173,26 @@ export function createStorefrontStripeBilling(options: {
             interval: candidate.recurring.interval,
             intervalCount: candidate.recurring.interval_count,
             proration: planChangeProration,
+            resetsBillingDate: resetsPlanBillingDate(item.price, candidate),
+            quantity,
+            ...(quantityLimit !== undefined ? { quantityLimit } : null),
           });
         }
       }
       return plans;
     },
-    async changePlan(input: {
-      owner: string;
-      customerId: string;
-      signupId: string;
-      requestId: string;
-      priceId: string;
-    }) {
-      if (!plansById.has(input.priceId)) {
-        return false;
+    async pendingPlanPayment(input: { owner: string; customerId: string; signupId: string }) {
+      if (!options.allowPlanPaymentRecovery) {
+        return null;
       }
-      const requestId = z.uuid().parse(input.requestId);
-      const account = await scope();
-      const subscription = await readStorefrontStripeRenewal(stripe, account, input);
-      const item = subscription && eligiblePlanItem(subscription);
-      if (!subscription || !item) {
-        return false;
-      }
-      if (item.price.id !== input.priceId) {
-        const candidate = await stripe.prices.retrieve(input.priceId);
-        if (candidate.id !== input.priceId || !compatiblePlan(item.price, candidate, livemode)) {
-          return false;
-        }
-        const id = key(account, "signup", input.signupId);
-        const row = await getRow(id);
-        const signup = signupSchema.safeParse(row?.doc.data);
-        if (
-          !row ||
-          row.deletedAt ||
-          !signup.success ||
-          signup.data.owner !== input.owner ||
-          signup.data.customerId !== input.customerId ||
-          signup.data.subscriptionId !== subscription.id
-        ) {
-          return false;
-        }
-        if (!matchesSignupPrice(signup.data, candidate.id)) {
-          await save(
-            id,
-            {
-              ...signup.data,
-              approvedPriceIds: [...(signup.data.approvedPriceIds ?? []), candidate.id],
-            },
-            z.int().positive().parse(row.doc._revision),
-          );
-        }
-        await stripe.subscriptions.update(
-          subscription.id,
-          {
-            items: [{ id: item.id, price: candidate.id, quantity: 1 }],
-            proration_behavior: planChangeProration,
-            ...(planChangeProration === "always_invoice"
-              ? { payment_behavior: "error_if_incomplete" as const }
-              : null),
-          },
-          { idempotencyKey: `tancommerce-plan-${subscription.id}-${candidate.id}-${requestId}` },
-        );
-      }
-      const confirmed = await readStorefrontStripeRenewal(stripe, account, input);
-      if (confirmed?.items.data[0]?.price.id !== input.priceId) {
-        throw new Error("Stripe plan change could not be confirmed.");
-      }
-      await createStripeBillingReconciler(stripe, account)(confirmed);
-      return true;
+      const subscription = await readStorefrontStripeRenewal(stripe, await scope(), input);
+      return subscription ? planPaymentUrl(subscription) : null;
+    },
+    async changePlan(input: PlanChangeInput): Promise<boolean> {
+      return (await submitPlanChange(input, false)) === true;
+    },
+    async requestPlanChange(input: PlanChangeInput) {
+      return submitPlanChange(input, options.allowPlanPaymentRecovery === true);
     },
     async setCancellation(input: {
       owner: string;
@@ -946,50 +1245,171 @@ export function createStorefrontStripeBilling(options: {
       }
       const account = await scope();
       const binding = { owner, customerId: customer, signupId: requestId };
-      const current = await readStorefrontStripeRenewal(stripe, account, binding);
-      if (!current) {
+      return changeCollection(account, binding, paused, resumesAt);
+    },
+    async setStaffCollectionPaused(input: {
+      actor: string;
+      signupId: string;
+      requestId: string;
+      paused: boolean;
+    }) {
+      const account = await scope();
+      const signupId = z.uuid().parse(input.signupId);
+      const row = await getRow(key(account, "signup", signupId));
+      const signup = signupSchema.safeParse(row?.doc.data);
+      if (!row || row.deletedAt || !signup.success || !signup.data.subscriptionId) {
         return "forbidden";
       }
-      if (
-        current.status !== "active" ||
-        current.cancel_at ||
-        current.cancel_at_period_end ||
-        current.schedule ||
-        current.pending_update ||
-        (current.pause_collection && !shopperPaused(current, requestId))
-      ) {
-        return "unavailable";
+      return changeCollection(
+        account,
+        { owner: signup.data.owner, customerId: signup.data.customerId, signupId },
+        input.paused,
+        undefined,
+        { actor: z.string().min(1).parse(input.actor), requestId: z.uuid().parse(input.requestId) },
+      );
+    },
+    async setStaffCancellation(input: {
+      actor: string;
+      signupId: string;
+      requestId: string;
+      cancel: boolean;
+    }) {
+      const account = await scope();
+      const row = await getRow(key(account, "signup", z.uuid().parse(input.signupId)));
+      const signup = signupSchema.safeParse(row?.doc.data);
+      if (!row || row.deletedAt || !signup.success || !signup.data.subscriptionId) {
+        return false;
       }
-      if (
-        paused &&
-        current.pause_collection &&
-        current.pause_collection.resumes_at !== (resumesAt ?? null)
-      ) {
-        return "unavailable";
+      return setStorefrontStripeCancellation(stripe, account, {
+        ...input,
+        staffActor: z.string().min(1).parse(input.actor),
+        owner: signup.data.owner,
+        customerId: signup.data.customerId,
+      });
+    },
+    async cancelStaffSubscriptionImmediately(input: {
+      actor: string;
+      signupId: string;
+      requestId: string;
+    }) {
+      if (options.allowStaffImmediateCancellation !== true) {
+        return false;
       }
-      if (Boolean(current.pause_collection) !== paused) {
-        await stripe.subscriptions.update(current.id, {
-          pause_collection: paused ? { behavior: "void", resumes_at: resumesAt } : "",
-          metadata: { tancommercePause: paused ? pauseMarker(requestId, resumesAt ?? null) : "" },
-        });
+      const account = await scope();
+      const signupId = z.uuid().parse(input.signupId);
+      const requestId = z.uuid().parse(input.requestId);
+      const row = await getRow(key(account, "signup", signupId));
+      const signup = signupSchema.safeParse(row?.doc.data);
+      if (!row || row.deletedAt || !signup.success || !signup.data.subscriptionId) {
+        return false;
       }
+      const binding = { owner: signup.data.owner, customerId: signup.data.customerId, signupId };
+      const current = await readStorefrontStripeRenewal(stripe, account, binding);
+      if (!current) {
+        return false;
+      }
+      const intent = JSON.stringify({
+        actor: createHash("sha256").update(z.string().min(1).parse(input.actor)).digest("hex"),
+        requestId,
+      });
+      if (current.status === "canceled") {
+        if (current.metadata.tancommerceStaffEndIntent !== intent) {
+          return false;
+        }
+        await createStripeBillingReconciler(stripe, account)(current);
+        return true;
+      }
+      if (!canScheduleCancellation(current)) {
+        return false;
+      }
+      await stripe.subscriptions.update(
+        current.id,
+        { metadata: { tancommerceStaffEndIntent: intent } },
+        { idempotencyKey: `tancommerce-staff-end-${current.id}-${requestId}` },
+      );
+      await stripe.subscriptions.cancel(current.id, { invoice_now: false, prorate: false });
       const confirmed = await readStorefrontStripeRenewal(stripe, account, binding);
       if (
-        !confirmed ||
-        (paused
-          ? !shopperPaused(confirmed, requestId) ||
-            confirmed.pause_collection?.resumes_at !== (resumesAt ?? null)
-          : confirmed.pause_collection)
+        confirmed?.status !== "canceled" ||
+        confirmed.metadata.tancommerceStaffEndIntent !== intent
       ) {
-        throw new Error("Stripe payment collection change could not be confirmed.");
+        throw new Error("Immediate Stripe cancellation could not be confirmed.");
       }
       await createStripeBillingReconciler(stripe, account)(confirmed);
-      return "updated";
+      return true;
+    },
+    async listStaffSubscriptions(input: {
+      status?: Stripe.SubscriptionListParams.Status;
+      cursor?: string;
+    }) {
+      const account = await scope();
+      let after: string | undefined;
+      if (input.cursor) {
+        const row = await getRow(key(account, "signup", z.uuid().parse(input.cursor)));
+        const signup = signupSchema.safeParse(row?.doc.data);
+        if (!row || row.deletedAt || !signup.success || !signup.data.subscriptionId) {
+          throw new Error("Unknown subscription page cursor.");
+        }
+        after = signup.data.subscriptionId;
+      }
+      const limit = 25;
+      const items: Array<{
+        signupId: string;
+        status: string;
+        collectionPaused: boolean;
+        cancelAtPeriodEnd: boolean;
+        canScheduleCancellation: boolean;
+        canCancelImmediately: boolean;
+        canChangeCollection: boolean;
+        plan: string;
+      }> = [];
+      for (let page = 0; page < 10; page += 1) {
+        const result = await stripe.subscriptions.list({
+          status: input.status ?? "all",
+          limit: 100,
+          ...(after ? { starting_after: after } : null),
+        });
+        for (const subscription of result.data) {
+          const signupId = await verifiedSignupId(account, subscription);
+          if (!signupId) {
+            continue;
+          }
+          if (items.length === limit) {
+            return {
+              items,
+              nextCursor: items.at(-1)?.signupId ?? null,
+              livemode: account.livemode,
+            };
+          }
+          const price = subscription.items.data[0]?.price;
+          items.push({
+            signupId,
+            status: subscription.status,
+            collectionPaused: Boolean(subscription.pause_collection),
+            cancelAtPeriodEnd: subscription.cancel_at_period_end,
+            canScheduleCancellation: canScheduleCancellation(subscription),
+            canCancelImmediately:
+              options.allowStaffImmediateCancellation === true &&
+              canScheduleCancellation(subscription),
+            canChangeCollection: canChangeCollection(subscription, signupId, true),
+            plan: price?.nickname || price?.id || "",
+          });
+        }
+        if (!result.has_more) {
+          return { items, nextCursor: null, livemode: account.livemode };
+        }
+        const next = result.data.at(-1)?.id;
+        if (!next || next === after) {
+          break;
+        }
+        after = next;
+      }
+      throw new Error("Stripe subscriptions exceeded the report scan limit.");
     },
     async recurringRevenue() {
       const account = await scope();
-      const report = await readStripeRecurringRevenue(stripe, (subscription) =>
-        ownsSubscription(account, subscription),
+      const report = await readStripeRecurringRevenue(stripe, async (subscription) =>
+        Boolean(await verifiedSignupId(account, subscription)),
       );
       return { ...report, livemode: account.livemode };
     },

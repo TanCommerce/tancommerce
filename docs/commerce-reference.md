@@ -181,7 +181,7 @@ Use `tancommerceListMyShippingAddresses` to load the entries,
 `tancommerceSetDefaultShippingAddress` to select or clear the default. Deleting the default
 clears the selection. The single-address API reads and updates the current default when the
 host enables the native book. The shopper's commerce export includes the saved entries.
-Use `tancommerceUseMyShippingAddress` to apply an owned address's country, region, postcode, and city to checkout. The selected address does not change the saved default. Storefront controls for managing and selecting saved entries are tracked separately.
+Use `tancommerceUseMyShippingAddress` to apply an owned address's country, region, postcode, and city to checkout. The selected address does not change the saved default. The starter account page manages the saved entries. When the host enables checkout destination input, shoppers can select a saved address at checkout and refresh the destination.
 
 For a private audit view, enable `marketplaceAudit` with the same marketplace ID, an optional
 `retentionDays` override (365 by default), and an `authorize` callback that grants `read`,

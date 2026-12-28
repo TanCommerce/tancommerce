@@ -132,6 +132,7 @@ it("records verified Stripe dispute observations once per delivery for a capture
   expect((await webhook(created)).status).toBe(204);
   expect(readDispute).toHaveBeenCalledTimes(4);
   expect((await webhook(event("evt_disputeupdate", "charge.dispute.updated"))).status).toBe(204);
+  expect(readDispute).toHaveBeenCalledTimes(5);
   expect((await runEventDispatch()).retried).toBe(1);
   await runEventDispatch({ now: new Date(Date.now() + 3_600_000).toISOString() });
   expect(disputeRecipients).toHaveBeenLastCalledWith({
@@ -161,6 +162,7 @@ it("records verified Stripe dispute observations once per delivery for a capture
   dispute.amount = 1100;
   expect((await webhook(event("evt_disputelost", "charge.dispute.closed"))).status).toBe(204);
   expect((await webhook(event("evt_disputelostagain", "charge.dispute.updated"))).status).toBe(204);
+  expect(readDispute).toHaveBeenCalledTimes(7);
   const readDetail = async () => {
     const response = await op("tancommerceGetAdminOrder", {
       token: staff,
@@ -284,7 +286,7 @@ it("records verified Stripe dispute observations once per delivery for a capture
   expect(refreshed.status).toBe(200);
   expect(shippingLookup).toHaveBeenCalledTimes(1);
 
-  expect(readDispute).toHaveBeenCalledTimes(2);
+  expect(readDispute).toHaveBeenCalledTimes(8);
   const base = { orderId: checkout.id, includeStripeDisputes: true };
   await commitDocument(
     stripeOrderDisputeCollection.name,
@@ -312,8 +314,8 @@ it("records verified Stripe dispute observations once per delivery for a capture
     stripeDisputes: [
       {
         disputeId: "du_fixture",
-        status: "needs_response",
-        amount: 2300,
+        status: "lost",
+        amount: 1100,
         currency: "USD",
         evidenceDueAt: new Date(1_900_000_000 * 1000).toISOString(),
       },
@@ -341,8 +343,8 @@ it("records verified Stripe dispute observations once per delivery for a capture
   expect((await fulfill()).status).toBe(200);
   dispute.status = "won";
   const { items } = await observations();
-  expect(items).toHaveLength(7);
-  expect(items).toHaveLength(7);
+  expect(items).toHaveLength(8);
+  expect(items.filter(({ doc }) => doc.stripeAccountId === "acct_fixture")).toHaveLength(7);
   const details = await readAuthorizedStoreOrder({ ...base, authorize: async () => true });
   expect(details.stripeDisputes).toEqual([
     {

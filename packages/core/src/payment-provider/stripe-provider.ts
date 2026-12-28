@@ -14,6 +14,7 @@ type StripeCheckoutInput = Omit<HostedCheckoutInput, "customerEmail"> & {
   customerEmail?: string;
   customerId?: string;
   transferGroup?: string;
+  paymentElement?: boolean;
 };
 
 export async function verifyStripeEvent({ rawBody, signatureHeader, secret }: WebhookVerifyInput) {
@@ -160,8 +161,9 @@ export function createStripeCheckoutClient(secretKey = process.env.STRIPE_SECRET
           mode: "payment",
           client_reference_id: input.orderDraftId,
           metadata: { ...input.metadata, checkoutAttemptId: input.orderDraftId },
-          success_url: input.successUrl,
-          cancel_url: input.cancelUrl,
+          ...(input.paymentElement
+            ? { ui_mode: "elements" as const, return_url: input.successUrl }
+            : { success_url: input.successUrl, cancel_url: input.cancelUrl }),
           expires_at: input.expiresAt,
           customer: input.customerId,
           customer_email: input.customerId ? undefined : input.customerEmail,
