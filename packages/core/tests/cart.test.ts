@@ -8,7 +8,7 @@ import {
   publicContext,
 } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
-import { calculateCheckoutTax } from "../src/index.ts";
+import { calculateCheckoutTax, loadShippingZoneCities } from "../src/index.ts";
 import {
   confirmedCheckoutSchema,
   owner,
@@ -2120,6 +2120,8 @@ it("quotes a city-restricted zone and drops its method when the city changes", a
       published: false,
     });
   }
+  await expect(loadShippingZoneCities({ country: "ES" })).resolves.toEqual(["Málaga Centro"]);
+  await expect(loadShippingZoneCities({ country: "US" })).resolves.toEqual([]);
   expect((await setItem(owner, "sand", 1)).status).toBe(200);
   expect(
     (

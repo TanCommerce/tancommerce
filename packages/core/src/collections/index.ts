@@ -1524,6 +1524,22 @@ export const couponCollection = defineCollection({
       access: staffOnlyFieldAccess,
     },
     {
+      name: "marketplaceSeller",
+      label: "Marketplace Seller",
+      description: "Limit the coupon to this seller's items in the specified marketplace.",
+      type: "group",
+      access: staffOnlyFieldAccess,
+      fields: [
+        {
+          name: "marketplaceId",
+          label: "Marketplace ID",
+          type: "text",
+          access: staffOnlyFieldAccess,
+        },
+        { name: "sellerId", label: "Seller ID", type: "text", access: staffOnlyFieldAccess },
+      ],
+    },
+    {
       name: "startsAt",
       label: "Starts At",
       description: "Leave blank to make an active coupon available immediately.",
