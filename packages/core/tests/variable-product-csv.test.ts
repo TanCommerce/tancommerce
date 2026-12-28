@@ -196,3 +196,22 @@ it("preserves scheduled sale and shared stock and rejects duplicate SKU identiti
     }),
   ]);
 });
+
+it("blocks spreadsheet formulas without returning unsafe CSV", async () => {
+  await seed();
+  await commitDocument("product", "csv-shirt", {
+    title: "Shirt",
+    sku: "SHIRT",
+    productType: "variable",
+    published: true,
+    description: '=HYPERLINK("https://example.test")',
+    attributeTerms: ["csv-red", "csv-blue"],
+    defaultVariationTerms: ["csv-red"],
+  });
+  const response = await op("tancommerceExportVariableProductsCsv", {
+    token: staff,
+    input: { productIds: ["csv-shirt"] },
+  });
+  expect(response.status).toBe(409);
+  expect(await response.text()).not.toContain("HYPERLINK");
+});

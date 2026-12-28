@@ -7,7 +7,8 @@ product is included only when its entire variation family can be represented.
 The existing simple-product export remains separate.
 
 The export creates new WooCommerce products using parent SKUs and local
-attributes. It leaves WooCommerce IDs blank. Fixed and wildcard choices,
+attributes. It leaves WooCommerce IDs blank and lets WooCommerce generate product slugs.
+Fixed and wildcard choices,
 descriptive attributes, defaults, MPNs, prices, sale dates and supported
 stock settings are included. Parent and variation SKUs must be unique across
 the catalog. Published, active variations are required.
