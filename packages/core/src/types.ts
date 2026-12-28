@@ -930,6 +930,8 @@ export type TanCommerceOptions = {
   ) => "guest" | "account" | undefined | Promise<"guest" | "account" | undefined>;
   /** Optional host-owned billing and shipping address persistence for signed-in shoppers. */
   shopperAddresses?: ShopperAddressBook;
+  /** Enable a private CMS-backed shipping address book for signed-in shoppers. */
+  nativeShippingAddressBook?: boolean;
   authorizeCheckoutRecovery?: (
     session: CmsSession,
     request?: Request,

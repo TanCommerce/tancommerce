@@ -118,6 +118,10 @@ manual CMS event dispatch must run the dispatcher and monitor dead letters. This
 CMS's [staff and customer actor boundary](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/architecture/actors.md)
 and [operation registry](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/mcp/operations-registry.md).
 
+Signed-in shoppers can open **Your downloads** at `/account/downloads` to browse eligible
+downloads grouped by order. The view uses the same private grant check and delivery route as
+order details. Guests can still use the per-order links in their checkout session.
+
 Shoppers can open **Your orders** at `/account/orders`. The page lists and inspects only orders
 linked to the active host-resolved shopper identity, and its response omits customer email and
 payment-provider identifiers. By default, the reference starter uses a signed guest cookie, so its

@@ -29,7 +29,7 @@ Checkout offers a one-time email reminder for the current cart. Cart changes req
 
 ### Stripe subscriptions
 
-Pass a server-only `stripeBilling` option to `createStorefrontCms` to enable `/account/subscription`. Configure the Stripe `secretKey`, a dedicated Billing `webhookSecret`, one recurring `priceId`, a `planLabel`, and a `resolveCustomer(owner)` callback. The callback returns the authenticated account's Stripe `customerId` and verified billing `email`. Configure an HTTPS origin, host shopper identity, and an idempotent mail adapter. To show a sign-in link to signed-out shoppers, supply `signInUrl(returnTo)` and preserve the provided local return path through the host sign-in flow.
+Pass a server-only `stripeBilling` option to `createStorefrontCms` to enable `/account/subscription`. Configure the Stripe `secretKey`, a dedicated Billing `webhookSecret`, one recurring `priceId`, a `planLabel`, and a `resolveCustomer(owner)` callback. The callback returns the authenticated account's Stripe `customerId` and verified billing `email`. Configure an HTTPS origin, host shopper identity, and an idempotent mail adapter. To show a sign-in link to signed-out shoppers, supply `signInUrl(returnTo)` and preserve the provided local return path through the host sign-in flow. Hosts with an account recovery flow can also set `accountRecoveryUrl(returnTo)`. The storefront links to that flow and preserves the subscription selection through the supplied local return path. The shopper signs in with the recovered account before opening Stripe Billing Portal.
 
 Set optional `trialDays` to a whole number from 1 to 730 to offer a trial. Stripe Checkout collects a payment method at signup and schedules the first recurring charge for the end of the trial. Omit `trialDays` for immediate billing. The host controls who can start a signup through `resolveCustomer`.
 
@@ -41,7 +41,7 @@ CMS staff can open **Recurring revenue** to see gross monthly recurring revenue 
 
 Set `allowSelfServicePause: true` in the server-only Stripe billing configuration to let shoppers pause payment collection for active subscriptions they own, then resume from the subscription page. Stripe voids new invoices while paused and keeps the original billing schedule. Existing invoices and access to goods or services are unaffected by this billing operation. The storefront leaves Stripe Dashboard pauses and scheduled cancellations under merchant control.
 
-Configure `planChanges` as a list of Stripe price IDs and shopper-facing labels to allow subscription plan changes. Shoppers can switch active single-item subscriptions to a fixed price in the same currency and billing interval. The amount shown is the recurring plan price. Stripe applies the new price to later invoices without prorating the current period.
+Configure `planChanges` as a list of Stripe price IDs and shopper-facing labels to allow subscription plan changes. Shoppers can switch active single-item subscriptions to a fixed price in the same currency and billing interval. The amount shown is the recurring plan price. By default Stripe applies the new price to later invoices without prorating the current period. The host can set `planChangeProration` to `create_prorations` for a later invoice or `always_invoice` for immediate invoicing. If Stripe cannot collect an immediate payment, the plan change fails. The subscription keeps its renewal date.
 
 ### Marketplace seller order notices
 
