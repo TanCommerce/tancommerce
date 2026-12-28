@@ -139,6 +139,7 @@ it("starts and settles a provider payment using the server-selected account and 
     currency: "USD",
     customerNote: "Handle with care",
     paymentStatus: "paid",
+    paidAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
     items: [{ variantId: "sand", unitCostAmount: 450 }],
     providerPaymentIdentity: {
       provider: "fixture",

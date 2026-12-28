@@ -99,7 +99,9 @@ it("records exact bank and cheque receipts once without changing inventory", asy
         collection: "order",
         id: orderId,
       }),
-    ).toMatchObject({ doc: { paymentStatus: "paid", status: "processing" } });
+    ).toMatchObject({
+      doc: { paymentStatus: "paid", status: "processing", paidAt: receipt?.doc.recordedAt },
+    });
     const status = await operation("tancommerceGetCheckoutStatus", {
       token: shopper,
       input: { checkoutId: orderId },
