@@ -603,3 +603,24 @@ it("requests facet counts with the collection filters when the core supports the
   );
   expect(older.attributes).toEqual(attributes);
 });
+
+it("passes JPY price filters to the catalog as whole yen", async () => {
+  const browseCatalog = vi.fn(async () => ({
+    items: [mug],
+    total: 1,
+    page: 1,
+    pageSize: 12,
+    pageCount: 1,
+  }));
+  const query = catalogSearchSchema.parse({ currency: "JPY", minPrice: "1200", maxPrice: "1400" });
+  await readCatalogView(
+    { readCatalog: async () => [mug], browseCatalog, catalogFilterVersion: 1 },
+    query,
+  );
+  expect(browseCatalog).toHaveBeenCalledWith(
+    expect.objectContaining({
+      filters: { price: { currency: "JPY", minAmount: 1200, maxAmount: 1400 } },
+    }),
+  );
+  expect(catalogSearchSchema.safeParse({ currency: "JPY", minPrice: "12.00" }).success).toBe(false);
+});

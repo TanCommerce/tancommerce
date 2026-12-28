@@ -313,3 +313,65 @@ it("fails closed when a published tracked variant has malformed inventory", asyn
     message: "Published stock report data is invalid.",
   });
 });
+
+it("uses product and variant overrides consistently across stock report filters", async () => {
+  await commitDocument("product", "stock-override-product", {
+    title: "Override product",
+    published: true,
+    lowStockAmountOverride: { enabled: true, amount: 8 },
+  });
+  await writeVariant("override-inherited", { product: "stock-override-product", inventory: 6 });
+  await writeVariant("override-variant-low", {
+    product: "stock-override-product",
+    inventory: 10,
+    lowStockAmountOverrideEnabled: true,
+    lowStockAmount: 12,
+  });
+  await writeVariant("override-variant-healthy", {
+    product: "stock-override-product",
+    inventory: 1,
+    lowStockAmountOverrideEnabled: true,
+    lowStockAmount: 0,
+  });
+  await writeVariant("override-variant-out", {
+    product: "stock-override-product",
+    inventory: 0,
+    lowStockAmountOverrideEnabled: true,
+    lowStockAmount: 0,
+  });
+  const low = await op("tancommerceGetStockReport", {
+    token: staff,
+    input: { filter: "low", search: "Override product", limit: 1 },
+  });
+  expect(low.status).toBe(200);
+  const result = z
+    .object({
+      result: z.object({
+        items: z.array(z.object({ variantId: z.string(), lowStockThreshold: z.number() })),
+        nextCursor: z.string(),
+      }),
+    })
+    .parse(await low.json()).result;
+  expect(result.items).toEqual([{ variantId: "override-inherited", lowStockThreshold: 8 }]);
+  const next = await op("tancommerceGetStockReport", {
+    token: staff,
+    input: { filter: "low", search: "Override product", cursor: result.nextCursor },
+  });
+  expect(await next.json()).toMatchObject({
+    result: { items: [{ variantId: "override-variant-low", lowStockThreshold: 12 }] },
+  });
+  const healthy = await op("tancommerceGetStockReport", {
+    token: staff,
+    input: { filter: "most-stocked", search: "Override product" },
+  });
+  expect(await healthy.json()).toMatchObject({
+    result: { items: [{ variantId: "override-variant-healthy", lowStockThreshold: 0 }] },
+  });
+  const out = await op("tancommerceGetStockReport", {
+    token: staff,
+    input: { filter: "out", search: "Override product" },
+  });
+  expect(await out.json()).toMatchObject({
+    result: { items: [{ variantId: "override-variant-out" }] },
+  });
+});

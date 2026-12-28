@@ -6,9 +6,14 @@ import {
   starterOrderAdministrationWithBackgroundExport,
   starterOrderRefunds,
 } from "../src/order-administration.server.ts";
-import { context, origin } from "./checkout-host-fixture.ts";
+import { cmsOperation, context, origin } from "./checkout-host-fixture.ts";
 
-const order = (id: string, orderNumber: string, status: "processing" | "fulfilled") =>
+const order = (
+  id: string,
+  orderNumber: string,
+  status: "processing" | "fulfilled",
+  customerEmail?: string,
+) =>
   commitDocument(
     "order",
     id,
@@ -16,6 +21,7 @@ const order = (id: string, orderNumber: string, status: "processing" | "fulfille
       checkoutAttemptId: `checkout-${id}`,
       placedAt: "2026-03-08T05:00:00.000Z",
       orderNumber,
+      ...(customerEmail ? { customerEmail } : null),
       amount: 4600,
       currency: "USD",
       items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
@@ -251,5 +257,41 @@ it("grants refund operations only to publishing staff with the same authorized o
     await expect(authorize(agent)).resolves.toBe(false);
     await expect(authorize(apiKey)).resolves.toBe(false);
     await expect(authorize(outOfScope)).resolves.toBe(false);
+  });
+});
+
+it("searches checkout email for admin and editor while preserving order-number search and private summaries", async () => {
+  await order("email-search-a", "TC-LOOKUP-1", "processing", "Matching.Email@example.test");
+  await order("email-search-b", "TC-LOOKUP-2", "processing", "matching.email+second@example.test");
+  await order("email-search-c", "TC-LOOKUP-3", "fulfilled", "matching.email+done@example.test");
+
+  const filter = { search: "MATCHING.EMAIL", status: "processing", limit: 1 };
+  const first = await cmsOperation("tancommerceListAdminOrders", filter, "test-staff=admin");
+  expect(first.status).toBe(200);
+  const body: unknown = await first.json();
+  expect(body).toMatchObject({
+    result: { items: [{ orderNumber: "TC-LOOKUP-1" }], nextCursor: "email-search-a" },
+  });
+  expect(JSON.stringify(body)).not.toContain("Matching.Email@example.test");
+
+  const second = await cmsOperation(
+    "tancommerceListAdminOrders",
+    { ...filter, cursor: "email-search-a" },
+    "test-staff=editor",
+  );
+  expect(await second.json()).toMatchObject({
+    result: { items: [{ orderNumber: "TC-LOOKUP-2" }], nextCursor: null },
+  });
+
+  const viewer = await cmsOperation("tancommerceListAdminOrders", filter, "test-staff=viewer");
+  expect(await viewer.json()).toMatchObject({ result: { items: [] } });
+
+  const byNumber = await cmsOperation(
+    "tancommerceListAdminOrders",
+    { search: "TC-LOOKUP-3" },
+    "test-staff=viewer",
+  );
+  expect(await byNumber.json()).toMatchObject({
+    result: { items: [{ orderNumber: "TC-LOOKUP-3" }] },
   });
 });
