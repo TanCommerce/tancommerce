@@ -2843,6 +2843,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
         return readAuthorizedStoreOrder({
           orderId,
           includeShippingDestination: true,
+          includeStripeDisputes: true,
           authorize: ({ transaction, orderId: authorizedOrderId }) =>
             config.authorize({
               ...staff,

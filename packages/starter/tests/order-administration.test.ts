@@ -13,7 +13,7 @@ const order = (
   id: string,
   orderNumber: string,
   status: "processing" | "fulfilled",
-  options?: {
+  input?: string | {
     amount?: number;
     currency?: string;
     placedAt?: string;
@@ -28,12 +28,13 @@ const order = (
       checkoutAttemptId: `checkout-${id}`,
       placedAt: "2026-03-08T05:00:00.000Z",
       orderNumber,
+      ...(typeof input === "string" ? { customerEmail: input } : null),
       amount: 4600,
       currency: "USD",
       items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
       status,
       paymentStatus: "paid",
-      ...options,
+      ...(typeof input === "object" ? input : null),
       fulfillmentStatus: "ready",
       published: false,
     },
@@ -344,4 +345,40 @@ it("preserves the original decimal text in order filter navigation", () => {
   });
   const totals = { minTotal: result.minTotal, maxTotal: result.maxTotal, currency: "KWD" };
   expect(parseStoreSearch(stringifyStoreSearch(totals))).toEqual(totals);
+});
+
+it("searches checkout email for admin and editor while preserving order-number search and private summaries", async () => {
+  await order("email-search-a", "TC-LOOKUP-1", "processing", "Matching.Email@example.test");
+  await order("email-search-b", "TC-LOOKUP-2", "processing", "matching.email+second@example.test");
+  await order("email-search-c", "TC-LOOKUP-3", "fulfilled", "matching.email+done@example.test");
+
+  const filter = { search: "MATCHING.EMAIL", status: "processing", limit: 1 };
+  const first = await cmsOperation("tancommerceListAdminOrders", filter, "test-staff=admin");
+  expect(first.status).toBe(200);
+  const body: unknown = await first.json();
+  expect(body).toMatchObject({
+    result: { items: [{ orderNumber: "TC-LOOKUP-1" }], nextCursor: "email-search-a" },
+  });
+  expect(JSON.stringify(body)).not.toContain("Matching.Email@example.test");
+
+  const second = await cmsOperation(
+    "tancommerceListAdminOrders",
+    { ...filter, cursor: "email-search-a" },
+    "test-staff=editor",
+  );
+  expect(await second.json()).toMatchObject({
+    result: { items: [{ orderNumber: "TC-LOOKUP-2" }], nextCursor: null },
+  });
+
+  const viewer = await cmsOperation("tancommerceListAdminOrders", filter, "test-staff=viewer");
+  expect(await viewer.json()).toMatchObject({ result: { items: [] } });
+
+  const byNumber = await cmsOperation(
+    "tancommerceListAdminOrders",
+    { search: "TC-LOOKUP-3" },
+    "test-staff=viewer",
+  );
+  expect(await byNumber.json()).toMatchObject({
+    result: { items: [{ orderNumber: "TC-LOOKUP-3" }] },
+  });
 });

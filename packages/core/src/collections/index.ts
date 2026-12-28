@@ -1524,6 +1524,22 @@ export const couponCollection = defineCollection({
       access: staffOnlyFieldAccess,
     },
     {
+      name: "marketplaceSeller",
+      label: "Marketplace Seller",
+      description: "Limit the coupon to this seller's items in the specified marketplace.",
+      type: "group",
+      access: staffOnlyFieldAccess,
+      fields: [
+        {
+          name: "marketplaceId",
+          label: "Marketplace ID",
+          type: "text",
+          access: staffOnlyFieldAccess,
+        },
+        { name: "sellerId", label: "Seller ID", type: "text", access: staffOnlyFieldAccess },
+      ],
+    },
+    {
       name: "startsAt",
       label: "Starts At",
       description: "Leave blank to make an active coupon available immediately.",
@@ -2842,6 +2858,7 @@ export const stripeOrderDisputeCollection = defineCollection({
     { name: "eventId", label: "Stripe Event", type: "text", required: true },
     { name: "eventCreated", label: "Stripe Event Time", type: "number", required: true },
     { name: "status", label: "Stripe Dispute Status", type: "text", required: true },
+    { name: "reason", label: "Stripe Dispute Reason", type: "text" },
     { name: "amount", label: "Disputed Amount (minor units)", type: "number", required: true },
     { name: "currency", label: "Currency", type: "text", required: true },
     { name: "evidenceDueAt", label: "Evidence Deadline", type: "text" },
@@ -2893,6 +2910,7 @@ export const paymentConfirmationCollection = defineCollection({
     },
     { name: "stripeSessionId", label: "Stripe Session", type: "text", required: true },
     { name: "stripePaymentIntentId", label: "Stripe Payment Intent", type: "text" },
+    { name: "stripePaidEventAt", label: "Stripe Paid Event Time", type: "text" },
     { name: "amount", label: "Amount", type: "number" },
     { name: "currency", label: "Currency", type: "text" },
     { name: "livemode", label: "Live Mode", type: "boolean" },
@@ -2959,6 +2977,12 @@ export const orderCollection = defineCollection({
     {
       name: "placedAt",
       label: "Order Placement Time",
+      type: "text",
+      access: { read: [], write: [] },
+    },
+    {
+      name: "paidAt",
+      label: "Verified Payment Recorded At",
       type: "text",
       access: { read: [], write: [] },
     },

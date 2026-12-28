@@ -9,6 +9,7 @@ import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { variationTermIdsSchema } from "./variation-selection-schema.ts";
+import { readStaffStripeDisputes } from "./staff-order-disputes.ts";
 import { checkoutAttemptCollection, orderCollection } from "./collections/index.ts";
 import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
@@ -127,6 +128,7 @@ export type StoreOrderSummary = {
 };
 
 export type StoreOrderDetail = StoreOrderSummary & {
+  stripeDisputes?: Awaited<ReturnType<typeof readStaffStripeDisputes>>;
   revision?: number;
   merchantReference?: string;
   pickup?: NonNullable<ReturnType<typeof readOrderPickup>>;
@@ -310,6 +312,7 @@ async function readAuthorizedStoreOrderRecord(value: {
   orderId: string;
   includeShippingDestination?: boolean;
   filters?: StaffOrderFilters;
+  includeStripeDisputes?: boolean;
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
   const orderId = idSchema.parse(value.orderId);
@@ -418,6 +421,18 @@ async function readAuthorizedStoreOrderRecord(value: {
         }
       }
     }
+    if (value.includeStripeDisputes && attempt && !attempt.deletedAt) {
+      const account = stripeAccountSchema.safeParse(attempt.doc.stripeAccountId);
+      const mode = stripeSessionModeSchema.safeParse(attempt.doc.stripeSessionOptions);
+      if (account.success && mode.success) {
+        detail.stripeDisputes = await readStaffStripeDisputes(transaction, {
+          orderId,
+          account: account.data,
+          livemode: mode.data.livemode,
+          currency: detail.currency,
+        }).catch(() => null);
+      }
+    }
     if (
       ledger.success &&
       ledger.data.orderId === orderId &&
@@ -453,6 +468,7 @@ export async function readAuthorizedStoreOrder(value: {
   orderId: string;
   includeShippingDestination?: boolean;
   filters?: StaffOrderFilters;
+  includeStripeDisputes?: boolean;
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
   return (await readAuthorizedStoreOrderRecord(value)).detail;
