@@ -116,6 +116,50 @@ function OfflinePayments() {
   const [order, setOrder] = useState<z.infer<typeof offlineOrderSchema>>();
   const [observedAmount, setObservedAmount] = useState("");
   const [confirmCancellation, setConfirmCancellation] = useState(false);
+  const [bulkIds, setBulkIds] = useState("");
+  const [confirmBulkCancellation, setConfirmBulkCancellation] = useState(false);
+  const [bulkResults, setBulkResults] = useState<Array<{ orderId: string; status: string }>>([]);
+  const parsedBulkIds = bulkIds.split(/\s+/).filter(Boolean);
+  const validBulkIds =
+    parsedBulkIds.length > 0 &&
+    parsedBulkIds.length <= 25 &&
+    new Set(parsedBulkIds).size === parsedBulkIds.length &&
+    parsedBulkIds.every((id) => /^checkout-[a-f0-9]{64}$/.test(id));
+
+  async function cancelBulkOrders(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canRecord || busy || !validBulkIds || !confirmBulkCancellation) {
+      return;
+    }
+    setBusy(true);
+    setBulkResults([]);
+    setMessage("");
+    try {
+      const result = await callOperation(
+        "tancommerceBulkCancelUnpaidOfflineOrders",
+        { orderIds: parsedBulkIds, confirmNoFundsReceived: true },
+        z.object({
+          results: z.array(
+            z.object({
+              orderId: z.string(),
+              status: z.enum(["cancelled", "not_found", "ineligible", "unconfirmed"]),
+            }),
+          ),
+        }),
+        "POST",
+      );
+      setBulkResults(result.results);
+      setMessage("Bulk cancellation finished. Review each order result before retrying.");
+    } catch (error) {
+      setMessage(
+        (error instanceof Error ? error.message + " " : "") +
+          "Cancellation results are unavailable. Check each order before retrying.",
+      );
+    } finally {
+      setConfirmBulkCancellation(false);
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!canManage) {
@@ -605,6 +649,47 @@ function OfflinePayments() {
                 <p>Recording a payment requires CMS publish permission.</p>
               )}
             </div>
+          )}
+        </section>
+      )}
+      {canRecord && (
+        <section aria-labelledby="offline-bulk-cancellation-title">
+          <h2 id="offline-bulk-cancellation-title">Cancel unpaid offline orders</h2>
+          <form onSubmit={(event) => void cancelBulkOrders(event)}>
+            <label htmlFor="offline-bulk-order-ids">Order IDs, one per line (up to 25)</label>
+            <textarea
+              id="offline-bulk-order-ids"
+              value={bulkIds}
+              disabled={busy}
+              onChange={(event) => {
+                setBulkIds(event.currentTarget.value);
+                setConfirmBulkCancellation(false);
+                setBulkResults([]);
+              }}
+              required
+            />
+            <label>
+              <input
+                type="checkbox"
+                checked={confirmBulkCancellation}
+                disabled={busy || !validBulkIds}
+                required
+                onChange={(event) => setConfirmBulkCancellation(event.currentTarget.checked)}
+              />
+              I verified that no funds were received and none of these orders has been fulfilled.
+            </label>
+            <button type="submit" disabled={busy || !validBulkIds || !confirmBulkCancellation}>
+              Cancel selected unpaid orders
+            </button>
+          </form>
+          {bulkResults.length > 0 && (
+            <ul aria-label="Bulk cancellation results">
+              {bulkResults.map(({ orderId, status }) => (
+                <li key={orderId}>
+                  {orderId} · {status}
+                </li>
+              ))}
+            </ul>
           )}
         </section>
       )}
