@@ -46,6 +46,7 @@ export function createCartOps(
     TanCommerceOptions,
     | "resolveShopperKind"
     | "shopperAddresses"
+    | "nativeShippingAddressBook"
     | "authorizeCheckoutRecovery"
     | "authorizeGlobalMarketplaceRecovery"
     | "validationExtensions"
@@ -355,9 +356,14 @@ export function createCartOps(
               return getCheckoutStatus(name, checkoutId, owner, staff);
             },
           }),
-          ...shopperOrderHistoryOps(name, resolveOwner),
+          ...shopperOrderHistoryOps(name, resolveOwner, options.resolveShopperKind),
           ...(options.orderWithdrawal ? orderWithdrawalOps(name, options.orderWithdrawal) : []),
-          ...shopperAddressOps(resolveOwner, options.resolveShopperKind, options.shopperAddresses),
+          ...shopperAddressOps(
+            resolveOwner,
+            options.resolveShopperKind,
+            options.shopperAddresses,
+            options.nativeShippingAddressBook === true ? name : undefined,
+          ),
           ...shopperProductListOps(
             name,
             resolveOwner,
@@ -369,6 +375,7 @@ export function createCartOps(
             resolveOwner,
             options.resolveShopperKind,
             options.shopperAddresses,
+            options.nativeShippingAddressBook,
           ),
           defineOp({
             name: "tancommerceCancelCheckout",

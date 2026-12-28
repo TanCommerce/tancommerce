@@ -1,3 +1,4 @@
+import { shopperDownload, ShopperDownloadList } from "../shopper-downloads.tsx";
 import { DeliveryStatus, shopperDeliverySchema } from "../shopper-delivery.tsx";
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
@@ -71,16 +72,7 @@ const orderNote = z.object({
 const orderNotePage = z.object({ items: z.array(orderNote), nextCursor: z.string().nullable() });
 const orderDownloads = z.object({
   orderId: checkoutId,
-  items: z.array(
-    z.object({
-      grantId: z.string().regex(/^download-[a-f0-9]{64}$/),
-      fileName: z.string(),
-      authorizedDownloads: z.int().nonnegative(),
-      downloadLimit: z.int().nonnegative(),
-      expiresAt: z.iso.datetime().nullable(),
-      available: z.boolean(),
-    }),
-  ),
+  items: z.array(shopperDownload),
 });
 
 const load = createServerFn({ method: "GET" })
@@ -281,7 +273,12 @@ function ShopperOrders() {
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 py-10 sm:py-16">
         <a href="/">Back to catalog</a>
         <h1 className="m-0 text-3xl font-semibold tracking-tight sm:text-4xl">Your orders</h1>
-        {result.identityAvailable && <a href="/account/subscription">Subscription</a>}
+        {result.identityAvailable && (
+          <nav aria-label="Your account" className="flex flex-wrap gap-4">
+            <a href="/account/subscription">Subscription</a>
+            <a href="/account/downloads">Your downloads</a>
+          </nav>
+        )}
         {!result.identityAvailable ? (
           <Card>
             <CardContent className="flex flex-col gap-3">
@@ -372,26 +369,7 @@ function ShopperOrders() {
                     {result.downloadsUnavailable ? (
                       <p role="status">Downloads are unavailable right now. Try again later.</p>
                     ) : result.downloads?.items.length ? (
-                      <ul aria-label="Available digital downloads">
-                        {result.downloads.items.map((download) => (
-                          <li key={download.grantId}>
-                            {download.available ? (
-                              <a href={`/api/downloads/${download.grantId}`}>
-                                Download {download.fileName}
-                              </a>
-                            ) : (
-                              <span>{download.fileName} is unavailable</span>
-                            )}
-                            <p>
-                              {download.authorizedDownloads} downloads used
-                              {download.downloadLimit > 0
-                                ? ` of ${download.downloadLimit}`
-                                : " · no download limit"}
-                              {download.expiresAt ? ` · access expires ${download.expiresAt}` : ""}
-                            </p>
-                          </li>
-                        ))}
-                      </ul>
+                      <ShopperDownloadList items={result.downloads.items} />
                     ) : (
                       <p>No digital downloads are available for this order.</p>
                     )}
