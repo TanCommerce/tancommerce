@@ -23,7 +23,11 @@ import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
 import { readOrderRefundComponentOptions } from "./order-refund-components.ts";
 import { summarizeOrderCosts } from "./cogs.ts";
 import { putTransactionalDocument } from "./transactional-document.ts";
-import { historicalPaymentSchema, historicalRefundSchema } from "./historical-paid-order-import.ts";
+import {
+  historicalPaymentSchema,
+  historicalRefundSchema,
+  historicalShippingSchema,
+} from "./historical-paid-order-import.ts";
 
 const revisionSchema = z.int().positive().safe();
 const orderAdministrationContext = systemContext("complete an authorized single-store order");
@@ -510,6 +514,7 @@ async function readAuthorizedStoreOrderRecord(value: {
       shopperKind: shopperKind.success ? shopperKind.data : null,
       historicalPayment: order.doc.historicalPayment,
       historicalRefund: order.doc.historicalRefund,
+      historicalShipping: order.doc.historicalShipping,
       pricingSnapshot: order.doc.pricingSnapshot,
       refundLedger: order.doc.refundLedger,
       marketplaceRefundedAmount: order.doc.marketplaceRefundedAmount,
@@ -531,10 +536,17 @@ export async function readAuthorizedStoreOrder(value: {
 export async function readAuthorizedStoreOrderMigrationEvidence(
   value: Parameters<typeof readAuthorizedStoreOrderRecord>[0],
 ) {
-  const { detail, pricingSnapshot, historicalPayment, historicalRefund, paidAt } =
-    await readAuthorizedStoreOrderRecord(value);
+  const {
+    detail,
+    pricingSnapshot,
+    historicalPayment,
+    historicalRefund,
+    historicalShipping,
+    paidAt,
+  } = await readAuthorizedStoreOrderRecord(value);
   const payment = historicalPaymentSchema.safeParse(historicalPayment);
   const refund = historicalRefundSchema.safeParse(historicalRefund);
+  const shipping = historicalShippingSchema.safeParse(historicalShipping);
   const amount = z.int().nonnegative().safe();
   const taxPart = z.object({ variantId: z.string().min(1), taxAmount: amount });
   const snapshot = z
@@ -578,6 +590,7 @@ export async function readAuthorizedStoreOrderMigrationEvidence(
     paymentStatus: detail.paymentStatus,
     ...(payment.success && paidAt ? { historicalPayment: payment.data, paidAt } : null),
     ...(refund.success ? { historicalRefund: refund.data } : null),
+    ...(shipping.success ? { historicalShipping: shipping.data } : null),
     items: detail.items.map(({ variantId, quantity, unitAmount }) => ({
       variantId,
       quantity,
