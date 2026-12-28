@@ -8,7 +8,7 @@ import {
   publicContext,
 } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
-import { calculateCheckoutTax } from "../src/index.ts";
+import { calculateCheckoutTax, loadShippingZoneCities } from "../src/index.ts";
 import {
   confirmedCheckoutSchema,
   owner,
@@ -2069,6 +2069,35 @@ it("adds grouped children atomically using published membership and current quan
   });
 }, 30_000);
 
+it("starts Stripe checkout with the confirmed whole-yen amount", async () => {
+  const stripe = stripeFixture();
+  await commitDocument("product_variant", "yen-variant", {
+    ...variant,
+    sku: "YEN-FIXTURE",
+    priceCents: 1400,
+    currency: "JPY",
+    virtual: true,
+  });
+  expect((await setItem(owner, "yen-variant", 1)).status).toBe(200);
+  const confirmation = await confirm(
+    owner,
+    await getQuoteVersion(owner),
+    randomUUID(),
+    "yen-fixture@example.test",
+  );
+  expect(confirmation.status).toBe(200);
+  const checkoutId = confirmedCheckoutSchema.parse(await confirmation.json()).result.id;
+  const started = await op("tancommerceStartCheckout", {
+    token: owner,
+    method: "POST",
+    input: { checkoutId, paymentMethodSelected: true },
+  });
+  expect(started.status).toBe(200);
+  expect(stripe.creates).toHaveLength(1);
+  expect(stripe.creates[0]?.form.get("line_items[0][price_data][currency]")).toBe("jpy");
+  expect(stripe.creates[0]?.form.get("line_items[0][price_data][unit_amount]")).toBe("1400");
+}, 20_000);
+
 it("quotes a city-restricted zone and drops its method when the city changes", async () => {
   for (const [id, order, price, cities] of [
     ["local-city", 0, 350, ["Málaga Centro"]],
@@ -2091,6 +2120,8 @@ it("quotes a city-restricted zone and drops its method when the city changes", a
       published: false,
     });
   }
+  await expect(loadShippingZoneCities({ country: "ES" })).resolves.toEqual(["Málaga Centro"]);
+  await expect(loadShippingZoneCities({ country: "US" })).resolves.toEqual([]);
   expect((await setItem(owner, "sand", 1)).status).toBe(200);
   expect(
     (

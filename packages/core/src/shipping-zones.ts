@@ -95,9 +95,31 @@ function normalize(value: string | undefined) {
   return value?.trim().toUpperCase() ?? "";
 }
 
+function zoneGeographyMatches(zone: ShippingZoneCandidate, destination: ShippingZoneDestination) {
+  const country = normalize(destination.country);
+  const region = normalize(destination.region);
+  if (!country || !/^[A-Z]{2}$/.test(country)) {
+    return false;
+  }
+  return zone.locations.some((location) => {
+    switch (location.type) {
+      case "country":
+        return location.countryCode === country;
+      case "region":
+        return location.countryCode === country && location.regionCode === region;
+      case "continent":
+        return shippingContinentForCountryCode(country) === location.continentCode;
+    }
+    return false;
+  });
+}
+
 function zoneMatchLevel(zone: ShippingZoneCandidate, destination: ShippingZoneDestination) {
   const country = normalize(destination.country);
   const region = normalize(destination.region);
+  if (!country || !/^[A-Z]{2}$/.test(country)) {
+    return 0;
+  }
   const continent = shippingContinentForCountryCode(country);
   let level = 0;
   for (const location of zone.locations) {
@@ -119,7 +141,6 @@ function zoneMatchLevel(zone: ShippingZoneCandidate, destination: ShippingZoneDe
   if (level === 0) {
     return 0;
   }
-
   const postcode = destination.postcode;
   if (
     zone.postcodes.length > 0 &&
@@ -198,4 +219,34 @@ export function matchingShippingZones(input: {
 
 export function resolveShippingZone(input: Parameters<typeof matchingShippingZones>[0]) {
   return matchingShippingZones(input)[0] ?? null;
+}
+
+/** Return only shopper-facing area names for the supplied geography. */
+export async function loadShippingZoneCities(destination: ShippingZoneDestination) {
+  const cities = new Map<string, string>();
+  const { postcode } = destination;
+  for (const zone of await loadShippingZones()) {
+    if (!zoneGeographyMatches(zone, destination)) {
+      continue;
+    }
+    if (
+      postcode &&
+      zone.postcodes.length &&
+      !zone.postcodes.some((rule) =>
+        matchesPostcodeRule(postcode, rule, normalize(destination.country)),
+      )
+    ) {
+      continue;
+    }
+    for (const city of zone.cities ?? []) {
+      const key = shippingCityKey(city);
+      if (!cities.has(key)) {
+        cities.set(key, city);
+      }
+      if (cities.size === 200) {
+        return [...cities.values()].toSorted();
+      }
+    }
+  }
+  return [...cities.values()].toSorted();
 }

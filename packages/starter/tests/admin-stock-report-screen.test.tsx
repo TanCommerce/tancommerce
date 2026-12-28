@@ -39,6 +39,7 @@ it("shows the staff stock report in the CMS admin shell with stock filters and e
         productTitle: "Widget",
         sku: "WIDGET-1",
         quantity: 2,
+        lowStockThreshold: 8,
         stockStatus: "in_stock",
       },
     ],
@@ -66,6 +67,8 @@ it("shows the staff stock report in the CMS admin shell with stock filters and e
   expect(screen.getByRole("table", { name: "Tracked product stock" })).toBeTruthy();
   expect(screen.getByText("Widget")).toBeTruthy();
   expect(screen.getByText("2")).toBeTruthy();
+  expect(screen.getByRole("columnheader", { name: "Low-stock threshold" })).toBeTruthy();
+  expect(screen.getByRole("cell", { name: "8" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "Most stocked" }).getAttribute("href")).toContain(
     "filter=most-stocked",
   );

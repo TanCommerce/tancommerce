@@ -5,7 +5,7 @@ import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/stora
 import { z } from "zod";
 import { STAFF_ROLES } from "./access.ts";
 import { productCollection, productVariantCollection } from "./collections/index.ts";
-import { loadStoreStockAlertSettings } from "./stock-alert-settings.ts";
+import { loadStoreStockAlertSettings, resolveLowStockThreshold } from "./stock-alert-settings.ts";
 
 const reportInputSchema = z.strictObject({
   filter: z.enum(["all", "low", "out", "most-stocked"]),
@@ -21,10 +21,13 @@ const variantSchema = z.object({
   sku: z.string().trim().min(1).max(256),
   trackInventory: z.boolean(),
   inventory: z.int().nonnegative().safe(),
+  lowStockAmountOverrideEnabled: z.unknown().optional(),
+  lowStockAmount: z.unknown().optional(),
   backorders: z.enum(["inherit", "no", "notify", "allow"]).default("inherit"),
 });
 const productSchema = z.object({
   title: z.string().trim().min(1).max(500),
+  lowStockAmountOverride: z.unknown().optional(),
   backorders: z.enum(["no", "notify", "allow"]).default("no"),
 });
 const batchSize = 100;
@@ -36,6 +39,7 @@ type StockReportItem = {
   productTitle: string;
   sku: string;
   quantity: number;
+  lowStockThreshold?: number;
   stockStatus: "in_stock" | "out_of_stock" | "on_backorder";
 };
 
@@ -70,7 +74,7 @@ function matchesStockFilter(
     return quantity <= outOfStockThreshold;
   }
   if (filter === "most-stocked") {
-    return quantity > lowStockThreshold;
+    return quantity > Math.max(lowStockThreshold, outOfStockThreshold);
   }
   return true;
 }
@@ -110,16 +114,11 @@ export async function stockReportPage(input: {
   const normalizedSearch = search?.toLocaleLowerCase();
   const where = [
     { field: "trackInventory", op: "eq" as const, value: true, scalar: true },
-    ...(filter === "low"
-      ? [
-          { field: "inventory", op: "gt" as const, value: outOfStockThreshold, scalar: true },
-          { field: "inventory", op: "lte" as const, value: lowStockThreshold, scalar: true },
-        ]
+    ...(filter === "low" || filter === "most-stocked"
+      ? [{ field: "inventory", op: "gt" as const, value: outOfStockThreshold, scalar: true }]
       : filter === "out"
         ? [{ field: "inventory", op: "lte" as const, value: outOfStockThreshold, scalar: true }]
-        : filter === "most-stocked"
-          ? [{ field: "inventory", op: "gt" as const, value: lowStockThreshold, scalar: true }]
-          : []),
+        : []),
   ];
   const items: Array<StockReportItem> = [];
 
@@ -170,9 +169,6 @@ export async function stockReportPage(input: {
       if (!product?.success) {
         throw new CmsError("Published stock report product data is invalid.", "INTERNAL");
       }
-      if (!matchesStockFilter(variant.inventory, filter, lowStockThreshold, outOfStockThreshold)) {
-        continue;
-      }
       if (
         normalizedSearch &&
         !product.data.title.toLocaleLowerCase().includes(normalizedSearch) &&
@@ -181,6 +177,10 @@ export async function stockReportPage(input: {
         continue;
       }
 
+      const effectiveThreshold = resolveLowStockThreshold(variant, product.data, lowStockThreshold);
+      if (!matchesStockFilter(variant.inventory, filter, effectiveThreshold, outOfStockThreshold)) {
+        continue;
+      }
       const effectiveBackorders =
         variant.backorders === "inherit" ? product.data.backorders : variant.backorders;
       items.push({
@@ -189,6 +189,9 @@ export async function stockReportPage(input: {
         productTitle: product.data.title,
         sku: variant.sku,
         quantity: variant.inventory,
+        ...(effectiveThreshold !== lowStockThreshold
+          ? { lowStockThreshold: effectiveThreshold }
+          : null),
         stockStatus: stockStatus(variant.inventory, effectiveBackorders),
       });
       if (items.length > limit) {

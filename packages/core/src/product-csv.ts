@@ -1,4 +1,4 @@
-import { currencyMinorUnitDigits } from "./currency-minor-units.ts";
+import { formatCurrencyDecimal } from "./currency-minor-units.ts";
 import { defaultStoreDimensionUnit } from "./dimension-unit.ts";
 import type { StoreDimensionUnit } from "./dimension-unit.ts";
 import type { StoreWeightUnit } from "./weight-unit.ts";
@@ -100,11 +100,7 @@ export function formatProductCsvPrice(amount: number, currency = "USD") {
   if (!Number.isSafeInteger(amount) || amount < 0) {
     throw new TypeError("Product price must be a non-negative whole number of minor units.");
   }
-  const digits = currencyMinorUnitDigits(currency);
-  const minor = BigInt(amount);
-  const scale = 10n ** BigInt(digits);
-  const whole = String(minor / scale);
-  return digits === 0 ? whole : whole + "." + String(minor % scale).padStart(digits, "0");
+  return formatCurrencyDecimal(amount, currency);
 }
 
 /** Serialize supported product rows using WooCommerce's stable default column order. */
