@@ -576,3 +576,11 @@ closes intake. Provider errors also stop new submissions until discovery
 recovers. The resolver runs when a verified applicant opens the form and
 again before a new submission is saved. Hosts can cache provider reads with
 an account-scoped key and a bounded TTL.
+
+Stripe hosts can use `listStripeSellerPayoutCountries` from
+`tancommerce/payment-provider` in the resolver. Pass the server-side key for
+the active integration and the payout countries confirmed for that platform.
+The helper intersects that policy with Stripe's
+[Country Specs](https://docs.stripe.com/api/country_specs/list). Country Specs
+describes countries where Stripe supports accounts. Platform-specific payout
+permissions still come from the host's policy and provider onboarding.
