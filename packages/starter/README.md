@@ -509,6 +509,20 @@ for replay, stock, and recovery scenarios.
 The recovered order page lists purchased files while the recovery session is valid.
 Downloads require a private media adapter and honor the original order’s limits and expiry.
 
+### Staff customer directory
+
+To show a staff customer directory, pass `staffCustomers` to `createStorefrontCms`.
+Its `list` callback receives the authenticated CMS staff session, request, a page limit,
+optional local cursor, partial name or email search, and inclusive UTC join dates. Scope
+the query to the current store before applying filters or paging. Use local UUIDs for
+customer references and cursors. Return null at the end of the list.
+
+The `read` callback resolves a local customer reference within the same store. Return
+the customer, up to 25 recent authorized order references and numbers, and up to 25
+verified subscription references with provider and status. Use local UUIDs for
+subscription references. The order links go through existing staff order authorization.
+Derive customer identity and bindings from the host's verified records.
+
 ### Local Paystack checkout acceptance
 
 The `packages/starter/scripts/paystack-acceptance-local.mts` runner uses the test credentials in
