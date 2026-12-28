@@ -13,7 +13,9 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { setMailAdapter } from "../src/mail.ts";
 import { getCheckoutQuote } from "../src/checkout-quote.ts";
+import { applyCouponToCart } from "../src/coupon.ts";
 import { createCartOps } from "../src/cart.ts";
+import type { MarketplaceCheckoutConfig } from "../src/types.ts";
 import {
   processStripeMarketplaceOrder,
   processStripeMarketplaceSellerMovement,
