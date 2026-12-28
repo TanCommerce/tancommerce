@@ -9,6 +9,7 @@ import { cartSchema } from "../cart-collection.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { getShopperIdentity } from "../shopper-session.ts";
 import { StoreShell } from "../store-shell.tsx";
+import { SavedProductOptions } from "../saved-product-options.tsx";
 
 const listSchema = z.object({ id: z.uuid(), name: z.string(), productIds: z.array(z.string()) });
 const load = createServerFn({ method: "GET" }).handler(async () => {
@@ -52,10 +53,14 @@ function SavedProducts() {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameName, setRenameName] = useState("");
 
-  async function addToCart(listId: string, productId: string) {
+  async function addToCart(listId: string, productId: string, attributeTermIds?: Array<string>) {
     setBusy(true);
     try {
-      await checkoutCommand("tancommerceAddSavedProductToCart", { listId, productId }, cartSchema);
+      await checkoutCommand(
+        "tancommerceAddSavedProductToCart",
+        { listId, productId, ...(attributeTermIds ? { attributeTermIds } : null) },
+        cartSchema,
+      );
       setMessage("Product added to your cart.");
     } catch {
       setMessage(
@@ -217,6 +222,11 @@ function SavedProducts() {
                       >
                         Add to cart
                       </button>
+                      <SavedProductOptions
+                        productId={id}
+                        disabled={busy}
+                        onAdd={(terms) => addToCart(list.id, id, terms)}
+                      />
                       <button
                         type="button"
                         disabled={busy}
