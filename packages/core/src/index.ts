@@ -204,6 +204,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         paymentException: options.paymentException,
         marketplaceRecovery: options.marketplaceRecovery,
         marketplaceSellerView: options.marketplaceSellerView,
+        stripeDisputeAlert: options.stripeDisputeAlert,
         marketplaceSellerOrderEmail: options.marketplaceSellerOrderEmail,
         orderAdministration: options.orderAdministration,
         orderWebhooks: options.orderWebhooks,
