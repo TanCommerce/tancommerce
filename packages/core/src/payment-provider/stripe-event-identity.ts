@@ -73,6 +73,7 @@ export function assertStripeEventMatches(doc: StoredDocument, notice: StripeChec
     doc.livemode !== notice.livemode ||
     doc.outcome !== notice.outcome ||
     optionalText(doc.stripePaymentIntentId) !== optionalText(notice.stripePaymentIntentId) ||
+    optionalText(doc.stripePaidEventAt) !== optionalText(notice.stripePaidEventAt) ||
     optionalNumber(doc.amount) !== optionalNumber(notice.amount) ||
     optionalText(doc.currency) !== optionalText(notice.currency)
   ) {

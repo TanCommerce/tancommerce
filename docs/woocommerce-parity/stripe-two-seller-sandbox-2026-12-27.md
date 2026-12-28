@@ -14,4 +14,16 @@ Both runs bound two reused active US/USD test recipients through TanCommerce onb
 
 The runner passed again on 2026-12-27 against the current TanCommerce PR revision `eee4d84` after the provider-checkout transaction fix. The full-refund run confirmed a USD 100.00 hosted payment, a signed completion webhook with HTTP 204, two USD 45.00 seller transfers, and a succeeded USD 100.00 refund. It reused two active test recipients, removed their temporary binding metadata, and kept seller recovery at `manual_review_required` for both sellers. No live payment or payout was made.
 
+On 2026-12-28, TanCommerce main at `ab8d8bc225f68de61e957eab30b6e430b528021d` passed another full-refund test-mode checkout. A temporary local helper was needed because the Stripe test account had three pre-existing TanCommerce recipient bindings while the checked-in runner only accepts exactly two. The helper reused two active recipients with exact existing TanCommerce binding metadata, saved and restored their original metadata, and did not change tracked source files.
+
+| Observation                 | Current-main run                  |
+| --------------------------- | --------------------------------- |
+| Hosted two-seller checkout  | USD 100.00 paid                   |
+| Signed completion webhook   | HTTP 204                          |
+| Stripe transfer readback    | Two USD 45.00 transfers           |
+| Stripe refund readback      | USD 100.00 succeeded              |
+| TanCommerce seller recovery | Two sellers require manual review |
+
+The test-mode payment objects remain at Stripe. No live payment or payout was made. This run verifies the current-main checkout, webhook, transfer, and refund path with already active recipients. It does not verify fresh onboarding, automatic event dispatch, successful seller repayment, or a checkout-correlated successful payout.
+
 This verifies the local starter configuration and observed refund handling. Fresh provider onboarding, automatic event dispatch, successful seller repayment, a checkout-correlated successful payout, independent host authorization and released-consumer behavior remain unverified. See the [payout attempts and host limitations](./stripe-pinned-host-manual-dispatch-2026-12-26.md). Paystack and Flutterwave require separate provider evidence.

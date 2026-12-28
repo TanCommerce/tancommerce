@@ -33,8 +33,8 @@ function validateFilterForm(event: FormEvent<HTMLFormElement>) {
   }
   min.setCustomValidity("");
   max.setCustomValidity("");
-  const minAmount = min.value ? catalogPriceMinorUnits(min.value) : undefined;
-  const maxAmount = max.value ? catalogPriceMinorUnits(max.value) : undefined;
+  const minAmount = min.value ? catalogPriceMinorUnits(min.value, currency.value) : undefined;
+  const maxAmount = max.value ? catalogPriceMinorUnits(max.value, currency.value) : undefined;
   const invalid =
     (min.value && minAmount === undefined) ||
     (max.value && maxAmount === undefined) ||

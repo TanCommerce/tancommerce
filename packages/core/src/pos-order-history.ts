@@ -1,3 +1,4 @@
+import { formatCurrencyDecimal } from "./currency-minor-units.ts";
 import { requirePosReceiptPolicy } from "./pos-store-settings.ts";
 import { createHash } from "node:crypto";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
@@ -148,8 +149,7 @@ export async function listPosOrderHistory(
 }
 
 function receiptAmount(amount: number, currency: string) {
-  const minor = BigInt(amount);
-  return `${currency} ${minor / 100n}.${String(minor % 100n).padStart(2, "0")}`;
+  return `${currency} ${formatCurrencyDecimal(amount, currency)}`;
 }
 
 /** Send only to the address captured with the sale, using a stable delivery key. */

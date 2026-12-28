@@ -1,5 +1,6 @@
 import { stripeDisputeAlertHandler } from "../stripe-dispute-alert.ts";
 import { marketplaceSellerOrderEmailHandlers } from "../marketplace-seller-order-email.ts";
+import { stripeSellerActivationEmailHandler } from "../marketplace-onboarding.ts";
 import { catalogReadinessOps } from "../catalog-readiness.ts";
 import { posQuoteOps } from "../pos-quote.ts";
 import { posHistoryOps } from "../pos-history-ops.ts";
@@ -163,6 +164,23 @@ export function createTancommerceRuntime(
     eventHandlers: [
       ...(cart?.checkout && cart.stripeDisputeAlert
         ? [stripeDisputeAlertHandler(cart.name, cart.stripeDisputeAlert)]
+        : []),
+      ...(cart?.checkout
+        ? [
+            defineEventHandler({
+              id: "tancommerce.stripe-tax-settlement",
+              on: "tancommerce.stripe-tax.payment-captured",
+              maxAttempts: 10,
+              async run({ event }) {
+                const { deliverStripeTaxSettlement } = await import("../stripe-tax-settlement.ts");
+                await deliverStripeTaxSettlement(event.payload);
+              },
+            }),
+          ]
+        : []),
+
+      ...(cart?.marketplaceOnboarding?.activationEmail
+        ? [stripeSellerActivationEmailHandler(cart.marketplaceOnboarding.activationEmail)]
         : []),
       ...(cart?.orderWebhooks ? orderWebhookEventHandlers(cart.name, cart.orderWebhooks) : []),
       ...(cart?.orderWithdrawal ? [withdrawalEventHandler(cart.name, cart.orderWithdrawal)] : []),

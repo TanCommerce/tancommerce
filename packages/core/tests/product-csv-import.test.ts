@@ -193,3 +193,11 @@ it("keeps the largest supported minor-unit amount exact and rejects overflow", (
   const overflow = parseProductCsvImport(`${headers}\nsimple,LARGE,Large,1,90071992547409.92,EUR`);
   expect(overflow.errors).toEqual([expect.objectContaining({ field: "Regular price" })]);
 });
+
+it("imports JPY prices as whole yen and rejects fractional yen", () => {
+  const valid = parseProductCsvImport(`${headers}\nsimple,YEN,Yen,1,1400,JPY`);
+  expect(valid.errors).toEqual([]);
+  expect(valid.rows[0]).toMatchObject({ currency: "JPY", regularPriceCents: 1400 });
+  const invalid = parseProductCsvImport(`${headers}\nsimple,BAD,Yen,1,14.00,JPY`);
+  expect(invalid.errors).toEqual([expect.objectContaining({ field: "Regular price" })]);
+});

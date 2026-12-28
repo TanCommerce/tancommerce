@@ -7,7 +7,10 @@ import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import Stripe from "stripe";
 import { z } from "zod";
 import { getCheckoutStorage } from "./checkout-store.ts";
-import { readStripeRecurringRevenue } from "./stripe-recurring-revenue.ts";
+import {
+  readStripePastDueSubscriptions,
+  readStripeRecurringRevenue,
+} from "./stripe-recurring-revenue.ts";
 import { stripeBillingRecordCollection } from "./collections/index.ts";
 import {
   handleStripeSubscriptionWebhook,
@@ -443,6 +446,7 @@ export function createStorefrontStripeBilling(options: {
   trialDays?: number;
   allowSelfServicePause?: boolean;
   planChanges?: Array<{ priceId: string; label: string }>;
+  allowImmediateCancellation?: boolean;
   planChangeProration?: "none" | "create_prorations" | "always_invoice";
 }) {
   const apiKey = z
@@ -526,9 +530,30 @@ export function createStorefrontStripeBilling(options: {
       selfServicePaused: false,
     };
   }
+  async function ownsSubscription(
+    account: Awaited<ReturnType<typeof scope>>,
+    subscription: Stripe.Subscription,
+  ) {
+    const requestId = z.uuid().safeParse(subscription.metadata.tancommerceSignup);
+    if (!requestId.success || subscription.livemode !== account.livemode) {
+      return false;
+    }
+    const row = await getRow(key(account, "signup", requestId.data));
+    const signup = signupSchema.safeParse(row?.doc.data);
+    return Boolean(
+      row &&
+      !row.deletedAt &&
+      signup.success &&
+      signup.data.subscriptionId === subscription.id &&
+      signup.data.customerId === customerId(subscription.customer) &&
+      matchesSignupPrice(signup.data, subscription.items.data[0]?.price.id),
+    );
+  }
+
   return {
     portalEnabled: Boolean(portalConfigurationId),
     pauseEnabled: options.allowSelfServicePause === true,
+    immediateCancellationEnabled: options.allowImmediateCancellation === true,
     trialDays,
     async openPortal(customerId: string, returnUrl: string) {
       if (!portalConfigurationId) {
@@ -600,16 +625,44 @@ export function createStorefrontStripeBilling(options: {
       }
       return { subscriptions, hasMore: page.has_more };
     },
-    async listShopperInvoices(input: { owner: string; customerId: string; signupId: string }) {
+    async listShopperInvoices(input: {
+      owner: string;
+      customerId: string;
+      signupId: string;
+      after?: string;
+    }) {
       const account = await scope();
       const subscription = await readStorefrontStripeRenewal(stripe, account, input);
       if (!subscription) {
         return null;
       }
+      const belongsToSubscription = (invoice: Stripe.Invoice) => {
+        const customer = invoice.customer;
+        const parent = invoice.parent?.subscription_details?.subscription;
+        return (
+          invoice.livemode === livemode &&
+          (typeof customer === "string" ? customer : customer?.id) === input.customerId &&
+          (typeof parent === "string" ? parent : parent?.id) === subscription.id
+        );
+      };
+      const cursor = z
+        .string()
+        .max(128)
+        .regex(/^in_[A-Za-z0-9_]+$/);
+      if (input.after !== undefined) {
+        if (!cursor.safeParse(input.after).success) {
+          return null;
+        }
+        const previous = await stripe.invoices.retrieve(input.after);
+        if (previous.id !== input.after || !belongsToSubscription(previous)) {
+          return null;
+        }
+      }
       const page = await stripe.invoices.list({
         customer: input.customerId,
         subscription: subscription.id,
         limit: 12,
+        starting_after: input.after,
       });
       const invoices: Array<{
         number: string;
@@ -621,14 +674,10 @@ export function createStorefrontStripeBilling(options: {
         url: string;
       }> = [];
       for (const invoice of page.data) {
-        const customer = invoice.customer;
-        const parent = invoice.parent?.subscription_details?.subscription;
         const createdAt = billingTimestamp.safeParse(invoice.created).data;
         const url = URL.parse(invoice.hosted_invoice_url ?? "");
         if (
-          invoice.livemode !== livemode ||
-          (typeof customer === "string" ? customer : customer?.id) !== input.customerId ||
-          (typeof parent === "string" ? parent : parent?.id) !== subscription.id ||
+          !belongsToSubscription(invoice) ||
           !invoice.number ||
           !invoice.status ||
           invoice.status === "draft" ||
@@ -662,7 +711,13 @@ export function createStorefrontStripeBilling(options: {
           url: url.href,
         });
       }
-      return { invoices, hasMore: page.has_more };
+      // Continue from the raw list, since a page may contain filtered draft invoices.
+      const last = page.data.at(-1);
+      const nextCursor =
+        page.has_more && last && last.id !== input.after && belongsToSubscription(last)
+          ? cursor.safeParse(last.id).data
+          : undefined;
+      return { invoices, hasMore: page.has_more, ...(nextCursor ? { nextCursor } : null) };
     },
     async renewal(input: { owner: string; customerId: string; signupId: string }): Promise<{
       cancelAtPeriodEnd: boolean;
@@ -820,6 +875,28 @@ export function createStorefrontStripeBilling(options: {
     }) {
       return setStorefrontStripeCancellation(stripe, await scope(), input);
     },
+    async cancelImmediately(input: { owner: string; customerId: string; signupId: string }) {
+      if (options.allowImmediateCancellation !== true) {
+        return false;
+      }
+      const account = await scope();
+      const current = await readStorefrontStripeRenewal(stripe, account, input);
+      if (!current || current.schedule || current.pending_update) {
+        return false;
+      }
+      if (current.status !== "canceled") {
+        if (current.status !== "active" && current.status !== "trialing") {
+          return false;
+        }
+        await stripe.subscriptions.cancel(current.id, { invoice_now: false, prorate: false });
+      }
+      const confirmed = await readStorefrontStripeRenewal(stripe, account, input);
+      if (confirmed?.status !== "canceled") {
+        throw new Error("Stripe immediate cancellation could not be confirmed.");
+      }
+      await createStripeBillingReconciler(stripe, account)(confirmed);
+      return true;
+    },
     async setCollectionPaused(
       owner: string,
       requestId: string,
@@ -882,22 +959,16 @@ export function createStorefrontStripeBilling(options: {
     },
     async recurringRevenue() {
       const account = await scope();
-      const report = await readStripeRecurringRevenue(stripe, async (subscription) => {
-        const requestId = z.uuid().safeParse(subscription.metadata.tancommerceSignup);
-        if (!requestId.success || subscription.livemode !== account.livemode) {
-          return false;
-        }
-        const row = await getRow(key(account, "signup", requestId.data));
-        const signup = signupSchema.safeParse(row?.doc.data);
-        return Boolean(
-          row &&
-          !row.deletedAt &&
-          signup.success &&
-          signup.data.subscriptionId === subscription.id &&
-          signup.data.customerId === customerId(subscription.customer) &&
-          matchesSignupPrice(signup.data, subscription.items.data[0]?.price.id),
-        );
-      });
+      const report = await readStripeRecurringRevenue(stripe, (subscription) =>
+        ownsSubscription(account, subscription),
+      );
+      return { ...report, livemode: account.livemode };
+    },
+    async pastDueSubscriptions() {
+      const account = await scope();
+      const report = await readStripePastDueSubscriptions(stripe, (subscription) =>
+        ownsSubscription(account, subscription),
+      );
       return { ...report, livemode: account.livemode };
     },
     webhook(request: Request) {

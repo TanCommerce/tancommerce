@@ -567,6 +567,15 @@ export type MarketplaceOnboardingConfig = {
       sellerSubject: string;
     }) => Promise<{ sellerSubject: string; email: string } | null>;
   };
+  activationEmail?: {
+    marketplaceId: string;
+    /** Read the seller's current host identity and verified email in the supplied transaction. */
+    resolveRecipient(input: {
+      transaction: StorageOps;
+      sellerId: string;
+      scope: { marketplace: string; account: string; environment: "test" | "live" };
+    }): Promise<{ sellerSubject: string; email: string } | null>;
+  };
   authorizeAndResolve: (input: {
     session: CmsSession;
     request: Request;
