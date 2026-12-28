@@ -31,3 +31,7 @@ after building the workspace.
 Browser verification, published-consumer verification and full extension parity
 remain open. This display does not establish WooCommerce's undocumented
 calculation semantics or independent extension approval.
+
+The focused Min/Max integration suite also passed all 14 tests against a
+disposable local PostgreSQL 17 server on 2026-12-28, including the checkout
+serialization cases. This verifies the local database behavior only.
