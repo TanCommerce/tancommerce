@@ -1158,22 +1158,32 @@ function Checkout() {
     }
   }
   async function applySavedShippingAddress(id: string) {
-    if (!beginUpdate()) return;
+    if (!beginUpdate()) {return;}
     setNotice("");
     try {
-      await checkoutCommand("tancommerceUseMyShippingAddress", { id }, z.object({ checkoutDestination }));
+      await checkoutCommand(
+        "tancommerceUseMyShippingAddress",
+        { id },
+        z.object({ checkoutDestination }),
+      );
       await router.invalidate();
       setNotice("Shipping destination updated.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "The saved address could not be applied.");
-    } finally { finishUpdate(); }
+    } finally {
+      finishUpdate();
+    }
   }
 
   async function updateCurrency(currency: string) {
-    if (!beginUpdate()) return;
+    if (!beginUpdate()) {return;}
     setNotice("");
     try {
-      await checkoutCommand("tancommerceSetCartCurrency", { currency }, z.object({ currency: z.literal(currency) }));
+      await checkoutCommand(
+        "tancommerceSetCartCurrency",
+        { currency },
+        z.object({ currency: z.literal(currency) }),
+      );
       retry.current = undefined;
       saveCheckoutBookmark();
       setPaymentChoices([]);
@@ -1183,7 +1193,9 @@ function Checkout() {
       setNotice("Currency updated. Your totals have been refreshed.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "The currency could not be updated.");
-    } finally { finishUpdate(); }
+    } finally {
+      finishUpdate();
+    }
   }
   async function updateShippingMethod(shippingMethodId: string) {
     if (!beginUpdate()) {
