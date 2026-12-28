@@ -543,7 +543,7 @@
         "m02-stock-filter-multiselect.md",
         "m02-catalog-attribute-collections.md"
       ],
-      "remainingGaps": "Independent collection controls and facet behavior remain open. Independent host and released-artifact evidence remain open.",
+      "remainingGaps": "Independent host and released-artifact evidence remain open. Starter controls and disjunctive counts have local evidence.",
       "countingRole": "capability",
       "coveredBy": []
     },
