@@ -165,6 +165,8 @@ jobs:
   publish:
     needs: [select, pack]
     runs-on: ubuntu-latest
+    outputs:
+      published-packages: ${{ steps.publish.outputs.published-packages }}
     permissions:
       contents: write
       id-token: write # npm Trusted Publishing for the release.yml publisher
@@ -188,7 +190,23 @@ jobs:
         uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
           pack-dir-artifact-id: ${{ needs.pack.outputs.artifact }}
+
+  verify:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
+        with:
+          node-version: 24
+          run-install: false
       - name: Verify published versions in the public npm registry
         env:
-          PUBLISHED_PACKAGES: ${{ steps.publish.outputs.published-packages }}
+          PUBLISHED_PACKAGES: ${{ needs.publish.outputs.published-packages }}
         run: node scripts/verify-published-packages.mjs
