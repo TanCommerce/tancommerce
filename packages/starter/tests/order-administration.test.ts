@@ -6,9 +6,17 @@ import {
   starterOrderAdministrationWithBackgroundExport,
   starterOrderRefunds,
 } from "../src/order-administration.server.ts";
-import { context, origin } from "./checkout-host-fixture.ts";
+import { cmsOperation, context, origin } from "./checkout-host-fixture.ts";
 
-const order = (id: string, orderNumber: string, status: "processing" | "fulfilled") =>
+const order = (
+  id: string,
+  orderNumber: string,
+  status: "processing" | "fulfilled",
+  options?: {
+    paymentStatus?: "paid" | "unpaid" | "no_payment_required";
+    salesChannel?: "online" | "pos";
+  },
+) =>
   commitDocument(
     "order",
     id,
@@ -21,6 +29,7 @@ const order = (id: string, orderNumber: string, status: "processing" | "fulfille
       items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
       status,
       paymentStatus: "paid",
+      ...options,
       fulfillmentStatus: "ready",
       published: false,
     },
@@ -252,4 +261,43 @@ it("grants refund operations only to publishing staff with the same authorized o
     await expect(authorize(apiKey)).resolves.toBe(false);
     await expect(authorize(outOfScope)).resolves.toBe(false);
   });
+});
+
+it("filters payment and channel before pagination and includes legacy online orders", async () => {
+  await order("filter-channel-a", "TC-FILTER-1", "processing", { salesChannel: "pos" });
+  await order("filter-channel-b", "TC-FILTER-2", "processing", { paymentStatus: "unpaid" });
+  await order("filter-channel-c", "TC-FILTER-3", "processing");
+  await order("filter-channel-d", "TC-FILTER-4", "processing", { salesChannel: "online" });
+  const query = { search: "TC-FILTER", paymentStatus: "paid", salesChannel: "online", limit: 1 };
+  const first = await cmsOperation("tancommerceListAdminOrders", query, "test-staff=admin");
+  expect(first.status).toBe(200);
+  expect(await first.json()).toMatchObject({
+    result: {
+      items: [{ orderNumber: "TC-FILTER-3" }],
+      nextCursor: "filter-channel-c",
+    },
+  });
+  const second = await cmsOperation(
+    "tancommerceListAdminOrders",
+    {
+      ...query,
+      cursor: "filter-channel-c",
+    },
+    "test-staff=admin",
+  );
+  expect(await second.json()).toMatchObject({
+    result: {
+      items: [{ orderNumber: "TC-FILTER-4" }],
+      nextCursor: null,
+    },
+  });
+  const pos = await cmsOperation(
+    "tancommerceListAdminOrders",
+    {
+      ...query,
+      salesChannel: "pos",
+    },
+    "test-staff=admin",
+  );
+  expect(await pos.json()).toMatchObject({ result: { items: [{ orderNumber: "TC-FILTER-1" }] } });
 });

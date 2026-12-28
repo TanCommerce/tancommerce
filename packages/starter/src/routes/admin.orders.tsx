@@ -36,8 +36,21 @@ const paymentStatuses = [
   "refunded",
   "partially_refunded",
 ] as const;
+const supportsOrderListFilters = true;
+
 const searchSchema = z.object({
-  status: z.enum(orderStatuses).optional(),
+  status: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(orderStatuses).optional(),
+  ),
+  paymentStatus: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(paymentStatuses).optional(),
+  ),
+  salesChannel: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(["online", "pos"]).optional(),
+  ),
   q: z.string().max(100).optional(),
   reportStartDate: z.iso.date().optional(),
   reportEndDate: z.iso.date().optional(),
@@ -500,6 +513,9 @@ const load = createServerFn({ method: "GET" })
     };
     const listResponse = await cmsCheckoutRequest(getRequest(), "tancommerceListAdminOrders", {
       status: data.status,
+      ...(supportsOrderListFilters
+        ? { paymentStatus: data.paymentStatus, salesChannel: data.salesChannel }
+        : null),
       search: data.q?.trim() || undefined,
       cursor: data.cursor,
       limit: 25,
@@ -1134,6 +1150,12 @@ function AdminOrders() {
     if (search.status) {
       params.set("status", search.status);
     }
+    if (search.paymentStatus) {
+      params.set("paymentStatus", search.paymentStatus);
+    }
+    if (search.salesChannel) {
+      params.set("salesChannel", search.salesChannel);
+    }
     if (search.q) {
       params.set("q", search.q);
     }
@@ -1150,6 +1172,12 @@ function AdminOrders() {
     const params = new URLSearchParams();
     if (search.status) {
       params.set("status", search.status);
+    }
+    if (search.paymentStatus) {
+      params.set("paymentStatus", search.paymentStatus);
+    }
+    if (search.salesChannel) {
+      params.set("salesChannel", search.salesChannel);
     }
     if (search.q) {
       params.set("q", search.q);
@@ -1197,6 +1225,29 @@ function AdminOrders() {
                 ))}
               </select>
             </label>
+            {supportsOrderListFilters && (
+              <>
+                <label>
+                  Payment status
+                  <select name="paymentStatus" defaultValue={search.paymentStatus ?? ""}>
+                    <option value="">All payment statuses</option>
+                    {paymentStatuses.map((status) => (
+                      <option key={status} value={status}>
+                        {status.replaceAll("_", " ")}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Sales channel
+                  <select name="salesChannel" defaultValue={search.salesChannel ?? ""}>
+                    <option value="">All channels</option>
+                    <option value="online">Online</option>
+                    <option value="pos">Point of sale</option>
+                  </select>
+                </label>
+              </>
+            )}
             <button type="submit">Filter orders</button>
           </form>
           <section aria-labelledby="order-status-report-title">
@@ -1210,6 +1261,12 @@ function AdminOrders() {
             </p>
             <form method="get" aria-label="Order status report">
               {search.status && <input type="hidden" name="status" value={search.status} />}
+              {search.paymentStatus && (
+                <input type="hidden" name="paymentStatus" value={search.paymentStatus} />
+              )}
+              {search.salesChannel && (
+                <input type="hidden" name="salesChannel" value={search.salesChannel} />
+              )}
               {search.q && <input type="hidden" name="q" value={search.q} />}
               <label>
                 Start date
@@ -1393,6 +1450,8 @@ function AdminOrders() {
                 "?" +
                 new URLSearchParams({
                   ...(search.status ? { status: search.status } : null),
+                  ...(search.paymentStatus ? { paymentStatus: search.paymentStatus } : null),
+                  ...(search.salesChannel ? { salesChannel: search.salesChannel } : null),
                   ...(search.q ? { q: search.q } : null),
                   ...(search.reportStartDate ? { reportStartDate: search.reportStartDate } : null),
                   ...(search.reportEndDate ? { reportEndDate: search.reportEndDate } : null),
@@ -1523,6 +1582,8 @@ function AdminOrders() {
                       "?" +
                       new URLSearchParams({
                         ...(search.status ? { status: search.status } : null),
+                        ...(search.paymentStatus ? { paymentStatus: search.paymentStatus } : null),
+                        ...(search.salesChannel ? { salesChannel: search.salesChannel } : null),
                         ...(search.q ? { q: search.q } : null),
                         ...(search.reportStartDate
                           ? { reportStartDate: search.reportStartDate }
@@ -1565,6 +1626,10 @@ function AdminOrders() {
                         "?" +
                         new URLSearchParams({
                           ...(search.status ? { status: search.status } : null),
+                          ...(search.paymentStatus
+                            ? { paymentStatus: search.paymentStatus }
+                            : null),
+                          ...(search.salesChannel ? { salesChannel: search.salesChannel } : null),
                           ...(search.q ? { q: search.q } : null),
                           ...(search.reportStartDate
                             ? { reportStartDate: search.reportStartDate }

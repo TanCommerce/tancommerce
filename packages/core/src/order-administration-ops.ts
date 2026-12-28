@@ -27,6 +27,8 @@ import {
   readAuthorizedStoreOrderRefundActivity,
   readAuthorizedStoreOrderTaxForReport,
   storeOrderSummary,
+  staffOrderPaymentStatusSchema,
+  staffOrderSalesChannelSchema,
 } from "./order-administration.ts";
 import { buildOrderTaxReport } from "./tax-report.ts";
 import { buildOrderProfitReport } from "./order-profit-report.ts";
@@ -95,6 +97,8 @@ const statusSchema: z.ZodType<OrderStatus> = z.enum([
 ]);
 const listInputSchema = z.strictObject({
   status: statusSchema.optional(),
+  paymentStatus: staffOrderPaymentStatusSchema.optional(),
+  salesChannel: staffOrderSalesChannelSchema.optional(),
   search: z.string().trim().min(1).max(100).optional(),
   cursor: z.string().min(1).max(1024).optional(),
   limit: z.int().min(1).max(50).optional(),
@@ -2734,6 +2738,8 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 cursor: data.cursor,
                 limit,
                 status: data.status,
+                paymentStatus: data.paymentStatus,
+                salesChannel: data.salesChannel,
                 search: data.search,
               }),
             );
@@ -2748,6 +2754,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           try {
             const detail = await readAuthorizedStoreOrder({
               orderId,
+              filters: { paymentStatus: data.paymentStatus, salesChannel: data.salesChannel },
               authorize: ({ transaction, orderId: authorizedOrderId }) =>
                 config.authorize({
                   ...staff,

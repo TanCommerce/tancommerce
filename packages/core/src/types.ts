@@ -845,6 +845,8 @@ export type OrderAdministrationConfig = {
     cursor?: string;
     limit: number;
     status?: OrderStatus;
+    paymentStatus?: PaymentStatus | "no_payment_required";
+    salesChannel?: "online" | "pos";
     search?: string;
     /** Inclusive lower bound on trusted order placement time for staff order reports. */
     placedAtFrom?: string;

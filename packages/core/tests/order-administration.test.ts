@@ -33,6 +33,7 @@ type OrderOverrides = Partial<{
   orderNumber: string;
   customerEmail: string;
   shopperKind: unknown;
+  salesChannel: "online" | "pos";
   amount: number;
   currency: string;
   refundLedger: unknown;
@@ -631,6 +632,24 @@ it("lists only host-authorized orders with a redacted overview and validated fil
   expect(JSON.stringify(result)).not.toContain("provider_private");
   expect(JSON.stringify(result)).not.toContain("acct_private");
   expect(authorize).toHaveBeenCalledTimes(2);
+});
+
+it("rechecks staff filters after host discovery", async () => {
+  await order("filter-legacy-paid");
+  await order("filter-pos-paid", { salesChannel: "pos" });
+  await order("filter-online-unpaid", { salesChannel: "online", paymentStatus: "unpaid" });
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["filter-legacy-paid", "filter-pos-paid", "filter-online-unpaid"],
+    nextCursor: null,
+  }));
+  const [list] = orderAdministrationOps({ authorize: async () => true, listAuthorizedOrders });
+  const filters = { paymentStatus: "paid", salesChannel: "online" } as const;
+  const result = await list.run(filters, staffContext());
+  expect(listAuthorizedOrders).toHaveBeenCalledWith(expect.objectContaining(filters));
+  expect(result).toMatchObject({
+    items: [{ orderId: "filter-legacy-paid" }],
+    nextCursor: null,
+  });
 });
 
 it("reports authorized order and payment states for inclusive store-local dates", async () => {

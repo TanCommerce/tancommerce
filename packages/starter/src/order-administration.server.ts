@@ -8,7 +8,10 @@ type StarterOrderAdministration = NonNullable<TanCommerceOptions["orderAdministr
 type StarterOrderListInput = Omit<
   Parameters<StarterOrderAdministration["listAuthorizedOrders"]>[0],
   "request"
->;
+> & {
+  paymentStatus?: string;
+  salesChannel?: "online" | "pos";
+};
 type StarterOrderAuthorizeInput = Omit<
   Parameters<StarterOrderAdministration["authorize"]>[0],
   "request"
@@ -31,6 +34,8 @@ async function listAuthorizedStarterOrders({
   cursor,
   limit,
   status,
+  paymentStatus,
+  salesChannel,
   search,
   placedAtFrom,
   placedAtBefore,
@@ -45,6 +50,17 @@ async function listAuthorizedStarterOrders({
   }
   if (status) {
     where.push({ field: "status", op: "eq", value: status, scalar: true });
+  }
+  if (paymentStatus) {
+    where.push({ field: "paymentStatus", op: "eq", value: paymentStatus, scalar: true });
+  }
+  if (salesChannel) {
+    const channel = { field: "salesChannel", op: "eq", value: salesChannel, scalar: true } as const;
+    where.push(
+      salesChannel === "online"
+        ? { or: [channel, { field: "salesChannel", op: "exists", value: false }] }
+        : channel,
+    );
   }
   if (placedAtFrom) {
     where.push({ field: "placedAt", op: "gte", value: placedAtFrom, scalar: true });

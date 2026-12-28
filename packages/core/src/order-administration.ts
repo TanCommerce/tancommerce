@@ -68,6 +68,14 @@ const refundMethodSchema = z.enum([
   "marketplace",
   "unsupported",
 ]);
+export const staffOrderPaymentStatusSchema = paymentStatusSchema;
+export const staffOrderSalesChannelSchema = z.enum(["online", "pos"]);
+
+type StaffOrderFilters = {
+  paymentStatus?: z.infer<typeof paymentStatusSchema>;
+  salesChannel?: z.infer<typeof staffOrderSalesChannelSchema>;
+};
+
 const fulfillmentStatusSchema = z.enum(["ready", "exception"]);
 const emptyObjectSchema = z.strictObject({});
 const stripeAccountSchema = z.string().regex(/^acct_[a-zA-Z0-9]+$/);
@@ -291,6 +299,7 @@ function readOrderFields(
 
 async function readAuthorizedStoreOrderRecord(value: {
   orderId: string;
+  filters?: StaffOrderFilters;
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
   const orderId = idSchema.parse(value.orderId);
@@ -306,7 +315,12 @@ async function readAuthorizedStoreOrderRecord(value: {
     } catch {
       throw new CmsError("Order authorization is unavailable.", "INTERNAL");
     }
-    if (!allowed) {
+    const { paymentStatus, salesChannel } = value.filters ?? {};
+    if (
+      !allowed ||
+      (paymentStatus !== undefined && order.doc.paymentStatus !== paymentStatus) ||
+      (salesChannel !== undefined && (order.doc.salesChannel ?? "online") !== salesChannel)
+    ) {
       throw new CmsError("Order not found.", "NOT_FOUND");
     }
     const placedAt = z.iso.datetime().safeParse(order.doc.placedAt);
@@ -389,6 +403,7 @@ async function readAuthorizedStoreOrderRecord(value: {
 
 export async function readAuthorizedStoreOrder(value: {
   orderId: string;
+  filters?: StaffOrderFilters;
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
   return (await readAuthorizedStoreOrderRecord(value)).detail;
