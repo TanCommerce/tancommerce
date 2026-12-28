@@ -20,6 +20,11 @@ MPN while preserving exact text, including leading zeros. Variable-product and
 variation CSV rows remain unsupported, so this does not provide WooCommerce's
 variation-row MPN import/export behavior.
 
+The [mapped variable catalog migration](./m16-variable-catalog-migration.md)
+also preserves variation MPN text from supported WooCommerce REST manifests
+and checks it during target reconciliation. This path does not import or export
+WooCommerce variation CSV rows.
+
 ## Outcome and ownership
 
 Merchants can edit product and variation MPN values through the existing

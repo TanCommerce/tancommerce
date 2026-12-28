@@ -95,3 +95,12 @@ void test("reconciles mapped defaults and rejects a changed selection", async ()
   input.targets.products[0].document.defaultVariationTerms = ["blue"];
   assert.equal(reconcileVariableCatalog(input).reconciled, false);
 });
+
+void test("compares variation MPNs without numeric coercion", async () => {
+  const input = await fixture();
+  input.source.variations[0].data.mpn = "0000123400";
+  input.targets.products[0].variants[0].document.mpn = "0000123400";
+  assert.equal(reconcileVariableCatalog(input).reconciled, true);
+  input.targets.products[0].variants[0].document.mpn = 123_400;
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+});

@@ -25,6 +25,7 @@ const variantInput = z
   .strictObject({
     sourceId: z.int().positive().safe(),
     sku: z.string().trim().min(1).max(200),
+    mpn: z.string().max(200).optional(),
     termIds: z.array(id).max(100),
     anyAttributeIds: z.array(id).max(100),
     menuOrder: z.int().nonnegative().safe(),
@@ -199,6 +200,7 @@ export function variableCatalogVariantDocument(variant: VariantInput, productId:
   return {
     product: productId,
     sku: variant.sku,
+    ...(variant.mpn ? { mpn: variant.mpn } : null),
     published: variant.published,
     isActive: variant.active,
     variationAttributeTerms: [...variant.termIds].sort(),
