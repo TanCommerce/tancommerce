@@ -1243,6 +1243,7 @@ function Checkout() {
           quoteVersion: review.version,
           requestId: request.requestId,
           ...(email.trim() ? { customerEmail: email.trim() } : null),
+          ...(sendNote && customerNote.trim() ? { customerNote: customerNote.trim() } : null),
           ...(showShippingStreet && shippingLine1.trim()
             ? {
                 shippingStreet: {
