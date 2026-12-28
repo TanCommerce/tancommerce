@@ -753,6 +753,43 @@ beforeEach(async () => {
             payment.sourceMethod === "stripe" &&
             payment.sourceTransactionId === "ch_test_1" &&
             payment.evidenceRef === "verified-1",
+          authorizePaidRefundMigration: async ({
+            session,
+            sourceKey,
+            sourceOrderId,
+            variantIds,
+            account,
+            payment,
+            refund,
+            placedAt,
+            currency,
+            customerEmail,
+            items,
+          }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            account === null &&
+            variantIds.length === 1 &&
+            variantIds[0] === "sand" &&
+            placedAt === "2026-12-01T12:00:00.000Z" &&
+            currency === "USD" &&
+            customerEmail === "guest@example.test" &&
+            items.length === 1 &&
+            items[0].quantity === 2 &&
+            items[0].unitAmount === 1200 &&
+            payment.provider === "stripe" &&
+            ((sourceOrderId === 10 &&
+              payment.reference === "pi_test_1" &&
+              payment.sourceTransactionId === "ch_test_1") ||
+              (sourceOrderId === 12 &&
+                payment.reference === "pi_test_2" &&
+                payment.sourceTransactionId === "ch_test_2")) &&
+            payment.sourceMethod === "stripe" &&
+            payment.evidenceRef === "verified-1" &&
+            refund.sourceRefundId === 11 &&
+            refund.reference === "re_test_1" &&
+            refund.evidenceRef === "refund-verified-1" &&
+            (refund.amount === 600 || refund.amount === 2400),
           authorizePaidDiscountMigration: async ({
             session,
             sourceKey,

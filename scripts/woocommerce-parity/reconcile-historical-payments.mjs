@@ -2,10 +2,14 @@ import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 import { planHistoricalPaidOrders } from "./migration-historical-paid-orders.mjs";
+import { planHistoricalRefundedOrders } from "./migration-historical-refunded-orders.mjs";
 
 /** Compare independently reviewed capture observations with authorized target evidence. */
 export function reconcileHistoricalPayments({ manifest, mappings, targets }) {
-  const plan = planHistoricalPaidOrders(manifest);
+  const plan =
+    manifest?.refundObservations !== undefined
+      ? planHistoricalRefundedOrders(manifest)
+      : planHistoricalPaidOrders(manifest);
   if (
     !plan.request ||
     !Array.isArray(mappings) ||
@@ -44,7 +48,12 @@ export function reconcileHistoricalPayments({ manifest, mappings, targets }) {
     if (!target) {
       differences.push("missing_target");
     } else {
-      if (target.status !== "paid" || target.paymentStatus !== "paid") {
+      const expectedStatus = order.refund
+        ? order.refund.amount === order.payment.capturedAmount
+          ? "refunded"
+          : "partially_refunded"
+        : "paid";
+      if (target.status !== expectedStatus || target.paymentStatus !== expectedStatus) {
         differences.push("status");
       }
       if (target.currency !== order.currency || target.amount !== order.payment.capturedAmount) {
@@ -55,6 +64,9 @@ export function reconcileHistoricalPayments({ manifest, mappings, targets }) {
         !isDeepStrictEqual(target.historicalPayment, order.payment)
       ) {
         differences.push("payment_evidence");
+      }
+      if (order.refund && !isDeepStrictEqual(target.historicalRefund, order.refund)) {
+        differences.push("refund_evidence");
       }
     }
     return { sourceOrderId: order.sourceId, targetOrderId, differences };
