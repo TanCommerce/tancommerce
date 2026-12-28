@@ -594,6 +594,15 @@ newsletter provider, which manages confirmation and unsubscribe. The footer link
 to `/newsletter` when signup is configured. The form requires the shopper to
 select the consent checkbox.
 
+To include Paystack subscription alerts in the staff recurring revenue page,
+set `providerSubscriptions.paystack.listReportBindings` in your server-side
+`createStorefrontCms` configuration. The async iterable must yield the
+store's verified subscription, customer, and plan bindings, using the
+same Paystack integration as the configured client. The page rechecks
+each distinct subscription through the client and counts the
+[Paystack attention status](https://paystack.com/docs/payments/subscriptions/#understanding-subscription-statuses).
+A failed read displays the count as unavailable.
+
 ### Seller account enrollment
 
 When enabling marketplace seller applications, pass a `sellerEnrollment`
