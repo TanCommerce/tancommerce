@@ -1,3 +1,5 @@
+import { configureStaffCustomers } from "./staff-customers.server.ts";
+import type { StaffCustomerDirectory } from "./staff-customers.server.ts";
 import { configureProviderSubscriptions } from "./provider-subscriptions.server.ts";
 import type { StorefrontProviderSubscriptions } from "./provider-subscriptions.server.ts";
 import { configureStripeBilling } from "./stripe-billing.server.ts";
@@ -112,6 +114,8 @@ export function createStorefrontCms(options: {
   providerWebhooks?: StarterProviderWebhooks;
   stripeBilling?: StorefrontStripeBillingOptions;
   providerSubscriptions?: StorefrontProviderSubscriptions;
+  /** Optional verified private customer directory for staff. */
+  staffCustomers?: StaffCustomerDirectory;
 }) {
   const commercePlugins = options.commercePlugins ?? [];
   const validationExtensions = options.validationExtensions ?? [];
@@ -143,6 +147,7 @@ export function createStorefrontCms(options: {
   configureProviderWebhooks(options.providerWebhooks);
   configureStripeBilling(options.stripeBilling);
   configureProviderSubscriptions(options.providerSubscriptions);
+  configureStaffCustomers(options.staffCustomers);
   configureShipmentWebhooks(options.orderShipping, options.shipmentWebhookSecrets);
   if (options.mailAdapter) {
     setMailAdapter(withStoreMailIdentity(options.mailAdapter));
