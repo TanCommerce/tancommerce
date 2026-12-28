@@ -1,22 +1,60 @@
 import { AdminShell } from "@tanstack/cms-ui-react/primitives";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
+import { formatMoney } from "tancommerce/money";
+import { z } from "zod";
 import { Button } from "@ui-sdk/react/button";
+import { cmsCheckoutRequest } from "../checkout-host.ts";
+import { privateHeaders } from "../checkout-client.ts";
 import "../admin-commerce.css";
 
+const revenueSchema = z.object({
+  byCurrency: z.array(
+    z.object({
+      currency: z.string().regex(/^[A-Z]{3}$/),
+      sevenDay: z.int().nonnegative(),
+      thirtyDay: z.int().nonnegative(),
+    }),
+  ),
+});
+type RevenueSnapshot = z.infer<typeof revenueSchema>;
+
+const loadRevenue = createServerFn({ method: "GET" }).handler(async () => {
+  try {
+    const response = await cmsCheckoutRequest(
+      getRequest(),
+      "tancommerceGetOrderRevenueSnapshot",
+      {},
+    );
+    if (!response.ok) {
+      return null;
+    }
+    return (
+      z.object({ result: revenueSchema }).safeParse(await response.json()).data?.result ?? null
+    );
+  } catch {
+    return null;
+  }
+});
+
 export const Route = createFileRoute("/admin/store-setup")({
+  loader: () => loadRevenue(),
+  headers: () => privateHeaders,
   head: () => ({ meta: [{ title: "Store setup · Admin" }] }),
   component: StoreSetup,
 });
 
 function StoreSetup() {
+  const revenue = Route.useLoaderData();
   return (
     <AdminShell>
-      <StoreSetupContent />
+      <StoreSetupContent revenue={revenue} />
     </AdminShell>
   );
 }
 
-export function StoreSetupContent() {
+export function StoreSetupContent({ revenue }: { revenue?: RevenueSnapshot | null }) {
   return (
     <div className="cms-commerce-admin cms-store-setup">
       <h1>Store setup</h1>
@@ -25,6 +63,36 @@ export function StoreSetupContent() {
         permission checks. Host-owned configuration and unavailable WooCommerce settings are listed
         below so this page does not imply they are configured here.
       </p>
+
+      {revenue !== undefined && (
+        <section aria-labelledby="store-setup-revenue">
+          <h2 id="store-setup-revenue">Net order revenue</h2>
+          {revenue === null ? (
+            <p>Order revenue is unavailable.</p>
+          ) : revenue.byCurrency.length === 0 ? (
+            <p>No paid orders in the last 30 days.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Currency</th>
+                  <th scope="col">Last 7 days</th>
+                  <th scope="col">Last 30 days</th>
+                </tr>
+              </thead>
+              <tbody>
+                {revenue.byCurrency.map(({ currency, sevenDay, thirtyDay }) => (
+                  <tr key={currency}>
+                    <th scope="row">{currency}</th>
+                    <td>{formatMoney({ currency, amount: sevenDay })}</td>
+                    <td>{formatMoney({ currency, amount: thirtyDay })}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      )}
 
       <section aria-labelledby="store-setup-shipping">
         <h2 id="store-setup-shipping">Shipping</h2>

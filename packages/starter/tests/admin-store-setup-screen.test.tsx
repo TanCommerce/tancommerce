@@ -10,7 +10,7 @@ import {
   RouterContextProvider,
 } from "@tanstack/react-router";
 import { createElement } from "react";
-import { afterEach, expect, it } from "vite-plus/test";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import "./checkout-host-fixture.ts";
 import { StoreSetupContent } from "../src/routes/admin.store-setup.tsx";
 
@@ -26,10 +26,15 @@ it("exposes supported settings, records host-owned gaps, and lets an agent open 
     createElement(RouterContextProvider, {
       router,
       // oxlint-disable-next-line react/no-children-prop
-      children: createElement(StoreSetupContent),
+      children: createElement(StoreSetupContent, {
+        revenue: { byCurrency: [{ currency: "USD", sevenDay: 1200, thirtyDay: 2600 }] },
+      }),
     }),
   );
 
+  expect(screen.getByRole("heading", { name: "Net order revenue" })).toBeTruthy();
+  expect(screen.getByRole("cell", { name: "$12.00" })).toBeTruthy();
+  expect(screen.getByRole("cell", { name: "$26.00" })).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Host configuration still required" })).toBeTruthy();
   expect(screen.getByText(/currency presentation does not convert/i)).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Not available in this starter" })).toBeTruthy();
@@ -79,6 +84,7 @@ it("exposes supported settings, records host-owned gaps, and lets an agent open 
 
 it("withholds setup details from a CMS session without content.read", async () => {
   const { Route } = await import("../src/routes/admin.store-setup.tsx");
+  vi.spyOn(Route, "useLoaderData").mockReturnValue(null);
   const session = normalizeSession({
     id: "staff-without-content-read",
     name: "Restricted staff",
