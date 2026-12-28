@@ -58,6 +58,8 @@ On 2026-12-27, npm's `latest` tags were `tancommerce@0.10.0`, `@tancommerce/pays
 
 On 2026-12-28, a fresh npm consumer installed published Paystack and Flutterwave `0.2.4` beside a locally packed `@tanstack/cms-core@0.1.0` from the prepared CMS tree. `npm ls --depth=0` and `tsx` imports of both adapters passed. Registry-only installation remains blocked because the CMS peer is not published.
 
+On 2026-12-28, Changesets PR [#631](https://github.com/TanCommerce/tancommerce/pull/631) merged as `08f5d66aef2426e0b0de5047eb6915f4a53ac33f`. The public `latest` tags now resolve to `tancommerce@0.13.0`, `@tancommerce/paystack@0.3.2`, and `@tancommerce/flutterwave@0.3.2`. A clean temporary consumer installed those exact packages with plain `npm install` and passed `npm ls --depth=0`. Imports still fail until the host prepares the compatible unpublished `@tanstack/cms-core@0.1.0` source peer. The exact registry metadata and tarballs for these versions passed the repository SHA-512 verifier. Release run [52301966622](https://github.com/TanCommerce/tancommerce/actions/runs/52301966622) has a failed rerun because the publisher tried to stage `@tancommerce/create@0.2.1` a second time; the original verifier had checked registry visibility before propagation completed. Release verification should run separately from publishing so retrying a registry check cannot repeat the publish step.
+
 TanCommerce still declares `@tanstack/cms-core@0.1.0` as a peer dependency. That package is not available on npm, so a blank consumer cannot import the runtime without a compatible CMS peer. The package READMEs and [existing-host installation guide](./docs/core-usage-reference.md#add-tancommerce-to-an-existing-cms-app) tell hosts to prepare the CMS packages from the compatible source revision before installing TanCommerce. CMS package publication remains upstream-controlled.
 
 On 2026-12-28, Changesets PR [#510](https://github.com/TanCommerce/tancommerce/pull/510) merged as `aab9c0b2f08024a9b7ba13079eee13f247600235`. Release run [52259856232](https://github.com/TanCommerce/tancommerce/actions/runs/52259856232) published `tancommerce@0.11.0`, `@tancommerce/paystack@0.3.0`, and `@tancommerce/flutterwave@0.3.0`, all with npm provenance. The release verifier initially received a cached 404 for the core package. After registry refresh, the exact package tarballs passed the repository's SHA-512 verification and a temporary consumer imported both adapters with a locally packed CMS peer. Empty-consumer registry installation still fails while `@tanstack/cms-core@0.1.0` is unpublished. The release verifier now sends `Cache-Control: no-cache` for registry reads.
@@ -91,28 +93,28 @@ The create CLI can build a checkout candidate using an explicitly selected local
 
 ## Progress snapshot
 
-| Phase                                                             | State                                                                                                      |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| 1 Scaffold (monorepo, core shell, stubs, money, payment registry) | **done**                                                                                                   |
-| 2 Catalog                                                         | alpha                                                                                                      |
-| 3 Cart ops                                                        | private cart and optional quantity rules                                                                   |
-| 4 Pricing pipeline (coupons / shipping / tax)                     | trusted adjustment hook; complete pipeline pending                                                         |
-| 5 Checkout + Stripe + raw-body webhooks + inventory decrement     | workspace checkout; test-mode marketplace also verified                                                    |
-| 6 Customers + portal                                              | todo                                                                                                       |
-| 7 Subscriptions + dunning                                         | todo                                                                                                       |
-| 8 Digital downloads                                               | todo                                                                                                       |
-| 9 Reviews                                                         | todo                                                                                                       |
-| 10 Stripe Connect                                                 | experimental marketplace transfers; test-mode verified                                                     |
-| 11 Abandoned cart                                                 | todo; paid guest order recovery implemented separately                                                     |
-| 12 Admin UI (`adminRoutes` + primitives)                          | todo                                                                                                       |
-| 13 Storefront Start components                                    | todo                                                                                                       |
-| 14 Transactional email (injected mail adapter)                    | todo                                                                                                       |
-| 15 Reports                                                        | todo                                                                                                       |
-| 16 Install / seed DX                                              | catalog preview                                                                                            |
-| 17 Tests (expand seam suite)                                      | workspace, package consumer and PostgreSQL coverage                                                        |
-| 18 Create CLI + starter app                                       | published catalog CLI; local checkout candidate                                                            |
-| 19 Gateway packages (Paystack / Flutterwave)                      | core 0.11.0 and both 0.3.0 adapters published; source-prepared CMS peer needed, provider evidence pending. |
-| 20 Marketplace payments                                           | experimental workspace support; provider acceptance open                                                   |
+| Phase                                                             | State                                                                                                                  |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| 1 Scaffold (monorepo, core shell, stubs, money, payment registry) | **done**                                                                                                               |
+| 2 Catalog                                                         | alpha                                                                                                                  |
+| 3 Cart ops                                                        | private cart and optional quantity rules                                                                               |
+| 4 Pricing pipeline (coupons / shipping / tax)                     | trusted adjustment hook; complete pipeline pending                                                                     |
+| 5 Checkout + Stripe + raw-body webhooks + inventory decrement     | workspace checkout; test-mode marketplace also verified                                                                |
+| 6 Customers + portal                                              | todo                                                                                                                   |
+| 7 Subscriptions + dunning                                         | todo                                                                                                                   |
+| 8 Digital downloads                                               | todo                                                                                                                   |
+| 9 Reviews                                                         | todo                                                                                                                   |
+| 10 Stripe Connect                                                 | experimental marketplace transfers; test-mode verified                                                                 |
+| 11 Abandoned cart                                                 | todo; paid guest order recovery implemented separately                                                                 |
+| 12 Admin UI (`adminRoutes` + primitives)                          | todo                                                                                                                   |
+| 13 Storefront Start components                                    | todo                                                                                                                   |
+| 14 Transactional email (injected mail adapter)                    | todo                                                                                                                   |
+| 15 Reports                                                        | todo                                                                                                                   |
+| 16 Install / seed DX                                              | catalog preview                                                                                                        |
+| 17 Tests (expand seam suite)                                      | workspace, package consumer and PostgreSQL coverage                                                                    |
+| 18 Create CLI + starter app                                       | published catalog CLI; local checkout candidate                                                                        |
+| 19 Gateway packages (Paystack / Flutterwave)                      | core 0.13.0 and both 0.3.2 adapters published; source-prepared CMS peer needed for imports, provider evidence pending. |
+| 20 Marketplace payments                                           | experimental workspace support; provider acceptance open                                                               |
 
 The quantity extension validates product and variant minimums, maximums and purchase multiples. Checkout confirmation coordinates with CMS rule edits using PostgreSQL transaction and collection locks; unsupported storage fails closed. The published `@tancommerce/min-max-quantity@0.1.0-alpha.4` requires `tancommerce >=0.1.0-alpha.11`. Both current core tags satisfy that peer requirement. The `latest` tag points to `0.11.0`, and `alpha` points to `0.1.0-alpha.15`. See the [extension guide](./packages/min-max-quantity/README.md).
 
