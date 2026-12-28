@@ -64,3 +64,9 @@ export type {
   StripeTaxCalculationInput,
   StripeTaxCalculationResult,
 } from "./stripe-tax-calculation.ts";
+
+export { recordStripeTaxTransaction } from "./stripe-tax-transaction.ts";
+export type {
+  StripeTaxTransactionInput,
+  StripeTaxTransactionResult,
+} from "./stripe-tax-transaction.ts";
