@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { getStorage } from "@tanstack/cms-core/server";
 import { expect, it } from "vite-plus/test";
@@ -573,3 +573,208 @@ async function verifyPaidCoupon(withTax: boolean) {
 
 it("imports a paid historical coupon through its own grant", () => verifyPaidCoupon(false));
 it("imports paid coupon and tax through the combined grant", () => verifyPaidCoupon(true));
+
+async function verifyHistoricalRefund(full: boolean) {
+  const manifestPath = fileURLToPath(
+    new URL("../../../scripts/woocommerce-parity/fixtures/historical-paid.json", import.meta.url),
+  );
+  const manifest = z
+    .object({
+      source: z
+        .object({
+          orders: z.array(
+            z
+              .object({
+                status: z.string(),
+                refunds: z.array(z.unknown()),
+              })
+              .loose(),
+          ),
+        })
+        .loose(),
+    })
+    .loose()
+    .parse(JSON.parse(readFileSync(manifestPath, "utf8")));
+  const order = manifest.source.orders[0];
+  order.status = full ? "refunded" : "processing";
+  order.refunds = [{ id: 11, total: full ? "-24.00" : "-6.00" }];
+  manifest.source.refunds = [
+    {
+      orderId: 10,
+      data: {
+        id: 11,
+        amount: full ? "24.00" : "6.00",
+        date_created_gmt: "2026-12-02T12:00:00",
+        line_items: [],
+        reason: "",
+        meta_data: [],
+      },
+    },
+  ];
+  manifest.refundObservations = [
+    {
+      sourceOrderId: 10,
+      sourceRefundId: 11,
+      provider: "stripe",
+      reference: "re_test_1",
+      evidenceRef: "refund-verified-1",
+      refundedAt: "2026-12-02T12:00:00.000Z",
+      observedAt: "2026-12-03T12:00:00.000Z",
+      amount: full ? 2400 : 600,
+      currency: "USD",
+      status: "succeeded",
+    },
+  ];
+  const directory = mkdtempSync(join(tmpdir(), "tancommerce-refunded-"));
+  try {
+    const path = join(directory, "manifest.json");
+    writeFileSync(path, JSON.stringify(manifest));
+    const script = fileURLToPath(
+      new URL(
+        "../../../scripts/woocommerce-parity/migration-historical-refunded-orders.mjs",
+        import.meta.url,
+      ),
+    );
+    const plan = z
+      .object({
+        request: z.object({
+          sourceKey: z.string(),
+          orders: z.array(z.unknown()),
+          apply: z.boolean(),
+        }),
+      })
+      .parse(JSON.parse(execFileSync(process.execPath, [script, path], { encoding: "utf8" })));
+    const storage = await getStorage();
+    const stock = await storage.getDocument("product_variant", "sand");
+    const preview = await invoke(plan.request);
+    expect(preview.status, await preview.clone().text()).toBe(200);
+    const id = result.parse(await preview.json()).result.mappings[0].orderId;
+    expect(await storage.getDocument("order", id)).toBeNull();
+    const response = await invoke({ ...plan.request, apply: true });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const saved = await storage.getDocument("order", id);
+    expect(saved?.doc).toMatchObject({
+      status: full ? "refunded" : "partially_refunded",
+      paymentStatus: full ? "refunded" : "partially_refunded",
+      refundedAmount: full ? 2400 : 600,
+      fulfillmentStatus: "exception",
+      historicalRefund: { sourceRefundId: 11, reference: "re_test_1" },
+      refundLedger: {
+        entries: [{ method: "historical", status: "recorded", amount: full ? 2400 : 600 }],
+      },
+    });
+    expect(await storage.getDocument("checkout_attempt", id)).toBeNull();
+    expect((await storage.getDocument("product_variant", "sand"))?.doc).toEqual(stock?.doc);
+    expect((await invoke({ ...plan.request, apply: true })).status).toBe(200);
+    const detail = await op("tancommerceGetAdminOrder", { token: staff, input: { orderId: id } });
+    expect(detail.status, await detail.clone().text()).toBe(200);
+    const target = z
+      .object({
+        result: z
+          .object({
+            refundHistory: z.array(
+              z.object({ requestId: z.string(), method: z.string(), amount: z.number() }),
+            ),
+          })
+          .loose(),
+      })
+      .parse(await detail.json()).result;
+    expect(target.refundHistory[0].method).toBe("historical");
+    const evidence = await op("tancommerceGetAdminOrderMigrationEvidence", {
+      token: staff,
+      input: { orderId: id },
+    });
+    expect(evidence.status, await evidence.clone().text()).toBe(200);
+    const financialTarget = z.object({ result: z.unknown() }).parse(await evidence.json()).result;
+    const paymentComparison = join(directory, "payment-comparison.json");
+    writeFileSync(
+      paymentComparison,
+      JSON.stringify({
+        manifest,
+        mappings: [{ sourceOrderId: 10, targetOrderId: id }],
+        targets: [financialTarget],
+      }),
+    );
+    const paymentReconcile = fileURLToPath(
+      new URL(
+        "../../../scripts/woocommerce-parity/reconcile-historical-payments.mjs",
+        import.meta.url,
+      ),
+    );
+    expect(
+      z.object({ matches: z.boolean() }).parse(
+        JSON.parse(
+          execFileSync(process.execPath, [paymentReconcile, paymentComparison], {
+            encoding: "utf8",
+          }),
+        ),
+      ).matches,
+    ).toBe(true);
+    const parsed = z.object({ source: z.unknown() }).parse(manifest);
+    const sourcePath = join(directory, "source.json");
+    const mappingPath = join(directory, "mappings.json");
+    const targetPath = join(directory, "targets.json");
+    writeFileSync(sourcePath, JSON.stringify(parsed.source));
+    writeFileSync(
+      mappingPath,
+      JSON.stringify([
+        {
+          sourceOrderId: 10,
+          targetOrderId: id,
+          refunds: [{ sourceRefundId: 11, targetRequestId: target.refundHistory[0].requestId }],
+        },
+      ]),
+    );
+    writeFileSync(targetPath, JSON.stringify([target]));
+    const reconcile = fileURLToPath(
+      new URL("../../../scripts/woocommerce-parity/reconcile-refunds.mjs", import.meta.url),
+    );
+    const comparison = spawnSync(
+      process.execPath,
+      [reconcile, sourcePath, mappingPath, targetPath],
+      { encoding: "utf8" },
+    );
+    expect(comparison.status, comparison.stdout + comparison.stderr).toBe(0);
+    expect(z.object({ matches: z.boolean() }).parse(JSON.parse(comparison.stdout)).matches).toBe(
+      true,
+    );
+    const invalid = z
+      .object({
+        orders: z.array(
+          z
+            .object({
+              refund: z.object({ evidenceRef: z.string() }).loose(),
+            })
+            .loose(),
+        ),
+      })
+      .parse(plan.request);
+    invalid.orders[0].refund.evidenceRef = "unverified";
+    expect((await invoke({ ...plan.request, orders: invalid.orders, apply: true })).status).toBe(
+      403,
+    );
+    const duplicate = z
+      .object({
+        orders: z.array(
+          z
+            .object({
+              sourceId: z.number(),
+              payment: z.object({ reference: z.string(), sourceTransactionId: z.string() }).loose(),
+            })
+            .loose(),
+        ),
+      })
+      .parse(plan.request).orders[0];
+    duplicate.sourceId = 12;
+    duplicate.payment.reference = "pi_test_2";
+    duplicate.payment.sourceTransactionId = "ch_test_2";
+    expect((await invoke({ ...plan.request, orders: [duplicate], apply: true })).status).toBe(409);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+it("imports and reconciles a partial historical refund without moving money", () =>
+  verifyHistoricalRefund(false));
+it("imports and reconciles a full historical refund without moving money", () =>
+  verifyHistoricalRefund(true));

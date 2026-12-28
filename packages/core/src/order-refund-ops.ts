@@ -51,7 +51,7 @@ export const orderRefundEntrySchema = z
     actor: idSchema,
     amount: z.int().positive().safe(),
     currency: z.string().regex(/^[A-Z]{3}$/),
-    method: z.enum(["manual", "stripe"]).optional(),
+    method: z.enum(["manual", "stripe", "historical"]).optional(),
     components: orderRefundComponentsSchema.optional(),
     restockRequested: z.literal(true).optional(),
     restockStatus: z.enum(["pending", "completed", "failed"]).optional(),
@@ -72,6 +72,16 @@ export const orderRefundEntrySchema = z
       (entry.status !== "recorded" && entry.method === "stripe")
     )) {
       context.addIssue({ code: "custom", message: "Refund ledger entry is inconsistent." });
+    }
+    if (
+      entry.method === "historical" &&
+      (entry.status !== "recorded" ||
+        entry.refundedAt === undefined ||
+        entry.components !== undefined ||
+        entry.restockRequested ||
+        entry.providerStatus !== undefined)
+    ) {
+      context.addIssue({ code: "custom", message: "Historical refund evidence is inconsistent." });
     }
     if (
       (entry.restockStatus && (!entry.restockRequested || entry.status !== "recorded")) ||

@@ -924,6 +924,16 @@ export type MarketplaceSellerViewConfig = {
 };
 
 /** Host-scoped order administration. The host owns tenant filtering and per-order staff grants. */
+export type HistoricalPaidRefund = {
+  sourceRefundId: number;
+  reference: string;
+  evidenceRef: string;
+  refundedAt: string;
+  observedAt: string;
+  amount: number;
+  currency: string;
+};
+
 export type HistoricalPaidDiscount = {
   code: string;
   discountType: "percent" | "fixed_product" | "fixed_cart";
@@ -1099,6 +1109,12 @@ export type OrderAdministrationConfig = {
           taxes: Array<{ rateId: string; amount: number }>;
         }>;
       };
+    },
+  ) => boolean | Promise<boolean>;
+  /** Verify the original capture and independently confirmed amount-only refund. */
+  authorizePaidRefundMigration?: (
+    input: HistoricalPaidMigrationGrant & {
+      refund: HistoricalPaidRefund;
     },
   ) => boolean | Promise<boolean>;
   /** Verify historical exclusive line-tax allocations on captured orders. */
