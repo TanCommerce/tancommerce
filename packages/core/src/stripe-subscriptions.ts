@@ -51,6 +51,7 @@ export type StripeSubscriptionWebhookOptions = {
   stripe: Pick<Stripe, "subscriptions" | "invoices">;
   webhookSecret: string;
   livemode: boolean;
+  findRefundInvoice?: (refundId: string) => Promise<string | null>;
   /**
    * Persist the current snapshot and return the authorized billing email.
    * Bind against a server-owned Stripe customer and plan. Resolve null for an
@@ -60,6 +61,7 @@ export type StripeSubscriptionWebhookOptions = {
   reconcile: (
     subscription: Stripe.Subscription,
     invoice?: Stripe.Invoice,
+    refreshRefunds?: boolean,
   ) => Promise<{
     email: string;
     invoiceUrl?: string;
@@ -119,6 +121,18 @@ export async function handleStripeSubscriptionWebhook(
       object.object === "invoice"
     ) {
       await reconcileInvoice(stripeInvoice.parse(object.id), event.type, options);
+    } else if (
+      options.findRefundInvoice &&
+      (event.type === "refund.created" ||
+        event.type === "refund.updated" ||
+        event.type === "refund.failed") &&
+      object.object === "refund" &&
+      /^re_[a-zA-Z0-9]+$/.test(object.id)
+    ) {
+      const invoiceId = await options.findRefundInvoice(object.id);
+      if (invoiceId) {
+        await reconcileInvoice(stripeInvoice.parse(invoiceId), "refund", options);
+      }
     }
     return new Response(null, { status: 204 });
   } catch {
@@ -128,7 +142,7 @@ export async function handleStripeSubscriptionWebhook(
 
 async function reconcileInvoice(
   id: string,
-  eventType: "invoice.payment_failed" | "invoice.paid",
+  eventType: "invoice.payment_failed" | "invoice.paid" | "refund",
   options: StripeSubscriptionWebhookOptions,
 ) {
   const invoice = await options.stripe.invoices.retrieve(id);
@@ -145,6 +159,10 @@ async function reconcileInvoice(
     !invoice.customer ||
     objectId(invoice.customer) !== objectId(subscription.customer)
   ) {
+    return;
+  }
+  if (eventType === "refund") {
+    await options.reconcile(subscription, invoice, true);
     return;
   }
   const billing = await options.reconcile(subscription, invoice);

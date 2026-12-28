@@ -121,7 +121,10 @@ export function tancommerce(options: TanCommerceOptions = {}) {
       "Enable cart in the TanCommerce definition and provide resolveCartOwner together.",
     );
   }
-  if (options.shopperAddresses && (!hasCart || !options.resolveShopperKind)) {
+  if (
+    (options.shopperAddresses || options.nativeShippingAddressBook) &&
+    (!hasCart || !options.resolveShopperKind)
+  ) {
     throw new Error(
       "Shopper addresses require a cart-enabled definition, resolveCartOwner, and resolveShopperKind.",
     );
@@ -185,6 +188,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         stripeCheckout: options.stripeCheckout,
         resolveShopperKind: options.resolveShopperKind,
         shopperAddresses: options.shopperAddresses,
+        nativeShippingAddressBook: options.nativeShippingAddressBook,
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
         authorizeGlobalMarketplaceRecovery: options.authorizeGlobalMarketplaceRecovery,
         abandonedCart: options.abandonedCart,
@@ -762,6 +766,12 @@ export { sendAbandonedCartReminders } from "./abandoned-cart.ts";
 export type { AbandonedCartOptions } from "./abandoned-cart.ts";
 
 export {
+  createUcpCheckoutSession,
+  getUcpCheckoutSession,
+  cancelUcpCheckoutSession,
+} from "./ucp-checkout-session.ts";
+export type { UcpCheckoutBinding } from "./ucp-checkout-session.ts";
+export {
   startStripeSubscription,
   handleStripeSubscriptionWebhook,
 } from "./stripe-subscriptions.ts";
@@ -780,8 +790,12 @@ export { planOrderRetention, orderRetentionPolicySchema } from "./order-retentio
 export type { OrderRetentionPolicy } from "./order-retention.ts";
 export { loadOrderRetentionPolicy } from "./order-retention.server.ts";
 
+export { projectUcpCheckoutHandoff } from "./ucp-checkout-handoff.ts";
+export { createUcpHandoffToken, verifyUcpHandoffToken } from "./ucp-handoff-token.ts";
 export { getUcpProductDetail } from "./ucp-product-detail.ts";
 export { executeUcpMutation } from "./ucp-replay.ts";
 export type { UcpReplayRequest, UcpReplayResponse } from "./ucp-replay.ts";
 export type { UcpProductDetailEntry } from "./ucp-product-detail.ts";
 export { negotiateUcpCapabilities } from "./ucp-negotiation.ts";
+
+export { buildUcpDiscoveryProfile } from "./ucp-discovery.ts";
