@@ -371,6 +371,14 @@ writeFileSync(
   stableCheckoutRoute,
   stableCheckoutSource.replace(privacyNoticeBlock, '  const privacyNotice = "";\n'),
 );
+const stableOrders = join(stableCheckout, "src/routes/admin.orders.tsx");
+writeFileSync(
+  stableOrders,
+  readFileSync(stableOrders, "utf8").replace(
+    "const supportsOrderListFilters = true;",
+    "const supportsOrderListFilters = false;",
+  ),
+);
 const stableCheckoutServer = join(stableCheckout, "src/checkout-server.ts");
 const stableCheckoutServerSource = readFileSync(stableCheckoutServer, "utf8")
   .replace(

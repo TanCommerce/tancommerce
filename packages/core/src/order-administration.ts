@@ -4,10 +4,11 @@ import {
   requireStripeBalanceForFulfillment,
   stripeRefundableBalance,
 } from "./stripe-dispute-accounting.ts";
+import { checkoutDestinationSchema, checkoutShippingStreetSchema } from "./checkout-destination.ts";
 import { storedCheckoutNoteSchema } from "./checkout-note.ts";
 import { readOrderFulfillmentLedger } from "./order-fulfillment.ts";
 import type { OrderFulfillmentRecord } from "./order-fulfillment.ts";
-import { readOrderShipmentPackages } from "./order-shipping.ts";
+import { readOrderPickup, readOrderShipmentPackages } from "./order-shipping.ts";
 import type { OrderShipmentPackageView } from "./order-shipping.ts";
 import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
@@ -75,6 +76,19 @@ const refundMethodSchema = z.enum([
   "marketplace",
   "unsupported",
 ]);
+export const staffOrderPaymentStatusSchema = paymentStatusSchema;
+export const staffOrderSalesChannelSchema = z.enum(["online", "pos"]);
+
+type StaffOrderFilters = {
+  paymentStatus?: z.infer<typeof paymentStatusSchema>;
+  salesChannel?: z.infer<typeof staffOrderSalesChannelSchema>;
+  currency?: string;
+  amountMin?: number;
+  amountMax?: number;
+  placedAtFrom?: string;
+  placedAtBefore?: string;
+};
+
 const fulfillmentStatusSchema = z.enum(["ready", "exception"]);
 const emptyObjectSchema = z.strictObject({});
 const stripeAccountSchema = z.string().regex(/^acct_[a-zA-Z0-9]+$/);
@@ -124,6 +138,9 @@ export type StoreOrderDetail = StoreOrderSummary & {
   stripeDisputes?: Awaited<ReturnType<typeof readStaffStripeDisputes>>;
   revision?: number;
   merchantReference?: string;
+  pickup?: NonNullable<ReturnType<typeof readOrderPickup>>;
+  shippingDestination?: z.output<typeof checkoutDestinationSchema>;
+  shippingStreet?: z.output<typeof checkoutShippingStreetSchema>;
   shipmentPackages?: Array<OrderShipmentPackageView>;
   fulfillments?: Array<OrderFulfillmentRecord>;
   refundMethod: z.infer<typeof refundMethodSchema>;
@@ -302,6 +319,8 @@ function readOrderFields(
 async function readAuthorizedStoreOrderRecord(value: {
   orderId: string;
   includeDisputeBalance?: boolean;
+  includeShippingDestination?: boolean;
+  filters?: StaffOrderFilters;
   includeStripeDisputes?: boolean;
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
@@ -318,10 +337,31 @@ async function readAuthorizedStoreOrderRecord(value: {
     } catch {
       throw new CmsError("Order authorization is unavailable.", "INTERNAL");
     }
-    if (!allowed) {
+    const {
+      paymentStatus,
+      salesChannel,
+      currency,
+      amountMin,
+      amountMax,
+      placedAtFrom,
+      placedAtBefore,
+    } = value.filters ?? {};
+    const amount = order.doc.amount;
+    const placedAt = z.iso.datetime().safeParse(order.doc.placedAt);
+    if (
+      !allowed ||
+      (paymentStatus !== undefined && order.doc.paymentStatus !== paymentStatus) ||
+      (salesChannel !== undefined && (order.doc.salesChannel ?? "online") !== salesChannel) ||
+      (currency !== undefined && order.doc.currency !== currency) ||
+      (amountMin !== undefined && (typeof amount !== "number" || amount < amountMin)) ||
+      (amountMax !== undefined && (typeof amount !== "number" || amount > amountMax)) ||
+      (placedAtFrom !== undefined &&
+        (!placedAt.success || Date.parse(placedAt.data) < Date.parse(placedAtFrom))) ||
+      (placedAtBefore !== undefined &&
+        (!placedAt.success || Date.parse(placedAt.data) >= Date.parse(placedAtBefore)))
+    ) {
       throw new CmsError("Order not found.", "NOT_FOUND");
     }
-    const placedAt = z.iso.datetime().safeParse(order.doc.placedAt);
     const shopperKind = shopperKindSchema.safeParse(order.doc.shopperKind);
     const attemptId = idSchema.safeParse(order.doc.checkoutAttemptId);
     const attempt = attemptId.success
@@ -407,6 +447,28 @@ async function readAuthorizedStoreOrderRecord(value: {
         };
       }
     }
+    const pickup = readOrderPickup(order.doc.pricingSnapshot);
+    if (pickup) {
+      detail.pickup = pickup;
+    }
+    if (
+      value.includeShippingDestination &&
+      !pickup &&
+      attemptId.success &&
+      attemptId.data === orderId &&
+      attempt &&
+      !attempt.deletedAt &&
+      attempt.doc.published === false
+    ) {
+      const destination = checkoutDestinationSchema.safeParse(attempt.doc.shippingDestination);
+      if (destination.success) {
+        detail.shippingDestination = destination.data;
+        const street = checkoutShippingStreetSchema.safeParse(attempt.doc.shippingStreet);
+        if (street.success) {
+          detail.shippingStreet = street.data;
+        }
+      }
+    }
     if (value.includeStripeDisputes && attempt && !attempt.deletedAt) {
       const account = stripeAccountSchema.safeParse(attempt.doc.stripeAccountId);
       const mode = stripeSessionModeSchema.safeParse(attempt.doc.stripeSessionOptions);
@@ -452,6 +514,8 @@ async function readAuthorizedStoreOrderRecord(value: {
 
 export async function readAuthorizedStoreOrder(value: {
   orderId: string;
+  includeShippingDestination?: boolean;
+  filters?: StaffOrderFilters;
   includeStripeDisputes?: boolean;
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
