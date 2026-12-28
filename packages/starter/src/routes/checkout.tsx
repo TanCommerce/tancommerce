@@ -29,8 +29,8 @@ import {
   setCheckoutDestination,
   setCheckoutShippingMethod,
 } from "../checkout-host.ts";
-import { loadQuantityGuidance } from "../quantity-guidance.server.ts";
-import { quantityGuidanceLines } from "../quantity-guidance.ts";
+import { loadOrderQuantityGuidance, loadQuantityGuidance } from "../quantity-guidance.server.ts";
+import { orderQuantityGuidanceLines, quantityGuidanceLines } from "../quantity-guidance.ts";
 import { CartAction } from "./cart-actions.tsx";
 import { ProductImage } from "../product-image.tsx";
 import { SalePrice } from "../sale-price.tsx";
@@ -539,12 +539,17 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
   const requirePaymentSelection =
     z.object({ result: z.object({ requireSelection: z.boolean() }) }).safeParse(selectionBody).data
       ?.result.requireSelection ?? true;
-  return {
-    ...result,
-    quantityGuidance: await loadQuantityGuidance(
+  const [quantityGuidance, orderQuantityGuidance] = await Promise.all([
+    loadQuantityGuidance(
       getRequest(),
       result.items.map((item) => item.variantId),
     ),
+    loadOrderQuantityGuidance(getRequest()),
+  ]);
+  return {
+    ...result,
+    quantityGuidance,
+    orderQuantityGuidance,
     requirePaymentSelection,
     currencyChoices,
     privacyNotice,
@@ -1731,6 +1736,13 @@ function Checkout() {
                 This checkout requires a shipping method. Enable the destination form and provide a
                 host policy before shoppers can continue.
               </p>
+            )}
+            {orderQuantityGuidanceLines(review.orderQuantityGuidance ?? null, review.currency).map(
+              (line) => (
+                <p key={line} className="m-0 text-sm text-muted-foreground">
+                  {line}
+                </p>
+              ),
             )}
             <dl className="m-0 grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 border-t border-border pt-4 [&_dd]:m-0 [&_dd]:text-right">
               <dt>Subtotal</dt>

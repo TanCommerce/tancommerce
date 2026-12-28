@@ -4,6 +4,7 @@ import { createAgent } from "@ui-sdk/react/agent";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { CartDrawer } from "../src/cart-drawer.tsx";
+import { loadCartOrderQuantityGuidance } from "../src/quantity-guidance.functions.ts";
 import { loadCartProducts } from "../src/cart-products.functions.ts";
 
 type CartTaxPresentation =
@@ -31,6 +32,10 @@ const { getCartTaxPresentation } = vi.hoisted(() => ({
   })),
 }));
 
+vi.mock("../src/quantity-guidance.functions.ts", () => ({
+  loadCartQuantityGuidance: vi.fn(async () => ({})),
+  loadCartOrderQuantityGuidance: vi.fn(async () => null),
+}));
 vi.mock("../src/cart-products.functions.ts", () => ({ loadCartProducts: vi.fn(async () => []) }));
 vi.mock("../src/cart-tax-presentation.functions.ts", () => ({
   loadCartTaxPresentation: vi.fn(),
@@ -45,6 +50,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.mocked(loadCartProducts).mockReset().mockResolvedValue([]);
+  vi.mocked(loadCartOrderQuantityGuidance).mockReset().mockResolvedValue(null);
   getCartTaxPresentation
     .mockReset()
     .mockResolvedValue({ available: false, message: "Tax-adjusted cart prices are unavailable." });
@@ -102,6 +108,7 @@ it("shows the private cart count and opens the shopper's item in a drawer", asyn
       }),
     ),
   );
+  vi.mocked(loadCartOrderQuantityGuidance).mockResolvedValue({ min: 3, max: null });
   getCartTaxPresentation.mockResolvedValue({
     available: true,
     currency: "USD",
@@ -148,6 +155,7 @@ it("shows the private cart count and opens the shopper's item in a drawer", asyn
     true,
   );
   expect(screen.getByText("Mug")).toBeTruthy();
+  expect(await screen.findByText("Eligible item quantity · minimum 3")).toBeTruthy();
   expect((await screen.findByText("$100.00")).tagName).toBe("DEL");
   expect(await screen.findAllByText("$48.00")).toHaveLength(2);
   expect((await screen.findAllByText("$48.00"))[0]?.tagName).toBe("INS");
