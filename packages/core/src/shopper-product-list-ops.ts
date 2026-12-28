@@ -9,6 +9,7 @@ import {
   saveProductListSchema,
 } from "./shopper-product-lists.ts";
 import type { ResolveCartOwner, TanCommerceOptions } from "./types.ts";
+import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 
 export function shopperProductListOps(
   storeId: string,
@@ -43,9 +44,13 @@ export function shopperProductListOps(
       name: "tancommerceAddSavedProductToCart",
       method: "POST",
       access: "public",
-      description: "Add one saved simple product to the signed-in shopper's cart.",
-      input: z.strictObject({ listId: z.uuid(), productId: z.string().min(1).max(200) }),
-      async run({ listId, productId }, context) {
+      description: "Add a saved product or a selected variation to the signed-in shopper's cart.",
+      input: z.strictObject({
+        listId: z.uuid(),
+        productId: z.string().min(1).max(200),
+        attributeTermIds: variationTermIdsSchema.optional(),
+      }),
+      async run({ listId, productId, attributeTermIds }, context) {
         const { owner, request } = await requireAccountShopper(context, resolveOwner, resolveKind);
         const lists = await listSavedProducts(storeId, owner);
         if (!lists.some((list) => list.id === listId && list.productIds.includes(productId))) {
@@ -53,10 +58,24 @@ export function shopperProductListOps(
         }
         const { readCatalogProduct } = await import("./catalog.ts");
         const product = await readCatalogProduct(productId);
+        if (product?.productType === "variable" && attributeTermIds) {
+          const { addSelectedProductCartItem } = await import("./cart-store.ts");
+          return addSelectedProductCartItem(
+            storeId,
+            owner,
+            productId,
+            attributeTermIds,
+            request,
+            extensions,
+          );
+        }
         if (!product || product.productType !== "simple" || product.variants.length !== 1) {
           throw new CmsError("Select this product on its product page.", "CONFLICT", {
             reason: "SAVED_PRODUCT_SELECTION_REQUIRED",
           });
+        }
+        if (attributeTermIds) {
+          throw new CmsError("This product does not accept variation choices.", "CONFLICT");
         }
         const { addSimpleProductCartItem } = await import("./cart-store.ts");
         return addSimpleProductCartItem(

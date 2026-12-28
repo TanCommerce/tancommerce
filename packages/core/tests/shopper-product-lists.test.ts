@@ -154,3 +154,81 @@ it("adds only an owned saved simple product using current catalog prices and sto
   );
   expect((await addSaved(owner, input)).status).toBe(404);
 }, 30_000);
+
+it("adds a selected saved variation with server validation and preserves the list", async () => {
+  await commitDocument(
+    "product_attribute",
+    "color",
+    { name: "Color", published: true },
+    { ctx: context },
+  );
+  for (const id of ["blue", "red"]) {
+    await commitDocument(
+      "product_attribute_term",
+      id,
+      { name: id, attribute: "color", published: true },
+      { ctx: context },
+    );
+  }
+  await commitDocument(
+    "product",
+    "shirt",
+    { title: "Shirt", productType: "variable", attributeTerms: ["blue", "red"], published: true },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product_variant",
+    "any-color",
+    {
+      product: "shirt",
+      sku: "ANY",
+      variationAnyAttributes: ["color"],
+      currency: "USD",
+      priceCents: 1200,
+      inventory: 3,
+      isActive: true,
+      published: true,
+    },
+    { ctx: context },
+  );
+  const response = await save(owner, { name: "Shirts", productIds: ["shirt"] });
+  const { id } = z
+    .object({ result: z.object({ id: z.uuid() }) })
+    .parse(await response.json()).result;
+  const input = { listId: id, productId: "shirt", attributeTermIds: ["blue"] };
+  expect((await addSaved(guest, input)).status).toBe(401);
+  expect((await addSaved(otherShopper, input)).status).toBe(404);
+  expect((await addSaved(owner, { listId: id, productId: "shirt" })).status).toBe(409);
+  expect((await addSaved(owner, { ...input, attributeTermIds: ["foreign"] })).status).toBe(409);
+  expect((await addSaved(owner, { ...input, variantId: "forged" })).status).toBe(400);
+  const added = await addSaved(owner, input);
+  expect(added.status).toBe(200);
+  expect(await added.json()).toMatchObject({
+    result: {
+      items: [
+        { variantId: "any-color", quantity: 1, unitAmount: 1200, attributeTermIds: ["blue"] },
+      ],
+    },
+  });
+  expect((await addSaved(owner, input)).status).toBe(200);
+  expect((await addSaved(owner, { ...input, attributeTermIds: ["red"] })).status).toBe(409);
+  expect(await exportSavedProductLists("tancommerce", "shopper:first")).toEqual([
+    { id, name: "Shirts", productIds: ["shirt"] },
+  ]);
+  await commitDocument(
+    "product_variant",
+    "any-color",
+    {
+      product: "shirt",
+      sku: "ANY",
+      variationAnyAttributes: ["color"],
+      currency: "USD",
+      priceCents: 1500,
+      inventory: 2,
+      isActive: true,
+      published: true,
+    },
+    { ctx: context },
+  );
+  expect((await addSaved(owner, input)).status).toBe(409);
+}, 45_000);

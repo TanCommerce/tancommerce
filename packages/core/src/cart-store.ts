@@ -538,10 +538,33 @@ export async function addSimpleProductCartItem(
   );
 }
 
+/** Add a server-resolved variation using the same revision-checked cart write. */
+export async function addSelectedProductCartItem(
+  name: string,
+  owner: string,
+  productId: string,
+  terms: Array<string>,
+  request: Request,
+  extensions?: Array<CommerceValidationExtension>,
+) {
+  const match = await resolveCatalogVariation(productId, terms);
+  if (!match) {
+    throw new CmsError("This variation is unavailable.", "CONFLICT");
+  }
+  return addSimpleCartItems(
+    name,
+    owner,
+    { productId, selectionTerms: terms },
+    [{ variantId: match.id, quantity: 1 }],
+    request,
+    extensions,
+  );
+}
+
 async function addSimpleCartItems(
   name: string,
   owner: string,
-  source: { groupId: string } | { productId: string },
+  source: { groupId: string } | { productId: string; selectionTerms?: Array<string> },
   selections: ReadonlyArray<{ variantId: string; quantity: number }>,
   request: Request,
   extensions?: Array<CommerceValidationExtension>,
@@ -583,11 +606,33 @@ async function addSimpleCartItems(
     const items = [...current.items];
     for (const selection of selections) {
       const index = items.findIndex((line) => line.variantId === selection.variantId);
+      const terms = "selectionTerms" in source ? source.selectionTerms : undefined;
+      const match =
+        terms && "productId" in source
+          ? await resolveCatalogVariation(source.productId, terms)
+          : null;
+      if (
+        terms &&
+        (!match ||
+          match.id !== selection.variantId ||
+          (index >= 0 &&
+            JSON.stringify(items[index].attributeTermIds ?? []) !==
+              JSON.stringify(match.requiresSelection ? [...terms].sort() : [])))
+      ) {
+        throw new CmsError(
+          "This variation selection changed or conflicts with the cart.",
+          "CONFLICT",
+          {
+            reason: "VARIATION_SELECTION_CONFLICT",
+          },
+        );
+      }
       const quantity = (index < 0 ? 0 : items[index].quantity) + selection.quantity;
       if (!Number.isSafeInteger(quantity)) {
         throw new CmsError("Invalid quantity.", "CONFLICT");
       }
       const resolved = await loadCatalogSelection(selection.variantId, quantity, {
+        attributeTermIds: match?.requiresSelection ? terms : undefined,
         requestedCurrency: current.selectedCurrency,
       });
       const child = await getAs(
@@ -601,7 +646,9 @@ async function addSimpleCartItems(
       if (
         !members.includes(resolved.item.productId) ||
         child?.doc.published !== true ||
-        (child.doc.productType !== undefined && child.doc.productType !== "simple")
+        (terms
+          ? child.doc.productType !== "variable"
+          : child.doc.productType !== undefined && child.doc.productType !== "simple")
       ) {
         throw new CmsError("This simple product is unavailable.", "NOT_FOUND");
       }
