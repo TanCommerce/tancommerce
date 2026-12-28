@@ -65,6 +65,19 @@ const inputByName = {
   tancommerceListMyOrders: { limit: 10 },
   tancommerceGetMyOrder: { orderId: checkoutId },
   tancommerceGetMyAddresses: {},
+  tancommerceListMyShippingAddresses: {},
+  tancommerceSaveMyShippingAddress: {
+    address: {
+      firstName: "Alex",
+      lastName: "Example",
+      address1: "1 Market Road",
+      city: "Lagos",
+      country: "NG",
+    },
+  },
+  tancommerceDeleteMyShippingAddress: { id: requestId },
+  tancommerceSetDefaultShippingAddress: { id: requestId },
+  tancommerceUseMyShippingAddress: { id: requestId },
   tancommerceGetMyProductLists: {},
   tancommerceSaveMyProductList: { name: "Favorites", productIds: [] },
   tancommerceAddSavedProductToCart: { listId: requestId, productId: "product" },
@@ -324,6 +337,7 @@ function configuredOptions(definition: ReturnType<typeof createTancommerceDefini
     definition,
     resolveCartOwner: () => null,
     resolveShopperKind: () => "account",
+    nativeShippingAddressBook: true,
     authorizeCheckoutRecovery: deny,
     authorizeGlobalMarketplaceRecovery: deny,
     stripeCheckout: {
