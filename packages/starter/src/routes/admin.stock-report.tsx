@@ -26,6 +26,7 @@ const stockReportSchema = z.object({
     z.object({
       variantId: z.string().min(1),
       productId: z.string().min(1),
+      stockProductId: z.string().min(1).optional(),
       productTitle: z.string().min(1),
       sku: z.string().min(1),
       quantity: z.int().nonnegative().safe(),
@@ -157,7 +158,11 @@ function StockReportScreen() {
             columns={[
               { id: "product", label: "Product", render: (row) => row.productTitle },
               { id: "sku", label: "SKU", render: (row) => row.sku },
-              { id: "quantity", label: "Units in stock", render: (row) => row.quantity },
+              {
+                id: "quantity",
+                label: "Units in stock",
+                render: (row) => (row.stockProductId ? `${row.quantity} shared` : row.quantity),
+              },
               {
                 id: "low-stock-threshold",
                 label: "Low-stock threshold",
@@ -173,8 +178,12 @@ function StockReportScreen() {
                 label: "Actions",
                 render: (row) => (
                   <a
-                    href={adminPath(`/edit/product_variant/${encodeURIComponent(row.variantId)}`)}
-                    aria-label={`Edit ${row.productTitle} variant`}
+                    href={adminPath(
+                      row.stockProductId
+                        ? `/edit/product/${encodeURIComponent(row.stockProductId)}`
+                        : `/edit/product_variant/${encodeURIComponent(row.variantId)}`,
+                    )}
+                    aria-label={`Edit ${row.productTitle} ${row.stockProductId ? "shared stock" : "variant"}`}
                   >
                     Edit
                   </a>

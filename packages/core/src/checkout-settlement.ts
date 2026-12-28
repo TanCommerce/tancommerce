@@ -16,6 +16,7 @@ import {
   checkoutAttemptCollection,
   orderCollection,
   paymentConfirmationCollection,
+  productCollection,
   productVariantCollection,
 } from "./collections/index.ts";
 import type { StripeCheckoutNotice } from "./stripe-webhook.ts";
@@ -33,6 +34,7 @@ import {
 } from "./payment-provider/stripe-event-identity.ts";
 import { putTransactionalDocument } from "./transactional-document.ts";
 import { clearConfirmedCart } from "./checkout-cart-completion.ts";
+import { allocateStockPools } from "./stock-pool-allocation.ts";
 
 const attempts = checkoutAttemptCollection.name;
 const events = paymentConfirmationCollection.name;
@@ -59,13 +61,30 @@ export async function allocateStock(
   if (locked.length !== ids.length || locked.some((row) => row.deletedAt)) {
     return null;
   }
+  const shared = new Map(
+    stockReservations.flatMap(({ variantId, stockProductId }) =>
+      stockProductId ? [[variantId, stockProductId] as const] : [],
+    ),
+  );
+  const productIds = [...new Set(shared.values())];
+  const products = await tx.getDocuments(productCollection.name, productIds);
+  if (products.length !== productIds.length || products.some((row) => row.deletedAt)) {
+    return null;
+  }
 
-  // Variant locks serialize this check with confirmation and Session launch.
+  // Variant and product locks serialize settlement with checkout confirmation.
   const stores = await tx.queryDocuments({
     collections: [attempts],
     where: [
       { field: "expiresAt", op: "gt", value: Date.now() },
-      { field: "variantIds", op: "in", value: ids },
+      {
+        or: [
+          { field: "variantIds", op: "in", value: ids },
+          ...(productIds.length
+            ? [{ field: "stockProductIds", op: "in" as const, value: productIds }]
+            : []),
+        ],
+      },
     ],
   });
   const held = new Map<string, number>();
@@ -77,53 +96,119 @@ export async function allocateStock(
     if (reservation.reservationState !== "held") {
       continue;
     }
-    for (const { variantId, reservedQuantity } of readStockReservations(reservation)) {
-      held.set(variantId, (held.get(variantId) ?? 0) + reservedQuantity);
+    for (const { variantId, stockProductId, reservedQuantity } of readStockReservations(
+      reservation,
+    )) {
+      const key = stockProductId ? "product:" + stockProductId : "variant:" + variantId;
+      held.set(key, (held.get(key) ?? 0) + reservedQuantity);
     }
   }
-  const changes = [];
-  const allocatedVariants: Array<string> = [];
-  const backorderedQuantities = new Map<string, number>();
+  const changes = new Map<
+    string,
+    {
+      row: (typeof locked)[number];
+      collection: string;
+      field: "inventory" | "sharedStockQuantity";
+      quantity: number;
+    }
+  >();
   const policies = new Map(
     stockReservations.map(({ variantId, backorders }) => [variantId, backorders]),
   );
-  for (const row of locked) {
-    if (row.doc.trackInventory === false) {
-      continue;
-    }
-    if (row.doc.trackInventory !== undefined && row.doc.trackInventory !== true) {
+  const requests = [];
+  for (const variant of locked) {
+    const productId = shared.get(variant.id);
+    const product = productId ? products.find((row) => row.id === productId) : undefined;
+    if (
+      productId
+        ? !product ||
+          variant.doc.product !== productId ||
+          variant.doc.stockSource !== "product" ||
+          product.doc.productType !== "variable" ||
+          product.doc.sharedStockEnabled !== true
+        : variant.doc.stockSource !== undefined && variant.doc.stockSource !== "variant"
+    ) {
       return null;
     }
-    const inventory = z.int().nonnegative().safeParse(row.doc.inventory);
-    const quantity = requested.get(row.id) ?? 0;
+    if (!product && variant.doc.trackInventory === false) {
+      continue;
+    }
+    if (
+      !product &&
+      variant.doc.trackInventory !== undefined &&
+      variant.doc.trackInventory !== true
+    ) {
+      return null;
+    }
+    const row = product ?? variant;
+    const field = product ? "sharedStockQuantity" : "inventory";
+    const inventory = z.int().nonnegative().safe().safeParse(row.doc[field]);
     if (!inventory.success) {
       return null;
     }
-    const available = Math.max(0, inventory.data - (held.get(row.id) ?? 0));
-    const policy = policies.get(row.id) ?? "no";
-    if (available < quantity && policy === "no") {
-      return null;
-    }
-    const allocatedQuantity = Math.min(quantity, available);
-    const backorderedQuantity = quantity - allocatedQuantity;
+    const key = product ? "product:" + product.id : "variant:" + variant.id;
+    requests.push({
+      variantId: variant.id,
+      stockKey: key,
+      quantity: requested.get(variant.id) ?? 0,
+      available: Math.max(0, inventory.data - (held.get(key) ?? 0)),
+      backorders: policies.get(variant.id) ?? "no",
+    });
+    changes.set(key, {
+      row,
+      collection: product ? productCollection.name : variants,
+      field,
+      quantity: 0,
+    });
+  }
+  const allocations = allocateStockPools(requests);
+  if (!allocations) {
+    return null;
+  }
+  const allocatedVariants: Array<string> = [];
+  const backorderedQuantities = new Map<string, number>();
+  for (const { variantId, reservedQuantity, backorderedQuantity } of allocations) {
     if (backorderedQuantity > 0) {
-      backorderedQuantities.set(row.id, backorderedQuantity);
+      backorderedQuantities.set(variantId, backorderedQuantity);
     }
-    if (allocatedQuantity > 0) {
-      allocatedVariants.push(row.id);
-      changes.push({ row, inventory: inventory.data - allocatedQuantity });
+    if (reservedQuantity > 0) {
+      allocatedVariants.push(variantId);
+      const key = requests.find((request) => request.variantId === variantId)?.stockKey;
+      const change = key ? changes.get(key) : undefined;
+      if (!change) {
+        return null;
+      }
+      change.quantity += reservedQuantity;
     }
   }
-  for (const { row, inventory } of changes) {
-    await putTransactionalDocument({
+  for (const { row, collection, field, quantity } of changes.values()) {
+    if (!quantity) {
+      continue;
+    }
+    const updated = await putTransactionalDocument({
       tx,
-      collection: variants,
+      collection,
       id: row.id,
       title: typeof row.doc.sku === "string" ? row.doc.sku : row.id,
       existing: row,
       expectedRevision: revision.parse(row.doc._revision),
-      document: { ...row.doc, inventory },
+      document: { ...row.doc, [field]: Number(row.doc[field]) - quantity },
     });
+    if (collection === productCollection.name) {
+      const eventId = await enqueueEvent(tx, {
+        type: "document.updated",
+        collection,
+        documentId: row.id,
+        actor: "tancommerce-checkout",
+        occurredAt: new Date().toISOString(),
+        payload: updated,
+        previous: row.doc,
+        changedFields: [field],
+      });
+      if (!eventId) {
+        throw new CmsError("Shared stock events require durable event delivery.", "NOT_CONFIGURED");
+      }
+    }
   }
   return { allocatedVariants, backorderedQuantities };
 }

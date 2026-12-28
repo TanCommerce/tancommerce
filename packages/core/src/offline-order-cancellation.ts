@@ -1,13 +1,13 @@
 import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
-import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
+import { getCheckoutStorage, readReservation, readStockReservations } from "./checkout-store.ts";
 import {
   checkoutAttemptCollection,
   offlinePaymentReceiptCollection,
   orderCollection,
-  productVariantCollection,
 } from "./collections/index.ts";
+import { restoreStockPools } from "./stock-pool-restock.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
 import { offlineOrderSnapshotSchema } from "./offline-payment.ts";
 
@@ -108,35 +108,18 @@ export async function cancelUnpaidOfflineOrder(storeKey: string, orderId: string
     if (new Set(ids).size !== ids.length || ids.some((id) => !byVariant.has(id))) {
       throw new CmsError("Original order inventory details are inconsistent.", "CONFLICT");
     }
-    const variants = await tx.getDocuments(productVariantCollection.name, [...ids].sort());
-    if (variants.length !== ids.length) {
-      throw new CmsError("Tracked inventory is unavailable.", "CONFLICT");
-    }
-    for (const variant of variants) {
-      const line = byVariant.get(variant.id);
-      const inventory = z.int().nonnegative().safe().safeParse(variant.doc.inventory);
-      const restore = line ? line.quantity - (line.backorderedQuantity ?? 0) : 0;
-      if (
-        variant.deletedAt ||
-        (variant.doc.trackInventory !== undefined && variant.doc.trackInventory !== true) ||
-        !inventory.success ||
-        restore <= 0 ||
-        !Number.isSafeInteger(inventory.data + restore)
-      ) {
-        throw new CmsError("Tracked inventory is unavailable.", "CONFLICT");
-      }
-      await commitDocument(
-        productVariantCollection.name,
-        variant.id,
-        { ...variant.doc, inventory: inventory.data + restore },
-        {
-          ctx: context,
-          actor: "tancommerce-offline-cancel:" + actor,
-          expectedRevision: revision.parse(variant.doc._revision),
-          expectedPendingVersion: 0,
-        },
-      );
-    }
+    const quantities = new Map(
+      ids.map((id) => {
+        const line = byVariant.get(id);
+        return [id, line ? line.quantity - (line.backorderedQuantity ?? 0) : 0] as const;
+      }),
+    );
+    await restoreStockPools(
+      tx,
+      quantities,
+      readStockReservations(reservation),
+      "tancommerce-offline-cancel:" + actor,
+    );
     await commitDocument(
       orderCollection.name,
       orderId,

@@ -72,6 +72,37 @@ async function alertRecords() {
   });
 }
 
+it("queues one merchant alert for a shared product stock threshold", async () => {
+  expect(
+    (
+      await saveSettings({
+        enabled: true,
+        lowStockThreshold: 2,
+        noStockEnabled: true,
+        recipients: ["merchant@example.test"],
+        expectedRevision: 0,
+      })
+    ).status,
+  ).toBe(200);
+  const product = {
+    title: "Shared",
+    productType: "variable",
+    published: true,
+    sharedStockEnabled: true,
+    sharedStockQuantity: 5,
+  };
+  await commitDocument("product", "shared", product);
+  await commitDocument("product", "shared", { ...product, sharedStockQuantity: 1 });
+  await runEventDispatch();
+  const records = await alertRecords();
+  expect(records.items).toHaveLength(1);
+  expect(records.items[0]?.doc).toMatchObject({
+    stockProductId: "shared",
+    kind: "low_stock",
+    inventory: 1,
+  });
+}, 45_000);
+
 async function confirmZeroTotalBackorder() {
   const response = await confirm(owner, await getQuoteVersion(owner), randomUUID());
   expect(response.status).toBe(200);

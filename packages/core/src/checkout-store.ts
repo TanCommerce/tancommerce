@@ -23,6 +23,7 @@ import {
 import type { CheckoutQuote, ConfirmedCheckout } from "./types.ts";
 import { loadStoreStockHoldSettings } from "./stock-hold-settings.ts";
 import { canRepresentStockHoldExpiry } from "./stock-hold-schema.ts";
+import { allocateStockPools } from "./stock-pool-allocation.ts";
 import { checkoutDownloadSnapshotSchema } from "./download-settings.ts";
 import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 import { issueDownloadGrants } from "./download-grants.ts";
@@ -71,6 +72,7 @@ const reservationSchema = z.object({
       .array(
         z.object({
           variantId: z.string().min(1),
+          stockProductId: z.string().min(1).optional(),
           reservedQuantity: z.int().nonnegative().safe(),
           backorderedQuantity: z.int().nonnegative().safe(),
           backorders: z.enum(["no", "notify", "allow"]),
@@ -98,6 +100,7 @@ const reservationSchema = z.object({
     items: z.array(
       z.object({
         variantId: z.string(),
+        productId: z.string().optional(),
         quantity: z.int().positive(),
         attributeTermIds: variationTermIdsSchema.optional(),
       }),
@@ -166,6 +169,14 @@ export function readReservation(doc: unknown) {
         throw new CmsError("The stock reservation could not be read.", "INTERNAL");
       }
       seen.add(item.variantId);
+      if (
+        item.stockProductId &&
+        record.data.quote.items.some(
+          (line) => line.variantId === item.variantId && line.productId !== item.stockProductId,
+        )
+      ) {
+        throw new CmsError("The stock reservation could not be read.", "INTERNAL");
+      }
     }
     if (seen.size !== quoteQuantities.size) {
       throw new CmsError("The stock reservation could not be read.", "INTERNAL");
@@ -174,7 +185,9 @@ export function readReservation(doc: unknown) {
   return record.data;
 }
 
-export function readStockReservations(reservation: ReturnType<typeof readReservation>) {
+export function readStockReservations(
+  reservation: ReturnType<typeof readReservation>,
+): NonNullable<ReturnType<typeof readReservation>["stockReservations"]> {
   if (reservation.stockReservations) {
     return reservation.stockReservations;
   }
@@ -194,6 +207,7 @@ export function readStockReservations(reservation: ReturnType<typeof readReserva
 export async function loadCompetingStockReservations(input: {
   cartKey: string;
   variantIds: ReadonlyArray<string>;
+  stockProductIds?: ReadonlyMap<string, string>;
   transaction?: Pick<StorageOps, "queryDocuments">;
 }) {
   const variantIds = [...new Set(input.variantIds)];
@@ -204,11 +218,19 @@ export async function loadCompetingStockReservations(input: {
 
   const storage = input.transaction ?? (await getStorage());
   const now = Date.now();
+  const sharedIds = [...new Set(input.stockProductIds?.values() ?? [])];
   const page = await storage.queryDocuments({
     collections: [collection],
     where: [
       { field: "expiresAt", op: "gt", value: now },
-      { field: "variantIds", op: "in", value: variantIds },
+      {
+        or: [
+          { field: "variantIds", op: "in", value: variantIds },
+          ...(sharedIds.length
+            ? [{ field: "stockProductIds", op: "in" as const, value: sharedIds }]
+            : []),
+        ],
+      },
     ],
   });
   for (const row of page.items) {
@@ -224,10 +246,17 @@ export async function loadCompetingStockReservations(input: {
       continue;
     }
     for (const item of readStockReservations(reservation)) {
-      if (!variantIds.includes(item.variantId)) {
-        continue;
+      for (const variantId of variantIds) {
+        const productId = input.stockProductIds?.get(variantId);
+        if (
+          item.stockProductId
+            ? productId !== item.stockProductId
+            : productId !== undefined || item.variantId !== variantId
+        ) {
+          continue;
+        }
+        reserved.set(variantId, (reserved.get(variantId) ?? 0) + item.reservedQuantity);
       }
-      reserved.set(item.variantId, (reserved.get(item.variantId) ?? 0) + item.reservedQuantity);
     }
   }
   return reserved;
@@ -481,6 +510,7 @@ export async function confirmCheckout(
     const {
       quote,
       inventory,
+      stockProductIds,
       backorders,
       marketplaceAllocation,
       downloadSnapshot,
@@ -518,6 +548,15 @@ export async function confirmCheckout(
           or: [
             { field: "cartKey", value: cartKey, scalar: true },
             { field: "variantIds", op: "in", value: variantIds },
+            ...(stockProductIds.size
+              ? [
+                  {
+                    field: "stockProductIds",
+                    op: "in" as const,
+                    value: [...new Set(stockProductIds.values())],
+                  },
+                ]
+              : []),
           ],
         },
       ],
@@ -532,10 +571,20 @@ export async function confirmCheckout(
           reason: "CART_ALREADY_RESERVED",
         });
       }
-      for (const { variantId, reservedQuantity } of readStockReservations(reservation)) {
-        const available = inventory.get(variantId);
-        if (available !== undefined && available !== null) {
-          inventory.set(variantId, Math.max(0, available - reservedQuantity));
+      for (const held of readStockReservations(reservation)) {
+        for (const variantId of inventory.keys()) {
+          const productId = stockProductIds.get(variantId);
+          if (
+            held.stockProductId
+              ? productId !== held.stockProductId
+              : productId !== undefined || held.variantId !== variantId
+          ) {
+            continue;
+          }
+          const available = inventory.get(variantId);
+          if (available !== undefined && available !== null) {
+            inventory.set(variantId, Math.max(0, available - held.reservedQuantity));
+          }
         }
       }
     }
@@ -543,34 +592,33 @@ export async function confirmCheckout(
     for (const { variantId, quantity } of quote.items) {
       requestedQuantities.set(variantId, (requestedQuantities.get(variantId) ?? 0) + quantity);
     }
-    const stockReservations = [...requestedQuantities].map(([variantId, quantity]) => {
+    const stockRequests = [...requestedQuantities].map(([variantId, quantity]) => {
       const available = inventory.get(variantId);
-      if (available === null) {
-        return {
-          variantId,
-          reservedQuantity: quantity,
-          backorderedQuantity: 0,
-          backorders: backorders.get(variantId) ?? "no",
-        };
-      }
       if (available === undefined) {
         throw new CmsError("Stock could not be read.", "INTERNAL");
       }
-      const policy = backorders.get(variantId) ?? "no";
-      if (available < quantity && policy === "no") {
-        throw new CmsError("Some items are already reserved. Review your cart.", "CONFLICT", {
-          reason: "STOCK_UNAVAILABLE",
-        });
-      }
-      const reservedQuantity = Math.min(available, quantity);
-      inventory.set(variantId, available - reservedQuantity);
       return {
         variantId,
-        reservedQuantity,
-        backorderedQuantity: quantity - reservedQuantity,
-        backorders: policy,
+        stockKey: stockProductIds.has(variantId)
+          ? `product:${stockProductIds.get(variantId)}`
+          : `variant:${variantId}`,
+        quantity,
+        available,
+        backorders: backorders.get(variantId) ?? "no",
       };
     });
+    const allocations = allocateStockPools(stockRequests);
+    if (!allocations) {
+      throw new CmsError("Some items are already reserved. Review your cart.", "CONFLICT", {
+        reason: "STOCK_UNAVAILABLE",
+      });
+    }
+    const stockReservations = allocations.map((allocation) => ({
+      ...allocation,
+      ...(stockProductIds.has(allocation.variantId)
+        ? { stockProductId: stockProductIds.get(allocation.variantId) }
+        : null),
+    }));
 
     const { holdStockMinutes } = await loadStoreStockHoldSettings(tx);
     const expiresAt = now + holdStockMinutes * minute;
@@ -641,6 +689,9 @@ export async function confirmCheckout(
       ...(customerNote ? { customerNote } : null),
       expiresAt,
       variantIds,
+      ...(stockProductIds.size
+        ? { stockProductIds: [...new Set(stockProductIds.values())] }
+        : null),
       quote,
       ...(stripeTaxCalculation ? { stripeTaxCalculation } : null),
       stockReservations,
@@ -662,35 +713,60 @@ export async function confirmCheckout(
         : null),
     };
     if (completeImmediately) {
-      const inventoryChanges = [];
-      for (const row of variants) {
-        const reservation = stockReservations.find((item) => item.variantId === row.id);
-        const quantity = reservation?.reservedQuantity ?? 0;
-        if (quantity === 0 || inventory.get(row.id) === null) {
+      const inventoryChanges = new Map<
+        string,
+        {
+          row: (typeof variants)[number];
+          collection: string;
+          field: "inventory" | "sharedStockQuantity";
+          quantity: number;
+        }
+      >();
+      const reducedVariants: Array<string> = [];
+      for (const reservation of stockReservations) {
+        const { variantId, stockProductId, reservedQuantity: quantity } = reservation;
+        if (quantity === 0 || inventory.get(variantId) === null) {
           continue;
         }
-        const stock = z.int().nonnegative().safeParse(row.doc.inventory);
-        const revision = z.int().positive().safeParse(row.doc._revision);
+        const row = stockProductId
+          ? products.find((product) => product.id === stockProductId)
+          : variants.find((variant) => variant.id === variantId);
+        const field = stockProductId ? "sharedStockQuantity" : "inventory";
+        const collection = stockProductId ? productCollection.name : productVariantCollection.name;
+        const key = collection + ":" + (row?.id ?? "");
+        const previous = inventoryChanges.get(key);
+        const total = (previous?.quantity ?? 0) + quantity;
+        const stock = z.int().nonnegative().safeParse(row?.doc[field]);
+        const revision = z.int().positive().safeParse(row?.doc._revision);
         if (
-          row.doc.trackInventory !== true ||
+          !row ||
+          (!stockProductId &&
+            row.doc.trackInventory !== true &&
+            row.doc.trackInventory !== undefined) ||
           !stock.success ||
           !revision.success ||
-          stock.data < quantity
+          stock.data < total
         ) {
           throw new CmsError("Some items are already reserved. Review your cart.", "CONFLICT", {
             reason: "STOCK_UNAVAILABLE",
           });
         }
-        inventoryChanges.push({
+        inventoryChanges.set(key, {
           row,
-          inventory: stock.data - quantity,
+          collection,
+          field,
+          quantity: total,
         });
+        reducedVariants.push(variantId);
       }
-      for (const change of inventoryChanges) {
+      for (const change of inventoryChanges.values()) {
         await commitDocument(
-          productVariantCollection.name,
+          change.collection,
           change.row.id,
-          { ...change.row.doc, inventory: change.inventory },
+          {
+            ...change.row.doc,
+            [change.field]: Number(change.row.doc[change.field]) - change.quantity,
+          },
           {
             actor: "tancommerce-checkout",
             expectedRevision: z.int().positive().parse(change.row.doc._revision),
@@ -772,7 +848,7 @@ export async function confirmCheckout(
           noPaymentRequired ? "no_payment_required" : "pos_cash",
           "order",
           "reservation",
-          ...inventoryChanges.map(({ row }) => `inventory:${row.id}`),
+          ...reducedVariants.map((variantId) => `inventory:${variantId}`),
         ],
       });
     }
