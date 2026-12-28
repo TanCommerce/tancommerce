@@ -1,10 +1,12 @@
+import { hasPermission } from "@tanstack/cms-core";
 import { AdminShell } from "@tanstack/cms-ui-react/primitives";
-import { createFileRoute, Link, stripSearchParams } from "@tanstack/react-router";
+import { createFileRoute, Link, stripSearchParams, useRouter } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
+import { useState } from "react";
 import type { FormEvent } from "react";
 import { z } from "zod";
-import { privateHeaders } from "../checkout-client.ts";
+import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import "../admin-commerce.css";
 
@@ -24,6 +26,7 @@ const pageSchema = z.object({
   reviews: z.array(
     z.object({
       id: z.string(),
+      revision: z.int().positive(),
       product: z.string(),
       title: z.string().optional(),
       rating: z.number().optional(),
@@ -60,6 +63,48 @@ function ReviewModeration() {
   const search = Route.useSearch();
   const page = Route.useLoaderData();
   const navigate = Route.useNavigate();
+  const router = useRouter();
+  const { session } = Route.useRouteContext();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const canModerate =
+    hasPermission(session, "content.write") && hasPermission(session, "content.publish");
+
+  async function moderate(form: HTMLFormElement | null, status: (typeof statuses)[number]) {
+    if (!form || !page || !canModerate || busy) {
+      return;
+    }
+    const selected = new Set(new FormData(form).getAll("review"));
+    const reviews = page.reviews
+      .filter(({ id }) => selected.has(id))
+      .map(({ id, revision }) => ({ id, revision }));
+    if (!reviews.length) {
+      setMessage("Select reviews to moderate.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await checkoutCommand(
+        "tancommerceModerateProductReviews",
+        {
+          status,
+          reviews,
+        },
+        z.object({ updated: z.int().nonnegative(), skipped: z.int().nonnegative() }),
+      );
+      form.reset();
+      setMessage(
+        `Updated ${result.updated} of ${reviews.length} reviews.${result.skipped ? " Skipped reviews changed or are unavailable." : ""}`,
+      );
+      await router.invalidate();
+    } catch {
+      setMessage("The update could not be confirmed. Reload the queue before retrying.");
+      await router.invalidate();
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function filter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -123,23 +168,64 @@ function ReviewModeration() {
             <p role="status">
               {page.total} matching {page.total === 1 ? "review" : "reviews"}
             </p>
-            <ul>
-              {page.reviews.map((review) => (
-                <li key={review.id}>
-                  <Link
-                    to="/admin/edit/$collection/$id"
-                    params={{ collection: "review", id: review.id }}
-                  >
-                    {review.title || "Untitled review"}
-                  </Link>
-                  {" · "}
-                  {review.product}
-                  {review.rating ? " · " + review.rating + "/5" : ""}
-                  {review.verifiedBuyer ? " · Verified buyer" : ""}
-                  {review.submittedAt ? " · " + review.submittedAt.slice(0, 10) : ""}
-                </li>
-              ))}
-            </ul>
+            <form key={JSON.stringify(search)} aria-label="Moderate selected reviews">
+              <fieldset disabled={busy}>
+                {canModerate && page.reviews.length > 0 && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={(event) => void moderate(event.currentTarget.form, "approved")}
+                    >
+                      Approve selected
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(event) => void moderate(event.currentTarget.form, "rejected")}
+                    >
+                      Reject selected
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(event) => void moderate(event.currentTarget.form, "spam")}
+                    >
+                      Mark selected as spam
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(event) => void moderate(event.currentTarget.form, "pending")}
+                    >
+                      Return selected to pending
+                    </button>
+                  </div>
+                )}
+                <ul>
+                  {page.reviews.map((review) => (
+                    <li key={review.id}>
+                      {canModerate && (
+                        <input
+                          type="checkbox"
+                          name="review"
+                          value={review.id}
+                          aria-label={`Select ${review.title || review.id}`}
+                        />
+                      )}
+                      <Link
+                        to="/admin/edit/$collection/$id"
+                        params={{ collection: "review", id: review.id }}
+                      >
+                        {review.title || "Untitled review"}
+                      </Link>
+                      {" · "}
+                      {review.product}
+                      {review.rating ? " · " + review.rating + "/5" : ""}
+                      {review.verifiedBuyer ? " · Verified buyer" : ""}
+                      {review.submittedAt ? " · " + review.submittedAt.slice(0, 10) : ""}
+                    </li>
+                  ))}
+                </ul>
+              </fieldset>
+            </form>
+            <p role="status">{message}</p>
             <nav aria-label="Review pages">
               {search.offset > 0 && (
                 <Link

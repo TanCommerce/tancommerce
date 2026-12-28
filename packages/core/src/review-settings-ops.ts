@@ -34,6 +34,22 @@ const reviewQueueRow = z.object({
   verifiedBuyer: z.boolean().optional(),
   submittedAt: z.iso.datetime().optional().catch(undefined),
 });
+const reviewDecisionsInput = z
+  .strictObject({
+    status: reviewStatus,
+    reviews: z
+      .array(
+        z.strictObject({
+          id: z.string().min(1).max(256),
+          revision: z.int().positive(),
+        }),
+      )
+      .min(1)
+      .max(25),
+  })
+  .refine(({ reviews }) => new Set(reviews.map(({ id }) => id)).size === reviews.length, {
+    message: "Select each review only once.",
+  });
 const saveInput = z.strictObject({
   enabled: z.boolean(),
   verifiedOwnersOnly: z.boolean().optional(),
@@ -214,8 +230,64 @@ export function reviewSettingsOps(options: {
           total: page.total,
           nextOffset:
             offset + limit < page.total && offset + limit <= 10_000 ? offset + limit : null,
-          reviews: page.items.map(({ id, doc }) => ({ id, ...reviewQueueRow.parse(doc) })),
+          reviews: page.items.map(({ id, doc }) => ({
+            id,
+            revision: z.int().positive().parse(doc._revision),
+            ...reviewQueueRow.parse(doc),
+          })),
         };
+      },
+    }),
+    defineOp({
+      name: "tancommerceModerateProductReviews",
+      method: "POST",
+      access: "public",
+      description: "Apply staff moderation decisions to selected product reviews.",
+      input: reviewDecisionsInput,
+      async run({ status, reviews }, context) {
+        const actor = await requireStaff(context, "read");
+        const { assertCollectionAccess, getStorage } = await import("@tanstack/cms-core/server");
+        const { session } = context;
+        const collection = reviewCollection.name;
+        assertCollectionAccess(session, collection, "read");
+        assertCollectionAccess(session, collection, "update");
+        assertCollectionAccess(session, collection, "publish");
+        const storage = await getStorage();
+        let updated = 0;
+        for (const { id, revision } of reviews) {
+          const row = await storage.getDocument(collection, id);
+          if (!row || row.deletedAt || row.doc._revision !== revision) {
+            continue;
+          }
+          try {
+            assertCollectionAccess(session, collection, "update", row.doc);
+            assertCollectionAccess(session, collection, "publish", row.doc);
+            await commitDocument(
+              collection,
+              id,
+              {
+                ...row.doc,
+                status,
+                published: status === "approved",
+              },
+              {
+                actor,
+                session,
+                expectedRevision: revision,
+                expectedPendingVersion: 0,
+              },
+            );
+            updated++;
+          } catch (error) {
+            if (
+              !(error instanceof CmsError) ||
+              !["CONFLICT", "FORBIDDEN", "UNAUTHORIZED", "NOT_FOUND"].includes(error.code)
+            ) {
+              throw error;
+            }
+          }
+        }
+        return { updated, skipped: reviews.length - updated };
       },
     }),
     defineOp({
