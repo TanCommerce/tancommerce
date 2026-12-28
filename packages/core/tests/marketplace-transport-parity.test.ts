@@ -96,6 +96,7 @@ const inputByName = {
   },
   tancommerceListMyOrderNotes: { orderId: checkoutId },
   tancommerceListMyDownloads: { orderId: checkoutId },
+  tancommerceListMyDownloadLibrary: {},
   tancommerceCancelCheckout: { checkoutId },
   tancommerceListCheckoutRecovery: { kind: "payment" },
   tancommerceRetryPaymentConfirmation: { confirmationId: "confirmation-missing" },
