@@ -212,3 +212,11 @@ void test("accepts empty standard Woo export columns and rejects populated unmap
   );
   assert.throws(() => planWooVariableCsv({ ...input, csv: csv.replace(",,,0.00", ",,,12.50") }));
 });
+
+void test("decodes Woo description line breaks without losing literal escapes", async () => {
+  const input = await fixture();
+  input.csv = input.csv.replace("Cotton", String.raw`Cotton\nSecond \\n literal`);
+  const plan = planWooVariableCsv(input);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.equal(plan.request.products[0].description, "Cotton\nSecond \\n literal");
+});

@@ -160,3 +160,13 @@ it("CLI emits CSV only for a fully supported snapshot and hides malformed input"
   assert.equal(malformed.status, 2);
   assert.doesNotMatch(malformed.stderr, /private malformed/);
 });
+
+it("preserves literal Woo description escapes through REST migration", () => {
+  const input = snapshot();
+  input.products[0].description = "First\nliteral \\n";
+  const report = planWooProductCsv(input, options);
+  assert.deepEqual(report.diagnostics, []);
+  const parsed = parseProductCsvImport(report.csv, undefined, "kg");
+  assert.deepEqual(parsed.errors, []);
+  assert.equal(parsed.rows[0].description, input.products[0].description);
+});

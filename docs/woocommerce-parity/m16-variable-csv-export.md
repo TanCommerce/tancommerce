@@ -28,3 +28,7 @@ provide the reference format. The [CMS tests](../../packages/core/tests/variable
 cover authorization, fixed and wildcard choices, defaults, shared stock,
 scheduled sales, unsupported products and duplicate SKUs. Local tests do
 not establish a successful import into a hosted WooCommerce store.
+
+Description line breaks and literal backslash-n sequences follow the
+WooCommerce CSV exporter and importer escaping rules. The same conversion
+is used by the simple and variable migration planners.

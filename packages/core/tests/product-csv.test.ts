@@ -1,3 +1,4 @@
+import { decodeWooCsvDescription, encodeWooCsvDescription } from "../src/product-csv.ts";
 import { expect, it } from "vite-plus/test";
 import {
   PRODUCT_CSV_HEADERS,
@@ -105,4 +106,11 @@ it("serializes currency amounts using their exact minor-unit scale", () => {
   expect(formatProductCsvPrice(1234, "JPY")).toBe("1234");
   expect(formatProductCsvPrice(1234, "KWD")).toBe("1.234");
   expect(formatProductCsvPrice(Number.MAX_SAFE_INTEGER)).toBe("90071992547409.91");
+});
+
+it("round trips WooCommerce description newlines and literal escape sequences", () => {
+  const input = "First\nSecond \\n literal";
+  const encoded = String.raw`First\nSecond \\n literal`;
+  expect(encodeWooCsvDescription(input)).toBe(encoded);
+  expect(decodeWooCsvDescription(encoded)).toBe(input);
 });
