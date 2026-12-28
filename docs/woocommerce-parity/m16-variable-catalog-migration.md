@@ -80,6 +80,8 @@ needs its own authorization, storefront, backup and restore checks.
 The [WooCommerce product editor](https://woocommerce.com/document/managing-products/product-editor-settings/)
 describes SKUs as unique across products and variations. The bounded migration
 checks this constraint on import. General CMS edits still require merchant
-review for duplicate SKUs. The parent SKU behavior is locally verified by the
-variable import, catalog search, CSV conflict and reconciliation tests on
-2026-12-29. Host verification remains required.
+review for duplicate SKUs. On 2026-12-29 the variable import and product CSV
+suites passed with both PGlite and a disposable PostgreSQL 17 instance. They
+cover parent SKU persistence, search, retry and collision rejection. The
+planner and reconciliation tests also passed. Host verification remains
+required.
