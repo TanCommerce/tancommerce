@@ -72,6 +72,7 @@ for (const name of [
             "api.private-download-files.ts",
             "private-download-files-input.tsx",
             "private-download.server.ts",
+            "recovered-download.server.ts",
             "private-download-upload.server.ts",
             "shopper-delivery.tsx",
           ].includes(file)
@@ -282,6 +283,8 @@ for (const file of [
   "src/newsletter.server.ts",
   "src/newsletter-link.tsx",
   "src/routes/newsletter.tsx",
+  "src/recovered-download.server.ts",
+  "src/routes/checkout.recovery.download.$grantId.ts",
   "src/store-visibility-paths.ts",
   "src/store-visibility.server.ts",
   "src/routes/admin.store-visibility.tsx",
@@ -341,6 +344,7 @@ writeFileSync(
       (line) =>
         ![
           "newsletter.tsx",
+          "checkout.recovery.download.$grantId.ts",
           "account.subscription.tsx",
           "api.stripe.billing.ts",
           "api.shipping.webhook.$carrier.ts",
@@ -397,6 +401,11 @@ const stableCheckoutServerSource = readFileSync(stableCheckoutServer, "utf8")
     "setMailAdapter(options.mailAdapter);",
   );
 writeFileSync(stableCheckoutServer, stableCheckoutServerSource);
+// The pinned core supports manual destination entry.
+writeFileSync(
+  join(stableCheckout, "src/checkout-delivery-areas.server.ts"),
+  "export async function loadDeliveryAreas(_destination: object): Promise<Array<string>> { return []; }\n",
+);
 // These optional provider adapters are unavailable in the pinned registry core.
 writeFileSync(
   join(stableCheckout, "src/stripe-billing.server.ts"),

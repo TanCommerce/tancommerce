@@ -34,6 +34,32 @@ function RecurringRevenueScreen() {
               subscription list prices are normalized to a month before discounts, credits, and
               separate taxes. Trials and paused collections are excluded.
             </p>
+            <section aria-labelledby="past-due-subscriptions">
+              <h2 id="past-due-subscriptions">Past-due subscriptions</h2>
+              {result.pastDue === null ? (
+                <p>Past-due subscriptions could not be loaded.</p>
+              ) : (
+                <>
+                  <p>
+                    {result.pastDue.count === 0
+                      ? "No past-due subscriptions."
+                      : `${result.pastDue.count} past due.`}
+                  </p>
+                  {result.pastDue.prices.length > 0 && (
+                    <ul aria-label="Recurring list prices">
+                      {result.pastDue.prices.map((price, index) => (
+                        <li key={index}>
+                          {formatStripeMoney(price)} every{" "}
+                          {price.intervalCount === 1
+                            ? price.interval
+                            : `${price.intervalCount} ${price.interval}s`}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+            </section>
             {result.report.unsupported > 0 && (
               <p>Unsupported subscription prices excluded: {result.report.unsupported}.</p>
             )}

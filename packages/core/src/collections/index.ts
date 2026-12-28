@@ -1524,6 +1524,22 @@ export const couponCollection = defineCollection({
       access: staffOnlyFieldAccess,
     },
     {
+      name: "marketplaceSeller",
+      label: "Marketplace Seller",
+      description: "Limit the coupon to this seller's items in the specified marketplace.",
+      type: "group",
+      access: staffOnlyFieldAccess,
+      fields: [
+        {
+          name: "marketplaceId",
+          label: "Marketplace ID",
+          type: "text",
+          access: staffOnlyFieldAccess,
+        },
+        { name: "sellerId", label: "Seller ID", type: "text", access: staffOnlyFieldAccess },
+      ],
+    },
+    {
       name: "startsAt",
       label: "Starts At",
       description: "Leave blank to make an active coupon available immediately.",
@@ -2268,6 +2284,14 @@ export const cartCollection = defineCollection({
       access: { read: [], write: [] },
     },
     {
+      name: "selectedCurrency",
+      label: "Selected Currency",
+      // An optional select field defaults to its first option in CMS storage.
+      // Legacy carts must have no explicit currency until the shopper chooses one.
+      type: "text",
+      access: { read: [], write: [] },
+    },
+    {
       name: "couponCode",
       label: "Applied Coupon Code",
       type: "text",
@@ -2365,6 +2389,18 @@ export const checkoutAttemptCollection = defineCollection({
     { name: "couponUserKey", label: "Private Coupon Shopper Key", type: "text", index: true },
     { name: "variantIds", label: "Reserved Variants", type: "json", required: true },
     { name: "quote", label: "Confirmed Quote", type: "json", required: true },
+    {
+      name: "stripeTaxCalculation",
+      label: "Private Stripe Tax Calculation",
+      type: "json",
+      access: { read: [], write: [] },
+    },
+    {
+      name: "stripeTaxTransaction",
+      label: "Private Stripe Tax Transaction",
+      type: "json",
+      access: { read: [], write: [] },
+    },
     {
       name: "stockReservations",
       label: "Private Stock Reservation Allocation",
@@ -2816,6 +2852,25 @@ export const stripeOrderDisputeCollection = defineCollection({
   ],
 });
 
+export const stripeConnectPayoutCollection = defineCollection({
+  name: "stripe_connect_payout",
+  label: "Stripe Connect Payout",
+  titleField: "sellerId",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Stripe Connect payouts must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "sellerId", label: "Seller", type: "text", required: true, index: true },
+    { name: "payout", label: "Payout", type: "json", required: true },
+  ],
+});
+
 export const paymentConfirmationCollection = defineCollection({
   name: "payment_confirmation",
   label: "Payment Confirmations",
@@ -2842,6 +2897,7 @@ export const paymentConfirmationCollection = defineCollection({
     },
     { name: "stripeSessionId", label: "Stripe Session", type: "text", required: true },
     { name: "stripePaymentIntentId", label: "Stripe Payment Intent", type: "text" },
+    { name: "stripePaidEventAt", label: "Stripe Paid Event Time", type: "text" },
     { name: "amount", label: "Amount", type: "number" },
     { name: "currency", label: "Currency", type: "text" },
     { name: "livemode", label: "Live Mode", type: "boolean" },
@@ -2908,6 +2964,12 @@ export const orderCollection = defineCollection({
     {
       name: "placedAt",
       label: "Order Placement Time",
+      type: "text",
+      access: { read: [], write: [] },
+    },
+    {
+      name: "paidAt",
+      label: "Verified Payment Recorded At",
       type: "text",
       access: { read: [], write: [] },
     },
