@@ -1523,6 +1523,23 @@ export const couponCollection = defineCollection({
       ],
       access: staffOnlyFieldAccess,
     },
+    {
+      name: "startsAt",
+      label: "Starts At",
+      description: "Leave blank to make an active coupon available immediately.",
+      type: "datetime",
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        if (
+          typeof value === "string" &&
+          value &&
+          typeof doc.expiresAt === "string" &&
+          Date.parse(value) > Date.parse(doc.expiresAt)
+        ) {
+          return "Coupon start must be at or before expiry.";
+        }
+      },
+    },
     { name: "expiresAt", label: "Expires At", type: "datetime", access: staffOnlyFieldAccess },
   ],
 });
@@ -1552,6 +1569,7 @@ export const shippingZoneCollection = defineCollection({
           order: doc.order,
           locations: value,
           postcodes: doc.postcodes,
+          cities: doc.cities,
         });
         return parsed.success ? undefined : parsed.error.issues[0]?.message;
       },
@@ -1567,6 +1585,25 @@ export const shippingZoneCollection = defineCollection({
           order: doc.order,
           locations: doc.locations,
           postcodes: value,
+          cities: doc.cities,
+        });
+        return parsed.success ? undefined : parsed.error.issues[0]?.message;
+      },
+    },
+    {
+      name: "cities",
+      label: "Cities and Districts",
+      description:
+        "Enter a JSON array of city or district names. A match must also satisfy the configured locations and postcode rules.",
+      type: "json",
+      defaultValue: [],
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        const parsed = shippingZoneConfigurationSchema.safeParse({
+          order: doc.order,
+          locations: doc.locations,
+          postcodes: doc.postcodes,
+          cities: value,
         });
         return parsed.success ? undefined : parsed.error.issues[0]?.message;
       },
@@ -2181,6 +2218,30 @@ export const storeSettingsCollection = defineCollection({
           }
         }
       },
+    },
+  ],
+});
+
+export const shopperShippingAddressBookCollection = defineCollection({
+  name: "shopper_shipping_address_book",
+  label: "Shopper shipping address books",
+  titleField: "book",
+  system: true,
+  access: { read: [], write: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Shopper shipping address books must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    {
+      name: "book",
+      label: "Address book",
+      type: "json",
+      required: true,
+      access: { read: [], write: [] },
     },
   ],
 });
