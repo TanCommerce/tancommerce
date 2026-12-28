@@ -700,7 +700,7 @@ it("prices a selected flat rate from server configuration when no host resolver 
   await op("tancommerceSetCheckoutDestination", {
     token: owner,
     method: "POST",
-    input: { destination: { country: "US" } },
+    input: { destination: { country: "US", city: "Albany", region: "NY", postcode: "12207" } },
   });
 
   const clientPrice = await op("tancommerceSetCheckoutShippingMethod", {
@@ -730,8 +730,18 @@ it("prices a selected flat rate from server configuration when no host resolver 
 
   const confirmed = await confirm(owner, quoteVersion(review), randomUUID());
   expect(confirmed.status).toBe(200);
-  expect(await confirmed.json()).toMatchObject({
+  const confirmation = await confirmed.json();
+  expect(confirmation).toMatchObject({
     result: { adjustments: { shipping: 850, shippingMethodId: "standard" }, payableAmount: 3150 },
+  });
+  const { id } = confirmedCheckoutSchema.parse(confirmation).result;
+  expect(confirmation).not.toHaveProperty("result.shippingDestination");
+  const attempt = await getAs(context, { collection: "checkout_attempt", id });
+  expect(attempt?.doc.shippingDestination).toEqual({
+    country: "US",
+    city: "Albany",
+    region: "NY",
+    postcode: "12207",
   });
 }, 20_000);
 
@@ -1990,6 +2000,12 @@ it("prices a standalone weight method and offers opted-in pickup from a broader 
   });
   const defaultPickupReview = await (await quote(owner)).json();
   expect(defaultPickupReview).toHaveProperty("result.adjustments.pickup", {});
+  const confirmation = await confirm(owner, quoteVersion(defaultPickupReview), randomUUID());
+  expect(confirmation.status).toBe(200);
+  const { id } = confirmedCheckoutSchema.parse(await confirmation.json()).result;
+  const attempt = await getAs(context, { collection: "checkout_attempt", id });
+  expect(attempt?.doc).toMatchObject({ quote: { adjustments: { pickup: {} } } });
+  expect(attempt?.doc.shippingDestination).toEqual({});
 }, 20_000);
 
 const addGrouped = (

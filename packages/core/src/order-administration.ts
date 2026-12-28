@@ -1,3 +1,4 @@
+import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import { storedCheckoutNoteSchema } from "./checkout-note.ts";
 import { readOrderFulfillmentLedger } from "./order-fulfillment.ts";
 import type { OrderFulfillmentRecord } from "./order-fulfillment.ts";
@@ -116,6 +117,7 @@ export type StoreOrderDetail = StoreOrderSummary & {
   revision?: number;
   merchantReference?: string;
   pickup?: NonNullable<ReturnType<typeof readOrderPickup>>;
+  shippingDestination?: z.output<typeof checkoutDestinationSchema>;
   shipmentPackages?: Array<OrderShipmentPackageView>;
   fulfillments?: Array<OrderFulfillmentRecord>;
   refundMethod: z.infer<typeof refundMethodSchema>;
@@ -292,6 +294,7 @@ function readOrderFields(
 
 async function readAuthorizedStoreOrderRecord(value: {
   orderId: string;
+  includeShippingDestination?: boolean;
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
   const orderId = idSchema.parse(value.orderId);
@@ -362,6 +365,20 @@ async function readAuthorizedStoreOrderRecord(value: {
       detail.pickup = pickup;
     }
     if (
+      value.includeShippingDestination &&
+      !pickup &&
+      attemptId.success &&
+      attemptId.data === orderId &&
+      attempt &&
+      !attempt.deletedAt &&
+      attempt.doc.published === false
+    ) {
+      const destination = checkoutDestinationSchema.safeParse(attempt.doc.shippingDestination);
+      if (destination.success) {
+        detail.shippingDestination = destination.data;
+      }
+    }
+    if (
       ledger.success &&
       ledger.data.orderId === orderId &&
       storedRefundedAmount.success &&
@@ -394,6 +411,7 @@ async function readAuthorizedStoreOrderRecord(value: {
 
 export async function readAuthorizedStoreOrder(value: {
   orderId: string;
+  includeShippingDestination?: boolean;
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
   return (await readAuthorizedStoreOrderRecord(value)).detail;

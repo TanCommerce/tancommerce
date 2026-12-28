@@ -2338,6 +2338,12 @@ export const checkoutAttemptCollection = defineCollection({
       access: { read: [], write: [] },
     },
     {
+      name: "shippingDestination",
+      label: "Private Confirmed Shipping Destination",
+      type: "json",
+      access: { read: [], write: [] },
+    },
+    {
       name: "billingCountry",
       label: "Private Confirmed Billing Country",
       type: "text",

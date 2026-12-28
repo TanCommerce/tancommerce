@@ -2776,6 +2776,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
         const { orderId } = readInputSchema.parse(input);
         return readAuthorizedStoreOrder({
           orderId,
+          includeShippingDestination: true,
           authorize: ({ transaction, orderId: authorizedOrderId }) =>
             config.authorize({
               ...staff,

@@ -597,6 +597,9 @@ export async function confirmCheckout(
       storeId: name,
       cartKey,
       cartRevision: cart.revision,
+      ...(quote.shippingRequired && !quote.adjustments.pickup && cart.checkoutDestination
+        ? { shippingDestination: cart.checkoutDestination }
+        : null),
       ...(cart.billingDestination ? { billingCountry: cart.billingDestination.country } : null),
       placedAt: new Date(now).toISOString(),
       ...(customerEmail ? { customerEmail } : null),

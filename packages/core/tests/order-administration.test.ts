@@ -149,6 +149,7 @@ type CheckoutAttemptOverrides = Partial<{
   quantity: number;
   quote: unknown;
   completedEffects: unknown;
+  shippingDestination: unknown;
 }>;
 
 const checkoutAttempt = (id: string, overrides: CheckoutAttemptOverrides = {}) => {
@@ -2134,6 +2135,31 @@ it("reads an order detail only after rechecking host authorization in its storag
   expect(JSON.stringify(result)).not.toContain("provider_private");
   expect(JSON.stringify(result)).not.toContain("acct_private");
   expect(authorize).toHaveBeenCalledOnce();
+});
+
+it("shows shipping destination only on authorized order detail with a matching checkout", async () => {
+  const orderId = "checkout-" + "a".repeat(64);
+  const mismatchedOrderId = "checkout-" + "b".repeat(64);
+  const shippingDestination = { country: "US", region: "NY", city: "Albany", postcode: "12207" };
+  await checkoutAttempt(orderId, { shippingDestination, paymentStatus: "paid" });
+  await order(orderId, { checkoutAttemptId: orderId });
+  const otherAttemptId = "checkout-" + "c".repeat(64);
+  await checkoutAttempt(otherAttemptId, { shippingDestination, paymentStatus: "paid" });
+  await order(mismatchedOrderId, { checkoutAttemptId: otherAttemptId });
+  const [list, get] = orderAdministrationOps({
+    authorize: async ({ orderId: id }) => id === orderId || id === mismatchedOrderId,
+    listAuthorizedOrders: async () => ({ orderIds: [orderId], nextCursor: null }),
+  });
+  expect(await get.run({ orderId }, staffContext())).toHaveProperty(
+    "shippingDestination",
+    shippingDestination,
+  );
+  expect(await get.run({ orderId: mismatchedOrderId }, staffContext())).not.toHaveProperty(
+    "shippingDestination",
+  );
+  const listed = await list.run({}, staffContext());
+  expect(listed).toMatchObject({ items: [{ orderId }] });
+  expect(listed).not.toHaveProperty("items.0.shippingDestination");
 });
 
 it("shows staff the saved order cost after a confirmed item refund", async () => {

@@ -75,6 +75,14 @@ const carrierBooking = z.object({
     .optional(),
 });
 const orderDetail = orderSummary.extend({
+  shippingDestination: z
+    .object({
+      country: z.string(),
+      region: z.string().optional(),
+      postcode: z.string().optional(),
+      city: z.string().optional(),
+    })
+    .optional(),
   pickup: z
     .object({
       location: z.string().optional(),
@@ -1422,6 +1430,21 @@ function AdminOrders() {
                   {result.detail.pickup.instructions && (
                     <p className="whitespace-pre-wrap">{result.detail.pickup.instructions}</p>
                   )}
+                </section>
+              )}
+              {result.detail.shippingDestination && (
+                <section aria-label="Checkout shipping destination">
+                  <h3>Checkout shipping destination</h3>
+                  <p>
+                    {[
+                      result.detail.shippingDestination.city,
+                      result.detail.shippingDestination.region,
+                      result.detail.shippingDestination.postcode,
+                      result.detail.shippingDestination.country,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </p>
                 </section>
               )}
               <OrderShipments
