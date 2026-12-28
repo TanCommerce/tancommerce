@@ -14,6 +14,7 @@ import {
 } from "./collections/index.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
 import { buildHistoricalTaxBreakdown } from "./historical-order-tax.ts";
+import { buildHistoricalDiscount } from "./historical-order-discount.ts";
 import type { OrderAdministrationConfig } from "./types.ts";
 
 const key = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/);
@@ -220,31 +221,7 @@ async function importOrders(
       if (subtotal > BigInt(Number.MAX_SAFE_INTEGER)) {
         throw new CmsError("Historical subtotal exceeds supported bounds.", "CONFLICT");
       }
-      let discountAmount = 0n;
-      const discounts = new Map(
-        order.discount?.lineDiscounts.map((line) => [line.variantId, line.amount]) ?? [],
-      );
-      if (order.discount) {
-        if (
-          discounts.size !== items.length ||
-          order.discount.lineDiscounts.length !== items.length
-        ) {
-          throw new CmsError("Historical discount lines do not match order items.", "CONFLICT");
-        }
-        for (const item of items) {
-          const discount = discounts.get(item.variantId);
-          if (
-            discount === undefined ||
-            BigInt(discount) > BigInt(item.quantity) * BigInt(item.unitAmount)
-          ) {
-            throw new CmsError("Historical discount allocation is invalid.", "CONFLICT");
-          }
-          discountAmount += BigInt(discount);
-        }
-        if (!discountAmount) {
-          throw new CmsError("Historical discount must be positive.", "CONFLICT");
-        }
-      }
+      const { discounts, discountAmount } = buildHistoricalDiscount(items, order.discount);
       const taxBreakdown = order.tax
         ? buildHistoricalTaxBreakdown(items, order.tax, discounts)
         : undefined;
