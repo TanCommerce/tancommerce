@@ -93,3 +93,26 @@ it("requests line-level exports for the current page", async () => {
   );
   expect(createUrl).toHaveBeenCalled();
 });
+
+it("queues a filtered order export and shows its status", async () => {
+  const jobId = "aa701dce-6ad0-43df-a2e4-cd8750700911";
+  const fetcher = vi.fn(async (url: string) =>
+    url.includes("RequestOrderCsvExport")
+      ? Response.json({ result: { status: "queued", jobId } })
+      : Response.json({ result: { status: "ready" } }),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  render(<AdminOrderSummaryExport orderIds={["a"]} filters={{ status: "paid" }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Email matching order lines" }));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Download queued CSV" })).toBeDefined(),
+  );
+  const request = fetcher.mock.calls[0];
+  expect(request?.[0]).toContain("tancommerceRequestOrderCsvExport");
+  expect(fetcher).toHaveBeenCalledWith(
+    "/api/cms/v1/ops/tancommerceRequestOrderCsvExport",
+    expect.objectContaining({ method: "POST", body: expect.stringContaining('"kind":"lines"') }),
+  );
+  expect(new URL(window.location.href).searchParams.get("exportJob")).toBe(jobId);
+  window.history.replaceState(null, "", "/");
+});

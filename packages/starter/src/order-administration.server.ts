@@ -185,6 +185,9 @@ export function starterOrderAdministrationWithBackgroundExport(
           placedAtBefore,
         });
       },
+      async listFilteredOrders(input) {
+        return listAuthorizedStarterOrders(input);
+      },
       async authorize({ session, transaction, orderId }) {
         return authorizeStarterOrder({
           session,
@@ -211,6 +214,15 @@ export function starterOrderAdministrationWithBackgroundExport(
           );
         }
         const url = new URL(adminPath("/category-sales-report"), origin);
+        url.searchParams.set("exportJob", jobId);
+        return url.toString();
+      },
+      urlForOrderJob(jobId) {
+        const origin = starterReportOrigin();
+        if (!origin) {
+          throw new Error("Set TANCOMMERCE_APP_ORIGIN to enable background order exports.");
+        }
+        const url = new URL(adminPath("/orders"), origin);
         url.searchParams.set("exportJob", jobId);
         return url.toString();
       },

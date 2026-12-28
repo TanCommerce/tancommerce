@@ -60,6 +60,18 @@ it("exposes host-revalidated staff and tenant-safe callbacks to the background e
 
   expect(currentStaff).toEqual(staff);
   expect(revokedStaff).toBeNull();
+  const orderJobLink = new URL(backgroundExport.urlForOrderJob("order-job-1"));
+  expect(orderJobLink.pathname).toBe("/admin/orders");
+  expect(orderJobLink.searchParams.get("exportJob")).toBe("order-job-1");
+  await expect(
+    backgroundExport.listFilteredOrders({ session: staff, limit: 10, status: "processing" }),
+  ).resolves.toEqual({ orderIds: ["background-export-authorized-order"], nextCursor: null });
+  await expect(
+    backgroundExport.listFilteredOrders({
+      session: { ...staff, scope: { collections: ["product"] } },
+      limit: 10,
+    }),
+  ).resolves.toEqual({ orderIds: [], nextCursor: null });
   const categoryJobUrl = backgroundExport.urlForCategoryJob?.("category-job-1");
   if (!categoryJobUrl) {
     throw new Error("The starter category export URL was not configured");
