@@ -86,6 +86,16 @@ export async function subscriptionPage(request: Request, signup?: string, histor
       providers,
       portalAvailable: config.billing.portalEnabled && Boolean(customer),
       renewal,
+      planOptions:
+        signup && customer && renewal
+          ? await config.billing
+              .planOptions({
+                owner: identity.owner,
+                customerId: customer.customerId,
+                signupId: signup,
+              })
+              .catch(() => [])
+          : [],
       invoiceHistory,
       renewalRequestId: renewal ? randomUUID() : null,
     };
@@ -192,19 +202,25 @@ export async function submitSubscription(request: Request) {
         headers: { location, "cache-control": "private, no-store" },
       });
     }
-    if (intent === "stripe-cancel" || intent === "stripe-keep") {
+    if (intent === "stripe-cancel" || intent === "stripe-keep" || intent === "stripe-change-plan") {
       const signup = z.uuid().safeParse(body.get("signup"));
       const requestId = z.uuid().safeParse(body.get("requestId"));
       if (!signup.success || !requestId.success) {
         return new Response(null, { status: 400 });
       }
-      const changed = await config.billing.setCancellation({
+      const binding = {
         owner: identity.owner,
         customerId: customer.customerId,
         signupId: signup.data,
         requestId: requestId.data,
-        cancel: intent === "stripe-cancel",
-      });
+      };
+      const changed =
+        intent === "stripe-change-plan"
+          ? await config.billing.changePlan({ ...binding, priceId: body.get("priceId") ?? "" })
+          : await config.billing.setCancellation({
+              ...binding,
+              cancel: intent === "stripe-cancel",
+            });
       return changed
         ? new Response(null, {
             status: 303,

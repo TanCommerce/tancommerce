@@ -2768,6 +2768,26 @@ export const marketplaceSellerAccountCollection = defineCollection({
   fields: [{ name: "association", label: "Association", type: "json", required: true }],
 });
 
+export const stripeOrderDisputeCollection = defineCollection({
+  name: "stripe_order_dispute",
+  label: "Stripe Order Dispute Observations",
+  titleField: "disputeId",
+  system: true,
+  access: { read: [], write: [], publish: [], delete: [] },
+  fields: [
+    { name: "disputeId", label: "Dispute", type: "text", required: true, index: true },
+    { name: "orderId", label: "Order", type: "text", required: true, index: true },
+    { name: "stripeAccountId", label: "Stripe Account", type: "text", required: true },
+    { name: "livemode", label: "Live Mode", type: "boolean", required: true },
+    { name: "eventId", label: "Stripe Event", type: "text", required: true },
+    { name: "eventCreated", label: "Stripe Event Time", type: "number", required: true },
+    { name: "status", label: "Stripe Dispute Status", type: "text", required: true },
+    { name: "amount", label: "Disputed Amount (minor units)", type: "number", required: true },
+    { name: "currency", label: "Currency", type: "text", required: true },
+    { name: "evidenceDueAt", label: "Evidence Deadline", type: "text" },
+  ],
+});
+
 export const paymentConfirmationCollection = defineCollection({
   name: "payment_confirmation",
   label: "Payment Confirmations",
