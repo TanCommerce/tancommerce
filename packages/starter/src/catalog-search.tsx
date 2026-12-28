@@ -6,6 +6,7 @@ import {
   catalogFilterCurrencies,
   catalogFilterQuery,
   catalogPriceMinorUnits,
+  selectedCatalogAvailability,
 } from "./catalog-filter-state.ts";
 import type { CatalogFilterSearch } from "./catalog-filter-state.ts";
 import { CatalogTaxonomySelect } from "./catalog-taxonomy-select.tsx";
@@ -201,13 +202,7 @@ export function CatalogSearch({
             <fieldset className="catalog-availability-filter">
               <legend>Availability</legend>
               {catalogAvailabilityStatuses.map((availability) => {
-                const selected = Array.isArray(filters.availability)
-                  ? filters.availability.includes(availability)
-                  : filters.availability === availability
-                    ? true
-                    : filters.availability === "purchasable"
-                      ? availability === "in-stock" || availability === "on-backorder"
-                      : filters.availability === "unavailable" && availability === "out-of-stock";
+                const selected = selectedCatalogAvailability(filters.availability, availability);
                 const label =
                   availability === "in-stock"
                     ? "In stock"

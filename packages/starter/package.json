@@ -39,6 +39,7 @@
     "verify:store-visibility-host": "node scripts/verify-store-visibility-host.mjs",
     "mail-identity:verify-host": "node scripts/verify-mail-identity-host.mjs",
     "placeholder-image:verify-host": "node scripts/verify-placeholder-image-host.mjs",
+    "catalog-collections:verify-host": "node scripts/verify-catalog-collections-host.mjs",
     "catalog-readiness:verify-host": "node scripts/verify-catalog-readiness-host.mjs",
     "order-retention:verify-host": "node scripts/verify-order-retention-host.mjs",
     "checkout-privacy:verify-host": "node scripts/verify-checkout-privacy-notice-host.mjs",
