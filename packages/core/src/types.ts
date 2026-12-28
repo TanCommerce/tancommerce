@@ -631,6 +631,8 @@ export type PointOfSaleOptions = {
 };
 
 export type StripeCheckoutOptions = {
+  /** Opt into the Stripe Payment Element and provide its public key for this account and mode. */
+  paymentElement?: { publishableKey: string };
   successUrl: string;
   cancelUrl: string;
   /**

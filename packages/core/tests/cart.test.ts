@@ -28,6 +28,13 @@ import {
   setCheckoutAdjustmentResolverEnabled,
   resolveAdjustment,
   stripeFixture,
+  stripeCheckoutConfig,
+  confirmShopper,
+  start,
+  checkoutEvent,
+  webhookSecret,
+  webhook,
+  origin,
 } from "./checkout-fixture.ts";
 
 function quote(token: string) {
@@ -2068,3 +2075,49 @@ it("adds grouped children atomically using published membership and current quan
     result: { items: [], currency: null },
   });
 }, 30_000);
+
+it("starts a shopper-owned Stripe Payment Element session and settles the reviewed quote", async () => {
+  const stripe = stripeFixture();
+  vi.stubGlobal("fetch", stripe.fetchStripe);
+  stripeCheckoutConfig.paymentElement = { publishableKey: "pk_test_fixture" };
+  await setItem(owner, "sand", 1);
+  const { id } = await confirmShopper(owner);
+  expect((await start(otherShopper, id)).status).toBe(404);
+  expect(stripe.creates).toHaveLength(0);
+  const response = await start(owner, id);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  const expected = {
+    result: {
+      checkoutId: id,
+      paymentElement: {
+        publishableKey: "pk_test_fixture",
+        clientSecret: "cs_test_1_secret_fixture",
+        returnUrl: `${origin}/checkout/result?checkoutId=${id}`,
+      },
+    },
+  };
+  expect(await response.json()).toEqual(expected);
+  expect(await (await start(owner, id)).json()).toEqual(expected);
+  expect(stripe.creates).toHaveLength(1);
+  const form = stripe.creates[0]?.form;
+  expect(form?.get("ui_mode")).toBe("elements");
+  expect(form?.get("return_url")).toBe(expected.result.paymentElement.returnUrl);
+  expect(form?.has("success_url")).toBe(false);
+  expect(form?.get("line_items[0][price_data][unit_amount]")).toBe("2300");
+  const stored = await getAs(context, { collection: "checkout_attempt", id });
+  expect(JSON.stringify(stored)).not.toContain("cs_test_1_secret_fixture");
+
+  delete stripeCheckoutConfig.paymentElement;
+  expect((await start(owner, id)).status).toBe(409);
+  const session = [...stripe.created.values()][0];
+  if (!session) {
+    throw new Error("Missing Stripe fixture session");
+  }
+  stripe.capture(session);
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await webhook(checkoutEvent("evt_embeddedpaymentelement", session))).status).toBe(204);
+  expect(await getAs(context, { collection: "order", id })).toMatchObject({
+    doc: { amount: 2300, currency: "USD", paymentStatus: "paid" },
+  });
+});

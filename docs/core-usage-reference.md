@@ -412,6 +412,16 @@ The server returns the active sale as the catalog `price`, with `regularPrice` a
 
 ## Checkout requirements
 
+For a custom storefront using Stripe's Payment Element with Checkout Sessions, set
+`stripeCheckout.paymentElement.publishableKey` to the public key for the configured Stripe
+account and mode. After the shopper confirms their quote, call the normal
+`tancommerceStartCheckout` operation. It returns `checkoutId` and a `paymentElement`
+object with `publishableKey`, `clientSecret`, and `returnUrl` for Stripe.js. Keep the
+client secret in browser memory for that checkout and out of logs and persistent storage.
+The operation reuses the same open session on retry. Stripe confirmation and the normal
+webhook settle the saved quote. See [Stripe's Payment Element guide](https://docs.stripe.com/payments/accept-a-payment).
+Use the hosted URL response when Payment Element mode is absent.
+
 Checkout amounts are calculated on the server. Client-sent prices and totals do not determine what is charged. A hosted store needs storage that supports atomic transactions and collection locks. Use the transaction-capable PostgreSQL adapter for hosted checkout. PGlite is for local development.
 
 The host must provide the shopper session resolver, server-only Stripe credentials, checkout URLs, and the original Stripe webhook request. Use `resolveAdjustments` for host-specific discounts, taxes, destination validation, and shipping rates. The callback's items include the current product's server-derived `taxStatus` (`taxable`, `shipping`, or `none`) and `taxClass` slug, with an empty class representing WooCommerce's standard class. Product variants inherit this metadata from their parent product. These staff-only fields are omitted from public catalog, cart, and quote data, and the quote version changes when they change. Staff manage additional classes in the private `tax_class` collection. A non-empty product class must match a published class, otherwise checkout fails before trusted pricing or payment. The product field remains a slug entry, so staff choose its value from the class catalog. The starter tax resolver can use private store tax settings for the address basis and price basis, or the host can override either with server callbacks. Validate any shopper-provided location before using it. TanCommerce does not provide tax registration or advice, live carrier rates, or a hosted application. Keep payment secrets out of CMS documents and browser code.

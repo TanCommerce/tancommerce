@@ -64,7 +64,7 @@ export const variant = {
 let dataDir: string | undefined;
 export const noAdjustments = { shipping: 0, discount: 0, tax: 0 };
 let adjustments: CheckoutAdjustmentResolution | null;
-const stripeCheckoutConfig: StripeCheckoutOptions = {
+export const stripeCheckoutConfig: StripeCheckoutOptions = {
   successUrl: origin + "/checkout/result",
   cancelUrl: origin + "/checkout",
   resolveAdjustments: (input) => resolveAdjustment(input),
@@ -259,6 +259,8 @@ function stripeSessionFixture(id: string, form: URLSearchParams) {
   return {
     id,
     mode: form.get("mode"),
+    ui_mode: form.get("ui_mode"),
+    client_secret: form.get("ui_mode") === "elements" ? id + "_secret_fixture" : null,
     status: "open",
     livemode: false,
     expires_at: Number(form.get("expires_at")),
@@ -268,7 +270,7 @@ function stripeSessionFixture(id: string, form: URLSearchParams) {
     payment_method_types: [form.get("allowed_payment_method_types[0]") ?? "card"],
     customer: form.get("customer"),
     transferGroup: form.get("payment_intent_data[transfer_group]"),
-    url: "https://checkout.stripe.com/c/pay/" + id,
+    url: form.get("ui_mode") === "elements" ? null : "https://checkout.stripe.com/c/pay/" + id,
   };
 }
 
@@ -672,6 +674,7 @@ beforeEach(async () => {
 }, 30_000);
 
 afterEach(async () => {
+  delete stripeCheckoutConfig.paymentElement;
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   await closeStore();
