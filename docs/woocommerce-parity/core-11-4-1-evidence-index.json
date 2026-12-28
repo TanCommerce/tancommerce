@@ -490,7 +490,7 @@
       "acceptance": "Shopper creates, edits and removes own saved product list; foreign list and inaccessible product data are denied; saved list is not confused with a priced cart/order.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "assessmentRevision": "ffa4a2e168333e2da618a878e5cd5216e5cc2a70",
+      "assessmentRevision": "a4f9235e9350f262bbffddfe38f502d58f63c09c",
       "evidenceFiles": [
         "m02-shopper-product-lists.md",
         "m02-save-for-later.md",
