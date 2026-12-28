@@ -18,7 +18,24 @@ const identity = z
   .max(256)
   .refine((value) => value === value.trim());
 const state = z.enum(["pending", "approved", "declined"]);
+const countryCode = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{2}$/);
+const applicationDetails = z.strictObject({
+  payoutCountry: countryCode.optional(),
+  website: z
+    .url({ protocol: /^https?$/ })
+    .max(2048)
+    .refine((value) => {
+      const url = new URL(value);
+      return !url.username && !url.password;
+    })
+    .optional(),
+});
 const fields = z.strictObject({
+  ...applicationDetails.shape,
   displayName: z.string().trim().min(1).max(120),
   description: z.string().trim().min(1).max(4000),
 });
@@ -33,6 +50,7 @@ const storedApplication = z.object({
   displayName: fields.shape.displayName,
   createdAt: z.iso.datetime(),
   application: z.object({
+    ...applicationDetails.shape,
     description: fields.shape.description,
     sellerSubject: identity,
     verifiedEmail: applicantIdentity.shape.verifiedEmail,
@@ -133,6 +151,8 @@ function applicantView(row: z.infer<typeof storedApplication>) {
   return {
     displayName: row.displayName,
     description: row.application.description,
+    payoutCountry: row.application.payoutCountry,
+    website: row.application.website,
     status: row.status,
     createdAt: row.createdAt,
   };
@@ -140,6 +160,8 @@ function applicantView(row: z.infer<typeof storedApplication>) {
 
 export function marketplaceSellerApplicationOps(config: MarketplaceSellerApplicationConfig) {
   const marketplaceId = identity.parse(config.marketplaceId);
+  const payoutCountries =
+    config.payoutCountries && new Set(z.array(countryCode).min(1).parse(config.payoutCountries));
   const origin = new URL(config.origin);
   if (origin.protocol !== "https:" || origin.origin !== config.origin) {
     throw new Error("Configure an HTTPS origin for marketplace seller applications.");
@@ -233,12 +255,24 @@ export function marketplaceSellerApplicationOps(config: MarketplaceSellerApplica
               row.marketplaceId !== marketplaceId ||
               row.application.sellerSubject !== binding.sellerSubject ||
               row.displayName !== input.displayName ||
-              row.application.description !== input.description
+              row.application.description !== input.description ||
+              row.application.payoutCountry !== input.payoutCountry ||
+              row.application.website !== input.website
             ) {
               throw new CmsError("A seller application already exists.", "CONFLICT");
             }
             return applicantView(row);
           }
+          if (
+            payoutCountries &&
+            (!input.payoutCountry || !payoutCountries.has(input.payoutCountry))
+          ) {
+            throw new CmsError(
+              "Select a payout country supported by this marketplace.",
+              "BAD_REQUEST",
+            );
+          }
+          const { displayName, ...details } = input;
           const document = await putTransactionalDocument({
             tx,
             collection,
@@ -250,8 +284,8 @@ export function marketplaceSellerApplicationOps(config: MarketplaceSellerApplica
               marketplaceId,
               status: "pending",
               published: false,
-              displayName: input.displayName,
-              application: { ...binding, description: input.description },
+              displayName,
+              application: { ...binding, ...details },
             },
           });
           await queueEmail(tx, id, "received");

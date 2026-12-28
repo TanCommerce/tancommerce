@@ -137,6 +137,7 @@ export function createStorefrontCms(options: {
   configureShopperIdentity(options.resolveShopperOwner);
   configureSellerEnrollment(
     options.marketplaceSellerApplications ? options.sellerEnrollment : undefined,
+    options.marketplaceSellerApplications?.payoutCountries,
   );
   configureProviderWebhooks(options.providerWebhooks);
   configureStripeBilling(options.stripeBilling);

@@ -559,6 +559,8 @@ export type MarketplaceSellerApplicationConfig = {
   origin: string;
   /** Send application receipts and decisions to the verified applicant through the host mail adapter. */
   emailNotifications?: { statusUrl?: string };
+  /** Require a payout country selected from this host-managed list of two-letter country codes. */
+  payoutCountries?: ReadonlyArray<string>;
   resolveApplicant: (input: {
     request: Request;
     transaction: StorageOps;

@@ -8,7 +8,10 @@ import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { Button } from "../components/ui/button.tsx";
 import { sellerApplication, sellerApplicationStatusLabel } from "../seller-application.ts";
-import { sellerEnrollmentLinks } from "../seller-enrollment.server.ts";
+import {
+  sellerApplicationPayoutCountries,
+  sellerEnrollmentLinks,
+} from "../seller-enrollment.server.ts";
 import { StoreShell } from "../store-shell.tsx";
 import "./storefront.css";
 
@@ -27,7 +30,11 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
   const body: unknown = await response.json();
   const parsed = z.object({ result: sellerApplication.nullable() }).safeParse(body);
   return parsed.success
-    ? { available: true as const, application: parsed.data.result }
+    ? {
+        available: true as const,
+        application: parsed.data.result,
+        payoutCountries: sellerApplicationPayoutCountries(),
+      }
     : { available: false as const, enrollment: null };
 });
 
@@ -38,6 +45,8 @@ export const Route = createFileRoute("/seller/apply")({
   component: SellerApplication,
 });
 
+const regionNames = new Intl.DisplayNames("en", { type: "region" });
+
 function SellerApplication() {
   const result = Route.useLoaderData();
   const router = useRouter();
@@ -47,6 +56,8 @@ function SellerApplication() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const payoutCountry = String(form.get("payoutCountry") ?? "").trim();
+    const website = String(form.get("website") ?? "").trim();
     setBusy(true);
     setMessage("");
     try {
@@ -55,6 +66,8 @@ function SellerApplication() {
         {
           displayName: String(form.get("displayName") ?? ""),
           description: String(form.get("description") ?? ""),
+          ...(payoutCountry && { payoutCountry }),
+          ...(website && { website }),
         },
         sellerApplication,
       );
@@ -78,6 +91,12 @@ function SellerApplication() {
               <h2 className="text-xl font-semibold">{result.application.displayName}</h2>
               <p role="status">{sellerApplicationStatusLabel[result.application.status]}</p>
               <p className="whitespace-pre-wrap break-words">{result.application.description}</p>
+              {result.application.payoutCountry && (
+                <p>Payout country: {result.application.payoutCountry}</p>
+              )}
+              {result.application.website && (
+                <p className="break-all">Website: {result.application.website}</p>
+              )}
             </section>
           ) : (
             <form
@@ -101,6 +120,35 @@ function SellerApplication() {
                   required
                   maxLength={4000}
                   rows={5}
+                />
+              </label>
+              {result.payoutCountries && (
+                <label className="flex w-full flex-col gap-1">
+                  Payout country
+                  <select
+                    className="rounded border px-3 py-2"
+                    name="payoutCountry"
+                    required
+                    defaultValue=""
+                  >
+                    <option value="" disabled>
+                      Select a country
+                    </option>
+                    {result.payoutCountries.map((code) => (
+                      <option key={code} value={code}>
+                        {regionNames.of(code) ?? code}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label className="flex w-full flex-col gap-1">
+                Website (optional)
+                <input
+                  className="rounded border px-3 py-2"
+                  name="website"
+                  type="url"
+                  maxLength={2048}
                 />
               </label>
               <Button type="submit" disabled={busy}>

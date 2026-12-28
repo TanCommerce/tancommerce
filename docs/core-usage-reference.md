@@ -562,3 +562,9 @@ the staff decision through the configured mail adapter. The link defaults to
 origin. The link leads to the authenticated application view. The application save and
 notification job commit together. Configure the CMS event dispatcher and use a mail
 adapter that honors `idempotencyKey` on retries.
+
+Set `marketplaceSellerApplications.payoutCountries` to the two-letter country
+codes supported by the host's payout setup. When supplied, the starter shows a
+required country selector and the submit operation validates the selection.
+The selected country and optional HTTP(S) website appear in the staff review
+queue. Provider onboarding still checks payout eligibility independently.

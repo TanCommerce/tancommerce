@@ -10,6 +10,8 @@ export const sellerApplicationStatusLabel = {
 export const sellerApplication = z.object({
   displayName: z.string(),
   description: z.string(),
+  payoutCountry: z.string().optional(),
+  website: z.string().optional(),
   status: sellerApplicationStatus,
   createdAt: z.iso.datetime(),
 });

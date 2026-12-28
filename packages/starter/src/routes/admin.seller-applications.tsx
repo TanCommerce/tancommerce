@@ -107,6 +107,8 @@ function SellerApplications() {
                   <h2>{item.displayName}</h2>
                   <p>{item.verifiedEmail}</p>
                   <p>{item.description}</p>
+                  {item.payoutCountry && <p>Payout country: {item.payoutCountry}</p>}
+                  {item.website && <p className="break-all">Website: {item.website}</p>}
                   <p>{sellerApplicationStatusLabel[item.status]}</p>
                   {item.status === "pending" && (
                     <div aria-label={`Decide application from ${item.displayName}`}>

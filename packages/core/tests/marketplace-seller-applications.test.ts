@@ -15,8 +15,14 @@ import {
 
 sellerApplicationFixture.enabled = true;
 sellerApplicationFixture.emailNotifications = true;
+sellerApplicationFixture.payoutCountries = ["US", "GB"];
 afterEach(() => setMailAdapter(null));
-const application = { displayName: "Ceramics Studio", description: "Handmade stoneware" };
+const application = {
+  displayName: "Ceramics Studio",
+  description: "Handmade stoneware",
+  payoutCountry: "US",
+  website: "https://studio.example",
+};
 const scope = { marketplace: "market-a", account: "acct_platform", environment: "test" } as const;
 const onboarding = { sellerId: "seller-a", providerId: "stripe", currency: "USD" };
 const listSchema = z.object({
@@ -181,4 +187,21 @@ it("queues one receipt and one decision per applicant and reuses the mail key on
     expect(message.html).toContain('href="https://store.example.test/seller/apply"');
     expect(message.text).not.toContain("seller-subject");
   }
+});
+
+it("validates supported payout countries and websites and preserves submitted details", async () => {
+  const { payoutCountry: _, ...missingCountry } = application;
+  expect((await submit(owner, missingCountry)).status).toBe(400);
+  expect((await submit(owner, { ...application, payoutCountry: "CA" })).status).toBe(400);
+  for (const website of ["javascript:alert(1)", "https://user:password@studio.example"]) {
+    expect((await submit(owner, { ...application, website })).status).toBe(400);
+  }
+  expect(await (await read(owner)).json()).toEqual({ result: null });
+  expect((await submit(owner, { ...application, payoutCountry: "us" })).status).toBe(200);
+  expect(await (await read(owner)).json()).toMatchObject({ result: application });
+  expect((await submit(owner, { ...application, payoutCountry: "GB" })).status).toBe(409);
+  sellerApplicationFixture.review.mockReturnValue(true);
+  expect(await (await list(staff)).json()).toMatchObject({
+    result: { applications: [application] },
+  });
 });
