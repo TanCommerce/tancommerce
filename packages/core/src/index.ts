@@ -726,6 +726,7 @@ export type {
   MarketplaceSellerOrderEmailOptions,
   MarketplaceSellerViewConfig,
   OrderAdministrationConfig,
+  HistoricalPaidMigrationGrant,
   OrderRefundConfig,
   MarketplaceRefundSelection,
   MarketplaceOnboardingConfig,
