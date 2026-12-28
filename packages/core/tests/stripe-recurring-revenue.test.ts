@@ -1,6 +1,9 @@
 import Stripe from "stripe";
 import { expect, it, vi } from "vite-plus/test";
-import { readStripeRecurringRevenue } from "../src/stripe-recurring-revenue.ts";
+import {
+  readStripePastDueSubscriptions,
+  readStripeRecurringRevenue,
+} from "../src/stripe-recurring-revenue.ts";
 
 function subscription(id: string, currency: string, interval: string, unitAmount: number) {
   return {
@@ -85,5 +88,31 @@ it("rejects a total outside the safe minor-unit range", async () => {
   const stripe = new Stripe("sk_test_fixture", { httpClient: Stripe.createFetchHttpClient(fetch) });
   await expect(readStripeRecurringRevenue(stripe, async () => true)).rejects.toThrow(
     "Stripe recurring revenue exceeds the supported range.",
+  );
+});
+
+it("counts owned past-due subscriptions across pages without returning identifiers", async () => {
+  const overdue = { ...subscription("sub_due", "usd", "month", 1200), status: "past_due" };
+  const foreign = { ...overdue, id: "sub_foreign" };
+  const unsupported = { ...overdue, id: "sub_multiple", items: { has_more: true, data: [] } };
+  const second = { ...subscription("sub_second", "eur", "year", 6000), status: "past_due" };
+  const active = subscription("sub_recovered", "usd", "month", 1200);
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ data: [overdue, foreign], has_more: true }))
+    .mockResolvedValueOnce(Response.json({ data: [second, unsupported, active], has_more: false }));
+  const stripe = new Stripe("sk_test_fixture", { httpClient: Stripe.createFetchHttpClient(fetch) });
+  await expect(
+    readStripePastDueSubscriptions(stripe, async ({ id }) => id !== foreign.id),
+  ).resolves.toEqual({
+    count: 3,
+    prices: [
+      { currency: "USD", amount: 1200, interval: "month", intervalCount: 1 },
+      { currency: "EUR", amount: 6000, interval: "year", intervalCount: 1 },
+    ],
+  });
+  expect(new URL(String(fetch.mock.calls[0]?.[0])).searchParams.get("status")).toBe("past_due");
+  expect(new URL(String(fetch.mock.calls[1]?.[0])).searchParams.get("starting_after")).toBe(
+    foreign.id,
   );
 });

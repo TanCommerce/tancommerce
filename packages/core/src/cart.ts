@@ -242,6 +242,7 @@ export function createCartOps(
               return applyCouponToCart(name, shopper.owner, code, {
                 request: shopper.request,
                 resolveCouponPricing: stripeCheckout?.resolveCouponPricing,
+                marketplace: options.marketplace,
               });
             },
           }),

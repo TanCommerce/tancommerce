@@ -334,6 +334,14 @@ export type CheckoutAdjustmentResolution = CheckoutAdjustments & {
 export type MarketplaceCheckoutConfig = {
   /** Lock host data read by resolve in the confirmation transaction; core locks its records too. */
   lockForCheckout: (transaction: StorageOps) => Promise<void>;
+  /** Enable marketplace coupons using the same trusted ownership source as resolve. */
+  resolveCouponOwners?: (input: {
+    request: Request;
+    items: ReadonlyArray<Readonly<CartItem>>;
+  }) => Promise<{
+    marketplaceId: string;
+    lines: Array<{ variantId: string; sellerId?: string }>;
+  }>;
   /** Optional core-managed revisioned policy and seller commission overrides. */
   policyManagement?: MarketplacePolicyManagementConfig;
   resolve: (input: {
@@ -648,6 +656,16 @@ export type StripeCheckoutTaxOptions = {
   shippingTaxCode?: string;
 };
 
+export type StripePayoutEmailOptions = {
+  marketplaceId: string;
+  /** Resolve an opted-in or transactional recipient from the host's current seller identity. */
+  resolveRecipient: (input: {
+    transaction: StorageOps;
+    sellerId: string;
+    scope: { marketplace: string; account: string; environment: "test" | "live" };
+  }) => Promise<{ email: string; sellerSubject: string } | null>;
+};
+
 export type StripeCheckoutOptions = {
   stripeTax?: StripeCheckoutTaxOptions;
   successUrl: string;
@@ -923,6 +941,7 @@ export type TanCommerceOptions = {
   orderAdministration?: OrderAdministrationConfig;
   orderRefunds?: OrderRefundConfig;
   marketplaceOnboarding?: MarketplaceOnboardingConfig;
+  stripePayoutEmail?: StripePayoutEmailOptions;
   stripeMarketplace?: StripeMarketplaceOptions;
   providerCheckout?: ProviderCheckoutOptions;
   providerConnectionChecks?: ProviderConnectionChecksConfig;

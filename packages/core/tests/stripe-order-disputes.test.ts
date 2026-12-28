@@ -1,5 +1,6 @@
-import { getStorage } from "@tanstack/cms-core/server";
+import { commitDocument, getStorage, systemContext } from "@tanstack/cms-core/server";
 import { expect, it, vi } from "vite-plus/test";
+import { readAuthorizedStoreOrder } from "../src/order-administration.ts";
 import { stripeOrderDisputeCollection } from "../src/collections/index.ts";
 import {
   checkoutEvent,
@@ -27,6 +28,7 @@ it("records verified Stripe dispute observations once per delivery for a capture
     object: "dispute",
     livemode: false,
     status: "needs_response",
+    reason: "fraudulent",
     amount: 2300,
     currency: "usd",
     payment_intent: "pi_" + session.id,
@@ -72,12 +74,58 @@ it("records verified Stripe dispute observations once per delivery for a capture
   expect((await webhook(created)).status).toBe(204);
   expect((await webhook(created)).status).toBe(204);
   expect(readDispute).toHaveBeenCalledTimes(2);
+  const base = { orderId: checkout.id, includeStripeDisputes: true };
+  await commitDocument(
+    stripeOrderDisputeCollection.name,
+    "foreign-dispute-evidence",
+    {
+      published: false,
+      orderId: checkout.id,
+      disputeId: "du_foreign",
+      stripeAccountId: "acct_foreign",
+      livemode: false,
+      eventId: "evt_foreign",
+      eventCreated: 1_900_000_000,
+      status: "needs_response",
+      amount: 2300,
+      currency: "USD",
+    },
+    { ctx: systemContext("staff dispute scope fixture") },
+  );
+  await expect(readAuthorizedStoreOrder({ ...base, authorize: async () => false })).rejects.toThrow(
+    "Order not found",
+  );
+  await expect(
+    readAuthorizedStoreOrder({ ...base, authorize: async () => true }),
+  ).resolves.toMatchObject({
+    stripeDisputes: [
+      {
+        disputeId: "du_fixture",
+        status: "needs_response",
+        amount: 2300,
+        currency: "USD",
+        evidenceDueAt: new Date(1_900_000_000 * 1000).toISOString(),
+      },
+    ],
+  });
   dispute.status = "won";
   dispute.evidence_details.due_by = 0;
   expect((await webhook(event("evt_disputeclosed", "charge.dispute.closed"))).status).toBe(204);
 
   const { items } = await observations();
-  expect(items).toHaveLength(2);
+  expect(items).toHaveLength(3);
+  const details = await readAuthorizedStoreOrder({ ...base, authorize: async () => true });
+  expect(details.stripeDisputes).toEqual([
+    {
+      disputeId: "du_fixture",
+      status: "won",
+      amount: 2300,
+      currency: "USD",
+      evidenceDueAt: undefined,
+      reason: "fraudulent",
+    },
+  ]);
+  expect(JSON.stringify(details)).not.toContain("acct_fixture");
   expect(items.map(({ doc }) => doc)).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
