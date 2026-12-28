@@ -899,6 +899,8 @@ export type OrderAdministrationConfig = {
     paymentStatus?: PaymentStatus | "no_payment_required";
     salesChannel?: "online" | "pos";
     search?: string;
+    /** Request the newest orders by placement time for a first-page preview. */
+    sort?: "recent";
     currency?: string;
     /** Inclusive order-total bounds in the specified currency's minor units. */
     amountMin?: number;
