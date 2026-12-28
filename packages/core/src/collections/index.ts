@@ -1569,6 +1569,7 @@ export const shippingZoneCollection = defineCollection({
           order: doc.order,
           locations: value,
           postcodes: doc.postcodes,
+          cities: doc.cities,
         });
         return parsed.success ? undefined : parsed.error.issues[0]?.message;
       },
@@ -1584,6 +1585,25 @@ export const shippingZoneCollection = defineCollection({
           order: doc.order,
           locations: doc.locations,
           postcodes: value,
+          cities: doc.cities,
+        });
+        return parsed.success ? undefined : parsed.error.issues[0]?.message;
+      },
+    },
+    {
+      name: "cities",
+      label: "Cities and Districts",
+      description:
+        "Enter a JSON array of city or district names. A match must also satisfy the configured locations and postcode rules.",
+      type: "json",
+      defaultValue: [],
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        const parsed = shippingZoneConfigurationSchema.safeParse({
+          order: doc.order,
+          locations: doc.locations,
+          postcodes: doc.postcodes,
+          cities: value,
         });
         return parsed.success ? undefined : parsed.error.issues[0]?.message;
       },
