@@ -19,6 +19,7 @@ import {
   marketplaceAuditCollection,
   marketplaceAuditHoldCollection,
   marketplaceSellerAccountCollection,
+  stripeConnectPayoutCollection,
   marketplaceRefundLedgerCollection,
   marketplaceDisputeCollection,
   marketplaceRefundDispatchCollection,
@@ -98,6 +99,7 @@ export function createTancommerceDefinition(options: { id?: string; cart?: boole
           marketplacePolicyCollection,
           marketplaceSellerCollection,
           marketplaceSellerAccountCollection,
+          stripeConnectPayoutCollection,
           marketplaceAuditCollection,
           marketplaceAuditHoldCollection,
         ] as const)
