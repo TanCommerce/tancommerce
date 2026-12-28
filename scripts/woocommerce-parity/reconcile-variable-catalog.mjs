@@ -59,8 +59,6 @@ const variantExtras = [
   "downloadExpiryDays",
   "costOverrideEnabled",
   "costCents",
-  "saleStartsOn",
-  "saleEndsOn",
   "additionalCurrencyPrices",
   "shippingClass",
   "length",
@@ -203,6 +201,8 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
         actual?.variantId !== variantId ||
         !matches(actual.document, variableCatalogVariantDocument(variant, productId)) ||
         (!variant.mpn && !empty(actual.document.mpn)) ||
+        (!variant.saleStartsOn && !empty(actual.document.saleStartsOn)) ||
+        (!variant.saleEndsOn && !empty(actual.document.saleEndsOn)) ||
         (!variant.stockSource &&
           actual.document.stockSource !== undefined &&
           actual.document.stockSource !== "variant") ||

@@ -142,7 +142,57 @@ function defaultTermsFor(product, attributes) {
   return terms.sort((left, right) => left.localeCompare(right));
 }
 
-function planVariation(row, attributes, parent, currency) {
+// Woo's date-only editor uses local midnight and the last second of the end day.
+// Require matching GMT values so a different timezone or partial day cannot drift.
+const absent = (value) => value === null || value === undefined || value === "";
+
+function saleDate(local, gmt, boundary, timeZone) {
+  if (absent(local) && absent(gmt)) {
+    return undefined;
+  }
+  if (
+    typeof local !== "string" ||
+    typeof gmt !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(local) ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(gmt) ||
+    !local.endsWith(boundary === "start" ? "T00:00:00" : "T23:59:59") ||
+    typeof timeZone !== "string"
+  ) {
+    reject("scheduled_sale");
+  }
+  const instant = Date.parse(gmt + "Z");
+  if (!Number.isFinite(instant) || new Date(instant).toISOString().slice(0, 19) !== gmt) {
+    reject("scheduled_sale");
+  }
+  let formatter;
+  try {
+    formatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    });
+  } catch {
+    reject("scheduled_sale");
+  }
+  const localAt = (value) => {
+    const parts = Object.fromEntries(
+      formatter.formatToParts(value).map(({ type, value }) => [type, value]),
+    );
+    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`;
+  };
+  const adjacent = localAt(instant + (boundary === "start" ? -1000 : 1000));
+  if (localAt(instant) !== local || adjacent.slice(0, 10) === local.slice(0, 10)) {
+    reject("scheduled_sale");
+  }
+  return local.slice(0, 10);
+}
+
+function planVariation(row, attributes, parent, currency, timeZone) {
   const variation = row?.data;
   const shared = variation?.manage_stock === "parent";
   if (
@@ -187,16 +237,6 @@ function planVariation(row, attributes, parent, currency) {
       reject("unsupported_variation_field");
     }
   }
-  for (const key of [
-    "date_on_sale_from",
-    "date_on_sale_to",
-    "date_on_sale_from_gmt",
-    "date_on_sale_to_gmt",
-  ]) {
-    if (meaningful(variation[key])) {
-      reject("scheduled_sale");
-    }
-  }
   const priceCents = minorUnits(variation.regular_price, 2);
   const salePriceCents = variation.sale_price === "" ? null : minorUnits(variation.sale_price, 2);
   if (
@@ -205,6 +245,24 @@ function planVariation(row, attributes, parent, currency) {
     (salePriceCents !== null && salePriceCents >= priceCents)
   ) {
     reject("invalid_price");
+  }
+  const saleStartsOn = saleDate(
+    variation.date_on_sale_from,
+    variation.date_on_sale_from_gmt,
+    "start",
+    timeZone,
+  );
+  const saleEndsOn = saleDate(
+    variation.date_on_sale_to,
+    variation.date_on_sale_to_gmt,
+    "end",
+    timeZone,
+  );
+  if (
+    ((saleStartsOn || saleEndsOn) && salePriceCents === null) ||
+    (saleStartsOn && saleEndsOn && saleStartsOn > saleEndsOn)
+  ) {
+    reject("scheduled_sale");
   }
   const termIds = [];
   const anyAttributeIds = [];
@@ -238,6 +296,8 @@ function planVariation(row, attributes, parent, currency) {
     currency,
     priceCents,
     salePriceCents,
+    ...(saleStartsOn ? { saleStartsOn } : null),
+    ...(saleEndsOn ? { saleEndsOn } : null),
     trackInventory: variation.manage_stock === true,
     ...(shared ? { stockSource: "product" } : null),
     inventory: variation.manage_stock === true ? variation.stock_quantity : 0,
@@ -349,7 +409,7 @@ export function planWooVariableCatalog(source, mappings, options) {
         reject("variation_references");
       }
       const variants = rows.map((row) => {
-        const variant = planVariation(row, attributes, product, options.currency);
+        const variant = planVariation(row, attributes, product, options.currency, options.timeZone);
         if (seenVariations.has(variant.sourceId) || seenSkus.has(variant.sku)) {
           reject("duplicate_variation");
         }
@@ -421,7 +481,16 @@ export function planWooVariableCatalog(source, mappings, options) {
     request:
       diagnostics.length || !products.length
         ? null
-        : { sourceKey: options.sourceKey, products, apply: false },
+        : {
+            sourceKey: options.sourceKey,
+            products,
+            ...(products.some((product) =>
+              product.variants.some((variant) => variant.saleStartsOn || variant.saleEndsOn),
+            )
+              ? { saleTimeZone: options.timeZone }
+              : null),
+            apply: false,
+          },
   };
 }
 
