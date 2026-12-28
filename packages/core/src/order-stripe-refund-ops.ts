@@ -1,8 +1,16 @@
+import {
+  readLostStripeDisputeTotal,
+  stripeRefundableBalance,
+} from "./stripe-dispute-accounting.ts";
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { checkoutAttemptCollection, orderCollection } from "./collections/index.ts";
+import {
+  checkoutAttemptCollection,
+  orderCollection,
+  stripeOrderDisputeCollection,
+} from "./collections/index.ts";
 import { getCheckoutStorage } from "./checkout-store.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
 import { createStripeCheckoutClient } from "./payment-provider/stripe-provider.ts";
@@ -294,6 +302,13 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
           }
 
           const state = readPaymentState(data.orderId, order.doc);
+          await transaction.lockCollection?.(stripeOrderDisputeCollection.name);
+          const lost = await readLostStripeDisputeTotal(transaction, {
+            orderId: data.orderId,
+            account: confirmedIdentity.account,
+            livemode: confirmedIdentity.livemode,
+            currency: state.currency,
+          });
           const prior = state.ledger.entries.find((entry) => entry.requestId === requestId);
           if (prior) {
             if (prior.digest !== requestDigest || prior.method !== "stripe") {
@@ -313,6 +328,7 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
                 reserved: state.reserved,
                 paymentStatus: state.paymentStatus,
                 orderAmount: state.amount,
+                lost,
               };
             }
             return {
@@ -324,6 +340,7 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
               reserved: state.reserved,
               paymentStatus: state.paymentStatus,
               orderAmount: state.amount,
+              lost,
               identity: confirmedIdentity,
               action: "inspect" as const,
             };
@@ -358,7 +375,10 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
               "CONFLICT",
             );
           }
-          if (state.confirmed + state.reserved + BigInt(data.amount) > BigInt(state.amount)) {
+          if (
+            data.amount >
+            stripeRefundableBalance(state.amount, state.confirmed, state.reserved, lost)
+          ) {
             throw new CmsError("Stripe refund exceeds the remaining order amount.", "CONFLICT");
           }
           const entry = orderRefundEntrySchema.parse({
@@ -399,6 +419,7 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
             reserved: state.reserved + BigInt(data.amount),
             paymentStatus: state.paymentStatus,
             orderAmount: state.amount,
+            lost,
             identity: confirmedIdentity,
             action: "submit" as const,
           };
@@ -411,7 +432,12 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
             amount: claim.amount,
             currency: claim.currency,
             refundedAmount: Number(claim.confirmed),
-            remainingAmount: claim.orderAmount - Number(claim.confirmed) - Number(claim.reserved),
+            remainingAmount: stripeRefundableBalance(
+              claim.orderAmount,
+              claim.confirmed,
+              claim.reserved,
+              claim.lost,
+            ),
             paymentStatus: claim.paymentStatus,
             ...(claim.terminal === "recorded" && claim.restockRequested
               ? { restockStatus: "pending" as const }
@@ -487,6 +513,12 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
             );
           }
           const state = readPaymentState(data.orderId, order.doc);
+          const lost = await readLostStripeDisputeTotal(transaction, {
+            orderId: data.orderId,
+            account: identity.account,
+            livemode: identity.livemode,
+            currency: state.currency,
+          });
           const index = state.ledger.entries.findIndex((entry) => entry.requestId === requestId);
           const current = index < 0 ? null : state.ledger.entries[index];
           if (!current || current.method !== "stripe" || current.digest !== requestDigest) {
@@ -499,7 +531,12 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
               amount: current.amount,
               currency: current.currency,
               refundedAmount: Number(state.confirmed),
-              remainingAmount: state.amount - Number(state.confirmed) - Number(state.reserved),
+              remainingAmount: stripeRefundableBalance(
+                state.amount,
+                state.confirmed,
+                state.reserved,
+                lost,
+              ),
               paymentStatus: state.paymentStatus,
             };
           }
@@ -587,7 +624,7 @@ export function stripeOrderRefundOps(config: OrderRefundConfig) {
             amount: current.amount,
             currency: current.currency,
             refundedAmount: Number(confirmed),
-            remainingAmount: state.amount - Number(confirmed) - Number(reserved),
+            remainingAmount: stripeRefundableBalance(state.amount, confirmed, reserved, lost),
             paymentStatus,
             ...(providerStatus ? { providerStatus } : null),
             ...(nextStatus === "recorded" && current.restockRequested
