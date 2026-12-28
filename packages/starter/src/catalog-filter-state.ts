@@ -1,4 +1,15 @@
-export const catalogFilterCurrencies = ["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"] as const;
+import { currencyScale } from "./currency-scale.ts";
+
+export const catalogFilterCurrencies = [
+  "USD",
+  "EUR",
+  "GBP",
+  "NGN",
+  "GHS",
+  "KES",
+  "ZAR",
+  "JPY",
+] as const;
 export type CatalogFilterCurrency = (typeof catalogFilterCurrencies)[number];
 export const catalogAvailabilityStatuses = ["in-stock", "out-of-stock", "on-backorder"] as const;
 export type CatalogAvailabilityStatus = (typeof catalogAvailabilityStatuses)[number];
@@ -31,11 +42,15 @@ export function catalogFilterQuery(filters: CatalogFilterSearch = {}) {
 }
 
 /** Convert a decimal price to integer minor units without floating-point rounding. */
-export function catalogPriceMinorUnits(value: string): number | undefined {
-  if (!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(value)) {
+export function catalogPriceMinorUnits(value: string, currency: string) {
+  const match = /^(0|[1-9]\d*)(?:\.(\d+))?$/.exec(value);
+  if (!match || !currency) {
     return undefined;
   }
-  const [whole, fraction = ""] = value.split(".");
-  const amount = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  const digits = currencyScale(currency);
+  if ((match[2]?.length ?? 0) > digits) {
+    return undefined;
+  }
+  const amount = Number(match[1] + (match[2] ?? "").padEnd(digits, "0"));
   return Number.isSafeInteger(amount) ? amount : undefined;
 }
