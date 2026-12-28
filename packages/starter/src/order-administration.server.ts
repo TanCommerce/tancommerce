@@ -87,12 +87,16 @@ async function listAuthorizedStarterOrders({
     );
   }
   const terms = search?.trim().split(/\s+/).filter(Boolean);
+  const searchFields =
+    session.role === "admin" || session.role === "editor"
+      ? ["orderNumber", "customerEmail"]
+      : ["orderNumber"];
   const page = await storage.queryDocuments({
     collections: ["order"],
     where,
     sort: { field: "id", dir: "asc" },
     limit: limit + 1,
-    ...(terms?.length ? { textQuery: { fields: ["orderNumber"], terms } } : null),
+    ...(terms?.length ? { textQuery: { fields: searchFields, terms } } : null),
   });
   const rows = page.items.slice(0, limit);
   return {

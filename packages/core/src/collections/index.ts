@@ -1524,6 +1524,22 @@ export const couponCollection = defineCollection({
       access: staffOnlyFieldAccess,
     },
     {
+      name: "marketplaceSeller",
+      label: "Marketplace Seller",
+      description: "Limit the coupon to this seller's items in the specified marketplace.",
+      type: "group",
+      access: staffOnlyFieldAccess,
+      fields: [
+        {
+          name: "marketplaceId",
+          label: "Marketplace ID",
+          type: "text",
+          access: staffOnlyFieldAccess,
+        },
+        { name: "sellerId", label: "Seller ID", type: "text", access: staffOnlyFieldAccess },
+      ],
+    },
+    {
       name: "startsAt",
       label: "Starts At",
       description: "Leave blank to make an active coupon available immediately.",
@@ -2374,6 +2390,18 @@ export const checkoutAttemptCollection = defineCollection({
     { name: "variantIds", label: "Reserved Variants", type: "json", required: true },
     { name: "quote", label: "Confirmed Quote", type: "json", required: true },
     {
+      name: "stripeTaxCalculation",
+      label: "Private Stripe Tax Calculation",
+      type: "json",
+      access: { read: [], write: [] },
+    },
+    {
+      name: "stripeTaxTransaction",
+      label: "Private Stripe Tax Transaction",
+      type: "json",
+      access: { read: [], write: [] },
+    },
+    {
       name: "stockReservations",
       label: "Private Stock Reservation Allocation",
       type: "json",
@@ -2818,9 +2846,29 @@ export const stripeOrderDisputeCollection = defineCollection({
     { name: "eventId", label: "Stripe Event", type: "text", required: true },
     { name: "eventCreated", label: "Stripe Event Time", type: "number", required: true },
     { name: "status", label: "Stripe Dispute Status", type: "text", required: true },
+    { name: "reason", label: "Stripe Dispute Reason", type: "text" },
     { name: "amount", label: "Disputed Amount (minor units)", type: "number", required: true },
     { name: "currency", label: "Currency", type: "text", required: true },
     { name: "evidenceDueAt", label: "Evidence Deadline", type: "text" },
+  ],
+});
+
+export const stripeConnectPayoutCollection = defineCollection({
+  name: "stripe_connect_payout",
+  label: "Stripe Connect Payout",
+  titleField: "sellerId",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Stripe Connect payouts must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "sellerId", label: "Seller", type: "text", required: true, index: true },
+    { name: "payout", label: "Payout", type: "json", required: true },
   ],
 });
 
