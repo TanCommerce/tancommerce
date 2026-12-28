@@ -555,6 +555,18 @@ export type MarketplaceRecoveryConfig = {
 
 /** The host must lock the staff grant and seller identity until the transaction commits. */
 export type MarketplaceOnboardingConfig = {
+  /** Send an invitation to the authenticated seller area operated by this host. */
+  invitation?: {
+    sellerPortalUrl: string;
+    resolveRecipient: (input: {
+      session: CmsSession;
+      request: Request;
+      transaction: StorageOps;
+      scope: { marketplace: string; account: string; environment: "test" | "live" };
+      sellerId: string;
+      sellerSubject: string;
+    }) => Promise<{ sellerSubject: string; email: string } | null>;
+  };
   authorizeAndResolve: (input: {
     session: CmsSession;
     request: Request;
@@ -922,6 +934,8 @@ export type TanCommerceOptions = {
   ) => "guest" | "account" | undefined | Promise<"guest" | "account" | undefined>;
   /** Optional host-owned billing and shipping address persistence for signed-in shoppers. */
   shopperAddresses?: ShopperAddressBook;
+  /** Enable a private CMS-backed shipping address book for signed-in shoppers. */
+  nativeShippingAddressBook?: boolean;
   authorizeCheckoutRecovery?: (
     session: CmsSession,
     request?: Request,

@@ -35,7 +35,9 @@ import {
   STAFF_ROLES,
 } from "../access.ts";
 
-export const catalogCurrencies = ["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"] as const;
+import { additionalCurrencyPricesSchema, catalogCurrencies } from "../catalog-currency-prices.ts";
+
+export { catalogCurrencies };
 export const productCatalogVisibilities = ["visible", "catalog", "search", "hidden"] as const;
 
 // Published variants can outlive a parent's publication. Generic public CMS
@@ -1046,6 +1048,40 @@ export const productVariantCollection = defineCollection({
       access: variantFieldAccess,
     },
     {
+      name: "additionalCurrencyPrices",
+      label: "Additional currency prices",
+      description:
+        "Enter fixed amounts in minor units. The regular sale schedule applies to the default currency.",
+      type: "array",
+      defaultValue: [],
+      access: variantFieldAccess,
+      fields: [
+        {
+          name: "currency",
+          label: "Currency",
+          type: "select",
+          options: catalogCurrencies,
+          required: true,
+        },
+        {
+          name: "amount",
+          label: "Price (minor units)",
+          type: "number",
+          required: true,
+          validate: validateQuantity,
+        },
+      ],
+      validate(value, { doc }) {
+        const parsed = additionalCurrencyPricesSchema.safeParse(value ?? []);
+        if (!parsed.success) {
+          return parsed.error.issues[0]?.message;
+        }
+        if (parsed.data.some(({ currency }) => currency === doc.currency)) {
+          return "Set the default currency amount in Regular price.";
+        }
+      },
+    },
+    {
       name: "trackInventory",
       label: "Track inventory",
       type: "boolean",
@@ -1486,6 +1522,23 @@ export const couponCollection = defineCollection({
         },
       ],
       access: staffOnlyFieldAccess,
+    },
+    {
+      name: "startsAt",
+      label: "Starts At",
+      description: "Leave blank to make an active coupon available immediately.",
+      type: "datetime",
+      access: staffOnlyFieldAccess,
+      validate(value, { doc }) {
+        if (
+          typeof value === "string" &&
+          value &&
+          typeof doc.expiresAt === "string" &&
+          Date.parse(value) > Date.parse(doc.expiresAt)
+        ) {
+          return "Coupon start must be at or before expiry.";
+        }
+      },
     },
     { name: "expiresAt", label: "Expires At", type: "datetime", access: staffOnlyFieldAccess },
   ],
@@ -2149,6 +2202,30 @@ export const storeSettingsCollection = defineCollection({
   ],
 });
 
+export const shopperShippingAddressBookCollection = defineCollection({
+  name: "shopper_shipping_address_book",
+  label: "Shopper shipping address books",
+  titleField: "book",
+  system: true,
+  access: { read: [], write: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Shopper shipping address books must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    {
+      name: "book",
+      label: "Address book",
+      type: "json",
+      required: true,
+      access: { read: [], write: [] },
+    },
+  ],
+});
+
 export const cartCollection = defineCollection({
   name: "cart",
   label: "Carts",
@@ -2697,6 +2774,26 @@ export const marketplaceSellerAccountCollection = defineCollection({
     },
   },
   fields: [{ name: "association", label: "Association", type: "json", required: true }],
+});
+
+export const stripeOrderDisputeCollection = defineCollection({
+  name: "stripe_order_dispute",
+  label: "Stripe Order Dispute Observations",
+  titleField: "disputeId",
+  system: true,
+  access: { read: [], write: [], publish: [], delete: [] },
+  fields: [
+    { name: "disputeId", label: "Dispute", type: "text", required: true, index: true },
+    { name: "orderId", label: "Order", type: "text", required: true, index: true },
+    { name: "stripeAccountId", label: "Stripe Account", type: "text", required: true },
+    { name: "livemode", label: "Live Mode", type: "boolean", required: true },
+    { name: "eventId", label: "Stripe Event", type: "text", required: true },
+    { name: "eventCreated", label: "Stripe Event Time", type: "number", required: true },
+    { name: "status", label: "Stripe Dispute Status", type: "text", required: true },
+    { name: "amount", label: "Disputed Amount (minor units)", type: "number", required: true },
+    { name: "currency", label: "Currency", type: "text", required: true },
+    { name: "evidenceDueAt", label: "Evidence Deadline", type: "text" },
+  ],
 });
 
 export const stripeConnectPayoutCollection = defineCollection({
@@ -4357,3 +4454,24 @@ export const tancommerceCollections = [
   reviewCollection,
   storeSettingsCollection,
 ] as const;
+
+export const ucpCheckoutSessionCollection = defineCollection({
+  name: "ucp_checkout_session",
+  label: "UCP Checkout Sessions",
+  titleField: "bindingHash",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("UCP checkout sessions must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "bindingHash", label: "Binding hash", type: "text", required: true },
+    { name: "state", label: "State", type: "text", required: true },
+    { name: "expiresAt", label: "Expiry", type: "text", required: true },
+    { name: "items", label: "Selected items", type: "json", required: true },
+  ],
+});

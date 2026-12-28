@@ -150,6 +150,32 @@ function SubscriptionPage() {
       {page.kind === "subscription" && page.renewal?.estimate && (
         <p>Estimated next invoice: {formatStripeMoney(page.renewal.estimate)}.</p>
       )}
+      {page.kind === "subscription" && page.planOptions.length > 0 && page.renewalRequestId && (
+        <details>
+          <summary>Change subscription plan</summary>
+          <p>The current renewal date stays the same.</p>
+          {page.planOptions.map((plan) => (
+            <form key={plan.priceId} method="post" action="/account/subscription">
+              <input type="hidden" name="signup" value={page.signup} />
+              <input type="hidden" name="requestId" value={page.renewalRequestId ?? undefined} />
+              <input type="hidden" name="priceId" value={plan.priceId} />
+              <p>
+                {plan.proration === "always_invoice"
+                  ? "Stripe invoices any prorated charge or credit now."
+                  : plan.proration === "create_prorations"
+                    ? "Stripe includes any prorated charge or credit on a later invoice."
+                    : "The new price applies at renewal without prorating the current period."}
+              </p>
+              <button type="submit" name="intent" value="stripe-change-plan">
+                Switch to {plan.label} for {formatStripeMoney(plan)} per{" "}
+                {plan.intervalCount === 1
+                  ? plan.interval
+                  : `${plan.intervalCount} ${plan.interval}s`}
+              </button>
+            </form>
+          ))}
+        </details>
+      )}
       {page.kind === "subscription" && page.renewal && page.renewalRequestId && (
         <details>
           <summary>
@@ -180,6 +206,11 @@ function SubscriptionPage() {
         <>
           <p>Sign in to view or start your subscription.</p>
           {page.signInUrl && <a href={page.signInUrl}>Sign in</a>}
+          {page.recoveryUrl && (
+            <p>
+              <a href={page.recoveryUrl}>Recover account access</a>
+            </p>
+          )}
         </>
       )}
       {(page.kind === "account" || page.kind === "signup") && (
@@ -265,6 +296,17 @@ function SubscriptionPage() {
                   {formatStripeMoney(invoice)}
                   {" · "}
                   {invoice.status}
+                  {invoice.amountRefunded && (
+                    <>
+                      {" "}
+                      ·{" "}
+                      {formatStripeMoney({
+                        amount: invoice.amountRefunded,
+                        currency: invoice.currency,
+                      })}{" "}
+                      refunded
+                    </>
+                  )}
                 </li>
               ))}
             </ul>

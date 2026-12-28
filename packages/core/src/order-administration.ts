@@ -118,6 +118,14 @@ export type StoreOrderDetail = StoreOrderSummary & {
   shipmentPackages?: Array<OrderShipmentPackageView>;
   fulfillments?: Array<OrderFulfillmentRecord>;
   refundMethod: z.infer<typeof refundMethodSchema>;
+  refundHistory?: Array<{
+    requestId: string;
+    amount: number;
+    method: "manual" | "stripe";
+    requestedAt: number;
+    refundedAt?: number;
+    reason?: string;
+  }>;
   customerEmail?: string;
   customerNote?: string;
   costTotal: number | null;
@@ -347,8 +355,29 @@ async function readAuthorizedStoreOrderRecord(value: {
             entries: ledger.data.entries,
           }) ?? undefined)
         : undefined;
+    const detail = readOrderFields(orderId, order.doc, refundMethod, refundComponents);
+    if (
+      ledger.success &&
+      ledger.data.orderId === orderId &&
+      storedRefundedAmount.success &&
+      recordedLedgerTotal === BigInt(storedRefundedAmount.data)
+    ) {
+      const recorded = ledger.data.entries.filter((entry) => entry.status === "recorded");
+      if (recorded.length > 0 && recorded.every((entry) => entry.currency === detail.currency)) {
+        detail.refundHistory = recorded
+          .map((entry) => ({
+            requestId: entry.requestId,
+            amount: entry.amount,
+            method: entry.method ?? "manual",
+            requestedAt: entry.createdAt,
+            ...(entry.refundedAt !== undefined ? { refundedAt: entry.refundedAt } : null),
+            ...(entry.reason !== undefined ? { reason: entry.reason } : null),
+          }))
+          .sort((a, b) => (b.refundedAt ?? b.requestedAt) - (a.refundedAt ?? a.requestedAt));
+      }
+    }
     return {
-      detail: readOrderFields(orderId, order.doc, refundMethod, refundComponents),
+      detail,
       ...(placedAt.success ? { placedAt: placedAt.data } : null),
       shopperKind: shopperKind.success ? shopperKind.data : null,
       pricingSnapshot: order.doc.pricingSnapshot,

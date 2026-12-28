@@ -133,6 +133,9 @@ export const errors: typeof warn = vi.fn();
 export const refundGrant = vi.fn(
   async (_input: Parameters<MarketplaceRefundConfig["authorize"]>[0]) => false,
 );
+export const onboardingInvitationRecipient = vi.fn(
+  async (): Promise<{ sellerSubject: string; email: string } | null> => null,
+);
 export const onboardingGrant = vi.fn(
   async (
     _input: Parameters<MarketplaceOnboardingConfig["authorizeAndResolve"]>[0],
@@ -524,6 +527,7 @@ beforeEach(async () => {
     amount: { ...input.amount },
   }));
   refundGrant.mockReset().mockResolvedValue(false);
+  onboardingInvitationRecipient.mockReset().mockResolvedValue(null);
   onboardingGrant.mockReset().mockResolvedValue(null);
   onboardingVerifier.mockReset().mockResolvedValue(null);
   fulfillmentGrant.mockReset().mockResolvedValue(false);
@@ -560,6 +564,14 @@ beforeEach(async () => {
               },
             }
           : undefined,
+        marketplaceOnboarding: {
+          authorizeAndResolve: onboardingGrant,
+          verify: onboardingVerifier,
+          invitation: {
+            sellerPortalUrl: origin + "/seller",
+            resolveRecipient: onboardingInvitationRecipient,
+          },
+        },
         stripePayoutEmail: {
           marketplaceId: "market-test",
           resolveRecipient: async ({ sellerId }) =>
@@ -567,7 +579,6 @@ beforeEach(async () => {
               ? { email: "seller@example.test", sellerSubject: "seller-subject" }
               : null,
         },
-        marketplaceOnboarding: { authorizeAndResolve: onboardingGrant, verify: onboardingVerifier },
         stripeMarketplace:
           withdrawalFixture.enabled || posFixture.enabled
             ? undefined

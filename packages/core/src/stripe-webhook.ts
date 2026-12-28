@@ -20,6 +20,8 @@ import {
   stripeEventIds,
 } from "./payment-provider/stripe-event-identity.ts";
 
+import { observeStripeOrderDispute, stripeOrderDisputeEvent } from "./stripe-order-disputes.ts";
+
 const attempts = checkoutAttemptCollection.name;
 const events = paymentConfirmationCollection.name;
 const sessionNotice = z.object({
@@ -422,8 +424,22 @@ export async function handleStripeCheckoutWebhook(
   if (!event) {
     return new Response(null, { status: connectEvent ? 204 : 400 });
   }
+  if (event.account) {
+    return new Response(null, { status: 204 });
+  }
+  if (stripeOrderDisputeEvent.safeParse(event.type).success) {
+    try {
+      await observeStripeOrderDispute(event, createStripeCheckoutClient());
+      return new Response(null, { status: 204 });
+    } catch (error) {
+      cmsLogger().warn("[tancommerce] Stripe order dispute will be retried", {
+        reason: isCmsError(error) ? error.code : "INTERNAL",
+      });
+      return new Response(null, { status: 503 });
+    }
+  }
   const notice = normalize(event);
-  if (!notice || event.account) {
+  if (!notice) {
     return new Response(null, { status: 204 });
   }
   try {
