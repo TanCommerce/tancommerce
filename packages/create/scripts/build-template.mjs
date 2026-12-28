@@ -381,6 +381,9 @@ writeFileSync(
 );
 const stableCheckoutServer = join(stableCheckout, "src/checkout-server.ts");
 const stableCheckoutServerSource = readFileSync(stableCheckoutServer, "utf8")
+  .split("\n")
+  .filter((line) => !line.includes("stripeCheckoutTax"))
+  .join("\n")
   .replace(
     'import { setMailAdapter, withStoreMailIdentity } from "tancommerce";',
     'import { setMailAdapter } from "tancommerce";',

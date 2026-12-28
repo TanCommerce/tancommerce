@@ -29,3 +29,36 @@ it("opens Paystack management only for a matching customer, plan and environment
   await expect(client.managementUrl(binding)).rejects.toThrow("does not match");
   expect(fetch).toHaveBeenCalledTimes(3);
 });
+
+const subscriptionResponse = (status: string) =>
+  Response.json({ status: true, data: { ...stored, status, email_token: "private-token" } });
+const accepted = () => Response.json({ status: true });
+
+it("uses only the token on the verified record and confirms disabling renewal", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(subscriptionResponse("active"))
+    .mockResolvedValueOnce(accepted())
+    .mockResolvedValueOnce(subscriptionResponse("non-renewing"))
+    .mockResolvedValueOnce(subscriptionResponse("non-renewing"));
+
+  const client = createPaystackSubscriptionClient({ apiKey: "sk_test_fixture", fetch });
+  await expect(client.disable(binding)).resolves.toEqual({ status: "non-renewing" });
+  await expect(client.disable(binding)).resolves.toEqual({ status: "non-renewing" });
+  const writes = fetch.mock.calls.filter(([, init]) => init?.method === "POST");
+  expect(writes.map(([target]) => String(target))).toEqual([
+    "https://api.paystack.co/subscription/disable",
+  ]);
+  expect(writes.map(([, init]) => init?.body)).toEqual([
+    JSON.stringify({ code: "SUB_ex", token: "private-token" }),
+  ]);
+});
+
+it("fails before a write when the verified subscription has no email token", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ status: true, data: stored }));
+  const client = createPaystackSubscriptionClient({ apiKey: "sk_test_fixture", fetch });
+  await expect(client.disable(binding)).rejects.toThrow("change is unavailable");
+  expect(fetch).toHaveBeenCalledTimes(1);
+});

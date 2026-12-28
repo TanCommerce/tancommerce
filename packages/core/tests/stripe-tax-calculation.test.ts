@@ -25,13 +25,16 @@ const fixture = {
   tax_breakdown: [{ amount: 120, inclusive: false, taxability_reason: "standard_rated" }],
 };
 
-function stripeFixture(result: object, platform = input.account) {
+function stripeFixture(result: object, platform = input.account, list?: object) {
   const posted = new Array<URLSearchParams>();
   const fetch = vi.fn(async (target: string | URL | Request, init?: RequestInit) => {
     const request = new Request(target, init);
     const { pathname } = new URL(request.url);
     if (pathname === "/v1/account") {
       return Response.json({ object: "account", id: platform });
+    }
+    if (pathname === "/v1/tax/calculations/taxcalc_fixture/line_items" && list) {
+      return Response.json(list);
     }
     expect(pathname).toBe("/v1/tax/calculations");
     expect(request.method).toBe("POST");
@@ -95,4 +98,65 @@ it("does not calculate under an unexpected account or invalid pricing input", as
   ).resolves.toEqual({ status: "unavailable" });
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(posted).toEqual([]);
+});
+
+const lineBreakdown = {
+  object: "list",
+  has_more: false,
+  data: [
+    {
+      object: "tax.calculation_line_item",
+      livemode: false,
+      reference: "discounted-line",
+      amount: 1200,
+      amount_tax: 90,
+      tax_behavior: "exclusive",
+    },
+  ],
+};
+const shippingBreakdown = { amount: 300, amount_tax: 30, tax_behavior: "exclusive" };
+
+it("reconciles expanded item and shipping allocations to the verified tax total", async () => {
+  const { posted } = stripeFixture({
+    ...fixture,
+    line_items: lineBreakdown,
+    shipping_cost: shippingBreakdown,
+  });
+  await expect(calculateStripeTax({ ...input, includeBreakdown: true })).resolves.toMatchObject({
+    status: "calculated",
+    tax: 120,
+    breakdown: {
+      lines: [{ reference: "discounted-line", amount: 1200, tax: 90 }],
+      shipping: { amount: 300, tax: 30 },
+    },
+  });
+  expect(posted[0].get("expand[0]")).toBe("line_items");
+});
+
+it("reads the complete line list when the expanded result is truncated", async () => {
+  const { fetch } = stripeFixture(
+    {
+      ...fixture,
+      line_items: { ...lineBreakdown, has_more: true },
+      shipping_cost: shippingBreakdown,
+    },
+    input.account,
+    lineBreakdown,
+  );
+  await expect(calculateStripeTax({ ...input, includeBreakdown: true })).resolves.toMatchObject({
+    status: "calculated",
+    breakdown: { shipping: { amount: 300, tax: 30 } },
+  });
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+it("rejects component taxes that do not add up to the provider total", async () => {
+  stripeFixture({
+    ...fixture,
+    line_items: lineBreakdown,
+    shipping_cost: { ...shippingBreakdown, amount_tax: 29 },
+  });
+  await expect(calculateStripeTax({ ...input, includeBreakdown: true })).resolves.toEqual({
+    status: "unavailable",
+  });
 });

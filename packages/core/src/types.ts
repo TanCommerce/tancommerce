@@ -694,6 +694,15 @@ export type PointOfSaleOptions = {
   resolveCouponPricing?: CheckoutCouponPricingResolver;
 };
 
+export type StripeCheckoutTaxOptions = {
+  account: string;
+  /** Sandbox-only checkout integration until tax refunds are wired. */
+  environment: "test";
+  addressSource: "shipping" | "billing";
+  taxCodeForItem?: (item: Readonly<CheckoutAdjustmentItem>) => string | undefined;
+  shippingTaxCode?: string;
+};
+
 export type StripePayoutEmailOptions = {
   marketplaceId: string;
   /** Resolve an opted-in or transactional recipient from the host's current seller identity. */
@@ -705,6 +714,7 @@ export type StripePayoutEmailOptions = {
 };
 
 export type StripeCheckoutOptions = {
+  stripeTax?: StripeCheckoutTaxOptions;
   /** Opt into the Stripe Payment Element and provide its public key for this account and mode. */
   paymentElement?: { publishableKey: string };
   successUrl: string;

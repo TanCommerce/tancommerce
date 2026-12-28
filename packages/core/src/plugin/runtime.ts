@@ -177,6 +177,19 @@ export function createTancommerceRuntime(
       ...(cart?.checkout
         ? [
             defineEventHandler({
+              id: "tancommerce.stripe-tax-refund",
+              on: "tancommerce.stripe-tax.refund-recorded",
+              maxAttempts: 10,
+              async run({ event }) {
+                const { deliverStripeTaxRefund } = await import("../stripe-tax-refund-dispatch.ts");
+                await deliverStripeTaxRefund(event.payload);
+              },
+            }),
+          ]
+        : []),
+      ...(cart?.checkout
+        ? [
+            defineEventHandler({
               id: "tancommerce.stripe-tax-settlement",
               on: "tancommerce.stripe-tax.payment-captured",
               maxAttempts: 10,

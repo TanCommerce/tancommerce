@@ -2414,6 +2414,12 @@ export const checkoutAttemptCollection = defineCollection({
       access: { read: [], write: [] },
     },
     {
+      name: "stripeTaxReversals",
+      label: "Private Stripe Tax Reversals",
+      type: "json",
+      access: { read: [], write: [] },
+    },
+    {
       name: "stockReservations",
       label: "Private Stock Reservation Allocation",
       type: "json",

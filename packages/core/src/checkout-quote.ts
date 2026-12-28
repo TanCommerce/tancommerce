@@ -1,3 +1,4 @@
+import type { readCheckoutStripeTax } from "./stripe-tax-settlement.ts";
 import { loadStoreDimensionUnit } from "./shipping-dimensions.ts";
 import { pickupDetailsSchema } from "./shipping-pickup.ts";
 import { optionalWeightShippingRateSchema, weightShippingAmount } from "./weight-shipping-rate.ts";
@@ -72,6 +73,16 @@ const checkoutTaxBreakdownSchema = z.strictObject({
   shipping: checkoutShippingTaxSchema,
   taxAmount: safeMinorAmountSchema,
 });
+function stripeTaxComponentAmounts(row: { amount: number; tax: number }) {
+  return {
+    amount: row.amount,
+    netAmount: row.amount,
+    grossAmount: row.amount + row.tax,
+    taxAmount: row.tax,
+    taxes: row.tax > 0 ? [{ rateId: "stripe_tax", amount: row.tax }] : [],
+  };
+}
+
 const checkoutFeeSchema = z.strictObject({
   id: z.string().trim().min(1).max(200),
   name: z.string().trim().min(1).max(160),
@@ -229,10 +240,13 @@ async function assertKnownShippingClasses(storage: StorageOps, shippingClassIds:
   }
 }
 
+type StripeTaxEvidence = NonNullable<ReturnType<typeof readCheckoutStripeTax>>;
+
 export type CheckoutPricing = {
   request: Request;
   resolveCouponPricing?: StripeCheckoutOptions["resolveCouponPricing"];
   resolveAdjustments?: StripeCheckoutOptions["resolveAdjustments"];
+  stripeTax?: StripeCheckoutOptions["stripeTax"];
   validationExtensions?: Array<CommerceValidationExtension>;
   marketplace?: MarketplaceCheckoutConfig;
   transaction?: StorageOps;
@@ -516,6 +530,7 @@ export async function priceCheckoutCart(
     request,
     resolveCouponPricing,
     resolveAdjustments,
+    stripeTax,
     validationExtensions,
     marketplace,
     transaction,
@@ -526,6 +541,7 @@ export async function priceCheckoutCart(
   inventory: Map<string, number | null>;
   backorders: Map<string, "no" | "notify" | "allow">;
   downloadSnapshot: Array<CheckoutDownloadSnapshot>;
+  stripeTaxCalculation?: StripeTaxEvidence;
   marketplaceAllocation?: ReturnType<typeof createMarketplaceAllocation>;
 }> {
   requireSellingCountry(await loadSellingCountries(transaction), cart.billingDestination?.country);
@@ -1155,6 +1171,7 @@ export async function priceCheckoutCart(
     }
   }
   let shippingMethodRevision: number | undefined;
+  let selectedShippingTaxStatus: "taxable" | "none" | undefined;
   if (adjustments.shippingMethodId && shippingRequired) {
     let selectedMethod: Awaited<ReturnType<StorageOps["getDocument"]>> | undefined =
       preselectedMethodRecord?.id === adjustments.shippingMethodId
@@ -1189,6 +1206,8 @@ export async function priceCheckoutCart(
     ) {
       throw unavailableShippingSelection();
     }
+
+    selectedShippingTaxStatus = method.taxStatus;
 
     let zones: Awaited<ReturnType<typeof loadShippingZones>>;
     try {
@@ -1339,6 +1358,101 @@ export async function priceCheckoutCart(
       ) {
         throw unavailableShippingSelection();
       }
+    }
+  }
+  let stripeTaxCalculation: StripeTaxEvidence | undefined;
+  if (stripeTax && subtotal + adjustments.shipping - adjustments.discount > 0) {
+    if (
+      stripeTax.environment !== "test" ||
+      marketplace ||
+      pointOfSale ||
+      adjustments.tax !== 0 ||
+      adjustments.taxBreakdown ||
+      feeAmount !== 0 ||
+      adjustments.discount !== couponDiscount
+    ) {
+      throw new CmsError("Stripe Tax is unavailable for this checkout configuration.", "CONFLICT", {
+        reason: "STRIPE_TAX_CONFIGURATION_UNSUPPORTED",
+      });
+    }
+
+    const destination =
+      stripeTax.addressSource === "shipping" ? cart.checkoutDestination : cart.billingDestination;
+    if (destination) {
+      const { calculateStripeTax } = await import("./payment-provider/stripe-tax-calculation.ts");
+      const result = await calculateStripeTax({
+        account: stripeTax.account,
+        environment: stripeTax.environment,
+        secretKey: process.env.STRIPE_SECRET_KEY ?? "",
+        currency,
+        includeBreakdown: true,
+        addressSource: stripeTax.addressSource,
+        address: destination,
+        lines: adjustmentItems.map((item) => ({
+          reference: item.variantId,
+          amount:
+            item.unitAmount * item.quantity - (couponDiscountByVariant.get(item.variantId) ?? 0),
+          taxCode:
+            item.taxStatus === "taxable" ? stripeTax.taxCodeForItem?.(item) : "txcd_00000000",
+        })),
+        ...(adjustments.shipping > 0
+          ? {
+              shipping: {
+                amount: adjustments.shipping,
+                taxCode:
+                  selectedShippingTaxStatus === "none"
+                    ? "txcd_00000000"
+                    : stripeTax.shippingTaxCode,
+              },
+            }
+          : null),
+      });
+      if (result.status !== "calculated" || !result.breakdown) {
+        throw new CmsError("Stripe Tax could not price this destination.", "CONFLICT", {
+          reason: "STRIPE_TAX_UNAVAILABLE",
+        });
+      }
+      const rows = new Map(result.breakdown.lines.map((line) => [line.reference, line]));
+      const lines = adjustmentItems.map((item) => {
+        const row = rows.get(item.variantId);
+        if (!row || (item.taxStatus !== "taxable" && row.tax !== 0)) {
+          throw new CmsError("Stripe Tax returned an invalid item allocation.", "CONFLICT");
+        }
+        return {
+          variantId: item.variantId,
+          taxClass: item.taxClass,
+          ...stripeTaxComponentAmounts(row),
+        };
+      });
+      const shipping = result.breakdown.shipping;
+      if (selectedShippingTaxStatus === "none" && shipping.tax !== 0) {
+        throw new CmsError(
+          "Stripe Tax returned tax for a non-taxable shipping method.",
+          "CONFLICT",
+        );
+      }
+      adjustments = {
+        ...adjustments,
+        tax: result.tax,
+        taxBreakdown: {
+          priceBasis: "exclusive",
+          lines,
+          shipping: {
+            taxClass: shipping.tax > 0 ? "" : null,
+            ...stripeTaxComponentAmounts(shipping),
+          },
+          taxAmount: result.tax,
+        },
+      };
+      stripeTaxCalculation = {
+        calculationId: result.calculationId,
+        account: result.account,
+        environment: result.environment,
+        currency: result.currency,
+        tax: result.tax,
+        amountTotal: result.amountTotal,
+        expiresAt: result.expiresAt,
+      };
     }
   }
   const inclusiveBreakdown =
@@ -1524,6 +1638,14 @@ export async function priceCheckoutCart(
         name,
         owner,
         ...(pointOfSale ? ["point_of_sale"] : []),
+        ...(stripeTax
+          ? [
+              stripeTax.account,
+              stripeTax.environment,
+              stripeTax.addressSource,
+              Boolean(stripeTaxCalculation),
+            ]
+          : []),
         cart.revision,
         items,
         downloadSnapshot,
@@ -1573,6 +1695,7 @@ export async function priceCheckoutCart(
       ...(coupons.length > 0 ? { coupons } : null),
       ...(coupons.length === 1 ? { coupon: coupons[0] } : null),
     },
+    stripeTaxCalculation,
     inventory: new Map(selections.map(({ item, inventory }) => [item.variantId, inventory])),
     backorders: new Map(selections.map(({ item, backorders }) => [item.variantId, backorders])),
     downloadSnapshot,
