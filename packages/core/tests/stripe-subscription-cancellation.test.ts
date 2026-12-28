@@ -12,15 +12,26 @@ import "./checkout-fixture.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("changes renewal only for the bound customer and verifies the provider state", async () => {
+const prorationModes = [undefined, "create_prorations", "always_invoice"] as const;
+it.each(prorationModes)("verifies owned renewal with %s proration", async (proration) => {
   const signupId = randomUUID();
   const scope = { account: "acct_fixture", livemode: false };
+  const currentPrice = {
+    id: "price_fixture",
+    active: true,
+    livemode: false,
+    currency: "usd",
+    unit_amount: 1200,
+    billing_scheme: "per_unit",
+    recurring: { interval: "month", interval_count: 1, usage_type: "licensed" },
+  };
+  const nextPrice = { ...currentPrice, id: "price_next", unit_amount: 1800 };
   const subscription = {
     id: "sub_fixture",
     livemode: false,
     customer: "cus_fixture",
     metadata: { tancommerceSignup: signupId },
-    items: { has_more: false, data: [{ price: { id: "price_fixture" } }] },
+    items: { has_more: false, data: [{ id: "si_fixture", quantity: 1, price: currentPrice }] },
     status: "active",
     start_date: 1_800_000_000,
     cancel_at_period_end: false,
@@ -35,6 +46,7 @@ it("changes renewal only for the bound customer and verifies the provider state"
     }),
   );
   const updates: Array<{ body: URLSearchParams; key: string | null }> = [];
+  let rejectImmediatePayment = false;
   const invoice = {
     number: "INV-100",
     created: 1_800_000_000,
@@ -59,6 +71,9 @@ it("changes renewal only for the bound customer and verifies the provider state"
   );
   const fetch = vi.fn<typeof globalThis.fetch>(async (request, options) => {
     const { pathname: path, searchParams } = new URL(String(request));
+    if (path === "/v1/prices/price_next") {
+      return Response.json(nextPrice);
+    }
     if (path === "/v1/account") {
       return Response.json({ id: scope.account });
     }
@@ -87,13 +102,24 @@ it("changes renewal only for the bound customer and verifies the provider state"
       if (options?.method === "POST") {
         const body = new URLSearchParams(String(options.body));
         updates.push({ body, key: new Headers(options.headers).get("idempotency-key") });
+        if (rejectImmediatePayment && body.get("payment_behavior") === "error_if_incomplete") {
+          return Response.json(
+            { error: { type: "card_error", code: "card_declined", message: "Card declined" } },
+            { status: 402 },
+          );
+        }
         subscription.cancel_at_period_end = body.get("cancel_at_period_end") === "true";
+        if (body.get("items[0][price]") === nextPrice.id) {
+          subscription.items.data[0] = { id: "si_fixture", quantity: 1, price: nextPrice };
+        }
       }
       return Response.json(subscription);
     }
     return Response.json({}, { status: 404 });
   });
-  const stripe = new Stripe("sk_test_fixture", { httpClient: Stripe.createFetchHttpClient(fetch) });
+  const stripe = new Stripe("sk_test_fixture", {
+    httpClient: Stripe.createFetchHttpClient(fetch),
+  });
   await startStorefrontStripeSubscription(stripe, scope, {
     owner: "shopper",
     customerId: "cus_fixture",
@@ -236,4 +262,54 @@ it("changes renewal only for the bound customer and verifies the provider state"
   subscription.cancel_at_period_end = true;
   await expect(billing.renewal(input)).resolves.toEqual({ cancelAtPeriodEnd: true });
   expect(preview).toHaveBeenCalledTimes(2);
+  subscription.cancel_at_period_end = false;
+  const plans = createStorefrontStripeBilling({
+    secretKey: "sk_test_fixture",
+    webhookSecret: "whsec_fixture",
+    priceId: "price_fixture",
+    planChanges: [{ priceId: nextPrice.id, label: "Plus" }],
+    planChangeProration: proration,
+  });
+  await expect(plans.planOptions(input)).resolves.toMatchObject([
+    {
+      priceId: nextPrice.id,
+      label: "Plus",
+      amount: 1800,
+      currency: "USD",
+      proration: proration ?? "none",
+    },
+  ]);
+  const swap = { ...input, requestId: randomUUID(), priceId: nextPrice.id };
+  await expect(plans.changePlan({ ...swap, owner: "other" })).resolves.toBe(false);
+  await expect(plans.changePlan({ ...swap, priceId: "price_unknown" })).resolves.toBe(false);
+  expect(updates).toHaveLength(2);
+  let decline: unknown;
+  if (proration === "always_invoice") {
+    rejectImmediatePayment = true;
+    decline = await plans
+      .changePlan({ ...swap, requestId: randomUUID() })
+      .catch((error: unknown) => error);
+    rejectImmediatePayment = false;
+  }
+  expect(decline).toEqual(
+    proration === "always_invoice"
+      ? expect.objectContaining({
+          message: "Card declined",
+        })
+      : undefined,
+  );
+  await expect(readStorefrontStripeRenewal(stripe, scope, input)).resolves.toMatchObject({
+    items: { data: [{ price: { id: currentPrice.id } }] },
+  });
+  await expect(plans.changePlan(swap)).resolves.toBe(true);
+  await expect(plans.changePlan(swap)).resolves.toBe(true);
+  expect(updates).toHaveLength(proration === "always_invoice" ? 4 : 3);
+  expect(updates.at(-1)?.body.get("proration_behavior")).toBe(proration ?? "none");
+  expect(updates.at(-1)?.body.get("payment_behavior")).toBe(
+    proration === "always_invoice" ? "error_if_incomplete" : null,
+  );
+  await expect(readStorefrontStripeRenewal(stripe, scope, input)).resolves.toMatchObject({
+    items: { data: [{ price: { id: nextPrice.id } }] },
+  });
+  await expect(plans.status("shopper", signupId)).resolves.toBe("active");
 });

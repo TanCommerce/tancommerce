@@ -1,3 +1,5 @@
+import { currencyMinorUnitDigits } from "./currency-minor-units.ts";
+
 /**
  * Integer minor-unit money. No floats. Cross-currency arithmetic throws.
  */
@@ -58,7 +60,11 @@ export function sum(currency: string, amounts: Array<number>): Money {
   );
 }
 
-export function formatMoney(value: Money, locale = "en-US", fractionDigits = 2): string {
+export function formatMoney(
+  value: Money,
+  locale = "en-US",
+  fractionDigits = currencyMinorUnitDigits(value.currency),
+): string {
   const major = value.amount / 10 ** fractionDigits;
   return new Intl.NumberFormat(locale, {
     style: "currency",

@@ -16,6 +16,8 @@ export type StorefrontStripeBillingOptions = Parameters<typeof createStorefrontS
   resolveCustomer: (owner: string) => Promise<{ customerId: string; email: string } | null>;
   /** Provide the host sign-in URL and preserve the local subscription return path. */
   signInUrl?: (returnTo: string) => string;
+  /** Link to the host account recovery flow with the local subscription return path. */
+  accountRecoveryUrl?: (returnTo: string) => string;
 };
 
 let configured:
@@ -24,6 +26,7 @@ let configured:
       planLabel: string;
       resolveCustomer: StorefrontStripeBillingOptions["resolveCustomer"];
       signInUrl?: StorefrontStripeBillingOptions["signInUrl"];
+      accountRecoveryUrl?: StorefrontStripeBillingOptions["accountRecoveryUrl"];
     }
   | undefined;
 
@@ -34,8 +37,14 @@ export function configureStripeBilling(options?: StorefrontStripeBillingOptions)
         planLabel: options.planLabel,
         resolveCustomer: options.resolveCustomer,
         signInUrl: options.signInUrl,
+        accountRecoveryUrl: options.accountRecoveryUrl,
       }
     : undefined;
+}
+
+function secureAccountUrl(value: string | undefined, base: string) {
+  const url = value ? URL.parse(value, base) : null;
+  return url?.protocol === "https:" && !url.username && !url.password ? url.href : null;
 }
 
 export async function subscriptionPage(
@@ -64,8 +73,13 @@ export async function subscriptionPage(
     const returnTo = search.size ? `/account/subscription?${search}` : "/account/subscription";
     const configuredSignIn =
       config?.signInUrl?.(returnTo) ?? providerSubscriptionSignInUrl(returnTo);
-    const url = configuredSignIn ? URL.parse(configuredSignIn, siteOrigin() ?? request.url) : null;
-    return { kind: "sign-in" as const, signInUrl: url?.protocol === "https:" ? url.href : null };
+    const base = siteOrigin() ?? request.url;
+    const recoveryUrl = secureAccountUrl(config?.accountRecoveryUrl?.(returnTo), base);
+    return {
+      kind: "sign-in" as const,
+      signInUrl: secureAccountUrl(configuredSignIn, base),
+      ...(recoveryUrl ? { recoveryUrl } : null),
+    };
   }
   if (!siteOrigin()?.startsWith("https://")) {
     return { kind: "unavailable" as const };
@@ -100,6 +114,16 @@ export async function subscriptionPage(
       providers,
       portalAvailable: config.billing.portalEnabled && Boolean(customer),
       renewal,
+      planOptions:
+        signup && customer && renewal
+          ? await config.billing
+              .planOptions({
+                owner: identity.owner,
+                customerId: customer.customerId,
+                signupId: signup,
+              })
+              .catch(() => [])
+          : [],
       invoiceHistory,
       invoiceAfter,
       subscriptionAfter,
@@ -221,19 +245,25 @@ export async function submitSubscription(request: Request) {
         headers: { location, "cache-control": "private, no-store" },
       });
     }
-    if (intent === "stripe-cancel" || intent === "stripe-keep") {
+    if (intent === "stripe-cancel" || intent === "stripe-keep" || intent === "stripe-change-plan") {
       const signup = z.uuid().safeParse(body.get("signup"));
       const requestId = z.uuid().safeParse(body.get("requestId"));
       if (!signup.success || !requestId.success) {
         return new Response(null, { status: 400 });
       }
-      const changed = await config.billing.setCancellation({
+      const binding = {
         owner: identity.owner,
         customerId: customer.customerId,
         signupId: signup.data,
         requestId: requestId.data,
-        cancel: intent === "stripe-cancel",
-      });
+      };
+      const changed =
+        intent === "stripe-change-plan"
+          ? await config.billing.changePlan({ ...binding, priceId: body.get("priceId") ?? "" })
+          : await config.billing.setCancellation({
+              ...binding,
+              cancel: intent === "stripe-cancel",
+            });
       return changed
         ? new Response(null, {
             status: 303,

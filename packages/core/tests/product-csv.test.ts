@@ -3,6 +3,7 @@ import {
   PRODUCT_CSV_HEADERS,
   PRODUCT_CSV_MAX_BYTES,
   PRODUCT_CSV_MAX_ROWS,
+  formatProductCsvPrice,
   productCsvHeaders,
   serializeProductCsv,
 } from "../src/index.ts";
@@ -98,4 +99,10 @@ it("rejects spreadsheet formulas and enforces row and byte limits", () => {
   expect(() => serializeProductCsv([{ Description: "x".repeat(PRODUCT_CSV_MAX_BYTES) }])).toThrow(
     `${PRODUCT_CSV_MAX_BYTES}`,
   );
+});
+
+it("serializes currency amounts using their exact minor-unit scale", () => {
+  expect(formatProductCsvPrice(1234, "JPY")).toBe("1234");
+  expect(formatProductCsvPrice(1234, "KWD")).toBe("1.234");
+  expect(formatProductCsvPrice(Number.MAX_SAFE_INTEGER)).toBe("90071992547409.91");
 });
