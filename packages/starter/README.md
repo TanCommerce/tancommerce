@@ -544,6 +544,20 @@ The starter verifies each row through the configured provider client. The staff 
 the local reference and provider status. Access requires an interactive admin or editor session
 with content-read permission.
 
+To enable Flutterwave staff activation and deactivation, configure `flutterwave.staffLifecycle`.
+Its `resolveBinding(reference)` callback must resolve the local UUID in the current store's
+private billing records. Its `recordIntent` callback must durably record the staff actor,
+reference, action, and request UUID before returning. Make this callback idempotent and reject
+reuse of a request UUID with different details. The starter requests the change after that write
+and confirms the result with a fresh Flutterwave read. Activation requires a client with the
+`activate` method, such as the Flutterwave v3 plan subscription client.
+
+Paystack staff controls use the same `staffLifecycle` contract on the `paystack` integration.
+The Paystack client disables renewal using the email token from the verified provider record.
+The token stays server-side. The starter confirms that the subscription is non-renewing or
+cancelled. Paystack refused reactivation of a disabled subscription in sandbox, so the staff
+screen offers disable only.
+
 ### Local Paystack checkout acceptance
 
 The `packages/starter/scripts/paystack-acceptance-local.mts` runner uses the test credentials in
