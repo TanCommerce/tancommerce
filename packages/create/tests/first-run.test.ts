@@ -28,6 +28,9 @@ it("keeps demo hosting tools out of generated starter dependencies", () => {
       'renderers: "../cms.renderers.tsx"',
     );
     expect(existsSync(join(root, "template-checkout/src/cms.renderers.tsx"))).toBe(true);
+    expect(
+      readFileSync(join(root, "template-checkout/src/cms.renderers.tsx"), "utf8"),
+    ).not.toContain("ProductAddOnFieldsInput");
     expect(existsSync(join(root, "template/src/private-download-files-input.tsx"))).toBe(false);
     expect(existsSync(join(root, "template/src/routes/api.private-download-files.ts"))).toBe(false);
     expect(existsSync(join(root, "template-checkout/src/private-download-files-input.tsx"))).toBe(
@@ -64,6 +67,7 @@ it("keeps demo hosting tools out of generated starter dependencies", () => {
       "quantities at or below the store-wide out-of-stock threshold are unavailable",
     );
     for (const template of ["template", "template-checkout"]) {
+      expect(existsSync(join(root, template, "src/product-add-on-fields-input.tsx"))).toBe(false);
       const shopperOrders = readFileSync(
         join(root, template, "src/routes/account.orders.tsx"),
         "utf8",

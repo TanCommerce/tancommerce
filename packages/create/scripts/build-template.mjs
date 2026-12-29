@@ -71,6 +71,7 @@ for (const name of [
             "newsletter-link.tsx",
             "api.private-download-files.ts",
             "private-download-files-input.tsx",
+            "product-add-on-fields-input.tsx",
             "private-download.server.ts",
             "recovered-download.server.ts",
             "private-download-upload.server.ts",
@@ -266,11 +267,25 @@ for (const name of [
   cpSync(join(starter, name), join(checkoutOutput, name), {
     recursive: true,
     filter: (source) =>
-      !["routeTree.gen.ts", ".DS_Store", "product-add-ons.test.tsx"].includes(basename(source)),
+      ![
+        "routeTree.gen.ts",
+        ".DS_Store",
+        "product-add-ons.test.tsx",
+        "product-add-on-fields-input.test.tsx",
+        "product-add-on-fields-input.tsx",
+      ].includes(basename(source)),
   });
 }
 // The extension is optional and is not part of the standalone registry profile.
 const checkoutCms = join(checkoutOutput, "src/cms.server.ts");
+const checkoutRenderers = join(checkoutOutput, "src/cms.renderers.tsx");
+const checkoutRenderersSource = readFileSync(checkoutRenderers, "utf8")
+  .replace('import { ProductAddOnFieldsInput } from "./product-add-on-fields-input.tsx";\n', "")
+  .replace("    productAddOnFields: ProductAddOnFieldsInput,\n", "");
+if (checkoutRenderersSource.includes("ProductAddOnFieldsInput")) {
+  throw new Error("Could not remove the workspace-only add-on field renderer.");
+}
+writeFileSync(checkoutRenderers, checkoutRenderersSource);
 const checkoutCmsSource = readFileSync(checkoutCms, "utf8")
   .replace(
     'import { productAddOnsCms, productAddOnsPricing } from "@tancommerce/product-add-ons";\n',
