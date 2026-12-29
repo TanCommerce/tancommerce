@@ -9,7 +9,11 @@ import { closeStore, commitDocument, getAs, systemContext } from "@tanstack/cms-
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
 import { z } from "zod";
-import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
+import { calculateCheckoutTax, createTancommerceDefinition, tancommerce } from "../src/index.ts";
+import {
+  readOrderRefundComponentOptions,
+  resolveOrderRefundComponents,
+} from "../src/order-refund-components.ts";
 import { browseCatalog, readCatalog, readCatalogProduct } from "../src/catalog.ts";
 import {
   productBundlesCheckout,
@@ -59,7 +63,7 @@ const selection = [
   { key: "plate", variantId: "plate-v", quantity: 1 },
 ];
 
-async function setup() {
+async function setup(taxedShipping = false) {
   dataDir = await mkdtemp(join(tmpdir(), "tancommerce-bundle-checkout-"));
   const commerce = createTancommerceDefinition({ cart: true });
   defineCms(
@@ -76,6 +80,36 @@ async function setup() {
           resolveCartOwner: () => "shopper",
           resolveShopperKind: () => "account",
           cartBundles: productBundlesCheckout(),
+          ...(taxedShipping
+            ? {
+                stripeCheckout: {
+                  successUrl: "https://shop.example/success",
+                  cancelUrl: "https://shop.example/cancel",
+                  resolveAdjustments: async ({ items, coupon }) => {
+                    const taxBreakdown = calculateCheckoutTax({
+                      items: items.map(({ variantId, lineSubtotal, taxStatus, taxClass }) => ({
+                        variantId,
+                        lineSubtotal,
+                        taxStatus,
+                        taxClass,
+                      })),
+                      ...(coupon ? { coupon } : null),
+                      taxClassSlugs: [],
+                      rates: [{ id: "us", country: "US", priority: 1, rateBps: 1000 }],
+                      destination: { country: "US" },
+                      priceBasis: "exclusive",
+                      shipping: { amount: 300, taxClass: { mode: "class", slug: "" } },
+                    });
+                    return {
+                      shipping: 300,
+                      discount: coupon?.discount ?? 0,
+                      tax: taxBreakdown.taxAmount,
+                      taxBreakdown,
+                    };
+                  },
+                },
+              }
+            : null),
         }),
         productBundlesCms(),
       ],
@@ -416,5 +450,55 @@ it("rejects a variant shared by hidden and visible bundle components", async () 
   expect((await add()).status).toBe(409);
   expect(await (await op("tancommerceGetCart", {}, "GET")).json()).toMatchObject({
     result: { items: [] },
+  });
+}, 30_000);
+
+it("allocates partial refunds from the bundle checkout tax and shipping snapshot", async () => {
+  await setup(true);
+  expect((await add()).status).toBe(200);
+  const current = await quote();
+  expect(current).toMatchObject({ subtotal: 2800, payableAmount: 3410 });
+  const response = await confirm(current.version);
+  expect(response.status).toBe(200);
+  const result = z
+    .object({ result: z.object({ id: z.string(), status: z.literal("reserved") }) })
+    .parse(await response.json()).result;
+  const ctx = systemContext("Verify bundle refund allocation");
+  const attempt = await getAs(ctx, { collection: "checkout_attempt", id: result.id });
+  const saved = z
+    .object({
+      quote: z
+        .object({
+          items: z.array(
+            z
+              .object({ variantId: z.string(), quantity: z.int(), unitAmount: z.int() })
+              .passthrough(),
+          ),
+        })
+        .passthrough(),
+    })
+    .parse(attempt?.doc);
+  const input = {
+    quote: saved.quote,
+    orderItems: saved.quote.items,
+    orderAmount: 3410,
+    currency: "USD",
+    entries: [],
+  };
+  expect(readOrderRefundComponentOptions(input)).toMatchObject({
+    items: expect.arrayContaining([
+      expect.objectContaining({ variantId: "cup-v", amount: 1980, taxAmount: 180 }),
+      expect.objectContaining({ variantId: "plate-v", amount: 1100, taxAmount: 100 }),
+    ]),
+    shipping: expect.objectContaining({ amount: 330, taxAmount: 30 }),
+  });
+  expect(
+    resolveOrderRefundComponents({
+      ...input,
+      selection: { items: [{ variantId: "cup-v", quantity: 1 }], shipping: false, fees: [] },
+      amount: 990,
+    }),
+  ).toMatchObject({
+    items: [{ variantId: "cup-v", quantity: 1, amount: 990, taxAmount: 90 }],
   });
 }, 30_000);
