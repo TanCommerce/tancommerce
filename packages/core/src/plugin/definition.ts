@@ -28,6 +28,7 @@ import {
   orderCollection,
   orderWebhookDeliveryCollection,
   commerceWebhookDeliveryCollection,
+  customerCollection,
   orderNoteCollection,
   orderWithdrawalCollection,
   customerOrderNoteCollection,
@@ -57,7 +58,12 @@ export const tancommerceDefinition = definePluginDefinition({
   collections: tancommerceCollections,
 });
 
-export function createTancommerceDefinition(options: { id?: string; cart?: boolean } = {}) {
+export function createTancommerceDefinition(
+  options: { id?: string; cart?: boolean; customers?: boolean } = {},
+) {
+  if (options.customers && !options.cart) {
+    throw new Error("Customer records require the cart-enabled definition.");
+  }
   return definePluginDefinition({
     name: options.id ?? TANCOMMERCE_PLUGIN_NAME,
     collections: options.cart
@@ -79,6 +85,7 @@ export function createTancommerceDefinition(options: { id?: string; cart?: boole
           orderCollection,
           orderWebhookDeliveryCollection,
           commerceWebhookDeliveryCollection,
+          ...(options.customers ? [customerCollection] : []),
           downloadGrantCollection,
           downloadDeliveryEventCollection,
           orderNoteCollection,
