@@ -896,6 +896,14 @@ export type {
   ShopperSavedDataClearSubject,
 } from "./shopper-data-clear.ts";
 export { loadOrderRetentionPolicy } from "./order-retention.server.ts";
+export {
+  previewOrderContactRetention,
+  redactOrderContactForRetention,
+} from "./order-contact-retention.ts";
+export type {
+  OrderContactRetentionAuthorization,
+  OrderContactRetentionSubject,
+} from "./order-contact-retention.ts";
 
 export { getUcpProductDetail } from "./ucp-product-detail.ts";
 export { executeUcpMutation } from "./ucp-replay.ts";
