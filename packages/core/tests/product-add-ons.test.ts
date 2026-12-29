@@ -16,6 +16,7 @@ import {
   productAddOnsCms,
   productAddOnsPricing,
 } from "../../product-add-ons/src/index.ts";
+import { readAuthorizedStoreOrder } from "../src/order-administration.ts";
 import { orderAdministrationOps } from "../src/order-administration-ops.ts";
 import { productAddOnsDefinition } from "../../product-add-ons/src/definition.ts";
 
@@ -251,7 +252,7 @@ it("shows purchased add-ons only to authorized staff without reading current set
       plugins: [
         tancommerce({
           definition: commerce,
-          resolveCartOwner: () => "shopper",
+          resolveCartOwner: () => "addon-order-shopper",
           itemPricingExtensions: [productAddOnsPricing()],
         }),
         productAddOnsCms(),
@@ -263,9 +264,9 @@ it("shows purchased add-ons only to authorized staff without reading current set
       auth: { getUser: () => null },
     },
   );
-  await commitDocument("product", "mug", { title: "Mug", published: true });
-  await commitDocument("product_variant", "sand", {
-    product: "mug",
+  await commitDocument("product", "addon-order-mug", { title: "Mug", published: true });
+  await commitDocument("product_variant", "addon-order-sand", {
+    product: "addon-order-mug",
     sku: "SAND",
     currency: "USD",
     priceCents: 0,
@@ -275,7 +276,7 @@ it("shows purchased add-ons only to authorized staff without reading current set
   const group = {
     name: "Private group",
     scope: "product",
-    productId: "mug",
+    productId: "addon-order-mug",
     enabled: true,
     fields: [{ key: "engraving", label: "Engraving", type: "text" }],
     published: false,
@@ -283,9 +284,17 @@ it("shows purchased add-ons only to authorized staff without reading current set
   await commitDocument("product_add_on_group", "gift", group);
   expect(
     (
-      await set({
-        "product-add-ons": [{ groupId: "gift", fieldKey: "engraving", value: "<Alice>" }],
-      })
+      await commerceOp(
+        "tancommerceSetCartItem",
+        {
+          variantId: "addon-order-sand",
+          quantity: 2,
+          configuration: {
+            "product-add-ons": [{ groupId: "gift", fieldKey: "engraving", value: "<Alice>" }],
+          },
+        },
+        "POST",
+      )
     ).status,
   ).toBe(200);
   const response = await confirm((await quote()).version);
@@ -310,6 +319,25 @@ it("shows purchased add-ons only to authorized staff without reading current set
   expect(detail.items[0].descriptions).toEqual([{ label: "engraving", value: "<Alice>" }]);
   expect(detail.items[0]).not.toHaveProperty("configuration");
   expect(JSON.stringify(detail)).not.toContain("Private group");
+  await expect(
+    readAuthorizedStoreOrder({
+      orderId: result.orderId,
+      authorize: () => true,
+      describeOrderLine: () => [{ label: "", value: "invalid" }],
+    }),
+  ).rejects.toMatchObject({ code: "INTERNAL" });
+  let projected = false;
+  await expect(
+    readAuthorizedStoreOrder({
+      orderId: result.orderId,
+      authorize: () => false,
+      describeOrderLine: () => {
+        projected = true;
+        return [];
+      },
+    }),
+  ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  expect(projected).toBe(false);
   expect(
     (await orderOperation(true, false).run({ orderId: result.orderId }, staff)).items[0],
   ).not.toHaveProperty("descriptions");
