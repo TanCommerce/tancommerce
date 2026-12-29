@@ -8,7 +8,7 @@ import { checkoutAttemptCollection, orderCollection } from "./collections/index.
 import { cartId } from "./cart-store.ts";
 import { getCheckoutStorage } from "./checkout-store.ts";
 import { listOwnedCustomerOrderNotes } from "./order-notes.ts";
-import { checkoutDestinationSchema } from "./checkout-destination.ts";
+import { checkoutDestinationSchema, checkoutShippingStreetSchema } from "./checkout-destination.ts";
 import type { ShopperOrderNote } from "./order-notes.ts";
 
 const checkoutIdSchema = z.string().regex(/^checkout-[a-f0-9]{64}$/);
@@ -321,6 +321,22 @@ function parseExportDestination(value: unknown) {
   return parsed.data;
 }
 
+function parseExportStreet(value: unknown) {
+  if (
+    value === undefined ||
+    value === null ||
+    value === "" ||
+    (typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0)
+  ) {
+    return null;
+  }
+  const parsed = checkoutShippingStreetSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new CmsError("Order personal data is unavailable.", "CONFLICT");
+  }
+  return parsed.data;
+}
+
 /** Export only account-owned order data from an explicit allowlist. */
 export async function exportShopperOrder(name: string, owner: string, orderId: string) {
   const storage = await getCheckoutStorage();
@@ -338,6 +354,7 @@ export async function exportShopperOrder(name: string, owner: string, orderId: s
           customerNote: null,
           billingDestination: null,
           shippingDestination: null,
+          shippingStreet: null,
         },
       };
     }
@@ -359,8 +376,14 @@ export async function exportShopperOrder(name: string, owner: string, orderId: s
         ...detail,
         customerEmail: parsedEmail.success ? parsedEmail.data : null,
         customerNote: note.data ?? null,
-        billingDestination: parseExportDestination(attempt.doc.billingDestination),
-        shippingDestination: parseExportDestination(attempt.doc.checkoutDestination),
+        billingDestination: parseExportDestination(
+          attempt.doc.billingDestination ??
+            (attempt.doc.billingCountry ? { country: attempt.doc.billingCountry } : null),
+        ),
+        shippingDestination: parseExportDestination(
+          attempt.doc.shippingDestination ?? attempt.doc.checkoutDestination,
+        ),
+        shippingStreet: parseExportStreet(attempt.doc.shippingStreet),
       },
     };
   });
