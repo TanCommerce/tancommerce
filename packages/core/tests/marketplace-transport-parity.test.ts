@@ -237,6 +237,7 @@ const inputByName = {
   },
   tancommerceGetStoreVisibilitySettings: {},
   tancommerceGetCatalogReadiness: {},
+  tancommerceGetCatalogIntegrity: {},
   tancommerceSaveStoreVisibilitySettings: {
     policy: { mode: "public", scope: "commerce" },
     expectedVersion: "0",
