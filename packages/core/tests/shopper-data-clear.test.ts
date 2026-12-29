@@ -68,3 +68,35 @@ it("clears only authorized current saved data and rejects stale requests", async
     clearShopperSavedData({ ...subject, previewToken: fresh.previewToken }, allow),
   ).rejects.toThrow("changed");
 });
+
+it("binds previews to the request and serializes competing clears", async () => {
+  const subject = { store: "clear-store", owner: "shopper-concurrent", requestId: randomUUID() };
+  const id = shopperListsKey(subject.store, subject.owner);
+  await commitDocument("shopper_product_lists", id, {
+    ownerKey: id,
+    lists: [{ name: "Concurrent" }],
+    published: false,
+  });
+  const preview = await previewShopperSavedDataClear(subject, allow);
+  await expect(
+    clearShopperSavedData(
+      {
+        ...subject,
+        requestId: randomUUID(),
+        previewToken: preview.previewToken,
+      },
+      allow,
+    ),
+  ).rejects.toThrow("changed");
+  const input = { ...subject, previewToken: preview.previewToken };
+  const outcomes = await Promise.allSettled([
+    clearShopperSavedData(input, allow),
+    clearShopperSavedData(input, allow),
+  ]);
+  expect(outcomes.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+  expect(outcomes.filter(({ status }) => status === "rejected")).toHaveLength(1);
+  const empty = await previewShopperSavedDataClear(subject, allow);
+  expect(
+    await clearShopperSavedData({ ...subject, previewToken: empty.previewToken }, allow),
+  ).toEqual({ counts: { lists: 0, savedItems: 0, addresses: 0 } });
+});
