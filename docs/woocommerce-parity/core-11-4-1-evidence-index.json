@@ -29,9 +29,10 @@
       "evidenceFiles": [
         "m02-m03-catalog-local-evidence.md",
         "m02-product-merchandising.md",
-        "m02-product-purchase-notes.md"
+        "m02-product-purchase-notes.md",
+        "m02-product-customs.md"
       ],
-      "remainingGaps": "Featured flags, short descriptions and purchase notes have bounded local evidence. Independent host and released-artifact checks remain open.",
+      "remainingGaps": "Featured flags, short descriptions, purchase notes and customs fields have bounded local evidence. Independent host and released-artifact checks remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -414,9 +415,10 @@
         "m02-product-csv-gtin.md",
         "m16-variable-csv-gtin.md",
         "m02-product-merchandising.md",
-        "m02-product-purchase-notes.md"
+        "m02-product-purchase-notes.md",
+        "m02-product-customs.md"
       ],
-      "remainingGaps": "Featured flags, short descriptions, purchase notes and numeric variation GTINs have bounded local evidence. WooCommerce 11.4.1 did not persist variation purchase notes on CSV import. Other product types, media, custom metadata, host and release checks remain open.",
+      "remainingGaps": "Featured flags, short descriptions, purchase notes, customs fields and numeric variation GTINs have bounded local evidence. WooCommerce 11.4.1 did not persist variation purchase notes on CSV import. Other product types, media, custom metadata, host and release checks remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

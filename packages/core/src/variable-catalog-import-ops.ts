@@ -339,8 +339,11 @@ function matches(
     Object.entries(expected).every(([key, value]) =>
       isDeepStrictEqual(
         document.doc[key] ??
-          (key === "shortDescription" || key === "purchaseNote" ||
-          key === "customsCommodityCode" || key === "customsCountryOfOrigin" || key === "customsDescription"
+          (key === "shortDescription" ||
+          key === "purchaseNote" ||
+          key === "customsCommodityCode" ||
+          key === "customsCountryOfOrigin" ||
+          key === "customsDescription"
             ? ""
             : key === "featured"
               ? false
