@@ -42,7 +42,45 @@ const disputeId = `dispute-${"c".repeat(64)}`;
 const requestId = "00000000-0000-4000-8000-000000000001";
 const deny = vi.fn(async () => false);
 
+const setupBundle = {
+  formatVersion: 1,
+  settings: {
+    profile: { name: "Test store" },
+    taxPolicy: {
+      calculationBasedOn: "shipping",
+      shopTaxAddress: null,
+      priceBasis: "exclusive",
+      rounding: "line",
+      taxDisplayShop: "exclusive",
+      taxDisplayCart: "exclusive",
+      taxTotalDisplay: "itemized",
+      priceDisplaySuffix: "",
+    },
+    sellingCountries: { mode: "all", countries: [] },
+    currencyPresentation: {
+      position: "left",
+      decimalSeparator: ".",
+      groupSeparator: ",",
+      fractionDigits: 2,
+    },
+    visibility: { mode: "public", scope: "commerce" },
+    guestCheckoutEnabled: true,
+    requirePaymentSelection: false,
+    checkoutPrivacyNotice: "",
+    weekStartsOn: 1,
+    timeZone: "UTC",
+    weightUnit: "lbs",
+    dimensionUnit: "cm",
+  },
+};
 const inputByName = {
+  tancommerceExportStoreSetup: {},
+  tancommercePreviewStoreSetupImport: { bundle: setupBundle },
+  tancommerceImportStoreSetup: {
+    bundle: setupBundle,
+    targetRevision: "0".repeat(64),
+    previewToken: "0".repeat(64),
+  },
   tancommerceGetCart: {},
   tancommerceSetCartCurrency: { currency: "EUR" },
   tancommerceSetCartItem: { variantId: "sku-a", quantity: 1 },
