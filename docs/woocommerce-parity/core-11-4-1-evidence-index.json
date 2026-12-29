@@ -2657,8 +2657,8 @@
       "acceptance": "M13: authorized staff records cost inputs and reconciles gross profit for declared order statuses/refunds; customer exports do not expose cost data; missing cost is reported distinctly from zero.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m13-cogs-order-cost.md"],
-      "remainingGaps": "Only documented saved order cost inputs are covered. Verify profit reporting and missing costs. Independent host and released-artifact evidence remain open.",
+      "evidenceFiles": ["m13-cogs-order-cost.md", "m13-order-profit-report.md"],
+      "remainingGaps": "Saved-cost profit reporting and the starter screen have bounded local evidence. Verify independent hosts and released artifacts. Marketplace profit and unsaved costs remain unavailable.",
       "countingRole": "capability",
       "coveredBy": []
     },
