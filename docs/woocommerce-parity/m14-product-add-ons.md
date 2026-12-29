@@ -114,7 +114,7 @@ Malformed add-on snapshots show an unavailable message. The starter registers
 the projection even when new add-on sales are disabled.
 
 The [integration test](../../packages/core/tests/product-add-ons.test.ts)
-covers a completed zero-total checkout, disabled configuration, authorized
+covers a checkout with mocked Stripe capture, disabled configuration, authorized
 and denied reads, and omission of raw configuration. The
 [rendering test](../../packages/starter/tests/admin-order-line-descriptions.test.tsx)
 checks escaping. Labels are derived from merchant configuration during server pricing and are
