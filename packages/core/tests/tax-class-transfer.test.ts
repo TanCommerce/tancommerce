@@ -78,6 +78,47 @@ it("transfers classes without overwriting and permits subsequent rate imports", 
     expect(await (await request("tancommercePreviewTaxRateCsv", { csv })).json()).toMatchObject({
       result: { status: "ready", count: 1 },
     });
+    expect(
+      await (await request("tancommerceImportTaxRateCsv", { csv, deduplicate: true })).json(),
+    ).toMatchObject({
+      result: { status: "imported", count: 1, unchanged: 0 },
+    });
+    expect(
+      await (await request("tancommerceImportTaxRateCsv", { csv, deduplicate: true })).json(),
+    ).toMatchObject({
+      result: { status: "imported", count: 0, unchanged: 1 },
+    });
+    const rates = z
+      .object({ result: z.object({ csv: z.string(), count: z.number() }) })
+      .parse(await (await request("tancommerceExportTaxRates")).json());
+    expect(rates.result.count).toBe(1);
+    expect(rates.result.csv).toContain("reduced");
+    const concurrentBundle = {
+      formatVersion: 1,
+      classes: [{ name: "Zero", slug: "zero-rate", order: 3 }],
+    };
+    const concurrentPreview = z
+      .object({ result: z.object({ previewToken: z.hash("sha256") }) })
+      .parse(
+        await (
+          await request("tancommercePreviewTaxClassImport", { bundle: concurrentBundle })
+        ).json(),
+      );
+    const concurrentInput = {
+      bundle: concurrentBundle,
+      previewToken: concurrentPreview.result.previewToken,
+    };
+    const concurrent = await Promise.all([
+      request("tancommerceImportTaxClasses", concurrentInput),
+      request("tancommerceImportTaxClasses", concurrentInput),
+    ]);
+    const outcomes = await Promise.all(concurrent.map((response) => response.json()));
+    expect(outcomes).toEqual(
+      expect.arrayContaining([
+        { result: { created: 1, unchanged: 0 } },
+        { result: { created: 0, unchanged: 1 } },
+      ]),
+    );
     const changed = { ...bundle, classes: [{ name: "Changed", slug: "reduced", order: 2 }] };
     expect((await request("tancommercePreviewTaxClassImport", { bundle: changed })).status).toBe(
       409,
