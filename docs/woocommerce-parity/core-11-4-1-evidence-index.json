@@ -1088,10 +1088,15 @@
       "acceptance": "Map merchant outcomes to host routes and CMS operations; authorized operator exports/imports supported setup without leaking secrets; WordPress page IDs excluded.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m15-integration-boundaries.md"],
-      "remainingGaps": "Product and tax CSV operations are locally tested. Store setup export/import and operator recovery remain open.",
+      "evidenceFiles": [
+        "m15-integration-boundaries.md",
+        "m15-store-setup-transfer.md",
+        "m15-shipping-setup-transfer.md"
+      ],
+      "remainingGaps": "Product and tax CSV operations, allowlisted store settings and shipping setup transfer are locally tested. Host setup, credentials, class assignments, operator recovery and released-host verification remain open.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "assessmentRevision": "acc33f9902ca5bdaf8ef40f00f00875ff17f4c59"
     },
     {
       "id": "INT-06",

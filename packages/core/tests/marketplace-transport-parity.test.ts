@@ -76,7 +76,6 @@ const setupBundle = {
 
 const shippingSetupBundle = { formatVersion: 1, namespace: "test-shop", zones: [], methods: [] };
 
-
 const inputByName = {
   tancommerceExportStoreSetup: {},
   tancommercePreviewStoreSetupImport: { bundle: setupBundle },
