@@ -44,7 +44,7 @@ export default defineConfig(({ mode }) =>
           react(),
         ],
         // Load the installed plugin in the app's SSR graph so CMS reads and writes share PGlite.
-        ssr: { noExternal: ["tancommerce"] },
+        ssr: { noExternal: ["tancommerce", "@tancommerce/product-add-ons"] },
         optimizeDeps: {
           noDiscovery: true,
           include: [

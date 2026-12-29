@@ -18,6 +18,7 @@ import { setMailAdapter, withStoreMailIdentity } from "tancommerce";
 import type { MailAdapter } from "tancommerce";
 import { commerce, definition, theme } from "./cms.definition.ts";
 import { abandonedCartOptions, recoveryOptions, siteOrigin } from "./checkout-host.ts";
+import { configureProductAddOns } from "./product-add-ons.server.ts";
 import { configureQuantityGuidance } from "./quantity-guidance.server.ts";
 import { configureSellerEnrollment } from "./seller-enrollment.server.ts";
 import type { SellerEnrollmentOptions } from "./seller-enrollment.server.ts";
@@ -62,6 +63,7 @@ export function createStorefrontCms(options: {
   /** Optional commerce extension CMS plugins and matching server validation. */
   commercePlugins?: CmsConfig["plugins"];
   validationExtensions?: TanCommerceOptions["validationExtensions"];
+  itemPricingExtensions?: TanCommerceOptions["itemPricingExtensions"];
   /** Optional host-owned billing and shipping address persistence for signed-in shoppers. */
   shopperAddresses?: TanCommerceOptions["shopperAddresses"];
   nativeShippingAddressBook?: boolean;
@@ -134,6 +136,15 @@ export function createStorefrontCms(options: {
   if (hasMinMaxPlugin !== hasMinMaxValidation) {
     throw new Error("Min/Max requires both its CMS plugin and validation extension.");
   }
+  const hasAddOnsPlugin = commercePlugins.some(
+    (plugin) => plugin.name === "tancommerce-product-add-ons",
+  );
+  const hasAddOnsPricing =
+    options.itemPricingExtensions?.some((extension) => extension.id === "product-add-ons") === true;
+  if (hasAddOnsPlugin !== hasAddOnsPricing) {
+    throw new Error("Product Add-Ons requires both its CMS plugin and pricing extension.");
+  }
+  configureProductAddOns(hasAddOnsPlugin && hasAddOnsPricing);
   configureQuantityGuidance(hasMinMaxPlugin && hasMinMaxValidation);
   const activeDefinition = commercePlugins.length
     ? defineCmsDefinition({
@@ -177,6 +188,7 @@ export function createStorefrontCms(options: {
         definition: commerce,
         resolveCartOwner: getShopperOwner,
         validationExtensions,
+        itemPricingExtensions: options.itemPricingExtensions,
         resolveShopperKind: getShopperKind,
         shopperAddresses: options.shopperAddresses,
         nativeShippingAddressBook: options.nativeShippingAddressBook,

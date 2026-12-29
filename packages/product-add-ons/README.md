@@ -71,7 +71,9 @@ Pass selections to `tancommerceSetCartItem` in its `configuration` field.
 
 The server validates and reprices selections for checkout and saved-cart
 restoration. Changes to applicable groups invalidate previous checkout quotes.
-The starter displays adjusted totals. A host must provide the selection form.
+The starter displays selection fields and adjusted totals when enabled with
+`TANCOMMERCE_PRODUCT_ADD_ONS=true`. The starter registers the CMS plugin and
+pricing extension together. Other hosts provide their own selection form.
 Marketplace, point-of-sale and UCP handoffs with configured lines are currently
 unsupported and fail closed.
 

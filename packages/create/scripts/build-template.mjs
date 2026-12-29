@@ -233,7 +233,14 @@ const standalone = {
     start,
     test,
   },
-  dependencies: { ...manifest.dependencies, tancommerce: "0.1.0" },
+  dependencies: {
+    ...Object.fromEntries(
+      Object.entries(manifest.dependencies).filter(
+        ([name]) => name !== "@tancommerce/product-add-ons",
+      ),
+    ),
+    tancommerce: "0.1.0",
+  },
   devDependencies: Object.fromEntries(
     Object.entries(manifest.devDependencies).filter(
       ([name]) => !["@cloudflare/vite-plugin", "@cloudflare/workers-types", "cf"].includes(name),
@@ -258,9 +265,30 @@ for (const name of [
 ]) {
   cpSync(join(starter, name), join(checkoutOutput, name), {
     recursive: true,
-    filter: (source) => !["routeTree.gen.ts", ".DS_Store"].includes(basename(source)),
+    filter: (source) =>
+      !["routeTree.gen.ts", ".DS_Store", "product-add-ons.test.tsx"].includes(basename(source)),
   });
 }
+// The extension is optional and is not part of the standalone registry profile.
+const checkoutCms = join(checkoutOutput, "src/cms.server.ts");
+const checkoutCmsSource = readFileSync(checkoutCms, "utf8")
+  .replace(
+    'import { productAddOnsCms, productAddOnsPricing } from "@tancommerce/product-add-ons";\n',
+    "",
+  )
+  .replace(
+    '  ...(process.env.TANCOMMERCE_PRODUCT_ADD_ONS === "true"\n    ? { commercePlugins: [productAddOnsCms()], itemPricingExtensions: [productAddOnsPricing()] }\n    : null),\n',
+    "",
+  );
+if (
+  checkoutCmsSource.includes("@tancommerce/product-add-ons") ||
+  checkoutCmsSource.includes("productAddOnsPricing")
+) {
+  throw new Error(
+    "Could not remove the workspace-only add-on registration from the checkout template.",
+  );
+}
+writeFileSync(checkoutCms, checkoutCmsSource);
 cpSync(join(root, "LICENSE"), join(checkoutOutput, "LICENSE"));
 cpSync(join(starter, ".gitignore"), join(checkoutOutput, "gitignore"));
 cpSync(
@@ -404,9 +432,15 @@ const stableCheckoutServerSource = readFileSync(stableCheckoutServer, "utf8")
       !line.includes("newsletter.server.ts") &&
       !line.includes("newsletter?: StorefrontNewsletterOptions") &&
       !line.includes("configureNewsletter(origin, options.newsletter)") &&
-      !line.includes("stripeCheckoutTax"),
+      !line.includes("stripeCheckoutTax") &&
+      !line.includes('itemPricingExtensions?: TanCommerceOptions["itemPricingExtensions"]') &&
+      !line.includes("itemPricingExtensions: options.itemPricingExtensions,"),
   )
   .join("\n")
+  .replace(
+    'options.itemPricingExtensions?.some((extension) => extension.id === "product-add-ons") === true',
+    "false",
+  )
   .replace(
     'import { setMailAdapter, withStoreMailIdentity } from "tancommerce";',
     'import { setMailAdapter } from "tancommerce";',
