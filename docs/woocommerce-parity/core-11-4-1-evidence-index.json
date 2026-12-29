@@ -1088,10 +1088,15 @@
       "acceptance": "Map merchant outcomes to host routes and CMS operations; authorized operator exports/imports supported setup without leaking secrets; WordPress page IDs excluded.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m15-integration-boundaries.md"],
-      "remainingGaps": "Product and tax CSV operations are locally tested. Store setup export/import and operator recovery remain open.",
+      "evidenceFiles": [
+        "m15-integration-boundaries.md",
+        "m15-store-setup-transfer.md",
+        "m15-shipping-setup-transfer.md"
+      ],
+      "remainingGaps": "Product and tax CSV operations, allowlisted store settings and shipping setup transfer are locally tested. Host setup, credentials, class assignments, operator recovery and released-host verification remain open.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "assessmentRevision": "acc33f9902ca5bdaf8ef40f00f00875ff17f4c59"
     },
     {
       "id": "INT-06",
@@ -1144,9 +1149,13 @@
       "acceptance": "Receiver validates authenticity, deduplicates retries and records delivery failures; secrets are redacted and rotation invalidates old credentials. Host transport owns endpoint deployment.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "assessmentRevision": "983e7cf07379c0f7cde77db6c82346dcfa46addd",
-      "evidenceFiles": ["m15-order-webhooks.md"],
-      "remainingGaps": "Signed order lifecycle events only. Full topic catalog, host network controls, durable delivery and external receiver verification remain open.",
+      "assessmentRevision": "393b0665716be4e24328e854327023b89db665ee",
+      "evidenceFiles": [
+        "m15-order-webhooks.md",
+        "m15-commerce-webhooks.md",
+        "m15-managed-webhooks.md"
+      ],
+      "remainingGaps": "Local tests cover signed order, product, coupon and opt-in customer lifecycle events, durable retries, staff subscription management and secret rotation. Action topics, WooCommerce payload compatibility, marketplace scope and independent receiver/host verification remain open.",
       "countingRole": "capability",
       "coveredBy": [],
       "deltaSources": [
@@ -1191,14 +1200,15 @@
       "acceptance": "Authorized operator inspects version/configuration and actionable failures with secrets redacted; stuck job can be found and retried without duplicate financial effects. TanCommerce visibility boundary unresolved.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m15-integration-boundaries.md"],
-      "remainingGaps": "Checkout recovery and webhook dispatch have local tests. System status, redacted logs and scheduled-job operations remain open.",
+      "evidenceFiles": ["m15-integration-boundaries.md", "m15-operator-status.md"],
+      "remainingGaps": "Local tests cover allowlisted CMS handler state, cron schedules, redacted dead-letter summaries and re-enablement for future events. Full system reports, operational logs, dead-letter replay and host verification remain open.",
       "countingRole": "capability",
       "coveredBy": [],
       "deltaSources": [
         "https://developer.woocommerce.com/2026/12/01/woocommerce-11-4-pre-release/#new-site-health-check-for-hpos-order-metadata"
       ],
-      "deltaScope": "System Health diagnostic for oversized HPOS order metadata; 11.4 HPOS check"
+      "deltaScope": "System Health diagnostic for oversized HPOS order metadata; 11.4 HPOS check",
+      "assessmentRevision": "393b0665716be4e24328e854327023b89db665ee"
     },
     {
       "id": "INT-11",
@@ -1247,10 +1257,11 @@
       "acceptance": "Merchant configures supported public paths and integration surfaces; missing host route or unsupported assignment is explicit. WordPress page IDs are excluded.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m15-integration-boundaries.md"],
-      "remainingGaps": "Cart redirect and order webhook behavior are locally tested. Host route assignment and integration management remain open.",
+      "evidenceFiles": ["m15-integration-boundaries.md", "m15-managed-webhooks.md"],
+      "remainingGaps": "Cart redirect and managed webhook operations are locally tested. Host route assignment, integration credentials and independent host verification remain open.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "assessmentRevision": "393b0665716be4e24328e854327023b89db665ee"
     },
     {
       "id": "INT-14",

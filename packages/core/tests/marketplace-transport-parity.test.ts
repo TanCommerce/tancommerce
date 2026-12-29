@@ -73,12 +73,22 @@ const setupBundle = {
     dimensionUnit: "cm",
   },
 };
+
+const shippingSetupBundle = { formatVersion: 1, namespace: "test-shop", zones: [], methods: [] };
+
 const inputByName = {
   tancommerceExportStoreSetup: {},
   tancommercePreviewStoreSetupImport: { bundle: setupBundle },
   tancommerceImportStoreSetup: {
     bundle: setupBundle,
     targetRevision: "0".repeat(64),
+    previewToken: "0".repeat(64),
+  },
+  tancommerceExportShippingSetup: { namespace: "test-shop" },
+  tancommercePreviewShippingSetupImport: { bundle: shippingSetupBundle, classMappings: [] },
+  tancommerceImportShippingSetup: {
+    bundle: shippingSetupBundle,
+    classMappings: [],
     previewToken: "0".repeat(64),
   },
   tancommerceGetCart: {},

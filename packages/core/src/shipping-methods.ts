@@ -20,7 +20,7 @@ import type { ShippingClassCost } from "./shipping-class-cost.ts";
 
 const shippingMethodTypeSchema = z.enum(["flat", "free", "pickup", "weight"]);
 
-const shippingMethodDocumentSchema = z
+export const shippingMethodDocumentSchema = z
   .object({
     name: z.string().trim().min(1).max(256),
     zone: z.string().trim().min(1),

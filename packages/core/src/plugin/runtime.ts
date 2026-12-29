@@ -1,4 +1,5 @@
 import { storeSetupTransferOps } from "../store-setup-transfer-ops.ts";
+import { shippingSetupTransferOps } from "../shipping-setup-transfer-ops.ts";
 import { managedWebhookOps } from "../managed-webhook-ops.ts";
 import { managedWebhookAdapters } from "../managed-webhooks.ts";
 import { commerceOperatorStatusOps } from "../commerce-operator-status.ts";
@@ -149,6 +150,7 @@ export function createTancommerceRuntime(
             ...paymentSelectionSettingsOps(),
             ...guestCheckoutSettingsOps(),
             ...storeSetupTransferOps(),
+            ...shippingSetupTransferOps(),
           ]
         : []),
       ...couponSetupBlueprintOps(),
