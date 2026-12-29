@@ -38,7 +38,6 @@ const optional = new Set([
   "short description",
 ]);
 const neutral = new Map([
-  ["gtin, upc, ean, or isbn", new Set([""])],
   ["commodity code (hs code)", new Set([""])],
   ["country of origin", new Set([""])],
   ["customs description", new Set([""])],
