@@ -1,3 +1,4 @@
+import { orderEmailBody } from "./customer-order-email.ts";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { productCollection, productVariantCollection } from "./collections/index.ts";
@@ -51,4 +52,9 @@ export async function readProductPurchaseNotes(
 
 export function withProductPurchaseNotes(text: string, notes: Array<string>) {
   return notes.length ? [text, "Purchase information", ...notes].join("\n") : text;
+}
+
+export function productPurchaseEmailBody(text: string, notes: Array<string>) {
+  const body = orderEmailBody(withProductPurchaseNotes(text, notes));
+  return { ...body, html: body.html.replaceAll("\n", "<br>") };
 }

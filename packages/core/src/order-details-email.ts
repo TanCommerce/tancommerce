@@ -14,8 +14,8 @@ import {
   orderCollection,
   orderNoteCollection,
 } from "./collections/index.ts";
-import { readProductPurchaseNotes, withProductPurchaseNotes } from "./product-purchase-notes.ts";
-import { orderEmailBody, safeOrderNumber } from "./customer-order-email.ts";
+import { productPurchaseEmailBody, readProductPurchaseNotes } from "./product-purchase-notes.ts";
+import { safeOrderNumber } from "./customer-order-email.ts";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
 import { formatMoney } from "./money.ts";
@@ -193,9 +193,7 @@ export async function deliverRequestedOrderDetailsEmail(payload: unknown, storeI
     return {
       to: order.customerEmail,
       subject: `Order details for ${number}`,
-      ...orderEmailBody(
-        withProductPurchaseNotes(body, await readProductPurchaseNotes(tx, order.noteItems)),
-      ),
+      ...productPurchaseEmailBody(body, await readProductPurchaseNotes(tx, order.noteItems)),
       idempotencyKey: `tancommerce-order-details-${parsed.noteId}`,
     };
   });

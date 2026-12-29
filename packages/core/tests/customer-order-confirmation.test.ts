@@ -764,7 +764,7 @@ it("delivers current product purchase notes only to the confirmed purchaser and 
     productId,
     {
       ...product.doc,
-      purchaseNote: "Instructions <private> & safe",
+      purchaseNote: "Instructions <private> & safe\nNext step",
     },
     {
       ctx: context,
@@ -777,6 +777,6 @@ it("delivers current product purchase notes only to the confirmed purchaser and 
   expect(sent[0]).toMatchObject({
     to: "purchase@example.test",
     text: expect.stringContaining("Instructions <private> & safe"),
-    html: expect.stringContaining("Instructions &lt;private&gt; &amp; safe"),
+    html: expect.stringContaining("Instructions &lt;private&gt; &amp; safe<br>Next step"),
   });
 }, 30_000);
